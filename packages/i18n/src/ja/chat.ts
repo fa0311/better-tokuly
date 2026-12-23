@@ -14,9 +14,13 @@ export default {
   },
   list: {
     title: "チャット",
-    search: "トーク・ともだちをさがす",
+    search: "トークやメッセージをさがす",
     tabs: { inbox: "トーク", requests: "リクエスト", archived: "アーカイブ" },
     friends: "ともだち",
+    messages: "メッセージ",
+    hits: "{{shown}}件",
+    allHits: "このトークの結果をぜんぶ見る",
+    messagesTooShort: "メッセージは2文字以上でさがせるよ",
     inCall: "📞 通話中だよ！",
     muted: "通知オフ",
     pinned: "上に固定中",
@@ -29,7 +33,10 @@ export default {
         body: "ともだち以外からのメッセージはここに届くよ",
       },
       archived: { title: "アーカイブは空っぽ", body: "しまっておきたいトークをここに置けるよ" },
-      search: { title: "見つからなかったよ", body: "なまえや @ハンドル でさがしてみてね" },
+      search: {
+        title: "見つからなかったよ",
+        body: "なまえや @ハンドル、メッセージのことばでさがしてみてね",
+      },
     },
   },
   new: {

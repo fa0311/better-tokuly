@@ -273,6 +273,7 @@ export default {
   PROVIDER_INVALID: "このAIにはキーを設定できないよ",
   PROVIDER_NOT_AVAILABLE: "このAIはこのサーバーでは使えないよ",
   QUERY_INVALID: "キーワードは1〜100文字で入力してね",
+  QUERY_TOO_SHORT: "1文字だけだと多すぎるから、2文字以上で検索してね",
   REPLY_NOT_FOUND: "返信先が見つからないよ",
   REQUEST_PENDING: "相手に承認されるまで、これはできないよ",
   SENDER_DISALLOWS_AI:

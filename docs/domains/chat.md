@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0613`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0616`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -45,7 +45,20 @@ writing assistant and Tokuly Bot.
     between two people and has no invites.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
-  unread counts, mute, hide, per-conversation search. Members who cannot see an answered message get no quote of it.
+  unread counts, mute, hide, search. Members who cannot see an answered message get no quote of it.
+- Search (`search.rs`) finds a message by a part of its text, whatever its case, in one conversation
+  (`SearchMessages`) or in all of the caller's at once (`SearchAllMessages`: conversations by their newest hit, each
+  with its three newest and a count up to "more than nine").
+  - What may be found is what `ListMessages` shows, by the same `Access`: the conversations the caller is in now,
+    also hidden, archived and requested ones, after the point where they joined or cleared the history. A deleted
+    message, a POV answer that ran out and a secret talk are not found; of a link or card, only the message's own text.
+  - It is a query on `chat_messages`, not an index outside the domain: messages never enter the shared search. The
+    newest messages of each conversation are read as they are, and the rest is looked up in
+    `chat_messages_search`, whose keys are pairs of neighbouring characters together with the conversation
+    (`chat_search_keys`). So two characters are enough, and what a search costs follows from the caller's own
+    messages, not from everybody's.
+  - Searching every conversation takes two characters, or one that is a word by itself (an ideograph, an emoji);
+    a single letter or kana is refused (`QUERY_TOO_SHORT`). In one conversation it is read through instead.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
   one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
   own: the read position does not move back, receipts already sent stay, and nobody else is told.

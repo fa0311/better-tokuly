@@ -200,6 +200,7 @@ function ReplyQuote({
  */
 export function MessageBubble({
   message,
+  marked = false,
   myId,
   first,
   last,
@@ -214,6 +215,8 @@ export function MessageBubble({
   below,
 }: {
   message: chat.Message;
+  /** Someone was brought to it just now (a search hit, a pin): it stands out for a moment. */
+  marked?: boolean;
   myId: string;
   first: boolean;
   last: boolean;
@@ -273,7 +276,8 @@ export function MessageBubble({
   const otherContent = !hasText && !stamp && !place && !povGone && message.attachments.length === 0;
   return (
     <View
-      className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""}`}
+      testID={marked ? "message-marked" : undefined}
+      className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""} ${marked ? "bg-brand-soft" : ""}`}
     >
       {!mine && group && (
         <View style={{ width: 32 }}>

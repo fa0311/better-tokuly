@@ -3,8 +3,7 @@ import { chat, toMillis } from "@tokuly/api";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { nameOf, UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { nameOf } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -16,10 +15,9 @@ import { useConversationContext } from "./conversation-context";
 import { errorMessage } from "./errors";
 import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
+import { MessageSummary } from "./message-result";
 import { useMessageActions } from "./messages";
-import { useNamedLink } from "./named-link";
 import { SearchField } from "./parts";
-import { contentText } from "./preview";
 import { dateTime } from "./text";
 
 /**
@@ -81,7 +79,7 @@ function RowsSkeleton() {
   );
 }
 
-/** One message as a row of a result list: who, when, and the start of what they said. */
+/** One message as a row of a result list; a press brings it on screen in the conversation. */
 function MessageResult({
   message,
   onOpen,
@@ -92,7 +90,6 @@ function MessageResult({
   trailing?: ReactNode;
 }) {
   const { me, conversation } = useConversationContext();
-  const link = useNamedLink(message.text, conversation);
   return (
     <div
       className="flex items-center gap-1 rounded-2xl hover:bg-surface-2"
@@ -103,20 +100,7 @@ function MessageResult({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-start gap-3 px-2 py-2 text-left"
       >
-        <Avatar user={message.sender} size="sm" />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            <span className="truncate text-sm font-black">
-              <UserName user={message.sender} link={false} />
-            </span>
-            <span className="shrink-0 text-[11px] font-bold text-ink-faint">
-              {dateTime(toMillis(message.createdAt))}
-            </span>
-          </span>
-          <span className="line-clamp-2 text-sm text-ink-soft [overflow-wrap:anywhere]">
-            {contentText(message, me.id, link)}
-          </span>
-        </span>
+        <MessageSummary message={message} conversation={conversation} myId={me.id} />
       </button>
       {trailing}
     </div>
@@ -124,11 +108,18 @@ function MessageResult({
 }
 
 /** Search in this conversation: messages whose text contains what was typed, newest first. */
-export function SearchPanel({ onOpen }: { onOpen(messageId: string): void }) {
+export function SearchPanel({
+  find = "",
+  onOpen,
+}: {
+  /** Words it opens with. */
+  find?: string;
+  onOpen(messageId: string): void;
+}) {
   const { t } = useTranslation("chat");
   const { conversation } = useConversationContext();
-  const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const [query, setQuery] = useState(find);
+  const [debounced, setDebounced] = useState(find.trim());
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 300);
     return () => clearTimeout(timer);

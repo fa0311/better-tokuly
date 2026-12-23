@@ -65,6 +65,7 @@ import {
   useTimeline,
 } from "./messages";
 import { useNamedLink } from "./named-link";
+import type { Opening } from "./opening";
 import { previewMessage, send, useOutgoing } from "./outbox";
 import { MediaPanel, PinnedPanel, SearchPanel, SidePanel } from "./panels";
 import { PovRequestDialog } from "./pov";
@@ -92,10 +93,10 @@ function useVisible(): boolean {
  */
 export function ConversationScreen({
   conversationId,
-  openAtMessageId,
+  opening = {},
 }: {
   conversationId: string;
-  openAtMessageId?: string;
+  opening?: Opening;
 }) {
   const { t } = useTranslation("chat");
   const navigate = useNavigate();
@@ -134,9 +135,7 @@ export function ConversationScreen({
       </ScreenFrame>
     );
   }
-  return (
-    <OpenConversation conversation={conversation.data} me={me} openAtMessageId={openAtMessageId} />
-  );
+  return <OpenConversation conversation={conversation.data} me={me} opening={opening} />;
 }
 
 function ScreenFrame({
@@ -155,11 +154,11 @@ function ScreenFrame({
 function OpenConversation({
   conversation,
   me,
-  openAtMessageId,
+  opening = {},
 }: {
   conversation: chat.Conversation;
   me: common.UserSummary;
-  openAtMessageId?: string;
+  opening?: Opening;
 }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
@@ -170,7 +169,7 @@ function OpenConversation({
   const pageVisible = useVisible();
   const visible = useOnScreenInDeck() && pageVisible;
   const conversationId = conversation.id;
-  const timeline = useTimeline(conversationId, openAtMessageId);
+  const timeline = useTimeline(conversationId, opening.messageId);
   const outgoing = useOutgoing(conversationId);
   const list = useRef<MessageListHandle>(null);
 
@@ -179,7 +178,7 @@ function OpenConversation({
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const [focus, setFocus] = useState<{ id?: string; nonce: number }>({
-    id: openAtMessageId,
+    id: opening.messageId,
     nonce: 0,
   });
   const [atEnd, setAtEnd] = useState(true);
@@ -210,7 +209,15 @@ function OpenConversation({
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
   const group = isGroup(conversation);
-  const loaded = timeline.data;
+  // Opened at a message the held timeline does not have (the conversation was open before): the
+  // window around it is read first, and the list opens there instead of moving there.
+  const [finding, setFinding] = useState(
+    () =>
+      opening.messageId !== undefined &&
+      timeline.data !== undefined &&
+      !timeline.data.messages.some((message) => message.id === opening.messageId),
+  );
+  const loaded = finding ? undefined : timeline.data;
   const messages = loaded?.messages ?? [];
   const hasNewer = loaded?.hasNewer ?? false;
 
@@ -288,7 +295,7 @@ function OpenConversation({
   }, [newestSeq, atEnd]);
 
   // ── Moving around ──
-  const jumpTo = (messageId: string) => {
+  const jumpTo = (messageId: string) =>
     showMessage(queryClient, conversationId, messageId)
       .then(() => {
         setFocus((current) => ({ id: messageId, nonce: current.nonce + 1 }));
@@ -303,13 +310,26 @@ function OpenConversation({
             : errorMessage(error),
         ),
       );
-  };
-  // The mark on a message that was jumped to fades by itself.
+  // What the address asks for: read with the first window as the conversation opens, jumped to when
+  // it is asked for later (a hit in the list beside the open conversation).
+  const answered = useRef<Opening>(finding ? undefined : opening);
   useEffect(() => {
-    if (!focus.id) return;
+    const before = answered.current;
+    if (before?.messageId === opening.messageId && before?.askedAt === opening.askedAt) return;
+    answered.current = opening;
+    if (opening.messageId) void jumpTo(opening.messageId).finally(() => setFinding(false));
+  }, [opening.messageId, opening.askedAt]);
+  useEffect(() => {
+    if (opening.find) setPanel("search");
+  }, [opening.find, opening.askedAt]);
+
+  // The mark on a message that was jumped to fades by itself, once it is on screen.
+  const drawn = loaded !== undefined;
+  useEffect(() => {
+    if (!focus.id || !drawn) return;
     const timer = setTimeout(() => setFocus((current) => ({ nonce: current.nonce })), 2200);
     return () => clearTimeout(timer);
-  }, [focus.id, focus.nonce]);
+  }, [focus.id, focus.nonce, drawn]);
 
   const toLatest = async () => {
     if (hasNewer)
@@ -445,7 +465,7 @@ function OpenConversation({
           <ConversationBanners onPanel={setPanel} onJump={jumpTo} />
 
           <div className="relative min-h-0 flex-1">
-            {timeline.isPending ? (
+            {timeline.isPending || finding ? (
               <PaneSpinner />
             ) : timeline.isError ? (
               <div className="grid h-full place-items-center">
@@ -529,7 +549,13 @@ function OpenConversation({
         {panel && (
           <SidePanel title={t(`panel.${panel}`)} onClose={() => setPanel(null)}>
             {panel === "info" && <InfoPanel onShow={setPanel} onDialog={setDialog} />}
-            {panel === "search" && <SearchPanel onOpen={jumpTo} />}
+            {panel === "search" && (
+              <SearchPanel
+                key={`${opening.askedAt}:${opening.find}`}
+                find={opening.find}
+                onOpen={jumpTo}
+              />
+            )}
             {panel === "pinned" && <PinnedPanel onOpen={jumpTo} />}
             {panel === "media" && <MediaPanel onOpen={jumpTo} />}
           </SidePanel>

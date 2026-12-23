@@ -579,6 +579,15 @@ service MessageService {
   // Errors: CONVERSATION_NOT_FOUND, QUERY_INVALID (empty or longer than 100
   // characters), RATE_LIMITED.
   rpc SearchMessages(SearchMessagesRequest) returns (SearchMessagesResponse);
+  // Finds the caller's conversations in which a message contains the query,
+  // matched as in SearchMessages, the one with the newest such message first.
+  // What is found is what ListMessages shows the caller: also in archived and
+  // hidden conversations, never in secret talks, whose text the server cannot
+  // read. A message sent after the first page was read is not on later pages.
+  // Errors: QUERY_INVALID (empty or longer than 100 characters),
+  // QUERY_TOO_SHORT (a single character that is no word by itself: a letter,
+  // a digit, a kana or a punctuation mark), INVALID_CURSOR, RATE_LIMITED.
+  rpc SearchAllMessages(SearchAllMessagesRequest) returns (SearchAllMessagesResponse);
   // Copies up to 10 messages into up to 10 conversations, marked as
   // forwarded. Text, stamp, media and location messages can be forwarded
   // (not the answer to a POV request); a stamp only if the caller may use
@@ -918,6 +927,27 @@ message SearchMessagesRequest {
 message SearchMessagesResponse {
   repeated Message messages = 1;
   tokuly.common.v1.PageInfo page = 2;
+}
+
+message SearchAllMessagesRequest {
+  string query = 1;
+  // Counts conversations. Default 20, at most 50.
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message SearchAllMessagesResponse {
+  repeated ConversationHits conversations = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+// What a search found in one conversation.
+message ConversationHits {
+  Conversation conversation = 1;
+  // The newest messages found, newest first, at most 3. SearchMessages lists
+  // all of them; ListMessages with `around_message_id` opens one.
+  repeated Message messages = 2;
+  // How many messages were found, counted up to 10: 10 means more than nine.
+  int32 count = 3;
 }
 
 message ForwardMessagesRequest {
