@@ -289,6 +289,7 @@ impl Notify {
             (job.title.pick(locale), job.body.pick(locale))
         };
         PushMessage {
+            id: job.id,
             notification_id: job.notification_id,
             kind: job.kind.clone(),
             category: job.category.clone(),

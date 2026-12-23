@@ -254,10 +254,8 @@ fn payload_json(message: &PushMessage, trim: Trim) -> serde_json::Value {
         "data": data,
     });
     // Same tag = the newer notification replaces the older one on screen.
-    let tag = message.collapse_key.clone().or_else(|| message.notification_id.map(|id| id.to_string()));
-    if let Some(tag) = tag {
-        notification["tag"] = json!(tag);
-    }
+    let named = message.collapse_key.clone().or_else(|| message.notification_id.map(|id| id.to_string()));
+    notification["tag"] = json!(named.unwrap_or_else(|| message.shown_as()));
     if message.priority.is_urgent() {
         // An incoming call or an SOS stays on screen until the user reacts.
         notification["requireInteraction"] = json!(true);
