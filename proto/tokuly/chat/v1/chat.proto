@@ -125,10 +125,19 @@ service ConversationService {
 
   // Moves the caller's read cursor forward (it never moves back) and tells
   // the other members, who show "read" (direct) or a read count (group).
-  // Reading a message request does not produce a read receipt.
+  // Takes back the caller's own unread mark (SetMarkedUnread), wherever the
+  // cursor stands. Reading a message request does not produce a read receipt.
   // Errors: CONVERSATION_NOT_FOUND, MESSAGE_NOT_FOUND.
   rpc MarkRead(MarkReadRequest) returns (MarkReadResponse);
-  // Unread totals for the app badge and the tab bar.
+  // Puts the caller's own unread mark on a conversation, or takes it back:
+  // a reminder to come back to it. The mark goes with the next MarkRead and
+  // with the caller's next message; clients take it back when the
+  // conversation is opened. The read cursor stays where it is and the other
+  // members learn nothing.
+  // Errors: CONVERSATION_NOT_FOUND, REQUEST_PENDING (marking a message
+  // request).
+  rpc SetMarkedUnread(SetMarkedUnreadRequest) returns (SetMarkedUnreadResponse);
+  // What is unread, conversation by conversation, and the totals of it.
   rpc GetUnreadCounts(GetUnreadCountsRequest) returns (GetUnreadCountsResponse);
 }
 
@@ -225,6 +234,35 @@ message ViewerState {
   // them. Ask them, here and once: SetAiMessageConsent takes the answer,
   // PutOffAiMessageQuestion "not now". False after either.
   bool ask_ai_message_use = 14;
+  // The viewer marked the conversation as unread themselves (SetMarkedUnread).
+  bool marked_unread = 15;
+  // Grows with every change of this state: of two copies, the one with the
+  // higher version is the newer (see ReadState).
+  int64 version = 16;
+}
+
+// How far one user has read one conversation, what is unread in it for them,
+// and what decides in which total that counts. Only that user is told.
+//
+// A client keeps the newest state of each conversation and works out its
+// badges from them. Answers and events overtake each other: `version` tells
+// which of two states is newer, and `last_seq` which messages it has counted
+// already (a `message_created` with a higher `seq` comes on top).
+message ReadState {
+  string conversation_id = 1;
+  int64 version = 2;
+  // Sequence number of the newest message this state knows of.
+  int64 last_seq = 3;
+  int64 read_seq = 4;
+  // As in ViewerState.
+  int32 unread_count = 5;
+  int32 unread_mention_count = 6;
+  bool marked_unread = 7;
+  RequestState request_state = 8;
+  bool archived = 9;
+  bool muted = 10;
+  google.protobuf.Timestamp muted_until = 11;
+  bool hidden = 12;
 }
 
 message Member {
@@ -242,7 +280,8 @@ message ReadCursor {
   google.protobuf.Timestamp read_at = 3;
 }
 
-// Unread totals of one user.
+// Unread totals of one user. A conversation marked as unread by hand with
+// nothing new in it counts as one message.
 message UnreadCounts {
   // Unread messages in inbox conversations that are not muted: the app badge.
   int32 badge = 1;
@@ -341,7 +380,6 @@ message ListConversationsRequest {
 message ListConversationsResponse {
   repeated Conversation conversations = 1;
   tokuly.common.v1.PageInfo page = 2;
-  UnreadCounts unread = 3;
 }
 
 message UpdateGroupRequest {
@@ -441,16 +479,26 @@ message MarkReadRequest {
 }
 
 message MarkReadResponse {
-  int64 read_seq = 1;
-  // Unread messages left in this conversation.
-  int32 unread_count = 2;
-  UnreadCounts unread = 3;
+  ReadState state = 1;
+}
+
+message SetMarkedUnreadRequest {
+  string conversation_id = 1;
+  bool marked_unread = 2;
+}
+
+message SetMarkedUnreadResponse {
+  ReadState state = 1;
 }
 
 message GetUnreadCountsRequest {}
 
 message GetUnreadCountsResponse {
+  // The totals of `states`, for a caller that keeps no state of its own.
   UnreadCounts unread = 1;
+  // Every listed conversation with something unread, marked as unread or
+  // waiting as a message request. In any other nothing is unread.
+  repeated ReadState states = 2;
 }
 
 // ───────────────────────────── Messages ─────────────────────────────
@@ -2231,8 +2279,8 @@ message SendEncryptedResponse {
 // Events carry no per-recipient state unless stated: `Message.read_count`
 // and `ReactionCount.reacted_by_me` are zero/false, and `Conversation.viewer`
 // is only set in events built for one user. Clients keep unread counts
-// current themselves (a `message_created` from someone else adds one) and
-// resynchronize from the RPCs after a reconnect.
+// current themselves (a `message_created` from someone else adds one, see
+// ReadState) and resynchronize from the RPCs after a reconnect.
 message ChatEvent {
   oneof event {
     MessageCreated message_created = 1;
@@ -2245,6 +2293,7 @@ message ChatEvent {
     ConversationRemoved conversation_removed = 8;
     CallChanged call = 9;
     SecretTalkChanged secret_talk = 10;
+    ReadStateChanged read_state = 11;
   }
 }
 
@@ -2288,8 +2337,14 @@ message ReactionChanged {
   int32 count = 6;
 }
 
-// A member read up to `read_seq`. Also sent to the reader's own devices, so
-// unread badges clear everywhere.
+// The recipient's own read state changed on one of their devices: they read
+// on, or marked the conversation as unread or took that back. Never sent to
+// anyone else (they get `read_receipt`, for reading alone).
+message ReadStateChanged {
+  ReadState state = 1;
+}
+
+// Another member read up to `read_seq`.
 message ReadReceiptChanged {
   string conversation_id = 1;
   string user_id = 2;

@@ -350,12 +350,26 @@ impl Ctx {
         .expect("mark read")
     }
 
-    pub async fn unread(&self, viewer: &TestUser) -> UnreadCounts {
-        let response: GetUnreadCountsResponse = self
-            .call("Conversation", "GetUnreadCounts", viewer, &GetUnreadCountsRequest::default())
+    pub async fn set_marked_unread(&self, reader: &TestUser, conversation_id: &str, marked_unread: bool) -> ReadState {
+        let request =
+            SetMarkedUnreadRequest { conversation_id: conversation_id.to_owned(), marked_unread, ..Default::default() };
+        let response: SetMarkedUnreadResponse =
+            self.call("Conversation", "SetMarkedUnread", reader, &request).await.expect("set the unread mark");
+        response.state.as_option().expect("state").clone()
+    }
+
+    async fn unread_response(&self, viewer: &TestUser) -> GetUnreadCountsResponse {
+        self.call("Conversation", "GetUnreadCounts", viewer, &GetUnreadCountsRequest::default())
             .await
-            .expect("unread counts");
-        response.unread.as_option().expect("unread").clone()
+            .expect("unread counts")
+    }
+
+    pub async fn unread(&self, viewer: &TestUser) -> UnreadCounts {
+        self.unread_response(viewer).await.unread.as_option().expect("unread").clone()
+    }
+
+    pub async fn unread_states(&self, viewer: &TestUser) -> Vec<ReadState> {
+        self.unread_response(viewer).await.states
     }
 
     // ───────────────────────────── observing ─────────────────────────────

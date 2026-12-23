@@ -24,6 +24,16 @@ jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 
 const openDirect = jest.fn(async (_: { userId: string }) => ({ conversation: { id: "d1" } }));
 let conversations: chat.Conversation[] = [];
+const setMarkedUnread = jest.fn(async (request: { conversationId: string }) => ({
+  state: readState({ ...request, version: 2n, markedUnread: true }),
+}));
+const readState = (state: { conversationId: string; version: bigint; markedUnread?: boolean }) =>
+  create(chat.ReadStateSchema, {
+    lastSeq: 1n,
+    readSeq: 1n,
+    requestState: chat.RequestState.ACCEPTED,
+    ...state,
+  });
 
 const direct = (handle: string) =>
   create(chat.ConversationSchema, {
@@ -33,7 +43,8 @@ const direct = (handle: string) =>
       { id: "me", handle: "me" },
       { id: handle, handle, displayName: handle },
     ],
-    viewer: { requestState: chat.RequestState.ACCEPTED },
+    lastSeq: 1n,
+    viewer: { requestState: chat.RequestState.ACCEPTED, readSeq: 1n, version: 1n },
   });
 
 beforeEach(() => {
@@ -53,6 +64,7 @@ beforeEach(() => {
             .map((handle) => ({ user: { id: handle, handle, displayName: handle } })),
         }),
       openDirect,
+      setMarkedUnread,
     }),
   } as never);
   useSessionStore.setState({
@@ -103,4 +115,17 @@ test("a search that finds nobody says so", async () => {
   await fireEvent.changeText(screen.getByTestId("chat-search"), "zzz");
   expect(await screen.findByText("見つからなかったよ")).toBeOnTheScreen();
   expect(screen.queryByTestId("chat-start")).toBeNull();
+});
+
+test("a talk is marked as unread from its menu, and its row shows it", async () => {
+  conversations = [direct("aoi"), direct("ren")];
+  await show();
+  await fireEvent(await screen.findByTestId("conversation-aoi"), "longPress");
+  await fireEvent.press(await screen.findByText("未読にする"));
+  expect(await screen.findByTestId("unread-mark-aoi")).toBeOnTheScreen();
+  expect(setMarkedUnread).toHaveBeenCalledWith({ conversationId: "with-aoi", markedUnread: true });
+  expect(screen.queryByTestId("unread-mark-ren")).toBeNull();
+  // The menu now offers the way back.
+  await fireEvent(screen.getByTestId("conversation-aoi"), "longPress");
+  expect(await screen.findByText("既読にする")).toBeOnTheScreen();
 });

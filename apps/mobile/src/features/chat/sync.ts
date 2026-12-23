@@ -81,19 +81,12 @@ export function useChatSync(): void {
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
         noteLive(event, myId);
-        applyChatEvent(
-          queryClient,
-          event,
-          // One screen at a time on a phone: at most one conversation is being read.
-          { myId, readingIds: [useLive.getState().readingId].filter((id) => id !== null) },
-          chatSync,
-        );
+        applyChatEvent(queryClient, event, { myId }, chatSync);
       }
     });
     client.start();
     return () => {
       off();
-      chatSync.totals.dispose();
       clearOutbox();
       useLive.getState().reset();
     };

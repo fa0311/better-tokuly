@@ -2,7 +2,8 @@ import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { chat } from "@tokuly/api";
 import { pushAfter, pushTo } from "../query";
 import { chatKeys, type ListFilter } from "./keys";
-import { compareConversations, laterSeq, listOf } from "./model";
+import { compareConversations, listOf } from "./model";
+import { noting, pushConversationState, pushGone } from "./unread";
 
 /**
  * Conversations in the query cache.
@@ -15,7 +16,10 @@ import { compareConversations, laterSeq, listOf } from "./model";
  * `putAnswer` (a read that is not the query's own), which keep both in step:
  * a read made before a change cannot undo it. A change is applied to each
  * copy as that copy has it, and is safe to apply again: the newer of two
- * copies is the one with the higher `lastSeq` (`aheadOf`).
+ * copies is the one with the higher `lastSeq`, and of two copies of the
+ * viewer's own state the one with the higher `version` (`aheadOf`). The read
+ * state each brings is kept in one place for all of them (`./unread`); what a
+ * copy says is unread is only what the server said when it was made.
  */
 
 /** A page of a conversation list as it sits in the cache. */
@@ -65,22 +69,19 @@ export function readConversation(
 
 /**
  * A fetched conversation, unless the held copy is further along: then what
- * the events brought (the newest message, the unread counts) stays.
+ * the events brought (the newest message, the viewer's own state) stays.
  */
 export function aheadOf(
   fetched: chat.Conversation,
   held: chat.Conversation | undefined,
 ): chat.Conversation {
-  if (!held || held.lastSeq <= fetched.lastSeq) return fetched;
+  if (!held) return fetched;
   const viewer =
-    fetched.viewer && held.viewer
-      ? {
-          ...fetched.viewer,
-          unreadCount: held.viewer.unreadCount,
-          unreadMentionCount: held.viewer.unreadMentionCount,
-          readSeq: laterSeq(held.viewer.readSeq, fetched.viewer.readSeq),
-        }
+    fetched.viewer && held.viewer && held.viewer.version > fetched.viewer.version
+      ? held.viewer
       : fetched.viewer;
+  if (held.lastSeq <= fetched.lastSeq)
+    return viewer === fetched.viewer ? fetched : { ...fetched, viewer };
   return {
     ...fetched,
     lastMessage: held.lastMessage,
@@ -152,6 +153,7 @@ export function putConversation(queryClient: QueryClient, conversation: chat.Con
     (held) => aheadOf(conversation, held),
     conversation,
   );
+  pushConversationState(queryClient, conversation);
 }
 
 /** Changes the held copies of a conversation. Returns false when the client does not hold it. */
@@ -172,6 +174,7 @@ export function dropConversation(queryClient: QueryClient, id: string): void {
     pushTo<ListData>(queryClient, chatKeys.list(filter), (data) => listWithout(data, id));
   queryClient.removeQueries({ queryKey: chatKeys.conversation(id), exact: true });
   queryClient.removeQueries({ queryKey: chatKeys.timeline(id), exact: true });
+  pushGone(queryClient, id);
 }
 
 /**
@@ -189,6 +192,9 @@ export async function putAnswer<Answer extends { conversation?: chat.Conversatio
   // One request for every copy; each `pushAfter` starts collecting pushes before it is sent.
   let answer: Promise<Answer> | undefined;
   const answered = () => (answer ??= read());
+  const noted = noting(queryClient, answered, ({ conversation }) => ({
+    conversations: conversation ? [conversation] : [],
+  }));
   const after =
     <T>(change: (conversation: chat.Conversation) => (held: T) => T) =>
     async () => {
@@ -196,6 +202,7 @@ export async function putAnswer<Answer extends { conversation?: chat.Conversatio
       return conversation && change(conversation);
     };
   await Promise.all([
+    noted,
     pushAfter<chat.Conversation>(
       queryClient,
       chatKeys.conversation(id),

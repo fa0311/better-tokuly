@@ -10,17 +10,23 @@ import {
   findInLists,
   type ListPage,
   NO_UNREAD,
+  noting,
+  opened,
   putAnswer,
-  type Unread,
-  UnreadTotals,
+  type UnreadIn,
+  type UnreadTotals,
+  unreadOf,
+  unreadQuery,
+  unreadTotals,
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
+import { useEffect, useRef } from "react";
 import { chatKeys, conversationClient, LIST_FILTERS, type ListFilter } from "./api";
 import { useLive } from "./live";
 
 /**
  * Conversations in the web app's query cache: the hooks that load them and the
- * unread totals. The cache edits themselves are
+ * read states. The cache edits themselves are
  * `@tokuly/core/chat` (`putConversation`, `patchConversation`, `putAnswer`, …),
  * re-exported here for the folder.
  */
@@ -33,40 +39,47 @@ export {
   putAnswer,
   putConversation,
   readConversation,
-  type Unread,
 } from "@tokuly/core/chat";
 
 const PAGE_SIZE = 30;
 
-/**
- * The unread totals: answers from the server and realtime adjustments,
- * without one undoing the other (`UnreadTotals` in `@tokuly/core/chat`).
- */
-export const unreadTotals = new UnreadTotals();
-
-/** Taken before asking the server for anything that carries unread totals; see `applyUnread`. */
-export function unreadVersion(): number {
-  return unreadTotals.version();
-}
-
-/** Stores the unread totals the server just reported; `askedAt` is `unreadVersion()` from before the request. */
-export function applyUnread(
-  queryClient: QueryClient,
-  unread: chat.UnreadCounts | undefined,
-  askedAt: number,
-): void {
-  unreadTotals.apply(queryClient, unread, askedAt);
-}
-
-export function refreshUnread(queryClient: QueryClient): void {
-  unreadTotals.refresh(queryClient);
-}
-
-/** The unread totals: fetched once, then kept current by responses and realtime events. */
-export function useUnread(): Unread {
-  const queryClient = useQueryClient();
-  const { data } = useQuery(unreadTotals.query(queryClient, conversationClient));
+/** The unread totals: worked out from the read states held, without the conversations being read on screen. */
+export function useUnread(): UnreadTotals {
+  const readingIds = useLive((state) => state.readingIds);
+  const { data } = useQuery({
+    ...unreadQuery(useQueryClient(), conversationClient),
+    select: (unread) => unreadTotals(unread, readingIds),
+  });
   return data ?? NO_UNREAD;
+}
+
+/** What is unread in one conversation, from the same read states as the totals. */
+export function useUnreadOf(conversation: chat.Conversation | undefined): UnreadIn {
+  const reading = useLive((state) => state.readingIds.includes(conversation?.id ?? ""));
+  const { data } = useQuery({
+    ...unreadQuery(useQueryClient(), conversationClient),
+    select: (unread) => unreadOf(unread, conversation, reading),
+  });
+  return data ?? unreadOf(undefined, conversation, reading);
+}
+
+/**
+ * The viewer's own unread mark goes when the conversation comes on screen: once
+ * each time, as soon as the read states are current. A mark put on it while it
+ * is there stays until it is opened again.
+ */
+export function useOpened(conversationId: string, visible: boolean): void {
+  const queryClient = useQueryClient();
+  const { isSuccess, isStale } = useQuery(unreadQuery(queryClient, conversationClient));
+  const current = isSuccess && !isStale;
+  const done = useRef(false);
+  useEffect(() => {
+    if (!visible) done.current = false;
+    else if (current && !done.current) {
+      done.current = true;
+      opened(queryClient, conversationClient, conversationId);
+    }
+  }, [visible, current, conversationId, queryClient]);
 }
 
 /** One of the conversation lists, paged; kept current by the realtime events. */
@@ -74,12 +87,15 @@ export function conversationListQuery(queryClient: QueryClient, filter: ListFilt
   return infiniteQueryOptions({
     queryKey: chatKeys.list(filter),
     queryFn: async ({ pageParam, signal }): Promise<ListPage> => {
-      const askedAt = unreadVersion();
-      const response = await conversationClient().listConversations(
-        { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: PAGE_SIZE } },
-        { signal },
+      const response = await noting(
+        queryClient,
+        () =>
+          conversationClient().listConversations(
+            { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: PAGE_SIZE } },
+            { signal },
+          ),
+        ({ conversations }) => ({ conversations }),
       );
-      applyUnread(queryClient, response.unread, askedAt);
       return { conversations: response.conversations, nextCursor: response.page?.nextCursor ?? "" };
     },
     initialPageParam: "",

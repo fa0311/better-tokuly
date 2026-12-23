@@ -8,7 +8,7 @@ import { leavesGap, type Timeline, withCreated, withReaction, withUpdated } from
 /**
  * Messages in the query cache: the window of a conversation's messages
  * (`chatKeys.timeline`), and what a message changes about its conversation
- * (the list preview, the viewer's read state).
+ * (the list preview; what is unread is `./unread`).
  *
  * The window is read through the journal (`docs/domains/realtime.md#client-contract`,
  * rule 2): every change to it is a push (`writeTimeline`), and every page
@@ -38,40 +38,23 @@ export function writeTimeline(
   pushTo<Timeline>(queryClient, chatKeys.timeline(conversationId), change);
 }
 
-/** What a new message adds to the viewer's unread counts (an event from someone else). */
-export interface Unseen {
-  /** It mentions the viewer. */
-  mention: boolean;
-}
-
 /**
- * The conversation after a message was added: its list preview and, for a
- * message the viewer has not seen, the unread counts. A copy that already
- * has the message (`lastSeq`) only takes its newer version.
+ * The conversation after a message was added: its list preview. A copy that
+ * already has the message (`lastSeq`) only takes its newer version.
  */
 function conversationWith(
   conversation: chat.Conversation,
   message: chat.Message,
-  unseen: Unseen | undefined,
 ): chat.Conversation {
   if (message.seq <= conversation.lastSeq)
     return conversation.lastMessage?.id === message.id
       ? { ...conversation, lastMessage: message }
       : conversation;
-  const viewer = conversation.viewer;
   return {
     ...conversation,
     lastMessage: message,
     lastSeq: message.seq,
     lastActivityAt: message.createdAt ?? conversation.lastActivityAt,
-    viewer:
-      viewer && unseen
-        ? {
-            ...viewer,
-            unreadCount: viewer.unreadCount + 1,
-            unreadMentionCount: viewer.unreadMentionCount + (unseen.mention ? 1 : 0),
-          }
-        : viewer,
   };
 }
 
@@ -88,19 +71,14 @@ export interface Stored {
 
 /**
  * Stores a message that was just created — one this client sent (from the
- * response) or one announced by an event; `unseen` when it adds to the
- * viewer's unread counts.
+ * response) or one announced by an event.
  */
-export function storeCreated(
-  queryClient: QueryClient,
-  message: chat.Message,
-  unseen?: Unseen,
-): Stored {
+export function storeCreated(queryClient: QueryClient, message: chat.Message): Stored {
   const timeline = readTimeline(queryClient, message.conversationId);
   const missed = Boolean(timeline && !timeline.hasNewer && leavesGap(timeline, message));
   writeTimeline(queryClient, message.conversationId, (current) => withCreated(current, message));
   const known = patchConversation(queryClient, message.conversationId, (conversation) =>
-    conversationWith(conversation, message, unseen),
+    conversationWith(conversation, message),
   );
   return { known, missed };
 }
@@ -161,29 +139,6 @@ export function storeReaction(
   change: { emoji: string; added: boolean; count: number; byMe: boolean },
 ): void {
   writeTimeline(queryClient, conversationId, (current) => withReaction(current, messageId, change));
-}
-
-/** The viewer's side of a conversation after they read up to `readSeq`. */
-export function storeOwnRead(
-  queryClient: QueryClient,
-  conversationId: string,
-  readSeq: bigint,
-  unreadCount: number,
-): void {
-  patchConversation(queryClient, conversationId, (conversation) => {
-    const viewer = conversation.viewer;
-    // A copy read after this read (or a later one) knows better.
-    if (!viewer || viewer.readSeq >= readSeq) return conversation;
-    return {
-      ...conversation,
-      viewer: {
-        ...viewer,
-        readSeq,
-        unreadCount,
-        unreadMentionCount: unreadCount === 0 ? 0 : viewer.unreadMentionCount,
-      },
-    };
-  });
 }
 
 /** Adds or removes the viewer's reaction, showing it at once and settling on the server's answer. */

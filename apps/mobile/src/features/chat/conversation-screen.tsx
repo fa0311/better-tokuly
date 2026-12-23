@@ -76,6 +76,8 @@ import {
   toggleReaction,
   useCapabilities,
   useConversation,
+  useOpened,
+  useUnreadOf,
 } from "./data";
 import { useJump } from "./jump";
 import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
@@ -428,9 +430,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     return () => useLive.getState().setReading(null);
   }, [reading, id]);
   const newest = window.newest;
-  const readSeq = viewer?.readSeq;
+  const { readSeq } = useUnreadOf(conversation);
+  useOpened(id, active);
   useEffect(() => {
-    if (!reading || !newest || readSeq === undefined || newest.seq <= readSeq) return;
+    if (!reading || !newest || newest.seq <= readSeq) return;
     // A burst of arrivals is one request.
     const timer = setTimeout(() => void markRead(queryClient, id, newest.id).catch(() => {}), 150);
     return () => clearTimeout(timer);

@@ -8,9 +8,8 @@ import {
   readConversation,
 } from "./conversation-cache";
 import { chatKeys } from "./keys";
-import { readTimeline, storeCreated, storeOwnRead, toggleReaction } from "./message-cache";
+import { readTimeline, storeCreated, toggleReaction } from "./message-cache";
 import { timelineOf } from "./timeline";
-import { adjustUnread, NO_UNREAD, type Unread } from "./unread";
 
 const conversation = (id: string, lastSeq = 1n, unreadCount = 0) =>
   create(chat.ConversationSchema, {
@@ -99,25 +98,6 @@ describe("message cache", () => {
     expect(storeCreated(queryClient, message("m9", 9n))).toEqual({ known: true, missed: true });
     expect(readTimeline(queryClient, "c")?.messages).toHaveLength(2);
     expect(storeCreated(queryClient, message("x1", 1n, "other")).known).toBe(false);
-  });
-
-  it("moves the viewer's read state forward only", () => {
-    const queryClient = holding();
-    storeOwnRead(queryClient, "c", 2n, 0);
-    storeOwnRead(queryClient, "c", 1n, 0);
-    expect(readConversation(queryClient, "c")?.viewer?.readSeq).toBe(2n);
-  });
-});
-
-describe("unread totals", () => {
-  it("adjust the held totals, never below zero, and say when none are held", () => {
-    const queryClient = new QueryClient();
-    expect(adjustUnread(queryClient, (unread) => unread)).toBe(false);
-    queryClient.setQueryData<Unread>(chatKeys.unread, { ...NO_UNREAD, badge: 1 });
-    expect(adjustUnread(queryClient, (unread) => ({ ...unread, badge: unread.badge - 2 }))).toBe(
-      true,
-    );
-    expect(queryClient.getQueryData<Unread>(chatKeys.unread)?.badge).toBe(0);
   });
 });
 

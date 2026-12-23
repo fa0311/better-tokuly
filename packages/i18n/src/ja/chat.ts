@@ -21,6 +21,7 @@ export default {
     muted: "通知オフ",
     pinned: "上に固定中",
     mentioned: "メンションされたよ",
+    markedUnread: "未読",
     empty: {
       inbox: { title: "まだトークがないよ", body: "ともだちに最初のひとことを送ってみよう！" },
       requests: {
@@ -87,6 +88,7 @@ export default {
     conversation: "トークのメニュー",
     more: "{{name}}のメニュー",
     markRead: "既読にする",
+    markUnread: "未読にする",
     pin: "トークを上に固定",
     unpin: "上に固定をやめる",
     mute: "通知をオフ",

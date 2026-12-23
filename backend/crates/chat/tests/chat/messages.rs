@@ -223,7 +223,7 @@ async fn text_carries_mentions_links_and_big_emoji() {
     assert_eq!(ctx.notification_kinds(jiro).await, vec!["chat.group", "chat.message", "chat.mention"]);
     assert_eq!(ctx.conversation(hanako, &group.id).await.conversation.viewer.unread_mention_count, 2);
     // Reading clears mentions along with everything else.
-    assert_eq!(ctx.mark_read(hanako, &group.id).await.unread_count, 0);
+    assert_eq!(ctx.mark_read(hanako, &group.id).await.state.unread_count, 0);
     assert_eq!(ctx.conversation(hanako, &group.id).await.conversation.viewer.unread_mention_count, 0);
 
     // The first link gets a preview shortly after sending.

@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0611`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0613`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`; realtime `ChatEvent`).
 Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -17,6 +17,13 @@ writing assistant and Tokuly Bot.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, per-conversation search. Members who cannot see an answered message get no quote of it.
+- A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
+  one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
+  own: the read position does not move back, receipts already sent stay, and nobody else is told.
+- What is unread is held per conversation on the client (`packages/core/src/chat/unread.ts`), and every row, tab and
+  badge is worked out from it. The server says it as a `ReadState`: `version` (`chat_members.state_version`, kept by
+  a trigger) tells which of two states is newer, and `last_seq` which messages it has counted. "Being read on
+  screen" is known only to the client and never stored.
 - Unsending or editing never takes away a recipient's way to report: earlier versions are kept for reports
   (`chat_removed_texts`) and purged after a retention period; a takedown deletes them at once. The sender's data
   export lists theirs.
@@ -221,8 +228,9 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `message_updated` — edited, deleted (tombstone), link preview, attachment finished/failed/removed, pinned, call or
   POV state changed.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
-- `read_receipt` — a read cursor moved forward, to accepted members; reading a message request tells only the
-  reader's own devices.
+- `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
+  message request tells nobody.
+- `read_state` — what is unread for the member changed by reading or by the unread mark, to their own devices.
 - `typing`, `presence` — to accepted members, without members in a block with the sender. `presence` carries the
   complete set of members shown as present.
 - `conversation_updated` — shared fields to all members, or one member's own state (role, request accepted,

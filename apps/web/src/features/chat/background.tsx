@@ -48,10 +48,7 @@ export default function ChatBackground() {
           resynchronize(queryClient);
           break;
         case "chat":
-          applyChatEvent(queryClient, frame.body.value.event, {
-            myId: userId,
-            readingIds: useLive.getState().readingIds,
-          });
+          applyChatEvent(queryClient, frame.body.value.event, { myId: userId });
           break;
         case "presence":
           useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);

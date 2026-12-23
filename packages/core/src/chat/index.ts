@@ -2,7 +2,7 @@
  * Chat logic every app shares: query keys, the server's limits, reading
  * conversations and messages (who, which list, what may be done), the
  * message window, its rows and its paging, realtime events applied to the
- * cache, the unread totals, text tokens and times, preview sentences, how
+ * cache, what is unread, text tokens and times, preview sentences, how
  * a message on its way is drawn and queued. Live state (typing, read
  * cursors, calls) and the uploads of outgoing messages stay in each app.
  */
@@ -59,7 +59,6 @@ export {
   type Stored,
   storeAnswer,
   storeCreated,
-  storeOwnRead,
   storeReaction,
   storeUpdated,
   toggleReaction,
@@ -71,6 +70,7 @@ export {
   compareConversations,
   countsAsUnread,
   isGroup,
+  isListed,
   isMuted,
   isSecret,
   isUserContent,
@@ -119,6 +119,19 @@ export {
   withReaction,
   withUpdated,
 } from "./timeline";
-export { UnreadTotals } from "./totals";
-export { adjustUnread, NO_UNREAD, storeUnread, type Unread, unreadOf } from "./unread";
+export {
+  isUnread,
+  markRead,
+  NO_UNREAD,
+  noting,
+  opened,
+  setMarkedUnread,
+  type Unread,
+  type UnreadIn,
+  type UnreadTotals,
+  unreadIn,
+  unreadOf,
+  unreadQuery,
+  unreadTotals,
+} from "./unread";
 export { PEAK_COUNT, peaksOf, waveformBars } from "./waveform";

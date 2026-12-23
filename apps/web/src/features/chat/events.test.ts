@@ -3,14 +3,7 @@ import { chat, create, fromDate, type MessageInitShape } from "@tokuly/api";
 import type { Timeline } from "@tokuly/core/chat";
 import { beforeEach, describe, expect, it } from "vitest";
 import { chatKeys } from "./api";
-import {
-  applyUnread,
-  type ListPage,
-  NO_UNREAD,
-  readConversation,
-  type Unread,
-  unreadVersion,
-} from "./conversations";
+import { type ListPage, readConversation } from "./conversations";
 import { applyChatEvent } from "./events";
 import { useLive } from "./live";
 import { make } from "./test-support";
@@ -62,13 +55,12 @@ function message(
 }
 
 /** A client holding an inbox with the given conversations and a timeline of "c1" at the live end. */
-function client(conversations: chat.Conversation[], unread: Unread = NO_UNREAD): QueryClient {
+function client(conversations: chat.Conversation[]): QueryClient {
   const queryClient = new QueryClient();
   queryClient.setQueryData(chatKeys.list("inbox"), {
     pages: [{ conversations, nextCursor: "" } satisfies ListPage],
     pageParams: [""],
   });
-  queryClient.setQueryData(chatKeys.unread, unread);
   queryClient.setQueryData<Timeline>(chatKeys.timeline("c1"), {
     messages: [message(1, "aoi"), message(2, ME)],
     olderCursor: "",
@@ -79,104 +71,11 @@ function client(conversations: chat.Conversation[], unread: Unread = NO_UNREAD):
   return queryClient;
 }
 
-const created = (item: chat.Message): chat.ChatEvent["event"] => ({
-  case: "messageCreated",
-  value: create(chat.MessageCreatedSchema, { message: item }),
-});
-const context = { myId: ME, readingIds: [] };
-const unreadOf = (queryClient: QueryClient) => queryClient.getQueryData<Unread>(chatKeys.unread);
-const timelineOf = (queryClient: QueryClient) =>
-  queryClient
-    .getQueryData<Timeline>(chatKeys.timeline("c1"))
-    ?.messages.map((item) => Number(item.seq));
+const context = { myId: ME };
 
 beforeEach(() => useLive.getState().reset());
 
 describe("chat events", () => {
-  it("adds a message from someone else to the conversation, its preview and the unread counts", () => {
-    const queryClient = client([conversation("c1")]);
-    applyChatEvent(queryClient, created(message(3, "aoi", { text: "おはよ" })), context);
-
-    expect(timelineOf(queryClient)).toEqual([1, 2, 3]);
-    const held = readConversation(queryClient, "c1");
-    expect(held?.lastMessage?.text).toBe("おはよ");
-    expect(held?.lastSeq).toBe(3n);
-    expect(held?.viewer?.unreadCount).toBe(1);
-    expect(unreadOf(queryClient)).toMatchObject({ badge: 1, unreadConversations: 1 });
-
-    // A second one: one more message, still one conversation with unread messages.
-    applyChatEvent(queryClient, created(message(4, "aoi")), context);
-    expect(unreadOf(queryClient)).toMatchObject({ badge: 2, unreadConversations: 1 });
-  });
-
-  it("keeps a count that an answer asked for before the message would undo, and asks again", () => {
-    const queryClient = client([conversation("c1")]);
-    const askedAt = unreadVersion();
-    // The message arrives while a list (or a mark-read) is on its way back…
-    applyChatEvent(queryClient, created(message(3, "aoi")), context);
-    // …and the answer, counted before the message, says there is nothing unread.
-    const unread = create(chat.UnreadCountsSchema, { badge: 0 });
-    applyUnread(queryClient, unread, askedAt);
-    expect(unreadOf(queryClient)).toMatchObject({ badge: 1 });
-    expect(queryClient.getQueryState(chatKeys.unread)?.isInvalidated).toBe(true);
-
-    // An answer asked for after the message is the truth.
-    applyUnread(queryClient, create(chat.UnreadCountsSchema, { badge: 5 }), unreadVersion());
-    expect(unreadOf(queryClient)).toMatchObject({ badge: 5 });
-  });
-
-  it("does not count a message twice when it is announced twice", () => {
-    const queryClient = client([conversation("c1")]);
-    applyChatEvent(queryClient, created(message(3, "aoi")), context);
-    applyChatEvent(queryClient, created(message(3, "aoi")), context);
-    expect(timelineOf(queryClient)).toEqual([1, 2, 3]);
-    expect(unreadOf(queryClient)?.badge).toBe(1);
-  });
-
-  it("counts nothing as unread in the conversation that is being read", () => {
-    const queryClient = client([conversation("c1")]);
-    applyChatEvent(queryClient, created(message(3, "aoi")), { myId: ME, readingIds: ["c1"] });
-    expect(timelineOf(queryClient)).toEqual([1, 2, 3]);
-    expect(readConversation(queryClient, "c1")?.viewer?.unreadCount).toBe(0);
-    expect(unreadOf(queryClient)?.badge).toBe(0);
-  });
-
-  it("keeps a muted conversation out of the badge but still counts its unread messages", () => {
-    const queryClient = client([conversation("c1", { muted: true })]);
-    applyChatEvent(queryClient, created(message(3, "aoi")), context);
-    expect(readConversation(queryClient, "c1")?.viewer?.unreadCount).toBe(1);
-    expect(unreadOf(queryClient)).toMatchObject({ badge: 0, unreadConversations: 1 });
-  });
-
-  it("notes a mention of the viewer", () => {
-    const queryClient = client([conversation("c1")]);
-    applyChatEvent(
-      queryClient,
-      created(message(3, "aoi", { mentions: [{ handle: ME, user: user(ME) }] })),
-      context,
-    );
-    expect(readConversation(queryClient, "c1")?.viewer?.unreadMentionCount).toBe(1);
-  });
-
-  it("treats the viewer's own message (sent from another device) as read, not unread", () => {
-    const queryClient = client([conversation("c1", { unreadCount: 0 })]);
-    applyChatEvent(queryClient, created(message(3, ME)), context);
-    const viewer = readConversation(queryClient, "c1")?.viewer;
-    expect(viewer?.unreadCount).toBe(0);
-    expect(viewer?.readSeq).toBe(3n);
-    expect(unreadOf(queryClient)?.badge).toBe(0);
-  });
-
-  it("does not count system notices as unread", () => {
-    const queryClient = client([conversation("c1")]);
-    applyChatEvent(
-      queryClient,
-      created(message(3, "aoi", { kind: chat.MessageKind.SYSTEM, sender: undefined })),
-      context,
-    );
-    expect(readConversation(queryClient, "c1")?.viewer?.unreadCount).toBe(0);
-  });
-
   it("replaces an edited or deleted message, also in the list preview", () => {
     const queryClient = client([conversation("c1", {}, { lastMessage: message(2, ME) })]);
     const event: chat.ChatEvent["event"] = {
@@ -217,24 +116,15 @@ describe("chat events", () => {
     expect(reactions()).toEqual([[1, true]]);
   });
 
-  it("moves read cursors forward only, and clears the viewer's counts when they read elsewhere", () => {
-    const queryClient = client([
-      conversation("c1", { unreadCount: 2, readSeq: 2n }, { lastSeq: 4n }),
-    ]);
+  it("moves read cursors forward only", () => {
+    const queryClient = client([conversation("c1")]);
     const read = (userId: string, readSeq: bigint): chat.ChatEvent["event"] => ({
       case: "readReceipt",
       value: create(chat.ReadReceiptChangedSchema, { conversationId: "c1", userId, readSeq }),
     });
-
     applyChatEvent(queryClient, read("aoi", 2n), context);
     applyChatEvent(queryClient, read("aoi", 1n), context);
     expect(useLive.getState().cursors.c1?.aoi).toBe(2n);
-
-    applyChatEvent(queryClient, read(ME, 4n), context);
-    expect(readConversation(queryClient, "c1")?.viewer).toMatchObject({
-      unreadCount: 0,
-      readSeq: 4n,
-    });
   });
 
   it("keeps the viewer's own state when only the shared part of a conversation changed", () => {

@@ -3,7 +3,7 @@ import type { chat, common } from "@tokuly/api";
 import { buildRows, type Row } from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
-import { pager, useTimeline } from "./data";
+import { pager, useTimeline, useUnreadOf } from "./data";
 import { previewMessage, useOutgoing } from "./outbox";
 
 /**
@@ -25,9 +25,9 @@ export function useMessageWindow(
 
   // Where the reader had read to when the conversation opened; settled once, before the first rows.
   const [unreadAfter, setUnreadAfter] = useState<bigint | null | undefined>(undefined);
-  const viewer = conversation?.viewer;
-  if (unreadAfter === undefined && loaded && viewer)
-    setUnreadAfter(viewer.unreadCount > 0 ? viewer.readSeq : null);
+  const unread = useUnreadOf(conversation);
+  if (unreadAfter === undefined && loaded && conversation?.viewer)
+    setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
 
   const rows: Row[] = useMemo(
     () =>

@@ -3,7 +3,7 @@ import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
 import { loadModule } from "#/lib/load-module";
 import { callEnded } from "./calls/session";
-import { fetchConversation, readConversation, unreadTotals } from "./conversations";
+import { fetchConversation, readConversation } from "./conversations";
 import { useLive } from "./live";
 import { pager } from "./messages";
 import { settle } from "./outbox";
@@ -11,7 +11,7 @@ import { settle } from "./outbox";
 export type { EventContext } from "@tokuly/core/chat";
 
 /** What the cache edits of `@tokuly/core/chat` need from the web app. */
-const chatSync: sync.ChatSync = { totals: unreadTotals, pager, fetchConversation };
+const chatSync: sync.ChatSync = { pager, fetchConversation };
 
 /** What an event says that is not cached: the live store, the outbox, the call in progress. */
 function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): void {
