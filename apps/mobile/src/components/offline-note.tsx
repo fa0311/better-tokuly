@@ -60,7 +60,8 @@ export function HeaderTitle({ children }: { children?: string }) {
       >
         {children}
       </Text>
-      <OfflineLine className="absolute top-full right-0 left-0 -mt-0.5" />
+      {/* As wide as its words, whatever the width of the title above. */}
+      <OfflineLine className="absolute top-full left-0 -mt-0.5 w-48" />
     </View>
   );
 }

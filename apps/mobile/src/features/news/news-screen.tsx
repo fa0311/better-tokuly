@@ -8,15 +8,14 @@ import {
   tagChips,
 } from "@tokuly/core/news";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { Heart, Megaphone, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react-native";
+import { Heart, Megaphone, Rss, SlidersHorizontal, X } from "lucide-react-native";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { ArticleRow } from "./article-row";
@@ -57,7 +56,6 @@ export function NewsScreen({
   inWatchTab?: boolean;
 }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const list = useInfiniteQuery(newsQueries.list(newsClient, params, PAGE_SIZE));
   const tags = useNewsTags();
   const articles = list.data?.pages.flatMap((page) => page.articles) ?? [];
@@ -78,24 +76,8 @@ export function NewsScreen({
           <Filters params={params} recommended={recommended} filtered={filtered} />
         }
         ListEmptyComponent={
-          list.isPending ? (
-            <Spinner />
-          ) : list.isLoadingError ? (
-            <EmptyState
-              emoji="🌀"
-              title={errorMessage(list.error, { namespace: NS })}
-              action={
-                <Button
-                  testID="news-retry"
-                  size="sm"
-                  variant="secondary"
-                  icon={<RotateCw size={16} color={colors.ink} />}
-                  onPress={() => void list.refetch()}
-                >
-                  {t("retry")}
-                </Button>
-              }
-            />
+          notRead(list) ? (
+            <NotRead query={list} namespace={NS} testID="news" />
           ) : narrowed ? (
             <EmptyState
               emoji="🗞️"

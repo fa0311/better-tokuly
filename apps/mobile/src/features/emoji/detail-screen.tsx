@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
@@ -26,7 +26,7 @@ export function DetailScreen({ name }: { name: string }) {
   const { t, i18n } = useTranslation(NS);
   const detail = useEmojiDetail(name);
   const [reveal, setReveal] = useState(false);
-  if (detail.isPending) return <Spinner />;
+  if (notRead(detail)) return <NotRead query={detail} />;
   const data = detail.data;
   const emoji = data?.emoji;
   if (!data || !emoji)

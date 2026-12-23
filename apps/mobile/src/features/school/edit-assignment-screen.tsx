@@ -9,7 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -23,7 +23,7 @@ const complain = (error: unknown) => toast.error(errorMessage(error, { namespace
  * The assignment `id` as the lists already read it (any filter), else from the list of all of
  * them; `undefined` while that list is still on its way.
  */
-function useAssignment(id: string): school.Assignment | null | undefined {
+function useAssignment(id: string) {
   const queryClient = useQueryClient();
   const all = useAssignments(school.AssignmentFilter.ALL);
   const cached = queryClient
@@ -37,8 +37,8 @@ function useAssignment(id: string): school.Assignment | null | undefined {
   useEffect(() => {
     if (readOn && !all.paging.isFetchingNextPage) void all.paging.fetchNextPage();
   }, [readOn, all.paging]);
-  if (found) return found;
-  return all.isPending || readOn ? undefined : null;
+  const assignment = found ?? (notRead(all.paging) || readOn ? undefined : null);
+  return { assignment, reading: all.paging };
 }
 
 /**
@@ -48,12 +48,12 @@ function useAssignment(id: string): school.Assignment | null | undefined {
  */
 export function EditAssignmentScreen() {
   const { assignmentId = "" } = useLocalSearchParams<{ assignmentId: string }>();
-  const assignment = useAssignment(assignmentId);
+  const { assignment, reading } = useAssignment(assignmentId);
   const { t } = useTranslation(NS);
   if (assignment === undefined)
     return (
       <Page testID="edit-assignment">
-        <Spinner />
+        {notRead(reading) ? <NotRead query={reading} namespace={NS} /> : <Spinner />}
       </Page>
     );
   if (assignment === null)

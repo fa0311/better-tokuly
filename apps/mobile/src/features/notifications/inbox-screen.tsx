@@ -19,7 +19,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -154,7 +154,7 @@ function InboxList({ tab }: { tab: Tab }) {
       ]
     : [];
 
-  if (inbox.isPending) return <Spinner />;
+  if (notRead(inbox)) return <NotRead query={inbox} />;
   return (
     <>
       <ActionSheet

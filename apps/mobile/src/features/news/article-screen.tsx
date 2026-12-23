@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
+import { common, errorReason, feed } from "@tokuly/api";
 import { hostOf, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { HashtagLink } from "#/components/named-links";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { CommentThread } from "#/features/comments";
 import {
   ContentActions,
@@ -18,7 +18,6 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { WEB_URL } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, newsClient, recordClick } from "./data";
 import { ArticlePicture, FeedbackButtons, newsHref, PublishedAt, SourceIcon } from "./parts";
@@ -45,17 +44,16 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
     if (loadedId) recordClick(queryClient, { id: loadedId, clicked: alreadyClicked });
   }, [loadedId, queryClient]);
 
-  if (detail.isPending) return <Spinner />;
+  // An address that names no article is as gone as one that was taken away.
+  if (notRead(detail) && errorReason(detail.error) !== "INVALID_ID")
+    return <NotRead query={detail} namespace={NS} />;
   if (!article) {
-    const gone =
-      isApiError(detail.error) &&
-      (detail.error.code === Code.NotFound || errorReason(detail.error) === "INVALID_ID");
     return (
       <Page testID="news-article-gone">
         <EmptyState
-          emoji={gone ? "🫥" : "🌀"}
-          title={gone ? t("article.goneTitle") : errorMessage(detail.error, { namespace: NS })}
-          body={gone ? t("article.goneBody") : undefined}
+          emoji="🫥"
+          title={t("article.goneTitle")}
+          body={t("article.goneBody")}
           action={
             <Button onPress={() => router.replace("/news")}>{t("article.backToNews")}</Button>
           }

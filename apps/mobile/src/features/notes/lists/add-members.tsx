@@ -6,7 +6,7 @@ import { ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
@@ -42,7 +42,7 @@ export function AddMembers({ list, onClose }: { list: notes.NoteList; onClose():
           autoCorrect={false}
         />
         <ScrollView contentContainerClassName="gap-1 pb-2" keyboardShouldPersistTaps="handled">
-          {query !== "" && results.isPending && <Spinner />}
+          {query !== "" && notRead(results) && <NotRead query={results} compact />}
           {query !== "" && results.isSuccess && rows.length === 0 && (
             <EmptyState emoji="🔍" title={t("add.noResults")} />
           )}

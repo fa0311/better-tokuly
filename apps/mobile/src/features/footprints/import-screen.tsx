@@ -17,7 +17,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { Page, Section } from "#/components/page";
+import { NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useAccountTimeZone } from "#/features/history/data";
 import { type PickedFile, pickFile } from "#/features/media/files";
@@ -56,7 +56,9 @@ export function ImportScreen() {
       <Text className="mt-2 px-1 text-xs font-black tracking-wider text-ink-soft">
         {t("import.historyTitle")}
       </Text>
-      {list.length === 0 && !imports.isPending ? (
+      {notRead(imports) ? (
+        <NotRead query={imports} compact />
+      ) : list.length === 0 ? (
         <Text className="rounded-card bg-surface p-4 text-sm text-ink-soft">
           {t("import.empty")}
         </Text>

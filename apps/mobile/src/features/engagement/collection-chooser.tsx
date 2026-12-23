@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
-import { Spinner } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -87,8 +87,8 @@ export function CollectionChooser({
       <View className="gap-3 px-4 pb-6">
         <Text className="text-lg font-black text-ink">{t("bookmarks.chooserTitle")}</Text>
         <Text className="text-sm text-ink-soft">{t("bookmarks.chooserLead")}</Text>
-        {collections.isPending ? (
-          <Spinner />
+        {notRead(collections) ? (
+          <NotRead query={collections} compact />
         ) : named.length === 0 ? (
           <Text className="py-2 text-sm text-ink-soft">{t("bookmarks.noCollections")}</Text>
         ) : (

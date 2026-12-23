@@ -10,7 +10,7 @@ import { ScrollView, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -32,7 +32,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
   const playlist = usePlaylist(playlistId);
   const items = usePlaylistItems(playlistId);
   const saveTo = useSaveTo();
-  if (playlist.isPending) return <Spinner />;
+  if (notRead(playlist)) return <NotRead query={playlist} />;
   const found = playlist.data;
   if (!found)
     return (
@@ -98,8 +98,8 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
         <CommentThread subject={{ type: common.SubjectType.PLAYLIST, id: found.id }} />
       </View>
     ) : null;
-  const empty = items.isPending ? (
-    <Spinner />
+  const empty = notRead(items) ? (
+    <NotRead query={items} />
   ) : (
     <EmptyState
       emoji="📂"

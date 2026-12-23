@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { EmptyState, Row, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -88,8 +88,8 @@ function Deck() {
   return (
     <ScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-12">
       <Text className="text-sm text-ink-soft">{t("deck.lead")}</Text>
-      {deck.isPending ? (
-        <Spinner />
+      {notRead(deck) ? (
+        <NotRead query={deck} compact />
       ) : items.length === 0 ? (
         <EmptyState emoji="📌" title={t("deck.empty")} body={tm("emoji.deckEmptyBody")} />
       ) : (

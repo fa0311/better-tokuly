@@ -40,7 +40,7 @@ import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, Page, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
 import { Field, TextField } from "#/components/text-field";
@@ -98,7 +98,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   const query = usePlace(placeId);
   const place = query.data?.place;
   const initial = place && placeFormOf(place);
-  if (query.isPending) return <Spinner />;
+  if (notRead(query)) return <NotRead query={query} />;
   if (!place || !initial) {
     return (
       <Page testID="place-editor">

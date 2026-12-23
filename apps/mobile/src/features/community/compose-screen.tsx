@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, Page, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { PhotoStrip } from "#/features/media/photo-strip";
@@ -24,6 +24,7 @@ import { StampImage } from "#/features/stamps/stamp-image";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
+import { CommunityMissing } from "./parts";
 import { ThreadPollEditor } from "./poll-editor";
 
 /**
@@ -43,7 +44,8 @@ export function ComposeThreadScreen({
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const c = useCommunity(handle).data;
+  const found = useCommunity(handle);
+  const c = found.data;
   const channels = useChannels(c?.id ?? "", Boolean(c));
   const open = (channels.data ?? []).filter((each) => each.canPost);
   const [channelId, setChannelId] = useState(channel ?? "");
@@ -57,7 +59,8 @@ export function ComposeThreadScreen({
   const [sending, setSending] = useState(false);
   const { colors } = useTheme();
 
-  if (!c || channels.isPending) return <Spinner />;
+  if (!c) return <CommunityMissing query={found} />;
+  if (notRead(channels)) return <NotRead query={channels} namespace={NS} />;
   if (open.length === 0)
     return (
       <View className="flex-1 bg-bg">

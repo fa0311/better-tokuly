@@ -5,7 +5,7 @@ import { Pin, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
@@ -137,9 +137,9 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
           canManage={Boolean(viewer?.isModerator)}
         />
       )}
-      {chat.isPending ? (
+      {notRead(chat) ? (
         <View className="flex-1">
-          <Spinner />
+          <NotRead query={chat} />
         </View>
       ) : lines.length === 0 ? (
         <View className="flex-1 justify-center">

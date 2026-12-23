@@ -14,7 +14,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import {
@@ -56,12 +56,12 @@ export function WatchLiveScreen({ streamId }: { streamId: string }) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
   // The way back is where the stream has it, while it is read and when it is not there.
-  if (query.isPending)
+  if (notRead(query))
     return (
       <SafeAreaView className="flex-1 bg-bg">
         <View className="flex-1 justify-center">
           <FloatingBack fallback="/live" />
-          <Spinner />
+          <NotRead query={query} />
         </View>
       </SafeAreaView>
     );
