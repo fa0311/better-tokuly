@@ -346,6 +346,81 @@ async fn a_recap_towards_a_friend_is_the_travellers_alone_and_none_without_the_s
 }
 
 #[tokio::test]
+async fn who_was_shut_out_on_the_way_has_none_of_it() {
+    let (ctx, aoi, ren, kai, spot) = three().await;
+    let core = &ctx.app.core;
+    let target = offset(spot, 90.0, 5000.0);
+    let trip: Value =
+        ctx.trips("StartTrip", &aoi, &json!({ "destination": { "position": lat_lng(target) } })).await.unwrap();
+    let stream = (SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, Uuid::now_v7());
+    let here = core.wheres.here(aoi.id, Utc::now(), true).await.unwrap();
+    let mut conn = core.db.acquire().await.unwrap();
+    core.wheres.record_ongoing(&mut conn, aoi.id, stream, here).await.unwrap().unwrap();
+    for meters in [200.0, 400.0, 600.0, 800.0, 1000.0] {
+        // Frozen for Ren between 400 m and 800 m only.
+        let mode = match meters {
+            400.0 => Some(GhostMode::GHOST_MODE_FROZEN),
+            800.0 => Some(GhostMode::GHOST_MODE_PRECISE),
+            _ => None,
+        };
+        if let Some(mode) = mode {
+            ctx.ghost(&aoi, &[&ren], mode, 0).await.unwrap();
+        }
+        ctx.report(&aoi, vec![sample(offset(spot, 90.0, meters), next_fix_time(aoi.id))]).await;
+    }
+    core.wheres.finish(&mut conn, aoi.id, stream).await.unwrap();
+    end(&ctx, &aoi, trip["trip"]["id"].as_str().unwrap()).await;
+    let kind = SubjectType::SUBJECT_TYPE_LIVE_STREAM;
+    for (viewer, sees) in [(&ren, false), (&kai, true), (&aoi, true)] {
+        assert_eq!(recap_in(&log_of(&ctx, viewer, &aoi).await).is_some(), sees);
+        assert_eq!(core.wheres.of_subjects(viewer.id, kind, &[stream.1]).await.unwrap().len(), usize::from(sees));
+    }
+}
+
+#[tokio::test]
+async fn a_route_does_not_lead_to_the_door() {
+    let (ctx, aoi, ren, _, spot) = three().await;
+    let target = offset(spot, 90.0, 2000.0);
+    for (name, label, center) in [("いえ", "PLACE_LABEL_HOME", spot), ("ひみつ", "PLACE_LABEL_CUSTOM", target)] {
+        let place = json!({ "name": name, "label": label, "center": lat_lng(center), "radiusMeters": 100.0,
+                            "visibility": "VISIBILITY_PRIVATE" });
+        let _: Value = ctx.rpc("PlaceService", "CreatePlace", &aoi, &place).await.unwrap();
+    }
+    // Close to the private place, but not to it by name.
+    let destination = json!({ "position": lat_lng(offset(target, 0.0, 1000.0)) });
+    let trip: Value = ctx.trips("StartTrip", &aoi, &json!({ "destination": destination })).await.unwrap();
+    for step in 0..=20 {
+        let at = offset(spot, 90.0, 100.0 * f64::from(step));
+        ctx.report(&aoi, vec![sample(at, next_fix_time(aoi.id))]).await;
+    }
+    end(&ctx, &aoi, trip["trip"]["id"].as_str().unwrap()).await;
+    let log = log_of(&ctx, &ren, &aoi).await;
+    let place = recap_in(&log).expect("a recap").r#where.as_option().unwrap();
+    let shown: Vec<Point> = place
+        .route
+        .as_option()
+        .unwrap()
+        .points
+        .iter()
+        .map(|at| (at.lat, at.lng))
+        .chain([point(place.point.as_option())])
+        .collect();
+    for at in shown {
+        assert!(distance(at, spot) > 300.0 && distance(at, target) > 300.0, "{at:?}");
+    }
+    // Nor does the list by viewport tell that something is there.
+    let around = |center: Point| BoundingBox {
+        south_west: lat_lng((center.0 - 0.002, center.1 - 0.002)).into(),
+        north_east: lat_lng((center.0 + 0.002, center.1 + 0.002)).into(),
+        ..Default::default()
+    };
+    for center in [spot, target] {
+        let request = ListHappeningsRequest { bounds: around(center).into(), ..Default::default() };
+        assert!(ctx.list_happenings(&ren, &request).await.unwrap().happenings.is_empty());
+    }
+}
+
+#[tokio::test]
 async fn something_that_lasts_gets_the_way_gone_meanwhile() {
     let (ctx, aoi, ren, _, spot) = three().await;
     let core = &ctx.app.core;

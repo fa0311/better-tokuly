@@ -6,7 +6,10 @@
 //! likes of a playlist in `playlists.like_count`. Likes of a *video* are not
 //! taken from here: they have their own RPC (`VideoService.RateVideo`),
 //! which is the only source of `videos.like_count`.
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -17,7 +20,11 @@ use tokuly_core::{
 };
 use tokuly_proto::common::SubjectType;
 
-use crate::{access::Viewer, channels, party, playlists, videos};
+use crate::{
+    access::Viewer,
+    channels, party, playlists,
+    videos::{self, VideoRow},
+};
 
 /// Registers the resolvers and the exporter. Called once from `Video::new`.
 pub fn register(core: &Core) {
@@ -148,6 +155,14 @@ impl SubjectResolver for VideoSubjects {
             interactions_enabled: video.comments_enabled && video.is_published(),
             own_replies: false,
         }))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut rows: Vec<VideoRow> = videos::find_many(&self.core, ids).await?.into_values().collect();
+        rows.retain(|row| viewer.can_watch(&row.facts()));
+        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        Ok(rows.iter().map(|row| row.id).collect())
     }
 
     /// A video the reporter watched stays reportable after its uploader made

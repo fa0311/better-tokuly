@@ -18,7 +18,7 @@
 //!
 //! Every unlocked moment shown to someone other than its owner is recorded
 //! (`moment_deliveries`): they can still report it after it is gone.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use tokuly_core::{prelude::*, wheres::Where};
 use tokuly_identity::users;
@@ -121,6 +121,31 @@ impl Moments {
         .bind(limit)
         .fetch_all(&self.core.db)
         .await?)
+    }
+
+    /// Of `ids`, the moments whose content `viewer` gets now: their own, and
+    /// friends' ([`Self::visible_moment`]) once those are [`Self::unlocked`].
+    pub(crate) async fn open_moments(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let audience = tokuly_social::graph::AudienceViewer::load(&self.core, Some(viewer)).await?;
+        let seen: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT m.id FROM moments m
+             JOIN users u ON u.id = m.user_id
+             WHERE m.id = ANY($1) AND m.deleted_at IS NULL
+               AND (m.user_id = $2
+                    OR ($7 AND m.user_id = ANY($3) AND m.user_id <> ALL($4) AND (m.audience <> $5 OR m.user_id = ANY($6))
+                        AND u.deleted_at IS NULL AND u.banned_at IS NULL
+                        AND EXISTS (SELECT 1 FROM moment_people p WHERE p.user_id = m.user_id AND p.day_id = m.day_id)))",
+        )
+        .bind(ids)
+        .bind(viewer)
+        .bind(audience.friend_ids())
+        .bind(audience.hidden_ids())
+        .bind(audience::CLOSE_FRIENDS)
+        .bind(audience.close_friend_of())
+        .bind(self.unlocked(viewer).await?)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(seen.into_iter().collect())
     }
 
     /// The moments as `viewer` sees them. `unlocked`: [`Self::unlocked`]

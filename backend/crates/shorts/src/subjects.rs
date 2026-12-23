@@ -101,6 +101,13 @@ impl SubjectResolver for ShortSubjects {
         shorts::open_among(&self.core, clips.as_deref(), ids).await
     }
 
+    /// Being told of a mention makes a short reportable, not visible.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let clips = self.clips.read().clone();
+        shorts::watchable_among(&self.core, clips.as_deref(), &viewer, ids).await
+    }
+
     fn follows_a_source(&self) -> bool {
         true
     }

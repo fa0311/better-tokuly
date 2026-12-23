@@ -185,22 +185,22 @@ async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
         let short = world.post("shorts.v1.ShortService/CreateShort", short).await;
         posted.push(("short", text(&short["short"]["id"])));
 
-        // Where it was published from: said when uploading, or when publishing.
-        for (said_at_upload, what) in [(on_map, "video, said when uploading"), (false, "video, said when publishing")] {
-            let created = json!({
-                "channelId": channel_id,
-                "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
-                "title": "散歩道",
-                "visibility": "VISIBILITY_FRIENDS",
-                "onMap": said_at_upload,
-            });
-            let created = world.post("video.v1.VideoService/CreateVideo", created).await;
-            let video_id = text(&created["video"]["summary"]["id"]);
-            world.check_nowhere("a video nobody can see yet", &video_id).await;
-            let publish = json!({ "videoId": video_id, "onMap": on_map && !said_at_upload });
-            world.post("video.v1.VideoService/PublishVideo", publish).await;
-            posted.push((what, video_id));
-        }
+        let created = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+            "title": "散歩道",
+            "visibility": "VISIBILITY_FRIENDS",
+        });
+        let created = world.post("video.v1.VideoService/CreateVideo", created).await;
+        let video_id = text(&created["video"]["summary"]["id"]);
+        // Asked for with a time ahead and then at once: the last request decides.
+        let later = (Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+        let schedule = json!({ "videoId": video_id, "publishAt": later, "onMap": true });
+        world.post("video.v1.VideoService/PublishVideo", schedule).await;
+        world.check_nowhere("a scheduled video", &video_id).await;
+        let publish = json!({ "videoId": video_id, "onMap": on_map });
+        world.post("video.v1.VideoService/PublishVideo", publish).await;
+        posted.push(("video", video_id));
 
         let stream =
             json!({ "channelId": channel_id, "title": "配信", "visibility": "VISIBILITY_FRIENDS", "onMap": on_map });
@@ -236,6 +236,114 @@ async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
     for event in world.app.events_by("", world.author.id).await {
         let data = event.data.to_string();
         assert!(!data.contains("41.234") && !data.contains("120.345"), "{}: {data}", event.topic);
+    }
+}
+
+/// What is deleted, or no longer for a friend, is off their map at the next
+/// look: no event about it is delivered in this test.
+#[tokio::test]
+async fn what_is_withdrawn_is_off_the_map_at_once() {
+    let world = World::start().await;
+    let world = &world;
+    world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
+    let handle = format!("ch_{}", tokuly_core::ids::random_base62(8).to_ascii_lowercase());
+    let channel =
+        world.post("video.v1.ChannelService/CreateChannel", json!({ "handle": handle, "name": "散歩" })).await;
+    let channel_id = &channel["channel"]["summary"]["id"];
+    for narrow in [false, true] {
+        let mut withdraw: Vec<(&str, String, &str, Value)> = Vec::new();
+
+        let note = json!({ "text": "いい天気", "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+        let note = text(&world.post("notes.v1.NoteService/CreateNote", note).await["note"]["id"]);
+        let (path, request) = if narrow {
+            let private = json!({ "noteId": note, "visibility": "VISIBILITY_PRIVATE" });
+            ("notes.v1.NoteService/SetNoteVisibility", private)
+        } else {
+            ("notes.v1.NoteService/DeleteNote", json!({ "noteId": note }))
+        };
+        withdraw.push(("note", note, path, request));
+
+        if !narrow {
+            let items = json!([{ "assetId": image(world, AssetPurpose::ASSET_PURPOSE_STORY).await }]);
+            let story = json!({ "items": items, "audience": "STORY_AUDIENCE_FRIENDS", "onMap": true });
+            let story = text(&world.post("notes.v1.StoryService/CreateStory", story).await["story"]["id"]);
+            let request = json!({ "storyId": story });
+            withdraw.push(("story", story, "notes.v1.StoryService/DeleteStory", request));
+        }
+
+        let short = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_SHORT).await,
+            "visibility": "VISIBILITY_FRIENDS",
+            "onMap": true,
+        });
+        let short = text(&world.post("shorts.v1.ShortService/CreateShort", short).await["short"]["id"]);
+        let (path, request) = if narrow {
+            ("shorts.v1.ShortService/UpdateShort", json!({ "shortId": short, "visibility": "VISIBILITY_PRIVATE" }))
+        } else {
+            ("shorts.v1.ShortService/DeleteShort", json!({ "shortId": short }))
+        };
+        withdraw.push(("short", short, path, request));
+
+        let created = json!({
+            "channelId": channel_id,
+            "assetId": video(world, AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+            "title": "散歩道",
+            "visibility": "VISIBILITY_FRIENDS",
+        });
+        let created = world.post("video.v1.VideoService/CreateVideo", created).await;
+        let video_id = text(&created["video"]["summary"]["id"]);
+        world.post("video.v1.VideoService/PublishVideo", json!({ "videoId": video_id, "onMap": true })).await;
+        let (path, request) = if narrow {
+            ("video.v1.VideoService/UpdateVideo", json!({ "videoId": video_id, "visibility": "VISIBILITY_PRIVATE" }))
+        } else {
+            ("video.v1.VideoService/DeleteVideo", json!({ "videoId": video_id }))
+        };
+        withdraw.push(("video", video_id, path, request));
+
+        let stream =
+            json!({ "channelId": channel_id, "title": "配信", "visibility": "VISIBILITY_FRIENDS", "onMap": true });
+        let stream = world.post("live.v1.LiveStreamService/CreateStream", stream).await;
+        let stream_id = text(&stream["stream"]["summary"]["id"]);
+        world.live.go_live(stream_id.parse().unwrap()).await.unwrap().expect("on air");
+        let private = json!({ "streamId": stream_id, "visibility": "VISIBILITY_PRIVATE" });
+        withdraw.push(("stream", stream_id, "live.v1.LiveStreamService/UpdateStream", private));
+
+        let question = json!({ "user": world.author.id, "text": "好きな場所は？", "signed": true });
+        let question = world.call(&world.far, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let question_id = text(&question["question"]["id"]);
+        for event in world.app.events("ask.question.stored").await {
+            if event.data["id"] == question_id.as_str() {
+                world.ask.handle_event(event).await.expect("the question arrives");
+            }
+        }
+        let answer =
+            json!({ "questionId": question_id, "text": "公園", "audience": "ANSWER_AUDIENCE_FRIENDS", "onMap": true });
+        world.post("ask.v1.QuestionBoxService/AnswerQuestion", answer).await;
+        let (path, request) = if narrow {
+            let private = json!({ "questionId": question_id, "audience": "ANSWER_AUDIENCE_PRIVATE" });
+            ("ask.v1.QuestionBoxService/UpdateAnswer", private)
+        } else {
+            ("ask.v1.QuestionBoxService/DeleteAnswer", json!({ "questionId": question_id }))
+        };
+        withdraw.push(("answer", question_id, path, request));
+
+        for (what, subject, path, request) in withdraw {
+            world.check_position(what, &subject).await;
+            world.post(path, request).await;
+            let map = world.map_of(&world.near).await;
+            assert!(map.iter().all(|(id, _)| *id != subject), "{what}: still on the map after {path}");
+            let log = json!({ "userId": world.author.id, "page": { "limit": 100 } });
+            let log = world.call(&world.near, "feed.v1.ActivityService/ListUserActivity", log).await;
+            let entries = log["activities"].as_array().cloned().unwrap_or_default();
+            assert!(
+                entries
+                    .iter()
+                    .filter(|entry| entry["subject"]["id"] == subject.as_str())
+                    .all(|entry| entry["where"].is_null()),
+                "{what}: its entry still says where"
+            );
+        }
     }
 }
 

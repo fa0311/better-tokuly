@@ -24,7 +24,7 @@
 //!   video on a channel.
 use std::collections::HashMap;
 
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*, wheres::Spot};
+use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets::{self, AssetRow, image_from_json};
 use tokuly_proto::{
@@ -505,9 +505,6 @@ pub struct NewVideo {
     pub origin_id: Option<Uuid>,
     /// Publish as soon as the asset is ready instead of leaving a draft.
     pub publish: bool,
-    /// Record where the owner posts it from (`tokuly_core::wheres`); where it
-    /// was filmed is never read from the file.
-    pub on_map: bool,
 }
 
 impl NewVideo {
@@ -532,7 +529,6 @@ impl NewVideo {
             origin: VideoOrigin::VIDEO_ORIGIN_UPLOAD,
             origin_id: None,
             publish: false,
-            on_map: false,
         }
     }
 }
@@ -549,7 +545,7 @@ impl NewVideo {
 pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
     let checked = check_new(core, new).await?;
     let mut tx = core.db.begin().await?;
-    let video_id = checked.insert_in(&mut tx).await?;
+    let video_id = checked.insert_in(core, &mut tx).await?;
     tx.commit().await?;
     catch_up_created(core, video_id).await?;
     Ok(video_id)
@@ -557,7 +553,6 @@ pub async fn create_from_asset(core: &Core, new: NewVideo) -> AppResult<Uuid> {
 
 /// A video that passed the checks of [`check_new`] and is not written yet.
 pub struct CheckedVideo {
-    core: Core,
     new: NewVideo,
     channel: ChannelRow,
     asset: AssetRow,
@@ -569,8 +564,6 @@ pub struct CheckedVideo {
     /// See [`publish_now_in`].
     proof: Option<Everyone>,
     shown: assets::Shown,
-    /// Where the owner posts it from, if it is recorded.
-    spot: Option<Spot>,
 }
 
 /// The first of the three steps of [`create_from_asset`], for a domain that
@@ -629,9 +622,7 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let proof = access::publishing_proof(core, channel.owner_id).await?;
     let uploads: Vec<Uuid> = std::iter::once(new.asset_id).chain(new.thumbnail_asset_id).collect();
     let shown = assets::admit(core, &uploads, assets::Audience::with_visibility(visibility)).await?;
-    let spot = core.wheres.here(channel.owner_id, now(), new.on_map).await?;
     Ok(CheckedVideo {
-        core: core.clone(),
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
         asset,
@@ -642,16 +633,13 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         owner_locked,
         proof,
         shown,
-        spot,
     })
 }
 
 impl CheckedVideo {
     /// Writes the video and everything that goes with it; returns its ID.
-    pub async fn insert_in(self, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
-        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof, shown, spot, core } =
-            self;
-        let core = &core;
+    pub async fn insert_in(self, core: &Core, tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> AppResult<Uuid> {
+        let Self { new, channel, asset, category, visibility, chapters, thumbnail, owner_locked, proof, shown } = self;
         let ready = asset.is_ready();
         let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
         let video_id = new_id();
@@ -709,9 +697,6 @@ impl CheckedVideo {
             &row.event(false),
         )
         .await?;
-        core.wheres
-            .record(tx, channel.owner_id, Some((SubjectType::SUBJECT_TYPE_VIDEO as i32, video_id)), spot)
-            .await?;
         if new.publish {
             request_publish_in(core, tx, &row, None, proof).await?;
         }
@@ -888,7 +873,7 @@ async fn announce_activity_in(
     if let Some(url) = row.thumbnail_url() {
         entry = entry.image(url);
     }
-    // Where it was posted from, when the owner chose to say so.
+    // Where it was published from, when the owner chose to say so.
     let where_id = core.wheres.recorded(tx, row.owner_id, (SubjectType::SUBJECT_TYPE_VIDEO as i32, row.id)).await?;
     outbound::activity(&mut **tx, &entry.happened_at(where_id)).await
 }

@@ -413,6 +413,21 @@ pub async fn open_among(
         .collect())
 }
 
+/// Of `short_ids`, those `viewer` may watch right now: [`can_watch_now`] for
+/// a page of a list, asked once.
+pub(crate) async fn watchable_among(
+    core: &Core,
+    clips: Option<&dyn ClipDirectory>,
+    viewer: &Viewer,
+    short_ids: &[Uuid],
+) -> AppResult<HashSet<Uuid>> {
+    let mut rows = find_many(core, short_ids).await?;
+    rows.retain(|row| access::can_watch(viewer, &row.facts()));
+    viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+    let withheld = hydrate::withheld_by_clip(clips, viewer, rows.iter()).await?;
+    Ok(rows.iter().map(|row| row.id).filter(|id| !withheld.contains(id)).collect())
+}
+
 /// The short a client named, which must belong to `owner_id` (and not have
 /// been deleted by them already).
 pub async fn find_owned(core: &Core, owner_id: Uuid, reference: &str) -> AppResult<ShortRow> {

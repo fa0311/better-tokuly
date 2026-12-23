@@ -32,8 +32,8 @@ const MAX_PAGE_SIZE: i64 = 100;
 const DEFAULT_SPAN: chrono::Duration = chrono::Duration::hours(48);
 const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
 /// `Where`s asked for at a time, and at most looked at for one page.
-const BATCH: i64 = 200;
-const MAX_SCANNED: usize = 2000;
+const BATCH: i64 = 100;
+const MAX_BATCHES: usize = 20;
 
 /// An entry with where it happened, both of which the reader may have.
 #[derive(Debug, Clone)]
@@ -84,18 +84,15 @@ impl Feed {
     /// the reader may have, up to `limit` of them.
     async fn happened(&self, reader: &Reader, mut query: Nearby<'_>, limit: usize) -> AppResult<Vec<OnMap>> {
         let Some(viewer) = reader.viewer else { return Ok(Vec::new()) };
-        let (mut items, mut scanned) = (Vec::new(), 0);
-        while items.len() < limit && scanned < MAX_SCANNED {
-            query.limit = BATCH;
-            let batch = self.geo.wheres_near(viewer, &query).await?;
-            let last = batch.last().map(|place| (place.at, place.id));
-            scanned += batch.len();
-            let full = batch.len() as i64 == BATCH;
-            items.extend(self.on_map(reader, batch).await?);
-            if !full {
+        query.limit = BATCH;
+        let mut items = Vec::new();
+        for _ in 0..MAX_BATCHES {
+            let found = self.geo.wheres_near(viewer, &query).await?;
+            items.extend(self.on_map(reader, found.wheres).await?);
+            query.after = found.next;
+            if items.len() >= limit || found.next.is_none() {
                 break;
             }
-            query.after = last;
         }
         items.truncate(limit);
         Ok(items)

@@ -23,7 +23,8 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
     access::{self, Viewer},
-    chat, clips, streams,
+    chat, clips,
+    streams::{self, StreamRow},
 };
 
 /// Registers the resolvers and the exporter. Called once from `Live::new`.
@@ -61,6 +62,14 @@ impl SubjectResolver for StreamSubjects {
             // Until it ends, people talk in the live chat; the recording is commented on like a video.
             own_replies: !stream.is_ended(),
         }))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let mut rows: Vec<StreamRow> = streams::find_many(&self.core, ids).await?.into_values().collect();
+        rows.retain(|row| access::can_watch(&viewer, &row.facts()));
+        viewer.drop_closed(&self.core, &mut rows, StreamRow::lock_facts).await?;
+        Ok(rows.iter().map(|row| row.id).collect())
     }
 
     async fn state(&self, id: Uuid, _viewer: Option<Uuid>) -> AppResult<SubjectState> {

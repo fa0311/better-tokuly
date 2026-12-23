@@ -1,4 +1,4 @@
-//! Migrations 1302 and 2506: what was stored before `Where` existed moves
+//! Migrations 1302 to 1305 and 2506 to 2509: what was stored before `Where` existed moves
 //! onto it. A test binary of its own: they touch every account and change
 //! tables of the database the tests of a binary share.
 use serde_json::{Value, json};
@@ -33,20 +33,26 @@ async fn what_was_stored_before_moves_over() {
         ("note.posted", Some(1.0)),
         ("community.event_attended", Some(2.0)),
         ("geo.place_visited", Some(3.0)),
+        ("geo.new_region", Some(3.5)),
         ("note.replied", None),
     ] {
+        // The last one of the geo domain was for its author alone.
+        let audience = if kind == "geo.new_region" { 1 } else { 2 };
         sqlx::query(
             "INSERT INTO activities (user_id, kind, audience, subject_type, subject_id, summary_ja, summary_en, lat, lng, data, occurred_at)
-             VALUES ($1, $2, 2, 1, $3, 'あ', 'a', $4, $4, '{\"place_name\": \"公園\"}', now() - interval '1 day')",
+             VALUES ($1, $2, $5, 1, $3, 'あ', 'a', $4, $4, '{\"place_name\": \"公園\"}', now() - interval '1 day')",
         )
         .bind(author.id)
         .bind(kind)
         .bind(subject)
         .bind(lat)
+        .bind(audience)
         .execute(db)
         .await
         .unwrap();
     }
+    let grown_up = "UPDATE users SET birthdate = current_date - interval '30 years' WHERE id = $1";
+    sqlx::query(grown_up).bind(author.id).execute(db).await.unwrap();
     let vlog = Uuid::now_v7();
     for (id, lat, deleted) in
         [(vlog, Some(4.0), false), (Uuid::now_v7(), Some(5.0), true), (Uuid::now_v7(), None, false)]
@@ -64,13 +70,63 @@ async fn what_was_stored_before_moves_over() {
         .unwrap();
     }
 
+    // Posted by people whose ghost rules hid them at the time:
+    // (default for everyone, for one friend, their mode) -> who may have it.
+    // A rule is (mode, hours it has hidden them); the vlog is an hour old.
+    let (friend, everyone) = (Uuid::now_v7(), Uuid::nil());
+    let mut hiders = Vec::new();
+    for (name, age, rules, seen_by) in [
+        ("open", 30, vec![], (0, vec![])),
+        ("one_frozen", 30, vec![(friend, 3, 2)], (1, vec![friend])),
+        ("one_blurred_since", 30, vec![(friend, 2, 0)], (0, vec![])),
+        ("all_frozen", 30, vec![(everyone, 3, 2)], (2, vec![])),
+        ("all_but_one", 30, vec![(everyone, 2, 2), (friend, 1, 2)], (2, vec![friend])),
+        ("minor_unsettled", 15, vec![], (2, vec![])),
+        ("minor_sharing", 15, vec![(everyone, 1, 2), (friend, 3, 2)], (1, vec![friend])),
+    ] {
+        let user = app.user(name).await;
+        sqlx::query("UPDATE users SET birthdate = (current_date - make_interval(years => $2))::date WHERE id = $1")
+            .bind(user.id)
+            .bind(age)
+            .execute(db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1").bind(user.id).execute(db).await.unwrap();
+        for (viewer, mode, hours) in rules {
+            sqlx::query(
+                "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since)
+                 VALUES ($1, $2, $3, now() - make_interval(hours => $4), now() - make_interval(hours => $4))",
+            )
+            .bind(user.id)
+            .bind(viewer)
+            .bind(mode)
+            .bind(hours)
+            .execute(db)
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO moment_vlogs (id, user_id, asset_id, audience, date, hour, lat, lng, posted_at)
+             VALUES ($1, $2, $1, 1, current_date, 1, 6, 6, now() - interval '1 hour')",
+        )
+        .bind(Uuid::now_v7())
+        .bind(user.id)
+        .execute(db)
+        .await
+        .unwrap();
+        hiders.push((name, user, seen_by));
+    }
+
     // (who, age, their switch, privacy settings stored) -> on afterwards.
     let people = [
         ("grown", Some(30), None, "{}", true),
         ("chose_off", Some(30), Some(false), "{}", false),
         ("young", Some(15), None, "{}", false),
-        ("chose_on", Some(15), Some(true), r#"{"shareBattery":true}"#, true),
+        ("chose_on", Some(15), Some(true), r#"{"shareBattery":true}"#, false),
+        ("chose_on_first", Some(17), Some(true), "{}", false),
+        ("of_age_today", Some(18), None, r#"{"shareBattery":true}"#, true),
         ("ageless", None, None, "{}", false),
+        ("ageless_on", None, Some(true), r#"{"shareBattery":true}"#, false),
         ("stored_off", Some(30), Some(false), r#"{"shareBattery":true}"#, false),
         ("stored_on", Some(30), Some(true), r#"{"shareBattery":true}"#, true),
     ];
@@ -100,9 +156,20 @@ async fn what_was_stored_before_moves_over() {
         users.push(user);
     }
 
+    // The steps in between run twice: one that was stopped starts over.
     for migration in [
         include_str!("../../../migrations/1302_feed_wheres.sql"),
+        include_str!("../../../migrations/1303_feed_wheres_carry_over.sql"),
+        include_str!("../../../migrations/1303_feed_wheres_carry_over.sql"),
+        include_str!("../../../migrations/1304_feed_wheres_index.sql"),
+        include_str!("../../../migrations/1304_feed_wheres_index.sql"),
+        include_str!("../../../migrations/1305_feed_wheres_only.sql"),
         include_str!("../../../migrations/2506_moments_where.sql"),
+        include_str!("../../../migrations/2507_moments_where_carry_over.sql"),
+        include_str!("../../../migrations/2507_moments_where_carry_over.sql"),
+        include_str!("../../../migrations/2508_moments_setting_carry_over.sql"),
+        include_str!("../../../migrations/2508_moments_setting_carry_over.sql"),
+        include_str!("../../../migrations/2509_moments_where_only.sql"),
     ] {
         sqlx::raw_sql(migration).execute(db).await.unwrap();
     }
@@ -121,6 +188,7 @@ async fn what_was_stored_before_moves_over() {
             (1.0, 2, Some(1), Some(subject), "公園".to_owned(), 0),
             (2.0, 2, None, None, "公園".to_owned(), 0),
             (3.0, 1, None, None, "公園".to_owned(), 0),
+            (3.5, 1, None, None, "公園".to_owned(), 2),
             (4.0, 1, Some(30), Some(vlog), String::new(), 0),
         ]
     );
@@ -131,7 +199,16 @@ async fn what_was_stored_before_moves_over() {
     .fetch_one(db)
     .await
     .unwrap();
-    assert_eq!(linked, 3);
+    assert_eq!(linked, 4);
+    for (name, user, seen_by) in &hiders {
+        let audience: Vec<(i16, Vec<Uuid>)> =
+            sqlx::query_as("SELECT audience, audience_ids FROM geo_wheres WHERE owner_id = $1")
+                .bind(user.id)
+                .fetch_all(db)
+                .await
+                .unwrap();
+        assert_eq!(audience, std::slice::from_ref(seen_by), "{name}");
+    }
 
     for (user, (name, _, _, stored, on)) in users.iter().zip(people) {
         let privacy: Value = app
@@ -141,6 +218,14 @@ async fn what_was_stored_before_moves_over() {
         let privacy = &privacy["settings"]["privacy"];
         assert_eq!(privacy["sharePostsOnMap"].as_bool().unwrap_or(false), on, "{name}: {privacy}");
         assert_eq!(privacy["shareBattery"], true, "{name}: the other settings stay");
+        let told: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM outbox WHERE topic = 'identity.user.privacy_changed' AND key = $1",
+        )
+        .bind(user.id)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        assert!(told <= 1, "{name}: told {told} times");
         // Everything else of the defaults is as it was, too.
         assert_eq!(privacy["recordHistory"].as_bool().unwrap_or(false), stored == "{}", "{name}");
     }

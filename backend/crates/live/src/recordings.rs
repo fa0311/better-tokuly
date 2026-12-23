@@ -332,7 +332,7 @@ impl Live {
         if locked.updated_at != stream.updated_at {
             return Err(AppError::internal(anyhow::anyhow!("the stream was edited while its archive was made")));
         }
-        let video_id = video.insert_in(&mut tx).await?;
+        let video_id = video.insert_in(core, &mut tx).await?;
         sqlx::query(
             "UPDATE live_streams SET archive_status = $2, archive_video_id = $3, archive_error = '', archive_changed_at = now()
              WHERE id = $1",

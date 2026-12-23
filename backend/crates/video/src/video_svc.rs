@@ -112,7 +112,6 @@ impl VideoService for Video {
                 notify_subscribers: req.notify_subscribers.unwrap_or(true),
                 thumbnail_asset_id: parse_opt_id(&req.thumbnail_asset_id)?,
                 chapters: req.chapters,
-                on_map: req.on_map,
                 ..NewVideo::new(channel.id, asset_id, String::new())
             };
             core.cache.rate_limit(&format!("video-create:{user_id}"), 30, Duration::from_secs(3600)).await?;
@@ -267,13 +266,15 @@ impl VideoService for Video {
                 }
                 None => None,
             };
-            let spot = core.wheres.here(user_id, now(), req.on_map).await?;
+            // What goes out later, on its own, says nothing of where its owner is.
+            let at_once = publish_at.is_none_or(|at| at <= now());
+            let spot = core.wheres.here(user_id, now(), req.on_map && at_once).await?;
 
             let mut tx = core.db.begin().await?;
             // Locked before anything is decided from it (see `update_video`).
             let video = videos::find_in(&mut tx, video.id).await?.ok_or_else(video_not_found)?;
-            if spot.is_some() && video.announced_at.is_none() {
-                // Published from here, not from where it was uploaded.
+            if video.announced_at.is_none() {
+                // The request that publishes it decides, not an earlier one.
                 let subject = (SubjectType::SUBJECT_TYPE_VIDEO as i32, video.id);
                 core.wheres.forget(&mut tx, subject).await?;
                 core.wheres.record(&mut tx, user_id, Some(subject), spot).await?;

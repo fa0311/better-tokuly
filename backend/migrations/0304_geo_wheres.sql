@@ -19,8 +19,9 @@ CREATE TABLE geo_wheres (
     place_id         uuid REFERENCES geo_places (id) ON DELETE SET NULL,
     place_name       text             NOT NULL DEFAULT '',
     -- For the owner's position: the friends who saw their precise location
-    -- when it was recorded (visibility::Audience, as on geo_visits). Nobody
-    -- else is shown it later either.
+    -- when it was recorded (visibility::Audience, as on geo_visits), of a
+    -- route all along it. Nobody else is shown it later either, nor who
+    -- became a friend since.
     audience         smallint         NOT NULL DEFAULT 0 CHECK (audience BETWEEN 0 AND 2),
     audience_ids     uuid[]           NOT NULL DEFAULT '{}',
     -- The trip it happened on; the link goes with the trip.
@@ -55,5 +56,9 @@ CREATE TABLE geo_trip_points (
     at      timestamptz      NOT NULL,
     lat     double precision NOT NULL,
     lng     double precision NOT NULL,
+    -- Who saw the traveller precisely at this point (visibility::Audience).
+    -- The way is later shown to those who saw them at all of its points.
+    audience     smallint     NOT NULL CHECK (audience BETWEEN 0 AND 2),
+    audience_ids uuid[]       NOT NULL,
     PRIMARY KEY (trip_id, at)
 );

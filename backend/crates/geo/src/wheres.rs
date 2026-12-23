@@ -12,13 +12,20 @@
 //!   the caller has decided;
 //! - the owner's **own position**: a friend who sees the owner's precise,
 //!   live position at the moment of reading ([`visibility::sees_live`]), and
-//!   already did when it was recorded (the stored [`Audience`]: lifting ghost
-//!   mode does not reveal what was posted meanwhile). Everyone else gets the
-//!   thing without it, exactly as if nothing had been recorded.
+//!   already did when it was recorded: the stored [`Audience`], and they were
+//!   friends by then. Lifting ghost mode, or becoming friends (again), does
+//!   not reveal what was posted meanwhile. Everyone else gets the thing
+//!   without it, exactly as if nothing had been recorded.
 //!
-//! A trip's recap is the traveller's position as a whole, for the friends
-//! who could see the trip; towards a friend or a private place its route
-//! ends where only the traveller may look, so it is the traveller's alone.
+//! Either is shown only while its thing is: the thing's own domain is asked
+//! on every read ([`Geo::with_their_things`]), so what was deleted, taken
+//! down or narrowed is off the map before any event about it arrived.
+//!
+//! A route is the traveller's position all along it, so only who saw them at
+//! every kept point of it has it. Its ends stop short of the traveller's
+//! home and other private places ([`shared_part`]). A trip's recap is for
+//! the friends who could see the trip; towards a friend or a private place
+//! it is the traveller's alone.
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
@@ -32,12 +39,15 @@ use tokuly_core::{
     prelude::*,
     wheres::{NamedPlace, Route, Source, Spot, SubjectKey, Where, Whereabouts},
 };
-use tokuly_proto::geo::{RemoveWhereRequest, RemoveWhereResponse, WhereService, remove_where_request::Target};
+use tokuly_proto::{
+    common::SubjectType,
+    geo::{RemoveWhereRequest, RemoveWhereResponse, WhereService, remove_where_request::Target},
+};
 use tokuly_social::graph;
 
 use crate::{
     Geo,
-    ctx::TripCtx,
+    ctx::{OwnerCtx, TripCtx},
     math::{self, Point},
     state::LiveState,
     trips::TripRow,
@@ -59,6 +69,9 @@ pub const MAX_ROUTE_POINTS: usize = 200;
 /// drive to a few thousand.
 const TRAIL_STEP_M: f64 = 25.0;
 const TRAIL_DOUBLES_AFTER: f64 = 1000.0;
+/// A route shown to others begins and ends at least this far outside the
+/// traveller's private places.
+const PRIVATE_MARGIN_M: f64 = 200.0;
 /// Friends' recaps are looked up this far back, and at most so many.
 const RECAP_DAYS: i64 = 30;
 const MAX_RECAPS: i64 = 500;
@@ -112,10 +125,46 @@ pub fn simplified(points: &[Point]) -> Vec<Point> {
     }
 }
 
-fn route_of(trail: &[(DateTime<Utc>, f64, f64)]) -> Option<Route> {
-    let points = simplified(&trail.iter().map(|(_, lat, lng)| (*lat, *lng)).collect::<Vec<_>>());
-    let (started_at, ended_at) = (trail.first()?.0, trail.last()?.0);
+/// A kept point of a running trip's way.
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct TrailPoint {
+    at: DateTime<Utc>,
+    lat: f64,
+    lng: f64,
+    /// Who saw the traveller there and then ([`Audience`]).
+    audience: i16,
+    audience_ids: Vec<Uuid>,
+}
+
+impl TrailPoint {
+    fn point(&self) -> Point {
+        (self.lat, self.lng)
+    }
+}
+
+fn route_of(trail: &[TrailPoint]) -> Option<Route> {
+    let points = simplified(&trail.iter().map(TrailPoint::point).collect::<Vec<_>>());
+    let (started_at, ended_at) = (trail.first()?.at, trail.last()?.at);
     (points.len() >= 2 && started_at < ended_at).then_some(Route { points, started_at, ended_at })
+}
+
+/// A place whose address others are not told: its middle and its radius.
+type PrivatePlace = (f64, f64, f64);
+
+/// What others may have of a way, and who saw the traveller all along it. It
+/// begins once they left the private places it started at and stops before
+/// those it led to: a route would tell the address for good.
+fn shared_part(trail: &[TrailPoint], private: &[PrivatePlace]) -> Option<(Route, Audience)> {
+    let open = |kept: &TrailPoint| {
+        private
+            .iter()
+            .all(|(lat, lng, radius_m)| math::distance((*lat, *lng), kept.point()) > radius_m + PRIVATE_MARGIN_M)
+    };
+    let shared = &trail[trail.iter().position(open)?..=trail.iter().rposition(open)?];
+    let seen_by = shared.iter().fold(Audience::Friends, |seen_by, kept| {
+        seen_by.and(&Audience::from_stored(kept.audience, &kept.audience_ids))
+    });
+    Some((route_of(shared)?, seen_by))
 }
 
 /// South, west, north and east of a point and its route.
@@ -158,6 +207,12 @@ const WHERE_COLUMNS: &str =
     w.audience, w.audience_ids, w.trip_id, t.shared_with AS trip_shared_with, t.dest_hidden AS trip_hidden, w.recap,
     w.route, w.route_started_at, w.route_ended_at, w.at";
 const WHERES: &str = "geo_wheres w LEFT JOIN geo_trips t ON t.id = w.trip_id";
+/// [`WhereRow::began`] in SQL.
+const BEGAN: &str = "LEAST(w.at, w.route_started_at)";
+
+/// The friends whose precise, live position a viewer sees right now, each
+/// with since when the two are friends.
+type SeenLive = HashMap<Uuid, DateTime<Utc>>;
 
 impl WhereRow {
     fn named(&self) -> bool {
@@ -168,12 +223,23 @@ impl WhereRow {
         Audience::from_stored(self.audience, &self.audience_ids)
     }
 
-    /// The rule (see the module documentation). `live`: the owners among
-    /// `viewer`'s friends whose precise, live position they see now.
-    fn may_be_had(&self, viewer: Option<Uuid>, live: &HashSet<Uuid>) -> bool {
+    /// The first moment it tells about ([`BEGAN`]).
+    fn began(&self) -> DateTime<Utc> {
+        self.route_started_at.map_or(self.at, |started_at| started_at.min(self.at))
+    }
+
+    /// Whether `friend`, a friend of the owner since `since`, saw the owner
+    /// when it was recorded.
+    fn was_seen_by(&self, friend: Uuid, since: DateTime<Utc>) -> bool {
+        since <= self.began() && self.audience().includes(friend)
+    }
+
+    /// The rule (see the module documentation).
+    fn may_be_had(&self, viewer: Option<Uuid>, live: &SeenLive) -> bool {
         self.named()
             || viewer.is_some_and(|viewer| {
-                viewer == self.owner_id || (live.contains(&self.owner_id) && self.audience().includes(viewer))
+                viewer == self.owner_id
+                    || live.get(&self.owner_id).is_some_and(|since| self.was_seen_by(viewer, *since))
             })
     }
 
@@ -218,16 +284,29 @@ pub struct Nearby<'a> {
     pub limit: i64,
 }
 
+/// A page of [`Geo::wheres_near`].
+#[derive(Debug)]
+pub struct Found {
+    pub wheres: Vec<Where>,
+    /// Where the next page goes on (`Nearby::after`), when there may be one.
+    pub next: Option<(DateTime<Utc>, Uuid)>,
+}
+
 impl Geo {
     /// Those of `owners` who are friends of `viewer` and whose precise, live
     /// position the viewer sees right now.
-    async fn seen_live(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+    async fn seen_live(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<SeenLive> {
         if owners.iter().all(|owner| *owner == viewer) {
-            return Ok(HashSet::new());
+            return Ok(SeenLive::new());
         }
         let owners: HashSet<Uuid> = owners.iter().copied().filter(|owner| *owner != viewer).collect();
-        let friends: Vec<Uuid> =
-            graph::friend_ids(&self.core, viewer).await?.into_iter().filter(|friend| owners.contains(friend)).collect();
+        let since: SeenLive = graph::friend_links(&self.core, viewer)
+            .await?
+            .into_iter()
+            .filter(|link| owners.contains(&link.friend_id))
+            .map(|link| (link.friend_id, link.since))
+            .collect();
+        let friends: Vec<Uuid> = since.keys().copied().collect();
         let contexts = self.ctx_many(&friends).await?;
         let states = self.load_states(&friends).await?;
         let now = Utc::now();
@@ -239,21 +318,48 @@ impl Geo {
                     .get(friend)
                     .is_some_and(|ctx| visibility::sees_live(ctx, state.as_ref().map(|state| &state.pin), viewer, now))
             })
-            .map(|(friend, _)| friend)
+            .map(|(friend, _)| (friend, since[&friend]))
             .collect())
     }
 
+    /// Leaves those whose thing `viewer` may see at this moment, as the
+    /// domain that has the thing answers. (The owner has their own; a kind
+    /// nobody answers for has nothing to be asked about.)
+    async fn with_their_things(&self, viewer: Option<Uuid>, mut rows: Vec<WhereRow>) -> AppResult<Vec<WhereRow>> {
+        let mut asked: HashMap<i32, Vec<Uuid>> = HashMap::new();
+        for row in rows.iter().filter(|row| viewer != Some(row.owner_id)) {
+            if let Some((subject_type, id)) = row.subject_type.zip(row.subject_id) {
+                asked.entry(subject_type).or_default().push(id);
+            }
+        }
+        for (number, ids) in asked {
+            let Some(subject_type) = buffa::EnumValue::<SubjectType>::from(number).as_known() else { continue };
+            if !self.core.subjects.is_registered(subject_type) {
+                continue;
+            }
+            let seen = self.core.subjects.seen_among(subject_type, &ids, viewer).await?;
+            rows.retain(|row| {
+                viewer == Some(row.owner_id)
+                    || row.subject_type != Some(number)
+                    || row.subject_id.is_none_or(|id| seen.contains(&id))
+            });
+        }
+        Ok(rows)
+    }
+
+    /// What `viewer` may have of these rows by the rule. The caller makes
+    /// sure they may see the things ([`Self::with_their_things`]).
     async fn shown(&self, viewer: Option<Uuid>, rows: Vec<WhereRow>) -> AppResult<Vec<Where>> {
         let owners: Vec<Uuid> = rows.iter().filter(|row| !row.named()).map(|row| row.owner_id).collect();
         let live = match viewer {
             Some(viewer) => self.seen_live(viewer, &owners).await?,
-            None => HashSet::new(),
+            None => SeenLive::new(),
         };
         Ok(rows.into_iter().filter(|row| row.may_be_had(viewer, &live)).map(|row| row.shown_to(viewer)).collect())
     }
 
     /// Those of these `Where`s that `viewer` (`None`: a visitor) may have
-    /// right now, by ID. The caller has made sure they may see the things.
+    /// right now, by ID.
     pub async fn seen_wheres(&self, viewer: Option<Uuid>, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Where>> {
         if ids.is_empty() {
             return Ok(HashMap::new());
@@ -263,19 +369,22 @@ impl Geo {
                 .bind(ids)
                 .fetch_all(&self.core.db)
                 .await?;
+        let rows = self.with_their_things(viewer, rows).await?;
         Ok(self.shown(viewer, rows).await?.into_iter().map(|place| (place.id, place)).collect())
     }
 
     /// What `viewer` may have of these owners' `Where`s in a time span and a
-    /// viewport, newest first. A page that is full may have more after it.
-    /// The caller drops those whose thing the viewer may not see.
-    pub async fn wheres_near(&self, viewer: Uuid, query: &Nearby<'_>) -> AppResult<Vec<Where>> {
+    /// viewport, newest first.
+    pub async fn wheres_near(&self, viewer: Uuid, query: &Nearby<'_>) -> AppResult<Found> {
         let live = self.seen_live(viewer, query.owners).await?;
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = live.iter().map(|(owner, since)| (*owner, *since)).unzip();
         let (south_west, north_east) = query.bounds.unwrap_or(((-90.0, -180.0), (90.0, 180.0)));
         let rows: Vec<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {WHERE_COLUMNS} FROM {WHERES}
              WHERE w.owner_id = ANY($2) AND w.at >= $4 AND w.at < $5
-               AND (w.source = 2 OR w.owner_id = $1 OR (w.owner_id = ANY($3) AND {had}))
+               AND (w.source = 2 OR w.owner_id = $1
+                    OR ({had} AND EXISTS (SELECT 1 FROM unnest($3::uuid[], $13::timestamptz[]) AS seen (owner_id, since)
+                                          WHERE seen.owner_id = w.owner_id AND seen.since <= {BEGAN})))
                AND w.south <= $8 AND w.north >= $6
                AND CASE WHEN $7 <= $9 THEN w.west <= $9 AND w.east >= $7 ELSE w.east >= $7 OR w.west <= $9 END
                AND ($10::timestamptz IS NULL OR (w.at, w.id) < ($10, $11))
@@ -284,7 +393,7 @@ impl Geo {
         )))
         .bind(viewer)
         .bind(query.owners)
-        .bind(Vec::from_iter(live.iter().copied()))
+        .bind(seen)
         .bind(query.from)
         .bind(query.to)
         .bind(south_west.0)
@@ -294,31 +403,37 @@ impl Geo {
         .bind(query.after.map(|(at, _)| at))
         .bind(query.after.map(|(_, id)| id))
         .bind(query.limit)
+        .bind(since)
         .fetch_all(&self.core.db)
         .await?;
-        Ok(rows
+        let next = rows.last().filter(|_| rows.len() as i64 == query.limit).map(|row| (row.at, row.id));
+        let rows = self.with_their_things(Some(viewer), rows).await?;
+        let wheres = rows
             .into_iter()
             .filter(|row| row.may_be_had(Some(viewer), &live))
             .map(|row| row.shown_to(Some(viewer)))
-            .collect())
+            .collect();
+        Ok(Found { wheres, next })
     }
 
     /// The recaps of these friends that `viewer` may have right now: the
     /// entries that show them exist for the viewer only then.
     pub async fn recaps_seen(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        let live = Vec::from_iter(self.seen_live(viewer, owners).await?);
-        if live.is_empty() {
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.seen_live(viewer, owners).await?.into_iter().unzip();
+        if seen.is_empty() {
             return Ok(Vec::new());
         }
         Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT w.id FROM geo_wheres w
-             WHERE w.owner_id = ANY($2) AND w.recap AND w.at > $3 AND {had}
+             JOIN unnest($2::uuid[], $4::timestamptz[]) AS seen (owner_id, since) ON seen.owner_id = w.owner_id
+             WHERE w.recap AND w.at > $3 AND seen.since <= {BEGAN} AND {had}
              ORDER BY w.at DESC LIMIT {MAX_RECAPS}",
             had = Audience::sql_includes("w.audience", "w.audience_ids", "$1"),
         )))
         .bind(viewer)
-        .bind(live)
+        .bind(seen)
         .bind(Utc::now() - Duration::days(RECAP_DAYS))
+        .bind(since)
         .fetch_all(&self.core.db)
         .await?)
     }
@@ -339,6 +454,7 @@ impl Geo {
         .bind(trip_ids)
         .fetch_all(&self.core.db)
         .await?;
+        let rows = self.with_their_things(Some(viewer), rows).await?;
         let mut along: HashMap<Uuid, Vec<Where>> = HashMap::new();
         for place in self.shown(Some(viewer), rows).await? {
             if let Some(trip_id) = place.trip_id {
@@ -364,11 +480,14 @@ impl Geo {
         let ctx = self.ctx_of(row.owner_id).await?;
         let state = self.load_state(row.owner_id).await?;
         let (pin, now) = (state.as_ref().map(|state| &state.pin), Utc::now());
-        let audience = row.audience();
+        let since = graph::friends_since_many(&self.core, row.owner_id, friends).await?;
         Ok(friends
             .iter()
             .copied()
-            .filter(|friend| audience.includes(*friend) && visibility::sees_live(&ctx, pin, *friend, now))
+            .filter(|friend| {
+                since.get(friend).is_some_and(|since| row.was_seen_by(*friend, *since))
+                    && visibility::sees_live(&ctx, pin, *friend, now)
+            })
             .collect())
     }
 
@@ -499,45 +618,70 @@ impl Geo {
 
     // ── Trips ────────────────────────────────────────────────────────────
 
-    /// Keeps a live fix of someone on a trip for the trip's recap.
+    /// Keeps a live fix of someone on a trip for the trip's recap, with who
+    /// sees them there. A fix that arrives late is left out: nobody saw them
+    /// live then, and who might have can no longer be told.
     pub(crate) async fn leave_trail(
         &self,
-        trip: &TripCtx,
+        ctx: &OwnerCtx,
         state: &mut LiveState,
         point: Point,
         at_ms: i64,
     ) -> AppResult<()> {
+        let Some(trip) = &ctx.trip else { return Ok(()) };
+        let now = Utc::now();
+        if now.timestamp_millis() - at_ms > geoindex::LIVE_WINDOW.num_milliseconds() {
+            return Ok(());
+        }
         let mark = state.trail.filter(|mark| mark.trip_id == trip.id);
         let count = mark.map_or(0, |mark| mark.count);
         let step = TRAIL_STEP_M * 2f64.powf(f64::from(count) / TRAIL_DOUBLES_AFTER);
         if at_ms < trip.started_ms || mark.is_some_and(|mark| math::distance(mark.at, point) < step) {
             return Ok(());
         }
+        let seen_by = Audience::of(ctx, now);
+        let (audience, audience_ids) = seen_by.to_stored();
         sqlx::query(
-            "INSERT INTO geo_trip_points (trip_id, at, lat, lng)
-             SELECT id, $2, $3, $4 FROM geo_trips WHERE id = $1 AND status = 1 ON CONFLICT DO NOTHING",
+            "INSERT INTO geo_trip_points (trip_id, at, lat, lng, audience, audience_ids)
+             SELECT id, $2, $3, $4, $5, $6 FROM geo_trips WHERE id = $1 AND status = 1 ON CONFLICT DO NOTHING",
         )
         .bind(trip.id)
-        .bind(DateTime::from_timestamp_millis(at_ms).unwrap_or_default())
+        // A phone's clock may run ahead: what is seen now must not count as
+        // later than a friendship that begins in a moment.
+        .bind(DateTime::from_timestamp_millis(at_ms).unwrap_or_default().min(now))
         .bind(point.0)
         .bind(point.1)
+        .bind(audience)
+        .bind(audience_ids)
         .execute(&self.core.db)
         .await?;
         state.trail = Some(TrailMark { trip_id: trip.id, at: point, count: count + 1 });
         Ok(())
     }
 
-    async fn trail(
-        &self,
-        conn: &mut PgConnection,
-        trip_id: Uuid,
-        since: DateTime<Utc>,
-    ) -> AppResult<Vec<(DateTime<Utc>, f64, f64)>> {
-        Ok(sqlx::query_as("SELECT at, lat, lng FROM geo_trip_points WHERE trip_id = $1 AND at >= $2 ORDER BY at")
-            .bind(trip_id)
-            .bind(since)
-            .fetch_all(conn)
-            .await?)
+    async fn trail(&self, conn: &mut PgConnection, trip_id: Uuid, since: DateTime<Utc>) -> AppResult<Vec<TrailPoint>> {
+        Ok(sqlx::query_as(
+            "SELECT at, lat, lng, audience, audience_ids FROM geo_trip_points WHERE trip_id = $1 AND at >= $2 ORDER BY at",
+        )
+        .bind(trip_id)
+        .bind(since)
+        .fetch_all(conn)
+        .await?)
+    }
+
+    /// The places whose address a route of this trip must not tell: the
+    /// traveller's private ones (home, work and school always are), and a
+    /// destination that is hidden from others.
+    async fn private_places(&self, conn: &mut PgConnection, trip_id: Uuid) -> AppResult<Vec<PrivatePlace>> {
+        Ok(sqlx::query_as(
+            "SELECT p.lat, p.lng, p.radius_m FROM geo_places p JOIN geo_trips t ON t.user_id = p.owner_id
+             WHERE t.id = $1 AND p.visibility = 5
+             UNION ALL
+             SELECT dest_lat, dest_lng, arrive_radius_m FROM geo_trips WHERE id = $1 AND dest_hidden",
+        )
+        .bind(trip_id)
+        .fetch_all(conn)
+        .await?)
     }
 
     /// Who may have the recap of a trip that is about to end, asked before
@@ -548,7 +692,7 @@ impl Geo {
             return Ok(None);
         }
         if trip.dest_hidden {
-            return Ok(Some(Audience::Only(Vec::new())));
+            return Ok(Some(Audience::nobody()));
         }
         if trip.shared_with.is_empty() {
             return Ok(Some(Audience::of(&ctx, Utc::now())));
@@ -564,18 +708,29 @@ impl Geo {
         trip: &TripRow,
         audience: Option<Audience>,
     ) -> AppResult<()> {
-        let ongoing: Vec<(Uuid, DateTime<Utc>)> =
-            sqlx::query_as("SELECT id, at FROM geo_wheres WHERE trip_id = $1 AND ongoing")
-                .bind(trip.id)
-                .fetch_all(&mut *conn)
-                .await?;
-        for (id, since) in ongoing {
-            self.add_route(&mut *conn, id, trip.id, since).await?;
+        let ongoing: Vec<Ongoing> = sqlx::query_as(
+            "SELECT id, trip_id, at, audience, audience_ids FROM geo_wheres WHERE trip_id = $1 AND ongoing FOR UPDATE",
+        )
+        .bind(trip.id)
+        .fetch_all(&mut *conn)
+        .await?;
+        for thing in ongoing {
+            self.add_route(&mut *conn, &thing).await?;
         }
-        if let Some(audience) = audience
-            && let Some(route) = route_of(&self.trail(&mut *conn, trip.id, DateTime::UNIX_EPOCH).await?)
-        {
-            let private = matches!(&audience, Audience::Only(viewers) if viewers.is_empty());
+        let recap = match audience {
+            Some(audience) => {
+                let trail = self.trail(&mut *conn, trip.id, DateTime::UNIX_EPOCH).await?;
+                let private = self.private_places(&mut *conn, trip.id).await?;
+                shared_part(&trail, &private)
+                    .map(|(route, seen_by)| (route, audience.and(&seen_by)))
+                    .filter(|(_, audience)| !audience.is_nobody())
+                    // Nothing of it is for others: the traveller has all of it.
+                    .or_else(|| Some((route_of(&trail)?, Audience::nobody())))
+            }
+            None => None,
+        };
+        if let Some((route, audience)) = recap {
+            let private = audience.is_nobody();
             let point = route.points[0];
             let recording = Recording {
                 at: route.ended_at,
@@ -603,21 +758,23 @@ impl Geo {
         Ok(())
     }
 
-    async fn add_route(
-        &self,
-        conn: &mut PgConnection,
-        where_id: Uuid,
-        trip_id: Uuid,
-        since: DateTime<Utc>,
-    ) -> AppResult<()> {
-        let Some(route) = route_of(&self.trail(&mut *conn, trip_id, since).await?) else { return Ok(()) };
+    /// Gives something that lasted the way its owner went meanwhile. It is
+    /// then for those who saw the whole of it.
+    async fn add_route(&self, conn: &mut PgConnection, thing: &Ongoing) -> AppResult<()> {
+        let Some(trip_id) = thing.trip_id else { return Ok(()) };
+        let trail = self.trail(&mut *conn, trip_id, thing.at).await?;
+        let private = self.private_places(&mut *conn, trip_id).await?;
+        let Some((route, seen_by)) = shared_part(&trail, &private) else { return Ok(()) };
+        let audience = Audience::from_stored(thing.audience, &thing.audience_ids).and(&seen_by);
+        let (audience, audience_ids) = audience.to_stored();
         let (south, west, north, east) = extent(route.points[0], Some(&route));
         sqlx::query(
             "UPDATE geo_wheres SET route = $2, route_started_at = $3, route_ended_at = $4, south = LEAST(south, $5),
-                    west = LEAST(west, $6), north = GREATEST(north, $7), east = GREATEST(east, $8)
+                    west = LEAST(west, $6), north = GREATEST(north, $7), east = GREATEST(east, $8),
+                    audience = $9, audience_ids = $10
              WHERE id = $1",
         )
-        .bind(where_id)
+        .bind(thing.id)
         .bind(sqlx::types::Json(route.points))
         .bind(route.started_at)
         .bind(route.ended_at)
@@ -625,10 +782,22 @@ impl Geo {
         .bind(west)
         .bind(north)
         .bind(east)
+        .bind(audience)
+        .bind(audience_ids)
         .execute(conn)
         .await?;
         Ok(())
     }
+}
+
+/// A `Where` recorded as ongoing, for its route.
+#[derive(sqlx::FromRow)]
+struct Ongoing {
+    id: Uuid,
+    trip_id: Option<Uuid>,
+    at: DateTime<Utc>,
+    audience: i16,
+    audience_ids: Vec<Uuid>,
 }
 
 /// Says that recaps are gone, so their entries go too.
@@ -657,7 +826,7 @@ impl Whereabouts for Geo {
             return Ok(None);
         }
         let audience = Audience::of(&ctx, now);
-        if matches!(&audience, Audience::Only(viewers) if viewers.is_empty()) {
+        if audience.is_nobody() {
             return Ok(None);
         }
         let trip_id = ctx.trip.as_ref().map(|trip| trip.id);
@@ -704,20 +873,19 @@ impl Whereabouts for Geo {
     }
 
     async fn finish(&self, conn: &mut PgConnection, owner: Uuid, subject: SubjectKey) -> AppResult<()> {
-        let over: Vec<(Uuid, Option<Uuid>, DateTime<Utc>)> = sqlx::query_as(
+        let over: Vec<Ongoing> = sqlx::query_as(
             "UPDATE geo_wheres SET ongoing = false
-             WHERE owner_id = $1 AND subject_type = $2 AND subject_id = $3 AND ongoing RETURNING id, trip_id, at",
+             WHERE owner_id = $1 AND subject_type = $2 AND subject_id = $3 AND ongoing
+             RETURNING id, trip_id, at, audience, audience_ids",
         )
         .bind(owner)
         .bind(subject.0)
         .bind(subject.1)
         .fetch_all(&mut *conn)
         .await?;
-        for (id, trip_id, since) in over {
-            if let Some(trip_id) = trip_id {
-                // (Without a kept way the trip ended first, and gave it one.)
-                self.add_route(&mut *conn, id, trip_id, since).await?;
-            }
+        for thing in over {
+            // (Without a kept way the trip ended first, and gave it one.)
+            self.add_route(&mut *conn, &thing).await?;
         }
         Ok(())
     }
@@ -808,12 +976,51 @@ mod tests {
         assert_eq!(simplified(&walk).len(), 2);
     }
 
+    /// A way straight to the north, a point every 100 m, seen by all friends.
+    fn way(points: u32) -> Vec<TrailPoint> {
+        let now = Utc::now();
+        (0..points)
+            .map(|i| {
+                let (lat, lng) = math::destination(10.0, 20.0, 0.0, f64::from(i) * 100.0);
+                TrailPoint { at: now + Duration::minutes(i.into()), lat, lng, audience: 0, audience_ids: Vec::new() }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_others_have_of_a_way_stops_short_of_private_places() {
+        let trail = way(21);
+        let (route, seen_by) = shared_part(&trail, &[]).unwrap();
+        assert_eq!((route.points.len(), seen_by), (2, Audience::Friends));
+        let private = |i: usize, radius_m| (trail[i].lat, trail[i].lng, radius_m);
+        // From home (80 m) to work (150 m), past a private place on the way.
+        let (route, _) = shared_part(&trail, &[private(0, 80.0), private(20, 150.0), private(10, 50.0)]).unwrap();
+        assert_eq!(route.points, vec![trail[3].point(), trail[16].point()]);
+        assert_eq!((route.started_at, route.ended_at), (trail[3].at, trail[16].at), "nor when they were there");
+        assert!(shared_part(&trail, &[private(10, 5000.0)]).is_none(), "all of it was at home");
+        assert!(shared_part(&trail[..4], &[private(0, 80.0)]).is_none(), "one point is no way");
+    }
+
+    #[test]
+    fn a_way_is_for_who_saw_all_of_it() {
+        let (ren, kai) = (Uuid::now_v7(), Uuid::now_v7());
+        let mut trail = way(6);
+        (trail[2].audience, trail[2].audience_ids) = (1, vec![ren]);
+        assert_eq!(shared_part(&trail, &[]).unwrap().1, Audience::FriendsExcept(vec![ren]));
+        (trail[4].audience, trail[4].audience_ids) = (2, vec![ren, kai]);
+        assert_eq!(shared_part(&trail, &[]).unwrap().1, Audience::Only(vec![kai]));
+        (trail[5].audience, trail[5].audience_ids) = (2, Vec::new());
+        assert!(shared_part(&trail, &[]).unwrap().1.is_nobody());
+    }
+
     #[test]
     fn standing_still_is_no_route() {
-        let now = Utc::now();
+        let trail = way(2);
         assert_eq!(route_of(&[]), None);
-        assert_eq!(route_of(&[(now, 10.0, 20.0)]), None);
-        let route = route_of(&[(now, 10.0, 20.0), (now + Duration::minutes(5), 10.01, 20.0)]).unwrap();
+        assert_eq!(route_of(&trail[..1]), None);
+        let far = TrailPoint { lat: 10.01, lng: 20.0, ..trail[1].clone() };
+        let start = TrailPoint { lat: 10.0, lng: 20.0, ..trail[0].clone() };
+        let route = route_of(&[start, far]).unwrap();
         assert_eq!(route.points, vec![(10.0, 20.0), (10.01, 20.0)]);
         assert_eq!(extent(route.points[0], Some(&route)), (10.0, 20.0, 10.01, 20.0));
     }

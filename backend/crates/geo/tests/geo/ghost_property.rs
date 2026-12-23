@@ -15,6 +15,10 @@
 //! the activity log makes of what she does, every realtime push to his devices, every
 //! notification addressed to him, every activity entry of Aoi's that
 //! friends may see — and must be the same in both worlds.
+//!
+//! The rule has a second half, about later: **what a friend could not know
+//! when it happened stays unknown.** For every way of being shut out, and
+//! every kind of thing, nothing done meanwhile says where once it is over.
 use crate::common;
 
 use std::collections::HashMap;
@@ -232,13 +236,14 @@ impl World {
             if let Some(trip_id) = own {
                 // The way so far (the script's fixes are older than the trip).
                 sqlx::query(
-                    "INSERT INTO geo_trip_points (trip_id, at, lat, lng)
-                     SELECT t.id, t.started_at + make_interval(secs => i), $2 + i * 0.002, $3
+                    "INSERT INTO geo_trip_points (trip_id, at, lat, lng, audience, audience_ids)
+                     SELECT t.id, t.started_at + make_interval(secs => i), $2 + i * 0.002, $3, 1, ARRAY[$4]
                      FROM geo_trips t, generate_series(1, 5) AS i WHERE t.id = $1::uuid",
                 )
                 .bind(trip_id.as_str().expect("an ID"))
                 .bind(aois.0)
                 .bind(aois.1)
+                .bind(self.ren.id)
                 .execute(&ctx.app.core.db)
                 .await
                 .expect("the way");
@@ -498,5 +503,158 @@ async fn frozen_by_default_the_prober_stands_where_she_is() {
 async fn frozen_by_default_random_walks() {
     for seed in [4, 5, 6] {
         frozen_out_viewer_learns_nothing(seed, true).await;
+    }
+}
+
+/// Why Ren does not see where Aoi is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ShutOut {
+    Frozen,
+    Blurred,
+    FrozenForEveryone,
+    /// Not friends yet.
+    Stranger,
+    Unfriended,
+    Blocked,
+}
+
+impl ShutOut {
+    async fn begin(self, ctx: &Ctx, aoi: &TestUser, ren: &TestUser, kai: &TestUser) {
+        if self != Self::Stranger {
+            ctx.befriend(aoi, ren).await;
+        }
+        match self {
+            Self::Frozen => drop(ctx.ghost(aoi, &[ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap()),
+            Self::Blurred => drop(ctx.ghost(aoi, &[ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap()),
+            Self::FrozenForEveryone => {
+                ctx.ghost(aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+                ctx.ghost(aoi, &[kai], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+            }
+            Self::Stranger => {}
+            Self::Unfriended => ctx.unfriend(aoi, ren).await,
+            Self::Blocked => {
+                let request = json!({ "userId": ren.id });
+                let blocked = rpc(ctx, aoi, "social.v1.FriendService/BlockUser", request).await;
+                assert!(blocked["error"].is_null(), "{blocked}");
+            }
+        }
+    }
+
+    async fn end(self, ctx: &Ctx, aoi: &TestUser, ren: &TestUser) {
+        match self {
+            Self::Frozen | Self::Blurred => {
+                ctx.ghost(aoi, &[ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+            }
+            Self::FrozenForEveryone => drop(ctx.ghost(aoi, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap()),
+            Self::Stranger | Self::Unfriended => ctx.befriend(aoi, ren).await,
+            Self::Blocked => {
+                let request = json!({ "userId": ren.id });
+                let unblocked = rpc(ctx, aoi, "social.v1.FriendService/UnblockUser", request).await;
+                assert!(unblocked["error"].is_null(), "{unblocked}");
+                ctx.befriend(aoi, ren).await;
+            }
+        }
+    }
+}
+
+/// Every place `viewer` is told in the lists made of what Aoi does.
+async fn told_places(ctx: &Ctx, viewer: &TestUser, aoi: &TestUser) -> Vec<Value> {
+    fn places(value: &Value, found: &mut Vec<Value>) {
+        match value {
+            Value::Object(fields) => {
+                for (name, value) in fields {
+                    if name == "where" || name == "latestLocation" {
+                        found.push(value.clone());
+                    } else {
+                        places(value, found);
+                    }
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|item| places(item, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for (path, request) in [
+        ("feed.v1.HappeningService/ListHappenings", json!({})),
+        ("feed.v1.ActivityService/ListUserActivity", json!({ "userId": aoi.id, "page": { "limit": 100 } })),
+        ("feed.v1.ActivityService/ListFriendsActivity", json!({ "page": { "limit": 100 } })),
+        ("feed.v1.HomeFeedService/ListHomeFeed", json!({})),
+        ("feed.v1.MapStoryService/ListMapStories", json!({})),
+    ] {
+        let answer = rpc(ctx, viewer, path, request).await;
+        assert!(answer["error"].is_null(), "{path}: {answer}");
+        assert!(!answer.to_string().contains("geo.trip") || !places_of(&answer).is_empty(), "a recap without its way");
+        places(&answer, &mut found);
+    }
+    return found;
+
+    fn places_of(value: &Value) -> Vec<Value> {
+        let mut found = Vec::new();
+        places(value, &mut found);
+        found
+    }
+}
+
+#[tokio::test]
+async fn what_happened_while_shut_out_stays_unknown_afterwards() {
+    let ctx = start().await;
+    for shut_out in [
+        ShutOut::Frozen,
+        ShutOut::Blurred,
+        ShutOut::FrozenForEveryone,
+        ShutOut::Stranger,
+        ShutOut::Unfriended,
+        ShutOut::Blocked,
+    ] {
+        let (aoi, ren, kai) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("kai").await);
+        ctx.befriend(&aoi, &kai).await;
+        let spot = somewhere();
+        ctx.report(&aoi, vec![sample(spot, next_fix_time(aoi.id))]).await;
+        shut_out.begin(&ctx, &aoi, &ren, &kai).await;
+
+        // Everything there is, on a trip, with a stream all along it.
+        let target = offset(spot, 90.0, 5000.0);
+        let trip = json!({ "destination": { "position": point_json(target) } });
+        let trip = rpc(&ctx, &aoi, "geo.v1.TripService/StartTrip", trip).await;
+        assert!(trip["error"].is_null(), "{trip}");
+        let core = &ctx.app.core;
+        let stream = (SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, Uuid::now_v7());
+        let here = core.wheres.here(aoi.id, Utc::now(), true).await.unwrap();
+        let mut conn = core.db.acquire().await.unwrap();
+        core.wheres.record_ongoing(&mut conn, aoi.id, stream, here).await.unwrap().expect("a stream somewhere");
+        let mut posts = Vec::new();
+        for (step, (kind, subject_type, audience)) in POSTS.iter().enumerate() {
+            let at = offset(spot, 90.0, 150.0 * (step + 1) as f64);
+            ctx.report(&aoi, vec![sample(at, next_fix_time(aoi.id))]).await;
+            posts.push((*subject_type, ctx.act(&aoi, kind, *subject_type, *audience, true).await));
+        }
+        posts.push((SubjectType::SUBJECT_TYPE_LIVE_STREAM, stream.1));
+        for kind in [SubjectType::SUBJECT_TYPE_MOMENT, SubjectType::SUBJECT_TYPE_VLOG] {
+            posts.push((kind, ctx.act(&aoi, "test.shown_by_its_domain", kind, ActivityAudience::Private, true).await));
+        }
+        let check_in = json!({ "position": point_json(offset(spot, 90.0, 1350.0)), "message": "いまここ！" });
+        let checked = rpc(&ctx, &aoi, "geo.v1.PlaceService/CheckIn", check_in).await;
+        assert!(checked["error"].is_null(), "{checked}");
+        core.wheres.finish(&mut conn, aoi.id, stream).await.unwrap();
+        rpc(&ctx, &aoi, "geo.v1.TripService/EndTrip", json!({ "tripId": trip["trip"]["id"] })).await;
+        ctx.deliver_activity(aoi.id).await;
+
+        shut_out.end(&ctx, &aoi, &ren).await;
+        assert_eq!(told_places(&ctx, &ren, &aoi).await, Vec::<Value>::new(), "{shut_out:?}");
+        for (kind, id) in &posts {
+            let known = core.wheres.of_subjects(ren.id, *kind, &[*id]).await.unwrap();
+            assert!(known.is_empty(), "{shut_out:?}: {kind:?}");
+            let known = core.wheres.of_subjects(kai.id, *kind, &[*id]).await.unwrap();
+            assert_eq!(known.len(), 1, "{shut_out:?}: Kai saw {kind:?} all along");
+        }
+        let kais = told_places(&ctx, &kai, &aoi).await;
+        assert!(kais.iter().any(|place| !place["route"].is_null()), "{shut_out:?}: Kai has the recap");
+
+        // From now on Ren sees her, and what she does now.
+        let last = offset(spot, 90.0, 1500.0);
+        ctx.report(&aoi, vec![sample(last, next_fix_time(aoi.id))]).await;
+        let note = ctx.note(&aoi).await;
+        assert_eq!(ctx.on_map(&ren).await, [note], "{shut_out:?}");
     }
 }

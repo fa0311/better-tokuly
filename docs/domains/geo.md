@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migration `0300_geo.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0304_geo_wheres.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -130,19 +130,35 @@ is decided on every read, by its source:
 
 | Source | Recorded | Who gets it |
 |---|---|---|
-| the owner's **own position** | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map`, the position is live and some friend sees it precisely | the owner; a friend who sees them precisely and live when reading (`visibility::sees_live`) and also did when it was recorded (the stored `Audience`), so lifting ghost mode does not reveal what was posted meanwhile |
+| the owner's **own position** | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map`, the position is live and some friend sees it precisely | the owner; a friend for whom both halves of the ghost rule hold (below) |
 | a **place they named** (a venue, a place tag) | whatever the setting: it is not their position | whoever may see the thing it is on; one everyone could see is withheld while the author is under 18 |
+
+**The ghost rule has two halves, and an own position needs both**: the viewer sees the author's precise, live position
+*now* (`visibility::sees_live`), *and* did when it was recorded (the stored `Audience`, and they were friends by then).
+Hiding takes effect on what was posted before, at the next read. Lifting ghost mode, unfreezing, unblurring, becoming
+friends or being unblocked never reveals what was posted meanwhile. The property test (`ghost_property.rs`) holds both
+halves for every kind of thing.
+
+What is read is what is there: the domain of the thing is asked on every read (`Subjects::seen_among`), so a deleted
+post, one whose audience no longer has the viewer, and a story after its day are off the map at the next read, whether
+or not the event about it has arrived.
 
 Everyone else gets the thing without a word that a position exists. Recording nothing is never an error, and
 `RemoveWhere` answers the same whether or not there was one.
 
 - **Routes** are simplified to points within 20 m of the line, 200 at most (a long way gets a wider tolerance).
+  A route is a position at every point of it: it is for those who saw the traveller precisely at all of them
+  (`geo_trip_points.audience`), so whoever was shut out for a part of the way has none of it. Others get it from where
+  the traveller was 200 m outside their private places (home, work and school always are) to where they last were, and
+  from a hidden destination likewise: a route does not lead to the door.
 - **On a trip**, what is recorded carries the trip, shown only to those who see it. A stream's `Where` is *ongoing*:
   while it runs on a trip its route is read from the trip; there is no second live position.
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
   on the way, while `record_history` and the setting are on. As a whole it is the traveller's position: for the friends
   who could see the trip, and for the traveller alone when it led to a friend or a private place. It goes with the trip
   (deletion, retention: `geo.recap.deleted`). The way is kept in `geo_trip_points` only while the trip runs.
+- **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
+  profiles list recaps of the last 30 days.
 - **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion,
   the account's, and a birthdate corrected to a minor's (all own positions, and the setting goes off). Turning the
   setting off stops recording and leaves what is there.
@@ -305,7 +321,7 @@ Through `tokuly_core::outbound::notify`; the actor is the other person.
 | `geo.sos_resolved` | the people alerted | Resolved by the sender or by timeout. |
 
 Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; friends with location, private
-and without location unless every friend sees the precise pin) `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
+and without location unless every friend sees the precise pin), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
 whose footprints are visible to nobody and unless every friend sees the precise pin). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 

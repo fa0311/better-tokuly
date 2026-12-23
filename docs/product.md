@@ -66,7 +66,7 @@ Every feature, in every app and every domain, follows these.
   | A watch party they host | no guests by link (`allow_guests` is stored off); one that let guests in before keeps them until it is turned off, and one that passes to them from another host is turned off then (guests already in stay) | guests as chosen |
   | The activity log on their profile | friends only, public entries included (read each time) | public entries for everyone |
   | Comments, and replies in communities | as everyone's: a comment is addressed to the audience of what it stands under, and that audience was settled by the thread's owner, by the rows above when the owner is under 16; narrowing one voice in it would only leave a gap in the conversation | same |
-  | Location | footprints reach friends only, whatever the setting; nearby discovery and "show on the map what I post" (where they were, on anything they post, moments and trip recaps included) are off by default; a birthdate corrected to under 18 turns the latter off and deletes the positions recorded while it was on; the live position reaches friends only once the minor turns sharing on (the first run asks): until then friends see nothing even when the device reports, so it never rests on one client having asked; accounts that already shared keep what they have | same |
+  | Location | footprints reach friends only, whatever the setting; nearby discovery and "show on the map what I post" (where they were, on anything they post, moments and trip recaps included) are off by default, for an account without a birthdate too, and nothing turns them on but the person: not an earlier yes to the location on moments, not a birthdate that makes them an adult; a birthdate corrected to under 18 turns the latter off and deletes the positions recorded while it was on; the live position reaches friends only once the minor turns sharing on (the first run asks): until then friends see nothing even when the device reports, so it never rests on one client having asked; accounts that already shared keep what they have | same |
   | A place tag on a note everyone sees | a public note is posted for followers, so it keeps its place | refused (`PLACE_NOT_PUBLIC`), on posting and when a note is made public, rather than dropped unseen; notes for followers and friends keep it; a place already on a public note (tagged before the rule, or before the birthdate changed) is kept and shown to the author alone until they are 18: a place told to everyone would reach further than footprints do |
   | Money | a monthly payment limit; no paid gifts received on a live stream | same |
   | Other servers and apps | no federation and no posts from other servers; a friend cannot hand them to a mini app | same |
@@ -89,6 +89,12 @@ Every feature, in every app and every domain, follows these.
   person-to-person decision is the reach policy's, one table in code
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).
+- **Where someone was follows where they are.** What a person does may say where they were (a post, a stream, a trip's
+  recap). A friend is told only if they see the person's precise position now **and** did when it happened. Hiding works
+  at once, on what was posted before too; lifting ghost mode, unfreezing, unblurring, becoming friends or being
+  unblocked never reveals what was posted meanwhile. Others never get a route to the door of a private place. What is
+  deleted or no longer for a viewer is off their map at the next look
+  ([`docs/domains/geo.md`](domains/geo.md#where-things-happened)).
 - **Uploads are screened on this server.** Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
   party. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What

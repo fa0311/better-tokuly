@@ -444,7 +444,7 @@ impl Audience {
     /// Who sees the owner of `ctx` precisely at `now`.
     pub fn of(ctx: &OwnerCtx, now: DateTime<Utc>) -> Self {
         if !ctx.active {
-            return Self::Only(Vec::new());
+            return Self::nobody();
         }
         let now_ms = now.timestamp_millis();
         let alerted: &[Uuid] = ctx.sos.as_ref().map_or(&[], |sos| sos.notify.as_slice());
@@ -475,6 +475,36 @@ impl Audience {
             Self::Friends => true,
             Self::FriendsExcept(hidden) => !hidden.contains(&friend),
             Self::Only(shown) => shown.contains(&friend),
+        }
+    }
+
+    /// Nobody at all.
+    pub fn nobody() -> Self {
+        Self::Only(Vec::new())
+    }
+
+    pub fn is_nobody(&self) -> bool {
+        matches!(self, Self::Only(shown) if shown.is_empty())
+    }
+
+    /// Those in both: who saw the person at one moment and at another.
+    pub fn and(self, other: &Self) -> Self {
+        match (self, other) {
+            (Self::Friends, other) => other.clone(),
+            (audience, Self::Friends) => audience,
+            (Self::FriendsExcept(mut hidden), Self::FriendsExcept(more)) => {
+                hidden.extend(more);
+                hidden.sort();
+                hidden.dedup();
+                Self::FriendsExcept(hidden)
+            }
+            (Self::Only(mut shown), other) => {
+                shown.retain(|friend| other.includes(*friend));
+                Self::Only(shown)
+            }
+            (hidden, Self::Only(shown)) => {
+                Self::Only(shown.iter().copied().filter(|friend| hidden.includes(*friend)).collect())
+            }
         }
     }
 
@@ -1336,6 +1366,24 @@ pub(crate) mod tests {
             }
         }
         assert!(cases > 300);
+        let stranger = Uuid::now_v7();
+        let audiences = [
+            Audience::Friends,
+            Audience::FriendsExcept(vec![friends[0]]),
+            Audience::FriendsExcept(vec![friends[1], stranger]),
+            Audience::Only(vec![friends[0], stranger]),
+            Audience::Only(vec![friends[1]]),
+            Audience::nobody(),
+        ];
+        for one in &audiences {
+            for other in &audiences {
+                let both = one.clone().and(other);
+                for friend in friends.iter().chain([&stranger]) {
+                    let expected = one.includes(*friend) && other.includes(*friend);
+                    assert_eq!(both.includes(*friend), expected, "{one:?} and {other:?}");
+                }
+            }
+        }
         let mut gone = active_ctx();
         gone.active = false;
         assert_eq!(Audience::of(&gone, now), Audience::Only(Vec::new()));

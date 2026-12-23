@@ -3,7 +3,7 @@
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
-realtime `MomentsEvent`), `2503_moments_vlogs.sql` and `2506_moments_where.sql`. Depends on `identity`,
+realtime `MomentsEvent`), `2503_moments_vlogs.sql` and `2506_moments_where.sql` to `2509_moments_where_only.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -79,7 +79,7 @@ On time is up to the announcement plus the window (and an upload grace);
 | the owner | every own moment, every day, in full, with the location |
 | a friend (or close friend, by the moment's audience) | the owner's moment of the owner's day; never across a block, never of a suspended or deleted account; without the region, which says roughly where the owner is |
 | … without a live moment of their own day | the same, **locked**: pictures as ThumbHash and colour only, no caption, location or reactions; a deleted own moment locks again, and so does a prompt on its way to the viewer |
-| … unlocked | everything; the location only while they see the owner's precise live position, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
+| … unlocked | everything; the location only if they see the owner's precise live position now and did when it was taken, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
 | anyone else | nothing (`MOMENT_NOT_FOUND`, as for a moment that does not exist) |
 
 Reactions are listed without people on either side of a block with the viewer

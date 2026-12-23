@@ -11,7 +11,7 @@
 //!
 //! Every vlog shown to someone other than its owner is recorded
 //! (`moment_vlog_deliveries`): they can still report it after it is gone.
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use chrono::{Months, NaiveDate, Timelike};
 use tokuly_core::{events, prelude::*, wheres::Where};
@@ -242,6 +242,36 @@ impl Moments {
             && graph::are_friends(core, owner, viewer).await?
             && graph::may_see(core, owner, Some(viewer), vlog.content_audience()).await?;
         Ok(allowed.then_some(vlog))
+    }
+
+    /// Of `ids`, the vlogs `viewer` may see now ([`Self::visible_vlog`] for
+    /// many).
+    pub(crate) async fn visible_vlogs(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        let audience = AudienceViewer::load(&self.core, Some(viewer)).await?;
+        let seen: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT v.id FROM moment_vlogs v
+             JOIN users u ON u.id = v.user_id
+             WHERE v.id = ANY($1) AND v.deleted_at IS NULL
+               AND (v.user_id = $2
+                    OR (v.posted_at > now() - make_interval(hours => {VISIBLE_HOURS})
+                        AND v.user_id = ANY($3) AND v.user_id <> ALL($4)
+                        AND u.deleted_at IS NULL AND u.banned_at IS NULL
+                        AND (v.audience = {friends}
+                             OR (v.audience = {close} AND v.user_id = ANY($5))
+                             OR (v.audience = {circle} AND v.circle_id = ANY($6)))))",
+            friends = audience::FRIENDS,
+            close = audience::CLOSE_FRIENDS,
+            circle = audience::CIRCLE,
+        )))
+        .bind(ids)
+        .bind(viewer)
+        .bind(audience.friend_ids())
+        .bind(audience.hidden_ids())
+        .bind(audience.close_friend_of())
+        .bind(audience.circle_ids())
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(seen.into_iter().collect())
     }
 
     /// Friends' vlogs of the last [`VISIBLE_HOURS`] that `viewer` may see,

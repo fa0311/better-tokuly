@@ -8,7 +8,7 @@
 //! and for everyone it was shown to unlocked — and a reaction also after it
 //! was replaced or taken back, for the moment's owner, the reactor and
 //! everyone the moment was shown to. Until the purge.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -75,6 +75,14 @@ impl SubjectResolver for MomentSubjects {
         let Some(moment) = self.0.visible_moment(viewer, id).await? else { return Ok(None) };
         let locked = moment.user_id != viewer && !self.0.unlocked(viewer).await?;
         Ok(Some(moment_info(&moment, locked)))
+    }
+
+    /// Of someone else's locked moment nothing but the lock is to be seen.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        match viewer {
+            Some(viewer) => self.0.open_moments(viewer, ids).await,
+            None => Ok(HashSet::new()),
+        }
     }
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
@@ -157,6 +165,13 @@ impl SubjectResolver for VlogSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
         Ok(self.0.visible_vlog(viewer, id).await?.as_ref().map(vlog_info))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        match viewer {
+            Some(viewer) => self.0.visible_vlogs(viewer, ids).await,
+            None => Ok(HashSet::new()),
+        }
     }
 
     /// Also after it was deleted or its 24 hours are over, for its owner

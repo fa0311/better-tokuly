@@ -1,6 +1,6 @@
 # feed — ログ・マップストーリー・ニュース
 
-Crate `tokuly-feed`, migration `1300_feed.sql`, `1301_feed_news_training.sql`, `1302_feed_followers_index.sql`, `1303_feed_wheres.sql`,
+Crate `tokuly-feed`, migrations `1300_feed.sql` to `1306_feed_wheres_only.sql`,
 API `tokuly.feed.v1` (`ActivityService`, `HappeningService`, `MapStoryService`, `HomeFeedService`,
 `NewsService`, `NewsAdminService`, `RecapService`; realtime
 `FeedEvent`). Depends on `identity`, `social`, `geo` (where things happened) and

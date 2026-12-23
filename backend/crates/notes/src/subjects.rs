@@ -2,7 +2,7 @@
 //! resolvers (so notes and stories can be reported, bookmarked, shared and
 //! reacted to through the generic domains), the personal data export, and
 //! the note count on profiles.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
@@ -18,7 +18,7 @@ use crate::{
     Notes,
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, note_path, story_path},
     remote::RemoteRow,
-    visibility::{Viewer, sees_note},
+    visibility::{Viewer, sees_note, sees_story},
 };
 
 /// Registers the resolvers, the exporter and the profile extension. Called
@@ -45,6 +45,12 @@ impl SubjectResolver for NoteSubjects {
             Some(note) => Ok(Some(note_info(&note))),
             None => Ok(self.0.find_remote(viewer, note_id, false).await?.as_ref().map(remote_info)),
         }
+    }
+
+    /// Notes written here only: a post from another server has no owner here.
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.0.core, viewer).await?;
+        Ok(self.0.visible_notes(&viewer, ids).await?.into_keys().collect())
     }
 
     /// A note stays reportable by someone it reached after it was hidden
@@ -122,6 +128,12 @@ impl SubjectResolver for StorySubjects {
             Err(error) => return Err(error),
         };
         Ok(Some(story_info(&story)))
+    }
+
+    async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
+        let viewer = Viewer::load(&self.0.core, viewer).await?;
+        let sql = format!("SELECT s.id FROM stories s WHERE s.id = ANY($7) AND {}", sees_story("s"));
+        Ok(viewer.query_scalar(sql).bind(ids).fetch_all(&self.0.core.db).await?.into_iter().collect())
     }
 
     /// A story someone watched stays reportable by them after its day is

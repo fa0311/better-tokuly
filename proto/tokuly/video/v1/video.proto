@@ -672,11 +672,6 @@ message CreateVideoRequest {
   bool allow_link = 14;
   // For VISIBILITY_CIRCLE: one of the caller's circles.
   string circle_id = 15;
-  // Record where the caller is (the server takes their phone's last
-  // position; see tokuly.common.v1.Where). The composer's switch, which starts
-  // where `PrivacySettings.share_posts_on_map` is; while that setting is off
-  // nothing is recorded either way.
-  bool on_map = 16;
 }
 
 message CreateVideoResponse {
@@ -717,7 +712,7 @@ message PublishVideoRequest {
   // Record where the caller is (the server takes their phone's last
   // position; see tokuly.common.v1.Where). The composer's switch, which starts
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
-  // nothing is recorded either way.
+  // nothing is recorded either way, nor with a `publish_at` in the future.
   bool on_map = 5;
 }
 
