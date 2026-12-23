@@ -461,12 +461,14 @@ export TOKULY_LIVEKIT_API_KEY="$LIVEKIT_KEY"
 export TOKULY_LIVEKIT_API_SECRET="$LIVEKIT_SECRET"
 export TOKULY_SECRET="\${TOKULY_SECRET:-dev-secret-dev-secret-dev-secret-dev-secret}"
 EOF
+  # With the rest of this machine's data: by default it is a path below wherever the API was started, and
+  # the weights (half a gigabyte) are fetched even while no runtime can use them.
+  echo "export TOKULY_MEDIA_CUTOUT_MODELS=\"$DEV_HOME/models/cutout\""
   # The cut-out and the screening of uploads, where `install` set up ONNX Runtime. Without it the
   # cut-out is unavailable and screening is off (public uploads would wait for it for ever).
   if [ -e "$ONNXRUNTIME/libonnxruntime.so" ]; then
     cat <<EOF
 export TOKULY_MEDIA_CUTOUT_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
-export TOKULY_MEDIA_CUTOUT_MODELS="$DEV_HOME/models/cutout"
 export TOKULY_MEDIA_SCREENING_ONNXRUNTIME="$ONNXRUNTIME/libonnxruntime.so"
 export TOKULY_MEDIA_SCREENING_MODELS="$DEV_HOME/models/screening"
 export LD_LIBRARY_PATH="$ONNXRUNTIME\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
