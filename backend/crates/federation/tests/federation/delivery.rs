@@ -409,7 +409,8 @@ async fn a_batch_has_one_job_which_sends_what_is_due_and_comes_back_for_the_rest
 
     // The job runs again, twice at once: nothing is due, nothing is sent, and it still comes back.
     let (one, two) = tokio::join!(ctx.fed.deliver_batch(batch), ctx.fed.deliver_batch(batch));
-    (one.unwrap(), two.unwrap());
+    one.unwrap();
+    two.unwrap();
     assert_eq!(remote.received().len(), before + 1);
     let attempts: i32 = sqlx::query_scalar("SELECT attempt_count FROM federation_deliveries WHERE id = $1")
         .bind(left[0].0)

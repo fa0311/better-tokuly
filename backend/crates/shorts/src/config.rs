@@ -111,7 +111,7 @@ pub struct ShortsConfig {
         id = "shorts_announce_batch_size",
         long = "shorts-announce-batch-size",
         env = "TOKULY_SHORTS_ANNOUNCE_BATCH_SIZE",
-        default_value_t = 500
+        default_value_t = 100
     )]
     pub announce_batch_size: i64,
 

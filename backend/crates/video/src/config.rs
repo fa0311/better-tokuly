@@ -97,7 +97,7 @@ pub struct VideoConfig {
         id = "video_announce_batch_size",
         long = "video-announce-batch-size",
         env = "TOKULY_VIDEO_ANNOUNCE_BATCH_SIZE",
-        default_value_t = 500
+        default_value_t = 100
     )]
     pub announce_batch_size: i64,
 
