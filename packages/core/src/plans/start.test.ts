@@ -28,8 +28,8 @@ describe("what a new plan starts from", () => {
     for (const client of ["web", "app"] as const)
       for (const { action, path, subject } of leads(client)) {
         if (action !== "plan" || !path || subject === "me" || subject === "ownPin") continue;
-        const { inviteeIds, placeId, spot } = read(path);
-        expect(inviteeIds.length > 0 || placeId || spot, path).toBeTruthy();
+        const { inviteeIds, group, community, placeId, spot } = read(path);
+        expect(inviteeIds.length > 0 || group || community || placeId || spot, path).toBeTruthy();
       }
   });
 
@@ -54,6 +54,8 @@ describe("what a new plan starts from", () => {
       handle: undefined,
       placeId: undefined,
       spot: undefined,
+      group: undefined,
+      community: undefined,
       day: undefined,
     });
   });
@@ -66,6 +68,19 @@ describe("what a new plan starts from", () => {
       "駅前のカフェ",
     );
     expect(draft("/plans/new?place=s1", place(common.Visibility.FRIENDS)).place).toBeUndefined();
+  });
+
+  it("asks along the friends of a group or a community", () => {
+    const user = create(common.UserSummarySchema, { id: "u1", displayName: "あおい" });
+    const filled = draftFromStart(read("/plans/new?group=c1"), {
+      draft: null,
+      people: { friends: [user], others: [] },
+      place: undefined,
+      viewerId: "me",
+      unnamed: "",
+      zone: "Asia/Tokyo",
+    });
+    expect(filled.inviteeIds).toEqual(["u1"]);
   });
 
   it("names a spot nobody named", () => {

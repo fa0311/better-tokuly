@@ -221,6 +221,8 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/quest/showcase` | `quest/showcase` | same |
 | `/quest/xp` | `quest/xp` | same |
 | `/quest/u/$handle` | `quest/u/[handle]`, from the rankings and the profile | same |
+| `/g/$handle` (what can be done in it: a thread, an event, a plan, inviting, sharing, reporting) | `g/[handle]`, the same tiles; a thread, an event and the invites open as their own screens | same |
+| `/plans/new?group=`, `/plans/new?community=` | `plans/new` with the same query, from the group's header and info page and from the community | same |
 | `/communities/new` | `new-community` (the fields of the settings page, as on the web) | same |
 | `/g/$handle/manage`, `/g/$handle/manage/$section` | `g/[handle]/manage`, `g/[handle]/manage/[section]` (requests, posts in review, invites, channels, settings, safety, bans, log) | same |
 | `/g/$handle?tab=members`, `/g/$handle/t/$threadId` (the members' and staff's menus) | `g/[handle]/members`, `g/[handle]/t/[id]` (roles, handing over, timeouts, removing and bans on a member; edit, pin, lock, announce, closing the poll, history, looking up an anonymous author, share, report and delete on a thread; edit, history, looking up, report and delete on a reply). Reactions on the thread and on each reply, and the replies' order; the counts of reactions do not move by themselves as the web's do | partial |

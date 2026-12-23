@@ -82,6 +82,7 @@ import {
   useOpened,
   useUnreadOf,
 } from "./data";
+import { useGroupActions } from "./group-actions";
 import { useJump } from "./jump";
 import { useLive, usePersonOnline, usePresent, useTyping } from "./live";
 import { MessageBubble } from "./message-bubble";
@@ -166,7 +167,9 @@ function Header({
   const menu = useConversationMenu(conversation, setDialog);
   const person =
     !isGroup(conversation) && !conversation.readOnly && !peer?.deleted ? peer : undefined;
+  const groupActions = useGroupActions(conversation);
   const entries: SheetAction[] = [
+    ...useSlotActions(groupActions.menu, groupActions.runs),
     {
       key: "info",
       label: t("panel.info"),
@@ -286,6 +289,7 @@ function Header({
           ) : null}
         </View>
       </Pressable>
+      {groupActions.sheet}
       <ConversationDialogs
         dialog={dialog}
         myId={myId}

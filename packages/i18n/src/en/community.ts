@@ -437,6 +437,7 @@ export default {
   },
   event: {
     title: "Event",
+    new: "New event",
     create: "Create an event",
     created: "Event created!",
     upcoming: "Upcoming",

@@ -23,6 +23,8 @@ export const planKeys = {
   countdown: (countdownId: string) => ["plans", "countdown", countdownId] as const,
   anniversaries: ["plans", "anniversaries"] as const,
   birthdays: ["plans", "birthdays"] as const,
+  /** Whom a new plan asks along, by the group or the community it is started from. */
+  startPeople: (group: string, community: string) => ["plans", "start", group, community] as const,
   settings: ["plans", "settings"] as const,
   calendar: (month: string) => ["plans", "calendar", month] as const,
   calendars: ["plans", "calendar"] as const,

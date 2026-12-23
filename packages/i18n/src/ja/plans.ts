@@ -114,6 +114,12 @@ export default {
     start: {
       spot: "この場所",
       placeLeftOut: "ともだちだけの場所は、予定に入れられないよ。どこで会うか書いてね。",
+      notFriends: "ともだちじゃない人はさそえないよ：{{names}}",
+      between: "、",
+      notFriendsMore: "ほか{{count}}人",
+      share: "グループにも送る",
+      shareHint: "さそった人は、トークのカードから返事できるよ。さそってない人に中身は見えないよ。",
+      notShared: "予定はつくったけど、グループに送れなかったよ",
     },
     create: "この予定でさそう！",
     created: "予定をつくったよ！",

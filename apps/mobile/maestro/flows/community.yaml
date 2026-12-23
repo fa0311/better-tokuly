@@ -38,7 +38,7 @@ env:
     visible: { id: "community-joined" }
     timeout: 15000
 - takeScreenshot: 32-community
-# The thread may be under the floating button: it is brought to the middle first.
+# The thread may be below the fold: it is brought to the middle first.
 - scrollUntilVisible:
     element: { id: "${'thread-' + output.thread}" }
     centerElement: true
@@ -58,10 +58,10 @@ env:
 - runFlow: ../subflows/back.yaml
 
 # Starting a thread of one's own.
-- extendedWaitUntil:
-    visible: { id: "thread-new" }
-    timeout: 15000
-- tapOn: { id: "thread-new" }
+- scrollUntilVisible:
+    element: { id: "action-thread" }
+    direction: UP
+- tapOn: { id: "action-thread" }
 - extendedWaitUntil:
     visible: { id: "thread-compose" }
     timeout: 15000

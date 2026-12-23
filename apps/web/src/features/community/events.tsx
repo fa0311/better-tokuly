@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { community, media } from "@tokuly/api";
 import {
-  can,
   communityKeys,
   type EventDraft,
   eventDraftReady,
@@ -12,7 +11,7 @@ import {
 } from "@tokuly/core/community";
 import { minuteClock } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { CalendarPlus, MapPin, Video } from "lucide-react";
+import { MapPin, Video } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
@@ -156,11 +155,10 @@ export function EventCard({
   );
 }
 
-/** The community's calendar: what is coming, what is over, and (for those who may) a way to add to it. */
+/** The community's calendar: what is coming and what is over. */
 export function EventsTab({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const [past, setPast] = useState(false);
-  const [creating, setCreating] = useState(false);
   const events = useEvents(c.id, past);
   return (
     <div>
@@ -173,16 +171,6 @@ export function EventsTab({ community: c }: { community: community.Community }) 
           value={past ? "past" : "upcoming"}
           onChange={(next) => setPast(next === "past")}
         />
-        {can(c, community.Permission.CREATE_EVENT) && (
-          <Button
-            size="sm"
-            className="ml-auto"
-            icon={<CalendarPlus className="size-4" />}
-            onClick={() => setCreating(true)}
-          >
-            {t("event.create")}
-          </Button>
-        )}
       </div>
       <div className="mt-3 flex flex-col gap-2">
         {events.isPending ? (
@@ -202,7 +190,6 @@ export function EventsTab({ community: c }: { community: community.Community }) 
           </>
         )}
       </div>
-      {creating && <EventFormDialog community={c} onClose={() => setCreating(false)} />}
     </div>
   );
 }

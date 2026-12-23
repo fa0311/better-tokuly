@@ -1,0 +1,60 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
+import { isGroup } from "@tokuly/core/chat";
+import { Phone, Video } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import type { ActionRuns } from "#/features/engagement";
+import { useTranslation } from "#/lib/use-translation";
+import { AddMembersDialog } from "./add-members";
+import { useCallsUnknown } from "./api";
+import { startCall } from "./calls/session";
+import { useConversationContext } from "./conversation-context";
+
+const NOTHING: Offers = { front: [], more: [], own: [] };
+
+/**
+ * What the open conversation offers when it is a group (`group` of `@tokuly/core/actions`), nothing
+ * when it is not. Render `dialogs` once.
+ */
+export function useGroupActions(): {
+  /** For its info page. */
+  tiles: Offers;
+  /** For the header's menu: a call has buttons of its own in the bar. */
+  menu: Slot[];
+  runs: ActionRuns;
+  dialogs: ReactNode;
+} {
+  const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  const { conversation, capabilities, writable, accepted } = useConversationContext();
+  const callsUnknown = useCallsUnknown();
+  const [adding, setAdding] = useState(false);
+  const group = isGroup(conversation);
+  const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
+  const offersOn = (surface: Surface) =>
+    group
+      ? offers(
+          "group",
+          { conversationId: conversation.id },
+          {
+            open: writable && accepted,
+            calls: callsUnknown ? "unknown" : capabilities.callsEnabled,
+            full: conversation.memberCount >= capabilities.maxGroupMembers,
+          },
+          { surface, client: "web" },
+        )
+      : NOTHING;
+  const header = offersOn("chatHeader");
+  return {
+    tiles: offersOn("page"),
+    menu: [...header.front, ...header.more].filter(({ id }) => id !== "call"),
+    runs: {
+      call: [
+        { label: t("call.startVoice"), icon: <Phone />, onSelect: call(false) },
+        { label: t("call.startVideo"), icon: <Video />, onSelect: call(true) },
+      ],
+      invite: () => setAdding(true),
+    },
+    dialogs: group && <AddMembersDialog open={adding} onOpenChange={setAdding} />,
+  };
+}

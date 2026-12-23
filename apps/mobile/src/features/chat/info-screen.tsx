@@ -10,7 +10,7 @@ import {
   peerOf,
   putAnswer,
 } from "@tokuly/core/chat";
-import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "@tokuly/core/chat/rules";
+import { GROUP_NAME_MAX, groupNameRule } from "@tokuly/core/chat/rules";
 import { router } from "expo-router";
 import {
   Camera,
@@ -55,7 +55,7 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { FriendPicker } from "#/features/friends/friend-picker";
+import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
 import { type Account, isActive } from "#/features/session/account";
@@ -66,10 +66,12 @@ import { errorMessage, reasonText } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { uploadAndProcess } from "#/lib/upload";
 import { useConversationActions } from "./actions";
+import { useAddMembers } from "./add-members";
 import { InviteBotButton } from "./bot";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { ConversationAvatar } from "./conversation-row";
 import { conversationClient, inviteClient, useCapabilities, useConversation } from "./data";
+import { useGroupActions } from "./group-actions";
 import { useMembers } from "./members";
 import { titleOf } from "./text";
 
@@ -108,6 +110,8 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
       ) : (
         <PeerIdentity conversation={conversation} myId={me.id} />
       )}
+
+      {group && <GroupActions conversation={conversation} myId={me.id} />}
 
       <View className="flex-row gap-2">
         <Shortcut
@@ -188,6 +192,17 @@ function Info({ conversation, me }: { conversation: chat.Conversation; me: commo
         onGone={() => router.dismissTo("/chats")}
       />
     </Page>
+  );
+}
+
+/** What the group can do together. */
+function GroupActions({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
+  const { tiles, runs, sheet } = useGroupActions(conversation);
+  return (
+    <>
+      <ActionTiles offers={tiles} about={titleOf(conversation, myId)} runs={runs} />
+      {sheet}
+    </>
   );
 }
 
@@ -456,8 +471,7 @@ function Members({
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const members = useMembers(conversation.id);
-  const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const adding = useAddMembers(conversation);
   const [menuFor, setMenuFor] = useState<chat.Member | null>(null);
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => (member.user ? [member.user.id] : []));
@@ -495,33 +509,6 @@ function Members({
         ),
       t("toast.memberRemoved"),
     );
-  const add = async (users: common.UserSummary[]) => {
-    const checked = v.safeParse(groupMembersRule<common.UserSummary>(room), users);
-    if (!checked.success) {
-      const reason = reasonText(checked.issues[0].message, { namespace: "chat" });
-      if (reason) toast.error(reason);
-      return;
-    }
-    setBusy(true);
-    try {
-      const answer = await asAccount(() =>
-        putAnswer(queryClient, conversation.id, () =>
-          conversationClient().addMembers({
-            conversationId: conversation.id,
-            userIds: users.map((user) => user.id),
-          }),
-        ),
-      );
-      if (!answer) return;
-      toast.success(t("toast.membersAdded", { count: answer.added.length }));
-      setAdding(false);
-      void refresh();
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const menuOf = (member: chat.Member): SheetAction[] => {
     const user = member.user;
@@ -595,7 +582,7 @@ function Members({
               size="sm"
               variant="ghost"
               icon={<UserPlus size={16} color={colors.ink} />}
-              onPress={() => setAdding(true)}
+              onPress={adding.open}
             >
               {t("members.add")}
             </Button>
@@ -643,19 +630,7 @@ function Members({
         actions={menuFor ? menuOf(menuFor) : []}
         onClose={() => setMenuFor(null)}
       />
-      <FriendPicker
-        visible={adding}
-        testID="members-picker"
-        title={t("members.addTitle")}
-        lead={t("members.addLead")}
-        initial={[]}
-        taken={memberIds}
-        limit={room}
-        busy={busy}
-        confirmLabel={(count) => t("members.addConfirm", { count })}
-        onConfirm={(users) => void add(users)}
-        onClose={() => setAdding(false)}
-      />
+      {adding.sheet}
     </View>
   );
 }

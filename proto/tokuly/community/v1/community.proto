@@ -554,6 +554,8 @@ message ListMembersRequest {
   // Only members of this role; unspecified = everyone.
   MemberRole role = 3;
   tokuly.common.v1.PageRequest page = 4;
+  // Only members who are friends of the caller.
+  bool friends_only = 5;
 }
 
 message ListMembersResponse {

@@ -29,6 +29,7 @@ export function HomeScreen({
   return (
     <CommunityProfile
       community={c}
+      channelId={tab === "boards" ? search.channel : undefined}
       tabs={
         <Tabs
           items={tabs.map((value) => ({ value, label: t(`tabs.${value}`) }))}

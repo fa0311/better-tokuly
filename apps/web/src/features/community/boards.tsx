@@ -1,9 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
-import { Lock, PenLine, VenetianMask, X } from "lucide-react";
-import { useState } from "react";
-import { Button } from "#/components/ui/button";
+import { Lock, VenetianMask, X } from "lucide-react";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -13,7 +10,7 @@ import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
-import { AnonymousNotice, ThreadComposer } from "./composer";
+import { AnonymousNotice } from "./composer";
 import { Notice, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
 
@@ -41,9 +38,7 @@ export function Boards({
   onSearchChange(next: BoardSearch): void;
 }) {
   const { t } = useTranslation(NS);
-  const navigate = useNavigate();
   const durationLabel = useDurationLabel();
-  const [composing, setComposing] = useState(false);
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === search.channel);
   const sort = search.sort ?? "hot";
@@ -143,16 +138,6 @@ export function Boards({
             <X className="size-3.5" />
           </button>
         )}
-        {member && canPost && (
-          <Button
-            size="sm"
-            className="ml-auto"
-            icon={<PenLine className="size-4" />}
-            onClick={() => setComposing(true)}
-          >
-            {t("compose.new")}
-          </Button>
-        )}
       </div>
 
       <div className="mt-3 flex flex-col gap-2">
@@ -163,11 +148,6 @@ export function Boards({
             emoji="🦗"
             title={t("thread.empty")}
             body={member ? (canPost ? t("thread.emptyBody") : undefined) : t("thread.emptyJoin")}
-            action={
-              member && canPost ? (
-                <Button onClick={() => setComposing(true)}>{t("compose.new")}</Button>
-              ) : undefined
-            }
           />
         ) : (
           <>
@@ -191,22 +171,6 @@ export function Boards({
           </>
         )}
       </div>
-
-      {channels.data && (
-        <ThreadComposer
-          community={c}
-          channels={channels.data}
-          channelId={channel?.id ?? ""}
-          open={composing}
-          onOpenChange={setComposing}
-          onCreated={(thread) =>
-            void navigate({
-              to: "/g/$handle/t/$threadId",
-              params: { handle: c.handle, threadId: thread.shortId || thread.id },
-            })
-          }
-        />
-      )}
     </div>
   );
 }
