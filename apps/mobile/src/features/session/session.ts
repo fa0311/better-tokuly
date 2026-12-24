@@ -1,6 +1,6 @@
-import { Code, ConnectError, identity } from "@tokuly/api";
+import { Code, ConnectError, type identity } from "@tokuly/api";
 import { reloadAppAsync } from "expo";
-import { api, apiWith, authClient, resetApi, settleApi } from "#/lib/api";
+import { api, authClient, resetApi, settleApi } from "#/lib/api";
 import { CHOSEN_SERVER_KEY, SERVER_URL } from "#/lib/config";
 import { prepareRealtime, resetRealtime } from "#/lib/realtime";
 import { DEVICE_ID_KEY } from "#/platform/device";
@@ -9,14 +9,13 @@ import { readSecure, writeSecure } from "#/platform/secure-storage";
 import { FEATURE_SECURE_KEYS, runBeforeEnd, runBeforeLeave, runForget } from "#/seams/lifecycle";
 import { type Account, accountsOnDevice, currentAccount } from "./account";
 import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
-import { withParkedTokens } from "./parked";
+import { unlessGone, withParkedTokens } from "./parked";
 import { usePendingLink } from "./routing";
 import { useSessionStore } from "./store";
 import {
   activeTokenStore,
   addDeparted,
   adoptUnscopedVault,
-  departedTokenStore,
   departedTokens,
   departPreviousInstall,
   dropDepartedActive,
@@ -299,27 +298,22 @@ async function departParked(sessionId: string, allSessions: boolean): Promise<vo
 
 /**
  * Finishes the sessions that left this device while the server may not know
- * (`departedTokens`): each is resumed, the features take back what it left
- * on the server (`beforeEnd` of `#/seams/lifecycle`: its push registrations,
- * so its pushes do not reach the phone in someone else's hands) and it is
- * signed out on the server. A session the server already ended refuses to
- * resume and is simply forgotten; one that cannot be reached yet waits for
- * the next start. Runs in the queue of the device's tokens.
+ * (`departedTokens`): each is signed out on the server by its refresh token,
+ * whether it is parked there or was in use, and its push registrations stop
+ * with it, so its pushes do not reach the phone in someone else's hands. The
+ * features let go of what the device holds for it first (`beforeEnd` of
+ * `#/seams/lifecycle`). A session the server already ended is simply
+ * forgotten; when the server cannot be told, it waits for the next start.
+ * Runs in the queue of the device's tokens.
  */
 export function settleDeparted(): Promise<void> {
   return withParkedTokens(async () => {
-    for (const [sessionId, { allSessions }] of Object.entries(await departedTokens())) {
+    for (const [sessionId, { token, allSessions }] of Object.entries(await departedTokens())) {
       try {
-        const account = apiWith(departedTokenStore(sessionId));
-        // Refused (already ended): its store forgets it. Unreachable or rate-limited: kept for
-        // next time (a restore would wait out the limit, holding up the device's tokens).
-        if (!(await account.session.refresh())) {
-          // A late answer still changes the device's tokens: the queue waits for it.
-          await account.session.settled();
-          continue;
-        }
-        await runBeforeEnd(account);
-        await account.service(identity.AuthService).signOut({ allSessions });
+        await runBeforeEnd();
+        await authClient()
+          .removeDeviceAccount({ refreshToken: token, allSessions })
+          .catch(unlessGone);
         await forgetDeparted(sessionId);
       } catch {
         // Offline again: the next start tries once more.

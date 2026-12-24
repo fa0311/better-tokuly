@@ -1,5 +1,5 @@
 //! `PushService` RPCs: push configuration and device registrations.
-use tokuly_core::jobs::Kind as _;
+use tokuly_core::{auth::ClientMeta, jobs::Kind as _};
 use tokuly_notify::{NotifyConfig, TEST_KIND, delivery::Push};
 use tokuly_proto::{
     common::Platform,
@@ -274,6 +274,53 @@ async fn unregistering_is_scoped_to_the_caller() {
     unregister(&ctx, &phone_session, "").await.unwrap();
     assert_eq!(ctx.devices(&alice).await.into_iter().map(|d| d.id).collect::<Vec<_>>(), [laptop.id]);
     assert_eq!(ctx.devices(&bob).await.into_iter().map(|d| d.id).collect::<Vec<_>>(), [bobs.id]);
+}
+
+/// What a switch could not remove: the account is set aside on the device by then, and gets no
+/// access token without a switch back to it.
+#[tokio::test]
+async fn an_account_set_aside_gives_its_registrations_up_with_its_refresh_token() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let row = tokuly_identity::users::get(&ctx.app.core, alice.id).await.unwrap();
+    let phone = ctx.app.identity.create_session(&row, None, &ClientMeta::default()).await.unwrap();
+    let on_phone = TestUser { token: phone.access_token.clone(), session_id: phone.session_id, ..alice.clone() };
+    ctx.register_browser(&on_phone).await;
+    let elsewhere = ctx.register_browser(&alice).await;
+    let bobs = ctx.register_browser(&bob).await;
+    sqlx::query("UPDATE sessions SET parked_at = now() WHERE id = $1")
+        .bind(phone.session_id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let give_up = async |caller: Option<&TestUser>, token: &str| {
+        let request = UnregisterDeviceRequest { refresh_token: token.to_owned(), ..Default::default() };
+        ctx.app.call::<_, UnregisterDeviceResponse>(UNREGISTER, caller, &request).await
+    };
+
+    // Of whoever holds the token only: a session's ID says nothing.
+    let guessed = format!("{}.{}", phone.session_id.simple(), "x".repeat(43));
+    assert_eq!(give_up(Some(&bob), &guessed).await.unwrap_err().reason, "ACCOUNT_NOT_ON_DEVICE");
+    assert_eq!(give_up(None, &phone.refresh_token).await.unwrap_err().status, 401);
+    assert_eq!(ctx.devices(&alice).await.len(), 2);
+
+    // As the account in use here now. Twice: the first answer may have been lost.
+    give_up(Some(&bob), &phone.refresh_token).await.unwrap();
+    give_up(Some(&bob), &phone.refresh_token).await.unwrap();
+    let ids = |devices: Vec<PushDevice>| devices.into_iter().map(|d| d.id).collect::<Vec<_>>();
+    assert_eq!(ids(ctx.devices(&alice).await), [elsewhere.id], "only what that session registered");
+    assert_eq!(ids(ctx.devices(&bob).await), [bobs.id], "nothing of the caller's");
+    let parked: bool =
+        sqlx::query_scalar("SELECT parked_at IS NOT NULL AND revoked_at IS NULL FROM sessions WHERE id = $1")
+            .bind(phone.session_id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert!(parked, "the account stays on the device, set aside");
+
+    ctx.app.identity.revoke_session(alice.id, phone.session_id).await.unwrap();
+    let ended = give_up(Some(&bob), &phone.refresh_token).await.unwrap_err();
+    assert_eq!(ended.reason, "ACCOUNT_NOT_ON_DEVICE");
 }
 
 #[tokio::test]

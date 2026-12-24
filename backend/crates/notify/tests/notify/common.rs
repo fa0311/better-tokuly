@@ -42,8 +42,8 @@ pub async fn start_with(cfg: NotifyConfig) -> Ctx {
 
 pub async fn start_with_channels(cfg: NotifyConfig, own: Vec<Arc<dyn PushChannel>>) -> Ctx {
     let mut holder = None;
-    let app = TestApp::start(MIGRATIONS, |core, _, router| {
-        let notify = Notify::with_channels(core.clone(), cfg, own).expect("notify starts");
+    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
+        let notify = Notify::with_channels(core.clone(), identity.clone(), cfg, own).expect("notify starts");
         let router = notify.register(router);
         holder = Some(notify);
         router

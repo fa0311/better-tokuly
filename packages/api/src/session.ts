@@ -16,7 +16,7 @@ export interface RefreshTokenStore {
   /**
    * The refresh tokens of the accounts parked beside this one. Only the store of the account in
    * use has it: a refresh the server answers with `SWITCH_REQUIRED` then switches back to that
-   * account. Work done as a parked account (a store without it) never makes it the active one.
+   * account. A store without it is never switched back to.
    */
   beside?(): Promise<string[]>;
 }

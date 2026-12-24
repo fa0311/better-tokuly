@@ -1,10 +1,9 @@
-import type { Api } from "@tokuly/api";
-import { apiWith } from "#/lib/api";
-import { parkedTokenStore, parkedTokens } from "./vault";
+import { errorReason } from "@tokuly/api";
+import { parkedTokens } from "./vault";
 
 /**
  * Everything that reads or rotates a parked account's refresh token (a
- * switch, a removal, parking an account, work done as a parked session) runs
+ * switch, a removal, parking an account, giving something up for one) runs
  * one after the other: a token sent twice — a switch and a refresh of the
  * same session at once — revokes that session (REFRESH_TOKEN_REUSE).
  */
@@ -17,24 +16,25 @@ export function withParkedTokens<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Runs `work` as a parked account's session without making it the active
- * one (what it still owes the server, such as removing a push registration
- * a switch could not remove). Resolves to `null` when the device no longer
- * holds that account; throws when its session cannot be resumed now.
+ * Settles what a parked account still owes the server, such as a push
+ * registration a switch could not remove. The server gives a parked account
+ * no access token (that takes a switch, and its second factor), so there is
+ * no working *as* one: `giveUp` hands its refresh token in with a call of the
+ * account in use, and the server takes something back for it. The token stays
+ * the one it was. Also done when the device or the server no longer has the
+ * session: what it had went with it. Throws when the server was not told.
  */
-export function asParked<T>(
+export function giveUpForParked(
   sessionId: string,
-  work: (account: Api) => Promise<T>,
-): Promise<T | null> {
+  giveUp: (refreshToken: string) => Promise<unknown>,
+): Promise<void> {
   return withParkedTokens(async () => {
-    if (!(await parkedTokens())[sessionId]) return null;
-    const account = apiWith(parkedTokenStore(sessionId));
-    // A refresh, not a restore: that would wait out a rate limit, holding up the device's tokens.
-    if (!(await account.session.refresh())) {
-      // A late answer still changes the device's tokens: the queue waits for it.
-      await account.session.settled();
-      throw new Error("the parked session could not be resumed");
-    }
-    return work(account);
+    const token = (await parkedTokens())[sessionId];
+    if (token) await giveUp(token).catch(unlessGone);
   });
+}
+
+/** For a request about a session of this device: that it has ended already is as good as an answer. */
+export function unlessGone(error: unknown): void {
+  if (errorReason(error) !== "ACCOUNT_NOT_ON_DEVICE") throw error;
 }

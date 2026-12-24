@@ -23,16 +23,22 @@ let voipAvailable = false;
 let configGate: Promise<void> | null = null;
 /** While set, RegisterDevice answers only once it resolves: a registration in flight. */
 let registerGate: Promise<void> | null = null;
-/** The parked sessions cannot be resumed (the network is down for them). */
-let refreshFails = false;
+/** Nothing can be given up for a parked account (the network is down for it). */
+let giveUpFails = false;
 let switchAnswer: identity.AuthResponse;
 /** No request reaches the server. */
 let offline = false;
-/** Sessions the server signed out: their refresh tokens are refused. */
+/** Accounts the server signed out: their refresh tokens are good for nothing. */
 const signedOutThere = new Set<string>();
 
 const ok = (body: Uint8Array = new Uint8Array()) =>
   new Response(body as BodyInit, { status: 200, headers: { "content-type": "application/proto" } });
+
+const refuse = (status: number, code: string, reason: string) =>
+  new Response(JSON.stringify({ code, message: reason }), {
+    status,
+    headers: { "content-type": "application/json", "x-tokuly-error": reason },
+  });
 
 async function mockServer(input: string, init: { body: Uint8Array; headers?: HeadersInit }) {
   const method = new URL(input).pathname.split("/").pop() ?? "";
@@ -62,33 +68,28 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
       }
       return ok();
     }
-    case "UnregisterDevice":
-      calls.push(`unregister as ${bearer}`);
-      if (unregisterFails)
-        return new Response(JSON.stringify({ code: "unavailable", message: "down" }), {
-          status: 503,
-          headers: { "content-type": "application/json" },
-        });
-      return ok();
-    case "RefreshToken": {
-      if (refreshFails) throw new TypeError("Network request failed");
-      // A parked account's session, woken for what it still owes: its token rotates.
-      const request = fromBinary(identity.RefreshTokenRequestSchema, init.body);
-      calls.push(`refresh ${request.refreshToken}`);
-      const user = request.refreshToken.replace(/^rt-/, "").replace(/-\d+$/, "");
-      if (signedOutThere.has(user))
-        return new Response(JSON.stringify({ code: "unauthenticated", message: "signed out" }), {
-          status: 401,
-          headers: { "content-type": "application/json" },
-        });
-      const answer = signedInAs(user, `s-${user}`);
-      answer.refreshToken = `rt-${user}-2`;
-      return ok(toBinary(identity.AuthResponseSchema, answer));
+    case "UnregisterDevice": {
+      const { refreshToken } = fromBinary(notify.UnregisterDeviceRequestSchema, init.body);
+      if (refreshToken && giveUpFails) throw new TypeError("Network request failed");
+      calls.push(`unregister ${refreshToken ? `with ${refreshToken}` : "as"} ${bearer}`);
+      return unregisterFails ? refuse(503, "unavailable", "DOWN") : ok();
     }
+    case "RefreshToken":
+      // The account in use refreshes; one set aside gets no access token without a switch to it.
+      calls.push("refresh");
+      return refuse(400, "failed_precondition", "SWITCH_REQUIRED");
     case "SignOut":
       calls.push(`SignOut as ${bearer}`);
       if (bearer) signedOutThere.add(bearer);
       return ok();
+    case "RemoveDeviceAccount": {
+      const { refreshToken } = fromBinary(identity.RemoveDeviceAccountRequestSchema, init.body);
+      const user = refreshToken.replace(/^rt-/, "");
+      if (signedOutThere.has(user)) return refuse(404, "not_found", "ACCOUNT_NOT_ON_DEVICE");
+      calls.push(`end ${refreshToken}`);
+      signedOutThere.add(user);
+      return ok();
+    }
     case "SwitchAccount":
       calls.push(`switch as ${bearer}`);
       return ok(toBinary(identity.AuthResponseSchema, switchAnswer));
@@ -152,7 +153,7 @@ beforeEach(() => {
   voipAvailable = false;
   configGate = null;
   registerGate = null;
-  refreshFails = false;
+  giveUpFails = false;
   offline = false;
   signedOutThere.clear();
   switchAnswer = signedInAs("alt", "s-alt");
@@ -271,14 +272,16 @@ describe("push registration", () => {
     expect(calls).toContain("unregister as main");
     await hook.unmount();
 
-    // Next launch, as the other account: the parked session that still owes it is woken for it.
+    // Next launch, as the other account: the one set aside gives it up with its token.
     unregisterFails = false;
     calls.length = 0;
     const next = await renderHook(() => usePushRegistration());
     // (The switch's own start already tried once, offline still.)
-    await waitFor(() => expect(calls).toEqual(["refresh rt-main-2", "unregister as main"]));
-    // The parked token rotated by the refresh is the one kept.
-    await waitFor(async () => expect((await parkedTokens())["s-main"]).toBe("rt-main-2"));
+    await waitFor(() => expect(calls).toEqual(["unregister with rt-main alt"]));
+    await waitFor(async () =>
+      expect(await readJson(UNREGISTER_OWED_KEY, listOf(v.string()), [])).toEqual([]),
+    );
+    expect((await parkedTokens())["s-main"]).toBe("rt-main");
 
     // Owed once: a later start has nothing left to do.
     await next.unmount();
@@ -298,7 +301,7 @@ describe("push registration", () => {
     await waitFor(() => expect(calls).toContain("register as main: apns"));
 
     // The registration hangs past the leave hook's 3 s: the switch goes on without it.
-    refreshFails = true; // (and the next start cannot settle it as the parked session yet)
+    giveUpFails = true; // (and the next start cannot settle it with the parked token yet)
     await act(() => switchAccount("s-alt"));
     expect(await readJson(UNREGISTER_OWED_KEY, listOf(v.string()), [])).toEqual(["s-main"]);
 
@@ -321,11 +324,11 @@ describe("push registration", () => {
     expect(useSessionStore.getState().state.status).toBe("signedOut");
     await hook.unmount();
 
-    // Back online, the next start: the session that left still owes its removal and its end.
+    // Back online, the next start: the session that left still owes its end, and its registrations go with it.
     offline = false;
     calls.length = 0;
     await act(() => settleDeparted());
-    expect(calls).toEqual(["refresh rt-main", "unregister as main", "SignOut as main"]);
+    expect(calls).toEqual(["end rt-main"]);
 
     // Done once: nothing is left to tell.
     calls.length = 0;

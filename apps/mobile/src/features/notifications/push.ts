@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import * as v from "valibot";
 import { create } from "zustand";
-import { asParked } from "#/features/session/parked";
+import { giveUpForParked } from "#/features/session/parked";
 import { useMe, useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { APNS_SANDBOX } from "#/lib/config";
@@ -215,8 +215,8 @@ async function unregister(client: ReturnType<typeof pushClient>): Promise<boolea
 
 /**
  * Sessions that left this device while their registration could not be
- * removed (offline at a switch). Each start tries again as that session,
- * parked here, until the server has it: like a stop of location sharing that
+ * removed (offline at a switch). Each start tries again, for a session
+ * parked here with its refresh token, until the server has it: like a stop of location sharing that
  * did not reach the server.
  */
 export const UNREGISTER_OWED_KEY = "tokuly.push.unregisterOwed";
@@ -230,20 +230,19 @@ async function setOwed(sessionId: string, isOwed: boolean): Promise<void> {
   await writeJson(UNREGISTER_OWED_KEY, isOwed ? [...rest, sessionId] : rest);
 }
 
-/** Removes the registrations still owed: as the active session, or as a parked one. */
+/** Removes the registrations still owed: the active session's, or those of a parked one. */
 async function settleOwed(activeSessionId: string): Promise<void> {
   const client = pushClient();
   for (const sessionId of await owed()) {
     try {
       if (sessionId === activeSessionId) await client.unregisterDevice({ deviceId: "" });
-      // `null`: the device holds that account no more (signed out), and nothing can be done as it.
       else
-        await asParked(sessionId, (account) =>
-          account.service(notify.PushService).unregisterDevice({ deviceId: "" }),
+        await giveUpForParked(sessionId, (refreshToken) =>
+          client.unregisterDevice({ refreshToken }),
         );
       await setOwed(sessionId, false);
     } catch {
-      // Still offline, or the session cannot be resumed yet: the next start tries again.
+      // Still offline: the next start tries again.
     }
   }
 }

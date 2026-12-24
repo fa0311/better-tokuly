@@ -72,6 +72,13 @@ impl PushService for Notify {
     ) -> ServiceResult<UnregisterDeviceResponse> {
         handle(async {
             let auth = ctx.auth()?;
+            if !request.refresh_token.is_empty() {
+                // Another account of the caller's device, which may only give up from there.
+                let (user_id, session_id) =
+                    self.identity.set_aside_session(&ctx.client(), request.refresh_token).await?;
+                devices::unregister_session(&self.core, user_id, session_id).await?;
+                return ok(UnregisterDeviceResponse::default());
+            }
             match parse_opt_id(request.device_id)? {
                 None => devices::unregister_session(&self.core, auth.user_id, auth.session_id).await?,
                 Some(device_id) => {

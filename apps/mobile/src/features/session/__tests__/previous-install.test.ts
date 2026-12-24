@@ -1,7 +1,6 @@
-import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { fromBinary } from "@bufbuild/protobuf";
 import { waitFor } from "@testing-library/react-native";
-import { create, identity } from "@tokuly/api";
+import { identity } from "@tokuly/api";
 import { CHOSEN_SERVER_KEY, SERVER_URL } from "#/lib/config";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 import { startSession } from "../session";
@@ -11,15 +10,10 @@ import { knownServers, rememberServer, VAULT, vaultKeys } from "../vault";
 /** The server a test build talks to, and so the one an old shared vault belonged to. */
 const BUILD_ORIGIN = "http://localhost:3000";
 
-// Of the features' hooks (`#/seams/lifecycle`), the one a session that left meets (its push
-// registrations go), and what live keeps for the device's accounts (an unanswered gift).
+// Of the features' hooks (`#/seams/lifecycle`), what live keeps for the device's accounts (an unanswered gift).
 jest.mock("#/generated/seams/lifecycle", () => {
-  const push = jest.requireActual("#/features/notifications/lifecycle").default;
   const live = jest.requireActual("#/features/live/lifecycle").default;
-  return {
-    __esModule: true,
-    default: [{ beforeEnd: push.beforeEnd }, { secureKeys: live.secureKeys }],
-  };
+  return { __esModule: true, default: [{ secureKeys: live.secureKeys }] };
 });
 
 /** The app's own storage, at the edge: empty, as after a reinstall (the keychain outlived it). */
@@ -43,34 +37,17 @@ const mockFiles = () => files;
 
 /** The server, at the edge: the previous install's sessions are still alive on it. */
 const calls: string[] = [];
-async function mockServer(input: string, init: { body: Uint8Array; headers?: HeadersInit }) {
+async function mockServer(input: string, init: { body: Uint8Array }) {
   const method = new URL(input).pathname.split("/").pop() ?? "";
-  const bearer = new Headers(init.headers).get("authorization")?.replace("Bearer access-", "");
-  if (method === "RefreshToken") {
-    const { refreshToken } = fromBinary(identity.RefreshTokenRequestSchema, init.body);
-    calls.push(`refresh ${refreshToken}`);
-    const user = refreshToken.replace(/^rt-/, "");
-    const answer = create(identity.AuthResponseSchema, {
-      accessToken: `access-${user}`,
-      refreshToken: `${refreshToken}-2`,
-      accessTokenExpiresAt: timestampFromMs(Date.now() + 15 * 60_000),
-      sessionId: `s-${user}`,
-      me: { user: { id: user, handle: user } },
-    });
-    return new Response(toBinary(identity.AuthResponseSchema, answer) as BodyInit, {
-      status: 200,
-      headers: { "content-type": "application/proto" },
-    });
-  }
-  calls.push(`${method} as ${bearer}`);
+  const { refreshToken } = fromBinary(identity.RemoveDeviceAccountRequestSchema, init.body);
+  calls.push(method === "RemoveDeviceAccount" ? `end ${refreshToken}` : method);
   return new Response(new Uint8Array() as BodyInit, {
     status: 200,
     headers: { "content-type": "application/proto" },
   });
 }
 jest.mock("expo/fetch", () => ({
-  fetch: (input: string, init: { body: Uint8Array; headers?: HeadersInit }) =>
-    mockServer(input, init),
+  fetch: (input: string, init: { body: Uint8Array }) => mockServer(input, init),
 }));
 
 describe("a reinstall", () => {
@@ -99,17 +76,8 @@ describe("a reinstall", () => {
     // A gift the previous install left unanswered is not the new install's to repeat.
     expect(await readSecure("tokuly.live.gifts")).toBeNull();
 
-    // Best effort, in the background: each session's push registrations go, then the session.
-    await waitFor(() =>
-      expect(calls).toEqual([
-        "refresh rt-before",
-        "UnregisterDevice as before",
-        "SignOut as before",
-        "refresh rt-other",
-        "UnregisterDevice as other",
-        "SignOut as other",
-      ]),
-    );
+    // Best effort, in the background: each session is ended, and its push registrations with it.
+    await waitFor(() => expect(calls).toEqual(["end rt-before", "end rt-other"]));
     await waitFor(async () => expect(await readSecure(VAULT.departed)).toBe("{}"));
   });
 
@@ -132,16 +100,7 @@ describe("a reinstall", () => {
     expect(await readSecure(VAULT.active)).toBeNull();
     expect(await knownServers()).toEqual([BUILD_ORIGIN]);
     // This test build talks to that same server, so they are ended at once.
-    await waitFor(() =>
-      expect(calls).toEqual([
-        "refresh rt-old",
-        "UnregisterDevice as old",
-        "SignOut as old",
-        "refresh rt-old2",
-        "UnregisterDevice as old2",
-        "SignOut as old2",
-      ]),
-    );
+    await waitFor(() => expect(calls).toEqual(["end rt-old", "end rt-old2"]));
     await waitFor(async () => expect(await readSecure(VAULT.departed)).toBe("{}"));
   });
 });

@@ -194,6 +194,11 @@ beside rotating refresh tokens.
   (`packages/api/src/session.ts`) switches back to the account it shows, under the rules of any switch. When that asks
   for the second factor, the account is set aside instead: signed out on the screen, and among the accounts of the
   device to continue as with the code. Work done as an account that is meant to be parked never switches to it.
+- **What a parked account's refresh token does.** Into the account it leads only through `SwitchAccount`. Without the
+  second factor it can only give something up, and nothing of the account is answered: sign it out, here
+  (`RemoveDeviceAccount`) or everywhere (`all_sessions`), and remove its push registrations on this device
+  (`UnregisterDevice` with `refresh_token`, [notify](notify.md)). An app settles this way what it owes for an account
+  it set aside or signed out while the server could not be reached.
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made
