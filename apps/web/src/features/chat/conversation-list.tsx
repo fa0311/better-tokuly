@@ -12,7 +12,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import { useState } from "react";
-import { UserName, UserRow } from "#/components/identity";
+import { UserName } from "#/components/identity";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -31,12 +31,12 @@ import { ConversationAvatar } from "./conversation-avatar";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import { useConversationList, useUnread, useUnreadOf } from "./conversations";
+import { ListSearch } from "./list-search";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
-import { useOpenDirect } from "./open-direct";
-import { SearchField, SectionTitle } from "./parts";
-import { matchesQuery, titleOf, useFriends } from "./people";
+import { SearchField } from "./parts";
+import { matchesQuery, titleOf } from "./people";
 import { previewText } from "./preview";
 import { listTime } from "./text";
 
@@ -48,8 +48,8 @@ const EMPTY: Record<ListFilter, { emoji: string; key: string }> = {
 
 /**
  * The list pane: the viewer's conversations (inbox, message requests,
- * archive), a search over them and their friends, and the way to start a
- * new chat or group.
+ * archive), a search over them, their friends and all their messages, and the
+ * way to start a new chat or group.
  */
 export function ConversationList({
   activeId,
@@ -146,8 +146,9 @@ export function ConversationList({
             />
           )}
           {searching ? (
-            <FriendMatches
+            <ListSearch
               query={query}
+              myId={myId}
               shownIds={shown.flatMap((conversation) =>
                 isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
               )}
@@ -332,62 +333,5 @@ function ConversationRow({
         </div>
       )}
     </div>
-  );
-}
-
-/** While searching: friends who match and are not in the results already, one tap from a chat. */
-function FriendMatches({
-  query,
-  shownIds,
-  empty,
-  onOpen,
-}: {
-  query: string;
-  shownIds: string[];
-  empty: boolean;
-  onOpen(conversationId: string): void;
-}) {
-  const { t } = useTranslation("chat");
-  const friends = useFriends(query.trim().replace(/^@/, ""));
-  const openDirect = useOpenDirect();
-  const [starting, setStarting] = useState<string | null>(null);
-  const matches = (friends.data?.friends ?? []).filter(
-    (friend) => friend.user && !shownIds.includes(friend.user.id),
-  );
-
-  const start = async (userId: string) => {
-    setStarting(userId);
-    const conversation = await openDirect(userId);
-    setStarting(null);
-    if (conversation) onOpen(conversation.id);
-  };
-
-  if (matches.length === 0)
-    return empty && !friends.isPending ? (
-      <EmptyState
-        emoji="🔍"
-        title={t("list.empty.search.title")}
-        body={t("list.empty.search.body")}
-      />
-    ) : null;
-  return (
-    <>
-      <SectionTitle>{t("list.friends")}</SectionTitle>
-      <ul>
-        {matches.map(
-          (friend) =>
-            friend.user && (
-              <li key={friend.user.id}>
-                <UserRow
-                  user={friend.user}
-                  outlined
-                  disabled={starting !== null}
-                  onClick={() => void start(friend.user!.id)}
-                />
-              </li>
-            ),
-        )}
-      </ul>
-    </>
   );
 }

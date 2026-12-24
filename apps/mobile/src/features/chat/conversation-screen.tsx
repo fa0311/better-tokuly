@@ -103,6 +103,8 @@ const ownReactions = (message: chat.Message) =>
   message.reactions.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji);
 /** How close to the newest message still counts as "at the bottom". */
 const AT_END_PX = 80;
+/** Opened at a message, the list shows what was said just before it too. */
+const OPENS_IN_VIEW = { viewOffset: -160 };
 
 /** One conversation: its messages, paged both ways, live, and the composer. */
 export function ConversationScreen({ conversationId }: { conversationId: string }) {
@@ -461,12 +463,26 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const cursors = useLive((state) => state.cursors[conversation.id]);
   const list = useRef<FlashListRef<Row>>(null);
   const [atEnd, setAtEnd] = useState(true);
-  // Where the list opens, decided once its first messages are there: the row of "unread from
-  // here" (`null`: nothing was unread, it opens at the newest message).
-  const [opensAt, setOpensAt] = useState<number | null>();
-  if (opensAt === undefined && !window.unread) {
+  // A message asked for from search, pins or media: the timeline holds it by now.
+  const id = conversation.id;
+  const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
+  const rowOf = (messageId: string | undefined) =>
+    window.rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
+  // Where the list opens, decided once its first messages are there: the message asked for, else
+  // the row of "unread from here" (`null`: nothing was unread, it opens at the newest message).
+  const [opensAt, setOpensAt] = useState<{ index: number; messageId?: string } | null>();
+  if (opensAt === undefined && !window.unread && !window.settling) {
+    const asked = rowOf(jump?.messageId);
     const unread = window.rows.findIndex((row) => row.type === "unread");
-    setOpensAt(unread >= 0 ? unread : null);
+    const at =
+      jump && asked >= 0
+        ? { index: asked, messageId: jump.messageId }
+        : unread >= 0
+          ? { index: unread }
+          : null;
+    setOpensAt(at);
+    // Opened further up, it is not at the end, and nothing that changes the list's height takes it there.
+    setAtEnd(at === null);
   }
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
@@ -485,7 +501,6 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
   const conversationActions = useConversationActions();
 
-  const id = conversation.id;
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
@@ -510,20 +525,27 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     };
   }, [id, active]);
 
-  // A message asked for from search, pins or media: the timeline holds it by now; scroll to it.
-  const jump = useJump((state) => (state.target?.conversationId === id ? state.target : null));
-  const rows = window.rows;
+  // The message asked for is marked for a moment; the list scrolls to it, unless it opened there.
+  const [marked, setMarked] = useState<string | null>(null);
+  const openedThere = useRef(false);
+  const jumpIndex = jump ? rowOf(jump.messageId) : -1;
   useEffect(() => {
-    if (!jump) return;
-    const index = rows.findIndex(
-      (row) => row.type === "message" && row.message.id === jump.messageId,
-    );
-    if (index < 0) return;
+    if (!jump || jumpIndex < 0 || opensAt === undefined) return;
     useJump.getState().done();
+    setMarked(jump.messageId);
+    if (opensAt?.messageId === jump.messageId && !openedThere.current) {
+      openedThere.current = true;
+      return;
+    }
     requestAnimationFrame(() =>
-      list.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 }),
+      list.current?.scrollToIndex({ index: jumpIndex, animated: true, viewPosition: 0.5 }),
     );
-  }, [jump, rows]);
+  }, [jump, jumpIndex, opensAt]);
+  useEffect(() => {
+    if (!marked) return;
+    const timer = setTimeout(() => setMarked(null), 2200);
+    return () => clearTimeout(timer);
+  }, [marked]);
 
   // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
   const reading = active && atEnd && !window.hasNewer && !window.unread;
@@ -742,6 +764,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
         return (
           <MessageBubble
             message={item.message}
+            marked={item.message.id === marked}
             myId={me.id}
             first={item.first}
             last={item.last}
@@ -797,10 +820,13 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
                 keyExtractor={(row) => row.key}
                 getItemType={(row) => row.type}
                 renderItem={renderRow}
-                initialScrollIndex={opensAt ?? undefined}
+                extraData={marked}
+                initialScrollIndex={opensAt?.index}
+                initialScrollIndexParams={opensAt?.messageId ? OPENS_IN_VIEW : undefined}
                 maintainVisibleContentPosition={{
                   startRenderingFromBottom: opensAt == null,
-                  autoscrollToBottomThreshold: 0.2,
+                  // Only from the end it follows what is added there.
+                  autoscrollToBottomThreshold: atEnd ? 0.2 : 0,
                 }}
                 onStartReached={window.loadOlder}
                 onStartReachedThreshold={0.5}

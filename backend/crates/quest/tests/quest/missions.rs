@@ -30,6 +30,14 @@ async fn past_mission(ctx: &Ctx, user: &TestUser, day: NaiveDate, slot: i16, com
 #[tokio::test]
 async fn someone_without_friends_gets_missions_they_can_do() {
     let ctx = start().await;
+    // Everything the rules count happens on this server. Which rules are live is otherwise up to
+    // what the other tests of this module did so far, and with few of them the draw has to repeat.
+    let every_rule: Vec<&str> = rules::RULES.iter().map(|rule| rule.key).collect();
+    sqlx::query("INSERT INTO quest_rule_activity (rule, last_seen_at) SELECT rule, now() FROM unnest($1::text[]) AS rule ON CONFLICT (rule) DO UPDATE SET last_seen_at = now()")
+        .bind(&every_rule)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     let loner = ctx.app.user("loner").await;
 
     let board = ctx.missions(&loner).await;

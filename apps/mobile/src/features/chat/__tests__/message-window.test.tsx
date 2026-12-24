@@ -81,6 +81,30 @@ beforeEach(() => {
 });
 
 describe("the message window", () => {
+  it("has the row of what is unread by the time the list may open", async () => {
+    queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const unread = create(chat.ConversationSchema, {
+      id: "c1",
+      kind: chat.ConversationKind.DIRECT,
+      lastSeq: 60n,
+      viewer: { requestState: chat.RequestState.ACCEPTED, readSeq: 50n, unreadCount: 10 },
+    });
+    // What each draw had once it was ready: the list decides where it opens in the first of them.
+    const ready: string[][] = [];
+    await renderHook(
+      () => {
+        const window = useMessageWindow("c1", unread, me);
+        if (!window.unread && !window.settling) ready.push(window.rows.map((row) => row.type));
+      },
+      { wrapper },
+    );
+    await waitFor(() => expect(ready.length).toBeGreaterThan(0));
+    expect(ready[0]).toContain("unread");
+  });
+
   it("opens on the newest page, and keeps the read cursors it brought", async () => {
     const { result } = await render();
     await waitFor(() => expect(result.current.unread).toBe(false));

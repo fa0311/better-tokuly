@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { chat } from "@tokuly/api";
-import { pushAfter } from "../query";
+import { journal, pushAfter } from "../query";
 import { chatKeys } from "./keys";
 import { readTimeline } from "./message-cache";
 import { type Timeline, timelineOf, withNewer, withOlder } from "./timeline";
@@ -130,19 +130,27 @@ export class MessagePager {
   /**
    * Makes sure a message is in the timeline (a reply's original, a search
    * hit, a pin): when it is not held, the timeline is replaced by the window
-   * around it. Rejects with MESSAGE_NOT_FOUND when the viewer cannot see it.
+   * around it. A conversation that was not open yet (a hit in the chat list)
+   * holds no timeline: the window is then its first read, and it opens on it.
+   * Rejects with MESSAGE_NOT_FOUND when the viewer cannot see it.
    */
   async showMessage(
     queryClient: QueryClient,
     conversationId: string,
     messageId: string,
   ): Promise<void> {
-    if (readTimeline(queryClient, conversationId)?.messages.some((m) => m.id === messageId)) return;
-    await this.store(
-      queryClient,
-      conversationId,
-      { case: "aroundMessageId", value: messageId },
-      (_, page) => timelineOf(page),
-    );
+    const held = () => readTimeline(queryClient, conversationId);
+    const holds = () => held()?.messages.some((message) => message.id === messageId);
+    const around: Position = { case: "aroundMessageId", value: messageId };
+    if (!held())
+      await queryClient.fetchQuery({
+        queryKey: chatKeys.timeline(conversationId),
+        queryFn: async ({ signal }) =>
+          timelineOf(await this.fetchPage(conversationId, around, signal)),
+        persister: journal,
+      });
+    // Also after that read: one that was on its way already may have opened elsewhere.
+    if (holds()) return;
+    await this.store(queryClient, conversationId, around, (_, page) => timelineOf(page));
   }
 }

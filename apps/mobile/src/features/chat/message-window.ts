@@ -26,7 +26,7 @@ export function useMessageWindow(
   // Where the reader had read to when the conversation opened; settled once, before the first rows.
   const [unreadAfter, setUnreadAfter] = useState<bigint | null | undefined>(undefined);
   const unread = useUnreadOf(conversation);
-  if (unreadAfter === undefined && loaded && conversation?.viewer)
+  if (unreadAfter === undefined && loaded && conversation)
     setUnreadAfter(unread.count > 0 ? unread.readSeq : null);
 
   const rows: Row[] = useMemo(
@@ -54,6 +54,8 @@ export function useMessageWindow(
     timeline,
     /** Nothing to show yet, not even a message on its way. */
     unread: notRead(timeline) && rows.length === 0,
+    /** The first messages are there, but "unread from here" has no row among them yet. */
+    settling: loaded !== undefined && unreadAfter === undefined,
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
     newest: loaded?.messages.at(-1),

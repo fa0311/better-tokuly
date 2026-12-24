@@ -248,6 +248,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetMessage", Read, SignedIn),
         ("ListMessages", Read, SignedIn),
         ("SearchMessages", Read, SignedIn),
+        ("SearchAllMessages", Read, SignedIn),
         ("ForwardMessages", Write, SignedIn),
         ("AddReaction", Write, SignedIn),
         ("RemoveReaction", Write, SignedIn),
@@ -1659,6 +1660,9 @@ mod tests {
         assert_eq!(scopes("/tokuly.geo.v1.PlaceService/CheckIn"), ["geo:write"]);
         assert_eq!(scopes("/tokuly.media.v1.MediaService/GetUploadParts"), ["media:write"]);
         assert_eq!(scopes("/tokuly.chat.v1.ConversationService/MarkRead"), ["chat:write"]);
+        // Searching every conversation reads messages, as searching one does.
+        assert_eq!(scopes("/tokuly.chat.v1.MessageService/SearchMessages"), ["chat:read"]);
+        assert_eq!(scopes("/tokuly.chat.v1.MessageService/SearchAllMessages"), ["chat:read"]);
     }
 
     #[test]

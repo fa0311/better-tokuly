@@ -70,6 +70,13 @@ const DEFAULT_CENTER: [number, number] = [139.7006, 35.6595];
 const DEFAULT_ZOOM = 11;
 /** A pin at the usual text size, until one is measured. */
 const PIN_HEIGHT = 71;
+/** From the top edge to what floats over the map, and from the toolbar to a sheet. */
+const HUD_TOP = 12;
+const SHEET_GAP = 8;
+/** Around a pin beside a sheet: the red of an SOS reaches out over the face. */
+const PIN_GAP = 8;
+/** A sheet keeps this much where a small screen has no room for both it and the pin. */
+const MIN_SHEET = 240;
 
 type ListPanel = { kind: "list"; memberIds?: string[] };
 
@@ -89,6 +96,14 @@ type Panel =
   | { kind: "sos" }
   | { kind: "more" }
   | null;
+
+/** The sheets about something on the map, which goes to it when they open. */
+const WITH_PIN: ReadonlySet<NonNullable<Panel>["kind"]> = new Set([
+  "friend",
+  "gathering",
+  "place",
+  "reel",
+]);
 
 /**
  * Pins are `Marker`s, real native views: Android draws a `ViewAnnotation`'s
@@ -131,6 +146,9 @@ export function MapScreen() {
     area: undefined as Area | undefined,
   });
   const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
+  /** Where the title's part begins, and where in it the SOS line ends. */
+  const [titleTop, setTitleTop] = useState(0);
+  const [sosLineEnd, setSosLineEnd] = useState(0);
   const calm = useHappenings((state) => state.calm);
   const setCalm = useHappenings((state) => state.setCalm);
 
@@ -173,12 +191,28 @@ export function MapScreen() {
   const alone = pins.filter((location) => !crowded.has(location.userId));
   const readAloud = useScreenReader();
 
+  // A sheet about something on the map leaves room for its pin under the SOS line, which would
+  // cover it. The line has its room whether or not an SOS runs, so one that starts covers nothing.
+  const pinRoom = {
+    top: insets.top + HUD_TOP + titleTop + sosLineEnd + PIN_GAP + pinHeight,
+    bottom: overlayBottom + SHEET_GAP + PIN_GAP,
+  };
+  const sheetMax = Math.min(480, mapSize.height * 0.52 || 400);
+  const pinSheetMax = Math.min(
+    sheetMax,
+    Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom),
+  );
   const focus = (lng: number, lat: number, withSheet = false) =>
     camera.current?.easeTo({
       center: [lng, lat],
       zoom: 15,
       duration: 600,
-      padding: { top: 0, right: 0, bottom: withSheet ? mapSize.height / 2 : 0, left: 0 },
+      padding: {
+        top: withSheet ? pinRoom.top : 0,
+        right: 0,
+        bottom: withSheet ? pinRoom.bottom + pinSheetMax : 0,
+        left: 0,
+      },
     });
   const openFriend = (
     userId: string,
@@ -415,7 +449,7 @@ export function MapScreen() {
       <View
         pointerEvents="box-none"
         className="absolute items-stretch gap-2"
-        style={{ top: insets.top + 12, left: insets.left, right: insets.right + 64 }}
+        style={{ top: insets.top + HUD_TOP, left: insets.left, right: insets.right + 64 }}
       >
         {/* The app's one search field, in the web's place: it also finds the places around here. */}
         <Pressable
@@ -435,11 +469,16 @@ export function MapScreen() {
         </Pressable>
         {/* マップ's sub-pages, as on the web: あしあと, りれき, 場所. */}
         <SectionSwitcher parent="map" path="/map" className="-mt-2" />
-        <View pointerEvents="box-none" className="ml-4 gap-2">
+        <View
+          pointerEvents="box-none"
+          className="ml-4 gap-2"
+          onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
+        >
           <MapTitle center={mapView.center} zoom={mapView.zoom} />
           <SosLine
             now={now}
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, undefined, theirs)}
+            onLayout={({ nativeEvent: { layout } }) => setSosLineEnd(layout.y + layout.height)}
           />
           {ghostChip && (
             <StatusPill
@@ -467,7 +506,7 @@ export function MapScreen() {
       <View
         pointerEvents="box-none"
         className="absolute gap-2"
-        style={{ top: insets.top + 12, right: insets.right + 16 }}
+        style={{ top: insets.top + HUD_TOP, right: insets.right + 16 }}
         accessibilityRole="toolbar"
         accessibilityLabel={t("controls.label")}
       >
@@ -543,8 +582,12 @@ export function MapScreen() {
         >
           <View
             pointerEvents="box-none"
-            className="shrink pb-2"
-            style={{ marginLeft: insets.left + 8, marginRight: insets.right + 8 }}
+            className="shrink"
+            style={{
+              paddingBottom: SHEET_GAP,
+              marginLeft: insets.left + 8,
+              marginRight: insets.right + 8,
+            }}
           >
             <Sheet
               key={panel.kind}
@@ -571,7 +614,7 @@ export function MapScreen() {
                   </Pressable>
                 )
               }
-              maxHeight={Math.min(480, mapSize.height * 0.52 || 400)}
+              maxHeight={WITH_PIN.has(panel.kind) ? pinSheetMax : sheetMax}
               onBack={panel.kind === "friend" && panel.fromList ? backPanel : undefined}
               onClose={closePanel}
             >
@@ -587,12 +630,8 @@ export function MapScreen() {
                 />
               ) : panel.kind === "friend" ? (
                 <>
-                  {panel.sos && panelUser && (
-                    <SosAnswer
-                      sos={panel.sos}
-                      position={locations[panel.userId]?.position}
-                      now={now}
-                    />
+                  {panel.sos && panelFriend && (
+                    <SosAnswer sos={panel.sos} friend={panelFriend} now={now} />
                   )}
                   <FriendCard friend={panelFriend} location={locations[panel.userId]} now={now} />
                 </>

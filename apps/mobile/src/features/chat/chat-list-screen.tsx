@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import type { chat } from "@tokuly/api";
-import { isGroup, type ListFilter, matchesQuery } from "@tokuly/core/chat";
+import { type ListFilter, matchesQuery } from "@tokuly/core/chat";
 import { router, useNavigation } from "expo-router";
 import {
   Archive,
@@ -16,13 +16,11 @@ import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
-import { useFriends } from "#/features/friends/data";
 import { PostsPill } from "#/features/media/posts-pill";
 import { FreeRow } from "#/features/plans/free/strip";
 import { useMe } from "#/features/session/store";
@@ -34,15 +32,20 @@ import { type ConversationDialog, ConversationDialogs } from "./conversation-dia
 import { useConversationMenu } from "./conversation-menu";
 import { ConversationRow } from "./conversation-row";
 import { useConversationList, useUnread } from "./data";
-import { Heading } from "./heading";
-import { useOpenDirect } from "./open-direct";
+import {
+  ListSearchFooter,
+  type SearchItem,
+  SearchItemRow,
+  searchItemKey,
+  useListSearch,
+} from "./list-search";
 import { titleOf } from "./text";
 
 const FILTERS: ListFilter[] = ["inbox", "requests", "archived"];
 
 /**
  * The conversations: the inbox, message requests and the archive, newest (and pinned) first, under
- * a search over them and the person's friends.
+ * a search over them, the person's friends and every message (`list-search.tsx`).
  */
 export function ChatListScreen() {
   const { t } = useTranslation("chat");
@@ -111,6 +114,8 @@ export function ChatListScreen() {
   );
 }
 
+type Item = { type: "conversation"; conversation: chat.Conversation } | SearchItem;
+
 function ConversationList({ filter, query }: { filter: ListFilter; query: string }) {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
@@ -118,6 +123,11 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   const refresh = usePullRefresh(() => list.refetch());
   const held = list.data?.pages.flatMap((page) => page.conversations) ?? [];
   const conversations = query ? held.filter((each) => matchesQuery(each, myId, query)) : held;
+  const search = useListSearch(query, conversations);
+  const items: Item[] = [
+    ...conversations.map((conversation) => ({ type: "conversation" as const, conversation })),
+    ...search.items,
+  ];
 
   const actions = useConversationActions();
 
@@ -166,19 +176,30 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
       />
       <ConversationDialogs dialog={dialog} myId={myId} onClose={() => setDialog(null)} />
       <FlashList
-        data={conversations}
-        keyExtractor={(conversation) => conversation.id}
-        renderItem={({ item }) => (
-          <SwipeableRow
-            testID={`chat-swipe-${item.id}`}
-            // A request is answered in its conversation, not pinned or filed away.
-            left={filter === "requests" ? undefined : pinAction(item)}
-            right={filter === "requests" ? undefined : archiveAction(item)}
-          >
-            <ConversationRow conversation={item} myId={myId} onLongPress={() => setMenuFor(item)} />
-          </SwipeableRow>
-        )}
-        onEndReached={() => loadMore(list)}
+        data={items}
+        keyExtractor={(item) =>
+          item.type === "conversation" ? item.conversation.id : searchItemKey(item)
+        }
+        getItemType={(item) => item.type}
+        renderItem={({ item }) =>
+          item.type === "conversation" ? (
+            <SwipeableRow
+              testID={`chat-swipe-${item.conversation.id}`}
+              // A request is answered in its conversation, not pinned or filed away.
+              left={filter === "requests" ? undefined : pinAction(item.conversation)}
+              right={filter === "requests" ? undefined : archiveAction(item.conversation)}
+            >
+              <ConversationRow
+                conversation={item.conversation}
+                myId={myId}
+                onLongPress={() => setMenuFor(item.conversation)}
+              />
+            </SwipeableRow>
+          ) : (
+            <SearchItemRow item={item} query={query} myId={myId} />
+          )
+        }
+        onEndReached={() => loadMore(query ? search.messages : list)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         keyboardShouldPersistTaps="handled"
@@ -193,13 +214,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         }
         ListFooterComponent={
           query ? (
-            <FriendMatches
-              query={query}
-              shown={conversations.flatMap((each) =>
-                isGroup(each) ? [] : each.members.map((member) => member.id),
-              )}
-              empty={conversations.length === 0}
-            />
+            <ListSearchFooter search={search} empty={items.length === 0} />
           ) : (
             <LoadMore query={list} />
           )
@@ -222,50 +237,5 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         }
       />
     </>
-  );
-}
-
-/** While searching: friends who match and are not in the results already, one tap from a chat. */
-function FriendMatches({
-  query,
-  shown,
-  empty,
-}: {
-  query: string;
-  /** The people of the conversations found. */
-  shown: string[];
-  /** No conversation was found. */
-  empty: boolean;
-}) {
-  const { t } = useTranslation("chat");
-  const friends = useFriends(query.replace(/^@/, ""));
-  const direct = useOpenDirect((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
-  const matches = (friends.data?.friends ?? []).filter(
-    (friend) => friend.user && !shown.includes(friend.user.id),
-  );
-  if (notRead(friends)) return empty ? <NotRead query={friends} namespace="friends" /> : null;
-  if (matches.length === 0)
-    return empty ? (
-      <EmptyState
-        emoji="🔍"
-        title={t("list.empty.search.title")}
-        body={t("list.empty.search.body")}
-      />
-    ) : null;
-  return (
-    <View testID="chat-search-friends">
-      <Heading>{t("list.friends")}</Heading>
-      {matches.map(({ user, online, nickname }) => (
-        <UserRow
-          key={user?.id}
-          testID={`friend-${user?.handle}`}
-          user={user}
-          online={online}
-          detail={nickname || undefined}
-          disabled={direct.opening}
-          onPress={() => user && direct.open(user.id)}
-        />
-      ))}
-    </View>
   );
 }

@@ -26,7 +26,7 @@ export {
   HAPPENING_KEYS,
   happeningQueries,
   type Listing,
-  sightsReader,
+  pinnedReader,
   takeOffMap,
 } from "./listing";
 export {
@@ -45,9 +45,9 @@ export {
   NO_HAPPENINGS,
   nextLayer,
   type Point,
+  pinnedChanged,
   type Sight,
   sightOf,
-  sightsChanged,
   takeOff,
 } from "./model";
 export { stillThere } from "./posted";

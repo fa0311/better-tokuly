@@ -315,7 +315,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
 
 /**
  * The SOS button: hold it, then a countdown you can still cancel
- * (`WaitingSos`), then every friend gets your exact live position — whatever
+ * (`SosCountdown`), then every friend gets your exact live position — whatever
  * ghost mode says — until you resolve it.
  */
 function SosTrigger() {

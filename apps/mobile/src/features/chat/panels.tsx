@@ -4,12 +4,12 @@ import { chat, type media, toMillis } from "@tokuly/api";
 import { chatKeys } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName } from "#/components/identity";
+import { UserFace } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -23,8 +23,8 @@ import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { messageClient, pinMessage, useConversation } from "./data";
 import { useOpenInChat } from "./jump";
-import { useNamedLink } from "./named-link";
-import { contentText, dateTime } from "./text";
+import { MessageResult } from "./message-result";
+import { dateTime } from "./text";
 
 /**
  * The screens over a conversation that find messages in it, as the web's
@@ -32,53 +32,19 @@ import { contentText, dateTime } from "./text";
  * on screen in the conversation (`useOpenInChat`).
  */
 
-/** One message as a row of a result list: who, when, and the start of what they said. */
-function MessageResult({
-  message,
-  myId,
-  onOpen,
-  trailing,
-}: {
-  message: chat.Message;
-  myId: string;
-  onOpen(): void;
-  trailing?: ReactNode;
-}) {
-  const link = useNamedLink(message.text);
-  return (
-    <View testID="message-result" className="flex-row items-center border-b border-line bg-surface">
-      <Pressable
-        testID={`result-${message.id}`}
-        accessibilityRole="button"
-        onPress={onOpen}
-        className="min-h-14 flex-1 flex-row items-start gap-3 px-4 py-3 active:bg-surface-2"
-      >
-        <UserFace user={message.sender} size="sm" link={false} />
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-baseline gap-2">
-            <View className="min-w-0 shrink">
-              <UserName user={message.sender} link={false} size="sm" />
-            </View>
-            <Text className="text-[11px] font-bold text-ink-faint">
-              {dateTime(toMillis(message.createdAt))}
-            </Text>
-          </View>
-          <Text numberOfLines={2} className="text-sm text-ink-soft">
-            {contentText(message, myId, link)}
-          </Text>
-        </View>
-      </Pressable>
-      {trailing}
-    </View>
-  );
-}
-
 /** Search in this conversation: messages whose text contains what was typed, newest first. */
-export function ChatSearchScreen({ conversationId }: { conversationId: string }) {
+export function ChatSearchScreen({
+  conversationId,
+  find = "",
+}: {
+  conversationId: string;
+  /** Words it opens with (all the hits of a conversation, from the chat list's search). */
+  find?: string;
+}) {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
   const open = useOpenInChat(conversationId);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(find);
   // The request follows the typing a moment later.
   const [debounced] = useDebounce(query.trim(), 300);
   const results = useInfiniteQuery({
@@ -105,8 +71,8 @@ export function ChatSearchScreen({ conversationId }: { conversationId: string })
           onChangeText={setQuery}
           autoCapitalize="none"
           returnKeyType="search"
-          // The screen is opened to type in it.
-          autoFocus
+          // The screen is opened to type in it, unless it opens with its results.
+          autoFocus={!find}
         />
       </View>
       {!debounced ? (

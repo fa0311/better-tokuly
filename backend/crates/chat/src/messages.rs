@@ -1,6 +1,5 @@
 //! Messages: composing and sending, editing, deleting for everyone,
-//! paging through a conversation in both directions, searching, forwarding
-//! and the shared-media gallery.
+//! paging through a conversation in both directions, forwarding and the shared-media gallery.
 use std::time::Duration;
 
 use sqlx::QueryBuilder;
@@ -508,7 +507,7 @@ impl Chat {
             "SELECT {MSG} FROM chat_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 ORDER BY x.seq DESC LIMIT $4"
         )))
         .bind(access.conv.id)
-        .bind(access.me.history_from_seq)
+        .bind(access.floor())
         .bind(before)
         .bind(limit)
         .fetch_all(&self.core.db)
@@ -520,7 +519,7 @@ impl Chat {
             "SELECT {MSG} FROM chat_messages x WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq >= $3 ORDER BY x.seq LIMIT $4"
         )))
         .bind(access.conv.id)
-        .bind(access.me.history_from_seq)
+        .bind(access.floor())
         .bind(from)
         .bind(limit)
         .fetch_all(&self.core.db)
@@ -596,34 +595,6 @@ impl Chat {
         }
     }
 
-    /// Messages of a conversation whose text contains `query`, newest first.
-    pub(crate) async fn search_messages(
-        &self,
-        access: &Access,
-        query: &str,
-        page: &Page,
-    ) -> AppResult<(Vec<MessageRow>, PageInfo)> {
-        access::ensure_not_secret(&access.conv)?;
-        let pattern = content::search_pattern(query)?;
-        self.core.cache.rate_limit(&format!("chat-search:{}", access.me.user_id), 60, Duration::from_secs(60)).await?;
-        let before: Option<i64> = page.decode()?;
-        let mut rows: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x
-             WHERE x.conversation_id = $1 AND x.seq > $2 AND ($3::bigint IS NULL OR x.seq < $3)
-               AND x.deleted_at IS NULL AND x.text <> '' AND x.text ILIKE $4
-             ORDER BY x.seq DESC LIMIT $5"
-        )))
-        .bind(access.conv.id)
-        .bind(access.me.history_from_seq)
-        .bind(before)
-        .bind(pattern)
-        .bind(page.fetch())
-        .fetch_all(&self.core.db)
-        .await?;
-        let info = page.finish(&mut rows, |row| row.seq);
-        Ok((rows, info))
-    }
-
     /// The uploads shared in a conversation, newest first.
     pub(crate) async fn shared_media(
         &self,
@@ -645,7 +616,7 @@ impl Chat {
              FROM chat_message_assets a JOIN chat_messages x ON x.id = a.message_id
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
-        query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.me.history_from_seq);
+        query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.floor());
         if !kinds.is_empty() {
             query
                 .push(" AND a.kind = ANY(")

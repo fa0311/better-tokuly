@@ -658,7 +658,7 @@ test("a pinned message is kept at the top and found again; search finds old mess
   // Search finds the old message and jumps to it.
   await page.getByRole("button", { name: "トークのメニュー" }).click();
   await page.getByRole("menuitem", { name: "さがす" }).click();
-  await page.getByRole("textbox", { name: "メッセージをさがす" }).fill("東口");
+  await page.getByRole("textbox", { name: "メッセージをさがす", exact: true }).fill("東口");
   await page.getByTestId("message-result").filter({ hasText: "集合は駅の東口ね" }).click();
   await expect(bubble(page, "集合は駅の東口ね")).toBeVisible();
 
@@ -671,6 +671,85 @@ test("a pinned message is kept at the top and found again; search finds old mess
   await expect(
     page.getByTestId("system-message").filter({ hasText: "ピン留めしたよ" }),
   ).toBeVisible();
+});
+
+test("the chat list's search finds messages everywhere, opens each at its place and leads back", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  await sendText(request, friend, conversationId, "夏祭りは鳥居の前で");
+  for (let index = 1; index <= 60; index++)
+    await sendText(request, friend, conversationId, `つぶやき ${index}`);
+  const { conversation: group } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/CreateGroup`,
+    { name: "ゆかた部", memberIds: [me.userId] },
+    friend,
+  );
+  for (let index = 1; index <= 5; index++)
+    await sendText(request, friend, group.id, `夏祭りの計画 ${index}`);
+
+  // The conversation was open before, at its newest messages: the hit is not among those it holds.
+  await openConversation(page, conversationId);
+  await page.getByTestId("jump-to-latest").click();
+  await expect(bubble(page, "つぶやき 60")).toBeInViewport();
+  await page.goto("/chat");
+
+  const field = page.getByRole("textbox", { name: "トークやメッセージをさがす" });
+  await field.fill("夏");
+  await field.fill("夏祭り");
+  const found = page.getByTestId("conversation-hits");
+  await expect(found).toHaveCount(2);
+  // The conversation with the newest hit first, with its three newest and how many there are.
+  await expect(found.nth(0)).toContainText("ゆかた部");
+  await expect(found.nth(0)).toContainText("5件");
+  await expect(found.nth(0).getByTestId("message-result")).toHaveCount(3);
+  await expect(found.nth(1)).toContainText("1件");
+
+  // A hit opens its conversation at the message, marked for a moment.
+  const hit = found.nth(1).getByTestId("message-result");
+  await hit.click();
+  const old = page.getByTestId("message").filter({ hasText: "夏祭りは鳥居の前で" });
+  await expect(old).toBeInViewport();
+  await expect(old).toHaveClass(/bg-brand-soft/);
+  await expect(old).not.toHaveClass(/bg-brand-soft/);
+
+  // Back to the results as they were; the same hit opens there again.
+  await page.goBack();
+  await expect(field).toHaveValue("夏祭り");
+  await expect(hit).toBeInViewport();
+  await hit.click();
+  await expect(old).toBeInViewport();
+  await page.getByTestId("jump-to-latest").click();
+  await expect(bubble(page, "つぶやき 60")).toBeInViewport();
+  if (test.info().project.name === "desktop") {
+    // Beside the open conversation, pressing the hit it was opened with brings the message back:
+    // when it has to be read again, and when the list holds it above what is on screen.
+    await hit.click();
+    await expect(old).toBeInViewport();
+    await expect(old).not.toHaveClass(/bg-brand-soft/);
+    await page.getByTestId("message-list").evaluate((list) => list.scrollTo(0, list.scrollHeight));
+    await expect(old).not.toBeInViewport();
+    await hit.click();
+    await expect(old).toBeInViewport();
+  }
+
+  // All the hits of one conversation: its own search, with the words in it.
+  await page.goBack();
+  if (!(await field.isVisible())) await page.goto("/chat");
+  await field.fill("夏祭り");
+  await page.getByRole("link", { name: "このトークの結果をぜんぶ見る" }).click();
+  await expect(page.getByRole("textbox", { name: "メッセージをさがす", exact: true })).toHaveValue(
+    "夏祭り",
+  );
+  await expect(page.getByText("夏祭りの計画 1")).toHaveCount(2);
+
+  // One kana is in nearly every message: the search says what it needs.
+  await page.goto("/chat");
+  await field.fill("の");
+  await expect(page.getByText("メッセージは2文字以上でさがせるよ")).toBeVisible();
 });
 
 // ───────────────────────────── Conversations ─────────────────────────────

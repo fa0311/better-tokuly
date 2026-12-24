@@ -13,7 +13,7 @@ import {
   dropSubject,
   happeningQueries,
   type Listing,
-  sightsReader,
+  pinnedReader,
   withHappened,
 } from "./listing";
 
@@ -186,7 +186,7 @@ describe("when who is seen changes", () => {
     );
     const off = observed.subscribe(() => {});
     await vi.advanceTimersByTimeAsync(10);
-    const reader = sightsReader(queryClient);
+    const reader = pinnedReader(queryClient);
     reader.changed();
     reader.changed();
     await vi.advanceTimersByTimeAsync(2_000);

@@ -60,9 +60,16 @@ impl Access {
         self.conv.other_of(self.me.user_id)
     }
 
+    /// The caller sees the messages after this `seq`: they joined later, or
+    /// cleared the history. The one answer to what of the conversation is
+    /// listed, found and opened.
+    pub fn floor(&self) -> i64 {
+        self.me.history_from_seq
+    }
+
     /// Whether the caller may see the message at `seq`.
     pub fn sees(&self, seq: i64) -> bool {
-        seq > self.me.history_from_seq
+        seq > self.floor()
     }
 }
 
@@ -187,15 +194,26 @@ pub(crate) async fn member_ids(core: &Core, conversation_id: Uuid, audience: Aud
 impl Chat {
     /// The conversation as a member sees it, or `CONVERSATION_NOT_FOUND`.
     pub(crate) async fn access(&self, user_id: Uuid, conversation_id: Uuid) -> AppResult<Access> {
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        self.accesses_among(user_id, Some(conversation_id)).await?.pop().ok_or_else(conversation_not_found)
+    }
+
+    /// Every conversation the caller may open: those [`Self::access`] answers for.
+    pub(crate) async fn accesses(&self, user_id: Uuid) -> AppResult<Vec<Access>> {
+        self.accesses_among(user_id, None).await
+    }
+
+    /// Who may open a conversation, for one of them or all: its members, in
+    /// whatever state it is for them (a request, archived, hidden).
+    async fn accesses_among(&self, user_id: Uuid, conversation_id: Option<Uuid>) -> AppResult<Vec<Access>> {
+        let mut query = sqlx::QueryBuilder::new(format!(
             "SELECT {CONV}, {MEMBER} FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
-             WHERE m.conversation_id = $1 AND m.user_id = $2"
-        )))
-        .bind(conversation_id)
-        .bind(user_id)
-        .fetch_optional(&self.core.db)
-        .await?
-        .ok_or_else(conversation_not_found)
+             WHERE m.user_id = "
+        ));
+        query.push_bind(user_id);
+        if let Some(conversation_id) = conversation_id {
+            query.push(" AND m.conversation_id = ").push_bind(conversation_id);
+        }
+        Ok(query.build_query_as().fetch_all(&self.core.db).await?)
     }
 
     /// A message the caller may see, with its conversation.

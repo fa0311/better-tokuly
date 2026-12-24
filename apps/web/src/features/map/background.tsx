@@ -1,6 +1,6 @@
 import { useFriendPositionsHousekeeping } from "./data";
 import { useOwnLocationReporting } from "./own-location";
-import { WaitingSos } from "./sos-waiting";
+import { SosHost } from "./sos-host";
 
 /**
  * Runs on every page while someone is signed in:
@@ -13,5 +13,5 @@ import { WaitingSos } from "./sos-waiting";
 export default function MapBackground() {
   useOwnLocationReporting();
   useFriendPositionsHousekeeping();
-  return <WaitingSos />;
+  return <SosHost />;
 }

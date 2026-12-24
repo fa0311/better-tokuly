@@ -110,6 +110,13 @@ export {
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { chatSentences } from "./preview";
+export {
+  canSearchAll,
+  conversationHits,
+  hasMoreHits,
+  hitCount,
+  searchAllQuery,
+} from "./search";
 export { chatTimes, mentionAt, playTime, type Token, tokenize } from "./text";
 export {
   buildRows,

@@ -7,17 +7,18 @@ import { TextField } from "#/components/ui/field";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { safetyClient } from "./data";
-import { setWaitingSos } from "./sos-waiting";
+import { sosWaits } from "./sos-host";
 
-export const startSosCountdown = () => setWaitingSos(Countdown);
+/** Opens the countdown over whatever page is shown; the dialog comes along with whoever can start it. */
+export const startSosCountdown = () => sosWaits(SosCountdown);
 
 /** The seconds in which an SOS can be taken back, then the SOS itself. */
-function Countdown() {
+function SosCountdown() {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [left, setLeft] = useState(SOS_COUNTDOWN_SECONDS);
   const [message, setMessage] = useState("");
-  const close = () => setWaitingSos(null);
+  const close = () => sosWaits(null);
   const trigger = useMutation({
     mutationFn: () =>
       safetyClient().triggerSos({ message: message.trim() }, { timeoutMs: SOS_TIMEOUT_MS }),

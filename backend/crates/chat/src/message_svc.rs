@@ -1,5 +1,5 @@
 //! `MessageService`: thin RPC handlers over [`crate::messages`],
-//! [`crate::reactions`] and [`crate::state`].
+//! [`crate::search`], [`crate::reactions`] and [`crate::state`].
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{page::encode_cursor, prelude::*};
 use tokuly_proto::chat::*;
@@ -117,6 +117,19 @@ impl MessageService for Chat {
                 page: page.into(),
                 ..Default::default()
             })
+        })
+        .await
+    }
+
+    async fn search_all_messages(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SearchAllMessagesRequest>,
+    ) -> ServiceResult<SearchAllMessagesResponse> {
+        handle(async {
+            let page = page_of(request.page.as_option(), 20, 50);
+            let (conversations, page) = Chat::search_all_messages(self, ctx.user_id()?, request.query, &page).await?;
+            ok(SearchAllMessagesResponse { conversations, page: page.into(), ..Default::default() })
         })
         .await
     }

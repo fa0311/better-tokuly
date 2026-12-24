@@ -335,7 +335,7 @@ describe("the happenings layer", () => {
     expect(screen.getByText("地図から外す")).toBeOnTheScreen();
   });
 
-  it("takes everything of theirs away with the precise pin, in the middle of its burst too", async () => {
+  it("takes away what the server took back, in the middle of its burst too", async () => {
     const now = Date.now();
     arrives(pin(now - 60_000));
     await map();
@@ -344,6 +344,8 @@ describe("the happenings layer", () => {
     await act(() => jest.advanceTimersByTime(10));
     expect(screen.getByTestId("happening-pop")).toBeOnTheScreen();
     expect(drawn()).toHaveLength(1);
+    // Only the server's word takes it away, in mid-animation too.
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [] });
     await act(() => arrives(pin(now, geo.GhostMode.BLURRED)));
     expect(screen.queryByTestId("happening-pop")).toBeNull();
     expect(drawn()).toEqual([]);
@@ -510,6 +512,8 @@ describe("the happenings layer", () => {
     arrives(pin(now - 30_000));
     await map();
     expect(useHappenings.getState().layer.shown).toHaveLength(1);
+    // The map is off the screen by then, and nothing of it stays in memory.
+    await screen.unmount();
     await act(() => lifecycle.forget());
     expect(useHappenings.getState().layer.shown).toEqual([]);
   });

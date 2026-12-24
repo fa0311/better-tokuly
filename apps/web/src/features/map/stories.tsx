@@ -92,7 +92,7 @@ export function StoryPanel({ userId }: { userId: string }) {
   const seen = useRef(new Set<string>());
 
   // Whoever leaves the map takes their reel along; one opened of somebody without a pin plays on.
-  const there = useHappenings(({ layer }) => layer.people[userId] !== undefined);
+  const there = useHappenings(({ layer }) => layer.pinned[userId] !== undefined);
   const wasThere = useRef(false);
   useEffect(() => {
     if (wasThere.current && !there && userId !== myId) close();

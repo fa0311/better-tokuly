@@ -1,10 +1,11 @@
-// Apart from `./subject`: every page's address is read by this, and only the map asks for what it names.
-
 /**
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
  * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, or `?at=<lat>,<lng>`
  * (a point). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
+ *
+ * Apart from `./subject`, which asks the server for it: reading an address is part
+ * of the route, so what stands here is loaded by every page of the web.
  */
 export interface MapSubject {
   kind: (typeof KINDS)[number];

@@ -15,8 +15,8 @@ import {
   mayTakeOff,
   NO_HAPPENINGS,
   nextLayer,
+  pinnedChanged,
   STAYS_MS,
-  sightsChanged,
   takeOff,
 } from "./model";
 
@@ -129,13 +129,13 @@ describe("what is on the layer", () => {
     expect(ids(nextLayer(NO_HAPPENINGS, input({ happenings })))).toEqual(["young"]);
   });
 
-  it("keeps what is about a place while they are friends, wherever their pin is", () => {
+  it("keeps what the server gives while they are friends, wherever their pin is", () => {
     const happenings = [
       listed("cafe", "aoi", NOON - MINUTE, "place"),
       listed("here", "aoi", NOON - MINUTE),
     ];
     const hidden = nextLayer(NO_HAPPENINGS, input({ happenings, pins: {} }));
-    expect(ids(hidden)).toEqual(["cafe"]);
+    expect(ids(hidden)).toEqual(["cafe", "here"]);
     const unfriended = input({ happenings, friendIds: new Set(["mei"]) });
     expect(ids(nextLayer(hidden, unfriended))).toEqual([]);
   });
@@ -149,15 +149,16 @@ describe("what is on the layer", () => {
   it("says when somebody came onto the map or left it, not at the first look", () => {
     const both = nextLayer(NO_HAPPENINGS, input({}));
     const one = nextLayer(both, input({ pins: { aoi: pin("aoi", NOON) } }));
-    expect(sightsChanged(NO_HAPPENINGS, both)).toBe(false);
-    expect(sightsChanged(both, one)).toBe(true);
-    expect(sightsChanged(one, both)).toBe(true);
-    const moved = nextLayer(
+    expect(pinnedChanged(NO_HAPPENINGS, both)).toBe(false);
+    expect(pinnedChanged(both, one)).toBe(true);
+    expect(pinnedChanged(one, both)).toBe(true);
+    // A phone that fell silent is still on the map.
+    const silent = nextLayer(
       both,
       input({ pins: { aoi: pin("aoi", NOON + 1), mei: pin("mei", 1) } }),
     );
-    expect(sightsChanged(both, moved)).toBe(true);
-    expect(sightsChanged(both, nextLayer(both, input({ now: NOON + 1 })))).toBe(false);
+    expect(pinnedChanged(both, silent)).toBe(false);
+    expect(pinnedChanged(both, nextLayer(both, input({ now: NOON + 1 })))).toBe(false);
   });
 
   it("ends being together when the viewer leaves the call, whenever the others were seen", () => {
@@ -323,22 +324,31 @@ describe("privacy", () => {
   const shared = nextLayer(NO_HAPPENINGS, input({ happenings }));
   const mei = pin("mei", NOON);
 
+  it("takes nothing away that the server gave when a phone falls silent or a pin freezes", () => {
+    const now = NOON + 11 * MINUTE;
+    const silent = nextLayer(shared, input({ now, happenings }));
+    expect(ids(silent).sort()).toEqual(["live", "mei", "note"]);
+    // Told by the server while the pin is old: it pops as anything new does.
+    const posted = nextLayer(
+      silent,
+      input({ now, happenings: [...happenings, listed("new", "aoi", now)] }),
+    );
+    expect(arrivals(silent, posted, now).map(({ id }) => id)).toEqual(["new"]);
+  });
+
   it.each<[string, Partial<LayerInput>]>([
     ["blurs", { pins: { aoi: pin("aoi", NOON, { precision: geo.GhostMode.BLURRED }), mei } }],
     ["stops sharing", { pins: { aoi: pin("aoi", NOON, { paused: true }), mei } }],
     ["is removed from the map", { pins: { mei } }],
     ["unfriends or blocks", { friendIds: new Set(["mei"]) }],
     ["has not been seen for long", { pins: { aoi: pin("aoi", NOON - 11 * MINUTE), mei } }],
-  ])(
-    "everything of a friend leaves at once when Aoi %s, and is not remembered",
-    (_what, change) => {
-      const after = nextLayer(shared, input({ happenings, ...change }));
-      expect(ids(after)).toEqual(["mei"]);
-      expect(JSON.stringify(after.people)).not.toContain("call");
-      // Back, but the source no longer has it: nothing returns from memory.
-      expect(ids(nextLayer(after, input({ happenings: [] })))).toEqual([]);
-    },
-  );
+  ])("a call no longer shows when Aoi %s, and is not remembered", (_what, change) => {
+    const after = nextLayer(shared, input({ happenings, ...change }));
+    expect(ids(after)).not.toContain("call");
+    expect(JSON.stringify(after.people)).not.toContain("call");
+    // Back, but the source no longer has it: nothing returns from memory.
+    expect(ids(nextLayer(after, input({ happenings: [] })))).toEqual([]);
+  });
 
   it("another account starts from nothing", () => {
     const other = nextLayer(shared, input({ viewerId: "yui", happenings: [] }));

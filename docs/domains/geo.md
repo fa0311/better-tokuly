@@ -179,11 +179,11 @@ read again when one looks closer; `FeedEvent.happened` adds the next one. A list
 newest stay, and a closer look reads a smaller area. Moments, which have a lock of their own, calls, rooms, plans,
 gifts and bumps come from their own domains.
 
-**Who may see where something happened is the server's word, and a thing it gives is drawn at once.** It leaves without
-asking the server: whoever is blurred, paused, stale, removed or no longer a friend has nothing on the layer from that
-moment on, in mid-animation too (`nextLayer`), and only what is about a *place* stays while they are friends. The lists
-are read again when the app comes back to the front, on every welcome of the stream, and when somebody comes onto the
-map or leaves it (`sightsReader`). `applyFeedEvent` in `listing.ts` is the one place where an event that takes something
+**Who may see where something happened is the server's word, both ways.** A thing it gives is drawn at once, and stays
+until the server takes it back, it is over, or the friendship ends. No pin is asked: a phone that fell silent and a
+pin that is frozen look the same and take nothing away. The lists are read again when the app comes back to the front,
+on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it (`pinnedReader`), since
+nothing says that something is there again. `applyFeedEvent` in `listing.ts` is the one place where an event that takes something
 away calls `dropHappening` and `dropHappeningsOf`.
 
 What no server vouches for, that somebody is in a call or room with the viewer, goes by the pin: it appears once a pin

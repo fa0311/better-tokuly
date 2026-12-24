@@ -6,8 +6,8 @@ import {
   type Happening,
   mayTakeOff,
   nextLayer,
-  sightsChanged,
-  sightsReader,
+  pinnedChanged,
+  pinnedReader,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -172,9 +172,9 @@ function LayerSync() {
   }, [viewerId, happenings, viewerRooms, pins, friends, tick]);
   // What the server gives of friends goes by who is seen: with that changed, it is asked again.
   useEffect(() => {
-    const reader = sightsReader(queryClient);
+    const reader = pinnedReader(queryClient);
     const off = useHappenings.subscribe((next, previous) => {
-      if (next.layer !== previous.layer && sightsChanged(previous.layer, next.layer))
+      if (next.layer !== previous.layer && pinnedChanged(previous.layer, next.layer))
         reader.changed();
     });
     return () => {

@@ -526,7 +526,7 @@ const GATHERING: readonly Action<"gathering">[] = [
     path: ({ memberIds }) => address("/plans/new", { invite: memberIds.join(",") }),
     waits: both(2223),
   },
-  { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }), waits: both(2229) },
+  { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }) },
 ];
 
 /** `HangoutService/InviteToHangout` */

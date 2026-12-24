@@ -166,7 +166,7 @@ export function dropSubject(queryClient: QueryClient, subjectId: string): void {
  * this viewer is `dropHappening(queryClient, whereId)`, a whole person is
  * `dropHappeningsOf(queryClient, userId)`. Until the server sends them the
  * apps read again when they come to the front, on every Welcome, and when the
- * people seen on the map change (`sightsChanged`).
+ * people seen on the map change (`pinnedChanged`).
  */
 export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["event"]): void {
   if (event.case === "happened")
@@ -174,16 +174,16 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
 }
 
 /** Who is seen changed: the server is asked again so soon after, for all who changed by then. */
-const SIGHTS_WAIT_MS = 2_000;
+const PINNED_WAIT_MS = 2_000;
 /** But not more often than this, with many friends coming and going. */
-const SIGHTS_GAP_MS = 15_000;
+const PINNED_GAP_MS = 15_000;
 
 /**
  * Reads again what goes by who is seen on the map, when that changed
- * (`sightsChanged`): the server gives somebody's things again when they are
+ * (`pinnedChanged`): the server gives somebody's things again when they are
  * back, and what was taken away meanwhile is gone.
  */
-export function sightsReader(queryClient: QueryClient): { changed(): void; stop(): void } {
+export function pinnedReader(queryClient: QueryClient): { changed(): void; stop(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let readAt = Number.NEGATIVE_INFINITY;
   return {
@@ -194,7 +194,7 @@ export function sightsReader(queryClient: QueryClient): { changed(): void; stop(
           readAt = Date.now();
           void reread(queryClient, HAPPENING_KEYS);
         },
-        Math.max(SIGHTS_WAIT_MS, readAt + SIGHTS_GAP_MS - Date.now()),
+        Math.max(PINNED_WAIT_MS, readAt + PINNED_GAP_MS - Date.now()),
       );
     },
     stop() {

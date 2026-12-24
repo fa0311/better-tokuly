@@ -11,5 +11,6 @@ mod invites;
 mod messages;
 mod notices;
 mod reach;
+mod search;
 mod secret;
 mod signals_pov;

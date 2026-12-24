@@ -74,12 +74,17 @@ export interface Sight extends Point {
   seenAt: number;
 }
 
+/** Whether the viewer has a precise pin of this person, however old: a silent phone is one too. */
+function isShown(location: geo.FriendLocation | undefined): boolean {
+  return Boolean(location?.position && !isBlurred(location) && !location.sharingPaused);
+}
+
 /**
  * Whether, and as of when, the viewer sees this person precisely. `null` for
- * a pin that is blurred, paused, old or not there: nothing of theirs is drawn.
+ * a pin that is blurred, paused, old or not there: it vouches for nothing.
  */
 export function sightOf(location: geo.FriendLocation | undefined, now: number): Sight | null {
-  if (!location?.position || isBlurred(location) || pinState(location, now) !== "live") return null;
+  if (!location?.position || !isShown(location) || pinState(location, now) !== "live") return null;
   return {
     lat: location.position.lat,
     lng: location.position.lng,
@@ -87,14 +92,12 @@ export function sightOf(location: geo.FriendLocation | undefined, now: number): 
   };
 }
 
-/** A person seen on the map, as of the moment they were last seen. */
+/** A person seen live on the map, as of the moment they were last seen. */
 interface Part {
   /** The time on the pin it goes by: another one is another sight of them. */
   recordedAt: number;
   /** That time, or when the pin came if the device's clock runs ahead of it. */
   seenAt: number;
-  /** Since when they are on the layer without a break. */
-  since: number;
   /** What of theirs no server vouches for, as of then. */
   things: readonly Happening[];
 }
@@ -102,13 +105,15 @@ interface Part {
 export interface LayerState {
   /** The viewer it was made for. */
   viewerId: string;
-  /** Everyone the viewer sees precisely now, those who did nothing included. */
+  /** Everyone the viewer sees precisely and live now, those who did nothing included. */
   people: Readonly<Record<string, Part>>;
+  /** Every friend with a precise pin on the map, a silent one too, and since when without a break. */
+  pinned: Readonly<Record<string, number>>;
   /** Everything on the layer now, in a stable order. */
   shown: readonly Happening[];
 }
 
-export const NO_HAPPENINGS: LayerState = { viewerId: "", people: {}, shown: [] };
+export const NO_HAPPENINGS: LayerState = { viewerId: "", people: {}, pinned: {}, shown: [] };
 
 export interface LayerInput {
   viewerId: string;
@@ -129,14 +134,11 @@ export interface LayerInput {
 /**
  * The layer's next state.
  *
- * **Who may see where something happened is the server's word**: it gives a
- * friend's position (`where.is` = `person`) only to who sees that friend
- * precisely and live, now and when it happened. Such a thing is on the layer
- * as soon as the server told of it. It leaves with the pin all the same, in
- * the same moment and before the server is asked again: whoever is not seen
- * precisely any more (blurred, paused, stale, removed, unfriended) has
- * nothing of theirs on the layer. A place a thing is about says nothing of
- * where its person is, and stays while they are friends.
+ * **Who may see where something happened is the server's word**, in both
+ * directions: what it gives is on the layer as soon as it told of it, and stays
+ * until it takes it back (`./listing`), it is over, or they are no longer
+ * friends. No pin is asked: a phone that fell silent and a pin that is frozen
+ * look the same, and take nothing away.
  *
  * **What the server gives without a place is drawn at the pin, so the pin
  * vouches for it** (who is in a call with the viewer): it is as of the last
@@ -150,6 +152,8 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
   if (!happenings) return NO_HAPPENINGS;
   const known = previous.viewerId === viewerId ? previous.people : {};
   const people: Record<string, Part> = {};
+  const since = previous.viewerId === viewerId ? previous.pinned : {};
+  const pinned: Record<string, number> = {};
   const shown: Happening[] = [];
 
   const byPerson = new Map<string, Happening[]>();
@@ -166,11 +170,10 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
 
   for (const id of friendIds) {
     const theirs = byPerson.get(id) ?? [];
-    const listed = theirs.filter((thing) => runs(thing, now));
-    shown.push(...listed.filter(({ where }) => where?.is === "place"));
+    shown.push(...theirs.filter((thing) => thing.where && runs(thing, now)));
+    if (isShown(pins[id])) pinned[id] = since[id] ?? now;
     const sight = sightOf(pins[id], now);
     if (!sight) continue;
-    shown.push(...listed.filter(({ where }) => where?.is === "person"));
 
     // As of the last sight: begun by then, and not over by then.
     const things = new Map<string, Happening>();
@@ -188,21 +191,23 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     const vouched = [...things.values()].filter(
       (thing) => runs(thing, now) && (!thing.room || viewerRooms?.has(thing.room)),
     );
-    const since = known[id]?.since ?? now;
-    people[id] = { recordedAt: sight.seenAt, seenAt, since, things: vouched };
+    people[id] = { recordedAt: sight.seenAt, seenAt, things: vouched };
     shown.push(...vouched);
   }
-  return { viewerId, people, shown: shown.sort(byUrgency) };
+  return { viewerId, people, pinned, shown: shown.sort(byUrgency) };
 }
 
 /**
  * Whether somebody came onto the map or left it: what the server gives of
- * them changed with it, and nothing says so. The layer itself does not wait.
+ * them may have changed with it, and nothing says that something is there again.
  */
-export function sightsChanged(previous: LayerState, next: LayerState): boolean {
+export function pinnedChanged(previous: LayerState, next: LayerState): boolean {
   if (previous.viewerId !== next.viewerId) return false;
-  const before = Object.keys(previous.people);
-  return before.length !== Object.keys(next.people).length || before.some((id) => !next.people[id]);
+  const before = Object.keys(previous.pinned);
+  return (
+    before.length !== Object.keys(next.pinned).length ||
+    before.some((id) => next.pinned[id] === undefined)
+  );
 }
 
 /** Whether the viewer may take this off the map: it is theirs, and the server keeps where it happened. */
@@ -241,7 +246,7 @@ export function arrivals(previous: LayerState, next: LayerState, now: number): H
       (!user ||
         user.id === next.viewerId ||
         where?.is === "place" ||
-        startedAt >= (previous.people[user.id]?.since ?? Number.POSITIVE_INFINITY)),
+        startedAt >= (previous.pinned[user.id] ?? Number.POSITIVE_INFINITY)),
   );
 }
 

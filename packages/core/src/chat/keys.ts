@@ -36,6 +36,8 @@ export const chatKeys = {
   pinned: (id: string) => ["chat", "pinned", id] as const,
   media: (id: string, filter: chat.SharedMediaFilter) => ["chat", "media", id, filter] as const,
   search: (id: string, query: string) => ["chat", "search", id, query] as const,
+  /** The messages found in every conversation, by conversation. */
+  searchAll: (query: string) => ["chat", "searchAll", query] as const,
   reactions: (messageId: string, emoji: string) => ["chat", "reactions", messageId, emoji] as const,
   receipts: (messageId: string) => ["chat", "receipts", messageId] as const,
   calls: (missedOnly: boolean) => ["chat", "calls", missedOnly] as const,
