@@ -161,9 +161,24 @@ describe("miniAppFrameOrigin", () => {
     expect(miniAppFrameOrigin(development, page("o=http%3A%2F%2F127.0.0.1%3A5180"))).toBe(
       "http://127.0.0.1:5180",
     );
-    expect(
-      miniAppFrameOrigin(development, page("o=http%3A%2F%2Flocalhost%3A5180")),
-    ).toBeUndefined();
+  });
+
+  it("allows a draft the machine of its developer, and no other http address", () => {
+    for (const host of ["127.0.0.1", "[::1]", "localhost"])
+      expect(
+        miniAppFrameOrigin(
+          production,
+          page(`draft=1&o=${encodeURIComponent(`http://${host}:5173`)}`),
+        ),
+      ).toBe(`http://${host}:5173`);
+    for (const host of ["192.168.1.2", "warikan.example", "localhost.example", "a.localhost"])
+      expect(
+        miniAppFrameOrigin(
+          production,
+          page(`draft=1&o=${encodeURIComponent(`http://${host}:5173`)}`),
+        ),
+        host,
+      ).toBeUndefined();
   });
 });
 

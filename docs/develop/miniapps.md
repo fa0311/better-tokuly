@@ -6,7 +6,7 @@ through a message bridge.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migration `2401_dev_mini_apps.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
 | Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
 | Web host | `apps/web/src/features/miniapps` (`/miniapps/<id>`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
@@ -33,8 +33,29 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 - A mini app goes with its application: unusable while the application is disabled by moderation
   or its owner is suspended, deleted with it. The owner can take it out of Tokuly
   (`DeleteMiniApp`) unless moderation disabled the application.
-- Launch URLs are `https` on a domain that is not Tokuly's or under it; `http` on a loopback
-  address only where `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK` is set (refused in production).
+- Launch URLs are `https` on a domain that is not Tokuly's or under it. A draft may also be on
+  the developer's own machine ([developer mode](#developer-mode)); such an address is not
+  submitted (`LAUNCH_URL_LOCAL`), except where `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK` is set
+  (development and tests, refused in production).
+
+## Developer mode
+
+The owner of a mini app opens its draft before any review, on `http://localhost:<port>` or a
+loopback address of the machine they build on, without a tunnel. The switch is on
+`/developers/apps/<id>` (`SetDeveloperMode`) and holds for the whole account.
+
+- Only the owner, and only while the mode is on (`DEVELOPER_MODE_OFF`): to anybody else, staff
+  included, a draft does not exist (`MINI_APP_NOT_FOUND`). The calls of the bridge say which copy
+  is open (`draft`), and the server checks it on each of them.
+- The draft runs in the same frame, with the same scopes, sheets and limits as an approved mini
+  app. What the owner grants it is kept apart from what they granted the approved copy.
+- It opens at `/miniapps/<id>?draft=1&o=<origin>`; only that address lets a page frame a local
+  origin. The browser may ask before a page reaches the person's own machine; Safari refuses
+  `http://localhost` inside an `https` page.
+- It is opened outside a conversation, so `shareCard` answers `NOT_IN_CONVERSATION`.
+- Not beside a Tokuly on the same host: cookies know no port, so its server would be sent
+  Tokuly's. With Tokuly on `localhost`, use `127.0.0.1`.
+- In the app the same link opens the draft in the native screen, where `localhost` is the phone.
 
 ## Cards and the store
 
@@ -149,14 +170,17 @@ origin.
 
 ## Developing one
 
+Turn on [developer mode](#developer-mode), save the address of the development server as the
+launch URL and open the draft. The frame's origin is opaque, so the server sends
+`Access-Control-Allow-Origin: *` (Vite: `server: { cors: { origin: "*" } }`).
+
 ```sh
-TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true   # the API: let a launch URL be http on 127.0.0.1
 pnpm --filter @tokuly/miniapp-sample start   # http://127.0.0.1:5180
 ```
 
 The sample's server lets `http://localhost:3000` and `http://localhost:53000` frame it; set
-`TOKULY_MINIAPP_HOSTS` (comma-separated origins) for another web origin. Register
-`http://127.0.0.1:5180/` as the launch URL, submit it, approve it as a moderator, and send
-`<web origin>/miniapps/<app id>` into a chat. The browser tests
+`TOKULY_MINIAPP_HOSTS` (comma-separated origins) for another web origin. To try it from a chat,
+run the API with `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true`, submit it, approve it as a moderator,
+and send `<web origin>/miniapps/<app id>` into the chat. The browser tests
 (`apps/web/e2e/miniapps.spec.ts`, [`docs/develop/testing.md`](testing.md#web)) start the same
 server.

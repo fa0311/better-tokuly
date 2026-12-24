@@ -186,8 +186,10 @@ pub struct DevConfig {
     #[arg(id = "dev_webhook_allow_private", long = "dev-webhook-allow-private", env = "TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE", default_value_t = false, action = clap::ArgAction::Set)]
     pub webhook_allow_private: bool,
 
-    /// Development and tests: let a mini app's launch URL be `http://` on a
-    /// loopback address. Refused in production.
+    /// Development and tests: let a mini app whose launch URL is `http://` on a
+    /// loopback address be submitted and approved. Refused in production.
+    /// (A developer opens their own draft at such an address everywhere, in
+    /// developer mode.)
     #[arg(id = "dev_mini_app_allow_loopback", long = "dev-mini-app-allow-loopback", env = "TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK", default_value_t = false, action = clap::ArgAction::Set)]
     pub mini_app_allow_loopback: bool,
 

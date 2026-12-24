@@ -1138,12 +1138,18 @@ message GetUsageResponse {
 service MiniAppService {
   // The mini-app scopes, in the words people agree to.
   rpc ListMiniAppScopes(ListMiniAppScopesRequest) returns (ListMiniAppScopesResponse);
+  // Whether the caller has developer mode on: they may then open the drafts
+  // of their own mini apps, on an address of their own machine included.
+  rpc GetDeveloperMode(GetDeveloperModeRequest) returns (GetDeveloperModeResponse);
+  // Turns developer mode on or off. Drafts stay as they are.
+  rpc SetDeveloperMode(SetDeveloperModeRequest) returns (SetDeveloperModeResponse);
   // The manifest and review state of an application the caller owns.
   // Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND (no manifest yet).
   rpc GetMiniAppReview(GetMiniAppReviewRequest) returns (GetMiniAppReviewResponse);
   // Writes the draft manifest of an application the caller owns. The draft
   // goes back to `DRAFT` (a review under way is abandoned); an approved copy
-  // keeps running until the draft is approved. Errors: APP_NOT_FOUND,
+  // keeps running until the draft is approved. In developer mode the launch
+  // URL may be on the developer's own machine. Errors: APP_NOT_FOUND,
   // APP_DISABLED, MINI_APP_NAME_INVALID, LAUNCH_URL_INVALID,
   // MINI_APP_SCOPE_UNKNOWN, ICONS_UNAVAILABLE,
   // MINI_APP_SCOPE_NEEDS_SECRET (`account` asks for an application with a
@@ -1153,15 +1159,17 @@ service MiniAppService {
   // Sends the draft to review. Submitting one that is already in review
   // changes nothing. Errors: APP_NOT_FOUND, APP_DISABLED,
   // MINI_APP_NOT_FOUND, MINI_APP_UNCHANGED (approved or rejected as it
-  // is: change it first).
+  // is: change it first), LAUNCH_URL_LOCAL (the launch URL is on the
+  // developer's own machine).
   rpc SubmitMiniApp(SubmitMiniAppRequest) returns (SubmitMiniAppResponse);
   // Takes the mini app out of Tokuly: the manifest, its approved copy and
   // every person's grant. Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND,
   // APP_DISABLED.
   rpc DeleteMiniApp(DeleteMiniAppRequest) returns (DeleteMiniAppResponse);
-  // An approved mini app, as people open it, and what the caller granted
-  // it. Errors: MINI_APP_NOT_FOUND (never approved, deleted, or its
-  // application is unavailable).
+  // A mini app as it is opened, and what the caller granted that copy of
+  // it: the approved copy, or with `draft` the caller's own draft. Errors:
+  // MINI_APP_NOT_FOUND (never approved, deleted, its application is
+  // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF.
   rpc GetMiniApp(GetMiniAppRequest) returns (GetMiniAppResponse);
   // The approved mini apps people can open, most recently approved first:
   // the store and the chat's picker. `query` keeps those whose name contains
@@ -1169,17 +1177,19 @@ service MiniAppService {
   // taken down meanwhile is left out). Errors: QUERY_TOO_LONG (over 50
   // characters).
   rpc ListMiniApps(ListMiniAppsRequest) returns (ListMiniAppsResponse);
-  // The caller grants scopes the approved copy asks for (added to what they
-  // granted before). Errors: MINI_APP_NOT_FOUND, MINI_APP_SCOPE_UNKNOWN
-  // (a scope the approved copy does not ask for).
+  // The caller grants scopes the opened copy asks for (added to what they
+  // granted that copy before). Errors: MINI_APP_NOT_FOUND,
+  // DEVELOPER_MODE_OFF, MINI_APP_SCOPE_UNKNOWN (a scope that copy does not
+  // ask for).
   rpc GrantMiniApp(GrantMiniAppRequest) returns (GrantMiniAppResponse);
-  // Withdraws everything the caller granted a mini app. Not an error when
+  // Withdraws everything the caller granted a mini app, its draft included. Not an error when
   // there was nothing.
   rpc RevokeMiniAppGrant(RevokeMiniAppGrantRequest) returns (RevokeMiniAppGrantResponse);
   // The people the caller hands to a mini app, as the mini app may see
   // them: the caller (needs `profile`) and friends they picked (needs
   // `friends`). All or nothing. Errors: MINI_APP_NOT_FOUND,
-  // MINI_APP_SCOPE_NOT_GRANTED, PERSON_NOT_SHAREABLE (not a friend).
+  // DEVELOPER_MODE_OFF, MINI_APP_SCOPE_NOT_GRANTED, PERSON_NOT_SHAREABLE
+  // (not a friend).
   rpc GetMiniAppPeople(GetMiniAppPeopleRequest) returns (GetMiniAppPeopleResponse);
   // A one-time authorization code that signs the caller in to the mini
   // app's server (the bridge's `requestSignIn`, see
@@ -1188,7 +1198,8 @@ service MiniAppService {
   // scope `miniapp:account`,
   // and introspects the token (RFC 7662) to learn `sub`, the caller's ID
   // for this mini app. Valid for the authorization code lifetime, once.
-  // Errors: MINI_APP_NOT_FOUND, MINI_APP_SCOPE_NOT_GRANTED (`account`),
+  // Errors: MINI_APP_NOT_FOUND, DEVELOPER_MODE_OFF,
+  // MINI_APP_SCOPE_NOT_GRANTED (`account`),
   // CODE_CHALLENGE_INVALID (not an S256 challenge),
   // MINI_APP_SCOPE_NEEDS_SECRET (the application has no client secret any
   // more).
@@ -1223,8 +1234,9 @@ message MiniAppManifest {
   // 1-30 characters, on cards and the frame's title bar.
   string name = 1;
   tokuly.common.v1.Image icon = 2;
-  // The page that is opened: https, without credentials or fragment (http
-  // on a loopback address only where the server allows it for development).
+  // The page that is opened: https, without credentials or fragment. A draft
+  // may be on the developer's own machine (http on a loopback address or
+  // `localhost`), which is never approved.
   // Its origin is the only one the frame may show.
   string launch_url = 3;
   // Mini-app scopes the app asks people for.
@@ -1257,7 +1269,7 @@ message MiniAppReview {
   google.protobuf.Timestamp approved_at = 10;
 }
 
-// An approved mini app, as people open it.
+// A mini app as it is opened: its approved copy, or its owner's draft.
 message MiniApp {
   string app_id = 1;
   string name = 2;
@@ -1268,6 +1280,20 @@ message MiniApp {
   repeated MiniAppScope scopes = 6;
   // Who registered the application.
   tokuly.common.v1.UserSummary developer = 7;
+}
+
+message GetDeveloperModeRequest {}
+
+message GetDeveloperModeResponse {
+  bool on = 1;
+}
+
+message SetDeveloperModeRequest {
+  bool on = 1;
+}
+
+message SetDeveloperModeResponse {
+  bool on = 1;
 }
 
 message ListMiniAppScopesRequest {}
@@ -1313,6 +1339,9 @@ message DeleteMiniAppResponse {}
 
 message GetMiniAppRequest {
   string app_id = 1;
+  // The draft instead of the approved copy: its owner's only, in developer
+  // mode (`DEVELOPER_MODE_OFF`).
+  bool draft = 2;
 }
 
 message GetMiniAppResponse {
@@ -1325,6 +1354,9 @@ message StartMiniAppSignInRequest {
   string app_id = 1;
   // `BASE64URL(SHA256(code_verifier))`, unpadded (RFC 7636 `S256`).
   string code_challenge = 2;
+  // The draft instead of the approved copy: its owner's only, in developer
+  // mode (`DEVELOPER_MODE_OFF`).
+  bool draft = 3;
 }
 
 message StartMiniAppSignInResponse {
@@ -1344,6 +1376,9 @@ message ListMiniAppsResponse {
 message GrantMiniAppRequest {
   string app_id = 1;
   repeated string scopes = 2;
+  // The draft instead of the approved copy: its owner's only, in developer
+  // mode (`DEVELOPER_MODE_OFF`).
+  bool draft = 3;
 }
 
 message GrantMiniAppResponse {
@@ -1378,6 +1413,9 @@ message GetMiniAppPeopleRequest {
     },
     (tokuly.common.v1.reason) = "TOO_MANY_PEOPLE"
   ];
+  // The draft instead of the approved copy: its owner's only, in developer
+  // mode (`DEVELOPER_MODE_OFF`).
+  bool draft = 3;
 }
 
 message GetMiniAppPeopleResponse {

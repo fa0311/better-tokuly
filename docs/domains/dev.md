@@ -1,7 +1,7 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2407` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
-tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+Crate `tokuly-dev`, migrations `2400`–`2408` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code

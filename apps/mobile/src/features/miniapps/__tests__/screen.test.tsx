@@ -313,9 +313,12 @@ describe("MiniAppScreen", () => {
     expect(sent).toEqual([
       {
         method: "grantMiniApp",
-        request: { appId: MINI_APP.appId, scopes: ["profile", "friends"] },
+        request: { appId: MINI_APP.appId, scopes: ["profile", "friends"], draft: false },
       },
-      { method: "getMiniAppPeople", request: { appId: MINI_APP.appId, userIds: ["me"] } },
+      {
+        method: "getMiniAppPeople",
+        request: { appId: MINI_APP.appId, userIds: ["me"], draft: false },
+      },
     ]);
     expect(answerTo("1")?.result).toEqual({ id: "app-me", name: "me", avatarUrl: "" });
   });
@@ -351,7 +354,7 @@ describe("MiniAppScreen", () => {
     expect(sent).toEqual([
       {
         method: "startMiniAppSignIn",
-        request: { appId: MINI_APP.appId, codeChallenge: CHALLENGE },
+        request: { appId: MINI_APP.appId, codeChallenge: CHALLENGE, draft: false },
       },
     ]);
   });
@@ -383,7 +386,10 @@ describe("MiniAppScreen", () => {
     await pressArmed("mini-app-give");
     await waitFor(() => expect(answerTo("1")).toBeDefined());
     expect(sent).toEqual([
-      { method: "getMiniAppPeople", request: { appId: MINI_APP.appId, userIds: ["yui"] } },
+      {
+        method: "getMiniAppPeople",
+        request: { appId: MINI_APP.appId, userIds: ["yui"], draft: false },
+      },
     ]);
     expect(answerTo("1")?.result).toEqual([{ id: "app-yui", name: "yui", avatarUrl: "" }]);
   });

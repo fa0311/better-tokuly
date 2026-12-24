@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, media } from "@tokuly/api";
 import { miniAppHref, miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
-import { ExternalLink, Send, Trash2 } from "lucide-react";
+import { ExternalLink, Hammer, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -9,6 +9,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
+import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -78,6 +79,33 @@ export function MiniAppSection({ app }: { app: dev.App }) {
   );
 }
 
+/** Opens the saved draft, for its owner only; dimmed while there is none or developer mode is off. */
+function DraftLink({ appId, draft }: { appId: string; draft: dev.MiniAppManifest | undefined }) {
+  const { t } = useTranslation("dev");
+  const look =
+    "pressable sticker ml-3 inline-flex h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-sm font-black";
+  const content = (
+    <>
+      <Hammer className="size-4" />
+      {t("miniApp.openDraft")}
+    </>
+  );
+  if (!draft)
+    return (
+      <button type="button" disabled className={cn(look, "opacity-50")}>
+        {content}
+      </button>
+    );
+  return (
+    <a
+      href={miniAppHref(appId, { draft: true, origin: new URL(draft.launchUrl).origin })}
+      className={look}
+    >
+      {content}
+    </a>
+  );
+}
+
 function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppReview | undefined }) {
   const { t } = useTranslation("dev");
   const queryClient = useQueryClient();
@@ -87,10 +115,22 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
   const scopes = useQuery(miniAppQueries.scopes(miniAppClient));
   const set = <K extends keyof ManifestDraft>(key: K, value: ManifestDraft[K]) =>
     setDraft({ ...draft, [key]: value });
-  const store = (next: dev.MiniAppReview | undefined | null) =>
+  const store = (next: dev.MiniAppReview | undefined | null) => {
     queryClient.setQueryData(miniAppKeys.review(app.id), next ?? null);
+    void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(app.id) });
+  };
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "dev" }));
 
+  const mode = useQuery(miniAppQueries.developerMode(miniAppClient));
+  const switchMode = useMutation({
+    mutationFn: (on: boolean) => miniAppClient().setDeveloperMode({ on }),
+    onSuccess: ({ on }) => {
+      queryClient.setQueryData(miniAppKeys.developerMode, on);
+      // A draft that did not open may now, and the other way round.
+      void queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(app.id) });
+    },
+    onError,
+  });
   const save = useMutation({
     mutationFn: () =>
       miniAppClient().setMiniAppManifest({
@@ -182,6 +222,18 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           </div>
         </div>
       )}
+
+      <div className="rounded-2xl border-2 border-line pb-3" data-testid="developer-mode">
+        <SwitchRow
+          label={t("miniApp.developerMode")}
+          hint={t("miniApp.developerModeHint")}
+          checked={mode.data ?? false}
+          disabled={!mode.isSuccess || switchMode.isPending}
+          onChange={(on) => switchMode.mutate(on)}
+        />
+        {/* Its place is there from the start; it opens what was saved last. */}
+        <DraftLink appId={app.id} draft={mode.data ? review?.draft : undefined} />
+      </div>
 
       <form
         method="post"

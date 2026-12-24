@@ -414,6 +414,7 @@ export default {
   miniApps: {
     back: "Back",
     byline: "A mini app by @{{handle}}",
+    draft: "Draft · {{origin}}",
     store: {
       title: "Send a mini app",
       lead: "The mini app you pick arrives in this chat as a card. Open it together!",

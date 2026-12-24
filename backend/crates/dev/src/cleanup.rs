@@ -167,6 +167,7 @@ impl Dev {
             .await?;
         for table in [
             "dev_mini_app_grants WHERE user_id",
+            "dev_developer_modes WHERE user_id",
             "dev_webhooks WHERE account_id",
             "dev_tokens WHERE user_id",
             "dev_tokens WHERE created_by",
@@ -284,8 +285,11 @@ impl DataExporter for DevExporter {
                  FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1 ORDER BY m.app_id"
             ).await?,
             "mini_app_grants": section(
-                "SELECT jsonb_build_object('app_id', g.app_id, 'name', COALESCE(m.live_name, m.name), 'scopes', g.scopes, 'granted_at', g.created_at)
-                 FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id WHERE g.user_id = $1 ORDER BY g.app_id"
+                "SELECT jsonb_build_object('app_id', g.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
+                 FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id WHERE g.user_id = $1 ORDER BY g.app_id, g.draft"
+            ).await?,
+            "developer_mode": section(
+                "SELECT jsonb_build_object('enabled_at', enabled_at) FROM dev_developer_modes WHERE user_id = $1"
             ).await?,
             "bots": section(
                 "SELECT jsonb_build_object('id', b.user_id, 'handle', u.handle::text, 'display_name', u.display_name, 'disabled_at', b.disabled_at, 'created_at', b.created_at,

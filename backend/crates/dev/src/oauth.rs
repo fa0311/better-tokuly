@@ -161,7 +161,7 @@ impl Storage for TokulyStore {
         // A mini app that signs people in redeems its codes as this client: they carry the
         // sign-in scope, which only `StartMiniAppSignIn` puts on a code (both consent screens
         // refuse it).
-        if dev.signs_people_in(app.id).await.map_err(|e| StorageError::new(e.to_string()))? {
+        if dev.signs_in(app.id, None).await.map_err(|e| StorageError::new(e.to_string()))? {
             let allowed: Vec<String> = client
                 .allowed_scopes
                 .iter()
@@ -573,13 +573,19 @@ impl Dev {
         Ok(())
     }
 
-    /// Whether application `app_id` has an approved mini app that signs people in (`account`).
-    pub(crate) async fn signs_people_in(&self, app_id: Uuid) -> AppResult<bool> {
+    /// Whether the mini app of application `app_id` signs `person` in (`account`): its approved
+    /// copy anybody, its draft only the owner in developer mode. Without a `person`: anybody at all.
+    pub(crate) async fn signs_in(&self, app_id: Uuid, person: Option<Uuid>) -> AppResult<bool> {
         Ok(sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM dev_mini_apps WHERE app_id = $1 AND $2 = ANY(live_scopes))",
+            "SELECT EXISTS (SELECT 1 FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
+                WHERE m.app_id = $1
+                  AND ($2 = ANY(m.live_scopes)
+                    OR ($2 = ANY(m.scopes) AND ($3::uuid IS NULL OR p.owner_id = $3)
+                        AND EXISTS (SELECT 1 FROM dev_developer_modes d WHERE d.user_id = p.owner_id))))",
         )
         .bind(app_id)
         .bind(crate::mini_apps::ACCOUNT)
+        .bind(person)
         .fetch_one(&self.core.db)
         .await?)
     }

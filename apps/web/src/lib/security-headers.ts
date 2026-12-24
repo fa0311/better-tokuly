@@ -85,8 +85,9 @@ export function deploymentFrom(env: Env): Deployment {
  * The page frames a mini app only after the API confirmed that origin (and
  * goes back to the right address when it differs), so a hand-made address
  * allows a frame nothing ever loads. `undefined` for any other page and for
- * anything that is not a bare `https` origin (`http` on a loopback address
- * in development).
+ * anything that is not a bare `https` origin. A draft (`draft=1`) may be on
+ * the machine of its developer: `http` on a loopback address or `localhost`,
+ * as every mini app may in development.
  */
 export function miniAppFrameOrigin(deployment: Deployment, url: URL): string | undefined {
   if (!/^\/miniapps\/[^/]+\/?$/.test(url.pathname)) return undefined;
@@ -96,8 +97,9 @@ export function miniAppFrameOrigin(deployment: Deployment, url: URL): string | u
   const { protocol, hostname } = new URL(origin);
   // A host as it is, never a pattern: `*` in a source would allow every site under it.
   if (protocol === "https:") return /^[a-z0-9.-]+$/.test(hostname) ? origin : undefined;
-  const loopback = hostname === "127.0.0.1" || hostname === "[::1]";
-  return protocol === "http:" && loopback && deployment.loopbackMiniApps ? origin : undefined;
+  const loopback = ["127.0.0.1", "[::1]", "localhost"].includes(hostname);
+  const allowed = deployment.loopbackMiniApps || url.searchParams.get("draft") === "1";
+  return protocol === "http:" && loopback && allowed ? origin : undefined;
 }
 
 /**

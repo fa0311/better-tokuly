@@ -42,9 +42,9 @@ export function conversationName(
     .join("、");
 }
 
-/** An approved mini app as the caller opens it, with what they granted it. */
-export function useMiniApp(appId: string) {
-  return useQuery({ ...miniAppQueries.app(miniAppClient, appId), enabled: Boolean(appId) });
+/** A mini app as the caller opens it, with what they granted it: the approved copy, or their own draft. */
+export function useMiniApp(appId: string, draft = false) {
+  return useQuery({ ...miniAppQueries.app(miniAppClient, appId, draft), enabled: Boolean(appId) });
 }
 
 /** A text the server sends in both languages, in the one the app is showing. */

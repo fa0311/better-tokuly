@@ -7,8 +7,13 @@ type MiniApps = ClientSource<typeof dev.MiniAppService>;
 /** Query keys of mini apps; all start with `miniapps`. */
 export const miniAppKeys = {
   all: ["miniapps"] as const,
-  /** An approved mini app as the caller opens it, with what they granted. */
-  app: (appId: string) => ["miniapps", "app", appId] as const,
+  /** A mini app as the caller opens it, with what they granted: the approved copy, or their own draft. */
+  app: (appId: string, draft = false) =>
+    ["miniapps", "app", appId, draft ? "draft" : "approved"] as const,
+  /** Both copies of one mini app. */
+  copies: (appId: string) => ["miniapps", "app", appId] as const,
+  /** Whether the caller has developer mode on. */
+  developerMode: ["miniapps", "developer-mode"] as const,
   scopes: ["miniapps", "scopes"] as const,
   /** The manifest and review of an application the caller owns. */
   review: (appId: string) => ["miniapps", "review", appId] as const,
@@ -20,9 +25,9 @@ export const miniAppKeys = {
 
 export const miniAppQueries = {
   /** Never retried: a mini app that is not there is not coming back on its own. */
-  app: (client: MiniApps, appId: string) => ({
-    queryKey: miniAppKeys.app(appId),
-    queryFn: () => client().getMiniApp({ appId }),
+  app: (client: MiniApps, appId: string, draft = false) => ({
+    queryKey: miniAppKeys.app(appId, draft),
+    queryFn: () => client().getMiniApp({ appId, draft }),
     retry: false,
     staleTime: 60_000,
   }),
@@ -37,6 +42,10 @@ export const miniAppQueries = {
     // While a new search is on its way, the last results stay: the list does not empty into a
     // spinner at every pause in typing.
     placeholderData: keepPreviousData,
+  }),
+  developerMode: (client: MiniApps) => ({
+    queryKey: miniAppKeys.developerMode,
+    queryFn: async () => (await client().getDeveloperMode({})).on,
   }),
   scopes: (client: MiniApps) => ({
     queryKey: miniAppKeys.scopes,

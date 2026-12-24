@@ -434,7 +434,11 @@ export default {
   EVENT_TYPES_REQUIRED: "Choose at least one event",
   EVENT_TYPE_UNKNOWN: "One of the events cannot be chosen",
   ICONS_UNAVAILABLE: "Images cannot be set right now. Try again later",
-  LAUNCH_URL_INVALID: "The launch URL must be an https:// address on a site other than Tokuly",
+  LAUNCH_URL_INVALID:
+    "The launch URL must be an https:// address on a site other than Tokuly (developer mode also takes one on your own computer)",
+  LAUNCH_URL_LOCAL:
+    "An address on your own computer cannot be reviewed. Change it to a public https:// address",
+  DEVELOPER_MODE_OFF: "Turn on developer mode to open a draft",
   INSUFFICIENT_SCOPE: "This token does not have the scope it needs",
   METHOD_NOT_FOUND: "This method does not exist",
   MINI_APP_NAME_INVALID: "The mini app's name must be 1-30 characters",

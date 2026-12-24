@@ -11,9 +11,9 @@ export const miniAppClient = () => api().service(dev.MiniAppService);
 export const messageClient = () => api().service(chat.MessageService);
 const conversationClient = () => api().service(chat.ConversationService);
 
-/** An approved mini app as the caller opens it, with what they granted it. */
-export function useMiniApp(appId: string) {
-  return useQuery({ ...miniAppQueries.app(miniAppClient, appId), enabled: Boolean(appId) });
+/** A mini app as the caller opens it, with what they granted it: the approved copy, or their own draft. */
+export function useMiniApp(appId: string, draft = false) {
+  return useQuery({ ...miniAppQueries.app(miniAppClient, appId, draft), enabled: Boolean(appId) });
 }
 
 /**

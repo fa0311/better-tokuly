@@ -149,7 +149,12 @@ export default {
     name: "Name",
     nameHint: "1-30 characters, shown on cards and above the page",
     launchUrl: "Launch URL",
-    launchUrlHint: "An https:// page. Only its origin may be shown in the frame",
+    launchUrlHint:
+      "An https:// page. In developer mode a draft may also be at http://localhost:5173",
+    developerMode: "Developer mode",
+    developerModeHint:
+      "Open the drafts of your mini apps before any review. Only you can, and it covers all of them.",
+    openDraft: "Open the draft",
     scopes: "Permissions",
     reviewHint: "Saving makes a draft; what is live does not change until the draft is approved.",
     save: "Save",
