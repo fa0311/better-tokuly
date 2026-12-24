@@ -1,0 +1,91 @@
+appId: app.tokuly.mobile
+name: Anonymous groups - make one, ask to join another, and talk in it as a persona
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/anonymous-group.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# One's own: what is hidden and from whom is said before it is made.
+- openLink: "tokuly://new-chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "new-anonymous-group-open" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: anonymous-1-new-chat
+- tapOn: { id: "new-anonymous-group-open" }
+- extendedWaitUntil:
+    visible: { id: "anonymous-notice" }
+    timeout: 15000
+- tapOn: { id: "group-name" }
+- inputText: "Night talk"
+- runFlow: ../subflows/done-typing.yaml
+- takeScreenshot: anonymous-2-create
+- tapOn: { id: "group-create" }
+- extendedWaitUntil:
+    visible: { id: "anonymous-mark" }
+    timeout: 20000
+- tapOn: { id: "composer-input" }
+- inputText: "first words"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: "first words"
+    timeout: 15000
+- hideKeyboard
+- takeScreenshot: anonymous-3-own
+
+# Somebody else's, by its link: a few words to the owner, and then a wait.
+- openLink: "tokuly://join/group/${output.code}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "anonymous-notice" }
+    timeout: 20000
+- takeScreenshot: anonymous-4-join
+- tapOn: { id: "group-invite-message" }
+- inputText: "from class one"
+- runFlow: ../subflows/done-typing.yaml
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: group-invite-join }
+- extendedWaitUntil:
+    visible: { id: "group-invite-requested" }
+    timeout: 15000
+- takeScreenshot: anonymous-5-asked
+- runScript: ../scripts/anonymous-group-approve.js
+
+# Let in: the others are personas, whose names open nothing, and nobody can be called.
+- openLink: "tokuly://chat/${output.groupId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "Hello everyone"
+    timeout: 20000
+- assertVisible: "You joined, approved by .+"
+- assertNotVisible: "Mei"
+- assertNotVisible: { id: "conversation-call" }
+- tapOn: { id: "composer-input" }
+- inputText: "nice to meet you"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: "nice to meet you"
+    timeout: 15000
+- hideKeyboard
+- takeScreenshot: anonymous-6-conversation
+- tapOn: { id: "conversation-menu" }
+- tapOn: { id: "sheet-info" }
+- extendedWaitUntil:
+    visible: { id: "shown-as" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: anonymous-7-info
+- scrollUntilVisible:
+    element: { id: "member-list" }
+    centerElement: true
+- assertNotVisible: "(Haruto|Mei)"
+- takeScreenshot: anonymous-8-members
