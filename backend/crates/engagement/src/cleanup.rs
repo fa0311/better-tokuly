@@ -151,7 +151,8 @@ impl Engagement {
 
     /// `admin.content.restored`: the comments, reactions, bookmarks and
     /// counters of the content are back; a comment takes its place in its
-    /// thread and in the counts again (its pin does not come back).
+    /// thread and in the counts again (its pin does not come back). Whoever
+    /// erased their account meanwhile is no longer in any number.
     pub(crate) async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
         let key = SubjectKey { kind: restored.subject_type, id: restored.subject_id };
         let blocked = self.blocked_among_kept(restored.action_id).await?;
@@ -160,6 +161,16 @@ impl Engagement {
         // Which collections get entries back: read before the copies go.
         let collections: Vec<Uuid> =
             takedown::values(&mut tx, restored.action_id, "bookmarks", "collection_id").await?;
+        let comments = takedown::values(&mut tx, restored.action_id, "comments", "id").await?;
+        // What the content's own domain has on its row or puts back with it: the numbers at
+        // the takedown, and what was added since the content is back there.
+        let mut told = stats::likes_and_comments(&mut tx, key).await?;
+        for row in takedown::kept_rows(&mut tx, restored.action_id, "subject_stats").await? {
+            if row["subject_type"] == key.kind && row["subject_id"] == key.id.to_string() {
+                told.0 += row["like_count"].as_i64().unwrap_or_default();
+                told.1 += row["comment_count"].as_i64().unwrap_or_default();
+            }
+        }
         let unpinned = [("comments", serde_json::json!({ "pinned_at": null }))];
         let with = if key.is_comment() { unpinned.as_slice() } else { &[] };
         if takedown::put_back(&mut tx, restored.action_id, "engagement", with).await? == 0 {
@@ -169,6 +180,28 @@ impl Engagement {
             .bind(&collections)
             .execute(&mut *tx)
             .await?;
+        // The replies to an erased account's comments stayed away with those.
+        let missing: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM unnest($1::uuid[]) AS k(id) WHERE NOT EXISTS (SELECT 1 FROM comments c WHERE c.id = k.id)",
+        )
+        .bind(&comments)
+        .fetch_all(&mut *tx)
+        .await?;
+        forget_subjects(&mut tx, SubjectType::SUBJECT_TYPE_COMMENT as i32, &missing).await?;
+        let mut keys: Vec<SubjectKey> =
+            comments.into_iter().filter(|id| !missing.contains(id)).map(SubjectKey::of_comment).collect();
+        if !key.is_comment() {
+            keys.push(key);
+        }
+        stats::recount(&mut tx, &keys).await?;
+        if !key.is_comment() {
+            let (likes, comments) = stats::likes_and_comments(&mut tx, key).await?;
+            for (counter, delta) in [(Counter::Like, likes - told.0), (Counter::Comment, comments - told.1)] {
+                if delta != 0 {
+                    effects.count(key, counter, delta);
+                }
+            }
+        }
         sqlx::query(
             "UPDATE bookmark_collections c SET item_count = (SELECT count(*) FROM bookmarks b WHERE b.collection_id = c.id)
              WHERE c.id = ANY($1)",

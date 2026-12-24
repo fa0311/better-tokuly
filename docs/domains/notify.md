@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migrations `1200_notify.sql` to `1205_notify_tells_where.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migrations `1200_notify.sql` to `1206_notify_committed_at.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
@@ -25,7 +25,7 @@ How a request is handled, in order (consumer `notify`, worker processes):
    records). The sender's budget is checked first, so one person's flood spends only their own.
 
 The consumer is idempotent on the event ID (`notify_processed_events`, in the transaction of the inbox entry);
-of two events with the same collapse key the one whose transaction began later stays. Texts are stored in Japanese and
+of two events with the same collapse key the one whose transaction committed last stays, in the inbox and in a push that waited (`notifications.committed_at`). Texts are stored in Japanese and
 English and picked when read: `users.locale` for inbox and realtime, the device's locale (else the account's) for
 push.
 

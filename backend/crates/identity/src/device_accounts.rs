@@ -64,7 +64,7 @@ use tokuly_proto::identity::{AuthResponse, DeviceAccount};
 use crate::{
     Identity,
     sessions::{REFRESH_COOKIE, cookie_value},
-    totp,
+    totp::{self, SecondFactor},
     users::{self, UserRow},
 };
 
@@ -103,10 +103,10 @@ impl DeviceTokens {
 
 /// Where a session came from, for the account's device list and the
 /// switch's second-factor rule.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct SessionOrigin {
-    /// The sign-in passed a second factor (TOTP, recovery code, passkey).
-    pub mfa: bool,
+    /// The second factor the sign-in passed; making the session spends a recovery code.
+    pub mfa: Option<SecondFactor>,
     /// Signed in beside other accounts of the device.
     pub added_by_switch: bool,
     /// A web session opened from this app session (a hand-off): it ends
@@ -362,12 +362,12 @@ impl Identity {
             if totp_code.trim().is_empty() {
                 return Ok(Response::new(AuthResponse { mfa_required: true, ..Default::default() }));
             }
-            ensure!(
-                self.second_factor(&user, totp_code, meta).await?,
-                unauthenticated,
-                "INVALID_TOTP",
-                "wrong authentication code"
-            );
+            if let SecondFactor::RecoveryCode(code) = self.second_factor(&user, totp_code, meta).await? {
+                if !self.spend_recovery_code(user.id, &code).await? {
+                    return Err(totp::wrong_code());
+                }
+                self.recovery_code_used(user.id, meta).await;
+            }
             mfa_passed = true;
         }
 
@@ -441,22 +441,27 @@ impl Identity {
         Ok(None)
     }
 
-    /// Checks a TOTP or recovery code of `user` (a recovery code works once),
-    /// under the TOTP attempt limits; a wrong code is logged.
-    pub(crate) async fn second_factor(&self, user: &UserRow, code: &str, meta: &ClientMeta) -> AppResult<bool> {
+    /// Checks a TOTP or recovery code of `user` under the TOTP attempt limits;
+    /// a wrong one is logged and answered with `INVALID_TOTP`. A recovery code
+    /// is for the caller to spend.
+    pub(crate) async fn second_factor(&self, user: &UserRow, code: &str, meta: &ClientMeta) -> AppResult<SecondFactor> {
         self.limit_totp_attempts(user.id).await?;
         let secret = user.totp_secret.as_deref().and_then(|s| totp::open_secret(&self.core.keys, s));
         if let Some(secret) = secret.as_deref()
             && self.accept_totp(user.id, secret, code).await?
         {
-            return Ok(true);
+            return Ok(SecondFactor::Done);
         }
-        if self.spend_recovery_code(user.id, code).await? {
-            self.log_security_event(user.id, "RECOVERY_CODE_USED", meta, "", serde_json::json!({})).await;
-            return Ok(true);
+        if self.is_recovery_code(user.id, code).await? {
+            return Ok(SecondFactor::RecoveryCode(code.to_owned()));
         }
         self.log_security_event(user.id, "SIGN_IN_FAILED", meta, "", serde_json::json!({ "factor": "totp" })).await;
-        Ok(false)
+        Err(totp::wrong_code())
+    }
+
+    /// Notes in the account's log that a recovery code was spent.
+    pub(crate) async fn recovery_code_used(&self, user_id: Uuid, meta: &ClientMeta) {
+        self.log_security_event(user_id, "RECOVERY_CODE_USED", meta, "", serde_json::json!({})).await;
     }
 }
 

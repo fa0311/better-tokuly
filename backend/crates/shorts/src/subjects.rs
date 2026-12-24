@@ -18,6 +18,7 @@ use tokuly_core::{
     ids::Refs,
     prelude::*,
     subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
+    takedown,
 };
 use tokuly_proto::common::SubjectType;
 
@@ -142,7 +143,15 @@ impl SubjectResolver for ShortSubjects {
         if delta == 0 {
             return Ok(());
         }
-        let short: Option<ShortRow> = sqlx::query_as(sql).bind(id).bind(delta).fetch_optional(&self.core.db).await?;
+        let count = || sqlx::query_as(sql).bind(id).bind(delta).fetch_optional(&self.core.db);
+        let mut short: Option<ShortRow> = count().await?;
+        // On its way back from a takedown.
+        if short.is_none() {
+            let subject = (SubjectType::SUBJECT_TYPE_SHORT, id);
+            if !takedown::move_kept_count(&self.core.db, "shorts", subject, counter, delta).await? {
+                short = count().await?;
+            }
+        }
         if let Some(short) = short {
             signals::track(&self.core, event, &short, None, delta as f64, serde_json::json!({})).await;
         }

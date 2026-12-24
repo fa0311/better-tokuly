@@ -627,6 +627,13 @@ impl TestApp {
         assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
     }
 
+    /// Takes an erased account out of what takedowns keep, as the admin domain
+    /// does; the test delivers `identity.user.deleted` to its own domain.
+    pub async fn erase_from_takedowns(&self, user_id: Uuid) {
+        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
+        tokuly_core::takedown::erase_user(&mut conn, user_id).await.expect("testkit: erase from takedowns");
+    }
+
     /// Every row that names `id` in any column, by table, as JSON: compared
     /// before a takedown and after its reversal. `but`: tables that only log
     /// or cache, and columns (`table.column`) that say when a row was written.

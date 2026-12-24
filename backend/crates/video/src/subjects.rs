@@ -17,6 +17,7 @@ use tokuly_core::{
     ids::{Ref, Refs},
     prelude::*,
     subject::{Cards, ShownNow, SubjectInfo, SubjectResolver, SubjectState},
+    takedown,
 };
 use tokuly_proto::common::SubjectType;
 
@@ -208,11 +209,19 @@ impl SubjectResolver for VideoSubjects {
 
     async fn counter_changed(&self, id: Uuid, counter: &str, delta: i64) -> AppResult<()> {
         if counter == "comment_count" {
-            sqlx::query("UPDATE videos SET comment_count = GREATEST(comment_count + $2, 0) WHERE id = $1")
-                .bind(id)
-                .bind(delta)
-                .execute(&self.core.db)
-                .await?;
+            let count = || {
+                sqlx::query("UPDATE videos SET comment_count = GREATEST(comment_count + $2, 0) WHERE id = $1")
+                    .bind(id)
+                    .bind(delta)
+                    .execute(&self.core.db)
+            };
+            // On its way back from a takedown.
+            let subject = (SubjectType::SUBJECT_TYPE_VIDEO, id);
+            if count().await?.rows_affected() == 0
+                && !takedown::move_kept_count(&self.core.db, "videos", subject, counter, delta).await?
+            {
+                count().await?;
+            }
         }
         Ok(())
     }

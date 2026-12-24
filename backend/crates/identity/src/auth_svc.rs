@@ -14,6 +14,7 @@ use crate::{
     access_blocks::{Admitted, Attempt},
     session_source::AccountChanged,
     sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
+    totp::SecondFactor,
     users::{self, UserRow},
 };
 
@@ -159,7 +160,7 @@ impl Identity {
         user: &UserRow,
         client: Option<&ClientInfo>,
         method: &str,
-        mfa: bool,
+        mfa: Option<SecondFactor>,
         add_account: bool,
         admitted: Admitted,
     ) -> AppResult<Response<AuthResponse>> {
@@ -476,7 +477,7 @@ impl AuthService for Identity {
 
         self.spawn_verification_mail(user.id, email, locale, "verify");
         core.analytics.track(AnalyticsEvent::new("user.signup").user(Some(user.id))).await;
-        self.establish_session(&ctx, &user, client, "signup", false, req.add_account, admitted).await
+        self.establish_session(&ctx, &user, client, "signup", None, req.add_account, admitted).await
         })
         .await
     }
@@ -517,17 +518,12 @@ impl AuthService for Identity {
             };
             self.forget_failed_sign_ins(&identifier).await;
 
-            let mfa = user.totp_enabled_at.is_some();
-            if mfa {
+            let mut mfa = None;
+            if user.totp_enabled_at.is_some() {
                 if req.totp_code.trim().is_empty() {
                     return ok(AuthResponse { mfa_required: true, ..Default::default() });
                 }
-                ensure!(
-                    self.second_factor(&user, &req.totp_code, &meta).await?,
-                    unauthenticated,
-                    "INVALID_TOTP",
-                    "wrong authentication code"
-                );
+                mfa = Some(self.second_factor(&user, &req.totp_code, &meta).await?);
             }
             self.refuse_suspended(&user)?;
             let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
@@ -782,8 +778,16 @@ impl AuthService for Identity {
                 Identity::finish_passkey_sign_in(self, &req.challenge_id, &req.credential_json, &ctx.client()).await?;
             // A passkey is possession + user verification, so no TOTP step
             // follows, and it counts as the second factor.
-            self.establish_session(&ctx, &user, req.client.as_option(), "passkey", true, req.add_account, admitted)
-                .await
+            self.establish_session(
+                &ctx,
+                &user,
+                req.client.as_option(),
+                "passkey",
+                Some(SecondFactor::Done),
+                req.add_account,
+                admitted,
+            )
+            .await
         })
         .await
     }

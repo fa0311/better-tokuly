@@ -77,3 +77,51 @@ async fn a_short_comes_back_without_what_a_block_ended_meanwhile() {
         .unwrap();
     assert_eq!(saves, 1);
 }
+
+/// Somebody who liked it erased their account: the engagement domain counts its rows again and says
+/// by how much the short is too high, before the short is back or after.
+#[tokio::test]
+async fn a_short_comes_back_without_the_likes_of_who_was_erased_meanwhile() {
+    let ctx = start().await;
+    let (alice, bob, gone) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("gone").await);
+    let channel = ctx.channel(&alice, "main").await;
+    for told_first in [true, false] {
+        let short = ctx.short(&alice, &channel, "消されて戻る").await;
+        for fan in [&bob, &gone] {
+            ctx.like(fan, &short.id).await;
+            let save = SaveShortRequest { short_id: short.id.clone(), ..Default::default() };
+            let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(fan), &save).await.unwrap();
+        }
+        sqlx::query("UPDATE shorts SET like_count = 2, comment_count = 2 WHERE id = $1")
+            .bind(id(&short.id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+        tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+        ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+        ctx.app.erase_from_takedowns(gone.id).await;
+        ctx.app.reverse_takedown(&takedown).await;
+        tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+        let tell = async || {
+            for counter in ["like_count", "comment_count"] {
+                let subjects = &ctx.app.core.subjects;
+                subjects.counter_changed(SubjectType::SUBJECT_TYPE_SHORT, id(&short.id), counter, -1).await.unwrap();
+            }
+        };
+        if told_first {
+            tell().await;
+        }
+        ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
+        if !told_first {
+            tell().await;
+        }
+        let numbers: (i64, i64, i64) =
+            sqlx::query_as("SELECT like_count, comment_count, save_count FROM shorts WHERE id = $1")
+                .bind(id(&short.id))
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(numbers, (1, 1, 1), "told first: {told_first}");
+    }
+}
