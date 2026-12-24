@@ -294,6 +294,16 @@ impl Notify {
         Ok(())
     }
 
+    /// `admin.content.restored`: the content is there again, so what happens to
+    /// it from now on is told again. The entries that were withdrawn stay away.
+    pub async fn forget_withdrawn(&self, ref_id: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        locks::lock(&mut tx, locks::key(ref_id)).await?;
+        sqlx::query("DELETE FROM notify_withdrawn WHERE ref_id = $1").bind(ref_id).execute(&mut *tx).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// One batch of [`Self::withdraw`], in a transaction of its own; the
     /// first one also records what is remembered. A later batch of an
     /// audience change stops when a newer change of the same content was

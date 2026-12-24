@@ -9,6 +9,7 @@ export default {
     },
   },
   sections: {
+    decisions: { title: "運営からの判断", hint: "削除・警告・停止の理由と、異議の申し立て" },
     profile: { title: "プロフィール", hint: "アイコン・なまえ・ひとこと・プロフ帳" },
     accounts: { title: "アカウント切り替え", hint: "メイン・裏垢・クリエイター用をこの端末で" },
     account: { title: "アカウント", hint: "メール・パスワード・ことば" },

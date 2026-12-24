@@ -7,8 +7,9 @@
 //!   first-deployment admin when that address is verified;
 //! - the `admin.announcement.broadcast` job;
 //! - a once-a-minute timer that lifts expired suspensions, forgets access
-//!   blocks that ended long ago, lets go of the
-//!   evidence of cases resolved long ago, queues the broadcast of
+//!   blocks that ended long ago, lets go of the evidence of cases resolved long
+//!   ago and of removed content nobody can appeal for any more, queues the
+//!   broadcast of
 //!   announcements whose publish time has come and, when it is due, measures
 //!   what the object store holds (`storage.rs`) and looks for a newer
 //!   release (`releases.rs`).
@@ -68,6 +69,11 @@ impl Admin {
             Ok(0) => {}
             Ok(released) => tracing::info!(released, "evidence of old cases released"),
             Err(e) => tracing::error!(error = %e, "releasing the evidence of old cases failed"),
+        }
+        match self.let_go_of_final_takedowns().await {
+            Ok(0) => {}
+            Ok(gone) => tracing::info!(gone, "content past appeal let go"),
+            Err(e) => tracing::error!(error = %e, "letting go of content past appeal failed"),
         }
         match self.queue_due_broadcasts().await {
             Ok(0) => {}

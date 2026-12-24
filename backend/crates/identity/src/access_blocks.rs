@@ -12,7 +12,9 @@
 //! get anyway: a closed registration, a wrong password, an address change
 //! that sends no mail. The caller asks for every attempt, not only where it
 //! could matter, so that the time it takes says nothing either, and the
-//! counting happens beside the answer.
+//! counting happens beside the answer. One thing passes a block: the refusal of
+//! a suspended account to its owner ([`crate::appeals`]). It gives no session, is
+//! the same with and without a block, and is the only way to appeal.
 //!
 //! **What is kept.** Of an attempt only its number, per block. A block of an
 //! address outlives neither its end by more than [`KEPT_AFTER_END_DAYS`] nor

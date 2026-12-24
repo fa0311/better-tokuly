@@ -1,6 +1,14 @@
+import { Link } from "@tanstack/react-router";
 import { admin, common } from "@tokuly/api";
 import { useTranslation } from "#/lib/use-translation";
-import { actionKey, actionTone, caseStatusKey, categoryKey, subjectTypeKey } from "../labels";
+import {
+  actionKey,
+  actionTone,
+  appealStateKey,
+  caseStatusKey,
+  categoryKey,
+  subjectTypeKey,
+} from "../labels";
 import { ToneChip } from "../ui/tone";
 
 /** What kind of thing a case or action is about. */
@@ -23,6 +31,25 @@ export function CategoryChips({ categories }: { categories: admin.ReportCategory
 export function ActionChip({ kind }: { kind: admin.ModerationActionKind }) {
   const { t } = useTranslation("admin");
   return <ToneChip tone={actionTone(kind)}>{t(actionKey(kind))}</ToneChip>;
+}
+
+/** What became of an action since: an appeal against it, and whether it still stands. */
+export function ActionAftermath({ action }: { action: admin.ModerationAction }) {
+  const { t } = useTranslation("admin");
+  return (
+    <>
+      {action.undoneAt && <ToneChip tone="good">{t("moderation.log.undone")}</ToneChip>}
+      {action.appealId && (
+        <Link
+          to="/admin/appeals/$appealId"
+          params={{ appealId: action.appealId }}
+          className="text-xs font-bold whitespace-nowrap text-brand hover:underline"
+        >
+          {t("moderation.log.appeal", { state: t(appealStateKey(action.appealState)) })}
+        </Link>
+      )}
+    </>
+  );
 }
 
 /** Where a case stands: waiting, or how it was closed. */

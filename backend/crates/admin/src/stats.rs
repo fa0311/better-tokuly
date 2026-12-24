@@ -234,7 +234,11 @@ impl Admin {
         )
         .fetch_one(&self.core.db)
         .await?;
+        let open_appeals: i64 = sqlx::query_scalar("SELECT count(*) FROM moderation_appeals WHERE answered_at IS NULL")
+            .fetch_one(&self.core.db)
+            .await?;
         Ok(ModerationStats {
+            open_appeals,
             open_cases,
             unassigned_cases,
             reports_24h,

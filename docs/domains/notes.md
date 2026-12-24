@@ -157,6 +157,8 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 - `admin.content.removed` — `SUBJECT_TYPE_NOTE` / `SUBJECT_TYPE_STORY`: deleted as the author would (reason
   `moderation`, actor the moderator); a post from another server is hidden for good and emptied. Nobody is notified
   here: admin tells the owner.
+- `admin.content.restored` — the note or story is back as it was, with its reactions, replies and counts; nobody is
+  notified and no other server is told. A story whose time is over is back in the archive only.
 - `media.asset.deleted` — safety net for forced deletions: the upload leaves every note and story showing it; a note
   left with nothing and a story left without items are deleted (`media_deleted`).
 - `social.follow.settings_changed` — re-reads whether the account is locked and re-lists its public notes (search,

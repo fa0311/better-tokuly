@@ -250,6 +250,7 @@ function SignupsBlock({ days }: { days: admin.SignupDay[] }) {
 function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats }) {
   const { t } = useTranslation("admin");
   const open = moderation?.openCases ?? 0n;
+  const appeals = Number(moderation?.openAppeals ?? 0n);
   const oldest = toDate(moderation?.oldestOpenCaseAt);
   return (
     <Section
@@ -285,6 +286,11 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
               age: compactDuration(Date.now() - oldest.getTime()),
             })
           : t("dashboard.moderation.queueEmpty")}
+        {appeals > 0 && (
+          <Link to="/admin/appeals" className="mt-1 block font-bold text-brand hover:underline">
+            {t("dashboard.moderation.openAppeals", { count: appeals })}
+          </Link>
+        )}
       </p>
     </Section>
   );

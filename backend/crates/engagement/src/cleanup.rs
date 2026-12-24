@@ -3,8 +3,14 @@
 //! upload is deleted by force. These are the reactions to the events this domain consumes; every
 //! one is idempotent, so a redelivered event changes nothing.
 use sqlx::PgConnection;
-use tokuly_core::{events, outbound::SubjectDeleted, prelude::*};
+use tokuly_core::{
+    events,
+    outbound::SubjectDeleted,
+    prelude::*,
+    takedown::{self, Kept, Restored},
+};
 use tokuly_media::assets;
+use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
 
 use crate::{
@@ -65,6 +71,21 @@ pub(crate) async fn forget_subjects(conn: &mut PgConnection, kind: i32, subject_
     }
     Ok(())
 }
+
+/// What a takedown takes from this domain, and its reversal puts back: a
+/// comment, and what hangs on any content. The texts kept of comments their
+/// authors had removed do not come back.
+pub(crate) const KEPT: &[Kept] = &[
+    Kept { holders: COMMENT_HOLDERS, ..Kept::content("engagement", "comments", SubjectType::SUBJECT_TYPE_COMMENT) },
+    Kept { rows_are: Some(SubjectType::SUBJECT_TYPE_COMMENT), ..Kept::hanging("engagement", "comments") },
+    Kept::hanging("engagement", "reactions"),
+    Kept::hanging("engagement", "reaction_emoji_counts"),
+    Kept::hanging("engagement", "bookmarks"),
+    Kept::hanging("engagement", "share_counts"),
+    Kept::hanging("engagement", "subject_stats"),
+];
+
+const COMMENT_HOLDERS: &[&str] = &["engagement:comment:"];
 
 /// Removes everything attached to a subject that is gone: the comments on
 /// it (with what hangs off them) and its own reactions, bookmarks, shares
@@ -128,6 +149,67 @@ impl Engagement {
         Ok(())
     }
 
+    /// `admin.content.restored`: the comments, reactions, bookmarks and
+    /// counters of the content are back; a comment takes its place in its
+    /// thread and in the counts again (its pin does not come back).
+    pub(crate) async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
+        let key = SubjectKey { kind: restored.subject_type, id: restored.subject_id };
+        let blocked = self.blocked_among_kept(restored.action_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        let mut effects = Effects::default();
+        // Which collections get entries back: read before the copies go.
+        let collections: Vec<Uuid> =
+            takedown::values(&mut tx, restored.action_id, "bookmarks", "collection_id").await?;
+        let unpinned = [("comments", serde_json::json!({ "pinned_at": null }))];
+        let with = if key.is_comment() { unpinned.as_slice() } else { &[] };
+        if takedown::put_back(&mut tx, restored.action_id, "engagement", with).await? == 0 {
+            return Ok(());
+        }
+        sqlx::query("SELECT id FROM bookmark_collections WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+            .bind(&collections)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "UPDATE bookmark_collections c SET item_count = (SELECT count(*) FROM bookmarks b WHERE b.collection_id = c.id)
+             WHERE c.id = ANY($1)",
+        )
+        .bind(&collections)
+        .execute(&mut *tx)
+        .await?;
+        if key.is_comment()
+            && let Some((row, mut parent)) = lock_thread(&mut tx, key.id).await?
+        {
+            lifecycle::put_back(&mut tx, &mut effects, &row, parent.as_mut()).await?;
+        }
+        // What a block would have hidden, had the comments been there.
+        for (owner_id, author_id) in blocked {
+            while lifecycle::hide_comments_of(&mut tx, &mut effects, owner_id, author_id, None).await?
+                == lifecycle::HIDE_BATCH
+            {}
+        }
+        tx.commit().await?;
+        self.apply(effects).await;
+        Ok(())
+    }
+
+    /// `(owner, author)` of the comments kept of a takedown where a block
+    /// stands between the two by now.
+    async fn blocked_among_kept(&self, action_id: Uuid) -> AppResult<Vec<(Uuid, Uuid)>> {
+        let (owners, authors) = {
+            let mut conn = self.core.db.acquire().await?;
+            (
+                takedown::values(&mut conn, action_id, "comments", "subject_owner_id").await?,
+                takedown::values(&mut conn, action_id, "comments", "author_id").await?,
+            )
+        };
+        let mut blocked = Vec::new();
+        for owner_id in owners {
+            let hidden = graph::blocked_ids_either(&self.core, owner_id).await?;
+            blocked.extend(authors.iter().filter(|author| hidden.contains(author)).map(|author| (owner_id, *author)));
+        }
+        Ok(blocked)
+    }
+
     /// `subject.deleted`: the owning domain deleted content for good (its
     /// owner did, or a moderator, or a retention timer). What this domain
     /// kept about it is purged, as for a takedown — a second delivery, or
@@ -137,9 +219,13 @@ impl Engagement {
     /// decision of the moderation team, whose case keeps what was reported.
     /// Comments are this domain's own subjects and are never announced
     /// this way.
-    pub(crate) async fn on_subject_deleted(&self, deleted: SubjectDeleted) -> AppResult<()> {
+    pub(crate) async fn on_subject_deleted(&self, deleted: SubjectDeleted, at: Time) -> AppResult<()> {
         let key = SubjectKey { kind: deleted.subject_type, id: deleted.subject_id };
         if key.is_comment() {
+            return Ok(());
+        }
+        // Deleted by a takedown that was reversed since: it is back.
+        if takedown::was_restored_after(&self.core.db, key.kind, key.id, at).await? {
             return Ok(());
         }
         let mut tx = self.core.db.begin().await?;

@@ -74,6 +74,8 @@ beside rotating refresh tokens.
     blocked passkey as an unknown one, a device login as denied, all with the same work done before the answer; a
     change of the mail address to a blocked domain answers as always and sends nothing. `GetAuthCapabilities` names
     the server's setting only. An invitation does not get around a block.
+  - *A suspended account is told that it is suspended* there as anywhere else, once password (or passkey) and second
+    factor were right, and gets its way to appeal (below): that is no session, and says nothing of the block.
   - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not
     asked, a password reset gives no session, and bots are made by an account that exists.
   - A block counts what it stopped (`sign_ups_stopped`, `sign_ins_stopped`, `mail_changes_stopped`) and when last;
@@ -358,6 +360,12 @@ Emitted:
 - `identity.user.recovery_codes_revoked` — the two-step recovery codes stopped
   working (`tokuly rekey --forget-recovery-codes`, a leaked secret).
 - `identity.export.ready` — the personal data archive is ready.
+
+**A suspended account's way to appeal** (`appeals.rs`). `SignIn` (password or passkey) refuses a suspended account with
+`ACCOUNT_BANNED` only once it has shown that it is theirs, second factor included, and then carries the detail
+`AccountSuspended.appeal_token`: sealed, valid for an hour, bound to this suspension. It is no session and no other
+service takes it; admin asks `Identity::suspended_account` whose it is ([admin](admin.md#behaviour)). Clients keep it in
+memory only.
 
 Consumed:
 

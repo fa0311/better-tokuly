@@ -552,7 +552,7 @@ mod tests {
         geo::{LocationSample, ReportLocationsRequest, ReportLocationsResponse},
         social::{DiscoverNearbyRequest, DiscoverNearbyResponse},
     };
-    use tokuly_testkit::TestApp;
+    use tokuly_testkit::{TestApp, TestUser};
     use tower::ServiceExt as _;
 
     use super::*;
@@ -719,6 +719,95 @@ mod tests {
         );
     }
 
+    /// Everything a suspended account can call with the token its refused
+    /// sign-in hands out, over every RPC of the API: `DecisionService`, and
+    /// nothing else. The token goes both ways a caller could try it, as the
+    /// session's and in the request.
+    #[tokio::test]
+    async fn a_suspended_account_reaches_its_decisions_and_no_other_rpc() {
+        use tokuly_core::api_access::{Caller, caller_for, classified, open_to_suspended};
+
+        let mut slot = None;
+        let app = TestApp::start(MIGRATIONS, |core, _identity, _router| {
+            let domains = Domains::new(core.clone(), Settings::parse_from(["tokuly"]).domains).expect("domains");
+            let router = domains.connect_router();
+            slot = Some(domains);
+            router
+        })
+        .await;
+        // A walk over the whole API from one address.
+        app.core.cache.set_rate_limits(false);
+        let user = app.user("suspended").await;
+        let old_session = user.token.clone();
+        let hash = tokuly_identity::password::hash("correct horse battery").await.unwrap();
+        sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+            .bind(user.id)
+            .bind(hash)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        app.identity.set_banned(user.id, Some("テスト")).await.unwrap();
+        let sign_in = serde_json::json!({ "identifier": user.handle, "password": "correct horse battery" });
+        let (_, _, body) = app.raw("tokuly.identity.v1.AuthService/SignIn", None, &sign_in).await;
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let detail = body["details"][0]["value"].as_str().expect("the refusal's detail");
+        let detail = tokuly_core::keys::b64url_decode(&detail.replace('+', "-").replace('/', "_")).expect("base64");
+        use buffa::Message as _;
+        let token = tokuly_proto::identity::AccountSuspended::decode_from_slice(&detail).unwrap().appeal_token;
+
+        let open: Vec<String> = open_to_suspended().collect();
+        assert_eq!(
+            open,
+            ["ListMyDecisions", "GetMyDecision", "AppealDecision"]
+                .map(|method| format!("/tokuly.admin.v1.DecisionService/{method}"))
+        );
+        let bearer = |token: &str| TestUser { token: token.to_owned(), ..user.clone() };
+        let in_request = serde_json::json!({ "appealToken": token });
+        let mut paths = 0;
+        for (path, _) in classified() {
+            paths += 1;
+            let procedure = path.trim_start_matches('/');
+            // As a session it is worth what any made-up one is, everywhere.
+            for as_session in [&token, &old_session] {
+                let refused = refusal(&app, procedure, Some(&bearer(as_session)), &in_request).await;
+                match caller_for(&path) {
+                    Some(Caller::SignedIn) => assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}"),
+                    // Read by anybody: without the account, as made up.
+                    _ if !open.contains(&path) => {
+                        let made_up = refusal(&app, procedure, Some(&bearer("made-up")), &in_request).await;
+                        assert_eq!(refused, made_up, "{path}");
+                    }
+                    _ => {}
+                }
+            }
+            // In the request it opens the three, and nothing that wants an account.
+            let refused = refusal(&app, procedure, None, &in_request).await;
+            if open.contains(&path) {
+                assert_ne!(refused.as_deref(), Some("unauthenticated"), "{path}");
+            } else if caller_for(&path) == Some(Caller::SignedIn) {
+                assert_eq!(refused.as_deref(), Some("unauthenticated"), "{path}");
+            }
+        }
+        assert!(paths > 600, "the whole API: {paths}");
+    }
+
+    /// The error code of a call, or `None` when it is answered. A stream is
+    /// asked as one: a plain request to it says nothing about the caller.
+    async fn refusal(
+        app: &TestApp,
+        procedure: &str,
+        user: Option<&TestUser>,
+        request: &serde_json::Value,
+    ) -> Option<String> {
+        let (status, _, body) = app.raw(procedure, user, request).await;
+        if status == 415 {
+            let wait = Duration::from_millis(300);
+            return app.stream::<_, serde_json::Value>(procedure, user, request, 1, wait).await.err().map(|e| e.code);
+        }
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        (status != 200).then(|| body["code"].as_str().unwrap_or("no code").to_owned())
+    }
+
     /// Every process but that of the models role starts and serves without
     /// the models' files and the ONNX Runtime: they are neither read nor
     /// missed until that role starts.
@@ -794,7 +883,7 @@ mod tests {
             domains.media.screen_waiting(made.id).await.unwrap();
             made
         };
-        let (asset, for_friends) = (upload().await, upload().await);
+        let (asset, for_friends, unseen) = (upload().await, upload().await, upload().await);
         std::fs::remove_file(&file).unwrap();
         let rules: tokuly_proto::notes::GetNoteRulesResponse = app
             .call(
@@ -842,7 +931,7 @@ mod tests {
         let takedown = TakedownContentRequest {
             subject: tokuly_proto::common::SubjectRef {
                 r#type: SubjectType::SUBJECT_TYPE_UPLOAD.into(),
-                id: asset.id.to_string(),
+                id: unseen.id.to_string(),
                 ..Default::default()
             }
             .into(),

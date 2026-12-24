@@ -44,7 +44,7 @@
 //! ([`Geo::sweep`], [`Geo::enforce_retention`], [`Geo::flush_history`]).
 use std::{ops::Deref, sync::Arc, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, takedown::Kept};
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 use tokuly_social::Social;
@@ -140,6 +140,7 @@ impl Geo {
         // out too (as `GetLiveShare` and `WatchLiveShare` are `Anyone`).
         core.topic_guards.open_to_anyone("share");
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
+        core.takedowns.register(&[Kept::hanging("geo", "geo_wheres")]);
         core.exporters.register(Arc::new(hooks::GeoExporter(geo.clone())));
         social.set_position_check(Arc::new(geo.clone()));
         core.wheres.plug_in(Arc::new(geo.clone()));

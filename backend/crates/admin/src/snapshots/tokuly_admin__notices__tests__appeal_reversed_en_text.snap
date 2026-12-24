@@ -1,0 +1,11 @@
+---
+source: crates/admin/src/notices.rs
+expression: mail.text
+---
+Thank you for using Tokuly.
+
+We looked again and took the decision back. What was removed comes back. We are sorry for the trouble.
+
+The team's answer: <確認>しました
+
+Your account is suspended until 2026-12-01 09:00 (Asia/Tokyo).

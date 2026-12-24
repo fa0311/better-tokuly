@@ -37,7 +37,7 @@ use std::{collections::HashSet, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
-use tokuly_core::{Core, prelude::*};
+use tokuly_core::{Core, prelude::*, takedown::Kept};
 use tokuly_identity::Identity;
 use tokuly_media::Ffmpeg;
 use tokuly_proto::common::SubjectType;
@@ -183,6 +183,12 @@ impl Shorts {
         cfg.validate()?;
         let clips = Clips::default();
         subjects::register(&core, clips.clone());
+        core.takedowns.register(&[Kept {
+            holders: &["shorts:short:"],
+            // Its own sound goes with it when nobody else used it.
+            needs: &[("short_sounds", "sound_id")],
+            ..Kept::content("shorts", "shorts", SubjectType::SUBJECT_TYPE_SHORT)
+        }]);
         let shorts =
             Self(Arc::new(ShortsInner { core, identity, cfg, signal_buffer_prefix: prefix.into(), ffmpeg, clips }));
         shorts.register_jobs();

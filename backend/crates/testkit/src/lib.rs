@@ -49,7 +49,10 @@ mod search_indexes;
 mod valkey;
 mod warned;
 
-use std::time::Duration;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use axum::body::Body;
 use buffa::Message as _;
@@ -593,4 +596,76 @@ impl TestApp {
     pub async fn events_by(&self, topic_prefix: &str, actor: Uuid) -> Vec<Event> {
         self.events(topic_prefix).await.into_iter().filter(|e| e.actor_id == Some(actor)).collect()
     }
+
+    /// Takes content down as far as its domains are concerned: keeps it like
+    /// the moderation team's decision does. Deliver `removed` to the domain,
+    /// then [`Self::reverse_takedown`] and `restored` to give it back.
+    pub async fn take_down(&self, subject_type: SubjectType, id: &str) -> Takedown {
+        let (action_id, subject_id) = (Uuid::now_v7(), id.parse::<Uuid>().expect("testkit: a subject ID"));
+        let mut tx = self.core.db.begin().await.expect("testkit: begin");
+        let subject = (subject_type as i32, subject_id);
+        let holders = tokuly_core::takedown::keep(&self.core.takedowns, &mut tx, action_id, subject, None)
+            .await
+            .expect("testkit: keep what a takedown takes")
+            .expect("testkit: content of this type that is there");
+        tx.commit().await.expect("testkit: commit");
+        Takedown {
+            action_id,
+            holders,
+            removed: serde_json::json!({
+                "subject_type": subject.0, "subject_id": subject_id, "reason": "spam", "moderator_id": null,
+            }),
+            restored: serde_json::json!({
+                "action_id": action_id, "subject_type": subject.0, "subject_id": subject_id,
+            }),
+        }
+    }
+
+    /// Reverses the takedown, as answering an appeal does.
+    pub async fn reverse_takedown(&self, takedown: &Takedown) {
+        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
+        assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
+    }
+
+    /// Every row that names `id` in any column, by table, as JSON: compared
+    /// before a takedown and after its reversal. `but`: tables that only log
+    /// or cache, and columns (`table.column`) that say when a row was written.
+    pub async fn rows_naming(&self, id: &str, but: &[&str]) -> BTreeMap<String, BTreeSet<String>> {
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT tablename::text FROM pg_tables
+             WHERE schemaname = current_schema() AND tablename NOT IN ('outbox', 'content_takedowns', 'content_takedown_rows')
+             ORDER BY 1",
+        )
+        .fetch_all(&self.core.db)
+        .await
+        .expect("testkit: list tables");
+        let mut found = BTreeMap::new();
+        for table in tables.into_iter().filter(|table| !but.contains(&table.as_str())) {
+            let columns: Vec<&str> = but.iter().filter_map(|but| but.strip_prefix(&table)?.strip_prefix('.')).collect();
+            let sql = format!(
+                "SELECT (to_jsonb(t) - $2)::text FROM \"{table}\" t WHERE to_jsonb(t)::text LIKE '%' || $1 || '%'"
+            );
+            let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                .bind(id)
+                .bind(columns)
+                .fetch_all(&self.core.db)
+                .await
+                .expect("testkit: read rows");
+            if !rows.is_empty() {
+                found.insert(table, rows.into_iter().collect());
+            }
+        }
+        found
+    }
+}
+
+/// What [`TestApp::take_down`] did.
+pub struct Takedown {
+    pub action_id: Uuid,
+    /// The holders of the uploads that go with the content.
+    pub holders: Vec<String>,
+    /// The data of `admin.content.removed`.
+    pub removed: serde_json::Value,
+    /// The data of `admin.content.restored`.
+    pub restored: serde_json::Value,
 }

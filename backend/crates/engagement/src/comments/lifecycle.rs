@@ -86,6 +86,17 @@ async fn entered(
     Ok(())
 }
 
+/// `row` is back with everything that was deleted with it: counts and
+/// announces what enters public view again.
+pub(crate) async fn put_back(
+    conn: &mut PgConnection,
+    effects: &mut Effects,
+    row: &CommentRow,
+    parent: Option<&mut CommentRow>,
+) -> AppResult<()> {
+    inserted(conn, effects, row, parent).await
+}
+
 /// `row` stopped being published (or is being deleted while published):
 /// counts and announces what left public view with it.
 async fn left(

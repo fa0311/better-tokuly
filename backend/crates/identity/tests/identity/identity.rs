@@ -917,6 +917,23 @@ async fn sign_in_with_code(
 }
 
 #[tokio::test]
+async fn a_suspended_account_gets_its_way_to_appeal_only_after_the_second_factor() {
+    let app = app().await;
+    let (handle, user, secret) = user_with_totp(&app, "banned").await;
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
+    let sign_in = async |code: String| {
+        let body = serde_json::json!({ "identifier": handle, "password": "correct horse battery", "totpCode": code });
+        app.raw("tokuly.identity.v1.AuthService/SignIn", None, &body).await.2
+    };
+    // The password alone says neither that it is suspended nor how to appeal.
+    for body in [sign_in(String::new()).await, sign_in("000000".into()).await] {
+        assert!(!body.contains("AccountSuspended") && !body.contains("suspended"), "{body}");
+    }
+    let refused = sign_in(totp_at(&secret, 0)).await;
+    assert!(refused.contains("tokuly.identity.v1.AccountSuspended"), "{refused}");
+}
+
+#[tokio::test]
 async fn a_totp_code_is_accepted_only_once() {
     let app = app().await;
     let (tag, user, secret) = user_with_totp(&app, "replay").await;

@@ -10,7 +10,7 @@ use sqlx::{PgExecutor, Postgres, QueryBuilder};
 use tokuly_core::{db, prelude::*};
 use tokuly_proto::admin::AuditEntry;
 
-use crate::{Admin, cases::CaseRow, staff::Staff};
+use crate::{Admin, actions::ActionRow, cases::CaseRow, staff::Staff};
 
 /// `target_type` of the entries about access blocks.
 pub(crate) const ACCESS_BLOCK: &str = "access_block";
@@ -92,6 +92,23 @@ impl Audit {
             self.hidden_subject = Some((case.subject_type, case.subject_id));
         }
         self
+    }
+
+    /// The entry is about what `action` was: when that was about content that
+    /// hides its author, so is this.
+    pub fn about_hidden(mut self, action: &ActionRow) -> Self {
+        if action.target_hidden {
+            self.hidden_subject = action.subject();
+        }
+        self
+    }
+
+    /// The action is about an appeal, and concerns who sent it.
+    pub fn appeal(mut self, appeal_id: Uuid, action: &ActionRow) -> Self {
+        self.target_type = "appeal";
+        self.target_id = appeal_id.to_string();
+        self.target_user_id = action.target_user_id;
+        self.about_hidden(action)
     }
 
     /// The first-admin bootstrap for the configured `address`, which

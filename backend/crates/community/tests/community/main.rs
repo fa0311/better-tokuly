@@ -10,5 +10,6 @@ mod membership;
 mod moderation;
 mod platform;
 mod replies;
+mod restores;
 mod retention;
 mod revocation;

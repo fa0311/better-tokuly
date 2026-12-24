@@ -9,6 +9,7 @@ use tokuly_core::{
     export::DataExporter,
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
+    takedown::{self, Restored},
 };
 use tokuly_identity::maintenance::UserRef;
 use tokuly_proto::common::SubjectType;
@@ -18,8 +19,8 @@ use crate::{
     Feed,
     events::{
         ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FetchSource, FetchSourceJob,
-        MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED,
-        consumed_topics,
+        MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED,
+        USER_CREATED, USER_DELETED, consumed_topics,
     },
     gone::MomentEvent,
     news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
@@ -182,6 +183,7 @@ impl Feed {
                 let blocked: BlockChanged = event.data()?;
                 self.forget_story_views_between(blocked.user_id, blocked.blocked_id).await
             }
+            RESTORED_TOPIC => self.handle_content_restored(&event.data()?).await,
             CONTENT_REMOVED => {
                 let removed: ContentRemoved = event.data()?;
                 self.handle_content_removed(&removed).await
@@ -232,6 +234,24 @@ impl Feed {
             .bind(b)
             .execute(&self.core.db)
             .await?;
+        Ok(())
+    }
+
+    /// Handles `admin.content.restored`: the cards about the content are back,
+    /// and new ones about it are taken again.
+    pub async fn handle_content_restored(&self, restored: &Restored) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let owners = takedown::values(&mut tx, restored.action_id, "activities", "user_id").await?;
+        takedown::put_back(&mut tx, restored.action_id, "feed", &[]).await?;
+        sqlx::query("DELETE FROM feed_subject_changes WHERE subject_type = $1 AND subject_id = $2")
+            .bind(restored.subject_type)
+            .bind(restored.subject_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        for owner in owners {
+            self.invalidate_recaps(owner).await;
+        }
         Ok(())
     }
 

@@ -29,6 +29,7 @@ use tokuly_core::{
     ids::{Ref, Refs},
     outbound,
     prelude::*,
+    takedown,
 };
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets::{self, AssetRow, image_from_json};
@@ -1282,12 +1283,21 @@ pub async fn delete_in(
     core_events::emit(&mut **tx, VIDEO_DELETED, Key::of("video", video.id), actor, &deleted).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_VIDEO, video.id).await?;
     let (asset_id, replacement, retired) = files.unwrap_or((video.asset_id, None, None));
+    // Kept while the takedown can be reversed (`admin.content.expunged`).
+    let comes_back =
+        force_assets && takedown::is_subject_kept(&mut **tx, SubjectType::SUBJECT_TYPE_VIDEO as i32, video.id).await?;
     let uploads = std::iter::once(asset_id).chain(replacement).chain(retired);
     Ok(Aftermath {
         assets: uploads.map(|asset_id| (asset_id, video.owner_id, force_assets)).collect(),
-        prefixes: vec![subtitles::object_prefix(video.id)],
+        prefixes: if comes_back { Vec::new() } else { vec![subtitles::object_prefix(video.id)] },
         parties,
     })
+}
+
+/// Removes the subtitle files of a deleted video.
+pub async fn delete_subtitle_files(core: &Core, video_id: Uuid) -> AppResult<()> {
+    core.storage.delete_prefix(tokuly_core::storage::Bucket::Media, &subtitles::object_prefix(video_id)).await?;
+    Ok(())
 }
 
 /// Deletes a video in a transaction of its own and cleans up after it.

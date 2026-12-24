@@ -173,7 +173,8 @@ gone):
   and applies it short by short: the copy, `listed`, counts, hashtag pages,
   search, and one `visibility_changed` per published open short.
 - `admin.content.removed` — `SUBJECT_TYPE_SHORT`: deleted for good, withdrawn
-  or not; its own upload is deleted whatever holds it.
+  or not; its own upload is withheld, and deleted once the takedown is final.
+- `admin.content.restored` — the short is back as it was, with its views and likes; one withdrawn before stays so.
 - `video.channel.deleted` — the channel's shorts are deleted; with `taken_down`
   (a moderator removed the channel) as `moderation`, their uploads by force.
 - `video.channel.subscribed` / `.unsubscribed` — sets the follow copy to what

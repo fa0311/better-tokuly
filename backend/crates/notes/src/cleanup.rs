@@ -2,7 +2,11 @@
 //! is erased, moderation takes content down, an upload is deleted by force,
 //! one user blocks another. These are the reactions to the events the notes
 //! domain consumes; every one is idempotent.
-use tokuly_core::{outbound, prelude::*};
+use tokuly_core::{
+    outbound,
+    prelude::*,
+    takedown::{self, Kept, Restored},
+};
 use tokuly_proto::{common::SubjectType, media::Attachment, notes::StoryItem};
 
 use crate::{
@@ -14,6 +18,12 @@ use crate::{
 
 /// Notes and stories deleted per transaction when an account is erased.
 const ERASE_BATCH: i64 = 200;
+
+/// What a takedown of a note or a story takes from this domain, and its reversal puts back.
+pub(crate) const KEPT: &[Kept] = &[
+    Kept { holders: &["notes:note:"], ..Kept::content("notes", "notes", SubjectType::SUBJECT_TYPE_NOTE) },
+    Kept { holders: &["notes:story:"], ..Kept::content("notes", "stories", SubjectType::SUBJECT_TYPE_STORY) },
+];
 
 impl Notes {
     /// `identity.user.deleted`: erases what the account left in this
@@ -169,6 +179,47 @@ impl Notes {
         Ok(())
     }
 
+    /// `admin.content.restored`: the takedown of a note or a story was
+    /// reversed. It is back with its likes, renotes and votes, counted again
+    /// where it was counted, and found again; nobody is told a second time.
+    /// Other servers were told to delete it and are not told again.
+    pub(crate) async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
+        // Whoever locked their account meanwhile has no listed notes.
+        let author = {
+            let mut conn = self.core.db.acquire().await?;
+            takedown::values(&mut conn, restored.action_id, "notes", "author_id").await?.first().copied()
+        };
+        let locked = match author {
+            Some(author) => self.is_locked_now(author).await?,
+            None => false,
+        };
+        let author = match author {
+            Some(author) => Some(tokuly_identity::summary(&self.core, author).await?),
+            None => None,
+        };
+        let unlisted = [("notes", serde_json::json!({ "listed": false }))];
+        let mut tx = self.core.db.begin().await?;
+        let with = if locked { unlisted.as_slice() } else { &[] };
+        let back = takedown::put_back(&mut tx, restored.action_id, "notes", with).await?;
+        if back == 0 || restored.subject_type != SubjectType::SUBJECT_TYPE_NOTE as i32 {
+            tx.commit().await?;
+            return Ok(());
+        }
+        // Without those whose account was erased meanwhile.
+        let sql = format!(
+            "UPDATE notes AS n SET like_count = (SELECT count(*) FROM note_likes WHERE note_id = n.id),
+                    renote_count = (SELECT count(*) FROM note_renotes WHERE note_id = n.id)
+             WHERE n.id = $1 RETURNING {NOTE_COLUMNS}"
+        );
+        let note: Option<NoteRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(restored.subject_id).fetch_optional(&mut *tx).await?;
+        let (Some(note), Some(author)) = (note, author) else { return Ok(()) };
+        let touched = self.count_again(&mut tx, &note, &author).await?;
+        tx.commit().await?;
+        self.push_counters(touched).await;
+        Ok(())
+    }
+
     /// `media.asset.deleted`: an upload is gone. Notes and stories hold
     /// their uploads, so their owner cannot delete those and the media
     /// janitor leaves them alone; this only happens when an upload was
@@ -249,6 +300,19 @@ impl Notes {
         sqlx::query(
             "DELETE FROM story_audience a USING stories s
              WHERE s.id = a.story_id AND ((s.owner_id = $1 AND a.user_id = $2) OR (s.owner_id = $2 AND a.user_id = $1))",
+        )
+        .bind(blocker)
+        .bind(blocked)
+        .execute(&self.core.db)
+        .await?;
+        // Nor with a story that a moderator took down and gives back.
+        takedown::forget_copies(
+            "story_audience",
+            "EXISTS (SELECT 1 FROM content_takedown_rows s
+                     WHERE s.action_id = k.action_id AND s.table_name = 'stories' AND NOT s.is_link
+                       AND s.data ->> 'id' = r.story_id::text
+                       AND ((s.data ->> 'owner_id' = $1::text AND r.user_id = $2)
+                            OR (s.data ->> 'owner_id' = $2::text AND r.user_id = $1)))",
         )
         .bind(blocker)
         .bind(blocked)

@@ -45,8 +45,9 @@ service AuthService {
   rpc SignUp(SignUpRequest) returns (AuthResponse);
   // Signs in with email or handle and password. With two-factor on and no
   // `totp_code` the answer is `mfa_required` instead of tokens.
-  // Errors: INVALID_CREDENTIALS, INVALID_TOTP, ACCOUNT_BANNED,
-  // TOO_MANY_ACCOUNTS (`add_account`).
+  // Errors: INVALID_CREDENTIALS, INVALID_TOTP, ACCOUNT_BANNED (after the
+  // second factor, with the detail `AccountSuspended`), TOO_MANY_ACCOUNTS
+  // (`add_account`).
   rpc SignIn(SignInRequest) returns (AuthResponse);
   // Exchanges a refresh token (body or cookie) for a new token pair.
   // Errors: REFRESH_INVALID, SESSION_EXPIRED, REFRESH_TOKEN_REUSE,
@@ -262,6 +263,15 @@ message AuthResponse {
   bool mfa_required = 5;
   // Names the session in `ListSessions` and `RevokeSession`.
   string session_id = 6;
+}
+
+// The error detail of ACCOUNT_BANNED where the caller has just shown that the
+// account is theirs (a password with its second factor, a passkey, a device
+// login).
+message AccountSuspended {
+  // Opens `tokuly.admin.v1.DecisionService` for the suspended account, and
+  // nothing else, for an hour.
+  string appeal_token = 1;
 }
 
 message RefreshTokenRequest {

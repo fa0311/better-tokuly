@@ -104,6 +104,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings/notes` (mutes) | `settings/notes`, from the timeline's menu too | same |
 | `/settings/reactions` | `settings/reactions` | same |
 | `/bookmarks` | `bookmarks` (保存: collections with make, rename, delete and filing; リアクション: take back), from the notes menu | same |
+| `/decisions`, `/decisions/$decisionId` (and a suspended account's sign-in, `/login`) | `decisions/index`, `decisions/[decisionId]`; the sign-in screen shows the same in place of its form | same |
 | `/announcements`, `/announcements/$announcementId` | `announcements/index` (categories, pinned first, paging), `announcements/[announcementId]` (the Markdown body), from the news header | same |
 | `/fediverse/$address` | `fediverse/[address]` | same |
 | the federation settings | `settings/federation` | partial |

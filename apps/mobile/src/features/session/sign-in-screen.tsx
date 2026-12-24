@@ -1,3 +1,4 @@
+import { appealTokenOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -7,6 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ErrorNote, Page } from "#/components/page";
 import { TextField } from "#/components/text-field";
+import { SuspendedAccount } from "#/features/decisions/suspended-account";
 import { authClient } from "#/lib/api";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -16,7 +18,7 @@ import { enterAccount } from "./session";
 /**
  * Sign-in with a handle or e-mail and the password, then the second factor
  * when the account has one. `add`: beside the account in use (it is parked). `next`: where the
- * app goes on as that account.
+ * app goes on as that account. A suspended account finds the decision about it here instead.
  */
 export function SignInScreen({ add = false, next }: { add?: boolean; next?: string }) {
   const { t } = useTranslation("auth");
@@ -27,6 +29,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [appealToken, setAppealToken] = useState<string>();
 
   const toSignUp = `${t("signIn.noAccount")} ${t("signIn.toSignUp")}`;
 
@@ -54,11 +57,25 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
       }
       await enterAccount(response, next);
     } catch (e) {
-      setError(errorMessage(e, { namespace: "accounts" }));
+      const token = appealTokenOf(e);
+      if (token) setAppealToken(token);
+      else setError(errorMessage(e, { namespace: "accounts" }));
     } finally {
       setBusy(false);
     }
   }
+
+  if (appealToken)
+    return (
+      <SuspendedAccount
+        appealToken={appealToken}
+        onBack={() => {
+          setAppealToken(undefined);
+          setNeedsTotp(false);
+          setTotpCode("");
+        }}
+      />
+    );
 
   return (
     <Page testID="sign-in-screen">

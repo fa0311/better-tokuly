@@ -276,6 +276,13 @@ impl Ctx {
         self.geo.handle_event(&event).await.unwrap_or_else(|e| panic!("handling {topic}: {e}"));
     }
 
+    /// Delivers an event to the feed domain's consumer.
+    pub async fn deliver_to_feed(&self, topic: &str, data: serde_json::Value) {
+        let event =
+            Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id: None, occurred_at: Utc::now(), data };
+        self.feed.handle_event(event).await.unwrap_or_else(|e| panic!("handling {topic}: {e}"));
+    }
+
     /// Changes a user's privacy settings through the identity API and delivers the resulting event.
     pub async fn set_privacy(&self, user: &TestUser, change: impl FnOnce(&mut PrivacyChange)) {
         let mut privacy = PrivacyChange::default();

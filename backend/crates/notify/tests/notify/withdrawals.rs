@@ -94,6 +94,27 @@ async fn a_taken_down_subject_leaves_every_inbox_but_the_owners_notice() {
 }
 
 #[tokio::test]
+async fn restored_content_is_told_about_again() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let note_id = Uuid::now_v7();
+    let about = |topic: &str| {
+        let subject_type = SubjectType::SUBJECT_TYPE_NOTE as i32;
+        let (action_id, reason) = (Uuid::now_v7(), "spam");
+        event(
+            topic,
+            serde_json::json!({ "action_id": action_id, "subject_type": subject_type, "subject_id": note_id, "reason": reason, "moderator_id": null }),
+        )
+    };
+    ctx.deliver_to_inbox(&comment_on(&alice, &bob, note_id, Uuid::now_v7())).await;
+    ctx.notify.handle_event(about("admin.content.removed")).await.unwrap();
+    ctx.notify.handle_event(about("admin.content.restored")).await.unwrap();
+    assert!(kinds(&ctx, &alice).await.is_empty(), "what was withdrawn stays away");
+    ctx.deliver_to_inbox(&comment_on(&alice, &bob, note_id, Uuid::now_v7())).await;
+    assert_eq!(kinds(&ctx, &alice).await.len(), 1);
+}
+
+#[tokio::test]
 async fn deleted_messages_and_comments_are_withdrawn() {
     let ctx = start().await;
     let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);

@@ -220,7 +220,9 @@ Consumed (durable consumer `video`, every handler idempotent):
   and applies it: search documents follow, one `visibility_changed` per
   published open video, and the watch parties of those videos end.
 - `admin.content.removed` — `SUBJECT_TYPE_VIDEO`, `_CHANNEL` and `_PLAYLIST`
-  are deleted (an upload by force); other types are ignored.
+  are deleted (an upload by force); other types are ignored. A video's files are withheld until the takedown is final.
+- `admin.content.restored` — a video is back in its channel and playlists, with its counts. `admin.content.expunged`
+  — its subtitle files are deleted.
 - `video.video.published` (own) — with `first_publication` queues the first
   `video.announce` job.
 

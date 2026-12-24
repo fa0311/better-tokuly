@@ -9,13 +9,17 @@ use tokuly_core::{
     outbound::{Localized, NotificationRequest},
     text::shorten,
 };
+use tokuly_proto::admin::{AppealOutcome, ModerationActionKind};
 use uuid::Uuid;
+
+use crate::{actions::ActionRow, sanctions::Target};
 
 pub(crate) const KIND_WARNING: &str = "system.warning";
 pub(crate) const KIND_CONTENT_REMOVED: &str = "system.content_removed";
 pub(crate) const KIND_CONTENT_HELD: &str = "system.content_held";
 pub(crate) const KIND_CONTENT_RELEASED: &str = "system.content_released";
 pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
+pub(crate) const KIND_APPEAL_ANSWERED: &str = "system.appeal_answered";
 pub(crate) const KIND_BIRTHDATE_CHANGED: &str = "system.birthdate_changed";
 pub(crate) const KIND_BIRTHDATE_KEPT: &str = "system.birthdate_kept";
 pub(crate) const KIND_REPORT_RESOLVED: &str = "system.report_resolved";
@@ -25,14 +29,19 @@ pub(crate) const KIND_SECURITY_RELEASE: &str = "system.security_release";
 /// sleeping device. Product news should not be as loud as a warning.
 pub(crate) const KIND_ANNOUNCEMENT: &str = "announcement.published";
 
-/// Where system notices lead: they have no page of their own.
+/// Where a notice without a page of its own leads.
 const INBOX_PATH: &str = "/notifications";
 
 /// Longest content title quoted inside a notification.
 const QUOTED_TITLE_CHARS: usize = 40;
 
+/// The page of a decision: what was decided, why, and the appeal against it.
+fn decision_path(action_id: Uuid) -> String {
+    format!("/decisions/{action_id}")
+}
+
 /// "You were warned" — inbox and push.
-pub(crate) fn warning(user_id: Uuid, reason: &str) -> NotificationRequest {
+pub(crate) fn warning(user_id: Uuid, action_id: Uuid, reason: &str) -> NotificationRequest {
     NotificationRequest::new(
         user_id,
         KIND_WARNING,
@@ -41,7 +50,7 @@ pub(crate) fn warning(user_id: Uuid, reason: &str) -> NotificationRequest {
             format!("コミュニティルールに反する行為が確認されました。理由: {reason}"),
             format!("Something on your account goes against the community rules. Reason: {reason}"),
         ),
-        INBOX_PATH,
+        decision_path(action_id),
     )
 }
 
@@ -97,7 +106,13 @@ pub(crate) fn birthdate_kept(user_id: Uuid, reason: &str) -> NotificationRequest
 
 /// "Your content was taken down" — inbox and push. `title` is the content's
 /// title or excerpt and may be empty.
-pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, reason: &str) -> NotificationRequest {
+pub(crate) fn content_removed(
+    user_id: Uuid,
+    action_id: Uuid,
+    subject: (i32, Uuid),
+    title: &str,
+    reason: &str,
+) -> NotificationRequest {
     let quoted = shorten(title.trim(), QUOTED_TITLE_CHARS);
     let body = if quoted.is_empty() {
         Localized::new(
@@ -115,7 +130,7 @@ pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, 
         KIND_CONTENT_REMOVED,
         Localized::new("投稿が削除されました", "Your content was removed"),
         body,
-        INBOX_PATH,
+        decision_path(action_id),
     );
     // Set directly: the type arrives as a number from another domain and may
     // be newer than the enum this crate was built with.
@@ -125,7 +140,7 @@ pub(crate) fn content_removed(user_id: Uuid, subject: (i32, Uuid), title: &str, 
 
 /// "Your picture is being reviewed" — inbox and push. Says neither what was
 /// found nor how, and the same to everyone.
-pub(crate) fn content_held(user_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
+pub(crate) fn content_held(user_id: Uuid, action_id: Uuid, subject: (i32, Uuid)) -> NotificationRequest {
     let mut request = NotificationRequest::new(
         user_id,
         KIND_CONTENT_HELD,
@@ -134,7 +149,7 @@ pub(crate) fn content_held(user_id: Uuid, subject: (i32, Uuid)) -> NotificationR
             "運営による確認が終わるまで、ほかの人には表示されません。確認が終わりましたらお知らせします。",
             "Nobody else can see it until the Tokuly team has reviewed it. We will let you know when that is done.",
         ),
-        INBOX_PATH,
+        decision_path(action_id),
     );
     request.subject = Some(subject);
     request
@@ -191,6 +206,65 @@ pub(crate) fn content_released(user_id: Uuid, subject: (i32, Uuid)) -> Notificat
     );
     request.subject = Some(subject);
     request
+}
+
+/// "Your appeal was answered" — inbox and push. `answer` is empty when a case
+/// was dismissed without a word.
+pub(crate) fn appeal_answered(
+    user_id: Uuid,
+    action_id: Uuid,
+    decided: ModerationActionKind,
+    outcome: AppealOutcome,
+    answer: &str,
+    content_lost: bool,
+) -> NotificationRequest {
+    let result = appeal_result(decided, outcome, content_lost);
+    let body = if answer.is_empty() {
+        result
+    } else {
+        Localized::new(
+            format!("{} 運営からの回答: {answer}", result.ja),
+            format!("{} The team's answer: {answer}", result.en),
+        )
+    };
+    NotificationRequest::new(
+        user_id,
+        KIND_APPEAL_ANSWERED,
+        Localized::new("異議申し立てに回答しました", "Your appeal has been answered"),
+        body,
+        decision_path(action_id),
+    )
+}
+
+/// What the answer to an appeal comes to, in a sentence or two.
+fn appeal_result(decided: ModerationActionKind, outcome: AppealOutcome, content_lost: bool) -> Localized {
+    use ModerationActionKind::{MODERATION_ACTION_KIND_HOLD as HOLD, MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVED};
+    match (outcome, decided) {
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, HOLD) => Localized::new(
+            "確認の結果、画像・動画をもとの公開範囲で表示できるようにしました。",
+            "We looked again, and your picture or video can be shown to everyone it was meant for.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) if content_lost => Localized::new(
+            "もう一度確認し、削除の判断を取り消しました。申し訳ありませんが、削除した内容をもとに戻すことはできません。",
+            "We looked again and took the decision back. We are sorry: what was removed cannot be brought back.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, REMOVED) => Localized::new(
+            "もう一度確認し、削除の判断を取り消しました。削除した内容はもとに戻ります。ご迷惑をおかけしました。",
+            "We looked again and took the decision back. What was removed comes back. We are sorry for the trouble.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_REVERSED, _) => Localized::new(
+            "もう一度確認し、判断を取り消しました。ご迷惑をおかけしました。",
+            "We looked again and took the decision back. We are sorry for the trouble.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_CHANGED, _) => Localized::new(
+            "もう一度確認し、判断をより軽いものに変更しました。",
+            "We looked again and changed the decision to a milder one.",
+        ),
+        (AppealOutcome::APPEAL_OUTCOME_UPHELD | AppealOutcome::APPEAL_OUTCOME_UNSPECIFIED, _) => Localized::new(
+            "もう一度確認しましたが、判断は変わりませんでした。",
+            "We looked again, and the decision stays.",
+        ),
+    }
 }
 
 /// "We handled your report" — inbox only, it is not urgent.
@@ -300,9 +374,12 @@ fn local_time(at: DateTime<Utc>, time_zone: &str) -> String {
     }
 }
 
-/// The email telling a user their account was suspended or banned.
-pub(crate) fn suspension_mail(locale: &str, time_zone: &str, reason: &str, expires_at: Option<DateTime<Utc>>) -> Mail {
-    if is_japanese(locale) {
+/// The email telling a user their account was suspended or banned, and that
+/// they can appeal by signing in at `sign_in`.
+pub(crate) fn suspension_mail(target: &Target, action: &ActionRow, sign_in: &str) -> Mail {
+    let (time_zone, reason, expires_at) = (target.time_zone.as_str(), &action.reason, action.expires_at);
+    let deadline = action.appeal_until.map(|until| local_time(until, time_zone));
+    if is_japanese(&target.locale) {
         let period = match expires_at {
             Some(at) => format!("停止期間: {} まで", local_time(at, time_zone)),
             None => "停止期間: 無期限".to_owned(),
@@ -313,7 +390,12 @@ pub(crate) fn suspension_mail(locale: &str, time_zone: &str, reason: &str, expir
                 "いつもTokulyをご利用いただきありがとうございます。".to_owned(),
                 "コミュニティルールに違反する行為が確認されたため、あなたのアカウントを停止しました。停止中はログインできません。".to_owned(),
                 format!("理由: {reason}\n{period}"),
-                "お心当たりがない場合は、このメールに返信してお知らせください。".to_owned(),
+                match deadline {
+                    Some(until) => format!(
+                        "この判断に納得できない場合は、{until} までに1回、異議を申し立てることができます。次のページでログインの操作をすると、内容の確認と申し立てができます。\n{sign_in}"
+                    ),
+                    None => format!("次のページでログインの操作をすると、内容を確認できます。\n{sign_in}"),
+                },
             ],
         )
     } else {
@@ -327,9 +409,62 @@ pub(crate) fn suspension_mail(locale: &str, time_zone: &str, reason: &str, expir
                 "Thank you for using Tokuly.".to_owned(),
                 "We found activity on your account that breaks the community rules, so the account has been suspended. You cannot sign in while it is suspended.".to_owned(),
                 format!("Reason: {reason}\n{period}"),
-                "If you believe this is a mistake, reply to this email and let us know.".to_owned(),
+                match deadline {
+                    Some(until) => format!(
+                        "If you think this is wrong, you can appeal once, until {until}. Sign in on this page to see the decision and to appeal:\n{sign_in}"
+                    ),
+                    None => format!("Sign in on this page to see the decision:\n{sign_in}"),
+                },
             ],
         )
+    }
+}
+
+/// What an account may do once an appeal was answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    Free,
+    SuspendedUntil(DateTime<Utc>),
+    Banned,
+}
+
+/// The answer to an appeal, for somebody who is or was suspended.
+pub(crate) fn appeal_answered_mail(
+    locale: &str,
+    time_zone: &str,
+    decided: ModerationActionKind,
+    outcome: AppealOutcome,
+    answer: &str,
+    content_lost: bool,
+    standing: Standing,
+) -> Mail {
+    let result = appeal_result(decided, outcome, content_lost);
+    if is_japanese(locale) {
+        let mut paragraphs = vec!["いつもTokulyをご利用いただきありがとうございます。".to_owned(), result.ja];
+        if !answer.is_empty() {
+            paragraphs.push(format!("運営からの回答: {answer}"));
+        }
+        paragraphs.push(match standing {
+            Standing::Free => "アカウントは停止されていません。Tokulyにログインできます。".to_owned(),
+            Standing::SuspendedUntil(until) => {
+                format!("アカウントは {} まで停止されています。", local_time(until, time_zone))
+            }
+            Standing::Banned => "アカウントは無期限で停止されています。".to_owned(),
+        });
+        Mail::from_paragraphs("【Tokuly】異議申し立てへの回答", &paragraphs)
+    } else {
+        let mut paragraphs = vec!["Thank you for using Tokuly.".to_owned(), result.en];
+        if !answer.is_empty() {
+            paragraphs.push(format!("The team's answer: {answer}"));
+        }
+        paragraphs.push(match standing {
+            Standing::Free => "Your account is not suspended. You can sign in to Tokuly.".to_owned(),
+            Standing::SuspendedUntil(until) => {
+                format!("Your account is suspended until {}.", local_time(until, time_zone))
+            }
+            Standing::Banned => "Your account is suspended permanently.".to_owned(),
+        });
+        Mail::from_paragraphs("The answer to your Tokuly appeal", &paragraphs)
     }
 }
 
@@ -360,10 +495,34 @@ mod tests {
 
     use super::*;
 
+    fn answered(locale: &str, decided: ModerationActionKind, standing: Standing) -> Mail {
+        let outcome = AppealOutcome::APPEAL_OUTCOME_REVERSED;
+        appeal_answered_mail(locale, "Asia/Tokyo", decided, outcome, "<確認>しました", false, standing)
+    }
+
+    fn suspended(locale: &str, time_zone: &str, reason: &str, until: Option<DateTime<Utc>>) -> Mail {
+        let target = Target {
+            id: Uuid::nil(),
+            roles: Vec::new(),
+            email: None,
+            locale: locale.into(),
+            time_zone: time_zone.into(),
+            banned_at: None,
+        };
+        let day = |day| DateTime::parse_from_rfc3339(day).unwrap().with_timezone(&Utc);
+        let action = ActionRow {
+            reason: reason.into(),
+            expires_at: until,
+            appeal_until: Some(day("2026-11-30T00:00:00Z")),
+            ..ActionRow::sample(ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND)
+        };
+        suspension_mail(&target, &action, "https://tokuly.example/login")
+    }
+
     #[test]
     fn warning_goes_to_inbox_and_push_with_the_reason() {
         let user = Uuid::now_v7();
-        let n = warning(user, "スパム投稿");
+        let n = warning(user, Uuid::nil(), "スパム投稿");
         assert_eq!((n.user_id, n.kind.as_str()), (user, KIND_WARNING));
         assert!(n.inbox && n.push && n.actor_id.is_none());
         assert!(n.body.ja.contains("スパム投稿") && n.body.en.contains("スパム投稿"));
@@ -373,10 +532,10 @@ mod tests {
     fn content_removed_quotes_a_shortened_title_when_there_is_one() {
         let subject = (SubjectType::SUBJECT_TYPE_NOTE as i32, Uuid::now_v7());
         let long_title = "あ".repeat(100);
-        let n = content_removed(Uuid::now_v7(), subject, &long_title, "違反");
+        let n = content_removed(Uuid::now_v7(), Uuid::nil(), subject, &long_title, "違反");
         assert_eq!(n.subject, Some(subject));
         assert!(n.body.ja.contains(&format!("「{}…」", "あ".repeat(QUOTED_TITLE_CHARS - 1))));
-        let n = content_removed(Uuid::now_v7(), subject, "  ", "違反");
+        let n = content_removed(Uuid::now_v7(), Uuid::nil(), subject, "  ", "違反");
         assert!(n.body.ja.starts_with("あなたの投稿は") && !n.body.ja.contains('「'));
     }
 
@@ -410,14 +569,14 @@ mod tests {
     #[test]
     fn suspension_mail_is_localized_and_escapes_html() {
         let until = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap().with_timezone(&Utc);
-        let ja = suspension_mail("ja-JP", "Asia/Tokyo", "<b>スパム</b>", Some(until));
+        let ja = suspended("ja-JP", "Asia/Tokyo", "<b>スパム</b>", Some(until));
         assert!(ja.subject.contains("停止"));
         assert!(ja.text.contains("2026-12-01 09:00 (Asia/Tokyo)"), "{}", ja.text);
         assert!(ja.html.contains("&#60;b&#62;スパム&#60;/b&#62;") && !ja.html.contains("<b>"));
 
-        let en = suspension_mail("en", "Nowhere/Invalid", "spam", None);
+        let en = suspended("en", "Nowhere/Invalid", "spam", None);
         assert!(en.subject.contains("suspended") && en.text.contains("permanently"));
-        let en = suspension_mail("en", "Nowhere/Invalid", "spam", Some(until));
+        let en = suspended("en", "Nowhere/Invalid", "spam", Some(until));
         assert!(en.text.contains("2026-12-01 00:00 (UTC)"));
 
         assert!(suspension_lifted_mail("ja").subject.contains("解除"));
@@ -428,9 +587,18 @@ mod tests {
     fn mails_render_as_before() {
         let until = DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z").unwrap().with_timezone(&Utc);
         for (name, mail) in [
-            ("suspension_ja", suspension_mail("ja", "Asia/Tokyo", "スパム & <宣伝>", Some(until))),
-            ("suspension_en", suspension_mail("en", "UTC", "spam", None)),
+            ("suspension_ja", suspended("ja", "Asia/Tokyo", "スパム & <宣伝>", Some(until))),
+            ("suspension_en", suspended("en", "UTC", "spam", None)),
             ("suspension_lifted_ja", suspension_lifted_mail("ja")),
+            ("appeal_reversed_ja", answered("ja", ModerationActionKind::MODERATION_ACTION_KIND_BAN, Standing::Free)),
+            (
+                "appeal_reversed_en",
+                answered(
+                    "en",
+                    ModerationActionKind::MODERATION_ACTION_KIND_REMOVE_CONTENT,
+                    Standing::SuspendedUntil(until),
+                ),
+            ),
         ] {
             insta::assert_snapshot!(format!("{name}_text"), mail.text);
             insta::assert_snapshot!(format!("{name}_html"), mail.html);

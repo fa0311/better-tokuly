@@ -1,0 +1,11 @@
+---
+source: crates/admin/src/notices.rs
+expression: mail.text
+---
+いつもTokulyをご利用いただきありがとうございます。
+
+もう一度確認し、判断を取り消しました。ご迷惑をおかけしました。
+
+運営からの回答: <確認>しました
+
+アカウントは停止されていません。Tokulyにログインできます。

@@ -309,7 +309,7 @@ impl Admin {
 
     /// Caps how many anonymous authors one staff member is shown per hour.
     /// A case counts once an hour, however often it is opened.
-    async fn limit_reveals(&self, staff: &Staff, case_id: Uuid) -> AppResult<()> {
+    pub(crate) async fn limit_reveals(&self, staff: &Staff, case_id: Uuid) -> AppResult<()> {
         let seen = format!("admin-revealed:{}:{case_id}", staff.id);
         if self.core.cache.exists(&seen).await? {
             return Ok(());
@@ -392,7 +392,7 @@ impl Admin {
                   ),
                   actions AS (
                       SELECT kind FROM moderation_actions
-                      WHERE target_user_id = $1 AND (NOT target_hidden OR (subject_type = $2 AND subject_id = $3))
+                      WHERE target_user_id = $1 AND undone_at IS NULL AND (NOT target_hidden OR (subject_type = $2 AND subject_id = $3))
                   )
              SELECT
                     (SELECT COALESCE(sum(report_count), 0) FROM cases),

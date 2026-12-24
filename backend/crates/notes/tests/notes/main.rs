@@ -14,5 +14,6 @@ mod platform;
 mod posting;
 mod reactions;
 mod remote;
+mod restores;
 mod stories;
 mod timelines;

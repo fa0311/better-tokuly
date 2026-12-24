@@ -10,6 +10,7 @@ mod pipeline;
 mod playback;
 mod playlists;
 mod replace;
+mod restores;
 mod revocation;
 mod videos;
 mod webvtt_conformance;

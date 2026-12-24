@@ -5,10 +5,15 @@
 //! every reference to the person is cut and the text they wrote is removed,
 //! except the actor of audit entries: a staff member's actions stay theirs.
 use async_trait::async_trait;
-use tokuly_core::{events::Event, export::DataExporter, prelude::*};
+use tokuly_core::{
+    events::{self as core_events, Event},
+    export::DataExporter,
+    prelude::*,
+    takedown::{self, EXPUNGED_TOPIC},
+};
 use tokuly_proto::common::SubjectType;
 
-use crate::{Admin, events::UserRef};
+use crate::{Admin, appeals::outcome_name, events::UserRef};
 
 impl Admin {
     /// Removes a deleted account's personal data from the admin tables.
@@ -49,6 +54,21 @@ impl Admin {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+
+        // Their appeals and what was kept of removed content go; so does what
+        // they had liked or written under somebody else's.
+        for gone in takedown::erase_user(&mut tx, user_id).await? {
+            core_events::emit(&mut *tx, EXPUNGED_TOPIC, Key::of("subject", gone.subject_id), None, &gone).await?;
+        }
+        sqlx::query("DELETE FROM moderation_appeals WHERE appellant_id = $1").bind(user_id).execute(&mut *tx).await?;
+        for (table, column) in [
+            ("moderation_appeals", "assignee_id"),
+            ("moderation_appeals", "answered_by"),
+            ("moderation_actions", "undone_by"),
+        ] {
+            let forget = format!("UPDATE {table} SET {column} = NULL WHERE {column} = $1");
+            sqlx::query(sqlx::AssertSqlSafe(forget)).bind(user_id).execute(&mut *tx).await?;
+        }
 
         // The moderation log keeps what was done, not to whom or by whom.
         sqlx::query(
@@ -106,7 +126,7 @@ impl Admin {
 }
 
 /// The admin domain's section of a personal data export: the sanctions
-/// taken against the account. Internal notes and the names of the
+/// taken against the account, and what it wrote against them. Internal notes and the names of the
 /// moderators involved are not the user's data and stay out.
 pub(crate) struct ModerationExporter {
     pub core: Core,
@@ -119,23 +139,50 @@ impl DataExporter for ModerationExporter {
     }
 
     async fn export(&self, user_id: Uuid) -> AppResult<serde_json::Value> {
-        let actions: Vec<(i32, String, String, Option<chrono::DateTime<chrono::Utc>>, chrono::DateTime<chrono::Utc>)> =
-            sqlx::query_as(
-                "SELECT kind, reason, subject_title, expires_at, created_at FROM moderation_actions
-             WHERE target_user_id = $1 AND kind <> 1 ORDER BY id",
-            )
-            .bind(user_id)
-            .fetch_all(&self.core.db)
-            .await?;
+        #[derive(sqlx::FromRow)]
+        struct Exported {
+            kind: i32,
+            reason: String,
+            subject_title: String,
+            expires_at: Option<Time>,
+            created_at: Time,
+            undone: bool,
+            appeal: Option<String>,
+            appealed_at: Option<Time>,
+            answered_at: Option<Time>,
+            outcome: Option<i32>,
+            answer: Option<String>,
+        }
+        let actions: Vec<Exported> = sqlx::query_as(
+            "SELECT a.kind, a.reason, a.subject_title, a.expires_at, a.created_at, a.undone_at IS NOT NULL AS undone,
+                    p.text AS appeal, p.created_at AS appealed_at, p.answered_at, p.outcome, p.answer
+             FROM moderation_actions a LEFT JOIN moderation_appeals p ON p.action_id = a.id
+             WHERE a.target_user_id = $1 AND a.kind <> 1 ORDER BY a.id",
+        )
+        .bind(user_id)
+        .fetch_all(&self.core.db)
+        .await?;
         let actions: Vec<serde_json::Value> = actions
             .into_iter()
-            .map(|(kind, reason, subject_title, expires_at, created_at)| {
+            .map(|action| {
+                let outcome = action.outcome.and_then(|outcome| buffa::EnumValue::from(outcome).as_known());
+                let appeal = action.appeal.map(|text| {
+                    serde_json::json!({
+                        "text": text,
+                        "at": action.appealed_at,
+                        "answered_at": action.answered_at,
+                        "outcome": outcome.map(outcome_name),
+                        "answer": action.answer,
+                    })
+                });
                 serde_json::json!({
-                    "action": export_action_name(kind),
-                    "reason": reason,
-                    "content": subject_title,
-                    "expires_at": expires_at,
-                    "at": created_at,
+                    "action": export_action_name(action.kind),
+                    "reason": action.reason,
+                    "content": action.subject_title,
+                    "expires_at": action.expires_at,
+                    "at": action.created_at,
+                    "undone": action.undone,
+                    "appeal": appeal,
                 })
             })
             .collect();
@@ -152,6 +199,7 @@ fn export_action_name(kind: i32) -> &'static str {
         4 => "suspension",
         5 => "ban",
         6 => "suspension_lifted",
+        8 => "upload_withheld",
         7 => "birthdate_changed",
         _ => "other",
     }
@@ -172,6 +220,7 @@ mod tests {
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND), "suspension");
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_BAN), "ban");
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND), "suspension_lifted");
+        assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_HOLD), "upload_withheld");
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_CHANGE_BIRTHDATE), "birthdate_changed");
     }
 }

@@ -82,7 +82,7 @@ function shoot(file: string, screen: Screen, variant: string): void {
       await page.goto(url, { waitUntil: "load", timeout: 30_000 });
       problems.push(...(await settle(page, screen.viewer !== "guest", screen.ready)));
       if (screen.act) {
-        await screen.act(page, variant);
+        await screen.act(page, variant, world);
         problems.push(...(await settle(page, screen.viewer !== "guest", screen.ready)));
       }
     } catch (error) {

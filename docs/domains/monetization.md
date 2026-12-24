@@ -99,6 +99,8 @@ Views of content that is taken down before settlement do not pay:
   admitted. A per-content advisory lock keeps an admission and a takedown of
   the same content from passing each other. Records are forgotten after 30
   days.
+- A takedown that is reversed (`admin.content.restored`) within those 30 days opens the impressions it closed again;
+  they are paid with the next settlement.
 - A deletion by the creator (`author`, `owner`, `channel_deleted`, a
   video or stream deleted without `taken_down`) closes nothing: those views were real. Account
   deletion follows its own rule below.
@@ -122,6 +124,6 @@ tables.
 ## Events
 
 Consumed: the four view events above, `identity.user.deleted`,
-`admin.content.removed`, `notes.note.deleted`, `shorts.short.deleted`,
+`admin.content.removed`, `admin.content.restored`, `notes.note.deleted`, `shorts.short.deleted`,
 `video.video.deleted` and `live.stream.deleted`.
 Emitted: none of its own. Wallet emits `wallet.balance.changed` for a grant.
