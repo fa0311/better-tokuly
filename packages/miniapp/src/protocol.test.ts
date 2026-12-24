@@ -1,27 +1,90 @@
 import { describe, expect, it } from "vitest";
 import {
+  answer,
   cardTarget,
   isCardPath,
-  PROTOCOL,
   readRequest,
   readResponse,
+  refuse,
+  requestOf,
   scopeOf,
 } from "./protocol.ts";
 
-const request = (call: unknown, id: unknown = "1") => ({ protocol: PROTOCOL, id, call });
+/** A call as the old tests wrote it (`{ method, …fields }`), sent as JSON-RPC 2.0. */
+const request = (call: unknown, id: unknown = "1") => {
+  const { method, ...params } = (call ?? {}) as { method?: unknown };
+  return {
+    jsonrpc: "2.0",
+    id,
+    method: typeof method === "string" ? `tokuly/${method}` : method,
+    params: method === "hello" ? { protocol: 1 } : params,
+  };
+};
 
 describe("readRequest", () => {
   it("ignores what is not a request of the protocol", () => {
     for (const data of [
       null,
       "hello",
-      { method: "getProfile" },
-      { protocol: "other", id: "1", call: { method: "hello" } },
+      { method: "tokuly/getProfile" },
+      { jsonrpc: "1.0", id: "1", method: "tokuly/hello" },
+      // Another JSON-RPC talker on the page: its methods are not under `tokuly/`.
+      { jsonrpc: "2.0", id: "1", method: "ui/initialize" },
+      { jsonrpc: "2.0", id: "1", method: "hello" },
+      // A notification (no id) and a batch: neither is read.
+      { jsonrpc: "2.0", method: "tokuly/hello", params: { protocol: 1 } },
+      [request({ method: "hello" })],
       request({ method: "hello" }, ""),
-      request({ method: "hello" }, 7),
+      request({ method: "hello" }, null),
+      request({ method: "hello" }, 1.5),
       request({ method: "hello" }, "x".repeat(65)),
     ])
       expect(readRequest(data)).toBeUndefined();
+  });
+
+  it("takes the id as JSON-RPC has it, a string or a whole number, and gives it back unchanged", () => {
+    expect(readRequest(request({ method: "hello" }, 7))).toEqual({
+      id: 7,
+      call: { method: "hello" },
+    });
+    expect(answer(7, { closed: true })).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      result: { closed: true },
+    });
+    expect(answer("a", undefined)).toEqual({ jsonrpc: "2.0", id: "a", result: null });
+    expect(refuse(7, "CANCELLED", "closed")).toEqual({
+      jsonrpc: "2.0",
+      id: 7,
+      error: { code: 1003, message: "closed", data: { reason: "CANCELLED" } },
+    });
+    // The two reasons JSON-RPC has numbers for travel under them.
+    expect(refuse("a", "UNKNOWN_METHOD", "").error.code).toBe(-32601);
+    expect(refuse("a", "INVALID_REQUEST", "").error.code).toBe(-32602);
+  });
+
+  it("writes a call as a request and reads it back the same", () => {
+    const call = { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } } as const;
+    expect(requestOf("1", call)).toEqual({
+      jsonrpc: "2.0",
+      id: "1",
+      method: "tokuly/shareCard",
+      params: { card: call.card },
+    });
+    expect(readRequest(requestOf("1", call))).toEqual({ id: "1", call });
+    // Params may be left out where a method takes none.
+    expect(readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/close" })).toEqual({
+      id: "1",
+      call: { method: "close" },
+    });
+  });
+
+  it("refuses a hello for another version of the protocol", () => {
+    for (const params of [undefined, {}, { protocol: 2 }, { protocol: "1" }])
+      expect(
+        readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/hello", params }),
+        JSON.stringify(params),
+      ).toMatchObject({ id: "1", error: { code: "PROTOCOL_MISMATCH" } });
   });
 
   it("reads the calls", () => {
@@ -49,7 +112,10 @@ describe("readRequest", () => {
       return read && "error" in read ? read.error.code : undefined;
     };
     expect(code({ method: "location" })).toBe("UNKNOWN_METHOD");
-    expect(code({})).toBe("INVALID_REQUEST");
+    // Params by position name nothing here.
+    expect(
+      readRequest({ jsonrpc: "2.0", id: "1", method: "tokuly/pickFriends", params: [3] }),
+    ).toMatchObject({ error: { code: "INVALID_REQUEST" } });
     for (const max of [0, 21, 1.5, "3"])
       expect(code({ method: "pickFriends", max })).toBe("INVALID_REQUEST");
     for (const card of [
@@ -70,7 +136,7 @@ describe("hostile requests", () => {
   it("keeps only the fields the protocol names", () => {
     const read = readRequest(
       JSON.parse(
-        `{"protocol":"${PROTOCOL}","id":"1","call":{"method":"shareCard","__proto__":{"admin":true},"card":{"title":"t","constructor":{"prototype":{"x":1}},"html":"<b>"}}}`,
+        `{"jsonrpc":"2.0","id":"1","method":"tokuly/shareCard","params":{"__proto__":{"admin":true},"card":{"title":"t","constructor":{"prototype":{"x":1}},"html":"<b>"}}}`,
       ),
     );
     expect(read).toEqual({
@@ -87,9 +153,6 @@ describe("hostile requests", () => {
       return read && "error" in read ? read.error.code : undefined;
     };
     for (const call of [
-      [],
-      "hello",
-      { method: ["hello"] },
       { method: "shareCard", card: [] },
       { method: "shareCard", card: "title" },
       { method: "shareCard", card: { title: ["割り勘"] } },
@@ -115,9 +178,10 @@ describe("hostile requests", () => {
 
   it("ignores envelopes that are not the protocol's, however they are dressed", () => {
     for (const data of [
-      [PROTOCOL, "1", { method: "hello" }],
-      { protocol: [PROTOCOL], id: "1", call: { method: "hello" } },
-      { protocol: PROTOCOL, id: ["1"], call: { method: "hello" } },
+      ["2.0", "1", "tokuly/hello"],
+      { jsonrpc: ["2.0"], id: "1", method: "tokuly/hello" },
+      { jsonrpc: "2.0", id: ["1"], method: "tokuly/hello" },
+      { jsonrpc: "2.0", id: "1", method: ["tokuly/hello"] },
     ])
       expect(readRequest(data)).toBeUndefined();
   });
@@ -130,9 +194,10 @@ describe("requestSignIn", () => {
   it("takes an S256 challenge only", () => {
     const ask = (codeChallenge: unknown) =>
       readRequest({
-        protocol: PROTOCOL,
+        jsonrpc: "2.0",
         id: "1",
-        call: { method: "requestSignIn", codeChallenge },
+        method: "tokuly/requestSignIn",
+        params: { codeChallenge },
       });
     expect(ask(CHALLENGE)).toEqual({
       id: "1",
@@ -172,31 +237,36 @@ describe("scopes and cards", () => {
 
 describe("readResponse", () => {
   it("reads answers and refusals of the protocol only", () => {
-    expect(readResponse({ protocol: PROTOCOL, id: "1", ok: true, result: 3 })).toMatchObject({
+    expect(readResponse({ jsonrpc: "2.0", id: "1", result: 3 })).toEqual({
+      id: "1",
       ok: true,
       result: 3,
     });
-    expect(
-      readResponse({
-        protocol: PROTOCOL,
-        id: "1",
-        ok: false,
-        error: { code: "CANCELLED", message: "no" },
-      }),
-    ).toMatchObject({ ok: false, error: { code: "CANCELLED" } });
-    expect(readResponse({ protocol: PROTOCOL, id: "1" })).toBeUndefined();
-    expect(readResponse({ id: "1", ok: true })).toBeUndefined();
-    expect(readResponse({ protocol: PROTOCOL, id: "1", ok: "true", result: 3 })).toBeUndefined();
-    expect(
-      readResponse({ protocol: PROTOCOL, id: "1", ok: false, error: "CANCELLED" }),
-    ).toBeUndefined();
-    expect(
-      readResponse({
-        protocol: PROTOCOL,
-        id: "1",
-        ok: false,
-        error: { code: "NEW_CODE", message: 7 },
-      }),
-    ).toMatchObject({ ok: false, error: { code: "NEW_CODE", message: "" } });
+    expect(readResponse(answer("1", undefined))).toEqual({ id: "1", ok: true, result: null });
+    expect(readResponse(refuse("1", "CANCELLED", "no"))).toEqual({
+      id: "1",
+      ok: false,
+      error: { code: "CANCELLED", message: "no" },
+    });
+    expect(readResponse({ jsonrpc: "2.0", id: "1" })).toBeUndefined();
+    expect(readResponse({ id: "1", result: 3 })).toBeUndefined();
+    expect(readResponse({ jsonrpc: "2.0", id: "1", error: "CANCELLED" })).toBeUndefined();
+    expect(readResponse({ jsonrpc: "2.0", id: "1", error: { code: "1003" } })).toBeUndefined();
+  });
+
+  it("reads the reason by its name, and by its number where the name is missing", () => {
+    const error = (more: object) => readResponse({ jsonrpc: "2.0", id: "1", error: more });
+    // A reason this SDK does not know yet still answers the call.
+    expect(error({ code: 1999, message: 7, data: { reason: "NEW_CODE" } })).toMatchObject({
+      ok: false,
+      error: { code: "NEW_CODE", message: "" },
+    });
+    expect(error({ code: 1002, message: "no" })).toMatchObject({
+      error: { code: "CONSENT_DENIED" },
+    });
+    expect(error({ code: -32601, message: "?" })).toMatchObject({
+      error: { code: "UNKNOWN_METHOD" },
+    });
+    expect(error({ code: -32603, message: "?" })).toMatchObject({ error: { code: "UNAVAILABLE" } });
   });
 });

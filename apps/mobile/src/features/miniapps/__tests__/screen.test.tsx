@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { HAND_OVER_TIMEOUT_MS } from "@tokuly/core/miniapps";
-import { type Call, PROTOCOL } from "@tokuly/miniapp/protocol";
+import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
@@ -109,19 +109,19 @@ async function ask(id: string, call: Call, { url = `${ORIGIN}/`, isTopFrame = tr
   const onMessage = mockWeb.props.onMessage as (event: unknown) => void;
   await act(async () =>
     onMessage({
-      nativeEvent: { url, isTopFrame, data: JSON.stringify({ protocol: PROTOCOL, id, call }) },
+      nativeEvent: { url, isTopFrame, data: JSON.stringify(requestOf(id, call)) },
     }),
   );
 }
 
-/** What the page heard: the answers the scripts hand it. */
-function answers(): { id: string; ok: boolean; result?: unknown; error?: { code: string } }[] {
-  const heard: never[] = [];
+/** What the page heard: the answers the scripts hand it, read as the SDK reads them. */
+function answers(): { id: Id; ok: boolean; result?: unknown; error?: { code: string } }[] {
+  const heard: unknown[] = [];
   for (const script of mockWeb.scripts)
     new Function("window", "MessageEvent", script)(
       {
         location: { origin: ORIGIN },
-        dispatchEvent: (event: { data: never }) => heard.push(event.data),
+        dispatchEvent: (event: { data: unknown }) => heard.push(event.data),
       },
       class {
         data: unknown;
@@ -130,7 +130,7 @@ function answers(): { id: string; ok: boolean; result?: unknown; error?: { code:
         }
       },
     );
-  return heard;
+  return heard.flatMap((data) => readResponse(data) ?? []);
 }
 const answerTo = (id: string) => answers().find((response) => response.id === id);
 

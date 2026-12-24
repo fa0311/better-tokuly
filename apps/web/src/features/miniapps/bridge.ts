@@ -1,4 +1,4 @@
-import { type Call, type Response, readRequest, refuse } from "@tokuly/miniapp/protocol";
+import { type Call, type Id, type Response, readRequest, refuse } from "@tokuly/miniapp/protocol";
 
 /**
  * The host's end of the bridge on the web: what the mini app in `frame` asks
@@ -12,7 +12,7 @@ import { type Call, type Response, readRequest, refuse } from "@tokuly/miniapp/p
  */
 export function listenToFrame(
   frame: HTMLIFrameElement,
-  onCall: (id: string, call: Call) => void,
+  onCall: (id: Id, call: Call) => void,
 ): () => void {
   const listener = (event: MessageEvent) => {
     if (event.source === null || event.source !== frame.contentWindow) return;

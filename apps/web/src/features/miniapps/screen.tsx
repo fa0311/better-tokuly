@@ -13,7 +13,14 @@ import {
   QUIET_AFTER_NO_MS,
   requestSignIn,
 } from "@tokuly/core/miniapps";
-import { answer, type Call, type Card, refuse, type Scope } from "@tokuly/miniapp/protocol";
+import {
+  answer,
+  type Call,
+  type Card,
+  type Id,
+  refuse,
+  type Scope,
+} from "@tokuly/miniapp/protocol";
 import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -53,10 +60,10 @@ export interface MiniAppSearch {
 
 /** A call that waits for the person. */
 type Waiting =
-  | { id: string; kind: "consent"; scope: Scope; call: Call }
-  | { id: string; kind: "friends"; max: number }
+  | { id: Id; kind: "consent"; scope: Scope; call: Call }
+  | { id: Id; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
-  | { id: string; kind: "share"; card: Card; clientId: string };
+  | { id: Id; kind: "share"; card: Card; clientId: string };
 
 /**
  * `/miniapps/<id>`: runs an approved mini app, or with `draft=1` the
@@ -131,7 +138,7 @@ function Frame({
   const frame = useRef<HTMLIFrameElement>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   /** The call waiting now, for work that finishes later: it answers only that one. */
-  const pending = useRef<string | null>(null);
+  const pending = useRef<Id | null>(null);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
   const [busy, setBusy] = useState(false);
   const [reloads, setReloads] = useState(0);
@@ -182,7 +189,7 @@ function Frame({
    * The people handed to the mini app, as the server gives them out: the
    * mini app's own ID for each, never Tokuly's ID or handle.
    */
-  const handOver = async (id: string, userIds: string[], single: boolean) => {
+  const handOver = async (id: Id, userIds: string[], single: boolean) => {
     try {
       const { people } = await miniAppClient().getMiniAppPeople({
         appId: miniApp.appId,
@@ -198,7 +205,7 @@ function Frame({
   };
 
   /** A one-time code for the mini app's server, posted to its approved origin only (`reply`). */
-  const signIn = async (id: string, codeChallenge: string) => {
+  const signIn = async (id: Id, codeChallenge: string) => {
     const result = await requestSignIn(
       (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
       miniApp.appId,
@@ -212,7 +219,7 @@ function Frame({
   };
 
   /** Runs a call whose scope (if any) is granted. */
-  const run = (id: string, call: Call) => {
+  const run = (id: Id, call: Call) => {
     switch (call.method) {
       case "hello":
         return send(answer(id, launch));
@@ -232,7 +239,7 @@ function Frame({
     }
   };
 
-  const onCall = (id: string, call: Call) => {
+  const onCall = (id: Id, call: Call) => {
     const step = admit(call, {
       requested,
       granted,
