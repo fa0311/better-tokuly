@@ -24,13 +24,7 @@ import {
   refreshAccount,
   rpc,
 } from "../e2e/support";
-import {
-  makeShort,
-  makeTestVideo,
-  makeVideo,
-  makeVideoChannel,
-  uploadVideoFile,
-} from "../e2e/videos";
+import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "../e2e/videos";
 
 /** Shibuya crossing, where the browsers' geolocation puts the device. */
 const HOME = { lat: 35.6595, lng: 139.7005 };
@@ -797,33 +791,9 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   });
 
   // ── Spaces, school, quest ──────────────────────────────────────────────
-  const vlog = await step("vlog", "", async () => {
-    // A vlog is two seconds at most.
-    const vlogFile = await makeTestVideo(browser, "screens-vlog", {
-      width: 360,
-      height: 640,
-      seconds: 1.5,
-    });
-    const assetId = await uploadVideoFile(request, me, vlogFile, "ASSET_PURPOSE_VLOG");
-    // A vlog is posted from a processed video.
-    for (let tries = 0; tries < 60; tries++) {
-      const { asset } = await rpc<{ asset: { status: string } }>(
-        request,
-        "tokuly.media.v1.MediaService/GetAsset",
-        { assetId },
-        me,
-      );
-      if (asset.status === "ASSET_STATUS_READY") break;
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    }
-    const posted = await rpc<{ vlog: { id: string } }>(
-      request,
-      "tokuly.moments.v1.VlogService/PostVlog",
-      { assetId, caption: "今日の帰り道🚃", audience: "VLOG_AUDIENCE_FRIENDS" },
-      me,
-    );
-    return posted.vlog.id;
-  });
+  const vlog = await step("vlog", "", () =>
+    postVlog(request, browser, me, { caption: "今日の帰り道🚃" }),
+  );
   const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,

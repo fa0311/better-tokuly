@@ -50,6 +50,10 @@ const POSTS: [SubjectType; 5] = [
     SubjectType::SUBJECT_TYPE_LIVE_STREAM,
 ];
 
+/// What somebody posts that keeps no entry in the log: its own domain says
+/// what a map gives of it (`SubjectResolver::map_entries`).
+const UNLOGGED: [SubjectType; 2] = [SubjectType::SUBJECT_TYPE_MOMENT, SubjectType::SUBJECT_TYPE_VLOG];
+
 /// An entry with where it happened, both of which the reader may have.
 #[derive(Debug, Clone)]
 pub(crate) struct OnMap {
@@ -203,8 +207,9 @@ impl Feed {
             after: None,
             limit: BATCH,
         };
-        // A moment has a lock that a reel would have to keep too: it is seen by
-        // itself, and not asked for here (asked for, it would count as shown).
+        // What keeps no entry goes by more than an audience (a moment's lock, a
+        // vlog's hours), which a reel would have to keep too: it is seen by itself,
+        // and not asked for here (asked for, it would count as shown).
         let reader = &Reader { beyond_log: Some(Scopes::default()), ..reader.clone() };
         let in_reels = |item: &OnMap| item.row.audience > AUDIENCE_PRIVATE;
         let mut items = self.happened(reader, query, limit, in_reels).await?;
@@ -239,13 +244,18 @@ impl Feed {
         }
     }
 
-    /// [`Self::tell_happened`] for a moment, which has no entry. Its own
-    /// audience and lock are asked for each person.
-    pub(crate) async fn tell_moment(&self, owner: Uuid, moment_id: Uuid) -> AppResult<()> {
-        let subject_type = SubjectType::SUBJECT_TYPE_MOMENT;
-        let place = self.core.wheres.of_subjects(owner, subject_type, &[moment_id]).await?.remove(&moment_id);
-        let Some(place) = place else { return Ok(()) };
-        self.tell_news(owner, place.id).await
+    /// [`Self::tell_happened`] for a thing that keeps no entry ([`UNLOGGED`]).
+    /// Its own domain is asked for each person.
+    pub(crate) async fn tell_unlogged(&self, owner: Uuid, kind: SubjectType, id: Uuid) -> AppResult<()> {
+        match self.place_of(owner, kind, id).await? {
+            Some(where_id) => self.tell_news(owner, where_id).await,
+            None => Ok(()),
+        }
+    }
+
+    /// The `Where` of a thing of `owner`'s that keeps no entry, if it has one.
+    pub(crate) async fn place_of(&self, owner: Uuid, kind: SubjectType, id: Uuid) -> AppResult<Option<Uuid>> {
+        Ok(self.core.wheres.of_subjects(owner, kind, &[id]).await?.remove(&id).map(|place| place.id))
     }
 
     /// Tells the owner and friends about a new `Where`: each what the list
@@ -269,27 +279,33 @@ impl Feed {
 #[async_trait]
 impl MapLayer for Feed {
     /// The reading `ListHappenings` does for one `where_id`, for the entries
-    /// about these posts.
+    /// about these posts and for those that keep none ([`UNLOGGED`]).
     async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>> {
         let (types, ids): (Vec<i32>, Vec<Uuid>) =
             subjects.iter().filter(|(kind, _)| POSTS.iter().any(|post| *post as i32 == *kind)).copied().unzip();
-        if ids.is_empty() {
-            return Ok(HashMap::new());
+        let mut where_ids: Vec<Uuid> = Vec::new();
+        if !ids.is_empty() {
+            // Friends first, whom the cache knows: a page of strangers' posts ends
+            // with this one query.
+            let mut people = graph::friend_ids(&self.core, viewer).await?;
+            people.push(viewer);
+            where_ids = sqlx::query_scalar(
+                "SELECT a.where_id FROM activities a
+                 JOIN unnest($1::int[], $2::uuid[]) AS asked (subject_type, subject_id) USING (subject_type, subject_id)
+                 WHERE a.where_id IS NOT NULL AND a.user_id = ANY($3)",
+            )
+            .bind(types)
+            .bind(ids)
+            .bind(people)
+            .fetch_all(&self.core.db)
+            .await?;
         }
-        // Friends first, whom the cache knows: a page of strangers' posts ends
-        // with this one query.
-        let mut people = graph::friend_ids(&self.core, viewer).await?;
-        people.push(viewer);
-        let where_ids: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT a.where_id FROM activities a
-             JOIN unnest($1::int[], $2::uuid[]) AS asked (subject_type, subject_id) USING (subject_type, subject_id)
-             WHERE a.where_id IS NOT NULL AND a.user_id = ANY($3)",
-        )
-        .bind(types)
-        .bind(ids)
-        .bind(people)
-        .fetch_all(&self.core.db)
-        .await?;
+        for kind in UNLOGGED {
+            let ids: Vec<Uuid> =
+                subjects.iter().filter(|(asked, _)| *asked == kind as i32).map(|(_, id)| *id).collect();
+            where_ids
+                .extend(self.core.wheres.of_subjects(viewer, kind, &ids).await?.into_values().map(|place| place.id));
+        }
         if where_ids.is_empty() {
             return Ok(HashMap::new());
         }

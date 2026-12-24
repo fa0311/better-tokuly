@@ -6,15 +6,23 @@
 //!   of the owner's circles), never across a block either way, never of a
 //!   suspended or deleted account. Yes/no checks on one vlog read the social
 //!   graph live; the list uses the viewer's cached lists and filters in SQL.
-//! - **Where** it was taken: the geo domain's answer for the viewer at that
-//!   moment (`tokuly_core::wheres`), as for a moment.
+//! - **Where** it was taken belongs to it (`tokuly_core::wheres`): whoever may
+//!   see the vlog may see that, on it and on the map.
+//! - **The end** of the hours is announced once they are over ([`Expire`]), for
+//!   what shows a vlog without asking again: an open map.
 //!
 //! Every vlog shown to someone other than its owner is recorded
 //! (`moment_vlog_deliveries`): they can still report it after it is gone.
 use std::{collections::HashSet, time::Duration};
 
 use chrono::{Months, NaiveDate, Timelike};
-use tokuly_core::{events, prelude::*, wheres::Where};
+use serde::{Deserialize, Serialize};
+use tokuly_core::{
+    events,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+    wheres::Where,
+};
 use tokuly_identity::users;
 use tokuly_media::assets;
 use tokuly_proto::{
@@ -26,7 +34,7 @@ use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
 use crate::{
     Moments,
-    events::{VLOG_DELETED, VLOG_POSTED, VlogDeleted, VlogPosted},
+    events::{VLOG_DELETED, VLOG_EXPIRED, VLOG_POSTED, VlogDeleted, VlogExpired, VlogPosted},
     rules,
 };
 
@@ -55,6 +63,25 @@ pub fn vlog_holder(vlog_id: Uuid) -> String {
 /// Where a vlog opens in the apps.
 pub fn vlog_path(vlog_id: Uuid) -> String {
     format!("/vlog/{vlog_id}")
+}
+
+/// Says that a vlog's hours are over ([`VLOG_EXPIRED`]); due when they are.
+/// Who sees a vlog never depends on it.
+pub struct Expire;
+
+impl Kind for Expire {
+    type Payload = ExpireJob;
+    const KIND: JobKind = JobKind::worker("moments.vlog.expire");
+
+    fn key(job: &ExpireJob) -> Option<String> {
+        Some(job.vlog_id.to_string())
+    }
+}
+
+/// Payload of [`Expire`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExpireJob {
+    pub vlog_id: Uuid,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -92,8 +119,13 @@ impl VlogRow {
 
     /// Whether anyone but the owner may still be shown it.
     fn fresh(&self) -> bool {
-        self.posted_at > now() - chrono::Duration::hours(i64::from(VISIBLE_HOURS))
+        expires_at(self.posted_at) > now()
     }
+}
+
+/// When a vlog posted at `posted_at` becomes its owner's alone.
+fn expires_at(posted_at: Time) -> Time {
+    posted_at + chrono::Duration::hours(i64::from(VISIBLE_HOURS))
 }
 
 /// The keyset of friends' vlogs: newest first.
@@ -136,11 +168,11 @@ impl Moments {
         let spot = core.wheres.here(user_id, now(), request.on_map).await?;
 
         let mut tx = core.db.begin().await?;
-        let vlog_id: Option<Uuid> = sqlx::query_scalar(
+        let row: Option<(Uuid, Time)> = sqlx::query_as(
             "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, audience, circle_id, date, hour)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (asset_id) DO NOTHING
-             RETURNING id",
+             RETURNING id, posted_at",
         )
         .bind(user_id)
         .bind(asset_id)
@@ -152,13 +184,15 @@ impl Moments {
         .bind(local.hour() as i16)
         .fetch_optional(&mut *tx)
         .await?;
-        let vlog_id =
-            vlog_id.ok_or_else(|| AppError::already_exists("ASSET_IN_USE", "this upload is a vlog already"))?;
+        let (vlog_id, posted_at) =
+            row.ok_or_else(|| AppError::already_exists("ASSET_IN_USE", "this upload is a vlog already"))?;
         assets::attach(&mut *tx, asset_id, &vlog_holder(vlog_id), assets::Shown::CHOSEN).await?;
         core.wheres.record(&mut tx, user_id, Some((SubjectType::SUBJECT_TYPE_VLOG as i32, vlog_id)), spot).await?;
         let posted =
             VlogPosted { vlog_id, owner_id: user_id, date: local.date_naive(), audience: i32::from(stored_audience) };
         events::emit(&mut *tx, VLOG_POSTED, Key::of("vlog", vlog_id), Some(user_id), &posted).await?;
+        let when_it_is_over = EnqueueOptions { run_at: Some(expires_at(posted_at)) };
+        jobs::enqueue(&mut tx, Expire, &ExpireJob { vlog_id }, when_it_is_over).await?;
         tx.commit().await?;
 
         let vlog = self.find_vlog(vlog_id).await?.or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
@@ -204,12 +238,42 @@ impl Moments {
         Ok(())
     }
 
+    /// Announces that a vlog's hours are over; nothing for one that is deleted
+    /// (that was announced) or not due.
+    pub async fn expire_vlog(&self, vlog_id: Uuid) -> AppResult<()> {
+        // By the database's clock, which said that the job is due.
+        let mut tx = self.core.db.begin().await?;
+        let owner_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM moment_vlogs
+             WHERE id = $1 AND deleted_at IS NULL AND posted_at <= now() - make_interval(hours => $2)",
+        )
+        .bind(vlog_id)
+        .bind(VISIBLE_HOURS)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(owner_id) = owner_id else { return Ok(()) };
+        let expired = VlogExpired { vlog_id, owner_id };
+        events::emit(&mut *tx, VLOG_EXPIRED, Key::of("vlog", vlog_id), None, &expired).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// A vlog, deleted or not.
     pub(crate) async fn find_vlog(&self, vlog_id: Uuid) -> AppResult<Option<VlogRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {VLOG_COLUMNS} FROM moment_vlogs v WHERE v.id = $1")))
             .bind(vlog_id)
             .fetch_optional(&self.core.db)
             .await?)
+    }
+
+    /// These vlogs, deleted or not, in no order.
+    pub(crate) async fn find_vlogs(&self, ids: &[Uuid]) -> AppResult<Vec<VlogRow>> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {VLOG_COLUMNS} FROM moment_vlogs v WHERE v.id = ANY($1)"
+        )))
+        .bind(ids)
+        .fetch_all(&self.core.db)
+        .await?)
     }
 
     /// Who a vlog reaches: the members of its audience who are the owner's
@@ -364,17 +428,7 @@ impl Moments {
         let videos = assets::videos(core, &asset_ids).await?;
         let ids: Vec<Uuid> = rows.iter().map(|vlog| vlog.id).collect();
         let wheres = core.wheres.of_subjects(viewer, SubjectType::SUBJECT_TYPE_VLOG, &ids).await?;
-        let shown: Vec<Uuid> = rows.iter().filter(|vlog| vlog.user_id != viewer).map(|vlog| vlog.id).collect();
-        if !shown.is_empty() {
-            sqlx::query(
-                "INSERT INTO moment_vlog_deliveries (vlog_id, user_id)
-                 SELECT unnest($1::uuid[]), $2 ON CONFLICT DO NOTHING",
-            )
-            .bind(&shown)
-            .bind(viewer)
-            .execute(&core.db)
-            .await?;
-        }
+        self.vlogs_delivered(viewer, rows).await?;
         Ok(rows
             .iter()
             .map(|row| {
@@ -395,6 +449,23 @@ impl Moments {
                 }
             })
             .collect())
+    }
+
+    /// Remembers that these vlogs were shown to `viewer`: they can report
+    /// those of others from then on, also after they are gone.
+    pub(crate) async fn vlogs_delivered(&self, viewer: Uuid, rows: &[VlogRow]) -> AppResult<()> {
+        let shown: Vec<Uuid> = rows.iter().filter(|vlog| vlog.user_id != viewer).map(|vlog| vlog.id).collect();
+        if !shown.is_empty() {
+            sqlx::query(
+                "INSERT INTO moment_vlog_deliveries (vlog_id, user_id)
+                 SELECT unnest($1::uuid[]), $2 ON CONFLICT DO NOTHING",
+            )
+            .bind(&shown)
+            .bind(viewer)
+            .execute(&self.core.db)
+            .await?;
+        }
+        Ok(())
     }
 
     /// Whether the vlog was shown to `viewer`, or is theirs (for reports).

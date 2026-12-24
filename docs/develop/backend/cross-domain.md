@@ -256,7 +256,7 @@ fit their order; "new" is an entity the transaction creates.
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.ready` | `asset` | the asset |
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.prompt.sent` | `moment_day` | the day |
-| `moments.vlog.deleted`, `moments.vlog.posted` | `vlog` | the vlog |
+| `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
 | `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |

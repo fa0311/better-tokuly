@@ -501,6 +501,7 @@ const POST_PAGE: Record<PostKind, string> = {
   stream: "/live",
   story: "/stories",
   moment: "/moments",
+  vlog: "/vlog",
 };
 
 const LOCKED: Reason = { key: "errors:MOMENT_LOCKED" };
@@ -548,6 +549,7 @@ const SHARED_AS = {
   stream: "live",
   story: "story",
   moment: "moment",
+  vlog: "vlog",
 } as const satisfies Record<PostKind, Parameters<typeof shareSurfaces>[0]>;
 
 // ── A plan, an event ─────────────────────────────────────────────────────────────────────────

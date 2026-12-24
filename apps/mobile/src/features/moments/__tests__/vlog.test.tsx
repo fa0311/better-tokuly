@@ -220,17 +220,27 @@ describe("the 2-second vlog", () => {
     expect(calls).toContainEqual(["listMyVlogs", { date: shiftDay(today, -1) }]);
   });
 
-  it("shows a friend's vlog with its replies and the way to report it", async () => {
+  const noEngagement = { batchGetEngagement: () => ({ engagements: [] }) };
+
+  it("shows a friend's vlog with its replies, its place on the map and the way to report it", async () => {
     mockParams = { id: "a" };
-    serve({ getVlog: () => ({ vlog: vlog("a", { caption: "おひるごはん" }) }) });
+    const where = { id: "w1", point: { lat: 35.5, lng: 139.5 }, placeId: "" };
+    serve({
+      ...noEngagement,
+      getVlog: () => ({ vlog: vlog("a", { caption: "おひるごはん", where } as never) }),
+    });
     await show(<VlogDetailScreen />);
 
     expect(await screen.findByText("おひるごはん")).toBeOnTheScreen();
     expect(screen.queryByTestId("vlog-comments-sheet")).toBeNull();
-    await fireEvent.press(screen.getByTestId("vlog-comments"));
+    await fireEvent.press(screen.getByTestId("action-comments"));
     expect(screen.getByTestId("vlog-comments-sheet")).toBeOnTheScreen();
-    expect(screen.getByTestId("vlog-report")).toBeOnTheScreen();
-    expect(screen.queryByTestId("vlog-delete")).toBeNull();
+    await fireEvent.press(screen.getByTestId("vlog-detail-place"));
+    expect(router.push).toHaveBeenCalledWith("/map?at=35.5%2C139.5");
+    expect(screen.getByTestId("action-showOnMap")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("action-more"));
+    expect(await screen.findByText("通報する")).toBeOnTheScreen();
+    expect(screen.queryByText("削除する")).toBeNull();
     // A tap stops the loop.
     mockPlayer.playing = true;
     await fireEvent.press(screen.getByTestId("vlog-clip"));
@@ -257,19 +267,36 @@ describe("the 2-second vlog", () => {
 
   it("deletes the caller's own vlog after asking", async () => {
     mockParams = { id: "m1" };
+    let deleted = false;
     const calls = serve({
-      getVlog: () => ({ vlog: vlog("m1", { mine: true }) }),
-      deleteVlog: () => ({}),
+      ...noEngagement,
+      getVlog: () => {
+        if (deleted)
+          throw new ConnectError(
+            "gone",
+            Code.NotFound,
+            new Headers({ "x-tokuly-error": "VLOG_NOT_FOUND" }),
+          );
+        return { vlog: vlog("m1", { mine: true }) };
+      },
+      deleteVlog: () => {
+        deleted = true;
+        return {};
+      },
     });
+    useSessionStore.setState({
+      state: { status: "signedIn", sessionId: "session-a", me: { user: { id: "u2" } } },
+    } as never);
     await show(<VlogDetailScreen />);
 
-    await fireEvent.press(await screen.findByTestId("vlog-delete"));
+    await fireEvent.press(await screen.findByTestId("action-delete"));
+    expect(screen.queryByText("通報する")).toBeNull();
     expect(calls.some(([method]) => method === "deleteVlog")).toBe(false);
     await answerNextConfirm(true);
     await waitFor(() => expect(calls).toContainEqual(["deleteVlog", { vlogId: "m1" }]));
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    // The page says what the server says of it now.
+    expect(await screen.findByTestId("vlog-gone")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("Vlogを削除したよ");
-    expect(screen.queryByTestId("vlog-report")).toBeNull();
   });
 
   it("films two seconds and posts them with a word to close friends", async () => {

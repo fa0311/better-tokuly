@@ -3,7 +3,7 @@ import type { moments } from "@tokuly/api";
 import { mapKeys } from "../map/keys";
 import { pushTo, reread } from "../query";
 import { momentKeys } from "./keys";
-import { applyVlogEvent } from "./vlog";
+import { applyVlogEvent, forgetUserVlogs } from "./vlog";
 
 /**
  * The moment caches kept in step with what the caller does and what realtime
@@ -125,12 +125,13 @@ function cachedMoments(queryClient: QueryClient): moments.Moment[] {
 }
 
 /**
- * After an unfriend or a block: that person's moments leave the friends'
+ * After an unfriend or a block: that person's moments (and vlogs) leave the friends'
  * list — also those a read in flight brings — and nothing of
  * them stays cached, reactions included.
  */
 export function forgetUserMoments(queryClient: QueryClient, userId: string): void {
   if (!userId) return;
+  forgetUserVlogs(queryClient, userId);
   const theirs = (moment: moments.Moment) => moment.author?.id === userId;
   const cached = cachedMoments(queryClient).filter(theirs);
   editMoments(queryClient, without(theirs));

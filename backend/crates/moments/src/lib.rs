@@ -81,6 +81,7 @@ mod workers;
 pub use config::MomentsConfig;
 pub use copy::{KIND_PROMPT, KIND_REACTION};
 pub use days::{MAX_DELAY, Prompt, PromptJob, Sent};
+pub use vlogs::{Expire, ExpireJob};
 
 pub struct MomentsInner {
     pub core: Core,
