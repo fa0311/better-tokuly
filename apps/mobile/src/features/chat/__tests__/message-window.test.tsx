@@ -1,7 +1,8 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
+import { chat, create, fromDate } from "@tokuly/api";
+import { chatKeys, type Timeline, timelineOf } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
 import { testQueryClient } from "#/testing/query";
 import { useLive } from "../live";
@@ -130,6 +131,36 @@ describe("the message window", () => {
     expect(result.current.hasOlder).toBe(false);
     await act(async () => result.current.loadOlder());
     expect(asked).toHaveLength(3);
+  });
+
+  it("keeps the room of a message that disappeared until it is out of view", async () => {
+    const { result } = await render();
+    await waitFor(() => expect(result.current.unread).toBe(false));
+    const over = fromDate(new Date(Date.now() - 1000));
+    const key = chatKeys.timeline("c1");
+    const held = queryClient.getQueryData<Timeline>(key) ?? timelineOf(page(41, 60));
+    const messages = held.messages.map((message) =>
+      message.seq === 50n ? { ...message, expiresAt: over } : message,
+    );
+    await act(async () => queryClient.setQueryData(key, { ...held, messages }));
+    await waitFor(() =>
+      expect(
+        result.current.rows.some((row) => row.type === "message" && row.message.expiresAt),
+      ).toBe(true),
+    );
+    const before = result.current.rows.map((row) => row.key);
+    await act(async () =>
+      queryClient.setQueryData(key, {
+        ...held,
+        messages: messages.filter((message) => message.seq !== 50n),
+      }),
+    );
+    await waitFor(() =>
+      expect(result.current.rows.filter((row) => row.type === "gone")).toHaveLength(1),
+    );
+    expect(result.current.rows.map((row) => row.key)).toEqual(before);
+    await act(async () => result.current.keepNear(new Set(before.slice(-3))));
+    expect(result.current.rows.filter((row) => row.type === "gone")).toHaveLength(0);
   });
 
   it("draws a message on its way after the newest one", async () => {

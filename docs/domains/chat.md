@@ -102,7 +102,11 @@ writing assistant and Tokuly Bot.
     (`packages/core/src/chat/expiry.ts`, `disappeared.ts`): each message, quote and shared upload says when it goes.
     They go by the server's clock (`@tokuly/core/server/clock`, set by every welcome and pong). A device whose clock is
     wrong and that has not reached the server since it started is wrong by as much; the first welcome puts both right:
-    what is over goes, what went too early is read again. A notification
+    what is over goes, what went too early is read again.
+  - In an open conversation its row stays as an empty room, as tall as the message was, with a small timer: nothing that
+    is being read moves, and runs, dates and "unread from here" stay as they were. The room closes once it is out of
+    view, and a conversation opened anew has none (`packages/core/src/chat/gone-rows.ts`; it keeps where the message
+    stood and who sent it, nothing it said). A notification
     already on a phone's lock screen, a picture somebody saved and a screenshot are out of reach, and the setting says so.
 - **Photos and videos that open once** (`view_once.rs`, `MESSAGE_KIND_VIEW_ONCE`): one photo or video without text, which
   each person it was sent to opens one time. Not in a secret talk or in a message request (which carry no photos).

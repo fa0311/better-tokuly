@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { chat } from "@tokuly/api";
 import type { Row } from "@tokuly/core/chat";
 import { plainLink } from "@tokuly/core/media";
+import { Timer } from "lucide-react";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { Scroller } from "#/components/ui/scroller";
 import { Spinner } from "#/components/ui/spinner";
@@ -23,6 +24,7 @@ function estimate(row: Row | undefined): number {
   if (!row) return 48;
   if (row.type === "day") return 44;
   if (row.type === "unread") return 40;
+  if (row.type === "gone") return 48;
   const { message } = row;
   switch (message.kind) {
     case chat.MessageKind.STAMP:
@@ -67,6 +69,7 @@ export function MessageList({
   onNearEnd,
   onAtEndChange,
   onSeen,
+  onNear,
   onOpenLocation,
 }: {
   ref?: Ref<MessageListHandle>;
@@ -81,6 +84,8 @@ export function MessageList({
   onAtEndChange(atEnd: boolean): void;
   /** Told the newest stored message that has been on screen, as the reader moves through the conversation. */
   onSeen(message: chat.Message): void;
+  /** Told the rows in view and next to it when the room of a message that disappeared is not among them. */
+  onNear(keys: ReadonlySet<string>): void;
   onOpenLocation(location: chat.LocationShare): void;
 }) {
   // The virtualizer is a mutable object whose answers change without its identity changing,
@@ -265,6 +270,16 @@ export function MessageList({
     onSeen(onScreen);
   });
 
+  // The room of a message that disappeared closes once it is out of view, and not while the list moves.
+  const near = new Set(items.map((item) => String(item.key)));
+  const roomLeft =
+    ready &&
+    !virtualizer.isScrolling &&
+    rows.some((row) => row.type === "gone" && !near.has(row.key));
+  useEffect(() => {
+    if (roomLeft) onNear(near);
+  });
+
   const atEnd = !hasNewer && (rows.length === 0 || virtualizer.isAtEnd(END_THRESHOLD));
   const reported = useRef<boolean | null>(null);
   useEffect(() => {
@@ -314,6 +329,16 @@ export function MessageList({
                   {t("message.unreadFrom")}
                   <span className="h-0.5 flex-1 rounded-full bg-pink/40" />
                 </p>
+              ) : row.type === "gone" ? (
+                // As tall as the message was: the size this row was last measured at.
+                <div
+                  aria-hidden
+                  data-testid="gone-message"
+                  className="grid place-items-center text-ink-faint opacity-50"
+                  style={{ height: item.size }}
+                >
+                  <Timer className="size-4" />
+                </div>
               ) : (
                 <MessageItem
                   row={row}
