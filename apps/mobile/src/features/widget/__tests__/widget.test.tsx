@@ -3,7 +3,7 @@ import { create, geo, type MessageInitShape, social } from "@tokuly/api";
 import type { ReactElement } from "react";
 import type { WidgetInfo } from "react-native-android-widget";
 import i18n from "#/lib/i18n";
-import { drawWidget, layoutOf } from "../drawing";
+import { drawWidget, layoutOf, messageFit } from "../drawing";
 import { notSharing, parseSnapshot, type Snapshot, snapshotOf } from "../snapshot";
 
 // The library's parts as it reads them: named boxes, texts and pictures.
@@ -182,15 +182,16 @@ describe("the widget", () => {
     const { snapshot, faces } = taken([friend("a", "a", init)], [pin("a", 1)]);
     const file = [...faces.keys()][0] ?? "";
     expect(snapshot.friends[0]?.face).toBe(file);
+    const { face: size } = layoutOf(LARGE, 1);
     const face = (list: Part[]) =>
       list
         .map(({ props }) => props.style as { width?: number; height?: number })
-        .find((style) => style?.width === 40);
+        .find((style) => style?.width === size);
     const without = drawn(snapshot);
     const having = drawn(snapshot, { face: (name) => (name === file ? "file:///a" : null) });
     expect(having.some(({ type }) => type === "Image")).toBe(true);
-    expect(face(having)).toMatchObject({ width: 40, height: 40 });
-    expect(face(without)).toMatchObject({ width: 40, height: 40 });
+    expect(face(having)).toMatchObject({ width: size, height: size });
+    expect(face(without)).toMatchObject({ width: size, height: size });
   });
 });
 
@@ -201,6 +202,24 @@ describe("what fits", () => {
     const all = layoutOf(LARGE, 4);
     expect(all.rows).toBe(4);
     expect(all.heading).not.toBeNull();
+  });
+
+  it("shrinks a message only as far as it takes to be read whole", () => {
+    const message = "ログインすると、ともだちのいまがここに出るよ";
+    expect(messageFit(box(360, 218), 16, message).fontSize).toBe(14);
+    expect(messageFit(box(360, 218, 2), 16, message).fontSize).toBe(28);
+    const { fontSize, lines } = messageFit(box(237, 90, 2), 12, message);
+    expect(fontSize).toBeLessThan(28);
+    expect(message.length * fontSize).toBeLessThanOrEqual(lines * (237 - 24));
+    expect(messageFit(box(180, 40, 2), 6, message).fontSize).toBeGreaterThanOrEqual(8.5);
+  });
+
+  it("draws rows larger in a box with room to spare, the same however many friends there are", () => {
+    const usual = layoutOf(box(360, 218), 4);
+    const tall = layoutOf(box(360, 570), 4);
+    expect(tall.face).toBeGreaterThan(usual.face);
+    expect(layoutOf(box(360, 570), 1).face).toBe(tall.face);
+    expect(layoutOf(box(180, 570), 4).face).toBe(usual.face);
   });
 
   it.each([

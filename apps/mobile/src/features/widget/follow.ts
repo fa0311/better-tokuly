@@ -55,7 +55,7 @@ export function useWidgetFollowsMap(): void {
     if (sessionId) void clearUnlessOf(sessionId);
   }, [sessionId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another language words it anew.
+  // `language` is among what it hangs on because another one words it all anew.
   useEffect(() => {
     if (!placed || !sessionId || sharing === null) return;
     if (!sharing) {

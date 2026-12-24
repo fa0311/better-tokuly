@@ -12,8 +12,9 @@ import { pictureUrl } from "#/lib/picture";
 
 /** The most friends a widget shows, however large it is made. */
 export const MOST = 4;
-/** How large a face is drawn, in points. */
+/** How large a face is drawn, in points, and how much larger where a widget has room to spare. */
 export const FACE = 40;
+export const GROWS = 1.5;
 
 /** A friend as the widget draws them: what the map says of them, in the parts its words are made of. */
 export interface ShownFriend {
@@ -60,7 +61,7 @@ export function snapshotOf(
 ): { snapshot: Snapshot; faces: Map<string, string> } {
   const faces = new Map<string, string>();
   const shown = ({ friend, location }: Glance): ShownFriend => {
-    const url = pictureUrl(friend.user?.avatar, FACE);
+    const url = pictureUrl(friend.user?.avatar, FACE * GROWS);
     const face = url && `${location.userId}-${fingerprint(url)}`;
     if (url && face) faces.set(face, url);
     return {
