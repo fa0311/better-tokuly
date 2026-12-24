@@ -24,7 +24,7 @@ async function poster(request: APIRequestContext, name: string): Promise<Account
 }
 
 async function post(request: APIRequestContext, account: Account, text: string): Promise<void> {
-  await rpc(request, `${NOTES}/CreateNote`, { text }, account);
+  await rpc(request, `${NOTES}/CreateNote`, { text, visibility: "VISIBILITY_PUBLIC" }, account);
 }
 
 const note = (page: Page, text: string) => page.locator('[data-testid="note"]', { hasText: text });

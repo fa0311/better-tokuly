@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
 import { AFTER, vlogThings } from "@tokuly/core/actions";
@@ -19,7 +20,7 @@ import { Film, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -110,141 +111,173 @@ function Review({
     setUrl(made);
     return () => URL.revokeObjectURL(made);
   }, [clip]);
-  const [caption, setCaption] = useState("");
-  const [audience, setAudience] = useState<VlogAudienceChoice>(group ? "group" : "friends");
-  const [circleId, setCircleId] = useState("");
-  const [conversationId, setConversationId] = useState(group ?? "");
   const [progress, setProgress] = useState(0);
   /** The clip once it is up, with the look it was made with: a post that failed is tried again without sending it again. */
   const uploaded = useRef<{ clip: File; look: VlogLook; assetId: string }>(undefined);
   const map = useOnTheMap();
   const next = useNextStep(AFTER.vlogPosted);
 
+  const form = useAppForm({
+    defaultValues: {
+      caption: "",
+      audience: (group ? "group" : "friends") as VlogAudienceChoice,
+      circleId: "",
+      conversationId: group ?? "",
+    },
+    onSubmit: async ({ value }) => {
+      setProgress(0);
+      try {
+        if (uploaded.current?.clip !== clip || uploaded.current.look !== look) {
+          const { id } = await uploadAndProcess(clip, {
+            purpose: media.AssetPurpose.VLOG,
+            look: videoLook(look),
+            onProgress: setProgress,
+          });
+          uploaded.current = { clip, look, assetId: id };
+        }
+        const { vlog } = await vlogClient().postVlog({
+          assetId: uploaded.current.assetId,
+          caption: cleanVlogCaption(value.caption),
+          onMap: map.onMap,
+          ...vlogAudience(value.audience, value),
+        });
+        vlogsChanged(queryClient);
+        toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
+        if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
+        const search =
+          value.audience === "group"
+            ? { tab: "groups" as const, group: value.conversationId }
+            : { tab: "mine" as const };
+        void navigate({ to: "/vlog", search, replace: true });
+      } catch (error) {
+        toast.error(t("vlog.review.failed"), {
+          description: errorMessage(error, { namespace: "moments" }),
+        });
+      }
+    },
+  });
+  const audience = useStore(form.store, (state) => state.values.audience);
+  const sending = useStore(form.store, (state) => state.isSubmitting);
   const circles = useQuery({
     queryKey: circleKeys.list,
     queryFn: async ({ signal }) => (await circleClient().listCircles({}, { signal })).circles,
     enabled: audience === "circle",
   });
   const own = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
-  const circle = own.find(({ id }) => id === circleId);
-
   const groups = useVlogGroups(audience === "group");
-  const chat = groups.data?.find((one) => one.conversationId === conversationId);
-
-  const post = useMutation({
-    mutationFn: async () => {
-      setProgress(0);
-      if (uploaded.current?.clip !== clip || uploaded.current.look !== look) {
-        const { id } = await uploadAndProcess(clip, {
-          purpose: media.AssetPurpose.VLOG,
-          look: videoLook(look),
-          onProgress: setProgress,
-        });
-        uploaded.current = { clip, look, assetId: id };
-      }
-      return vlogClient().postVlog({
-        assetId: uploaded.current.assetId,
-        caption: cleanVlogCaption(caption),
-        onMap: map.onMap,
-        ...vlogAudience(audience, { circleId, conversationId }),
-      });
-    },
-    onSuccess: ({ vlog }) => {
-      vlogsChanged(queryClient);
-      toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
-      if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
-      const search =
-        audience === "group"
-          ? { tab: "groups" as const, group: conversationId }
-          : { tab: "mine" as const };
-      void navigate({ to: "/vlog", search, replace: true });
-    },
-    onError: (error) =>
-      toast.error(t("vlog.review.failed"), {
-        description: errorMessage(error, { namespace: "moments" }),
-      }),
-  });
 
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (audience === "circle" && !circle) toast.error(t("vlog.review.circleMissing"));
-        else if (audience === "group" && !chat) toast.error(t("vlog.review.groupMissing"));
-        else if (!post.isPending) post.mutate();
-      }}
-    >
-      <VlogLookEditor src={url} look={look} onChange={onLook} disabled={post.isPending} />
-      <TextField
-        label={t("vlog.review.caption")}
-        placeholder={t("vlog.review.captionPlaceholder")}
-        value={caption}
-        onChange={(event) => setCaption(event.target.value)}
-        maxLength={VLOG_CAPTION_MAX}
-        disabled={post.isPending}
-      />
-      <SelectField<VlogAudienceChoice>
-        label={t("vlog.review.audience")}
-        value={audience}
-        onChange={setAudience}
-        disabled={post.isPending}
-        options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({ value, label: t(label) }))}
-      />
-      {audience === "circle" &&
-        (circles.data && own.length === 0 ? (
-          <p className="px-1 text-sm text-ink-soft">{t("vlog.review.circleNone")}</p>
-        ) : circles.isLoadingError ? (
-          <p className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</p>
-        ) : (
-          <SelectField
-            label={t("vlog.review.circle")}
-            value={circle?.id ?? ""}
-            onChange={setCircleId}
-            disabled={post.isPending || !circles.data}
-            options={own.map(({ id, emoji, name }) => ({ value: id, label: `${emoji} ${name}` }))}
-          />
-        ))}
-      {audience === "group" &&
-        (groups.data?.length === 0 ? (
-          <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
-        ) : groups.isLoadingError ? (
-          <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
-        ) : (
-          <SelectField
-            label={t("vlog.review.group")}
-            value={chat?.conversationId ?? ""}
-            onChange={setConversationId}
-            disabled={post.isPending || !groups.data}
-            options={(groups.data ?? []).map((one) => ({
-              value: one.conversationId,
-              label: one.name,
-            }))}
-          />
-        ))}
-      <OnTheMapSwitch place={map} />
-      <Button
-        type="submit"
-        block
-        size="lg"
-        variant="lime"
-        icon={<Send className="size-5" />}
-        loading={post.isPending}
-      >
-        {post.isPending
-          ? t("vlog.review.posting", { percent: Math.round(progress * 100) })
-          : t("vlog.review.post")}
-      </Button>
-      <Button
-        variant="secondary"
-        block
-        icon={<RefreshCcw className="size-4" />}
-        disabled={post.isPending}
-        onClick={onRetake}
-      >
-        {t("vlog.review.retake")}
-      </Button>
-    </form>
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-4">
+        <VlogLookEditor src={url} look={look} onChange={onLook} disabled={sending} />
+        <form.AppField name="caption">
+          {(field) => (
+            <field.TextField
+              label={t("vlog.review.caption")}
+              placeholder={t("vlog.review.captionPlaceholder")}
+              maxLength={VLOG_CAPTION_MAX}
+              disabled={sending}
+            />
+          )}
+        </form.AppField>
+        <SelectField<VlogAudienceChoice>
+          label={t("vlog.review.audience")}
+          value={audience}
+          onChange={(choice) => form.setFieldValue("audience", choice)}
+          disabled={sending}
+          options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({ value, label: t(label) }))}
+        />
+        {audience === "circle" &&
+          (circles.data && own.length === 0 ? (
+            <p className="px-1 text-sm text-ink-soft">{t("vlog.review.circleNone")}</p>
+          ) : circles.isLoadingError ? (
+            <p className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</p>
+          ) : (
+            <form.AppField
+              name="circleId"
+              validators={{
+                onChange: ({ value }) =>
+                  own.some(({ id }) => id === value) ? undefined : t("vlog.review.circleMissing"),
+              }}
+            >
+              {(field) => (
+                <div>
+                  <SelectField
+                    label={t("vlog.review.circle")}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    disabled={sending || !circles.data}
+                    options={own.map(({ id, emoji, name }) => ({
+                      value: id,
+                      label: `${emoji} ${name}`,
+                    }))}
+                  />
+                  <field.Errors />
+                </div>
+              )}
+            </form.AppField>
+          ))}
+        {audience === "group" &&
+          (groups.data?.length === 0 ? (
+            <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
+          ) : groups.isLoadingError ? (
+            <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
+          ) : (
+            <form.AppField
+              name="conversationId"
+              validators={{
+                onChange: ({ value }) =>
+                  groups.data?.some((one) => one.conversationId === value)
+                    ? undefined
+                    : t("vlog.review.groupMissing"),
+              }}
+            >
+              {(field) => (
+                <div>
+                  <SelectField
+                    label={t("vlog.review.group")}
+                    value={
+                      groups.data?.some((one) => one.conversationId === field.state.value)
+                        ? field.state.value
+                        : ""
+                    }
+                    onChange={field.handleChange}
+                    disabled={sending || !groups.data}
+                    options={(groups.data ?? []).map((one) => ({
+                      value: one.conversationId,
+                      label: one.name,
+                    }))}
+                  />
+                  <field.Errors />
+                </div>
+              )}
+            </form.AppField>
+          ))}
+        <OnTheMapSwitch place={map} />
+        <form.SubmitButton
+          block
+          size="lg"
+          variant="lime"
+          icon={<Send className="size-5" />}
+          disabled={
+            (audience === "circle" && own.length === 0) ||
+            (audience === "group" && !groups.data?.length)
+          }
+        >
+          {sending
+            ? t("vlog.review.posting", { percent: Math.round(progress * 100) })
+            : t("vlog.review.post")}
+        </form.SubmitButton>
+        <Button
+          variant="secondary"
+          block
+          icon={<RefreshCcw className="size-4" />}
+          disabled={sending}
+          onClick={onRetake}
+        >
+          {t("vlog.review.retake")}
+        </Button>
+      </form.Form>
+    </form.AppForm>
   );
 }

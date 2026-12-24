@@ -1,11 +1,14 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import { notesKeys } from "@tokuly/core/notes";
+import { MUTED_WORD_MAX, mutedWordRule } from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -20,8 +23,6 @@ export function MutesScreen() {
     queryKey: notesKeys.mutes,
     queryFn: () => muteClient().getMuteSettings({}),
   });
-  const [word, setWord] = useState("");
-  const [regex, setRegex] = useState(false);
   const words = settings.data?.words ?? [];
   const hidden = settings.data?.renotesHiddenFrom ?? [];
   const refresh = () => {
@@ -32,48 +33,65 @@ export function MutesScreen() {
     mutationFn: (next: Pick<notes.MutedWord, "text" | "regex">[]) =>
       muteClient().updateMutedWords({ words: next }),
     onSuccess: () => {
-      setWord("");
       refresh();
       toast.success(t("mutes.saved"));
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
+  const say = (error: unknown) => toast.error(errorMessage(error, { namespace: "notes" }));
   const show = useMutation({
     mutationFn: (userId: string) => muteClient().showRenotesFrom({ userId }),
     onSuccess: refresh,
-    onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
+    onError: say,
   });
   const plain = words.map(({ text, regex }) => ({ text, regex }));
+  const form = useAppForm({
+    defaultValues: { word: "", regex: false },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await saveWords.mutateAsync([...plain, { text: value.word.trim(), regex: value.regex }]);
+        formApi.reset({ ...value, word: "" }, { keepDefaultValues: true });
+      } catch (error) {
+        showRefusal(formApi, error, { INVALID_MUTED_WORD: "word" }, "notes");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.word.trim() !== "");
 
   return (
     <Page title={t("mutes.title")} back="/settings">
       <section className="rounded-card bg-surface p-4">
         <h2 className="font-black">{t("mutes.words")}</h2>
         <p className="text-sm text-ink-soft">{t("mutes.wordsHint")}</p>
-        <form
-          method="post"
-          className="mt-3 flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (word.trim()) saveWords.mutate([...plain, { text: word.trim(), regex }]);
-          }}
-        >
-          <div className="flex items-center gap-2">
-            <input
-              value={word}
-              maxLength={100}
-              aria-label={t("mutes.newWord")}
-              placeholder={t("mutes.newWord")}
-              onChange={(event) => setWord(event.target.value)}
-              className="h-11 min-w-0 flex-1 rounded-xl border-2 border-line bg-surface px-3 font-bold outline-none focus:border-ink"
-            />
-            <Button type="submit" loading={saveWords.isPending} disabled={!word.trim()}>
-              <Plus className="size-4" />
-              {t("mutes.add")}
-            </Button>
-          </div>
-          <SwitchRow label={t("mutes.regex")} checked={regex} onChange={setRegex} />
-        </form>
+        <form.AppForm>
+          <form.Form className="mt-3 flex flex-col">
+            <FieldRow className="flex items-center gap-2">
+              <form.AppField name="word" validators={{ onChange: mutedWordRule }}>
+                {(field) => (
+                  <field.TextField
+                    className="min-w-0 flex-1"
+                    namespace="notes"
+                    maxLength={MUTED_WORD_MAX}
+                    aria-label={t("mutes.newWord")}
+                    placeholder={t("mutes.newWord")}
+                  />
+                )}
+              </form.AppField>
+              <form.SubmitButton disabled={!typed}>
+                <Plus className="size-4" />
+                {t("mutes.add")}
+              </form.SubmitButton>
+            </FieldRow>
+            <form.AppField name="regex">
+              {(field) => (
+                <field.Control>
+                  {(regex: boolean, change) => (
+                    <SwitchRow label={t("mutes.regex")} checked={regex} onChange={change} />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+          </form.Form>
+        </form.AppForm>
         <ul className="mt-3 flex flex-wrap gap-1.5" data-testid="muted-words">
           {words.map((muted, index) => (
             <li
@@ -84,7 +102,12 @@ export function MutesScreen() {
               <button
                 type="button"
                 aria-label={t("mutes.remove", { word: muted.text })}
-                onClick={() => saveWords.mutate(plain.filter((_, i) => i !== index))}
+                onClick={() =>
+                  saveWords.mutate(
+                    plain.filter((_, i) => i !== index),
+                    { onError: say },
+                  )
+                }
                 // A 44 px target around the small mark.
                 className="relative grid size-6 place-items-center rounded-full after:absolute after:-inset-2.5 hover:bg-surface-3"
               >

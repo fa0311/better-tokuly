@@ -1,13 +1,19 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
-import { useState } from "react";
+import {
+  CLIP_DESCRIPTION_MAX,
+  CLIP_NAME_MAX,
+  clipDescriptionRule,
+  clipNameRule,
+  NAMED_FIELD_OF_REASON,
+} from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { CLIP_DESCRIPTION_MAX, CLIP_NAME_MAX, clipClient, storeClip } from "./clips-api";
+import { clipClient, storeClip } from "./clips-api";
 
 /** Name, description and audience of a clip: creates one, or edits `clip`. */
 export function ClipForm({
@@ -21,65 +27,78 @@ export function ClipForm({
 }) {
   const { t } = useTranslation("clips");
   const queryClient = useQueryClient();
-  const [name, setName] = useState(clip?.name ?? "");
-  const [description, setDescription] = useState(clip?.description ?? "");
-  const [isPublic, setPublic] = useState(clip?.public ?? false);
-  const save = useMutation({
-    mutationFn: async () => {
-      const fields = { name: name.trim(), description: description.trim(), public: isPublic };
-      const response = clip
-        ? await clipClient().updateClip({ clipId: clip.id, ...fields })
-        : await clipClient().createClip(fields);
-      return response.clip!;
+  const form = useAppForm({
+    defaultValues: {
+      name: clip?.name ?? "",
+      description: clip?.description ?? "",
+      public: clip?.public ?? false,
     },
-    onSuccess: (saved) => {
-      storeClip(queryClient, saved);
-      toast.success(t(clip ? "form.saved" : "form.created"));
-      onSaved(saved);
+    onSubmit: async ({ value, formApi }) => {
+      const fields = {
+        name: value.name.trim(),
+        description: value.description.trim(),
+        public: value.public,
+      };
+      try {
+        const response = clip
+          ? await clipClient().updateClip({ clipId: clip.id, ...fields })
+          : await clipClient().createClip(fields);
+        const saved = response.clip!;
+        storeClip(queryClient, saved);
+        toast.success(t(clip ? "form.saved" : "form.created"));
+        onSaved(saved);
+      } catch (error) {
+        showRefusal(formApi, error, NAMED_FIELD_OF_REASON, "clips");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "clips" })),
   });
-  const trimmed = name.trim();
+  const sending = useStore(form.store, (state) => state.isSubmitting);
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (trimmed) save.mutate();
-      }}
-    >
-      <TextField
-        label={t("form.name")}
-        placeholder={t("form.namePlaceholder")}
-        value={name}
-        maxLength={CLIP_NAME_MAX}
-        required
-        onChange={(event) => setName(event.target.value)}
-      />
-      <TextArea
-        label={t("form.description")}
-        placeholder={t("form.descriptionPlaceholder")}
-        value={description}
-        maxLength={CLIP_DESCRIPTION_MAX}
-        onChange={(event) => setDescription(event.target.value)}
-      />
-      <SwitchRow
-        label={t("publicLabel")}
-        hint={t("publicHint")}
-        checked={isPublic}
-        onChange={setPublic}
-      />
-      <div className="flex justify-end gap-2">
-        {onCancel && (
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={save.isPending}>
-            {t("form.cancel")}
-          </Button>
-        )}
-        <Button type="submit" loading={save.isPending} disabled={!trimmed}>
-          {t(clip ? "form.save" : "form.create")}
-        </Button>
-      </div>
-    </form>
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-4">
+        <form.AppField name="name" validators={{ onChange: clipNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="clips"
+              label={t("form.name")}
+              placeholder={t("form.namePlaceholder")}
+              maxLength={CLIP_NAME_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: clipDescriptionRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="clips"
+              label={t("form.description")}
+              placeholder={t("form.descriptionPlaceholder")}
+              maxLength={CLIP_DESCRIPTION_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="public">
+          {(field) => (
+            <field.Control>
+              {(checked: boolean, change) => (
+                <SwitchRow
+                  label={t("publicLabel")}
+                  hint={t("publicHint")}
+                  checked={checked}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <div className="flex justify-end gap-2">
+          {onCancel && (
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={sending}>
+              {t("form.cancel")}
+            </Button>
+          )}
+          <form.SubmitButton>{t(clip ? "form.save" : "form.create")}</form.SubmitButton>
+        </div>
+      </form.Form>
+    </form.AppForm>
   );
 }

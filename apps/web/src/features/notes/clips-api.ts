@@ -5,9 +5,6 @@ import { api } from "#/lib/api";
 
 export const clipClient = () => api().service(notes.ClipService);
 
-export const CLIP_NAME_MAX = 50;
-export const CLIP_DESCRIPTION_MAX = 500;
-
 export function useClips(userId: string, noteId = "", enabled = true) {
   return useInfiniteQuery({
     queryKey: clipKeys.list(userId, noteId),
