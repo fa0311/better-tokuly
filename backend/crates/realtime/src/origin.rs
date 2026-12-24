@@ -11,7 +11,7 @@ use tokuly_core::origins::{AllowedOrigins, Origin};
 pub(crate) fn may_connect(allowed: &AllowedOrigins, origin: Option<&str>, host: Option<&str>) -> bool {
     // Native apps and server-side clients send no Origin: nothing to check.
     let Some(origin) = origin else { return true };
-    let Some(origin) = Origin::parse(origin) else { return false };
+    let Some(origin) = Origin::of_header(origin) else { return false };
     // Some native WebSocket stacks (React Native) invent an Origin from
     // the URL they connect to. No web page lives on the gateway's own
     // address, so an origin equal to it cannot be a foreign site.
@@ -33,5 +33,6 @@ mod tests {
         assert!(!may(Some("http://192.168.1.20:3000"), Some("192.168.1.20:8082")));
         assert!(!may(Some("https://xn--w8j2f.com"), Some("rt.example")));
         assert!(!may(Some("null"), Some("rt.example")));
+        assert!(!may(Some("https://a@rt.example"), Some("rt.example")));
     }
 }

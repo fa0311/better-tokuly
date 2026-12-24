@@ -18,9 +18,9 @@ pub struct Origin {
 }
 
 impl Origin {
-    /// The origin of an address or of an `Origin` header; `None` for `null`
-    /// and everything else without a host. A custom scheme has no origin in the
-    /// URL standard, but Tauri's pages send one (`tauri://localhost`).
+    /// The origin of an address; `None` for what has no host. A custom scheme
+    /// has no origin in the URL standard, but Tauri's pages send one
+    /// (`tauri://localhost`).
     pub fn parse(address: &str) -> Option<Self> {
         let url = Url::parse(address.trim()).ok()?;
         let scheme = match url.scheme() {
@@ -29,6 +29,19 @@ impl Origin {
             other => other,
         };
         Some(Self { scheme: scheme.to_owned(), site: Site::of(&url)? })
+    }
+
+    /// What an `Origin` header names: scheme, host and port and nothing else
+    /// (RFC 6454, section 7.1), so none for `null`, a path or user
+    /// information. The slash of an empty path is let through.
+    pub fn of_header(header: &str) -> Option<Self> {
+        let url = Url::parse(header).ok()?;
+        let bare = url.username().is_empty()
+            && url.password().is_none()
+            && matches!(url.path(), "" | "/")
+            && url.query().is_none()
+            && url.fragment().is_none();
+        bare.then(|| Self::parse(header)).flatten()
     }
 
     /// Whether `authority` (a `Host` header) is where this origin's pages are.
@@ -68,7 +81,7 @@ impl AllowedOrigins {
 
     /// [`Self::has`] for an `Origin` header as it came.
     pub fn allows(&self, header: &str) -> bool {
-        Origin::parse(header).is_some_and(|origin| self.has(&origin))
+        Origin::of_header(header).is_some_and(|origin| self.has(&origin))
     }
 }
 
@@ -102,6 +115,7 @@ mod tests {
     fn scheme_host_and_port_have_to_match() {
         let allowed = production();
         assert!(allowed.allows("https://tokuly.example"));
+        assert!(allowed.allows("https://tokuly.example:443"), "the scheme's own port");
         assert!(allowed.allows("https://studio.tokuly.example"));
         assert!(allowed.allows("https://rt.tokuly.example"), "the page of a WebSocket's address");
         for other in [
@@ -110,6 +124,14 @@ mod tests {
             "https://tokuly.example:8443",
             "https://tokuly.example.evil.example",
             "https://tokuly.example@evil.example",
+            "https://evil@tokuly.example",
+            "https://tokuly.example/page",
+            "https://tokuly.example?x",
+            "https://tokuly.example#x",
+            "https://example",
+            "https://evil-tokuly.example",
+            "https://a.tokuly.example",
+            "https://evil.example, https://tokuly.example",
             "null",
             "",
         ] {
