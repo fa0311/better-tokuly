@@ -19,10 +19,13 @@
 //!    is nothing to ask: `Shown::CHOSEN`.
 //! 3. **Attaches** it, in the same transaction that stores the reference:
 //!    `assets::attach(&mut *tx, asset_id, "chat:message:<id>", shown)`;
-//!    [`set_shown`] when the audience changed.
+//!    [`set_shown`] when the audience changed, [`replace`] when it shows
+//!    something else in its place (a new avatar).
 //! 4. **Detaches** it when the reference goes away: [`detach`] when one
-//!    reference is replaced or removed (a new avatar replaces the old one),
-//!    [`detach_holder`] when the holding thing itself is deleted.
+//!    reference is removed, [`detach_holder`] when the holding thing itself is
+//!    deleted, [`withdraw`] when it is deleted and its row stays for a while,
+//!    for reports. All three take the upload off its public address unless
+//!    something else shows it ("Withdrawn assets" below).
 //!
 //! # Pictures are copied, videos are asked for
 //!
@@ -51,8 +54,8 @@
 //! - **Unheld assets are temporary.** A usable asset that has had no holder
 //!   for `TOKULY_MEDIA_UNATTACHED_TTL_HOURS` (48 h by default) is deleted by
 //!   the janitor, counted from when it became usable or from when its last
-//!   holder detached. An upload that is never used cleans itself up; so does
-//!   an asset whose message was deleted. **A domain that stores an asset's
+//!   holder let go of it. An upload that is never used cleans itself up; one
+//!   whose message was deleted does not wait that long. **A domain that stores an asset's
 //!   URLs without attaching it will find them dead two days later.**
 //! - **Account deletion spares what is still held.** When a user is deleted
 //!   their unheld assets go at once; held ones (art in a stamp pack that
@@ -73,15 +76,18 @@
 //!
 //! # Withdrawn assets
 //!
-//! Content that is over for good while its files are still kept (a message
-//! that disappeared or was unsent, and is reported) is not to be fetched by
-//! somebody who kept its address. Its domain says so with [`withdraw`]: the
-//! holder only keeps the files from then on, and once no other holder shows the
-//! asset it is withdrawn. Its objects are put away like those of a held one, it
+//! What a person deleted is not to be fetched by somebody who kept its address,
+//! also while a case or the domain itself keeps the files. So letting go of an
+//! asset ([`detach`], [`detach_holder`], [`replace`]) says that its content is
+//! over, and a domain that keeps deleted content for reports says the same with
+//! [`withdraw`]: the holder only keeps the files from then on. Once no other
+//! holder shows the asset it is withdrawn. (What is let go of and may be used
+//! again, a picture taken out of a draft, is the exception, [`release`].)
+//! Its objects are put away like those of a held one, it
 //! is not there for anyone, its owner included, and [`attach`] answers
 //! `ASSET_NOT_FOUND`. There is no way back. Evidence can still [`keep`] it, and
-//! moderators of the case see it ([`view`]). When the last holder lets go, the
-//! janitor deletes it at its next sweep, without the lifetime of an unused upload.
+//! moderators of the case see it ([`view`]). When the last holder lets go it is
+//! deleted within seconds, without the lifetime of an unused upload.
 //!
 //! The uploads of content that a moderator took down are gone for everyone in
 //! the same way until the takedown ends, but that has a way back
@@ -119,10 +125,11 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep, set_shown, withdraw,
+    attach, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep, keep_shown_by, move_to,
+    release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
-pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
+pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};
 pub use crate::timed::address_until;
 use crate::{process::ladder::SEGMENT_SECONDS, store};
 

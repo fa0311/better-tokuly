@@ -236,9 +236,7 @@ export function useFriendMenu(
  * フォロー / フォローバック / 申請中 / フォロー中 / 相互フォロー for one person,
  * as the web's `FollowButton`: on a profile (quiet beside the main action) and
  * in a row of a list. A request on its way is taken back after asking; a
- * follow that holds opens フォローをやめる. Nothing for the viewer themselves. It is
- * there also where the server takes no follow (`FOLLOW_NOT_ALLOWED`): a missing
- * button would tell who is a minor.
+ * follow that holds opens フォローをやめる. Nothing for the viewer themselves.
  */
 export function FollowButton({
   user,

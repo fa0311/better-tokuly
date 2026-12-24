@@ -21,6 +21,9 @@ class FakeServer {
   private welcomes = new Map<string, WelcomeIn>();
   private messages = new Map<string, WireMessage[]>();
   private claims = new Map<string, number>();
+  /** `<device>|<talk>` → the epoch it said it is at. */
+  readonly positions = new Map<string, number>();
+  private unsent = new Map<string, string[]>();
   private seq = 0;
   private ids = 0;
 
@@ -49,6 +52,11 @@ class FakeServer {
 
   epoch(conversationId: string): number {
     return this.groups.get(conversationId)?.epoch ?? -1;
+  }
+
+  /** The ceiling was reached: only the newest commit is left. */
+  dropOldCommits(conversationId: string): void {
+    this.commits.set(conversationId, (this.commits.get(conversationId) ?? []).slice(-1));
   }
 
   serverMessages(conversationId: string): WireMessage[] {
@@ -136,6 +144,11 @@ class FakeServer {
           });
         return group.epoch;
       },
+      reportEpoch: async (conversationId, deviceId, epoch) => {
+        this.group(conversationId, userId);
+        this.own(userId, deviceId);
+        this.positions.set(`${deviceId}|${conversationId}`, epoch);
+      },
       listCommits: async (conversationId, fromEpoch) => {
         this.group(conversationId, userId);
         return (this.commits.get(conversationId) ?? [])
@@ -171,6 +184,14 @@ class FakeServer {
         };
         list.push(message);
         return message;
+      },
+      listUnsent: async (conversationId, after) => {
+        this.group(conversationId, userId);
+        const all = this.unsent.get(conversationId) ?? [];
+        // Pages of two, so that a test with three walks on.
+        const messageIds = all.slice(after, after + 2);
+        const last = after + messageIds.length;
+        return { messageIds, last, hasMore: all.length > last };
       },
       listMessages: async (conversationId, position, limit): Promise<MessagePage> => {
         this.group(conversationId, userId);
@@ -211,10 +232,11 @@ class FakeServer {
     });
   }
 
-  /** Unsending: the server keeps a tombstone. */
+  /** Unsending: the server keeps a tombstone, and numbers it. */
   unsend(conversationId: string, messageId: string): void {
     const message = this.messages.get(conversationId)?.find((m) => m.id === messageId);
     if (message) {
+      this.unsent.set(conversationId, [...(this.unsent.get(conversationId) ?? []), messageId]);
       message.deleted = true;
       message.encrypted = undefined;
     }
@@ -495,5 +517,114 @@ describe("secret talk engine", () => {
     server.unsend(talk, gone.id);
     await bob.engine.forget(talk, [gone.id]);
     expect(await texts(bob)).toEqual(["<failed>"]);
+  });
+
+  it("drops what was unsent while it was away, however long ago it had read it", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    const secrets = [
+      await say(alice, "tpyo one"),
+      await say(alice, "two"),
+      await say(alice, "three"),
+    ];
+    await send(alice, { t: "edit", target: secrets[0]?.id as string, text: "typo one" });
+    await send(bob, { t: "text", text: "what?", reply: secrets[0]?.id });
+    await sync(alice);
+    await sync(bob);
+    expect(await texts(bob)).toEqual(["tpyo one", "two", "three", "edit", "what?"]);
+
+    // Bob closes the tab; Alice unsends everything and says something else.
+    for (const secret of secrets) server.unsend(talk, secret.id);
+    await say(alice, "nothing");
+    const removed: string[] = [];
+    const again = await SecretEngine.create({
+      api: server.session(BOB, "b1"),
+      store: bob.store,
+      userId: BOB,
+      onPlain: (_, __, ids) => removed.push(...ids),
+    });
+    expect(await again.sync(talk, bob.members)).toBe("ready");
+    expect(await texts({ ...bob, engine: again })).toEqual(["what?", "nothing"]);
+    expect(removed).toEqual(expect.arrayContaining(secrets.map((s) => s.id)));
+    expect(JSON.stringify(await bob.store.list("plain/"))).not.toMatch(/typo|tpyo|two|three/);
+
+    // It asks only for what is new from then on, and before it needs any key.
+    await sync(alice);
+    expect(await texts(alice)).toEqual(["what?", "nothing"]);
+    expect(await bob.store.get(`unsent/${talk}`)).toBe(3);
+  });
+
+  it("keeps no edit of a message that was unsent before it read either", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    const gone = await say(alice, "first words");
+    await send(alice, { t: "edit", target: gone.id, text: "better words" });
+    await say(alice, "after");
+    server.unsend(talk, gone.id);
+    await sync(bob);
+    expect(await texts(bob)).toEqual(["after"]);
+    expect(JSON.stringify(await bob.store.list(""))).not.toContain("words");
+  });
+
+  it("says which epoch it is at, once it has stored it", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    expect([...server.positions.values()]).toEqual([1, 1]);
+    const bobPhone = await client(server, BOB, "b2", talk);
+    await bobPhone.engine.prepare();
+    await sync(alice);
+    // Bob's laptop has not read the last commit yet.
+    expect([...server.positions.values()]).toEqual([2, 1]);
+    await sync(bob);
+    await sync(bobPhone);
+    expect([...server.positions.values()]).toEqual([2, 2, 2]);
+  });
+
+  it("joins anew when the commits it needs are gone, and keeps what it had read", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    await say(alice, "read");
+    await sync(bob);
+
+    // Bob is away while devices come and go, for longer than the server keeps commits.
+    for (const session of ["b2", "b3"]) {
+      const phone = await client(server, BOB, session, talk);
+      await phone.engine.prepare();
+      await sync(alice);
+      server.signOut(session);
+      await sync(alice);
+    }
+    await say(alice, "missed");
+    server.dropOldCommits(talk);
+
+    expect(await sync(bob)).toBe("ready");
+    expect(await texts(bob)).toEqual(["read", "<before>"]);
+    await sync(alice);
+    await say(alice, "welcome back");
+    await sync(bob);
+    await say(bob, "hi");
+    await sync(alice);
+    expect(await texts(bob)).toEqual(["read", "<before>", "welcome back", "hi"]);
+    expect(await texts(alice)).toEqual(["read", "missed", "welcome back", "hi"]);
   });
 });

@@ -4,6 +4,7 @@ import { liveKeys } from "@tokuly/core/live";
 import { formatClock, formatCount } from "@tokuly/core/video";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { LoadFailed } from "#/components/load-failed";
 import { analyticsClient } from "#/lib/api";
 
 /**
@@ -33,6 +34,8 @@ export function ReportPanel({ streamId }: { streamId: string }) {
       <h2 className="font-black">{t("analytics.title")}</h2>
       {query.isPending ? (
         <div className="h-32 animate-pulse rounded-2xl bg-surface-2" />
+      ) : query.isLoadingError ? (
+        <LoadFailed query={query} />
       ) : !analytics || !report ? (
         <div>
           <p className="font-black">{t("analytics.unavailableTitle")}</p>

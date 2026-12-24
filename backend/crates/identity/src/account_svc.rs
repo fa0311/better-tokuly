@@ -233,8 +233,8 @@ impl AccountService for Identity {
                     e
                 }
             })?;
-            // Keep the media assets behind the profile images alive (and release
-            // the ones they replace): unheld uploads are garbage-collected.
+            // Keep the media assets behind the profile images alive (unheld
+            // uploads are garbage-collected); the ones they replace are gone.
             let slots = [
                 ("avatar", request.avatar_asset_id),
                 ("banner", request.banner_asset_id),
@@ -243,10 +243,8 @@ impl AccountService for Identity {
             for (slot, requested) in slots {
                 let Some(asset_id) = requested else { continue };
                 let holder = profile_asset_holder(slot, user_id);
-                assets::detach_holder(&mut *tx, &holder).await?;
-                if !asset_id.is_empty() {
-                    assets::attach(&mut *tx, parse_id(asset_id)?, &holder, shown).await?;
-                }
+                let picture = if asset_id.is_empty() { None } else { Some(parse_id(asset_id)?) };
+                assets::replace(&mut tx, &holder, picture.as_slice(), shown).await?;
             }
             events::emit(
                 &mut *tx,

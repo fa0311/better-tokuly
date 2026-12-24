@@ -14,6 +14,9 @@ import { inviteClient } from "./data";
 
 const Standing = groupInvites.GroupInviteStanding;
 
+/** Why an invite lets nobody in, or not this person: said in place of the group. */
+const REFUSALS = ["TOO_MANY_MEMBERS", "TOO_MANY_JOIN_REQUESTS", "REMOVED_FROM_GROUP"];
+
 /**
  * `/join/group/<code>`: what an invite to a group opens, as on the web: the group's name, picture
  * and size, and one button that joins, or asks its managers where the group approves who joins.
@@ -52,10 +55,19 @@ export function GroupInviteScreen({ code }: { code: string }) {
     onError: failed,
   });
 
-  if (preview.isError && errorReason(preview.error) === "INVITE_INVALID")
+  const refusal = preview.isError ? errorReason(preview.error) : undefined;
+  if (refusal === "INVITE_INVALID" || (refusal && REFUSALS.includes(refusal)))
     return (
       <View className="flex-1 bg-bg" testID="group-invite-invalid">
-        <EmptyState emoji="💔" title={t("invite.invalid")} body={t("invite.invalidBody")} />
+        <EmptyState
+          emoji="💔"
+          title={
+            refusal === "INVITE_INVALID"
+              ? t("invite.invalid")
+              : errorMessage(preview.error, { namespace: "chat" })
+          }
+          body={t("invite.invalidBody")}
+        />
       </View>
     );
   if (notRead(preview)) return <NotRead query={preview} namespace="chat" />;

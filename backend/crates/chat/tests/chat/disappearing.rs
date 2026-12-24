@@ -812,7 +812,17 @@ async fn a_report_keeps_what_it_is_about_and_can_still_be_sent_a_moment_later() 
     // The case takes its own hold (admin's intake, `server::bridges`).
     let mut conn = ctx.app.core.db.acquire().await.unwrap();
     let case = format!("admin:case:{}", Uuid::now_v7());
-    assert_eq!(tokuly_chat::hold_message_media(&mut conn, cruel.id.parse().unwrap(), &case).await.unwrap(), 1);
+    assert_eq!(
+        tokuly_media::assets::keep_shown_by(
+            &mut conn,
+            SubjectType::SUBJECT_TYPE_CHAT_MESSAGE,
+            cruel.id.parse().unwrap(),
+            &case
+        )
+        .await
+        .unwrap(),
+        1
+    );
     drop(conn);
 
     ctx.grace_passes(&[&cruel.id]).await;

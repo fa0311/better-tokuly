@@ -208,8 +208,10 @@ impl VideoService for Video {
             let shown = assets::Shown::as_admitted(viewers);
             if let Some(change) = thumbnail {
                 let holder = videos::holder(video.id);
-                if let Some(previous) = video.thumbnail_asset_id {
-                    assets::detach(&mut *tx, previous, &holder).await?;
+                let picture = change.as_ref().map(|(asset_id, _)| *asset_id);
+                // The holder has the video's file too, so the old picture goes by its ID.
+                if let Some(previous) = video.thumbnail_asset_id.filter(|previous| Some(*previous) != picture) {
+                    assets::detach(&mut tx, previous, &holder).await?;
                 }
                 match change {
                     Some((asset_id, image)) => {

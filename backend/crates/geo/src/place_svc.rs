@@ -372,12 +372,7 @@ impl PlaceService for Geo {
                 Err(e) => return Err(e.into()),
             }
             if replaced {
-                if let Some(old) = before.photo_asset_id {
-                    assets::detach(&mut *tx, old, &holder).await?;
-                }
-                if let Some(new) = new_photo_id {
-                    assets::attach(&mut *tx, new, &holder, shown).await?;
-                }
+                assets::replace(&mut tx, &holder, new_photo_id.as_slice(), shown).await?;
             }
             assets::set_shown(&mut tx, &holder, shown).await?;
             if place.name != before.name {
@@ -499,7 +494,7 @@ impl PlaceService for Geo {
                    AND ($4 <> '' OR ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography, $8))
                  ORDER BY (p.owner_id = $1) DESC,
                           CASE WHEN $6::float8 IS NULL THEN 0 ELSE ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography) END,
-                          p.created_at, p.id
+                          p.visit_count DESC, p.created_at, p.id
                  LIMIT $9"
             )))
             .bind(viewer)

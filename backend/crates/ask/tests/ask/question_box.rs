@@ -3,10 +3,13 @@ use crate::common;
 
 use buffa::EnumValue;
 use common::*;
-use tokuly_media::{assets, testing::ready_image};
+use tokuly_media::{
+    assets,
+    testing::{Reported, ready_image},
+};
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
-    common::PageRequest,
+    common::{PageRequest, SubjectType},
     identity::{ChangeBirthdateRequest, ChangeBirthdateResponse},
     media::AssetPurpose,
 };
@@ -675,7 +678,10 @@ async fn an_answer_carries_an_image_or_a_stamp_but_not_both() {
     assert_eq!(page.len(), 2);
     assert!(page.iter().any(|q| q.answer.as_option().unwrap().stamp.is_set()), "readers see the stamp");
 
-    // Swapping the image for text releases the upload.
+    // Swapping the image for text takes it off its address.
+    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    let question_id = with_image.id.parse().unwrap();
+    let reported = Reported::new(core, kind, question_id, &[image.id]).await;
     let swap = UpdateAnswerRequest {
         question_id: with_image.id.clone(),
         text: Some("やっぱり文字で".into()),
@@ -684,7 +690,7 @@ async fn an_answer_carries_an_image_or_a_stamp_but_not_both() {
     };
     let swapped: UpdateAnswerResponse = ctx.call(BOX, "UpdateAnswer", &owner, &swap).await.unwrap();
     assert!(swapped.question.as_option().unwrap().answer.as_option().unwrap().image.is_unset());
-    assert!(!assets::is_attached(core, image.id).await.unwrap());
+    reported.is_only_the_cases().await;
     // Removing the only content is refused.
     let empty =
         UpdateAnswerRequest { question_id: with_stamp.id.clone(), stamp_id: Some(String::new()), ..Default::default() };
@@ -856,7 +862,20 @@ async fn the_asker_can_take_a_question_back_while_it_is_unanswered() {
     let ctx = start().await;
     let (owner, asker, other) = (ctx.user("Owner").await, ctx.user("Asker").await, ctx.user("Other").await);
     ctx.open_box(&owner, true).await;
-    let question = ctx.ask(&asker, &owner, "やっぱりなし").await;
+    ctx.update_settings(&owner, UpdateSettingsRequest { allow_images: Some(true), ..Default::default() }).await;
+    let core = &ctx.app.core;
+    let picture = ready_image(core, asker.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
+    let request = AskQuestionRequest {
+        user: owner.id.to_string(),
+        text: "やっぱりなし".into(),
+        image_asset_id: picture.id.to_string(),
+        ..Default::default()
+    };
+    let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &asker, &request).await.unwrap();
+    ctx.deliver().await;
+    let question = ctx.asked(&asker).await.remove(0);
+    let kind = SubjectType::SUBJECT_TYPE_QUESTION;
+    let reported = Reported::new(core, kind, question.id.parse().unwrap(), &[picture.id]).await;
     let withdraw = WithdrawQuestionRequest { question_id: question.id.clone(), ..Default::default() };
     assert_eq!(
         ctx.call::<_, WithdrawQuestionResponse>(BOX, "WithdrawQuestion", &other, &withdraw).await.unwrap_err().reason,
@@ -868,6 +887,7 @@ async fn the_asker_can_take_a_question_back_while_it_is_unanswered() {
     );
 
     let _: WithdrawQuestionResponse = ctx.call(BOX, "WithdrawQuestion", &asker, &withdraw).await.unwrap();
+    reported.is_only_the_cases().await;
     assert!(ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await.is_empty());
     assert_eq!(ctx.counts(&owner).await.unread, 0);
     assert!(ctx.asked(&asker).await.is_empty());

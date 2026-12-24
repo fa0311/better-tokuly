@@ -7,12 +7,13 @@ import {
   type OverlayKindKey,
   overlayKindKey,
 } from "@tokuly/core/live";
-import { BarChart3, BellRing, MessageSquare, Plus, RefreshCw, Target } from "lucide-react";
+import { BarChart3, BellRing, MessageSquare, Plus, Target } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
+import { LoadFailed } from "#/components/load-failed";
 import { overlayClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -30,7 +31,6 @@ const ICONS: Record<OverlayKindKey, ComponentType<{ className?: string }>> = {
 /** The channel's OBS widgets: the list on the left, the one picked on the right. */
 export function OverlaysView({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
-  const studio = useTranslation("studio").t;
   const overlays = useOverlays(channelId);
   const presets = useOverlayPresets();
   const [selectedId, setSelectedId] = useState("");
@@ -53,15 +53,8 @@ export function OverlaysView({ channelId }: { channelId: string }) {
           aria-label={t("overlays.title")}
           data-testid="overlay-list"
         >
-          {overlays.isError ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RefreshCw />}
-              onClick={() => overlays.refetch()}
-            >
-              {studio("streams.reload")}
-            </Button>
+          {overlays.isLoadingError ? (
+            <LoadFailed query={overlays} />
           ) : (
             <ul className="flex flex-col gap-1">
               {list.map((overlay) => {
@@ -97,7 +90,13 @@ export function OverlaysView({ channelId }: { channelId: string }) {
         </nav>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
-        {overlays.isPending || presets.isPending ? null : selected ? (
+        {overlays.isPending ||
+        overlays.isLoadingError ||
+        presets.isPending ? null : presets.isLoadingError ? (
+          <div className="p-6">
+            <LoadFailed query={presets} />
+          </div>
+        ) : selected ? (
           <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
             <div>
               <h1 className="text-xl font-black">

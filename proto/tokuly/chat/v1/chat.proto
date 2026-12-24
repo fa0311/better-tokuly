@@ -85,9 +85,8 @@ service ConversationService {
   // conversation, the owner and admins of a group. Adds a line all members
   // see (DISAPPEARING_CHANGED) and holds for what is sent from then on: a
   // message keeps the time it was sent with. Turning it on needs everyone
-  // else here to allow it (`PrivacySettings.disappearing_messages_from`, and
-  // the rules for minors); the refusal does not say who does not. Turning it
-  // off is always possible.
+  // else here to allow it (`PrivacySettings.disappearing_messages_from`); the
+  // refusal does not say who does not. Turning it off is always possible.
   // Errors: CONVERSATION_NOT_FOUND, NOT_IN_SECRET_TALK, REQUEST_PENDING,
   // CONVERSATION_READ_ONLY, NOT_ALLOWED, DISAPPEARING_TIME_INVALID,
   // DISAPPEARING_NOT_ALLOWED.
@@ -2075,7 +2074,15 @@ service SecretTalkService {
   // STALE_EPOCH (another commit came first: catch up and try again),
   // REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
   rpc Commit(CommitRequest) returns (CommitResponse);
-  // Accepted commits from `from_epoch` on, oldest first.
+  // Says which epoch the device's own state of the group is at. Commits made
+  // before the lowest epoch any signed-in device of the talk is at are
+  // deleted, so a device calls this when its state has moved on (and is
+  // stored), never before.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND.
+  rpc ReportEpoch(ReportEpochRequest) returns (ReportEpochResponse);
+  // Accepted commits from `from_epoch` on, oldest first. When the first is a
+  // later one, the commits in between are gone (at most 4 MiB are kept per
+  // talk): the device's state cannot move on, and it joins the group anew.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
   rpc ListCommits(ListCommitsRequest) returns (ListCommitsResponse);
   // Welcomes waiting for a device of the caller.
@@ -2089,6 +2096,12 @@ service SecretTalkService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
   // STALE_EPOCH, REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
   rpc SendEncrypted(SendEncryptedRequest) returns (SendEncryptedResponse);
+  // The messages of a secret talk that were unsent, in the order that
+  // happened, from the one after number `after` on. A device keeps what it
+  // decrypted, so it asks this whenever it brings a talk up to date and
+  // drops what those messages said, however long ago it read them.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
+  rpc ListUnsent(ListUnsentRequest) returns (ListUnsentResponse);
 }
 
 message StartSecretTalkRequest {
@@ -2283,6 +2296,24 @@ message CommitResponse {
   int64 epoch = 1;
 }
 
+message ReportEpochRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // The caller's device.
+  string device_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  int64 epoch = 3 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "EPOCH_INVALID"
+  ];
+}
+
+message ReportEpochResponse {}
+
 message ListCommitsRequest {
   string conversation_id = 1 [
     (buf.validate.field).string.uuid = true,
@@ -2376,6 +2407,27 @@ message SendEncryptedResponse {
   Message message = 1;
   // The message had already been sent with this `client_id`.
   bool duplicate = 2;
+}
+
+message ListUnsentRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  // `ListUnsentResponse.last` of the answer before; 0 for all of them.
+  int64 after = 2 [
+    (buf.validate.field).int64.gte = 0,
+    (tokuly.common.v1.reason) = "INVALID_CURSOR"
+  ];
+}
+
+message ListUnsentResponse {
+  // Ids of unsent messages, at most 500.
+  repeated string message_ids = 1;
+  // Where to go on: the number of the last one, or `after` when there is none.
+  int64 last = 2;
+  // There are more after `last`.
+  bool has_more = 3;
 }
 
 // ───────────────────────────── Realtime ─────────────────────────────
@@ -2519,8 +2571,8 @@ message CallChanged {
 }
 
 // The MLS group of a secret talk moved on (a commit was accepted), or the
-// devices that belong in it changed (a member's device was registered or
-// removed). Clients bring their copy of the group up to date
+// devices that belong in it changed (a member's device was registered, can
+// be added now that it has KeyPackages, or was removed). Clients bring their copy of the group up to date
 // (SecretTalkService.GetGroup, ListCommits, ListWelcomes).
 message SecretTalkChanged {
   string conversation_id = 1;

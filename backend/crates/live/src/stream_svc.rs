@@ -738,27 +738,25 @@ impl LiveStreamService for Live {
             access::require_moderator(core, stream.channel_id, stream.owner_id, user_id).await?;
             core.cache.rate_limit(&format!("live-lists:{user_id}"), 60, Duration::from_secs(60)).await?;
             let page = Page::from_view(request.page.as_option(), 100);
-            let skip: usize = page.decode()?.unwrap_or(0);
+            let after: Option<(i64, Uuid)> = page.decode()?;
             // People in a block relation with the caller (a moderator) stay hidden from them here too.
-            let watching: Vec<(Uuid, Time)> =
+            let watching: Vec<audience::Watcher> =
                 audience::watching_users(core, stream.id, self.cfg.report_interval_seconds)
                     .await?
                     .into_iter()
-                    .filter(|(id, _)| !viewer.hides(*id))
+                    .filter(|watcher| !viewer.hides(watcher.user_id))
                     .collect();
             let total_signed_in = watching.len();
-            let mut slice: Vec<(usize, Uuid, Time)> = watching
+            let mut slice: Vec<audience::Watcher> = watching
                 .into_iter()
-                .enumerate()
-                .skip(skip)
+                .filter(|watcher| after.is_none_or(|after| watcher.place() > after))
                 .take(page.fetch() as usize)
-                .map(|(i, (id, at))| (i, id, at))
                 .collect();
-            let info = page.finish(&mut slice, |(position, _, _)| position + 1);
-            let ids: Vec<Uuid> = slice.iter().map(|(_, id, _)| *id).collect();
+            let info = page.finish(&mut slice, audience::Watcher::place);
+            let ids: Vec<Uuid> = slice.iter().map(|watcher| watcher.user_id).collect();
             let users = tokuly_identity::summaries(core, &ids).await?;
             let mut viewers = Vec::with_capacity(slice.len());
-            for (_, id, last_seen_at) in slice {
+            for audience::Watcher { user_id: id, last_seen_at, .. } in slice {
                 let standing = access::standing(core, stream.channel_id, stream.owner_id, id).await?;
                 let subscribed = channels::is_subscribed(core, id, stream.channel_id).await?;
                 viewers.push(tokuly_proto::live::Viewer {

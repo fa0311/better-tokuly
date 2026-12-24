@@ -107,13 +107,6 @@ async function directWith(request: APIRequestContext, as: Account, other: Accoun
   return conversation.id;
 }
 
-/** A birthdate that makes someone 15 today. */
-function fifteenYearsAgo(): string {
-  const date = new Date();
-  date.setFullYear(date.getFullYear() - 15);
-  return date.toISOString().slice(0, 10);
-}
-
 const frameOf = (page: Page) => page.frameLocator('[data-testid="mini-app-frame"]');
 
 test.describe("mini apps", () => {
@@ -140,9 +133,6 @@ test.describe("mini apps", () => {
     });
     const yui = await createAccount(request, "yui");
     await befriend(request, me, yui);
-    // A friend who is 15: listed in the picker, but never handed to a mini app.
-    const kid = await createAccount(request, "kid", { birthdate: fifteenYearsAgo() });
-    await befriend(request, kid, me);
     const conversationId = await directWith(request, me, yui);
     await rpc(
       request,
@@ -186,9 +176,6 @@ test.describe("mini apps", () => {
     await frameOf(page).getByRole("button", { name: "ともだちをえらぶ" }).click();
     const picker = page.getByRole("dialog");
     await expect(picker).toContainText("ともだちをえらぼう");
-    const kidRow = picker.getByRole("button", { name: /kid/ });
-    await expect(kidRow).toContainText("このともだちはミニアプリにわたせないよ");
-    await expect(kidRow).toBeDisabled();
     await picker.getByRole("button", { name: /yui/ }).click();
     await page.screenshot({ path: testInfo.outputPath("picker.png") });
     await picker.getByRole("button", { name: "1人をわたす" }).click();

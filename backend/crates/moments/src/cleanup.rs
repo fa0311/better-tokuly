@@ -73,15 +73,19 @@ impl Moments {
     /// Marks the live reactions matching `filter` (on `r`, with `$1`) as
     /// removed and tells the owners of their moments.
     async fn take_down_reactions(&self, filter: &'static str, id: Uuid) -> AppResult<()> {
-        let touched: Vec<(Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let mut tx = self.core.db.begin().await?;
+        let touched: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE moment_reactions r SET removed_at = now() FROM moments m
              WHERE {filter} AND r.removed_at IS NULL AND m.id = r.moment_id
-             RETURNING m.id, m.user_id"
+             RETURNING m.id, m.user_id, r.id"
         )))
         .bind(id)
-        .fetch_all(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        for (moment_id, owner_id) in touched {
+        let holders: Vec<String> = touched.iter().map(|(_, _, reaction_id)| reaction_holder(*reaction_id)).collect();
+        assets::withdraw(&mut tx, &holders).await?;
+        tx.commit().await?;
+        for (moment_id, owner_id, _) in touched {
             self.tell_reactions_changed(moment_id, owner_id).await?;
         }
         Ok(())
@@ -106,7 +110,7 @@ impl Moments {
                 .fetch_all(&mut *tx)
                 .await?;
         for (moment_id, live) in &moments {
-            assets::detach_holder(&mut *tx, &moment_holder(*moment_id)).await?;
+            assets::detach_holder(&mut tx, &moment_holder(*moment_id)).await?;
             if *live {
                 let deleted =
                     MomentDeleted { moment_id: *moment_id, owner_id: user_id, reason: reason::ACCOUNT_DELETED.into() };
@@ -115,14 +119,14 @@ impl Moments {
             }
         }
         for reaction_id in &reactions {
-            assets::detach_holder(&mut *tx, &reaction_holder(*reaction_id)).await?;
+            assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
         }
         let emojis: Vec<i16> = sqlx::query_scalar("DELETE FROM moment_realmojis WHERE user_id = $1 RETURNING emoji")
             .bind(user_id)
             .fetch_all(&mut *tx)
             .await?;
         for emoji in emojis {
-            assets::detach_holder(&mut *tx, &realmoji_holder(user_id, emoji)).await?;
+            assets::detach_holder(&mut tx, &realmoji_holder(user_id, emoji)).await?;
         }
         let vlogs: Vec<(Uuid, bool)> =
             sqlx::query_as("DELETE FROM moment_vlogs WHERE user_id = $1 RETURNING id, deleted_at IS NULL")
@@ -131,7 +135,7 @@ impl Moments {
                 .await?;
         let vlog_ids: Vec<Uuid> = vlogs.iter().map(|(id, _)| *id).collect();
         for (vlog_id, live) in &vlogs {
-            assets::detach_holder(&mut *tx, &vlog_holder(*vlog_id)).await?;
+            assets::detach_holder(&mut tx, &vlog_holder(*vlog_id)).await?;
             if *live {
                 let deleted =
                     VlogDeleted { vlog_id: *vlog_id, owner_id: user_id, reason: reason::ACCOUNT_DELETED.into() };
@@ -181,10 +185,10 @@ impl Moments {
                 return Ok((moments_gone, reactions_gone));
             }
             for reaction_id in &reactions {
-                assets::detach_holder(&mut *tx, &reaction_holder(*reaction_id)).await?;
+                assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
             }
             for moment_id in &moments {
-                assets::detach_holder(&mut *tx, &moment_holder(*moment_id)).await?;
+                assets::detach_holder(&mut tx, &moment_holder(*moment_id)).await?;
             }
             sqlx::query("DELETE FROM moment_reactions WHERE id = ANY($1)").bind(&reactions).execute(&mut *tx).await?;
             // The purged moments' reactions the batch did not reach go too,
@@ -195,7 +199,7 @@ impl Moments {
                     .fetch_all(&mut *tx)
                     .await?;
             for reaction_id in &leftover {
-                assets::detach_holder(&mut *tx, &reaction_holder(*reaction_id)).await?;
+                assets::detach_holder(&mut tx, &reaction_holder(*reaction_id)).await?;
             }
             sqlx::query("DELETE FROM moments WHERE id = ANY($1)").bind(&moments).execute(&mut *tx).await?;
             outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_MOMENT, &moments).await?;
@@ -227,7 +231,7 @@ impl Moments {
                 return Ok(gone);
             }
             for vlog_id in &vlogs {
-                assets::detach_holder(&mut *tx, &vlog_holder(*vlog_id)).await?;
+                assets::detach_holder(&mut tx, &vlog_holder(*vlog_id)).await?;
             }
             outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_VLOG, &vlogs).await?;
             tx.commit().await?;

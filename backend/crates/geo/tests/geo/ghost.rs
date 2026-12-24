@@ -438,7 +438,8 @@ async fn a_place_tells_its_owner_nothing_about_people_they_do_not_see() {
     let kais = card(&ctx, &kai, &trap.id).await;
     assert_eq!(kais.total_visit_count, 1);
     assert_eq!(kais.friends_visited.iter().map(|user| user.id.clone()).collect::<Vec<_>>(), vec![aoi.id.to_string()]);
-    // The search index does not rank places by visits either.
+    // Search does not rank the place by her stay either.
+    ctx.geo.count_visits().await.unwrap();
     let indexed = ctx.app.events("search.changed").await;
     let latest = indexed.iter().rfind(|event| event.data["id"] == serde_json::json!(public_trap.id)).unwrap();
     assert_eq!(latest.data["doc"]["score"], 0.0);

@@ -778,12 +778,8 @@ pub async fn update(core: &Core, stream: &StreamRow, mut edit: StreamEdit) -> Ap
     let shown = assets::Shown::as_admitted(viewers);
     if let Some(thumbnail) = thumbnail {
         let holder = holder(stream.id);
-        if let Some(previous) = current.thumbnail_asset_id {
-            assets::detach(&mut *tx, previous, &holder).await?;
-        }
-        if let Some(thumbnail) = &thumbnail {
-            assets::attach(&mut *tx, thumbnail.asset_id, &holder, shown).await?;
-        }
+        let picture = thumbnail.as_ref().map(|thumbnail| thumbnail.asset_id);
+        assets::replace(&mut tx, &holder, picture.as_slice(), shown).await?;
         sqlx::query("UPDATE live_streams SET thumbnail = $2, thumbnail_asset_id = $3 WHERE id = $1")
             .bind(stream.id)
             .bind(thumbnail.as_ref().map(|t| &t.image))
@@ -871,7 +867,7 @@ pub async fn delete_in(
     for clip in &orphans {
         aftermath.assets.extend(crate::clips::delete_in(tx, clip, actor, taken_down).await?);
     }
-    assets::detach_holder(&mut **tx, &holder(stream.id)).await?;
+    assets::detach_holder(tx, &holder(stream.id)).await?;
     sqlx::query("DELETE FROM live_reminders WHERE stream_id = $1").bind(stream.id).execute(&mut **tx).await?;
     sqlx::query(
         "UPDATE live_streams SET deleted_at = now(), thumbnail = NULL, thumbnail_asset_id = NULL, pinned_message_id = NULL,

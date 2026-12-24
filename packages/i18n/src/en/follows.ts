@@ -100,14 +100,10 @@ export default {
     unlockTitle: "Make your account public?",
     unlockBody:
       "The {{count}} waiting requests will be approved one after another! Requests you deleted are quietly dropped.",
-    unlockBodyMinor:
-      "The {{count}} waiting requests will be approved one after another, except those from adults you don't know: they stay waiting for you to decide. Requests you deleted are quietly dropped.",
     unlockConfirm: "Make public",
     lockedToast: "Your account is private now 🔒",
     unlockedToast: "Your account is public now!",
     approvingToast: "Your account is public now! Waiting requests are being approved.",
-    approvingToastMinor:
-      "Your account is public now! Waiting requests are being approved. Those from adults you don't know stay for you to decide.",
   },
   settingsRow: {
     waiting: "{{count}} follow requests waiting",

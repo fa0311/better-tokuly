@@ -689,22 +689,6 @@ impl MiniAppService for Dev {
         })
         .await
     }
-
-    async fn check_mini_app_friends(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, CheckMiniAppFriendsRequest>,
-    ) -> ServiceResult<CheckMiniAppFriendsResponse> {
-        handle(async {
-            let user_id = ctx.require_session()?.user_id;
-            let req = request.to_owned_message();
-            parse_ids(&req.user_ids)?;
-            self.core.cache.rate_limit(&format!("dev-mini-app-check:{user_id}"), 120, Duration::from_secs(60)).await?;
-            // Every friend can be handed over.
-            ok(CheckMiniAppFriendsResponse::default())
-        })
-        .await
-    }
 }
 
 #[protovalidate_buffa::connect_impl]

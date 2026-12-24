@@ -22,9 +22,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "conversation-info" }
     timeout: 15000
-- extendedWaitUntil:
-    visible: { id: "${'member-' + output.ren}" }
-    timeout: 15000
+# The members are below the group's settings.
+- scrollUntilVisible:
+    element: { id: "${'member-' + output.ren}" }
 - waitForAnimationToEnd
 - takeScreenshot: 01-group-info
 
@@ -32,9 +32,8 @@ env:
 - tapOn: { id: "members-add" }
 - tapOn: { id: "${'members-picker-' + output.mio}" }
 - tapOn: { id: "members-picker-confirm" }
-- extendedWaitUntil:
-    visible: { id: "${'member-' + output.mio}" }
-    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'member-' + output.mio}" }
 
 # The owner makes a member an admin from the row's menu.
 - tapOn: { id: "${'member-menu-' + output.ren}" }
@@ -44,6 +43,9 @@ env:
     timeout: 15000
 
 # Muted for an hour.
+- scrollUntilVisible:
+    element: { id: "info-muted" }
+    direction: UP
 - tapOn: { id: "info-muted" }
 - tapOn: { id: "sheet-mute-hour" }
 - extendedWaitUntil:

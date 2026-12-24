@@ -149,7 +149,7 @@ async fn an_address_ends_on_its_own_while_something_else_shows_the_upload() {
     // A hold that is let go without a word is noticed by the sweep.
     show(&h, id, &third, None).await;
     assert!(h.media_object(&public).await.is_some());
-    assets::detach_holder(&mut *conn, &third).await.unwrap();
+    assets::detach_holder(&mut conn, &third).await.unwrap();
     h.media.sweep_screening().await.unwrap();
     assert!(h.media_object(&public).await.is_none());
 

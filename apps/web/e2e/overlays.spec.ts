@@ -231,6 +231,44 @@ test("on a phone a menu and a select are sheets, named and dragged down", async 
   await expect(page.getByRole("combobox", { name: "ことば" })).toContainText("日本語");
 });
 
+test("a sheet counts a drag from where the finger went down, however few moves the page hears of it", async ({
+  page,
+  me: _,
+}) => {
+  test.skip(!isPhone(page), "a wide screen anchors the list to its button");
+  await page.goto("/settings/account");
+  const list = page.getByRole("dialog", { name: "ことば" });
+  const cdp = await page.context().newCDPSession(page);
+  /** A drag down whose moves reached the page as one, as they do when it is busy. */
+  const drag = async (by: (height: number) => number, ms: number) => {
+    await page.getByRole("combobox", { name: "ことば" }).click();
+    // Standing still, and nothing over the spot (a toast).
+    await list.hover({ trial: true });
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+    const box = (await list.boundingBox())!;
+    const [x, y, start] = [box.x + box.width / 2, box.y + 12, Date.now() / 1000];
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", y: number, after: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: Math.round(y), id: 1 }],
+        timestamp: start + after / 1000,
+      });
+    await send("touchStart", y, 0);
+    await send("touchMove", y + by(box.height), ms - 16);
+    await send("touchEnd", 0, ms);
+  };
+
+  // More than half its height, slowly; then a flick of less.
+  await drag((height) => height * 0.5 + 30, 1000);
+  await expect(list).toBeHidden();
+  await drag((height) => height * 0.35, 80);
+  await expect(list).toBeHidden();
+  // Slow and short, it stays.
+  await drag((height) => height * 0.35, 1000);
+  await page.waitForTimeout(400);
+  await expect(list).toBeVisible();
+});
+
 test("a select closes by back without leaving the page", async ({ page, me: _ }) => {
   await page.goto("/settings/account");
   await page.getByRole("combobox", { name: "ことば" }).click();

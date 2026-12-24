@@ -5,7 +5,10 @@ use crate::common;
 
 use common::*;
 use tokuly_emoji::{EmojiConfig, catalog};
-use tokuly_proto::emoji::{__buffa::oneof::bulk_update_emoji_request::Change, __buffa::oneof::emoji_event, *};
+use tokuly_proto::{
+    common::SubjectType,
+    emoji::{__buffa::oneof::bulk_update_emoji_request::Change, __buffa::oneof::emoji_event, *},
+};
 use tokuly_testkit::TestUser;
 
 fn aliases(items: &[&str]) -> Box<AliasList> {
@@ -330,6 +333,9 @@ async fn deleting_an_emoji_frees_its_name_and_its_upload() {
     let picture = request.asset_id.clone();
     let emoji = ctx.add_with(&moderator, request).await;
     let version = ctx.catalog().await.version;
+    let (kind, emoji_id) = (SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, emoji.emoji.id.parse().unwrap());
+    let upload = picture.parse().unwrap();
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, emoji_id, &[upload]).await;
 
     let delete = DeleteEmojiRequest { emoji_id: emoji.emoji.id.clone(), ..Default::default() };
     let _: DeleteEmojiResponse = ctx.call("Admin", "DeleteEmoji", Some(&moderator), &delete).await.unwrap();
@@ -337,7 +343,7 @@ async fn deleting_an_emoji_frees_its_name_and_its_upload() {
     assert_eq!(ctx.get(Some(&moderator), &emoji.emoji.id).await.unwrap_err().reason, "EMOJI_NOT_FOUND");
     assert!(!catalog::exists(&ctx.app.core, &name).await.unwrap());
     assert!(ctx.changes(version).await.removed_ids.contains(&emoji.emoji.id), "clients learn that it is gone");
-    assert_eq!(ctx.holders(&picture).await, 0);
+    reported.is_only_the_cases().await;
     let removed = ctx.emoji_events("emoji.emoji.removed", &emoji.emoji.id).await;
     assert_eq!((removed.len(), removed[0]["because"].as_str()), (1, Some("deleted")));
     assert!(ctx.search_changes(&emoji.emoji.id).await.last().unwrap().is_none());

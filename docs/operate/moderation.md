@@ -64,7 +64,8 @@ the picture only when a moderator clicks, and the audit log keeps who did (`case
 
 For a match Tokuly keeps the original file and what was made of it, its hash, the account, when it was uploaded, and the
 content it was used in, as far as each still exists; for the account, what it always keeps (address, sign-ins with their
-IP addresses for as long as [sessions](../domains/identity.md) are kept). The files stay until
+IP addresses for as long as [sessions](../domains/identity.md) are kept). They are not at a
+public address once the content is gone; the case shows them. The files stay until
 `TOKULY_MODERATION_EVIDENCE_DAYS` (default 90) after the case was closed, also when the content was removed or the
 uploader deletes the account; the database and the store are then purged, and your backups keep them for as long as you
 keep backups. An open case keeps them without a limit. If an authority or your law needs longer, raise the setting

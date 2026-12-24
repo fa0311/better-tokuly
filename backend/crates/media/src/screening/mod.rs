@@ -463,7 +463,7 @@ pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
     if held {
         set_held(&mut tx, asset_id, false).await?;
     }
-    crate::holders::detach(&mut *tx, asset_id, REVIEW_HOLDER).await?;
+    crate::holders::detach(&mut tx, asset_id, REVIEW_HOLDER).await?;
     tx.commit().await?;
     // Back where its URLs point before anybody is told that it is ready.
     placement::place(core, asset_id).await?;
@@ -483,7 +483,7 @@ pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
     .fetch_all(&core.db)
     .await?;
     for asset_id in waiting {
-        crate::holders::detach(&core.db, asset_id, REVIEW_HOLDER).await?;
+        crate::holders::detach(&mut *core.db.acquire().await?, asset_id, REVIEW_HOLDER).await?;
     }
     Ok(())
 }
@@ -566,6 +566,14 @@ pub async fn view(core: &Core, holders: &[String], asset_id: Uuid) -> AppResult<
         Some(row) => Ok(Some(placement::viewable(core, row).await?)),
         None => Ok(None),
     }
+}
+
+/// Whose upload a case is about, also after its content was deleted.
+pub async fn owner_of(core: &Core, asset_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT owner_id FROM media_assets WHERE id = $1 AND purged_at IS NULL")
+        .bind(asset_id)
+        .fetch_optional(&core.db)
+        .await?)
 }
 
 /// The holders that show an asset (not those that only keep it for a case).

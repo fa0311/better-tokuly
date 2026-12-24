@@ -85,6 +85,8 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert!(my_places(&ctx, &ren).await.is_empty());
 
     // Update: only the fields sent change.
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_PLACE;
+    let reported = tokuly_media::testing::Reported::new(core, kind, place.id.parse().unwrap(), &[photo.id]).await;
     let moved = offset(spot, 90.0, 40.0);
     let update = UpdatePlaceRequest {
         place_id: place.id.clone(),
@@ -102,7 +104,7 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert_eq!(updated.radius_meters, 120.0);
     assert_eq!(updated.visibility, Visibility::VISIBILITY_FRIENDS);
     assert!(updated.photo.as_option().is_none());
-    assert!(!assets::is_attached(core, photo.id).await.unwrap(), "the photo was released");
+    reported.is_only_the_cases().await;
     // No longer public: removed from the search index.
     assert!(search_change(&ctx, &place.id).await.unwrap().data["doc"].is_null());
 
@@ -443,6 +445,38 @@ async fn search_finds_visible_places_and_falls_back_to_the_gazetteer() {
 
     assert_eq!(search(&"あ".repeat(101), None).await.unwrap_err().reason, "QUERY_TOO_LONG");
     assert_eq!(search("x", Some((0.0, 500.0))).await.unwrap_err().reason, "INVALID_LOCATION");
+}
+
+#[tokio::test]
+async fn search_ranks_places_by_the_visits_of_people_who_hide_from_nobody() {
+    let ctx = start().await;
+    let (aoi, ren, owner) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("owner").await);
+    ctx.befriend(&aoi, &ren).await;
+    let spot = somewhere();
+    let word = format!("喫茶{}", &Uuid::now_v7().simple().to_string()[20..]);
+    let quiet = create(&ctx, &owner, new_place(&word, spot, Visibility::VISIBILITY_PUBLIC)).await;
+    let busy = create(&ctx, &owner, new_place(&word, offset(spot, 0.0, 5000.0), Visibility::VISIBILITY_PUBLIC)).await;
+    let ranked = async || {
+        let request = SearchPlacesRequest { query: word.clone(), ..Default::default() };
+        let found: SearchPlacesResponse = ctx.places("SearchPlaces", &ren, &request).await.unwrap();
+        found.results.iter().filter_map(|result| Some(result.place.as_option()?.id.clone())).collect::<Vec<_>>()
+    };
+    let score = async |place: &Place| search_change(&ctx, &place.id).await.unwrap().data["doc"]["score"].clone();
+    assert_eq!(ranked().await, [quiet.id.clone(), busy.id.clone()], "without visits, the older one first");
+
+    // A stay and a check-in.
+    ctx.stay(&aoi, offset(spot, 0.0, 5000.0), minutes_ago(8), Utc::now()).await;
+    check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(busy.id.clone())), ..Default::default() })
+        .await
+        .unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(ranked().await, [busy.id.clone(), quiet.id.clone()]);
+    assert_eq!((score(&busy).await, score(&quiet).await), (2.0.into(), 0.0.into()));
+
+    // Whoever hides from someone counts nowhere, also not for where they were before.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(score(&busy).await, 1.0);
 }
 
 #[tokio::test]

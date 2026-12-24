@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*, subject::SubjectInfo};
+use tokuly_media::assets;
 use tokuly_proto::{
     common::{PageInfo, SubjectType},
     engagement::{Report, ReportCategory, ReportStatus},
@@ -164,7 +165,8 @@ impl Engagement {
         })?;
         // From here on nothing takes the uploads away, however late the case is opened.
         let holder = report_holder(report.id);
-        self.core.subjects.hold_for_report(&mut tx, key.subject_type(), key.id, &holder).await?;
+        self.core.subjects.lock_for_report(&mut tx, key.subject_type(), key.id).await?;
+        assets::keep_shown_by(&mut tx, key.subject_type(), key.id, &holder).await?;
         let event = ReportCreated {
             report_id: report.id,
             reporter_id,

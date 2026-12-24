@@ -3,7 +3,8 @@
 use crate::common;
 
 use common::*;
-use tokuly_proto::common::SubjectType;
+use tokuly_media::testing::Reported;
+use tokuly_proto::{common::SubjectType, community::*, media::AssetPurpose};
 
 #[tokio::test]
 async fn threads_and_replies_come_back_unless_they_were_deleted_before() {
@@ -73,4 +74,65 @@ async fn a_thread_on_its_way_back_takes_the_numbers_counted_again() {
         .await
         .unwrap();
     assert_eq!(likes, 1);
+}
+
+/// The pictures come back with what shows them, and only with that.
+#[tokio::test]
+async fn the_pictures_of_a_thread_and_its_replies_come_back_with_it() {
+    let ctx = start().await;
+    let (owner, author) = (ctx.app.user("Owner").await, ctx.app.user("Author").await);
+    let community = ctx.public(&owner).await;
+    ctx.join(&author, &community).await;
+    let general = ctx.general(&owner, &community).await;
+    let picture = async || ctx.image(&author, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let (on_thread, on_reply, on_removed) = (picture().await, picture().await, picture().await);
+    let request = CreateThreadRequest {
+        channel_id: general.id.clone(),
+        title: "写真".into(),
+        asset_ids: vec![on_thread.clone()],
+        ..Default::default()
+    };
+    let thread = ctx.try_thread(&author, &request).await.unwrap();
+    let reply = async |asset: &str| {
+        let request = CreateReplyRequest {
+            thread_id: thread.id.clone(),
+            asset_ids: vec![asset.to_owned()],
+            ..Default::default()
+        };
+        ctx.try_reply(&author, &request).await.unwrap()
+    };
+    let (staying, removed) = (reply(&on_reply).await, reply(&on_removed).await);
+    let parse = |id: &str| id.parse::<uuid::Uuid>().unwrap();
+    let reported = async |kind: SubjectType, id: &str, asset: &str| {
+        Reported::new(&ctx.app.core, kind, parse(id), &[parse(asset)]).await
+    };
+    let (threads, replies) = (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY);
+    let of_thread = reported(threads, &thread.id, &on_thread).await;
+    let of_staying = reported(replies, &staying.id, &on_reply).await;
+    let of_removed = reported(replies, &removed.id, &on_removed).await;
+    let delete = DeleteReplyRequest { reply_id: removed.id.clone(), ..Default::default() };
+    let _: DeleteReplyResponse =
+        ctx.call("CommunityBoardService", "DeleteReply", Some(&author), &delete).await.unwrap();
+
+    for (kind, id) in [(threads, &thread.id), (replies, &staying.id)] {
+        let takedown = ctx.app.take_down(kind, id).await;
+        ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+        assert_eq!(of_thread.is_public().await, kind == replies);
+        assert!(!of_staying.is_public().await);
+        ctx.app.reverse_takedown(&takedown).await;
+        ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+        assert!(of_thread.is_public().await && of_staying.is_public().await);
+        assert!(!of_removed.is_public().await, "its author had deleted it");
+    }
+
+    // The reply is given back after its thread went: nobody sees it there.
+    let takedown = ctx.app.take_down(replies, &staying.id).await;
+    ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+    let delete = DeleteThreadRequest { thread_id: thread.id.clone(), ..Default::default() };
+    let _: DeleteThreadResponse =
+        ctx.call("CommunityBoardService", "DeleteThread", Some(&author), &delete).await.unwrap();
+    ctx.app.reverse_takedown(&takedown).await;
+    ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    of_staying.is_only_the_cases().await;
+    of_thread.is_only_the_cases().await;
 }

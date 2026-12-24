@@ -5,7 +5,7 @@
 //! |---|---|---|
 //! | consumer | durable `community` | [`Community::handle_event`] for the topics in `cleanup` |
 //! | job | `community.announce` | notifies the members about an announcement, in chunks |
-//! | job | `community.sweep` | after a community or channel was deleted or changed visibility: the search documents of its threads |
+//! | job | `community.sweep` | after a community or channel was deleted or changed visibility: the search documents of its threads, and what was deleted leaves its public addresses |
 //! | by the clock | `community.hot` | recomputes the "hot" order of threads |
 //! | by the clock | `community.trends` | recomputes which communities are trending |
 //! | by the clock | `community.reminders` | sends event reminders that are due (every minute) |
@@ -26,7 +26,9 @@ use crate::{
     Community,
     cleanup::CONSUMED_TOPICS,
     model::{CommunityRow, ThreadRow, community_columns, level, thread_columns},
-    notices, threads,
+    notices,
+    retention::{withdraw_covers_of, withdraw_uploads_of_threads},
+    threads,
 };
 
 /// Members notified per transaction while an announcement goes out.
@@ -94,7 +96,8 @@ impl Kind for Trends {
 }
 
 /// Bring the search documents in line with a community (or one channel of
-/// it) that was deleted or changed visibility.
+/// it) that was deleted or changed visibility, and take what was deleted off
+/// its public addresses.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SweepJob {
     pub community_id: Uuid,
@@ -275,8 +278,9 @@ impl Community {
     /// in line with what the threads now are: threads that are gone —
     /// deleted, or of a closed community — leave the index; the others are
     /// indexed again, which adds or removes them as the community's
-    /// visibility says. Uploads are not touched: removed content keeps them
-    /// until its retention is over (see `retention`).
+    /// visibility says. The uploads of what is gone leave their public
+    /// addresses, the covers of a closed community's events too; they stay on
+    /// file until the retention is over (see `retention`).
     pub async fn run_sweep(&self, job: SweepJob) -> AppResult<()> {
         let db = &self.core.db;
         // Closed communities included: closing is what most sweeps are about.
@@ -287,6 +291,9 @@ impl Community {
                 .await?;
         let Some(community) = community else { return Ok(()) };
         let closed = community.deleted_at.is_some();
+        if closed {
+            withdraw_covers_of(&self.core, community.id).await?;
+        }
         let mut after: Option<Uuid> = None;
         loop {
             let threads: Vec<ThreadRow> = sqlx::query_as(concat!(
@@ -305,6 +312,9 @@ impl Community {
             let Some(last) = threads.last() else { break };
             after = Some(last.id);
             let mut tx = db.begin().await?;
+            let gone: Vec<Uuid> =
+                threads.iter().filter(|thread| closed || thread.deleted_at.is_some()).map(|thread| thread.id).collect();
+            withdraw_uploads_of_threads(&mut tx, &gone).await?;
             for thread in &threads {
                 if closed || thread.deleted_at.is_some() {
                     outbound::unindex(&mut *tx, "thread", thread.id).await?;

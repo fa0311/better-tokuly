@@ -11,7 +11,6 @@ import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { LocationAppCard, SharingOffer } from "#/features/map";
 import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { useChangeSettings, useSettings } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
 
@@ -64,7 +63,6 @@ export function PrivacySection() {
   const { t } = useTranslation("settings");
   const settings = useSettings();
   const change = useChangeSettings();
-  const minor = useMe()?.minor ?? false;
   const privacy = settings.data?.privacy;
   const [errorReports, setErrorReports] = useState(clientErrorsEnabled);
 
@@ -130,9 +128,6 @@ export function PrivacySection() {
         lead={t("privacy.groups.connect.lead")}
         flush
       >
-        {minor && (
-          <p className="px-3 pt-3 text-sm font-bold text-ink-soft">{t("privacy.minorLimit")}</p>
-        )}
         {audience("friendRequestsFrom", REQUEST_AUDIENCES)}
         {audience("followsFrom")}
         {audience("discoverableTo", DISCOVERY_AUDIENCES)}

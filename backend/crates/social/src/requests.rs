@@ -329,17 +329,16 @@ impl Social {
     ) -> AppResult<()> {
         let (accepter, requester) = (&parties.accepter, &parties.requester);
         graph::lock_friend_lists(tx, accepter.id, requester.id).await?;
-        for party in [accepter, requester] {
+        // The accepter is the caller: they are told whose list is full.
+        for (party, reason, message) in [
+            (accepter, "FRIEND_LIMIT_REACHED", "you have reached the friend limit"),
+            (requester, "THEIR_FRIEND_LIMIT_REACHED", "this user has reached the friend limit"),
+        ] {
             let friends: i64 = sqlx::query_scalar("SELECT count(*) FROM friendships WHERE user_id = $1")
                 .bind(party.id)
                 .fetch_one(&mut **tx)
                 .await?;
-            ensure!(
-                friends < self.cfg.max_friends,
-                precondition,
-                "FRIEND_LIMIT_REACHED",
-                "one of you has reached the friend limit"
-            );
+            ensure!(friends < self.cfg.max_friends, precondition, reason, "{message}");
         }
         sqlx::query("INSERT INTO friendships (user_id, friend_id, source) VALUES ($1, $2, $3), ($2, $1, $3)")
             .bind(accepter.id)

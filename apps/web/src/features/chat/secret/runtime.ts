@@ -100,6 +100,10 @@ const serverApi: SecretApi = {
         ).epoch,
       ),
     ),
+  reportEpoch: (conversationId, deviceId, epoch) =>
+    call(async () => {
+      await secretClient().reportEpoch({ conversationId, deviceId, epoch: BigInt(epoch) });
+    }),
   listCommits: (conversationId, fromEpoch) =>
     call(async () =>
       (
@@ -136,6 +140,11 @@ const serverApi: SecretApi = {
       sent.set(message.id, message);
       return wire(message);
     }),
+  listUnsent: (conversationId, after) =>
+    call(async () => {
+      const page = await secretClient().listUnsent({ conversationId, after: BigInt(after) });
+      return { messageIds: page.messageIds, last: Number(page.last), hasMore: page.hasMore };
+    }),
   listMessages: (conversationId, position, limit) =>
     call(async (): Promise<MessagePage> => {
       const page = await messageClient().listMessages({
@@ -160,7 +169,9 @@ const serverApi: SecretApi = {
 
 // ───────────────────────────── one engine per signed-in account ─────────────────────────────
 
-let current: { userId: string; engine: Promise<SecretEngine>; store: IdbStore } | undefined;
+let current:
+  | { userId: string; engine: Promise<SecretEngine>; store: IdbStore; prepared: boolean }
+  | undefined;
 
 /** Runs work alone across this account's tabs, where the browser can. */
 function lockFor(userId: string) {
@@ -190,13 +201,22 @@ function engineFor(userId: string): Promise<SecretEngine> {
     lock: lockFor(userId),
     onPlain: publish,
   });
-  current = { userId, engine, store };
+  current = { userId, engine, store, prepared: false };
   // An engine that could not start (no IndexedDB here, say) is made anew on the next try.
   engine.catch(() => {
     if (current?.engine === engine) current = undefined;
   });
+  return engine;
+}
+
+/** The engine for taking part in talks: this browser is a device from here on, with KeyPackages to be added by. */
+function deviceFor(userId: string): Promise<SecretEngine> {
+  const engine = engineFor(userId);
   // Topping up KeyPackages is not urgent; a failure is tried again next time.
-  void engine.then((e) => e.prepare()).catch(() => {});
+  if (current && !current.prepared) {
+    current.prepared = true;
+    void engine.then((e) => e.prepare()).catch(() => {});
+  }
   return engine;
 }
 
@@ -226,9 +246,12 @@ export async function syncTalk(
   const state = { again: false };
   running.set(conversationId, state);
   try {
-    const engine = await engineFor(userId);
+    const engine = await deviceFor(userId);
     if (!useSecret.getState().plain[conversationId]) {
       setStatus(conversationId, "loading");
+      // What was unsent goes before anything is shown, so no reply quotes it for a moment. When the
+      // server does not answer, the sync below says so.
+      await engine.forgetUnsent(conversationId).catch(() => {});
       const read = await engine.read(conversationId);
       publish(conversationId, [...read.entries()], []);
     }
@@ -250,10 +273,13 @@ export function syncAgain(conversationId: string): void {
   if (talk) void syncTalk(conversationId, talk.members, talk.userId);
 }
 
-export async function forgetMessages(conversationId: string, messageIds: string[]): Promise<void> {
-  const talk = talks.get(conversationId);
-  if (!talk) return;
-  await (await engineFor(talk.userId)).forget(conversationId, messageIds);
+/** Messages were unsent: what they said leaves this browser, whether the talk was opened in this tab or not. */
+export async function forgetMessages(
+  conversationId: string,
+  messageIds: string[],
+  userId: string,
+): Promise<void> {
+  await (await engineFor(userId)).forget(conversationId, messageIds);
 }
 
 export async function send(
@@ -264,7 +290,7 @@ export async function send(
   payload: Payload,
 ): Promise<chatApi.Message> {
   talks.set(conversationId, { members, userId });
-  const engine = await engineFor(userId);
+  const engine = await deviceFor(userId);
   try {
     const message = await engine.send(conversationId, members, clientId, payload);
     const stored = sent.get(message.id);

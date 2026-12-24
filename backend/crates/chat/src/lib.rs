@@ -88,7 +88,6 @@ pub use server_notices::{
     NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, Notices, direct_conversations_of,
 };
 pub use signals::PRESENCE_TTL_SECONDS;
-pub use subjects::hold_message_media;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
 pub const SEALED: &[tokuly_core::rekey::Sealed] = &assist::settings::SEALED;

@@ -638,6 +638,33 @@ async fn a_locked_thread_takes_no_replies_and_no_edits() {
 }
 
 #[tokio::test]
+async fn deleting_ones_own_posts_is_offered_as_long_as_it_works() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let author = ctx.member(&owner, &community, "Author").await;
+    let general = ctx.general(&owner, &community).await;
+    let thread = ctx.thread(&author, &general, "議論", "どうぞ").await;
+    let reply = ctx.reply(&author, &thread, "先に書いた").await;
+    assert!(thread.viewer.can_delete && reply.viewer.can_delete);
+
+    let leave = LeaveCommunityRequest { community_id: community.id.clone(), ..Default::default() };
+    let _: LeaveCommunityResponse =
+        ctx.call("CommunityService", "LeaveCommunity", Some(&author), &leave).await.unwrap();
+    // Theirs still, but only a member may delete here: nothing offers what is refused.
+    let delete = DeleteThreadRequest { thread_id: thread.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "DeleteThread", Some(&author), &delete).await, "PERMISSION_DENIED");
+    let delete = DeleteReplyRequest { reply_id: reply.id.clone(), ..Default::default() };
+    assert_eq!(ctx.reason(SVC, "DeleteReply", Some(&author), &delete).await, "PERMISSION_DENIED");
+    let seen = ctx.get_thread(Some(&author), &thread.id).await.unwrap();
+    assert!(seen.viewer.mine && !seen.viewer.can_delete);
+    let replies = ctx.replies(Some(&author), &thread.id).await;
+    assert!(replies[0].viewer.mine && !replies[0].viewer.can_delete);
+    // The staff's way is theirs whoever wrote it.
+    assert!(ctx.get_thread(Some(&owner), &thread.id).await.unwrap().viewer.can_delete);
+}
+
+#[tokio::test]
 async fn an_announcement_reaches_members_per_their_level() {
     let ctx = start().await;
     let owner = ctx.app.user("Owner").await;

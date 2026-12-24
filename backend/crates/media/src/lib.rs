@@ -59,12 +59,14 @@ pub mod remake;
 pub mod remote_av;
 pub mod screening;
 mod service;
+pub mod shown;
 mod store;
 pub mod takedown;
 pub mod testing;
 mod timed;
 mod upload;
 mod weights;
+mod withdrawing;
 
 pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
@@ -76,6 +78,7 @@ pub use process::{
     encode::{EncodeSettings, Hardware, VideoEncoders},
     ffmpeg::{self, Ffmpeg},
 };
+pub use withdrawing::{KeptPage, WithdrawKept};
 
 use link_preview::Previews;
 use screening::Classifier;
@@ -313,6 +316,14 @@ impl Media {
             let media = media.clone();
             async move { media.sweep_screening().await }
         });
+
+        let media = self.clone();
+        // Again after success: what was withdrawn is not found again. A page of long videos takes a while.
+        let options = ServeOptions { concurrency: 1, time_limit: Duration::from_secs(6 * 3600) };
+        self.core.jobs.serve(WithdrawKept, options, move |page: KeptPage| {
+            let media = media.clone();
+            async move { media.withdraw_kept(page).await }
+        });
     }
 
     /// Handles what moves an upload: that it was held or withdrawn, and a moderator's
@@ -320,6 +331,10 @@ impl Media {
     pub async fn on_hold_event(&self, event: core_events::Event) -> AppResult<()> {
         if event.topic == events::ASSET_HOLD_CHANGED {
             let asset_id = event.data::<events::AssetRef>()?.asset_id;
+            // Deleted content that nothing keeps: its files are not put away, they go.
+            if lifecycle::delete_if_over(&self.core, asset_id).await? {
+                return Ok(());
+            }
             screening::placement::place(&self.core, asset_id).await?;
             // Given back before its second step was done: that is made now.
             return lifecycle::enqueue_rest(&self.core, asset_id).await;

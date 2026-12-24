@@ -18,6 +18,7 @@ use crate::{
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
     render::View,
+    secret,
     send::{Draft, queue_link_preview, release_uploads},
     subjects,
 };
@@ -455,6 +456,9 @@ impl Chat {
         .bind(deleted_by)
         .fetch_one(&mut *tx)
         .await?;
+        if row.kind == msg::ENCRYPTED {
+            secret::note_unsent(&mut tx, row.conversation_id, message_id).await?;
+        }
         sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;

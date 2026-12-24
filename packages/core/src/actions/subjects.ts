@@ -96,8 +96,8 @@ export interface Said {
     /**
      * What this person takes from the viewer: `Friend.reach`, `Profile.reach`,
      * `UserSearchResult.reach` or, in a direct conversation, `ViewerState.reach`. It is what
-     * `OpenDirect` and `StartCall` answer. A `false` never says why, and neither does a screen: a
-     * setting, an age and a block look the same. Without one, nothing is offered.
+     * `OpenDirect` and `StartCall` answer. A `false` says that the person does not take it now; a
+     * block is never named. Without one, nothing is offered.
      */
     reach: Pick<common.PersonReach, "messages" | "calls"> | undefined;
     /** The viewer is in another call, on this device. */

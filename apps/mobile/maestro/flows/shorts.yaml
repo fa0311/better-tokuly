@@ -133,7 +133,7 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: profile-tabs-shorts }
 - extendedWaitUntil:
-    visible: { id: "profile-shorts" }
+    visible: { id: "short-tile-.*" }
     timeout: 15000
 - runFlow:
     file: ../subflows/tap-in-view.yaml

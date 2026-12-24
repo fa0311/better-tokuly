@@ -273,7 +273,7 @@ impl Identity {
             }
             crate::extras::erase(&mut tx, user_id).await?;
             for slot in ["avatar", "banner", "avatar-video"] {
-                tokuly_media::assets::detach_holder(&mut *tx, &crate::account_svc::profile_asset_holder(slot, user_id))
+                tokuly_media::assets::detach_holder(&mut tx, &crate::account_svc::profile_asset_holder(slot, user_id))
                     .await?;
             }
             sqlx::query("DELETE FROM profile_views WHERE viewed_id = $1 OR viewer_id = $1")

@@ -18,7 +18,10 @@ use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
 use tokuly_dev::{ConversationNotices, ImageStore, PublicWorks, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
-use tokuly_media::{Media, assets};
+use tokuly_media::{
+    Media, assets,
+    shown::{holders_showing, shown_by},
+};
 use tokuly_proto::{
     admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
@@ -271,12 +274,9 @@ impl ImageStore for ImagesForDevelopers {
     }
 
     async fn hold(&self, tx: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
-        // A slot holds one image. Both steps run on the caller's
-        // transaction, so setting the image the slot already has ends as it began.
-        assets::detach_holder(&mut *tx, holder).await?;
+        // A slot holds one image.
         let shown = assets::Shown::as_admitted(assets::Audience::OPEN);
-        assets::attach(&mut *tx, asset_id, holder, shown).await?;
-        Ok(())
+        assets::replace(tx, holder, &[asset_id], shown).await
     }
 
     async fn release(&self, tx: &mut PgConnection, holder: &str) -> AppResult<()> {
@@ -348,7 +348,7 @@ struct AnonymousAuthors {
 impl HiddenOwners for AnonymousAuthors {
     async fn owner_for_moderation(&self, subject_type: SubjectType, subject_id: Uuid) -> AppResult<Option<Uuid>> {
         if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
-            return Ok(assets::find(&self.core, subject_id).await?.map(|asset| asset.owner_id));
+            return assets::owner_of(&self.core, subject_id).await;
         }
         self.community.author_for_moderation(subject_type, subject_id).await
     }
@@ -381,59 +381,19 @@ impl HiddenOwners for AnonymousAuthors {
     }
 }
 
-/// Uploads of reported content: the admin domain holds them for a case, the
-/// domain that keeps the content knows which they are, media keeps them.
-/// Chat messages are the content whose uploads the sender can take back
-/// (unsend), videos the content whose file the owner can replace; other
-/// domains keep theirs until they delete the content.
+/// Uploads of reported content: the admin domain holds them for a case, and
+/// media knows which they are (`tokuly_media::shown`) and keeps them, whatever
+/// becomes of the content.
 struct EvidenceOfReports {
     media: Media,
 }
 
-/// The content whose uploads media keeps under a holder of this form, both
-/// ways: what shows an upload, and which uploads a subject shows.
-const SHOWN_AS: &[(SubjectType, &str)] = &[
-    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar:"),
-    (SubjectType::SUBJECT_TYPE_USER, "identity:banner:"),
-    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar-video:"),
-    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-icon:"),
-    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-banner:"),
-    (SubjectType::SUBJECT_TYPE_NOTE, "notes:note:"),
-    (SubjectType::SUBJECT_TYPE_STORY, "notes:story:"),
-    (SubjectType::SUBJECT_TYPE_VIDEO, "video:video:"),
-    (SubjectType::SUBJECT_TYPE_SHORT, "shorts:short:"),
-    (SubjectType::SUBJECT_TYPE_LIVE_STREAM, "live:stream:"),
-    (SubjectType::SUBJECT_TYPE_CLIP, "live:clip:"),
-    (SubjectType::SUBJECT_TYPE_COMMENT, "engagement:comment:"),
-    (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, "chat:message:"),
-    (SubjectType::SUBJECT_TYPE_STAMP, "stamp:"),
-    (SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji:"),
-    (SubjectType::SUBJECT_TYPE_PLACE, "geo:place:"),
-    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:question:"),
-    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:answer:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:icon:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:banner:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "community:thread:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, "community:reply:"),
-    (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "community:event:"),
-    (SubjectType::SUBJECT_TYPE_MOMENT, "moments:moment:"),
-    (SubjectType::SUBJECT_TYPE_MOMENT_REACTION, "moments:reaction:"),
-    (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),
-];
-
-/// The content behind a holder.
-fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
-    SHOWN_AS.iter().find_map(|(kind, prefix)| Some((*kind, holder.strip_prefix(prefix)?.parse().ok()?)))
-}
-
 /// What keeps or shows the uploads of a case about this subject.
 fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str, takedowns: &[Uuid]) -> Vec<String> {
-    let shown = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
-    shown
-        .map(|(_, prefix)| format!("{prefix}{subject_id}"))
-        .chain([case_holder.to_owned()])
-        .chain(takedowns.iter().map(|action_id| tokuly_media::takedown::holder(*action_id)))
-        .collect()
+    let mut holders = holders_showing(subject_type, subject_id);
+    holders.push(case_holder.to_owned());
+    holders.extend(takedowns.iter().map(|action_id| tokuly_media::takedown::holder(*action_id)));
+    holders
 }
 
 /// Whether the asset is a picture sent as a file: it has no renditions and is
@@ -451,11 +411,9 @@ impl ReportEvidence for EvidenceOfReports {
         subject_id: Uuid,
         holder: &str,
     ) -> AppResult<()> {
-        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
-            tokuly_chat::hold_message_media(conn, subject_id, holder).await?;
-        } else if subject_type == SubjectType::SUBJECT_TYPE_VIDEO {
-            tokuly_video::replace::hold_evidence(conn, subject_id, holder).await?;
-        } else if subject_type == SubjectType::SUBJECT_TYPE_UPLOAD {
+        if subject_type != SubjectType::SUBJECT_TYPE_UPLOAD {
+            assets::keep_shown_by(conn, subject_type, subject_id, holder).await?;
+        } else {
             match assets::keep(&mut *conn, subject_id, holder).await {
                 // Deleted before the case was opened.
                 Err(error) if error.reason == "ASSET_NOT_FOUND" => {}

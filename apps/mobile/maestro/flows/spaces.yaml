@@ -28,7 +28,7 @@ env:
 - takeScreenshot: 23-spaces
 
 # The sheet to open one's own room: its title field above the keyboard; a tap above
-# the sheet closes it without starting anything.
+# the sheet asks before it drops what was written, then closes it without starting anything.
 - tapOn: { id: "spaces-create" }
 - extendedWaitUntil:
     visible: { id: "spaces-create-sheet" }
@@ -38,6 +38,7 @@ env:
 - assertVisible: { id: "spaces-create-start" }
 - tapOn:
     point: 50%, 10%
+- tapOn: { id: "confirm-ok" }
 - waitForAnimationToEnd
 - assertNotVisible: { id: "spaces-create-sheet" }
 - tapOn: ${output.title}

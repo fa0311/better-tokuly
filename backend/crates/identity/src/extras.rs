@@ -1027,10 +1027,8 @@ async fn replace_oshi(tx: &mut PgConnection, user_id: Uuid, plans: &[OshiPlan], 
         };
         if let Some(image) = &plan.image {
             let holder = oshi_asset_holder(id);
-            assets::detach_holder(&mut *tx, &holder).await?;
-            if let Some((asset_id, _)) = image {
-                assets::attach(&mut *tx, *asset_id, &holder, shown).await?;
-            }
+            let picture = image.as_ref().map(|(asset_id, _)| *asset_id);
+            assets::replace(&mut *tx, &holder, picture.as_slice(), shown).await?;
             sqlx::query("UPDATE profile_oshi SET image = $2 WHERE id = $1")
                 .bind(id)
                 .bind(image.as_ref().map(|(_, json)| json.clone()))
