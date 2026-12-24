@@ -38,6 +38,7 @@ const ENTRY_KINDS: Record<string, HappeningKind> = {
   "video.published": "post",
   "ask.answered": "post",
   "moment.posted": "post",
+  "vlog.posted": "post",
   "story.posted": "story",
   "live.started": "live",
 };

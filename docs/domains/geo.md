@@ -213,7 +213,8 @@ remembers which map was given what, and a client ignores an ID it does not know.
   or when a pin grows stale.
 
 A moment also leaves for a friend when their own of the day is deleted (it is locked again) or they leave the owner's close
-friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. Map
+friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. A 2-second vlog leaves the open
+maps of friends when its 24 hours are over, and stays on its owner's. Map
 stories are read again when they are opened; the two events take entries out of a reel that is open.
 
 ### Check-ins

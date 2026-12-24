@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { postMoment, promptReached } from "./moments";
+import { postMoment, postVlog, promptReached } from "./moments";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 /** The sheet of a place and of a point of the live map (`features/map/spot`). */
@@ -198,6 +198,53 @@ test("a friend's moment of today is among what happened at a place, once mine is
   // It goes from the open sheet when she deletes it.
   await rpc(request, "tokuly.moments.v1.MomentService/DeleteMoment", { momentId: moment }, hina);
   await expect(happened).toContainText("まだ何も起きてないよ", { timeout: 20_000 });
+});
+
+test("a friend's vlog joins what happened at a place, opens its page, and goes when it is deleted", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  test.slow();
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC");
+  await report(request, hina, HERE);
+
+  await openMap(page, `/map?place=${place}`);
+  const sheet = page.getByTestId("place-sheet");
+  const happened = sheet.getByTestId("happened-here");
+  await expect(happened).toContainText("まだ何も起きてないよ");
+  const tile = sheet.getByTestId("action-tiles").getByRole("button").first();
+  const before = await rested(page);
+  const top = (await tile.boundingBox())?.y;
+
+  // It comes into the open sheet by itself; nothing above it and nothing on the map moves.
+  const vlog = await postVlog(request, browser, hina, { onMap: true, caption: "放課後のアイス" });
+  const row = happened.getByTestId("happening-row");
+  await expect(row).toHaveCount(1, { timeout: 20_000 });
+  await expect(row).toContainText("放課後のアイス");
+  expect((await tile.boundingBox())?.y).toBe(top);
+  expectSame(await rested(page), before);
+
+  await row.click();
+  const card = page.getByTestId("post-card");
+  await card.getByRole("link", { name: "ひらく" }).click();
+  await expect(page).toHaveURL(new RegExp(`/vlog/${vlog}$`));
+  const detail = page.getByTestId("vlog-detail");
+  await expect(detail.locator("video")).toBeVisible();
+  await expect(detail).toContainText("放課後のアイス");
+  await detail.getByTestId("vlog-place").click();
+  await expect(page).toHaveURL(/\/map\?/);
+
+  // The link to it on the map shows its card, which goes with it.
+  await openMap(page, `/map?post=vlog:${vlog}`);
+  await expect(card).toContainText("放課後のアイス");
+  await rpc(request, "tokuly.moments.v1.VlogService/DeleteVlog", { vlogId: vlog }, hina);
+  await expect(card).toHaveCount(0, { timeout: 20_000 });
+  await page.goto(`/vlog/${vlog}`);
+  await expect(page.getByTestId("vlog-gone")).toBeVisible();
 });
 
 test("pressing the map opens the point there, with a note, a plan and a place filled in", async ({

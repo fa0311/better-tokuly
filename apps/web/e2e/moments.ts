@@ -1,9 +1,10 @@
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Browser } from "@playwright/test";
 import { sql } from "./database";
 import { discPicture, type Rgb, uploadPicture } from "./pictures";
-import { type Account, rpc } from "./support";
+import { type Account, expect, rpc } from "./support";
+import { makeTestVideo, uploadVideoFile } from "./videos";
 
-// Moments for the tests: a prompt that reached some accounts just now, and moments posted through the API.
+// Moments for the tests: a prompt that reached some accounts just now, and moments and vlogs posted through the API.
 
 const MOMENTS = "tokuly.moments.v1.MomentService";
 
@@ -59,4 +60,32 @@ export async function postMoment(
     as,
   );
   return moment.id;
+}
+
+/** Posts a vlog `as` that account through the API (under two seconds of a test picture); returns its ID. */
+export async function postVlog(
+  request: APIRequestContext,
+  browser: Browser,
+  as: Account,
+  { caption = "", onMap = false }: { caption?: string; onMap?: boolean } = {},
+): Promise<string> {
+  const file = await makeTestVideo(browser, "vlog", { width: 360, height: 640, seconds: 1.5 });
+  const assetId = await uploadVideoFile(request, as, file, "ASSET_PURPOSE_VLOG");
+  // A vlog is posted from a processed video.
+  await expect(async () => {
+    const { asset } = await rpc<{ asset: { status: string } }>(
+      request,
+      "tokuly.media.v1.MediaService/GetAsset",
+      { assetId },
+      as,
+    );
+    expect(asset.status).toBe("ASSET_STATUS_READY");
+  }).toPass({ timeout: 90_000, intervals: [1_500] });
+  const { vlog } = await rpc<{ vlog: { id: string } }>(
+    request,
+    "tokuly.moments.v1.VlogService/PostVlog",
+    { assetId, caption, onMap, audience: "VLOG_AUDIENCE_FRIENDS" },
+    as,
+  );
+  return vlog.id;
 }

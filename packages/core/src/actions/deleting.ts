@@ -18,6 +18,11 @@ export const DELETING = {
     body: "moments:card.deleteBody",
     done: "moments:card.deleted",
   },
+  vlog: {
+    title: "moments:vlog.detail.deleteTitle",
+    body: "moments:vlog.detail.deleteBody",
+    done: "moments:vlog.detail.deleted",
+  },
   short: {
     title: "shorts:studio.deleteTitle",
     body: "shorts:studio.deleteBody",

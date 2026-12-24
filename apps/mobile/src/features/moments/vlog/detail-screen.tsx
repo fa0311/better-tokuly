@@ -1,45 +1,32 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { common, moments } from "@tokuly/api";
-import { momentDayLabel, vlogsChanged } from "@tokuly/core/moments";
+import type { moments } from "@tokuly/api";
+import { postSubject } from "@tokuly/core/engagement";
+import { wherePath } from "@tokuly/core/map";
+import { vlogWhen } from "@tokuly/core/moments";
 import { useEvent } from "expo";
-import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Flag, MapPin, MessageCircle, Play, Trash2 } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { MapPin, Play } from "lucide-react-native";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
-import { toast } from "#/components/toast";
-import { CommentsSheet } from "#/features/comments/sheet";
-import { ReportSheet } from "#/features/engagement/report-sheet";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage, notThere } from "#/lib/errors";
+import { ActionTiles } from "#/features/engagement/action-tiles";
+import { usePostActions } from "#/features/engagement/post-actions";
+import { ReactionBar } from "#/features/engagement/reactions";
+import { notThere } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { useVlog, vlogSource, vlogTime } from "./data";
-
-const AUDIENCE_KEYS = {
-  [moments.VlogAudience.UNSPECIFIED]: undefined,
-  [moments.VlogAudience.FRIENDS]: "vlog.review.audienceFriends",
-  [moments.VlogAudience.CLOSE_FRIENDS]: "vlog.review.audienceCloseFriends",
-  [moments.VlogAudience.CIRCLE]: "vlog.review.circle",
-} as const;
+import { useVlog, vlogSource } from "./data";
 
 /**
  * One vlog: the clip on a loop, who filmed it and when, the word with it,
- * its replies, and what the viewer may do (report a friend's, delete one's own).
+ * reacting to it, and what else can be done with it; as the web's.
  */
 export function VlogDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { t, i18n } = useTranslation("moments");
-  const { colors } = useTheme();
+  const { t } = useTranslation("moments");
   const navigation = useNavigation();
-  const queryClient = useQueryClient();
-  const [reporting, setReporting] = useState(false);
-  const [commenting, setCommenting] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const query = useVlog(id);
   const vlog = query.data;
   const name = nameOf({ user: vlog?.author });
@@ -54,8 +41,6 @@ export function VlogDetailScreen() {
   useEffect(() => {
     navigation.setOptions({ title });
   }, [navigation, title]);
-
-  const leave = () => (router.canGoBack() ? router.back() : router.replace("/vlog"));
 
   if (query.isPending && !vlog)
     return (
@@ -86,37 +71,31 @@ export function VlogDetailScreen() {
     );
   }
 
-  const remove = () =>
-    void confirm({
-      title: t("vlog.detail.deleteTitle"),
-      description: t("vlog.detail.deleteBody"),
-      confirmLabel: t("vlog.detail.delete"),
-      cancelLabel: t("vlog.detail.cancel"),
-      danger: true,
-      onConfirm: async () => {
-        setDeleting(true);
-        try {
-          const done = await asAccount((account) =>
-            account.api.service(moments.VlogService).deleteVlog({ vlogId: vlog.id }),
-          );
-          if (!done) return;
-          toast.success(t("vlog.detail.deleted"));
-          leave();
-          vlogsChanged(queryClient, vlog.id);
-        } catch (error) {
-          toast.error(t("vlog.detail.deleteFailed"), { description: errorMessage(error) });
-        } finally {
-          setDeleting(false);
-        }
-      },
-    });
-
-  const source = vlogSource(vlog);
-  const location = vlog.where?.point;
-  const audienceKey = AUDIENCE_KEYS[vlog.audience];
-
   return (
     <Page testID="vlog-detail" refresh={() => query.refetch()}>
+      <Vlog vlog={vlog} title={title} />
+    </Page>
+  );
+}
+
+function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
+  const { t, i18n } = useTranslation("moments");
+  const { colors } = useTheme();
+  const { id, where } = vlog;
+  const { offers, runs, sheets } = usePostActions(
+    {
+      post: { kind: "vlog", id },
+      author: vlog.author,
+      title: vlog.caption,
+      placeId: where?.placeId,
+      whereId: where?.id,
+    },
+    "page",
+  );
+  const source = vlogSource(vlog);
+
+  return (
+    <>
       <View className="flex-row items-center gap-3">
         <UserFace user={vlog.author} />
         <View className="min-w-0 flex-1 gap-0.5">
@@ -127,10 +106,7 @@ export function VlogDetailScreen() {
               {t("vlog.someone")}
             </Text>
           )}
-          <Text className="text-xs text-ink-soft">
-            {momentDayLabel(vlog.date, i18n.language)} {vlogTime(vlog, i18n.language)}
-            {vlog.mine && audienceKey ? ` · ${t(audienceKey)}` : ""}
-          </Text>
+          <Text className="text-xs text-ink-soft">{vlogWhen(i18n, vlog)}</Text>
         </View>
       </View>
 
@@ -148,18 +124,13 @@ export function VlogDetailScreen() {
         </Text>
       ) : null}
 
-      {location && (
+      {where?.point && (
         <Pressable
           testID="vlog-detail-place"
-          accessibilityRole="button"
-          onPress={() => {
-            const { lat, lng } = location;
-            const url =
-              Platform.OS === "android"
-                ? `geo:${lat},${lng}?q=${lat},${lng}`
-                : `https://maps.apple.com/?ll=${lat},${lng}`;
-            void Linking.openURL(url).catch(() => {});
-          }}
+          accessibilityRole="link"
+          onPress={() =>
+            router.push(wherePath({ placeId: where.placeId, location: where.point }) as Href)
+          }
           className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:bg-surface-2"
         >
           <MapPin size={20} color={colors.brand} />
@@ -167,46 +138,12 @@ export function VlogDetailScreen() {
         </Pressable>
       )}
 
-      <Button
-        testID="vlog-comments"
-        variant="secondary"
-        icon={<MessageCircle size={16} color={colors.ink} />}
-        onPress={() => setCommenting(true)}
-      >
-        {t("vlog.detail.comments")}
-      </Button>
-
-      {vlog.mine ? (
-        <Button
-          testID="vlog-delete"
-          variant="secondary"
-          loading={deleting}
-          icon={<Trash2 size={16} color={colors.danger} />}
-          onPress={remove}
-        >
-          {t("vlog.detail.delete")}
-        </Button>
-      ) : (
-        <Button
-          testID="vlog-report"
-          variant="secondary"
-          icon={<Flag size={16} color={colors.ink} />}
-          onPress={() => setReporting(true)}
-        >
-          {t("vlog.detail.report")}
-        </Button>
-      )}
-      {/* In a sheet, as over a short: its field stays above the keyboard. */}
-      <CommentsSheet
-        subject={{ type: common.SubjectType.VLOG, id: vlog.id }}
-        visible={commenting}
-        onClose={() => setCommenting(false)}
-      />
-      <ReportSheet
-        subject={reporting && !vlog.mine ? { type: common.SubjectType.VLOG, id: vlog.id } : null}
-        onClose={() => setReporting(false)}
-      />
-    </Page>
+      <View className="min-h-12">
+        <ReactionBar subject={postSubject("vlog", id)} like={false} testID="vlog" />
+      </View>
+      <ActionTiles offers={offers} about={title} runs={runs} />
+      {sheets}
+    </>
   );
 }
 

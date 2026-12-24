@@ -57,7 +57,7 @@ fn moment_info(moment: &MomentRow, locked: bool) -> SubjectInfo {
 }
 
 /// An open moment on a map.
-fn map_entry(moment: &MomentRow) -> MapEntry {
+fn moment_on_map(moment: &MomentRow) -> MapEntry {
     MapEntry {
         kind: "moment.posted",
         summary: if moment.caption.is_empty() {
@@ -69,6 +69,10 @@ fn map_entry(moment: &MomentRow) -> MapEntry {
         image_url: Some(moment.back().url).filter(|url| !url.is_empty()),
     }
 }
+
+/// What a token needs to find moments and vlogs on a map: what every other
+/// read of friends' ones takes (`tokuly_core::api_access`).
+const MAP_SCOPE: &str = "moments:read";
 
 impl Moments {
     /// Whether the moment was shown to `viewer` unlocked, or is theirs.
@@ -108,12 +112,11 @@ impl SubjectResolver for MomentSubjects {
         let open = Vec::from_iter(self.0.open_moments(viewer, ids).await?);
         let moments = self.0.find_moments(&open).await?;
         self.0.delivered(viewer, moments.iter().filter(|m| m.user_id != viewer).map(|m| m.id).collect()).await?;
-        Ok(moments.into_iter().map(|moment| (moment.id, map_entry(&moment))).collect())
+        Ok(moments.into_iter().map(|moment| (moment.id, moment_on_map(&moment))).collect())
     }
 
-    /// As every read of friends' moments (`tokuly_core::api_access`).
     fn map_scope(&self) -> Option<&'static str> {
-        Some("moments:read")
+        Some(MAP_SCOPE)
     }
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
@@ -189,6 +192,20 @@ fn vlog_info(vlog: &VlogRow) -> SubjectInfo {
     }
 }
 
+/// A vlog on a map.
+fn vlog_on_map(vlog: &VlogRow) -> MapEntry {
+    MapEntry {
+        kind: "vlog.posted",
+        summary: if vlog.caption.is_empty() {
+            Localized::new("2秒Vlogを投稿した", "Posted a 2-second vlog")
+        } else {
+            Localized::same(&vlog.caption)
+        },
+        path: vlog_path(vlog.id),
+        image_url: vlog.poster().map(|poster| poster.url).filter(|url| !url.is_empty()),
+    }
+}
+
 struct VlogSubjects(Moments);
 
 #[async_trait]
@@ -203,6 +220,17 @@ impl SubjectResolver for VlogSubjects {
             Some(viewer) => self.0.visible_vlogs(viewer, ids).await,
             None => Ok(HashSet::new()),
         }
+    }
+
+    async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let seen = Vec::from_iter(self.0.visible_vlogs(viewer, ids).await?);
+        let vlogs = self.0.find_vlogs(&seen).await?;
+        self.0.vlogs_delivered(viewer, &vlogs).await?;
+        Ok(vlogs.into_iter().map(|vlog| (vlog.id, vlog_on_map(&vlog))).collect())
+    }
+
+    fn map_scope(&self) -> Option<&'static str> {
+        Some(MAP_SCOPE)
     }
 
     /// Also after it was deleted or its 24 hours are over, for its owner

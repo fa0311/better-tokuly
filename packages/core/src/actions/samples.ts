@@ -11,7 +11,7 @@ import type { ActionId } from "./vocabulary";
 /** For the tests only: a thing of every kind, with everything it can have. */
 
 const AT = { lat: 35.68, lng: 139.76 };
-const POSTS: readonly PostKind[] = ["note", "short", "video", "stream", "story", "moment"];
+const POSTS: readonly PostKind[] = ["note", "short", "video", "stream", "story", "moment", "vlog"];
 
 export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = {
   friend: [{ id: "u1", handle: "aoi", sosId: "x1" }],

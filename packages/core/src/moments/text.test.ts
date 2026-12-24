@@ -1,6 +1,7 @@
+import { fromDate, moments } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
-import { countdownText, latenessText, momentDayLabel } from "./text";
+import { countdownText, latenessText, momentDayLabel, vlogWhen } from "./text";
 
 describe("latenessText", () => {
   const ja = testI18n("ja");
@@ -28,5 +29,20 @@ describe("momentDayLabel", () => {
     expect(momentDayLabel("2026-11-23", "ja")).toBe("2026年11月23日");
     expect(momentDayLabel("2026-11-23", "en")).toBe("November 23, 2026");
     expect(momentDayLabel("not a day", "ja")).toBe("not a day");
+  });
+});
+
+describe("vlogWhen", () => {
+  it("says the day and the time, and on one's own who sees it", () => {
+    const vlog = {
+      date: "2026-11-23",
+      postedAt: fromDate(new Date(2026, 10, 23, 14, 5)),
+      mine: false,
+      audience: moments.VlogAudience.CLOSE_FRIENDS,
+    };
+    expect(vlogWhen(testI18n("ja"), vlog)).toBe("2026年11月23日 14:05");
+    expect(vlogWhen(testI18n("ja"), { ...vlog, mine: true })).toBe(
+      "2026年11月23日 14:05 · 親しいともだち",
+    );
   });
 });

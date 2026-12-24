@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { momentKeys } from "@tokuly/core/moments/keys";
+import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -23,7 +23,7 @@ export default function MomentsBackground() {
     const t = i18n.getFixedT(null, "moments");
     const client = realtime();
     // Whatever happened before the connection was up, or while it was down, was not announced.
-    const offWelcome = rereadOnWelcome(queryClient, client, [momentKeys.all]);
+    const offWelcome = rereadOnWelcome(queryClient, client, [momentKeys.all, vlogKeys.all]);
     const offEvents = onFramesLoading("moments", () =>
       import("@tokuly/core/moments").then(({ applyMomentsEvent }) => ({ event }) => {
         applyMomentsEvent(queryClient, event);

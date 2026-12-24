@@ -116,9 +116,15 @@ one vlog (`UNIQUE (asset_id)`).
 
 Screens: the app has them (`apps/mobile/src/features/moments/vlog`: friends'
 clips by the hour, the caller's days with a day played through, the capture,
-one vlog with its replies); the keys, queries, hour grouping and what a pushed
-`vlog_posted` / `vlog_deleted` rereads are shared (`@tokuly/core/moments`,
-`vlog.ts`), ready for the web's screens, which do not exist yet.
+one vlog with its reactions and replies). The web has the page of one vlog
+(`/vlog/<id>`), where the map and links lead; its list and capture do not exist
+yet. The keys, queries, hour grouping and what a pushed `vlog_posted` /
+`vlog_deleted` changes are shared (`@tokuly/core/moments`, `vlog.ts`).
+
+On the map a vlog is a post like any other: the map's list, the place's
+「ここで起きたこと」 and the link to it (`/map?post=vlog:<id>`) have it for whoever
+may see the vlog, for the same 24 hours, and its owner's own map keeps it.
+Nothing decides that a second time: `map_entries` asks `visible_vlogs`.
 
 ## For other domains
 
@@ -143,6 +149,9 @@ Emitted:
 - `moments.vlog.posted` — a vlog was posted (`date`, `audience`); actor the
   owner.
 - `moments.vlog.deleted` — with the reasons of `moments.moment.deleted`.
+- `moments.vlog.expired` — a vlog's 24 hours are over: it is its owner's alone
+  from here on (the feed takes it off open maps). Who sees a vlog goes by the
+  clock and never waits for this. No actor.
 - `subject.deleted` — a moment (`SUBJECT_TYPE_MOMENT`), a reaction
   (`SUBJECT_TYPE_MOMENT_REACTION`) or a vlog (`SUBJECT_TYPE_VLOG`) went for
   good: purged after the evidence period, or with an erased account.
@@ -191,6 +200,9 @@ priority: the window is two minutes).
   queued yet, in the transaction that says it is (`queued_at`).
 - Job `moments.prompt` (`PromptJob { day_id }`, several attempts; also queued by
   `SendPromptNow`) — `Moments::send_prompt`.
+- Job `moments.vlog.expire` (`ExpireJob { vlog_id }`, queued with the vlog, due
+  24 hours later) — `Moments::expire_vlog`: emits `moments.vlog.expired`,
+  unless the vlog was deleted.
 - Timer `moments.purge` (`Moments::purge`, hourly) — deletes for good what was kept for reports
   past the evidence period: deleted moments with their reactions, replaced or
   taken-back reactions, deleted vlogs (`Moments::purge_vlogs`); uploads
@@ -198,8 +210,9 @@ priority: the window is two minutes).
 
 ## Registrations
 
-- Subject `SUBJECT_TYPE_VLOG`: comments (its replies) while it is live; its
-  link is `/vlog/<id>`.
+- Subject `SUBJECT_TYPE_VLOG`: comments (its replies) and reactions while it is
+  live; its link is `/vlog/<id>`. On the map as `vlog.posted`, for a token with
+  `moments:read`.
 - Subjects `SUBJECT_TYPE_MOMENT` and `SUBJECT_TYPE_MOMENT_REACTION` (no comments
   or engagement reactions). For a report a moment resolves also after its
   deletion or its day, for its owner and everyone it was shown to unlocked; a

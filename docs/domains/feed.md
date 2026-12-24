@@ -72,9 +72,9 @@ coming back on a redelivery.
   gap never tells of hidden ones. `FeedEvent.happened` goes, when the entry is
   stored, to the friends who pass the same rules at that moment, and
   `gone_where_id` / `gone_user_id` to friends who may not have one any more (a map
-  without it ignores the event: [geo](geo.md#what-leaves-a-map-says-so)). A moment is in it without an entry in the log: the domain that
+  without it ignores the event: [geo](geo.md#what-leaves-a-map-says-so)). A moment and a 2-second vlog are in it without an entry in the log: the domain that
   has the thing says for each reader what the map gives them of it
-  (`SubjectResolver::map_entries`), because who sees a moment hangs on more than
+  (`SubjectResolver::map_entries`), because who sees them hangs on more than
   an audience ([moments](moments.md#who-sees-what)). Nothing is stored here, and it is in no
   log, feed or map story. An API token gets it only with the scope that domain's own reads take
   (`SubjectResolver::map_scope`, here `moments:read`).
@@ -195,11 +195,11 @@ Consumed (durable consumer `feed`):
   `social.user.blocked`, `social.follow.removed`,
   `social.circle.members_changed`, `social.circle.deleted`,
   `moments.moment.deleted` (friends' moments lock again for who deleted their
-  own). The open maps of
+  own), `moments.vlog.expired` (its 24 hours are over). The open maps of
   the owner's friends are looked at again (`crates/feed/src/gone.rs`);
   nothing stored changes.
-- `moments.moment.posted` — tells the open maps of those who may have the
-  moment; nothing is stored.
+- `moments.moment.posted`, `moments.vlog.posted` — tell the open maps of those who
+  may have the moment or the vlog; nothing is stored.
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or

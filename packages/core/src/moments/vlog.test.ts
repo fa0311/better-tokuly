@@ -1,6 +1,16 @@
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import type { moments } from "@tokuly/api";
-import { expect, test } from "vitest";
-import { cleanVlogCaption, VLOG_CAPTION_MAX, vlogHours } from "./vlog";
+import { expect, test, vi } from "vitest";
+import { applyFeedEvent } from "../happenings/listing";
+import { vlogKeys } from "./keys";
+import {
+  applyVlogEvent,
+  cleanVlogCaption,
+  forgetUserVlogs,
+  VLOG_CAPTION_MAX,
+  vlogHours,
+  vlogQueries,
+} from "./vlog";
 
 const vlog = (id: string, date: string, hour: number) => ({ id, date, hour }) as moments.Vlog;
 
@@ -22,4 +32,52 @@ test("vlogs are grouped by the hour they were posted in, in the order given", ()
 test("a comment is one trimmed line of at most the server's length", () => {
   expect(cleanVlogCaption("  おはよう\n ねむい  ")).toBe("おはよう ねむい");
   expect(Array.from(cleanVlogCaption("あ".repeat(150)))).toHaveLength(VLOG_CAPTION_MAX);
+});
+
+const placed = (id: string, userId: string) =>
+  ({ id, author: { id: userId }, where: { id: `w-${id}` } }) as moments.Vlog;
+
+test("a vlog that left the map keeps everything but its place, wherever it is held", () => {
+  const queryClient = new QueryClient();
+  const [a, b] = [placed("a", "aoi"), placed("b", "mei")];
+  queryClient.setQueryData(vlogKeys.vlog("a"), a);
+  queryClient.setQueryData(vlogKeys.day("2026-12-10"), [a, b]);
+  queryClient.setQueryData(vlogKeys.friends, { pages: [{ vlogs: [a, b] }], pageParams: [""] });
+  const held = () => [
+    queryClient.getQueryData<moments.Vlog>(vlogKeys.vlog("a"))?.where?.id,
+    ...(queryClient.getQueryData<moments.Vlog[]>(vlogKeys.day("2026-12-10")) ?? []).map(
+      ({ where }) => where?.id,
+    ),
+    ...(
+      queryClient.getQueryData<{ pages: { vlogs: moments.Vlog[] }[] }>(vlogKeys.friends)?.pages[0]
+        ?.vlogs ?? []
+    ).map(({ where }) => where?.id),
+  ];
+  applyFeedEvent(queryClient, { case: "goneWhereId", value: "w-a" });
+  expect(held()).toEqual([undefined, undefined, "w-b", undefined, "w-b"]);
+  applyFeedEvent(queryClient, { case: "goneUserId", value: "mei" });
+  expect(held()).toEqual([undefined, undefined, undefined, undefined, undefined]);
+});
+
+test("a screen that shows a vlog that went asks the server, others only forget it", async () => {
+  const queryClient = new QueryClient();
+  const getVlog = vi.fn(async ({ vlogId }: { vlogId: string }) => ({
+    vlog: placed(vlogId, "aoi"),
+  }));
+  const query = vlogQueries.vlog(() => ({ getVlog }) as never, "a");
+  const observer = new QueryObserver(queryClient, { ...query, retry: false });
+  const off = observer.subscribe(() => {});
+  await vi.waitFor(() => expect(observer.getCurrentResult().data?.id).toBe("a"));
+  queryClient.setQueryData(vlogKeys.vlog("b"), placed("b", "aoi"));
+
+  getVlog.mockRejectedValue(new Error("gone"));
+  applyVlogEvent(queryClient, { case: "vlogDeleted", value: { vlogId: "a" } as moments.VlogRef });
+  await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
+  expect(observer.getCurrentResult().data).toBeUndefined();
+
+  forgetUserVlogs(queryClient, "mei");
+  expect(queryClient.getQueryData(vlogKeys.vlog("b"))).toBeDefined();
+  forgetUserVlogs(queryClient, "aoi");
+  expect(queryClient.getQueryData(vlogKeys.vlog("b"))).toBeUndefined();
+  off();
 });

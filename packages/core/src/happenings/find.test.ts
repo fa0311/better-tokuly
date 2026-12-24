@@ -63,6 +63,12 @@ describe("a post on the viewer's map", () => {
     expect(listHappenings.mock.calls[0]?.[0]).toEqual({ whereId: "w1" });
   });
 
+  it("of a vlog is asked for the same way", async () => {
+    const { found, listHappenings } = clients({ whereId: "w1", listed: ["v1"] });
+    await findPost(new QueryClient(), found, { kind: "vlog", id: "v1" }, standing);
+    expect(listHappenings.mock.calls[0]?.[0]).toEqual({ whereId: "w1" });
+  });
+
   it("is not there when the server names no place, and nothing more is asked", async () => {
     const { found, listHappenings } = clients({ listed: ["n1"] });
     expect(await findPost(new QueryClient(), found, note, standing)).toBeNull();

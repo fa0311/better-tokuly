@@ -40,7 +40,7 @@ describe("the engagement of the rows of a list", () => {
 
 describe("a post as a subject", () => {
   it("is named and read back; a thing that is no post is none", () => {
-    for (const kind of ["note", "short", "video", "stream", "story", "moment"] as const)
+    for (const kind of ["note", "short", "video", "stream", "story", "moment", "vlog"] as const)
       expect(postKindOf(postSubject(kind, "x").type)).toBe(kind);
     expect(postKindOf(PLACE)).toBeUndefined();
     expect(postKindOf(undefined)).toBeUndefined();
