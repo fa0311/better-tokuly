@@ -175,6 +175,7 @@ test("a public video plays in a frame on another site, and nothing there moves o
     const menu = frame.getByRole(testInfo.project.name === "phone" ? "dialog" : "menu");
     await expect(menu).toBeVisible();
     await expect(menu).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(menu).toHaveCSS("opacity", "1");
     await shot(page, "video-settings");
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
@@ -361,7 +362,8 @@ test("the share sheet copies the code of a public video, and says so when there 
   await expect(page.getByText("埋め込めるのは、みんなに公開しているものだけだよ")).toBeVisible();
   check(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
 
-  // Signed in, on the embed itself: still nobody.
+  // Signed in, on the embed itself: still nobody. Listening starts there, past the last requests of the page left.
+  await page.goto(`/embed/watch/${open.shortId}`);
   const asked: Record<string, string>[] = [];
   page.on("request", async (sent) => {
     if (!sent.url().includes("/api/")) return;
@@ -369,7 +371,6 @@ test("the share sheet copies the code of a public video, and says so when there 
     const headers = await sent.allHeaders().catch(() => undefined);
     if (headers) asked.push(headers);
   });
-  await page.goto(`/embed/watch/${open.shortId}`);
   await page.locator("#play").click();
   await expect(page.getByTestId("video-player")).toBeVisible();
   await expect.poll(() => asked.length).toBeGreaterThan(0);
