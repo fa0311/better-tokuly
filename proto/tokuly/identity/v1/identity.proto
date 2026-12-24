@@ -625,8 +625,7 @@ service AccountService {
   rpc GetSettings(GetSettingsRequest) returns (GetSettingsResponse);
   // Changes the settings the request names and leaves every other as it is
   // stored, also while another device saves at the same moment. A request that
-  // names none is refused, and so is one in the binary encoding that names a
-  // setting this server does not know.
+  // names none is refused.
   // Errors: SETTINGS_INVALID.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
   // Gives the birthdate of an account that has none (clients ask when

@@ -468,7 +468,12 @@ test.describe("library", () => {
     request,
     me,
   }) => {
-    const assetId = await uploadPicture(request, me, stampPicture("a.png", BLUE, [0, 0, 0, 0]));
+    const assetId = await uploadPicture(
+      request,
+      me,
+      stampPicture("a.png", BLUE, [0, 0, 0, 0]),
+      "ASSET_PURPOSE_STAMP",
+    );
     await rpc(request, `${LIBRARY}/CreatePersonalStamp`, { assetId, name: "あおまる" }, me);
 
     await open(page, "/stamps/library?tab=personal");

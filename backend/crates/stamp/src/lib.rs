@@ -68,8 +68,6 @@ pub struct StampInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: StampConfig,
-    /// The media domain, for the deprecated `CutOutSubject` (`Stamp::serve_cutout_with`).
-    media: std::sync::OnceLock<tokuly_media::Media>,
 }
 
 /// The stamp domain. Cheap to clone.
@@ -105,16 +103,9 @@ impl Stamp {
                 text: &[],
             },
         ]);
-        let stamp = Self(Arc::new(StampInner { core, identity, cfg, media: std::sync::OnceLock::new() }));
+        let stamp = Self(Arc::new(StampInner { core, identity, cfg }));
         stamp.register_jobs();
         Ok(stamp)
-    }
-
-    /// Answers the deprecated `StampLibraryService.CutOutSubject` with the
-    /// media domain's cut-out (`MediaService.CutOutSubject`). Without it the
-    /// RPC answers `CUTOUT_UNAVAILABLE`.
-    pub fn serve_cutout_with(&self, media: tokuly_media::Media) {
-        let _ = self.media.set(media);
     }
 
     /// Registers the four stamp services on the Connect router.

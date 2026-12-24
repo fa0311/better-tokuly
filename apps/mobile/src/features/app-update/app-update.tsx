@@ -58,11 +58,10 @@ const AppReleaseSchema = v.object({
   android: v.fallback(v.nullable(v.string()), null),
   ios: v.fallback(v.nullable(v.string()), null),
   latest: v.fallback(v.nullable(v.string()), null),
-  // Servers before pre-release channels send neither: then only `latest` is offered.
   prerelease: v.fallback(v.nullable(v.string()), null),
   androidPrerelease: v.fallback(v.nullable(v.string()), null),
   minimum: v.fallback(v.nullable(v.string()), null),
-  // The official releases, for an app installed from GitHub's APK; servers before it send none.
+  // The official releases, for an app installed from GitHub's APK.
   releases: v.fallback(
     v.nullable(
       v.object({
@@ -104,7 +103,7 @@ async function look(force = false): Promise<void> {
     const parsed = v.safeParse(AppReleaseSchema, await response.json());
     if (parsed.success) useUpdate.setState({ release: parsed.output });
   } catch {
-    // Offline or an older server without the file: nothing to say, the next start looks again.
+    // Offline, or no file there: nothing to say, the next start looks again.
   }
 }
 

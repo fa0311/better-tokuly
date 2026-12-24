@@ -157,7 +157,6 @@ impl Domains {
         let wallet = Wallet::new(core.clone(), identity.clone(), cfg.wallet)?;
         let monetization = Monetization::new(core.clone(), identity.clone(), cfg.monetization)?;
         let stamp = Stamp::new(core.clone(), identity.clone(), cfg.stamp)?;
-        stamp.serve_cutout_with(media.clone());
         let notify = Notify::new(core.clone(), identity.clone(), cfg.notify)?;
         let admin = Admin::new(core.clone(), identity.clone(), cfg.admin)?;
         let feed = Feed::new(core.clone(), identity.clone(), geo.clone(), cfg.feed)?;

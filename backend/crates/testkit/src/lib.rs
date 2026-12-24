@@ -383,17 +383,6 @@ impl TestApp {
         })
     }
 
-    /// [`Self::call`] in the binary encoding, which the apps speak, with the
-    /// bytes as given: for what another version of a client may send.
-    pub async fn call_bytes(
-        &self,
-        procedure: &str,
-        user: Option<&TestUser>,
-        request: &[u8],
-    ) -> Result<Bytes, RpcError> {
-        self.unary(self.request(procedure, user, "application/proto", Bytes::copy_from_slice(request))).await
-    }
-
     /// [`Self::call`] with the whole answer as it goes out, error or not:
     /// status, headers and body. For tests that two answers are the same.
     pub async fn raw<Req: Serialize>(

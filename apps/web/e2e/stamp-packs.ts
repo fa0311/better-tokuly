@@ -94,6 +94,7 @@ export async function draftPack(
       request,
       creator,
       stampPicture(`s${index}.png`, index % 2 === 0 ? RED : BLUE, [0, 0, 0, 0]),
+      "ASSET_PURPOSE_STAMP",
     );
     stamps.push({ assetId, name: `${name}${index + 1}` });
   }

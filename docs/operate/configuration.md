@@ -238,6 +238,6 @@ the server names each one's APK, its size and its SHA-256 from the release's `SH
   older than it (an app on a release is never offered a pre-release); an app updating from GitHub is offered that
   release's APK, when it is an official release. Set it only to hold updates back, for example
   while a store review lags behind the release.
-- `TOKULY_APP_MINIMUM_VERSION`: an app older than this shows only a screen asking to update, because this server no
-  longer works with it. Raise it only when a release says the server dropped what older apps need. Unset, the app
-  never blocks.
+- `TOKULY_APP_MINIMUM_VERSION`: an app older than this shows only a screen asking to update. An app that does not fit
+  this server's [API version](../develop/proto.md#the-apis-version) is asked by itself, so set it only for a reason of
+  your own, or against apps from before the API had a version. Unset, no app is held back by its own version.

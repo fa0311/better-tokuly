@@ -210,16 +210,11 @@ pub(crate) async fn update(
     Ok(after)
 }
 
-/// Refuses a request that names no setting, or (told by the fields the
-/// message does not have) one this server does not know: answered with a
-/// success, either would look saved.
+/// Refuses a request that names no setting: answered with a success, it
+/// would look saved.
 pub(crate) fn ensure_names_a_setting(request: &UpdateSettingsRequest) -> AppResult<()> {
     let privacy = request.privacy_change.as_option();
     let appearance = request.appearance_change.as_option();
-    let unknown = !request.__buffa_unknown_fields.is_empty()
-        || privacy.is_some_and(|change| !change.__buffa_unknown_fields.is_empty())
-        || appearance.is_some_and(|change| !change.__buffa_unknown_fields.is_empty());
-    ensure!(!unknown, invalid, "SETTINGS_INVALID", "the request names a setting this server does not know");
     // By what is on the wire, not by comparing with an empty change: to that comparison
     // `custom_colors` set to no colours (back to the app's own) is the same as not named.
     let named = privacy.is_some_and(|change| change.encoded_len() > 0)

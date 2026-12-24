@@ -425,7 +425,7 @@
 
 # What a client must answer before a sign-up, a password reset mail and a sign-in after repeated
 # failures: `off`, or `pow`, a proof of work the device computes by itself (nobody is shown
-# anything, no third party is asked). Apps older than this setting cannot answer.
+# anything, no third party is asked).
 # (TOKULY_CHALLENGE; console; restart: api, worker; one of: off, pow)
 # challenge = "off"
 

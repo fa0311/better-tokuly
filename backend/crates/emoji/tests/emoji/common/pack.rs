@@ -93,7 +93,7 @@ pub async fn processed_picture(ctx: &Ctx, owner: &TestUser, bytes: &[u8], file_n
     let upload = tokuly_media::create_asset_from_file(
         &ctx.app.core,
         owner.id,
-        AssetPurpose::ASSET_PURPOSE_STAMP,
+        AssetPurpose::ASSET_PURPOSE_CUSTOM_EMOJI,
         &path,
         file_name,
     )
