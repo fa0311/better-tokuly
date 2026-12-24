@@ -21,6 +21,7 @@ import { useMap } from "../map-view";
 import { useMapUi } from "../ui-store";
 import { HappeningsCanvas } from "./canvas";
 import { Flights } from "./flights";
+import { Glow } from "./glow";
 import { useOpenHappening } from "./open";
 import { RecapLayer } from "./recap";
 import { useHappeningSources } from "./sources";
@@ -35,6 +36,7 @@ export function HappeningsLayer() {
   return (
     <>
       <LayerSync />
+      <Glow />
       <Flights />
       <LayerCanvas />
       <RecapLayer />
