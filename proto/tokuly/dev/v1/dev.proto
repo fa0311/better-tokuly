@@ -1220,7 +1220,11 @@ service MiniAppService {
 
 // Reviewing mini apps. Moderators only (`FORBIDDEN`); session only.
 service MiniAppReviewService {
-  // Manifests waiting for review, longest waiting first.
+  // Mini apps for staff: those waiting for review (longest waiting first),
+  // those people can open (last approved first) or those taken down (last
+  // first), each with what staff decided before. `query` keeps those whose
+  // name contains it, ignoring case. Errors: QUERY_TOO_LONG (over 50
+  // characters).
   rpc ListMiniAppReviews(ListMiniAppReviewsRequest) returns (ListMiniAppReviewsResponse);
   // Approves or rejects the revision of a draft the moderator looked at.
   // Approving makes it the copy people open. The owner is notified.
@@ -1232,6 +1236,13 @@ service MiniAppReviewService {
   // whatever its manifest says. The owner is notified when it changes.
   // Errors: MINI_APP_NOT_FOUND, OWN_APP.
   rpc MarkMiniApp(MarkMiniAppRequest) returns (MarkMiniAppResponse);
+  // Takes the approved copy down: nobody opens it, what people granted it is
+  // withdrawn and its server's sign-ins end. The rest of the application
+  // keeps working (moderation takes down a whole application). The owner is
+  // notified with the reason and may submit a changed manifest. Errors:
+  // MINI_APP_NOT_FOUND (none is approved), OWN_APP, REVIEW_NOTE_REQUIRED,
+  // REVIEW_NOTE_TOO_LONG.
+  rpc TakeDownMiniApp(TakeDownMiniAppRequest) returns (TakeDownMiniAppResponse);
 }
 
 enum MiniAppReviewState {
@@ -1243,6 +1254,30 @@ enum MiniAppReviewState {
   MINI_APP_REVIEW_STATE_APPROVED = 3;
   // `review_note` says why.
   MINI_APP_REVIEW_STATE_REJECTED = 4;
+  // Staff took the approved copy down; `review_note` says why.
+  MINI_APP_REVIEW_STATE_TAKEN_DOWN = 5;
+}
+
+enum MiniAppDecisionKind {
+  MINI_APP_DECISION_KIND_UNSPECIFIED = 0;
+  MINI_APP_DECISION_KIND_APPROVED = 1;
+  MINI_APP_DECISION_KIND_REJECTED = 2;
+  MINI_APP_DECISION_KIND_TAKEN_DOWN = 3;
+  MINI_APP_DECISION_KIND_MARKED_ADULTS_ONLY = 4;
+  MINI_APP_DECISION_KIND_UNMARKED_ADULTS_ONLY = 5;
+}
+
+// Something staff decided about a mini app.
+message MiniAppDecision {
+  MiniAppDecisionKind kind = 1;
+  // As the owner was told; may be empty.
+  string reason = 2;
+  // The mini app's name and launch URL then.
+  string name = 3;
+  string launch_url = 4;
+  // Unset when the account is gone.
+  tokuly.common.v1.UserSummary moderator = 5;
+  google.protobuf.Timestamp decided_at = 6;
 }
 
 // What a mini app is: reviewed as a whole.
@@ -1280,7 +1315,7 @@ message MiniAppReview {
   MiniAppReviewState state = 4;
   // Grows with every change of the draft; a review names the one it read.
   int32 revision = 5;
-  // Why staff rejected it; empty otherwise.
+  // Why staff rejected it or took it down; empty otherwise.
   string review_note = 6;
   google.protobuf.Timestamp submitted_at = 7;
   google.protobuf.Timestamp reviewed_at = 8;
@@ -1289,6 +1324,9 @@ message MiniAppReview {
   google.protobuf.Timestamp approved_at = 10;
   // Staff marked it adults only, whatever the manifest says.
   bool marked_adults_only = 11;
+  // What staff decided, newest first, at most 10. For staff only: the owner
+  // is told each decision as it is made.
+  repeated MiniAppDecision decisions = 12;
 }
 
 // A mini app as it is opened: its approved copy, or its owner's draft.
@@ -1476,8 +1514,19 @@ message GetMiniAppPeopleResponse {
   repeated MiniAppPerson people = 1;
 }
 
+enum MiniAppReviewList {
+  // Read as `WAITING`.
+  MINI_APP_REVIEW_LIST_UNSPECIFIED = 0;
+  MINI_APP_REVIEW_LIST_WAITING = 1;
+  // People can open them (a changed draft may wait beside it).
+  MINI_APP_REVIEW_LIST_PUBLISHED = 2;
+  MINI_APP_REVIEW_LIST_TAKEN_DOWN = 3;
+}
+
 message ListMiniAppReviewsRequest {
   tokuly.common.v1.PageRequest page = 1;
+  MiniAppReviewList list = 2;
+  string query = 3;
 }
 
 message ListMiniAppReviewsResponse {
@@ -1504,5 +1553,15 @@ message MarkMiniAppRequest {
 }
 
 message MarkMiniAppResponse {
+  MiniAppReview review = 1;
+}
+
+message TakeDownMiniAppRequest {
+  string app_id = 1;
+  // Shown to the owner. At most 500 characters.
+  string reason = 2;
+}
+
+message TakeDownMiniAppResponse {
   MiniAppReview review = 1;
 }

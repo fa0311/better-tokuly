@@ -14,7 +14,7 @@ where
     Req: serde::Serialize,
     Res: serde::de::DeserializeOwned,
 {
-    let service = if matches!(method, "ListMiniAppReviews" | "ReviewMiniApp" | "MarkMiniApp") {
+    let service = if matches!(method, "ListMiniAppReviews" | "ReviewMiniApp" | "MarkMiniApp" | "TakeDownMiniApp") {
         REVIEW_SERVICE
     } else {
         MINI_APP_SERVICE
@@ -1162,4 +1162,99 @@ async fn staff_mark_a_mini_app_adults_only_whatever_its_manifest_says() {
 
     mark(&ctx, &mod_, &app_id, false).await.unwrap();
     open(&ctx, &teen, &app_id).await.expect("open to everybody again");
+}
+
+async fn take_down(ctx: &Ctx, by: &TestUser, app_id: &str, reason: &str) -> Result<MiniAppReview, RpcError> {
+    let request = TakeDownMiniAppRequest { app_id: app_id.into(), reason: reason.into(), ..Default::default() };
+    let answer: TakeDownMiniAppResponse = call(ctx, "TakeDownMiniApp", by, &request).await?;
+    Ok(answer.review.into_option().unwrap())
+}
+
+/// The mini app `app_id` as staff see it in `list`, if it is there.
+async fn in_list(ctx: &Ctx, staff: &TestUser, list: MiniAppReviewList, app_id: &str) -> Option<MiniAppReview> {
+    let mut cursor = String::new();
+    loop {
+        let request = ListMiniAppReviewsRequest {
+            list: list.into(),
+            page: tokuly_proto::common::PageRequest { cursor, limit: 100, ..Default::default() }.into(),
+            ..Default::default()
+        };
+        let listed: ListMiniAppReviewsResponse =
+            call(ctx, "ListMiniAppReviews", staff, &request).await.expect("listed");
+        if let Some(found) = listed.reviews.into_iter().find(|review| review.app_id == app_id) {
+            return Some(found);
+        }
+        cursor = listed.page.into_option().map(|page| page.next_cursor).unwrap_or_default();
+        if cursor.is_empty() {
+            return None;
+        }
+    }
+}
+
+#[tokio::test]
+async fn one_taken_down_opens_for_nobody_until_a_changed_one_is_approved() {
+    use MiniAppReviewList::{
+        MINI_APP_REVIEW_LIST_PUBLISHED as PUBLISHED, MINI_APP_REVIEW_LIST_TAKEN_DOWN as TAKEN_DOWN,
+        MINI_APP_REVIEW_LIST_WAITING as WAITING,
+    };
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app_id = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    grant(&ctx, &eve, &app_id, &["profile"]).await.unwrap();
+    assert!(in_list(&ctx, &mod_, PUBLISHED, &app_id).await.is_some());
+    // An update waits beside it.
+    set(&ctx, &dana, &manifest(&app_id, "https://warikan.example/next", &["profile"])).await;
+    submit(&ctx, &dana, &app_id).await.unwrap();
+
+    assert_eq!(take_down(&ctx, &eve, &app_id, "x").await.unwrap_err().reason, "FORBIDDEN");
+    assert_eq!(take_down(&ctx, &mod_, &app_id, " ").await.unwrap_err().reason, "REVIEW_NOTE_REQUIRED");
+    let own = approved(&ctx, &mod_, &ctx.app.user_with_roles("mod2", &["moderator"]).await, &[]).await;
+    assert_eq!(take_down(&ctx, &mod_, &own, "x").await.unwrap_err().reason, "OWN_APP");
+    let taken = take_down(&ctx, &mod_, &app_id, "にせのログイン画面が出る").await.unwrap();
+    assert_eq!(taken.state.as_known(), Some(MiniAppReviewState::MINI_APP_REVIEW_STATE_TAKEN_DOWN));
+    assert!(taken.live.as_option().is_none());
+
+    assert_eq!(open(&ctx, &eve, &app_id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    assert!(!in_store(&ctx, &eve, &app_id).await);
+    assert_eq!(take_down(&ctx, &mod_, &app_id, "x").await.unwrap_err().reason, "MINI_APP_NOT_FOUND", "nothing is left");
+    assert!(in_list(&ctx, &mod_, PUBLISHED, &app_id).await.is_none());
+    assert!(in_list(&ctx, &mod_, WAITING, &app_id).await.is_none(), "the update does not wait any more");
+    assert!(in_list(&ctx, &mod_, TAKEN_DOWN, &app_id).await.is_some());
+
+    // Its developer is told why, once, and changes it before it is reviewed again.
+    assert_eq!(ctx.notifications(dana.id, "dev.mini_app_taken_down").await.len(), 1);
+    let request = GetMiniAppReviewRequest { app_id: app_id.clone(), ..Default::default() };
+    let seen: GetMiniAppReviewResponse = call(&ctx, "GetMiniAppReview", &dana, &request).await.unwrap();
+    let seen = seen.review.into_option().unwrap();
+    assert_eq!(seen.review_note, "にせのログイン画面が出る");
+    assert!(seen.decisions.is_empty(), "who decided is for staff");
+    assert_eq!(submit(&ctx, &dana, &app_id).await.unwrap_err().reason, "MINI_APP_UNCHANGED");
+    let fixed = set(&ctx, &dana, &manifest(&app_id, LAUNCH_URL, &["profile"])).await;
+    submit(&ctx, &dana, &app_id).await.unwrap();
+    let waiting = in_list(&ctx, &mod_, WAITING, &app_id).await.expect("waits again");
+    let kinds: Vec<_> = waiting.decisions.iter().filter_map(|decision| decision.kind.as_known()).collect();
+    assert_eq!(
+        kinds,
+        [MiniAppDecisionKind::MINI_APP_DECISION_KIND_TAKEN_DOWN, MiniAppDecisionKind::MINI_APP_DECISION_KIND_APPROVED]
+    );
+    assert_eq!(waiting.decisions[0].moderator.as_option().unwrap().id, mod_.id.to_string());
+    review(&ctx, &mod_, &app_id, fixed.revision, true, "").await.unwrap();
+    assert!(open(&ctx, &eve, &app_id).await.unwrap().granted_scopes.is_empty(), "it asks again");
+}
+
+#[tokio::test]
+async fn what_staff_decided_outlives_the_mini_app_but_not_its_application() {
+    let ctx = start().await;
+    let (dana, mod_) = (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let app_id = approved(&ctx, &dana, &mod_, &[]).await;
+    mark(&ctx, &mod_, &app_id, true).await.unwrap();
+    take_down(&ctx, &mod_, &app_id, "spam").await.unwrap();
+    let request = DeleteMiniAppRequest { app_id: app_id.clone(), ..Default::default() };
+    call::<_, DeleteMiniAppResponse>(&ctx, "DeleteMiniApp", &dana, &request).await.unwrap();
+
+    set(&ctx, &dana, &manifest(&app_id, LAUNCH_URL, &[])).await;
+    submit(&ctx, &dana, &app_id).await.unwrap();
+    let again = in_list(&ctx, &mod_, MiniAppReviewList::MINI_APP_REVIEW_LIST_WAITING, &app_id).await.unwrap();
+    assert_eq!(again.decisions.len(), 3, "taken out and put back, the record is the same");
 }

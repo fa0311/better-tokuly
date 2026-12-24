@@ -285,6 +285,11 @@ impl DataExporter for DevExporter {
                         'live_launch_url', m.live_launch_url, 'approved_at', m.approved_at)
                  FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1 ORDER BY m.app_id"
             ).await?,
+            // Not who decided: that is another person's.
+            "mini_app_decisions": section(
+                "SELECT jsonb_build_object('app_id', d.app_id, 'decision', d.kind, 'name', d.name, 'launch_url', d.launch_url, 'reason', d.reason, 'decided_at', d.decided_at)
+                 FROM dev_mini_app_decisions d JOIN dev_apps p ON p.id = d.app_id WHERE p.owner_id = $1 ORDER BY d.decided_at, d.id"
+            ).await?,
             "mini_app_grants": section(
                 "SELECT jsonb_build_object('app_id', g.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
                  FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id WHERE g.user_id = $1 ORDER BY g.app_id, g.draft"

@@ -539,4 +539,67 @@ test.describe("mini apps", () => {
     await mark.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("developer.png") });
   });
+
+  test("staff review one in words, and take it down with a reason its developer reads", async ({
+    page,
+    request,
+    me,
+  }, testInfo) => {
+    const name = `止める ${crypto.randomUUID().slice(0, 6)}`;
+    const { app } = await rpc<{ app: { id: string } }>(
+      request,
+      "tokuly.dev.v1.AppService/CreateApp",
+      {
+        name,
+        redirectUris: ["https://example.com/callback"],
+        scopes: ["notes:read"],
+        clientType: "APP_CLIENT_TYPE_PUBLIC",
+      },
+      me,
+    );
+    const manifest = {
+      appId: app.id,
+      name,
+      launchUrl: `${sample.origin}/`,
+      scopes: ["profile", "friends"],
+    };
+    await rpc(request, `${MINI_APPS}/SetMiniAppManifest`, manifest, me);
+    await rpc(request, `${MINI_APPS}/SubmitMiniApp`, { appId: app.id }, me);
+
+    await signInAs(page, await adminAccount(request));
+    await page.goto("/admin/mini-apps");
+    await page.getByTestId("mini-app-search").fill(name);
+    const card = page.getByTestId("mini-app-review");
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText("あなたの表示名とアイコンを見る");
+    await expect(card.getByTestId("review-permissions").getByRole("listitem")).toHaveCount(2);
+    await page.screenshot({ path: testInfo.outputPath("waiting.png") });
+    await card.getByRole("button", { name: "承認する" }).click();
+    await expect(card).toHaveCount(0);
+
+    await page.getByRole("tab", { name: "公開中" }).click();
+    await expect(page).toHaveURL(/list=published/);
+    await expect(card).toHaveCount(1);
+    await expect(card.getByTestId("review-decisions")).toContainText("承認");
+    await page.screenshot({ path: testInfo.outputPath("published.png") });
+    await card.getByRole("button", { name: "公開を止める" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "公開を止める" })).toBeDisabled();
+    await dialog.getByLabel("理由（作者に届くよ）").fill("にせのログイン画面が出るよ");
+    await page.screenshot({ path: testInfo.outputPath("dialog.png") });
+    await dialog.getByRole("button", { name: "公開を止める" }).click();
+    await expect(card).toHaveCount(0);
+    await page.getByRole("tab", { name: "停止ずみ" }).click();
+    await expect(card.getByTestId("review-decisions")).toContainText("にせのログイン画面が出るよ");
+    await page.screenshot({ path: testInfo.outputPath("taken-down.png") });
+
+    await signInAs(page, me);
+    await page.goto(`/miniapps/${app.id}`);
+    await expect(page.getByRole("heading", { name: "このミニアプリは開けないよ" })).toBeVisible();
+    await page.goto(`/developers/apps/${app.id}`);
+    await expect(page.getByTestId("mini-app-state")).toHaveText("公開停止");
+    await expect(page.getByText(/にせのログイン画面が出るよ/)).toBeVisible();
+    await page.getByTestId("mini-app-state").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("developer.png") });
+  });
 });

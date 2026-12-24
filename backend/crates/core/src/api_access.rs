@@ -438,6 +438,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListMiniAppReviews", Session, SignedIn),
         ("ReviewMiniApp", Session, SignedIn),
         ("MarkMiniApp", Session, SignedIn),
+        ("TakeDownMiniApp", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.ReferenceService", &[
         ("ListServices", Any, Anyone),
