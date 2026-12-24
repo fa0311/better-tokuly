@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
+import { shownAccount } from "@tokuly/core/hosts";
 import { kindFromSlug } from "@tokuly/core/search";
 import { Globe } from "lucide-react";
 import { Page } from "#/components/ui/page";
@@ -77,7 +78,9 @@ function RemoteAddressLink({ address }: { address: string }) {
       className="sticker mb-5 flex items-center gap-3 rounded-card bg-surface px-4 py-3 font-bold hover:bg-surface-2"
     >
       <Globe className="size-5 shrink-0 text-brand" aria-hidden />
-      <span className="min-w-0 flex-1 truncate">{t("following.openAddress", { address })}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {t("following.openAddress", { address: shownAccount(address) })}
+      </span>
     </Link>
   );
 }

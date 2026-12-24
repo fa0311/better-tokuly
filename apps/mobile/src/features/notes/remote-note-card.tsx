@@ -1,5 +1,5 @@
 import { engagement, notes, toMillis } from "@tokuly/api";
-import { shownName } from "@tokuly/core/hosts";
+import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
@@ -69,12 +69,12 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
             <UserName
               user={note.author}
               drawName={(name, size) =>
-                remoteEmojiText(name || origin.address, origin.authorEmojis, size)
+                remoteEmojiText(name || shownAccount(origin.address), origin.authorEmojis, size)
               }
               onPress={() => openRemoteProfile(origin.address)}
             />
             <Text className="shrink text-sm text-ink-faint" numberOfLines={1}>
-              {origin.address}
+              {shownAccount(origin.address)}
             </Text>
             <Text className="ml-auto text-xs text-ink-faint">
               {noteAge(toMillis(note.createdAt))}

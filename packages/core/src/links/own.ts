@@ -8,6 +8,12 @@ export function hostOf(url: string): string {
   }
 }
 
+/** The origin of a web address, its host as `hostOf` has it (`https://xn--w8j2f.com`); "" for no address. */
+export function originOf(url: string): string {
+  const host = /^https?:/i.test(url) && hostOf(url);
+  return host ? `${new URL(url).protocol}//${host}` : "";
+}
+
 /** Whether `url` is an address of this instance (`origin`: where the app is served from). */
 export function isOwnLink(url: string, origin: string): boolean {
   // The scheme does not make another site: a link typed as http:// names the same page.

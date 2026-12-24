@@ -9,6 +9,7 @@ import {
   inviteHref,
 } from "@tokuly/core/community";
 import { inviteNoteRule } from "@tokuly/core/community/rules";
+import { ownAddress } from "@tokuly/core/hosts";
 import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -273,7 +274,9 @@ function InviteQrDialog({
             {qr && <img src={qr} alt={t("invite.qrAlt")} className="size-full" />}
           </div>
           <code className="font-mono text-2xl font-black tracking-[0.15em]">{invite.code}</code>
-          <p className="max-w-full break-all text-center text-sm text-ink-soft">{link}</p>
+          <p className="max-w-full break-all text-center text-sm text-ink-soft">
+            {ownAddress(link)}
+          </p>
           <Button
             icon={<Copy className="size-4" />}
             onClick={async () => {

@@ -1,4 +1,5 @@
 import type { ask } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import { Download, Link2, Send, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -119,7 +120,7 @@ export function ShareSheet({
               className="truncate rounded-2xl bg-surface-2 px-3 py-2.5 text-sm font-bold text-ink-soft"
               data-testid="share-url"
             >
-              {card.url}
+              {ownAddress(card.url)}
             </p>
             <Button block icon={<Link2 className="size-4" />} onClick={copy}>
               {t("share.copy")}

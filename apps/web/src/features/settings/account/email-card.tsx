@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { ownAccount } from "@tokuly/core/hosts";
 import { currentPasswordRule, emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react";
 import { useState } from "react";
@@ -23,7 +24,8 @@ export function EmailCard({ me }: { me: identity.Me }) {
 
   const resend = useMutation({
     mutationFn: () => authClient().requestEmailVerification({}),
-    onSuccess: () => toast.success(t("account.email.verificationSent", { email: me.email })),
+    onSuccess: () =>
+      toast.success(t("account.email.verificationSent", { email: ownAccount(me.email) })),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
@@ -34,7 +36,7 @@ export function EmailCard({ me }: { me: identity.Me }) {
           className="min-w-0 break-all text-lg font-black leading-snug"
           data-testid="account-email"
         >
-          {me.email}
+          {ownAccount(me.email)}
         </p>
         {me.emailVerified ? (
           <StateChip tone="good" icon={<BadgeCheck />}>
@@ -56,7 +58,7 @@ export function EmailCard({ me }: { me: identity.Me }) {
           role="status"
           className="mt-3 rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold leading-relaxed"
         >
-          {t("account.email.changePending", { email: pendingEmail })}
+          {t("account.email.changePending", { email: ownAccount(pendingEmail) })}
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">

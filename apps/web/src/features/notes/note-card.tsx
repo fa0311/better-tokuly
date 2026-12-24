@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
-import { siteName } from "@tokuly/core/hosts";
+import { shownAddress, siteName } from "@tokuly/core/hosts";
 import { plainLink } from "@tokuly/core/media";
 import { EyeOff, Link2, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
@@ -503,7 +503,7 @@ function LinkPreviewCard({ preview }: { preview: media.LinkPreview }) {
           <span className="truncate">{host}</span>
         </span>
         <span className="mt-0.5 line-clamp-2 text-sm font-black leading-snug">
-          {preview.title || preview.url}
+          {preview.title || shownAddress(preview.url)}
         </span>
         {preview.description && (
           <span className="mt-0.5 line-clamp-1 text-xs text-ink-soft">{preview.description}</span>

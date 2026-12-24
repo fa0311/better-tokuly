@@ -12,6 +12,7 @@ import {
   manages,
   putAnswer,
 } from "@tokuly/core/chat";
+import { ownAddress } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { Copy, Plus, RefreshCw, Share2, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -269,7 +270,7 @@ function InviteDetail({
             />
           </View>
           <Text selectable testID="invite-url" className="text-center text-sm font-bold text-ink">
-            {invite.url}
+            {ownAddress(invite.url)}
           </Text>
         </View>
       )}

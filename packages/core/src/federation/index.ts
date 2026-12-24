@@ -5,6 +5,7 @@
  * The screens stay in each app.
  */
 import { federation } from "@tokuly/api";
+import { hostOf } from "../links/own";
 import { type ClientSource, nextCursor } from "../query";
 
 type Federation = ClientSource<typeof federation.FederationService>;
@@ -69,15 +70,27 @@ export const federationQueries = {
   }),
 };
 
+/**
+ * `@name@host` for what a person typed as an account elsewhere, `null` for any
+ * other text. The first `@` is optional and the host is written in any
+ * alphabet; it comes back as the wire has it (`@yuki@xn--w8j2f.com`), the
+ * spelling the server keeps and compares.
+ */
+function readAddress(text: string): string | null {
+  const [, name, typed] = /^@?([A-Za-z0-9_.-]{1,64})@([^\s@/?#\\%]+)$/.exec(text.trim()) ?? [];
+  const host = typed && hostOf(`https://${typed}`);
+  return host ? `@${name}@${host}` : null;
+}
+
 /** Whether a text is an address of the fediverse: `@name@host` (the first `@` optional). */
 export function isRemoteAddress(text: string): boolean {
-  return /^@?[A-Za-z0-9_.-]{1,64}@[A-Za-z0-9.-]+(:\d+)?$/.test(text.trim());
+  return readAddress(text) !== null;
 }
 
 /** An address as `@name@host`, whether it was typed with the first `@` or not. */
 export function normalizeAddress(text: string): string {
   const trimmed = text.trim();
-  return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
+  return readAddress(trimmed) ?? (trimmed.startsWith("@") ? trimmed : `@${trimmed}`);
 }
 
 /** The server of an address (`@name@host` → `host`); "" for anything else. */

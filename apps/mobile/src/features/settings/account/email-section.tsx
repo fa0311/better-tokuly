@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
+import { ownAccount } from "@tokuly/core/hosts";
 import { emailRule } from "@tokuly/core/session/rules";
 import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
@@ -35,7 +36,7 @@ export function EmailSection({ me }: { me: identity.Me }) {
         account.api.service(identity.AuthService).requestEmailVerification({}),
       ),
     onSuccess: (sent) => {
-      if (sent) toast.success(t("account.email.verificationSent", { email: me.email }));
+      if (sent) toast.success(t("account.email.verificationSent", { email: ownAccount(me.email) }));
     },
     onError: (error) => toast.error(refusal(error, {}).message),
   });
@@ -44,7 +45,7 @@ export function EmailSection({ me }: { me: identity.Me }) {
     <Section title={t("account.email.title")}>
       <View className="gap-3 p-4">
         <Text testID="account-email" selectable className="text-lg font-black text-ink">
-          {me.email}
+          {ownAccount(me.email)}
         </Text>
         <View
           className={`flex-row items-center gap-1.5 self-start rounded-full px-3 py-1 ${me.emailVerified ? "bg-mint" : "bg-sun"}`}
@@ -62,7 +63,7 @@ export function EmailSection({ me }: { me: identity.Me }) {
             accessibilityRole="alert"
             className="rounded-control bg-brand-soft px-4 py-3 text-sm font-bold text-ink"
           >
-            {t("account.email.changePending", { email: pending })}
+            {t("account.email.changePending", { email: ownAccount(pending) })}
           </Text>
         )}
         <View className="flex-row flex-wrap gap-2">

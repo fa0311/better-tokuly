@@ -1,4 +1,5 @@
 import { checkServer } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import { serverAddress } from "@tokuly/core/server";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -20,7 +21,7 @@ type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed";
  */
 export function ServerScreen() {
   const { t } = useTranslation("mobile");
-  const [input, setInput] = useState(SERVER_URL || OFFERED_SERVER);
+  const [input, setInput] = useState(ownAddress(SERVER_URL || OFFERED_SERVER));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
 

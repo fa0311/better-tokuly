@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
   cardMessage,
@@ -462,7 +463,7 @@ function Host({
           </Text>
           <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
             {draft
-              ? t("miniApps.draft", { origin })
+              ? t("miniApps.draft", { origin: shownAddress(origin) })
               : t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
           </Text>
         </View>

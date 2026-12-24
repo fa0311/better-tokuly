@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
+import { ownAddress } from "@tokuly/core/hosts";
 import { Copy } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -73,7 +74,7 @@ export function InviteCard() {
       </div>
       {url && (
         <p className="max-w-full truncate rounded-full bg-surface-2 px-4 py-2 text-sm font-bold">
-          {url}
+          {ownAddress(url)}
         </p>
       )}
       <div className="flex gap-2">

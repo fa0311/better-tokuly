@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check, Send } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -50,7 +51,8 @@ export function ConsentSheet({
               <EmojiText text={miniApp.name} />
             </p>
             <p className="truncate text-sm text-ink-soft">
-              {t("byline", { handle: miniApp.developer?.handle ?? "" })} · {miniApp.origin}
+              {t("byline", { handle: miniApp.developer?.handle ?? "" })} ·{" "}
+              {shownAddress(miniApp.origin)}
             </p>
           </div>
         </div>

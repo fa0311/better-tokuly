@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { shownAddress } from "@tokuly/core/hosts";
 import { ChevronRight, Plus, RefreshCw, RotateCw, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -255,7 +256,7 @@ export function WebhooksScreen({ botId }: { botId: string }) {
               <li key={webhook.id}>
                 <ListRow
                   onClick={() => open(webhook.id)}
-                  title={<span className="font-mono text-sm">{webhook.url}</span>}
+                  title={<span className="font-mono text-sm">{shownAddress(webhook.url)}</span>}
                   subtitle={
                     webhook.description ||
                     t("webhooks.eventCount", { count: webhook.eventTypes.length })
@@ -424,7 +425,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
             </span>
           )}
         </p>
-        <p className="mt-2 font-mono text-sm font-bold break-all">{webhook.url}</p>
+        <p className="mt-2 font-mono text-sm font-bold break-all">{shownAddress(webhook.url)}</p>
         {webhook.description && <p className="mt-1 text-sm text-ink-soft">{webhook.description}</p>}
         <dl className="mt-3">
           <Fact label={t("webhooks.secret")}>

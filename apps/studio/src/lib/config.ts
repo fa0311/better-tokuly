@@ -8,14 +8,14 @@
  * development build (`pnpm dev`, `tauri dev`) talks to it, or to the web dev
  * server, without asking.
  */
-import { keptServer } from "@tokuly/core/server";
+import { builtServer, keptServer } from "@tokuly/core/server";
 
 const SERVER_KEY = "tokuly.studio.server";
 
 /** The address the server screen offers before anything is typed. */
-export const OFFERED_SERVER = (
-  import.meta.env.VITE_TOKULY_URL ?? (import.meta.env.DEV ? "http://localhost:3000" : "")
-).replace(/\/+$/, "");
+export const OFFERED_SERVER =
+  builtServer(import.meta.env.VITE_TOKULY_URL) ||
+  (import.meta.env.DEV ? "http://localhost:3000" : "");
 
 /** Plain http is taken for this machine and private networks in development only. */
 export const ALLOW_LOCAL_HTTP = import.meta.env.DEV;

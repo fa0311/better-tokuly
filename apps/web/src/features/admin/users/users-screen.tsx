@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type admin, toMillis } from "@tokuly/api";
+import { shownAccount } from "@tokuly/core/hosts";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
@@ -60,7 +61,7 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
       header: t("users.columns.email"),
       cell: (row) => (
         <span className="inline-flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="break-all">{row.email || "—"}</span>
+          <span className="break-all">{shownAccount(row.email) || "—"}</span>
           {row.email && !row.emailVerified && <ToneChip>{t("users.emailUnverified")}</ToneChip>}
         </span>
       ),

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, media } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
 import { ExternalLink, Hammer, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -207,7 +208,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
         <div className="rounded-2xl border-2 border-line p-3">
           <dl>
             <Fact label={t("miniApp.live")}>
-              <span className="break-all font-mono text-xs">{live.launchUrl}</span>
+              <span className="break-all font-mono text-xs">{shownAddress(live.launchUrl)}</span>
             </Fact>
             {review?.approvedAt && (
               <Fact label={t("miniApp.approvedAt")}>

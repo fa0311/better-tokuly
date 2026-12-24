@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Api, common, engagement, federation } from "@tokuly/api";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
+import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -44,7 +45,7 @@ const asUser = (account: federation.RemoteAccount) => ({
   id: account.actorUrl,
   handle: account.address.replace(/^@/, ""),
   // biome-ignore lint/plugin: the remote account's name, shown by the identity components below.
-  displayName: account.displayName || account.address,
+  displayName: account.displayName || shownAccount(account.address),
   deleted: false,
   bot: account.bot,
   avatar: account.avatar,
@@ -115,7 +116,7 @@ export function RemoteAccountView({
   const host = hostOfAddress(account.address);
   const hideServer = () =>
     void confirm({
-      title: t("servers.hideTitle", { host }),
+      title: t("servers.hideTitle", { host: shownName(host) }),
       description: t("servers.hideBody"),
       confirmLabel: t("servers.hide"),
       onConfirm: () =>
@@ -124,7 +125,7 @@ export function RemoteAccountView({
             await client.hideRemoteServer({ host });
             return { serverHidden: true };
           },
-          t("servers.hidden", { host }),
+          t("servers.hidden", { host: shownName(host) }),
         ),
     });
   const showServer = () =>
@@ -133,7 +134,7 @@ export function RemoteAccountView({
         await client.unhideRemoteServer({ host });
         return { serverHidden: false };
       },
-      t("servers.shown", { host }),
+      t("servers.shown", { host: shownName(host) }),
     );
   const [reporting, setReporting] = useState(false);
   /** Reports the account to the moderation team, as the account that pressed. */
@@ -155,7 +156,7 @@ export function RemoteAccountView({
   };
   const block = () =>
     void confirm({
-      title: t("account.blockTitle", { address: account.address }),
+      title: t("account.blockTitle", { address: shownAccount(account.address) }),
       description: t("account.blockBody"),
       confirmLabel: t("account.block"),
       danger: true,
@@ -201,7 +202,7 @@ export function RemoteAccountView({
         link={false}
       />
       <Text className="text-sm text-ink-soft" numberOfLines={1}>
-        🌐 {account.address}
+        🌐 {shownAccount(account.address)}
       </Text>
     </View>
   );

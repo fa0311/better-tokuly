@@ -1,3 +1,4 @@
+import { ownAddress } from "@tokuly/core/hosts";
 import QRCode from "qrcode";
 import { wrapText } from "./model";
 
@@ -203,7 +204,7 @@ async function drawFooter(
   context.fillStyle = PAPER;
   context.textAlign = "center";
   context.textBaseline = "top";
-  context.fillText(card.url.replace(/^https?:\/\//, ""), centre, y, CARD_WIDTH - 120);
+  context.fillText(ownAddress(card.url).replace(/^https?:\/\//, ""), centre, y, CARD_WIDTH - 120);
 }
 
 async function drawBox(context: CanvasRenderingContext2D, card: BoxCard): Promise<void> {

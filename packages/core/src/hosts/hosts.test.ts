@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ownAddress, ownName, shortAddress, shownAddress, shownName, siteName } from ".";
+import {
+  ownAccount,
+  ownAddress,
+  ownName,
+  shortAddress,
+  shownAccount,
+  shownAddress,
+  shownName,
+  siteName,
+} from ".";
 import shared from "./cases.json";
 
 const WIRE = "xn--y8j6b9ett.xn--w8j2f.com";
@@ -45,5 +54,22 @@ describe("an address as a person reads it", () => {
     expect(ownAddress(`https://${WIRE}/u/mei`)).toBe("https://とくりー.ゆき.com/u/mei");
     expect(ownAddress(`https://${WIRE}`)).toBe("https://とくりー.ゆき.com");
     expect(ownAddress("not an address")).toBe("not an address");
+  });
+});
+
+describe("an account as a person reads it", () => {
+  it("has its host in its own alphabet, and a look-alike as it is", () => {
+    expect(shownAccount("@yuki@xn--w8j2f.example")).toBe("@yuki@ゆき.example");
+    expect(shownAccount("yuki@xn--w8j2f.example")).toBe("yuki@ゆき.example");
+    expect(shownAccount("@yuki@xn--bnk-6cd.example")).toBe("@yuki@xn--bnk-6cd.example");
+    expect(ownAccount("@yuki@xn--y8j6b9ett.xn--w8j2f.example:8443")).toBe(
+      "@yuki@とくりー.ゆき.example:8443",
+    );
+  });
+
+  it("leaves a handle, nothing and what stands before the host alone", () => {
+    expect(shownAccount("")).toBe("");
+    expect(shownAccount("yuki")).toBe("yuki");
+    expect(shownAccount("xn--w8j2f@a.example")).toBe("xn--w8j2f@a.example");
   });
 });
