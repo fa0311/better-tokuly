@@ -37,10 +37,10 @@ impl HomeFeedService for Feed {
             let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
-            let recaps = self.geo.recaps_seen(user_id, &friends).await?;
+            let sighted = self.geo.sighted(user_id, &friends).await?;
             let query = CardQuery {
                 authors: &friends,
-                recaps: &recaps,
+                sighted: &sighted,
                 kind_prefix: None,
                 after,
                 limit: page.fetch(),
@@ -48,7 +48,7 @@ impl HomeFeedService for Feed {
             };
             let mut heads = self.card_heads(&mut reader, &query).await?;
             let info = page.finish(&mut heads, ActivityRow::key);
-            let bursts = spread(self.bursts(heads, &reader, &recaps).await?, |burst| burst.head.user_id);
+            let bursts = spread(self.bursts(heads, &reader, &sighted).await?, |burst| burst.head.user_id);
             ok(ListHomeFeedResponse {
                 cards: self.to_cards(&reader, &bursts).await?,
                 page: info.into(),

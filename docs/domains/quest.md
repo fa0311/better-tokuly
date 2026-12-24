@@ -30,6 +30,8 @@ friend also records the doer's part of the streak day with that friend.
   read, comments written as a channel, non-public videos, and activity entries recorded as private (a check-in in
   ghost mode, a new region while footprints are hidden). Study counts only through the activity entry school records
   for players who show it, never through `school.study.session_ended`.
+- A number is about the player and the same for every reader, a friend since yesterday included: it says how much they
+  did, never which check-in or where ([geo](geo.md#check-ins)). It is not recounted by what the reader may see.
 - Asking a question and spending coins earn nothing, on purpose: questions are anonymous, and anything a rule gave the
   asker would be a hint.
 - Only XP has a daily cap; counters behind missions and badges have none, so every rule must answer "can one action be

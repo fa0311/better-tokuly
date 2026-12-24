@@ -61,7 +61,7 @@ async fn agree(seed: u64) {
         };
         let mode = [GhostMode::GHOST_MODE_PRECISE, GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN]
             [rng.random_range(0..3)];
-        let step = match rng.random_range(0..14) {
+        let step = match rng.random_range(0..16) {
             0 | 1 if friends[whom] => {
                 ctx.ghost(&author, &[&reader], mode, 0).await.unwrap();
                 format!("{mode:?} for {whom}")
@@ -116,6 +116,25 @@ async fn agree(seed: u64) {
             10 => {
                 ctx.fell_silent(&author, chrono::Duration::days(1)).await;
                 "fell silent".to_owned()
+            }
+            11 | 12 => {
+                let request = json!({ "position": { "lat": 35.0, "lng": 139.0 } });
+                let _: Value = ctx.places("CheckIn", &author, &request).await.unwrap();
+                "checked in".to_owned()
+            }
+            13 => {
+                let page = json!({ "kindPrefix": "geo.visit" });
+                let list = "tokuly.feed.v1.ActivityService/ListMyActivity";
+                let mine: Value = ctx.app.call(list, Some(&author), &page).await.unwrap();
+                if let Some(entry) = mine["activities"].as_array().and_then(|all| all.first()) {
+                    let (path, request) = if rng.random_bool(0.5) || entry["where"].is_null() {
+                        ("feed.v1.ActivityService/DeleteActivity", json!({ "activityId": entry["id"] }))
+                    } else {
+                        ("geo.v1.WhereService/RemoveWhere", json!({ "whereId": entry["where"]["id"] }))
+                    };
+                    let _: Value = ctx.app.call(&format!("tokuly.{path}"), Some(&author), &request).await.unwrap();
+                }
+                "took a check-in back".to_owned()
             }
             _ => {
                 ctx.at(&author, somewhere()).await;

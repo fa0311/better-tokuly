@@ -41,6 +41,9 @@ pub fn sanitize(mut request: NotificationRequest) -> Option<NotificationRequest>
     if !path_ok {
         request.path = "/".to_owned();
     }
+    if let Some(tells) = &mut request.tells_where {
+        tells.title = clean_text(&tells.title, MAX_TITLE_CHARS);
+    }
     request.image_url = request.image_url.filter(|url| {
         let web = url.starts_with("https://") || url.starts_with("http://") || is_app_path(url);
         // Browsers drop tabs and newlines from URLs: `/\t/evil` is `//evil`.

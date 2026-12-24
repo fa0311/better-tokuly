@@ -170,6 +170,12 @@ pub fn card_subject_types() -> Vec<i32> {
     CARD_SUBJECTS.iter().map(|(subject, _)| *subject as i32).collect()
 }
 
+/// Kinds whose entries themselves say where their author was, in every word of
+/// them: a check-in and a trip's recap.
+pub fn says_where(kind: &str) -> bool {
+    ["geo.visit", "geo.trip"].iter().any(|family| matches(kind, family))
+}
+
 /// Subject types that are a piece of content: two cards about the same one
 /// are duplicates in the home feed. (Places and people are not: several
 /// friends visiting the same place are several events.)

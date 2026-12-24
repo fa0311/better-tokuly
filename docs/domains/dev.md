@@ -57,7 +57,8 @@ so a corrected address receives what was waiting.
 
 - A delivery is `POST <url>` with `{ id, type, time, data }`; for a domain event `data` is its payload as documented
   by the emitting domain, for a notification it is the request (kind, actor, title and body in both languages, path,
-  image, subject, data). Notifications are taken **before** notify applies the recipient's mutes and category
+  image, subject, data); one that says where somebody was (a check-in's) comes without the place, since a delivery is
+  kept, listed and repeated without asking again who may know it ([geo](geo.md#check-ins)). Notifications are taken **before** notify applies the recipient's mutes and category
   switches: a webhook hears every notification addressed to its account.
 - Headers: `Tokuly-Event`, `Tokuly-Delivery`, `User-Agent: Tokuly-Webhooks/1.0` and `Tokuly-Signature:
   t=<unix seconds>,v1=<hex>[,v1=<hex>]` with `v1 = HMAC-SHA256(secret, "<t>.<body>")` (two while a rotated secret

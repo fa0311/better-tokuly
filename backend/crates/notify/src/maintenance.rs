@@ -15,7 +15,7 @@ use crate::{
     consumer::{CONSUMER_NAME, TOPICS},
     delivery::{Push, PushJob, SERVE, UrgentPush},
     devices,
-    inbox::{NotificationRow, Withheld, not_withheld, notification_columns},
+    inbox::{NotificationRow, Withheld, not_withheld, notification_columns, without_places},
     warnings,
 };
 
@@ -307,6 +307,7 @@ impl DataExporter for NotifyExporter {
         .fetch_all(&core.db)
         .await?;
         warnings::cover(core, user_id, &mut rows).await?;
+        without_places(core, user_id, &mut rows).await?;
         let notifications: Vec<serde_json::Value> = rows.iter().map(exported).collect();
         let settings = json(
             core,

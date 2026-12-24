@@ -18,4 +18,5 @@ mod preferences;
 mod preview;
 mod remote;
 mod takeover;
+mod wheres;
 mod withdrawals;

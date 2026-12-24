@@ -92,6 +92,23 @@ pub struct NotificationRequest {
     /// notify's own limit: a ring is worth nothing after the ringing time.
     #[serde(default)]
     pub ttl_seconds: Option<u32>,
+    /// The title, the body and the path say where somebody was.
+    #[serde(default)]
+    pub tells_where: Option<TellsWhere>,
+}
+
+/// A notification that says where somebody was, and what is left of it for a
+/// recipient who may not know that (any more): this title and this path, and
+/// no body, which are words said at that place.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TellsWhere {
+    /// The recipient is shown the full text only while they may have this
+    /// `Where` (`crate::wheres`), asked each time it is shown or sent.
+    pub where_id: Uuid,
+    /// The title without the place, otherwise.
+    pub title: Localized,
+    /// The path that leads elsewhere, otherwise.
+    pub path: String,
 }
 
 /// What a notification does to an incoming call that the app shows on the
@@ -129,6 +146,7 @@ impl NotificationRequest {
             actor_unnamed: false,
             call: None,
             ttl_seconds: None,
+            tells_where: None,
         }
     }
 
@@ -173,6 +191,12 @@ impl NotificationRequest {
 
     pub fn data(mut self, data: serde_json::Value) -> Self {
         self.data = data;
+        self
+    }
+
+    /// The notification says where somebody was (see [`TellsWhere`]).
+    pub fn telling_where(mut self, tells: TellsWhere) -> Self {
+        self.tells_where = Some(tells);
         self
     }
 
@@ -253,8 +277,8 @@ pub struct ActivityEntry {
     /// in the same transaction. The place itself never travels in an event.
     #[serde(default)]
     pub where_id: Option<Uuid>,
-    /// The entry itself says where its actor was (a trip's recap): others
-    /// are shown it only while they may have its `Where`.
+    /// The entry itself says where its actor was (a check-in, a trip's
+    /// recap): others are shown it only while they may have its `Where`.
     #[serde(default)]
     pub needs_where: bool,
     #[serde(default)]

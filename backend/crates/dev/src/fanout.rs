@@ -18,7 +18,7 @@ use std::{
 use parking_lot::RwLock;
 use tokuly_core::{
     events::Event,
-    outbound::{NOTIFY_TOPIC, NotificationRequest},
+    outbound::{Localized, NOTIFY_TOPIC, NotificationRequest},
     prelude::*,
 };
 
@@ -106,14 +106,22 @@ fn accounts_in(data: &serde_json::Value, fields: &[&str]) -> Vec<Uuid> {
     accounts
 }
 
-/// What a webhook is told about a notification.
+/// What a webhook is told about a notification. A delivery is kept, listed
+/// and sent again for days without asking anybody, so one that says where
+/// somebody was says it without the place: whether its recipient may know that
+/// is asked each time it is shown ([`TellsWhere`]).
+///
+/// [`TellsWhere`]: tokuly_core::outbound::TellsWhere
 fn notification_data(request: &NotificationRequest) -> serde_json::Value {
+    let (nothing, tells) = (Localized::default(), request.tells_where.as_ref());
+    let (title, body, path) =
+        tells.map_or((&request.title, &request.body, &request.path), |tells| (&tells.title, &nothing, &tells.path));
     serde_json::json!({
         "kind": request.kind,
         "actor_id": request.actor_id,
-        "title": { "ja": request.title.ja, "en": request.title.en },
-        "body": { "ja": request.body.ja, "en": request.body.en },
-        "path": request.path,
+        "title": { "ja": title.ja, "en": title.en },
+        "body": { "ja": body.ja, "en": body.en },
+        "path": path,
         "image_url": request.image_url,
         "subject": request.subject.map(|(subject_type, id)| serde_json::json!({ "type": subject_type, "id": id })),
         "data": request.data,
@@ -224,6 +232,8 @@ impl Dev {
 
 #[cfg(test)]
 mod tests {
+    use tokuly_core::outbound::TellsWhere;
+
     use super::*;
 
     #[test]
@@ -271,7 +281,6 @@ mod tests {
 
     #[test]
     fn a_webhook_sees_the_notification_in_both_languages() {
-        use tokuly_core::outbound::Localized;
         let request = NotificationRequest::new(
             Uuid::now_v7(),
             "chat.message",
@@ -284,5 +293,27 @@ mod tests {
         assert_eq!(data["kind"], "chat.message");
         assert_eq!((data["title"]["ja"].as_str(), data["body"]["en"].as_str()), (Some("太郎"), Some("Hi")));
         assert!(data.get("user_id").is_none() && data["subject"].is_null());
+    }
+
+    #[test]
+    fn a_webhook_is_not_told_where_somebody_was() {
+        let request = NotificationRequest::new(
+            Uuid::now_v7(),
+            "geo.checkin",
+            Localized::same("Aoi checked in at Mocha"),
+            Localized::same("the Mocha by the station"),
+            "/map?place=mocha",
+        )
+        .telling_where(TellsWhere {
+            where_id: Uuid::now_v7(),
+            title: Localized::same("Aoi checked in"),
+            path: "/map?friend=aoi".into(),
+        });
+        let data = notification_data(&request);
+        assert_eq!(
+            (data["title"]["en"].as_str(), data["path"].as_str()),
+            (Some("Aoi checked in"), Some("/map?friend=aoi"))
+        );
+        assert!(!data.to_string().to_lowercase().contains("mocha"), "{data}");
     }
 }

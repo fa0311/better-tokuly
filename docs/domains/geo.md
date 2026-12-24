@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0304_geo_wheres.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0306_geo_check_in_wheres_index.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -108,16 +108,19 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   are under the default rule) gets them as of the moment that rule chain began (`geo_ghost_rules.hidden_since` and
   the totals kept in `footprint`); with `EVERYONE`, a friend cannot get around a ghost rule by signing out. While the
   owner's default rule is not PRECISE they are out of the global ranking.
-- Places: every visit records who saw the visitor precisely when it began (`geo_visits.audience`). Place cards and
-  place search show the caller's own visits and those of friends whose pin they saw there, for as long as that friend
-  does not hide from them (`Geo::visitors`, the rule of [an own position](#where-things-happened)): like the pin, a
-  stay outlasts a silent phone and a freeze, and goes with a blur. The owner of a place learns nothing about visitors
-  they do not see. No number anyone can see moves when someone visits (a place's search score is 0).
-- Activity entries can only go to all friends or none, so they go to friends only while every friend sees the person
-  precisely; otherwise they are private. Check-in notifications go to the friends who see the pin.
+- Places: every visit records who saw the visitor precisely when the stay began (`geo_visits.audience`), and a check-in
+  has its [`Where`](#check-ins). Place cards and place search are made of the caller's own visits and those of friends
+  whose pin they saw there, for as long as that friend does not hide from them (`Geo::visitors`, the rule of
+  [an own position](#where-things-happened)), in names, ranks, badges and numbers alike: like the pin, a stay outlasts
+  a silent phone and a freeze, and goes with a blur. The owner of a place learns nothing about visitors they do not
+  see. No number anyone can see moves when someone visits (a place's search score is 0).
+- Activity entries have one audience, all friends or none, so they go to friends only while every friend sees the
+  person precisely; otherwise they are private. That is the entry's audience, not who may know the place: an entry
+  that is a position is shown to each friend by its `Where` on top of it.
 - Tags in a check-in say where the tagged friend is. The tagger and the tagged friend always see the tag; a check-in
   story names a tagged friend only if every other friend of the tagger is also their friend and sees them precisely,
-  and notifications to the tagger's friends name no one.
+  and notifications to the tagger's friends name no one. When it is read, the tagged friend is named only to a reader
+  who was *their* friend by then and from whom they do not hide.
 - Place alerts fire only while the owner sees the subject precisely; alerts on home, work or school only while the
   subject shares place labels.
 - Pushes: a blurred viewer is sent the stand-in only when what they see changes (another cell, the battery, the paused
@@ -230,6 +233,38 @@ nothing: the list refuses all the same, and an app that was away reads before it
 
 Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened; the two events
 take entries out of a reel that is open.
+
+### Check-ins
+
+A check-in is its author's own position, whatever place it names, and there is no other rule for it: its `Where` is
+recorded with it (`geo_wheres.visit_id` names the visit it belongs to), whatever the setting says and whether or not
+the phone has just reported, since the person tells where they are. Every surface asks the module above, as lists do for
+a page (`Geo::seen_wheres`) or as a condition inside a query that pages or counts (`Geo::sighted`), so what is left out
+takes no place and is in no number. On the map it is a happening like any other, and
+[leaves it](#what-leaves-a-map-says-so) with the same events.
+
+| Surface | A reader who may not have the `Where` |
+|---|---|
+| the entry: log on the profile, friends' activity, home, map, map stories and their tray | has no entry. Its words, its message, who was there and its link are all said *at the place*, so nothing is left of it without one |
+| place card, place search | the check-in is in no name, rank, badge or number |
+| `geo.checkin`, `geo.checkin_tagged`, the `visit` event | is not told: they go to those who may have it at that moment (`Geo::who_saw`) |
+| a notification they were sent: inbox, a push that still waits, their export | keeps it without the place and the message ("… checked in"), and it opens the friend. They were told that it happened; an entry or an unread count that vanished would say that they were shut out ([notify.md](notify.md)) |
+| a webhook of theirs | is told without the place from the start: a delivery is kept, listed and repeated without asking again ([dev.md](dev.md)) |
+| level, XP, badges ([quest](quest.md)) | not concerned: numbers about the person, which name no place and no check-in. They take only entries that every friend could see, so nobody who is shut out sees one move, and are not recounted per reader |
+| the author's own log, history, monthly recap and export | not concerned: nobody else reads them |
+
+An entry that is not there is so in every answer the same way as one that never was. What follows from the rule:
+
+- `RemoveWhere`, or deleting the entry, takes a check-in off place cards too; the visit stays in the author's history.
+  So does the retention of the log (`feed_activity_retention_days`), which ends an entry and its `Where`.
+- A check-in made during a stay belongs to that visit. Whoever saw the stay begin has the visit on the card without
+  the check-in; whoever has only the check-in has the visit through it. A stay that was at no place until the check-in
+  named one is on that place's card through the check-in alone: otherwise somebody frozen out in between would see a
+  visit appear.
+- A tagged friend's place is theirs: they are named to each reader by the rule for *them*.
+
+**Older check-ins** (migrations 0305 to 0306, 1307 to 1309) keep what was known: the visit's audience, or that every
+friend saw it. One made during a stay and kept from some friends says nowhere from whom, so only its author has it.
 
 ### The happenings layer: what friends do, on the live map
 
@@ -391,7 +426,8 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
   ([what leaves a map](#what-leaves-a-map-says-so)).
 - `location_removed_user_id` — unfriended, blocked, banned (also when an account is deleted); on `share:<token>` the
   share ended.
-- `visit` — to friends who see the precise pin: arrival or departure at a place they may know about, and check-ins.
+- `visit` — to friends who see the precise pin: arrival or departure at a place they may know about; of a
+  check-in, to those who may have its `Where`.
 - `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view.
 - `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
@@ -413,8 +449,8 @@ those the text names it to, and the friend for everyone else: an address must no
 | Kind | Recipient | Notes |
 |---|---|---|
 | `geo.gathering` | friends of at least two members who see both precisely | When a gathering forms, not at a member's home/work/school, throttled per pair. |
-| `geo.checkin_tagged` | tagged friends who see the precise pin | |
-| `geo.checkin` | other friends who see the precise pin | Collapsed per user; not under ghost mode. |
+| `geo.checkin_tagged` | tagged friends who may have the check-in's [`Where`](#check-ins) | Without the place once they may not. |
+| `geo.checkin` | other friends who may have it | Collapsed per user; not under ghost mode. Without the place once they may not. |
 | `geo.new_region` | the user (no actor) | First time in a country or first-level subdivision, except where the account starts. |
 | `geo.import_completed` | the user (no actor) | What an import added. |
 | `geo.trip_started` | friends a trip was explicitly shared with, as far as they may see it | Not for trips shared with all friends. |
@@ -425,8 +461,8 @@ those the text names it to, and the friend for everyone else: an address must no
 | `geo.sos` | the people alerted | Urgent; collapsed per SOS. |
 | `geo.sos_resolved` | the people alerted | Resolved by the sender or by timeout. |
 
-Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; friends with location, private
-and without location unless every friend sees the precise pin), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
+Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, private
+unless every friend sees the precise pin, and shown only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
 whose footprints are visible to nobody and unless every friend sees the precise pin). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 

@@ -17,6 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use chrono::Duration;
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::prelude::*;
+use tokuly_geo::wheres::Sighted;
 use tokuly_proto::{common::SubjectType, feed::ActivityCard};
 
 use crate::{
@@ -46,8 +47,8 @@ pub(crate) struct CardQuery<'a> {
     /// Whose entries: the reader's friends.
     pub authors: &'a [Uuid],
     pub kind_prefix: Option<&'a str>,
-    /// Trips' recaps the reader may see (`Geo::recaps_seen`).
-    pub recaps: &'a [Uuid],
+    /// What the reader may know about where the authors were.
+    pub sighted: &'a Sighted,
     /// Keyset of the last head of the previous page.
     pub after: Option<(Time, Uuid)>,
     pub limit: i64,
@@ -110,7 +111,7 @@ impl Feed {
         query.push("::uuid[]) AS author(id) CROSS JOIN LATERAL (SELECT a.* FROM activities a WHERE a.user_id = author.id AND a.audience >= ").push_bind(AUDIENCE_FRIENDS);
         query.push(concat!(" AND ", author_active!("a"), " AND ", kind_shown!("a")));
         push_not_involving(&mut query, "a", reader);
-        push_place_known(&mut query, "a", q.recaps);
+        push_place_known(&mut query, "a", q.sighted);
         push_kind_filter(&mut query, "a", q.kind_prefix);
         if let Some((at, id)) = q.after {
             query.push(" AND (a.occurred_at, a.id) < (").push_bind(at).push(", ").push_bind(id).push(")");
@@ -123,7 +124,7 @@ impl Feed {
             );
             query.push_bind(self.cfg.burst_minutes as i32).push(")");
             push_not_involving(&mut query, "n", reader);
-            push_place_known(&mut query, "n", q.recaps);
+            push_place_known(&mut query, "n", q.sighted);
             query.push(")");
         }
         if q.home {
@@ -175,7 +176,7 @@ impl Feed {
         &self,
         heads: Vec<ActivityRow>,
         reader: &Reader,
-        recaps: &[Uuid],
+        sighted: &Sighted,
     ) -> AppResult<Vec<Burst>> {
         if heads.is_empty() || self.cfg.burst_minutes == 0 {
             return Ok(heads.into_iter().map(|head| Burst { head, older: Vec::new() }).collect());
@@ -191,7 +192,7 @@ impl Feed {
         ));
         query.push_bind(BURST_MAX_SPAN_HOURS).push(")");
         push_not_involving(&mut query, "m", reader);
-        push_place_known(&mut query, "m", recaps);
+        push_place_known(&mut query, "m", sighted);
         query.push(" ORDER BY m.occurred_at DESC, m.id DESC LIMIT ").push_bind(BURST_MAX_MEMBERS);
         query.push(") a WHERE h.id = ANY(").push_bind(heads.iter().map(|head| head.id).collect::<Vec<_>>());
         query.push(") ORDER BY h.id, a.occurred_at DESC, a.id DESC");

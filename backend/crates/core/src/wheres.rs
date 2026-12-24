@@ -171,6 +171,9 @@ pub trait Whereabouts: Send + Sync + 'static {
     /// Deletes where the thing happened.
     async fn forget(&self, conn: &mut PgConnection, subject: SubjectKey) -> AppResult<()>;
 
+    /// Those of these `Where`s that `viewer` may have right now.
+    async fn seen(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Where>>;
+
     /// Where the things happened, for those `viewer` may know it of right
     /// now. The caller has made sure the viewer may see the things.
     async fn of_subjects(
@@ -259,6 +262,15 @@ impl Wheres {
         match self.0.get() {
             Some(whereabouts) => whereabouts.forget(conn, subject).await,
             None => Ok(()),
+        }
+    }
+
+    /// Those of these `Where`s that `viewer` may have right now: for what
+    /// itself says where somebody was, such as a notification.
+    pub async fn seen(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Where>> {
+        match self.0.get() {
+            Some(whereabouts) if !ids.is_empty() => whereabouts.seen(viewer, ids).await,
+            _ => Ok(HashMap::new()),
         }
     }
 

@@ -18,8 +18,11 @@
 //! - where it happened: the geo domain's answer for this reader at this
 //!   moment (`tokuly_geo::wheres`); a place named on an entry everyone may
 //!   see only while its author may tag one publicly, from 18;
-//! - an entry that itself says where its author was (`needs_where`: a trip's
-//!   recap): only while the reader may have that ([`push_place_known`]).
+//! - an entry that itself says where its author was (`needs_where`: a
+//!   check-in, a trip's recap): only while the reader may have that
+//!   ([`push_place_known`]). For anybody else it does not exist. The people
+//!   it names were there too, so each is named only to readers who may know
+//!   that of them ([`Feed::learn_companions`]).
 //!
 //! Nothing is fanned out, so friendships, blocks and preferences that change
 //! later need no fix-up.
@@ -34,6 +37,7 @@ use tokuly_core::{
     prelude::*,
     wheres::Where,
 };
+use tokuly_geo::wheres::Sighted;
 use tokuly_identity::maintenance::UserCreated;
 use tokuly_proto::{
     common::{SubjectRef, SubjectType, UserSummary},
@@ -236,6 +240,9 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         serde_json::Value::Null
     };
 
+    // Said by the kind too: a check-in from a server that did not mark them yet
+    // may still be on its way.
+    let needs_where = entry.needs_where || kinds::says_where(&entry.kind);
     Some(NewActivity {
         user_id: entry.user_id,
         kind: entry.kind,
@@ -246,7 +253,7 @@ pub fn sanitize(entry: ActivityEntry, occurred_at: Time, now: Time) -> Option<Ne
         path: clean_path(&entry.path),
         image_url: entry.image_url.as_deref().and_then(clean_image_url),
         where_id: entry.where_id,
-        needs_where: entry.needs_where,
+        needs_where,
         data,
         // A clock that runs ahead must not pin an entry to the top of every list.
         occurred_at: occurred_at.min(now),
@@ -414,12 +421,12 @@ pub(crate) fn push_kind_filter(query: &mut QueryBuilder<Postgres>, alias: &str, 
 }
 
 /// Adds `AND <the entry aliased `alias` does not itself say where its author
-/// was, or the reader may know that>`. `recaps`: what
-/// `Geo::recaps_seen` answered for the reader.
-pub(crate) fn push_place_known(query: &mut QueryBuilder<Postgres>, alias: &str, recaps: &[Uuid]) {
-    query.push(format!(" AND (NOT {alias}.needs_where OR {alias}.where_id = ANY("));
-    query.push_bind(recaps.to_vec());
-    query.push("))");
+/// was, or the reader may know that>`. `sighted`: what the geo domain
+/// answered for the reader and the entries' authors.
+pub(crate) fn push_place_known(query: &mut QueryBuilder<Postgres>, alias: &str, sighted: &Sighted) {
+    query.push(format!(" AND (NOT {alias}.needs_where OR "));
+    sighted.push_may_have(query, &format!("{alias}.where_id"));
+    query.push(")");
 }
 
 /// The members of an entry's data that are a line of somebody's text (a note's
@@ -438,6 +445,9 @@ pub(crate) struct Context {
     /// What names those of their subjects that are behind a content warning
     /// now: an entry keeps the words it was stored with.
     pub warned: HashMap<Uuid, Localized>,
+    /// People an entry names whom the reader may not know to have been there,
+    /// as (entry, person).
+    pub unnamed: HashSet<(Uuid, Uuid)>,
 }
 
 impl Context {
@@ -549,7 +559,8 @@ impl Feed {
         Ok(learned)
     }
 
-    /// Everyone the rows show, and what the links in their words name to `reader`.
+    /// Everyone the rows show to `reader`, and what the links in their words
+    /// name to them.
     pub(crate) async fn shown_in(
         &self,
         reader: &Reader,
@@ -566,7 +577,31 @@ impl Feed {
         words.extend(warned.values().map(|warning| warning.pick(&reader.locale).to_owned()));
         let public_url = self.core.cfg.public_url();
         let links = self.core.link_names.read(public_url, reader.viewer, words.iter().map(String::as_str)).await;
-        Ok(Context { people, links, warned, ..Default::default() })
+        let unnamed = self.learn_companions(reader, &rows).await?;
+        Ok(Context { people, links, warned, unnamed, ..Default::default() })
+    }
+
+    /// The people named on entries that say where their author was (tagged in
+    /// a check-in) whose past the reader does not keep, or who was no friend
+    /// then. (That each reader saw them there then was asked when the entry
+    /// was written: `tokuly_geo`, `tags_to_name`.)
+    async fn learn_companions(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<HashSet<(Uuid, Uuid)>> {
+        let named: Vec<(Uuid, Uuid, Time)> = rows
+            .iter()
+            .filter(|row| row.needs_where && reader.viewer != Some(row.user_id))
+            .flat_map(|row| row.with_user_ids.iter().map(|person| (row.id, *person, row.occurred_at)))
+            .filter(|(_, person, _)| reader.viewer != Some(*person))
+            .collect();
+        let (Some(viewer), false) = (reader.viewer, named.is_empty()) else {
+            return Ok(named.into_iter().map(|(entry, person, _)| (entry, person)).collect());
+        };
+        let people: Vec<Uuid> = named.iter().map(|(_, person, _)| *person).collect();
+        let sighted = self.geo.sighted(viewer, &people).await?;
+        Ok(named
+            .into_iter()
+            .filter(|(_, person, at)| !sighted.since_before(*person, *at))
+            .map(|(entry, person, _)| (entry, person))
+            .collect())
     }
 
     /// What the rows refer to, for this reader.
@@ -622,7 +657,7 @@ pub(crate) fn to_activity(
     let with_users = row
         .with_user_ids
         .iter()
-        .filter(|id| !reader.is_hidden(**id))
+        .filter(|id| !reader.is_hidden(**id) && !context.unnamed.contains(&(row.id, **id)))
         .filter_map(|id| context.people.get(id).cloned())
         .collect();
     Activity {
