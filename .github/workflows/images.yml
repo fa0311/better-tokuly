@@ -129,8 +129,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if image=$(tools/ci/registry-image.sh backend -- backend packages/i18n/src/locales proto buf.yaml buf.lock \
-              infra/docker/backend.Dockerfile tools/ci/third-party-notices.sh docs/operate/third-party.md LICENSE) \
+          files="$(tools/ci/backend-image-files.py)"
+          # shellcheck disable=SC2086 # one word per path
+          if image=$(tools/ci/registry-image.sh backend -- $files) \
             && docker pull -q "$image-$ARCH"; then
             docker tag "$image-$ARCH" "$REGISTRY/backend:candidate"
             echo "image=$image-$ARCH" >> "$GITHUB_OUTPUT"

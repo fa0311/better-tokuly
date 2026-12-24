@@ -114,7 +114,9 @@ jobs:
               build+=" $name" images+=" $name=$REGISTRY/ci-$name:$TAG"
             fi
           }
-          choose backend backend packages/i18n/src/locales proto buf.yaml buf.lock infra/docker/backend.Dockerfile tools/ci/third-party-notices.sh docs/operate/third-party.md LICENSE
+          backend_files="$(tools/ci/backend-image-files.py)"
+          # shellcheck disable=SC2086 # one word per path
+          choose backend $backend_files
           choose tiles infra/tiles
           choose postgres infra/postgres
           echo "build=$build" >> "$GITHUB_OUTPUT"

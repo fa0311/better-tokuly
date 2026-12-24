@@ -200,7 +200,7 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `quick.yml` | every pull request | `tools/ci/doc-links.py`, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/domain-boundaries.py`, `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`: seconds, the checks that catch a broken tree |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/domain-boundaries.py`, `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the web's build, startup size and unit tests: about two minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py`, `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |
 | `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |
@@ -228,7 +228,7 @@ repository; jobs stay isolated per runner.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`,
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
   `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
-  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `test-modules.sh`, `migration-numbers.sh`, `proto-reasons.py`, `doc-links.py`,
+  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py`, `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `proto-reasons.py`, `doc-links.py`,
   `env-example.sh`.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
   refreshed with `tools/ci/maestro-shards.py durations <junit…>`).

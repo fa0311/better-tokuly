@@ -337,6 +337,7 @@ jobs:
       - run: tools/ci/domain-boundaries.py
       - run: tools/ci/test-modules.sh
       - run: tools/ci/migration-numbers.sh
+      - run: tools/ci/backend-image-files.py
 
   # The latest stable release's schema upgrades to this one and ends up as a fresh
   # install's (tools/ci/migrations-upgrade.sh; passes while there is no stable tag).

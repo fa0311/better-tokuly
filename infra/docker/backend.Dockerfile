@@ -73,7 +73,9 @@ RUN find crates/proto /src/proto /src/buf.yaml /src/buf.lock -exec touch {} + \
 FROM api AS build
 ARG PROFILE=release
 COPY backend ./
+# What our crates compile in from outside backend/ (tools/ci/backend-image-files.py checks it).
 COPY packages/i18n/src/locales /src/packages/i18n/src/locales
+COPY packages/core/src/engagement/kinds.json /src/packages/core/src/engagement/
 # Cargo decides by modification time what to rebuild. The API crate's inputs
 # are the ones layer 2 was built from (or it would not have been reused), so
 # they are dated back before that build; every other crate of ours is still a

@@ -35,7 +35,7 @@ else
   changed_files="$(git diff --name-only "$base"...HEAD)"
   # Crates whose own directory changed (the directory name is the crate name without `tokuly-`).
   crates="$(printf '%s\n' "$changed_files" | sed -n 's|^backend/crates/\([a-z_-]*\)/.*|tokuly-\1|p' | sort -u)"
-  if printf '%s\n' "$changed_files" | grep -q '^packages/i18n/src/locales/'; then
+  if printf '%s\n' "$changed_files" | grep -Eq '^packages/(i18n/src/locales/|core/src/(engagement/kinds|links/cases|text/folding)\.json$)'; then
     crates="$(printf '%s\ntokuly-core\n' "$crates" | sort -u)"
   fi
   # A change to what every crate builds on has to be checked against all of them; so has a
