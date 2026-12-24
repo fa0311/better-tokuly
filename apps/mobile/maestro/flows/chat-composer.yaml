@@ -46,17 +46,6 @@ env:
 # And closing the app keeps it too.
 - stopApp
 - launchApp: { clearState: false }
-# A development build asks for its JavaScript again (DEV_CLIENT_URL: Metro as the device sees it).
-- runFlow:
-    when:
-      true: ${!!DEV_CLIENT_URL}
-    commands:
-      - extendedWaitUntil:
-          visible: "(?i)development servers"
-          timeout: 60000
-          optional: true
-      - openLink: "${DEV_CLIENT_URL}"
-      - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
     visible: { id: "tab-chats" }
     timeout: 120000

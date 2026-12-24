@@ -184,12 +184,18 @@ boot() { # <avd>
     -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 7>&- 9>&- &
   echo $! >"$PID"
   watch_idle
-  adb wait-for-device
+  booted || exit 1
+  settle; echo "$ANDROID_SERIAL ready ($1)"
+}
+# Waits until Android is up, five minutes at most: `adb wait-for-device` waits for ever for an emulator
+# that died, and keeps its lock. `adb shell` without a device fails at once.
+booted() {
   for _ in $(seq 1 100); do
-    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { settle; echo "$ANDROID_SERIAL ready ($1)"; return; }
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return
+    kill -0 "$(cat "$PID")" 2>/dev/null || { echo "$ANDROID_SERIAL ended while it was starting; see $LOG" >&2; return 1; }
     sleep 3
   done
-  echo "emulator did not finish booting; see $LOG" >&2; exit 1
+  echo "$ANDROID_SERIAL did not finish starting in five minutes; see $LOG" >&2; return 1
 }
 halt() {
   if running; then
@@ -311,8 +317,7 @@ case "${1:-status}" in
     hold locale "${2:-}"
     adb root >/dev/null 2>&1; sleep 2
     adb shell "setprop persist.sys.locale ${2:?ja-JP|en-US}; setprop ctl.restart zygote"
-    sleep 20; adb wait-for-device
-    for _ in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+    sleep 20; booted
     echo "locale $(adb shell getprop persist.sys.locale | tr -d '\r')" ;;
   use)
     shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }

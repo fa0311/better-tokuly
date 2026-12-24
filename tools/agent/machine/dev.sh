@@ -92,6 +92,20 @@ extra_server_gate() { # kind (web | metro), name: waits, then holds the lock whi
     said=1; sleep 10
   done
 }
+# Metro under the name $1 for the checkout $2 on port $3, talking to the shared web server on :$P_WEB
+# (Metro puts the address into the bundle). It serves the checkout as it was at the start: a Metro
+# that follows the files (`--watch` as $4) reloads the running app at every edit, pull or generated
+# file, and a Maestro flow then finds itself back on the first screen. `CI` is Expo's own switch for it.
+start_metro() {
+  local name=$1 checkout=$2 port=$3
+  if [ "${4:-}" = --watch ]; then unset CI; else export CI=1; fi
+  cd "$checkout/apps/mobile"; pnpm run --silent generated >/dev/null
+  EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
+    "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/$name.log" 2>&1 & record_pid "$name"
+  # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
+  for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/$name.log" 2>/dev/null && break; sleep 1; done
+  git -C "$checkout" checkout -q -- apps/mobile/tsconfig.json || true
+}
 # The tokuly.toml a Compose deployment starts with, so the browser tests meet the same settings.
 first_config() { "$REPO/tools/init-env.sh" --config "$RUN/tokuly-$1.toml"; export TOKULY_CONFIG="$RUN/tokuly-$1.toml"; }
 # A binary built before the checkout's last backend or proto commit tests an API the checkout no longer has.
@@ -205,25 +219,19 @@ case "${1:-}" in
   metro)
     # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :58085:
     # the app loads its JavaScript from here, over `adb reverse tcp:58085`. It serves the checkout this
-    # script is in, and talks to the shared web server on :$P_WEB (Metro puts the address into the bundle).
-    cd "$REPO/apps/mobile"; pnpm run --silent generated >/dev/null
+    # script is in as it is now (`start_metro`): tools/agent/pull-main.sh starts it again after a pull.
     stop_one metro
-    EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
-      "$DETACHED" pnpm exec expo start --dev-client --port 58085 --host localhost >"$LOGS/metro.log" 2>&1 & record_pid metro
-    # Expo rewrites the tracked tsconfig.json when it starts; the checkout stays clean.
-    for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro.log" 2>/dev/null && break; sleep 1; done
-    git -C "$REPO" checkout -q -- apps/mobile/tsconfig.json || true ;;
+    start_metro metro "$REPO" 58085 ;;
   metro-here)
     # Metro for this worktree's JavaScript besides the shared one: one extra per emulator (the next waits).
-    #   dev.sh metro-here <name> <port>      stop: metro-here-stop <name>
-    name=${2:?name}; port=${3:?port}; claim "$name"
+    #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
+    # Run it again to serve what changed since; `--watch` follows every edit instead, for writing a
+    # screen with the app open, and is not for Maestro flows.
+    name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
+    case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
     stop_one "metro-$name"
     extra_server_gate metro "$name"
-    cd "$(git rev-parse --show-toplevel)/apps/mobile"; pnpm run --silent generated >/dev/null
-    EXPO_PUBLIC_TOKULY_URL=http://localhost:$P_WEB EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1 \
-      "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
-    for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro-$name.log" 2>/dev/null && break; sleep 1; done
-    git checkout -q -- tsconfig.json || true ;;
+    start_metro "metro-$name" "$(git rev-parse --show-toplevel)" "$port" "$watch" ;;
   metro-here-stop) stop_one "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
@@ -280,5 +288,5 @@ case "${1:-}" in
   web-here-stop) stop_one "web-${2:?name}" ;;
   api-stop) stop_one api ;;
   stop) stop_one api; stop_one web ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> | metro-here-stop <name> | api-stop | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-stop | api-here <name> <api port> <web port> | api-here-stop <name> | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name> | stop"; exit 1 ;;
 esac

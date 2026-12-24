@@ -129,6 +129,16 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
 - The CI build logs every tap the app takes (`EXPO_PUBLIC_TOUCH_LOG=1`, `src/lib/touch-log.ts`)
   and keeps the device's logcat, so a tap that seems lost shows how far it got.
+- Against the development client (`DEV_CLIENT_URL`, [`linux.md`](../agents/environments/linux.md#emulator-vm-gpu))
+  a flow meets the same app as against a release build, and handles nothing of the client's own:
+  - its developer menu has no floating button (it sits on the screens' top-right action) and no introduction at the
+    first start: `expo-dev-client`'s options in `app.config.ts`. A build from before them still shows the
+    introduction, and `launch-dev-client.yaml` does not dismiss it: build a new one;
+  - Metro serves the checkout as it was at Metro's start (`dev.sh metro` and `metro-here`), so an edit, a pull or a
+    generated file does not reload the app in the middle of a flow. Start Metro again to run flows against a change;
+    `metro-here … --watch` follows edits while you write a screen, and is not for flows;
+  - a system dialog's button is tapped by its ID (`android:id/button1`), not by its text: "OK" is also a word of the
+    app's own toasts and dialogs, and a text tap takes whichever is on the screen.
 - A layout change also runs its flows on the smallest phone the app is laid out for,
   320x640 (`tools/agent/android.sh small <command…>`).
 - On a shared machine `tools/agent/android.sh use <command…>` gives a run an emulator of its own, so two agents' flows

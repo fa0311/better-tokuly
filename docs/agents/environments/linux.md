@@ -94,18 +94,20 @@ Copy this section into each delegate's brief.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
-- The shared Metro serves the main checkout, and a change to the app's files there reloads the app on the emulator:
-  in the middle of a Maestro flow that ends it on the map. So the main checkout is pulled with
-  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which waits for the locks of all emulators when the
-  pull changes `apps/mobile`, `packages` or the lockfile, and does not pull when a flow still holds one after
-  twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
+- The shared Metro serves the main checkout as it was when Metro started, so that no file change reloads the app in the
+  middle of a Maestro flow. The main checkout is pulled with
+  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which starts Metro again when the pull changes
+  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, and does not pull when a
+  flow still holds one after twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
   pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
   after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
   of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed).
-  After a change of the lockfile it also restarts the shared Metro and the shared web, which would otherwise
-  hold a package twice (two Reacts: every page of the web is a 500). Do not `git pull` or switch
-  branches in the main checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
+  After a change of the lockfile it also restarts the shared web, which would otherwise
+  hold a package twice (two Reacts: every page is a 500). Do not `git pull` or switch
+  branches in the main checkout by hand: Metro would go on serving the old files. A long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
+  That one too serves the worktree as it was: run the command again after an edit, or add `--watch` while you write a
+  screen (never under a flow: every edit reloads the app).
 - An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
 ## After the container is recreated
@@ -255,7 +257,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`; Metro puts its own address into the bundle, so the same APK serves another `P_WEB`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
   JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by `keepalive.sh`, serving the main checkout). Install and open it:
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 9996 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
-  (the first start bundles for a few minutes; dismiss the developer menu's Continue). Maestro flows run against it with
+  (the first start bundles for a few minutes). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.
   The screenshot gallery of the app ([`testing.md`](../../develop/testing.md#screenshot-gallery)) runs against the same client,
   with those ports reversed, beside the web's shots of the same run (a full run holds the emulator about an hour; `--only` for the
