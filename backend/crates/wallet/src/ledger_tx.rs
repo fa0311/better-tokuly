@@ -11,7 +11,7 @@
 //! postings that sum to zero, one idempotency key per movement, balances that
 //! cannot go negative — but on a transaction the caller owns and commits.
 //!
-//! They also cover the movements the base ledger has no operation for:
+//! They also cover the movements [`crate::ledger`] has no operation for:
 //!
 //! | operation | postings |
 //! |---|---|
@@ -173,7 +173,9 @@ pub async fn spend(
 }
 
 /// Reverses the spend or transfer made under `key`, if there was one and it
-/// was not reversed yet, as part of the caller's transaction.
+/// was not reversed yet, as part of the caller's transaction. The caller
+/// holds the row the key is made of, and every spend under the key is made
+/// by someone holding it: otherwise one could still be on its way unseen.
 pub async fn refund_by_key(tx: &mut Transaction<'_, Postgres>, key: &str, reason: &str) -> AppResult<()> {
     match existing_entry(tx, key).await? {
         Some(existing) => refund(tx, existing.entry_id, reason).await,

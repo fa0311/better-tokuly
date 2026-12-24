@@ -144,8 +144,11 @@ enum Settled {
     /// (nothing when another call had charged the order already).
     Restored { paid: i64 },
     /// There was nothing left to restore: the friend was faster, or the
-    /// two are no longer friends. The coins went back and the order is gone.
+    /// two are no longer friends. The order is gone, and no coins with it.
     Undeliverable,
+    /// Another settle had ended the order without a restore: there was
+    /// nothing left to restore, or it could not be paid for.
+    Withdrawn,
 }
 
 /// What a change to a streak means for one of the two friends.
@@ -577,6 +580,21 @@ impl Quest {
                     ensure!(streak.days > 0, precondition, "STREAK_NOT_LOST", "there is no lost streak to restore");
                     return Ok((streak, paid));
                 }
+                Settled::Withdrawn => {
+                    let streak = self.streak_between(user_id, friend).await?;
+                    if streak.days > 0 {
+                        return Ok((streak, paid));
+                    }
+                    ensure!(
+                        streak.state == StreakState::STREAK_STATE_LOST,
+                        precondition,
+                        "STREAK_NOT_LOST",
+                        "there is no lost streak to restore"
+                    );
+                    // It can still be restored, so what ended the order was the empty wallet:
+                    // every request that shared it answers the same.
+                    bail!(precondition, "INSUFFICIENT_COINS", "not enough coins");
+                }
             }
         }
         Ok((self.streak_between(user_id, friend).await?, paid))
@@ -610,7 +628,7 @@ impl Quest {
             Some(true) => return Ok(Settled::Restored { paid: 0 }),
             Some(false) => {}
             // Withdrawn a moment ago, by somebody who settled it.
-            None => return Ok(Settled::Undeliverable),
+            None => return Ok(Settled::Withdrawn),
         }
         // Still the loss the order was placed for? (The friend may have restored
         // it, the two may have started over, the friendship may have ended.)
@@ -709,7 +727,7 @@ impl Quest {
         for order in pending {
             match self.settle_restore(&order).await {
                 Ok(Settled::Restored { paid: now_paid }) => paid += now_paid,
-                Ok(Settled::Undeliverable) => {}
+                Ok(Settled::Undeliverable | Settled::Withdrawn) => {}
                 // Withdrawn: there is nothing to finish.
                 Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
                 Err(e) => return Err(e),

@@ -265,6 +265,30 @@ async fn a_restore_asked_for_many_times_at_once_is_charged_once() {
     assert_eq!(ctx.notifications(&bob, "quest.streak_restored").await.len(), 1);
 }
 
+/// The requests share one order; the first to settle it finds the wallet empty and withdraws it.
+/// The others say why as well, not that there was nothing to restore.
+#[tokio::test]
+async fn a_restore_asked_for_many_times_at_once_without_coins_says_so_every_time() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    ctx.seed_streak(&alice, &bob, 5, 2).await;
+    ctx.fund(&alice, 99).await;
+
+    let restores: Vec<Result<RestoreStreakResponse, RpcError>> =
+        together((0..CALLERS).map(|_| Box::pin(ctx.restore(&alice, &bob)) as BoxFuture<'_, _>).collect()).await;
+    for restore in &restores {
+        assert_eq!(restore.as_ref().unwrap_err().reason, "INSUFFICIENT_COINS", "{restores:?}");
+    }
+    assert_eq!(ctx.coins(&alice).await, 99);
+    let orders: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1")
+        .bind(alice.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(orders, 0, "the month's restore is still free");
+}
+
 #[tokio::test]
 async fn two_friends_restoring_the_same_streak_at_once_pay_once_between_them() {
     let ctx = start().await;

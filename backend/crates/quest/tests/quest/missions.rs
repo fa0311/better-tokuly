@@ -30,10 +30,11 @@ async fn past_mission(ctx: &Ctx, user: &TestUser, day: NaiveDate, slot: i16, com
 #[tokio::test]
 async fn someone_without_friends_gets_missions_they_can_do() {
     let ctx = start().await;
-    // Everything the rules count happens on this server. Which rules are live is otherwise up to
-    // what the other tests of this module did so far, and with few of them the draw has to repeat.
+    // Everything the rules count happens on this server, but for studying, which stopped a year ago.
+    // Which rules are live is otherwise up to what the other tests of this module did so far, and
+    // with few of them the draw has to repeat.
     let every_rule: Vec<&str> = rules::RULES.iter().map(|rule| rule.key).collect();
-    sqlx::query("INSERT INTO quest_rule_activity (rule, last_seen_at) SELECT rule, now() FROM unnest($1::text[]) AS rule ON CONFLICT (rule) DO UPDATE SET last_seen_at = now()")
+    sqlx::query("INSERT INTO quest_rule_activity (rule, last_seen_at) SELECT rule, now() - CASE rule WHEN 'study.session' THEN interval '1 year' ELSE interval '0' END FROM unnest($1::text[]) AS rule ON CONFLICT (rule) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at")
         .bind(&every_rule)
         .execute(&ctx.app.core.db)
         .await
@@ -59,6 +60,7 @@ async fn someone_without_friends_gets_missions_they_can_do() {
     let table: ListEarningRulesResponse =
         ctx.call(QUEST, "ListEarningRules", None, &ListEarningRulesRequest::default()).await.unwrap();
     let live: HashSet<&str> = table.rules.iter().filter(|rule| rule.live).map(|rule| rule.key.as_str()).collect();
+    assert!(live.contains("stamps.sent") && !live.contains("study.session"), "{live:?}");
 
     let mut counted = HashSet::new();
     for mission in board.daily.iter().chain(std::iter::once(weekly)) {
