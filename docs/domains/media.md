@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0417_media_places_index.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0418_media_places_index.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -265,7 +265,8 @@ change of audience that moves anything:
 - **Where addresses are copied.** Each domain registers the columns that hold an `Image` or an address
   (`core.copies.register(&[Copied::json("notes", "notes:note:", &["attachments"])])`, `crates/core/src/copies.rs`): by the
   holder that shows the asset, or by the content that shows it (notifications, reports). **A new column that stores an
-  address needs its line there**, or it goes on naming the old one. Rows that nobody registers (a page already open,
+  address needs its line there**, or it goes on naming the old one; the server's test `copied_addresses` finds a `jsonb` or
+  `…url` column that nobody said anything about. Rows that nobody registers (a page already open,
   a push that was delivered) show nothing until they are loaded again.
 - An upload that is withheld or deleted meanwhile is moved when it is given back, straight to its new place. One
   [with an end](#uploads-with-an-end) moves under `held/`. Private files have no permanent address, and theirs run out.

@@ -332,16 +332,10 @@ where
         return Err(being_checked());
     }
     if added {
-        // Whoever read its addresses before it was moved, and stores them only now, has them put right.
-        sqlx::query(
-            "UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL,
-                    strays_at = CASE WHEN place <> '' AND NOT $2 THEN now() ELSE strays_at END
-             WHERE id = $1",
-        )
-        .bind(asset_id)
-        .bind(only_keeps)
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL WHERE id = $1")
+            .bind(asset_id)
+            .execute(&mut *tx)
+            .await?;
     } else {
         sqlx::query(
             "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6, addressed = $7
@@ -356,6 +350,13 @@ where
         .bind(addressed)
         .execute(&mut *tx)
         .await?;
+    }
+    if !only_keeps {
+        // Whoever read its addresses before it was moved, and stores them only now, has them put right.
+        sqlx::query("UPDATE media_assets SET strays_at = now() WHERE id = $1 AND place <> ''")
+            .bind(asset_id)
+            .execute(&mut *tx)
+            .await?;
     }
     screening::settle(&mut tx, asset_id, None).await?;
     placement::follow(&mut tx, &[asset_id]).await?;

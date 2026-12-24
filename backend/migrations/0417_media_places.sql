@@ -21,7 +21,7 @@ $$
     ) END
 $$;
 
--- Takes the place of `media_asset_timed` (0408): what follows from who shows an asset, and to whom. Whoever changes a
+-- Takes the place of `media_asset_timed` (0408, 0416): what follows from who shows an asset, and to whom. Whoever changes a
 -- holder has the asset locked, so this sees every other change.
 CREATE FUNCTION media_asset_shown() RETURNS trigger LANGUAGE plpgsql AS
 $$
@@ -31,7 +31,7 @@ DECLARE
     is_open boolean;
 BEGIN
     -- (A holder from before screening does not say to whom, and counts as open.)
-    SELECT bool_or(ends_at IS NULL), bool_or(open IS NOT FALSE) INTO open_ended, is_open
+    SELECT bool_or(ends_at IS NULL AND NOT addressed), bool_or(open IS NOT FALSE) INTO open_ended, is_open
     FROM media_asset_holders WHERE asset_id = asset AND NOT keeps;
     UPDATE media_assets SET timed = NOT open_ended
     WHERE id = asset AND kind <> 4 AND open_ended IS NOT NULL AND timed = open_ended;

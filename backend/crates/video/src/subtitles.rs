@@ -280,6 +280,13 @@ impl SubtitleRow {
             ..Default::default()
         }
     }
+
+    /// The key for another text of this track: in the folder where its file is, so that a text it had before
+    /// the video was narrowed ([`follow_file`]) does not come back to the address everyone had.
+    fn key_beside(&self, vtt: &str) -> String {
+        let folder = self.object_key.rsplit_once('/').map_or("", |(folder, _)| folder);
+        format!("{folder}/{}", file_name(self.id, vtt))
+    }
 }
 
 /// Key prefix of every subtitle file of a video.
@@ -288,7 +295,11 @@ pub fn object_prefix(video_id: Uuid) -> String {
 }
 
 fn object_key(video_id: Uuid, subtitle_id: Uuid, vtt: &str) -> String {
-    format!("{}{subtitle_id}-{}.vtt", object_prefix(video_id), &sha256_hex(vtt.as_bytes())[..16])
+    format!("{}{}", object_prefix(video_id), file_name(subtitle_id, vtt))
+}
+
+fn file_name(subtitle_id: Uuid, vtt: &str) -> String {
+    format!("{subtitle_id}-{}.vtt", &sha256_hex(vtt.as_bytes())[..16])
 }
 
 /// Deletes subtitle files that no track names any more.
@@ -521,7 +532,7 @@ pub async fn update(core: &Core, owner_id: Uuid, track: &SubtitleRow, edit: Subt
         Some(source) => {
             let parsed = load(core, owner_id, source).await?;
             let vtt = parsed.to_vtt();
-            let key = object_key(track.video_id, track.id, &vtt);
+            let key = track.key_beside(&vtt);
             if key != track.object_key {
                 store(core, &key, vtt).await?;
             }
@@ -548,7 +559,8 @@ pub async fn update(core: &Core, owner_id: Uuid, track: &SubtitleRow, edit: Subt
     .bind(&language)
     .bind(&label)
     .bind(edit.is_default)
-    .bind(content.as_ref().map(|(key, _)| key))
+    // The same text stays in the file it has by now, which may have been moved since `track` was read.
+    .bind(content.as_ref().map(|(key, _)| key).filter(|key| **key != track.object_key))
     .bind(content.as_ref().map(|(_, parsed)| parsed.format))
     .bind(content.as_ref().map(|(_, parsed)| parsed.cues.len() as i32))
     .execute(&mut *tx)

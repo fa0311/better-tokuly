@@ -22,7 +22,8 @@ buffa.workspace = true
 protovalidate-buffa.workspace = true
 sqlx.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# (float_roundtrip: a description that was read is compared with the stored one, `screening::placement`.)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 uuid.workspace = true
 chrono.workspace = true
 tracing.workspace = true

@@ -314,7 +314,20 @@ async fn whoever_wrote_an_address_down_has_the_new_one() {
     assert_eq!(read(late).await.1, before.1);
     s.show(photo, &format!("notes:note:{late}"), Shown::CHOSEN).await;
     public.moved().await;
-    assert_eq!(read(late).await, (pictures, now.url.clone(), now.url));
+    let right = (pictures, now.url.clone(), now.url);
+    assert_eq!(read(late).await, right);
+
+    // The same for content that showed it all the time and is saved again.
+    sqlx::query("UPDATE narrowed_posts SET pictures = $2, icon = $3 WHERE id = $1")
+        .bind(late)
+        .bind(&before.0)
+        .bind(&before.1)
+        .execute(db)
+        .await
+        .unwrap();
+    s.show(photo, &format!("notes:note:{late}"), Shown::CHOSEN).await;
+    public.moved().await;
+    assert_eq!(read(late).await, right);
 }
 
 /// Its addresses are those of this instance, and name the same files.

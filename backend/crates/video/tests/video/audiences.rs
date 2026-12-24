@@ -396,6 +396,22 @@ async fn a_video_narrowed_to_friends_is_at_none_of_the_addresses_everyone_had() 
     }
     assert_eq!(ctx.get_video(Some(&stranger), &video_id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
 
+    // Saved again with the text it had when everyone saw it, and with another one: not back at the old address.
+    let track = ctx.get_video(Some(&alice), &video_id).await.unwrap().subtitles[0].id.clone();
+    for text in ["こんにちは", "またね", "こんにちは"] {
+        let content = format!("WEBVTT\n\n00:01.000 --> 00:02.000\n{text}\n");
+        let request = UpdateSubtitleRequest {
+            subtitle_id: track.clone(),
+            source: Some(update_subtitle_request::Source::Content(content)),
+            ..Default::default()
+        };
+        let _: UpdateSubtitleResponse = ctx.call(VIDEOS, "UpdateSubtitle", Some(&alice), &request).await.unwrap();
+        let stored = subtitles().await;
+        assert!(stored.len() == 1 && stored != before, "{before:?} {stored:?}");
+        let seen = ctx.get_video(Some(&friend), &video_id).await.unwrap();
+        assert!(seen.subtitles[0].url.ends_with(&stored[0]), "{} {stored:?}", seen.subtitles[0].url);
+    }
+
     let widen = change(Visibility::VISIBILITY_PUBLIC);
     let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &widen).await.unwrap();
     public.work().await;
