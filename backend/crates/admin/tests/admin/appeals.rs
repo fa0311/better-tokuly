@@ -627,7 +627,7 @@ async fn an_automatic_hold_goes_to_a_person_who_releases_or_removes_it() {
     assert_eq!(notifications_for(&s.app, s.user.id).await[0].path, format!("/decisions/{hold}"));
     let words = serde_json::to_string(&decision(&s.app, &s.user, &hold).await).unwrap();
     for never in ["ILLEGAL", "SEXUAL", "0.9", "hash", "match"] {
-        assert!(!words.contains(never), "{never} in {words}");
+        assert!(!names(&words, never), "{never} in {words}");
     }
     let id = s.appealed(&hold).await;
     let warned = AnswerAppealRequest { change_to: WARN.into(), ..answer(&id, CHANGED) };

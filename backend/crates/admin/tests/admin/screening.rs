@@ -53,7 +53,7 @@ async fn a_held_upload_is_a_case_without_a_report_and_a_dismissal_releases_it() 
     assert_eq!(told.iter().map(|n| n.kind.as_str()).collect::<Vec<_>>(), ["system.content_held"], "told once");
     let words = serde_json::to_string(&told[0]).unwrap();
     for never in ["0.97", "VIOLENCE", "violence", "暴力", "told@1", "hash", "ハッシュ", "score"] {
-        assert!(!words.contains(never), "{never} in {words}");
+        assert!(!names(&words, never), "{never} in {words}");
     }
 
     resolve(&app, &moderator, resolution(case, DISMISS, "")).await.unwrap();

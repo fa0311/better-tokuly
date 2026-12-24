@@ -125,6 +125,13 @@ pub async fn resolve(
     app.call(&format!("{MODERATION}/ResolveCase"), Some(moderator), &request).await
 }
 
+/// Whether `text` names `word`. A number is matched from its first digit: the
+/// `30.97` of a time of day is not the score `0.97`.
+pub fn names(text: &str, word: &str) -> bool {
+    let number = word.starts_with(|c: char| c.is_ascii_digit());
+    text.match_indices(word).any(|(at, _)| !number || !text[..at].ends_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Notification requests currently in the outbox for `user_id`.
 pub async fn notifications_for(app: &TestApp, user_id: Uuid) -> Vec<NotificationRequest> {
     app.events("notify.requested")

@@ -82,8 +82,17 @@ fn constants(sources: &[(String, String)], of_core: &BTreeMap<String, String>) -
     found
 }
 
+/// The constants an expression names, each as its value.
+fn named(text: &str, constants: &BTreeMap<String, String>, at: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| word.contains('_') && word.bytes().all(|b| b == b'_' || b.is_ascii_uppercase()))
+        .map(|name| constants.get(name).unwrap_or_else(|| panic!("{at}: cannot tell the topic {name}")).clone())
+        .collect()
+}
+
 /// The topics an argument stands for: a literal, a constant, or a variable
-/// set to literals just before.
+/// set just before to literals or constants (one for each branch of an `if`
+/// or a `match`).
 fn topics(argument: &str, before: &str, constants: &BTreeMap<String, String>, at: &str) -> Vec<String> {
     let written = literals(argument);
     if !written.is_empty() {
@@ -93,7 +102,10 @@ fn topics(argument: &str, before: &str, constants: &BTreeMap<String, String>, at
     if let Some(value) = constants.get(name) {
         return vec![value.clone()];
     }
-    let set = before.rfind(&format!("let {name} =")).map(|from| literals(before[from..].split(';').next().unwrap()));
+    let set = before.rfind(&format!("let {name} =")).map(|from| {
+        let set = before[from..].split(';').next().unwrap();
+        [literals(set), named(set, constants, at)].concat()
+    });
     set.filter(|found| !found.is_empty()).unwrap_or_else(|| panic!("{at}: cannot tell the topic {argument}"))
 }
 

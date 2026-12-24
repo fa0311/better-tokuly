@@ -33,9 +33,7 @@ use tokuly_proto::media::{AssetPurpose, AssetStatus};
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow, STORED_COLUMNS},
     config::MediaConfig,
-    events::{
-        ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, AssetRef, push_update, tell,
-    },
+    events::{ASSET_FLAGGED, ASSET_HOLD_CHANGED, AssetFlagged, AssetRef, Became, push_update, tell},
     gate::{Audience, Stop, forbidden, score_forbids},
 };
 
@@ -314,9 +312,9 @@ pub(crate) async fn publish(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) 
     .await?;
     if let Some(row) = &row {
         if row.is_ready() {
-            tell(tx, ASSET_READY, row).await?;
+            tell(tx, Became::Ready, row).await?;
         } else {
-            tell(tx, ASSET_PLAYABLE, row).await?;
+            tell(tx, Became::Playable, row).await?;
             crate::lifecycle::enqueue_in(tx, row, None).await?;
         }
     }
