@@ -174,8 +174,9 @@ async fn use_is_counted_in_batches_and_popular_is_what_several_people_use() {
 
     assert!(ctx.emoji.aggregate_usage().await.unwrap() >= 4);
     assert_eq!((use_count(&loved).await, use_count(&liked).await), (3, 1));
-    assert_eq!(ctx.emoji.aggregate_usage().await.unwrap(), 0, "a batch is written once");
-    assert_eq!(use_count(&loved).await, 3);
+    // Not that a second round writes nothing: another test may have used an emoji meanwhile.
+    ctx.emoji.aggregate_usage().await.unwrap();
+    assert_eq!((use_count(&loved).await, use_count(&liked).await), (3, 1), "a batch is written once");
     // The exact count is for staff: it moves with every single use, and that
     // use may be one person's in a private chat.
     assert_eq!(ctx.get(None, &loved).await.unwrap().use_count, 0);
