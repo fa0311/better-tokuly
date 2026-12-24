@@ -62,6 +62,8 @@ export function useHappeningSources(
   const here = useQuery(happeningQueries.within(happeningClient, area));
   const todays = useQuery({
     ...momentQueries.map(momentClient),
+    // Read whenever a map opens, as the listings are.
+    refetchOnMount: "always",
     refetchInterval: watched ? ASK_EVERY_MS : false,
   });
   const streams = useFriendStreams();

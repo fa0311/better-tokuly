@@ -3,7 +3,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useHappenings } from "../happenings-store";
 import { MapSheet } from "../sheet";
 import { useMapUi } from "../ui-store";
-import { HappeningRow } from "./row";
+import { HappeningLines } from "./row";
 
 /** Everything at one pin or place, when it is more than the one thing drawn there. */
 export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
@@ -18,11 +18,7 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
   }, [gone, close]);
   return (
     <MapSheet title={t("happenings.title")} onClose={close} testId="happenings-panel">
-      <ul className="flex flex-col gap-1">
-        {things.map((thing) => (
-          <HappeningRow key={thing.id} thing={thing} />
-        ))}
-      </ul>
+      <HappeningLines things={things} />
     </MapSheet>
   );
 }

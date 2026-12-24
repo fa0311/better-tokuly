@@ -3,6 +3,7 @@ import { create, feed, moments } from "@tokuly/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mapKeys } from "../map/keys";
 import { momentKeys } from "../moments/keys";
+import { happenedQuery } from "./here";
 import {
   applyFeedEvent,
   areaOf,
@@ -16,6 +17,7 @@ import {
   pinnedReader,
   withHappened,
 } from "./listing";
+import { reelAt, reelQuery } from "./reel";
 
 const entry = (id: string, userId = "aoi") => ({
   id: `entry-${id}`,
@@ -108,6 +110,113 @@ describe("what an app holds", () => {
     expect(held("anywhere")).toEqual([]);
   });
 
+  const reel = (queryClient: QueryClient) =>
+    queryClient
+      .getQueryData<feed.MapStoryReel>(mapKeys.storyReel("aoi"))
+      ?.items.map(({ activity }) => activity?.where?.id);
+
+  it("loses what the server says is gone, along a trip and in a reel too", () => {
+    const { queryClient, held, placed } = setUp();
+    queryClient.setQueryData(mapKeys.happeningsIn("here"), [
+      happening("trip", "aoi", [entry("photo"), entry("note")]),
+    ]);
+    queryClient.setQueryData(
+      mapKeys.storyReel("aoi"),
+      create(feed.MapStoryReelSchema, {
+        items: [{ activity: entry("a") }, { activity: entry("photo") }],
+      } as object),
+    );
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "photo" });
+    expect(held("here")).toEqual(["trip", "note"]);
+    expect(reel(queryClient)).toEqual(["a"]);
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "taken" });
+    expect(held("anywhere")).toEqual(["m"]);
+    expect(reel(queryClient)).toEqual([]);
+    expect(placed()).toEqual(["2"]);
+  });
+
+  it("loses it in what happened at a place too", () => {
+    const { queryClient } = setUp();
+    const { queryKey } = happenedQuery(() => ({}) as never, { lat: 1, lng: 2 });
+    const held = () => ids(queryClient.getQueryData<Listing>(queryKey))?.flat();
+    queryClient.setQueryData(queryKey, [happening("a"), happening("b"), happening("m", "mei")]);
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    expect(held()).toEqual(["b", "m"]);
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    expect(held()).toEqual(["m"]);
+  });
+
+  it("ignores what it does not know", () => {
+    const { queryClient, placed } = setUp();
+    const before = queryClient.getQueryData(mapKeys.happeningsIn("anywhere"));
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "unknown" });
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "" });
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "ren" });
+    applyFeedEvent(queryClient, { case: undefined });
+    expect(queryClient.getQueryData(mapKeys.happeningsIn("anywhere"))).toBe(before);
+    expect(placed()).toEqual(["1", "2"]);
+    applyFeedEvent(new QueryClient(), { case: "goneUserId", value: "aoi" });
+  });
+
+  it("loses a person at once and is read again: what they named stays theirs to show", async () => {
+    const queryClient = new QueryClient();
+    const answers: ((value: object) => void)[] = [];
+    const client = () =>
+      ({ listHappenings: () => new Promise((resolve) => answers.push(resolve)) }) as never;
+    const off = new QueryObserver(queryClient, happeningQueries.newest(client)).subscribe(() => {});
+    const held = () =>
+      ids(queryClient.getQueryData<Listing>(mapKeys.happeningsIn("anywhere")))?.flat();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]?.({ happenings: [happening("a"), happening("cafe"), happening("m", "mei")] });
+    await vi.waitFor(() => expect(held()).toEqual(["a", "cafe", "m"]));
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    expect(held()).toEqual(["m"]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    // What goes while it is read again does not come back with the answer.
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "m" });
+    answers[1]?.({ happenings: [happening("cafe"), happening("m", "mei")] });
+    await vi.waitFor(() => expect(held()).toEqual(["cafe"]));
+    off();
+  });
+
+  it("asks who is left in the story tray, but not for a row that is not there", async () => {
+    const queryClient = new QueryClient();
+    let entries = [{ user: { id: "aoi" } }];
+    const read = vi.fn(async () =>
+      create(feed.GetMapStoryTrayResponseSchema, { entries } as object),
+    );
+    const off = new QueryObserver(queryClient, {
+      queryKey: mapKeys.storyTray,
+      queryFn: read,
+    }).subscribe(() => {});
+    const tray = () =>
+      queryClient.getQueryData<feed.GetMapStoryTrayResponse>(mapKeys.storyTray)?.entries.length;
+    await vi.waitFor(() => expect(tray()).toBe(1));
+    entries = [];
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    await vi.waitFor(() => expect(tray()).toBe(0));
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "b" });
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    await Promise.resolve();
+    expect(read).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it("a read of a reel that began before does not bring back what left", async () => {
+    const queryClient = new QueryClient();
+    let answer: (value: object) => void = () => {};
+    const client = () =>
+      ({ listMapStories: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    const read = queryClient.fetchQuery(reelQuery(client, "aoi", "me"));
+    await Promise.resolve();
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    const items = [{ activity: entry("a") }, { activity: entry("b") }];
+    answer({ reels: [{ user: { id: "aoi" }, items }] });
+    await read;
+    expect(reel(queryClient)).toEqual(["b"]);
+  });
+
   it("a read that began before does not bring back what left, nor lose what came", async () => {
     const queryClient = new QueryClient();
     let answer: (value: object) => void = () => {};
@@ -120,6 +229,22 @@ describe("what an app holds", () => {
     applyFeedEvent(queryClient, { case: "happened", value: happening("new") });
     answer({ happenings: [happening("gone"), happening("m", "mei"), happening("a")] });
     expect(ids(await read)?.flat()).toEqual(["new", "a"]);
+  });
+});
+
+describe("a reel", () => {
+  const items = (...ids: string[]) =>
+    create(feed.MapStoryReelSchema, {
+      items: ids.map((id) => ({ activity: { id }, seen: id === "seen" })),
+    } as object).items;
+
+  it("begins at the first not watched, plays on by its entry, and is over when that is gone", () => {
+    expect(reelAt(items("seen", "b", "c"), null)).toBe(1);
+    expect(reelAt(items("seen"), null)).toBe(0);
+    expect(reelAt([], null)).toBe(0);
+    expect(reelAt(items("b", "c"), "b")).toBe(0);
+    expect(reelAt(items("seen", "c"), "b")).toBeUndefined();
+    expect(reelAt([], "b")).toBeUndefined();
   });
 });
 

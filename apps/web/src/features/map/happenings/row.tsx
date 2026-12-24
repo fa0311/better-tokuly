@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
 import { MapPinOff, MoreVertical } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -15,8 +16,26 @@ import { useMe } from "#/stores/session";
 import { useOpenHappening } from "./open";
 import { useUntil } from "./until";
 
-/** One thing that happened, in a list over the map; a tap opens it. */
-export function HappeningRow({ thing }: { thing: Happening }) {
+/**
+ * Things that happened, in a list over the map. A line that leaves takes none of the height along:
+ * what is around the list, the close button of its sheet too, stays where it is.
+ */
+export function HappeningLines({ things }: { things: readonly Happening[] }) {
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.style.minHeight = `${list.current.offsetHeight}px`;
+  });
+  return (
+    <ul ref={list} className="flex flex-col gap-1">
+      {things.map((thing) => (
+        <HappeningRow key={thing.id} thing={thing} />
+      ))}
+    </ul>
+  );
+}
+
+/** One thing that happened; a tap opens it. */
+function HappeningRow({ thing }: { thing: Happening }) {
   const { t } = useTranslation("map");
   const open = useOpenHappening();
   const until = useUntil();

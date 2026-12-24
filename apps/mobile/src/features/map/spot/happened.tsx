@@ -9,7 +9,7 @@ import { useMe } from "#/features/session/store";
 import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
-import { HappeningRow } from "../happenings/row";
+import { HappeningLines } from "../happenings/row";
 
 const happeningClient = () => api().service(feed.HappeningService);
 
@@ -51,7 +51,7 @@ export function HappenedHere({ spot, onReel }: { spot: Spot; onReel(userId: stri
             </View>
           </View>
         ) : (
-          things.map((thing) => <HappeningRow key={thing.id} thing={thing} onReel={onReel} />)
+          <HappeningLines things={things} onReel={onReel} />
         )}
       </View>
     </View>

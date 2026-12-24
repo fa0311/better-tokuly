@@ -204,7 +204,9 @@ polish.
   removed after the answer comes.
 - **A menu, sheet or dialog stays open and in place until the person closes it or its answer arrives.** A
   reread of the data behind it, an event from the server, a rotation or the keyboard does not close it, move
-  its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself.
+  its anchor or reorder its entries. If the thing it is about is gone, it says so inside itself. One exception: what
+  the server takes off the viewer's map closes at once with what is open on it
+  ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)), since it says where somebody was.
 - **Answers that come at different times have sections of their own.** The search shows areas and settings,
   people, places, communities, posts and 「…」で検索 in this order, each with room for its lines from the first
   letter (`typedSuggestions` of `@tokuly/core/search`); an answer fills its section and pushes no other.

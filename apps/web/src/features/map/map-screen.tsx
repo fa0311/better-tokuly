@@ -1070,6 +1070,6 @@ function PanelHost() {
     case "point":
       return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
     case "happenings":
-      return <HappeningsPanel ids={panel.ids} />;
+      return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
   }
 }

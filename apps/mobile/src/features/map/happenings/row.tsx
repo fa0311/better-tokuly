@@ -20,15 +20,36 @@ import { useTheme } from "#/lib/theme";
 import { openHappening } from "./open";
 import { useUntil } from "./until";
 
-/** One thing that happened, in a list over the map; a tap opens it. */
-export function HappeningRow({
-  thing,
+/**
+ * Things that happened, in a list over the map. A line that leaves takes none of the height along:
+ * what is around the list, the close button of its sheet too, stays where it is.
+ */
+export function HappeningLines({
+  things,
   onReel,
 }: {
-  thing: Happening;
+  things: readonly Happening[];
   /** Something without a screen of its own plays in this person's reel. */
   onReel(userId: string): void;
 }) {
+  const [height, setHeight] = useState(0);
+  return (
+    <View
+      className="gap-1"
+      style={{ minHeight: height }}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setHeight((before) => Math.max(before, layout.height))
+      }
+    >
+      {things.map((thing) => (
+        <HappeningRow key={thing.id} thing={thing} onReel={onReel} />
+      ))}
+    </View>
+  );
+}
+
+/** One thing that happened; a tap opens it. */
+function HappeningRow({ thing, onReel }: { thing: Happening; onReel(userId: string): void }) {
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const until = useUntil();

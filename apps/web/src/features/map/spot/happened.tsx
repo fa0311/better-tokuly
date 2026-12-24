@@ -9,7 +9,7 @@ import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useNow } from "../data";
-import { HappeningRow } from "../happenings/row";
+import { HappeningLines } from "../happenings/row";
 import { SheetEmpty, SheetSection } from "../sheet";
 
 const happeningClient = () => api().service(feed.HappeningService);
@@ -45,11 +45,7 @@ export function HappenedHere({ spot }: { spot: Spot }) {
         ) : things.length === 0 ? (
           <SheetEmpty emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
         ) : (
-          <ul className="flex flex-col gap-1">
-            {things.map((thing) => (
-              <HappeningRow key={thing.id} thing={thing} />
-            ))}
-          </ul>
+          <HappeningLines things={things} />
         )}
       </div>
     </SheetSection>

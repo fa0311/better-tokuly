@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { View } from "react-native";
-import { HappeningRow } from "./row";
+import { HappeningLines } from "./row";
 import { useHappenings } from "./store";
 
 /**
@@ -25,10 +25,8 @@ export function HappeningsPanel({
     if (empty) onEmpty();
   }, [empty, onEmpty]);
   return (
-    <View testID="happenings-panel" className="gap-1">
-      {things.map((thing) => (
-        <HappeningRow key={thing.id} thing={thing} onReel={onReel} />
-      ))}
+    <View testID="happenings-panel">
+      <HappeningLines things={things} onReel={onReel} />
     </View>
   );
 }

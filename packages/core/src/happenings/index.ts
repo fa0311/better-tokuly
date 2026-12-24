@@ -52,6 +52,7 @@ export {
   takeOff,
 } from "./model";
 export { stillThere } from "./posted";
+export { reelAt, reelQuery } from "./reel";
 export {
   bumpFlight,
   callHappenings,

@@ -2,6 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { common, create, geo, social } from "@tokuly/api";
+import { applyFeedEvent } from "@tokuly/core/happenings";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { AccessibilityInfo } from "react-native";
@@ -69,7 +70,7 @@ jest.mock("#/lib/api", () => ({
                   path: "/map",
                   imageUrl: "",
                   withUsers: [],
-                  where: { point: { lat: 35.66, lng: 139.7 } },
+                  where: { id: "where-v1", point: { lat: 35.66, lng: 139.7 } },
                 },
               },
             ],
@@ -115,6 +116,10 @@ beforeEach(() => {
   });
 });
 
+let queryClient = testQueryClient();
+beforeEach(() => {
+  queryClient = testQueryClient();
+});
 const renderMap = () =>
   render(
     <SafeAreaProvider
@@ -123,7 +128,7 @@ const renderMap = () =>
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <MapScreen />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -419,6 +424,26 @@ describe("the happenings layer", () => {
     expect(mockSeen).toHaveBeenCalledWith({ activityIds: ["v1"] });
     // One item: after its time the reel is over, and the map is as before.
     await act(() => jest.advanceTimersByTime(6_100));
+    expect(screen.queryByTestId("map-sheet")).toBeNull();
+    expect(useHappenings.getState().playing).toBeNull();
+  });
+
+  it("closes a friend's reel when what plays left the map", async () => {
+    const visit = { ...note(Date.now() - 60_000), kind: "other", path: "" };
+    mockSources.mockReturnValue({ ...NOTHING, happenings: [visit] });
+    arrives(pin(Date.now() - 30_000));
+    await map();
+    await fireEvent.press(screen.getByTestId("happening"));
+    expect(await screen.findByTestId("reel-item")).toBeOnTheScreen();
+    await act(() => {
+      applyFeedEvent(queryClient, { case: "goneWhereId", value: "elsewhere" });
+      jest.advanceTimersByTime(10);
+    });
+    expect(screen.getByTestId("reel-item")).toBeOnTheScreen();
+    await act(() => {
+      applyFeedEvent(queryClient, { case: "goneWhereId", value: "where-v1" });
+      jest.advanceTimersByTime(10);
+    });
     expect(screen.queryByTestId("map-sheet")).toBeNull();
     expect(useHappenings.getState().playing).toBeNull();
   });

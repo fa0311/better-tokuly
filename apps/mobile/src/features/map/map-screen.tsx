@@ -647,7 +647,12 @@ export function MapScreen() {
               onClose={closePanel}
             >
               {panel.kind === "happenings" ? (
-                <HappeningsPanel ids={panel.ids} onEmpty={closePanel} onReel={openReel} />
+                <HappeningsPanel
+                  key={panel.ids?.join()}
+                  ids={panel.ids}
+                  onEmpty={closePanel}
+                  onReel={openReel}
+                />
               ) : panel.kind === "reel" ? (
                 <ReelPanel
                   key={panel.userId}
