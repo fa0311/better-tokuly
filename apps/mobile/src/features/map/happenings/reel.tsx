@@ -1,6 +1,6 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
-import { feed, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
@@ -13,17 +13,15 @@ import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
+import { mapStoryClient } from "../data";
 import { LAYERS } from "./geometry";
 import { useHappenings, useLeft } from "./store";
 
 /** How long one item stays up before the reel moves on. */
 const ITEM_MS = 6_000;
-
-const mapStoryClient = () => api().service(feed.MapStoryService);
 
 /**
  * One friend's reel: each thing they did at a place in turn, with the map moving to where it

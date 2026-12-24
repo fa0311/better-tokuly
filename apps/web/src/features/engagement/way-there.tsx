@@ -31,11 +31,12 @@ export function useWayThere(
           <StartTripDialog
             open={open}
             onOpenChange={setOpen}
-            destination={
-              to.placeId
-                ? { kind: "place", placeId: to.placeId, name: to.name }
-                : { kind: "point", lat: to.lat, lng: to.lng, name: to.name }
-            }
+            destination={{
+              name: to.name,
+              target: to.placeId
+                ? { case: "placeId", value: to.placeId }
+                : { case: "position", value: { lat: to.lat, lng: to.lng } },
+            }}
           />
         </Suspense>
       ) : null,

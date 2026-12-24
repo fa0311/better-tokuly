@@ -25,7 +25,6 @@ export const LAYERS = { place: 0, ring: 1, pin: 2, sticker: 3, pop: 4 };
 
 /** The width of a face on a pin (`UserFace` `md`). */
 export const FACE_POINTS = 44;
-const OWN_POINTS = 28;
 
 const mercator = ({ lng, lat }: Spot) => ({
   x: (lng + 180) / 360,
@@ -62,7 +61,7 @@ export function projector(view: MapView, width: number, height: number) {
   };
 }
 
-/** The pins, stacks and this device's dot as the layout's hosts. */
+/** The pins, one's own among them, and the stacks as the layout's hosts. */
 export function hostsOf({
   pins,
   crowds,
@@ -81,14 +80,19 @@ export function hostsOf({
   project(spot: Spot): { x: number; y: number };
 }): Host[] {
   const hosts: Host[] = [];
-  if (own && viewerId)
+  /** A pin stands on its spot: the face is above it. */
+  const pin = (id: string, spot: Spot) => {
+    const { x, y } = project(spot);
     hosts.push({
-      id: viewerId,
-      memberIds: [viewerId],
-      size: OWN_POINTS,
-      spot: own,
-      ...project(own),
+      id,
+      memberIds: [id],
+      size: FACE_POINTS,
+      spot,
+      x,
+      y: y - pinHeight + FACE_POINTS / 2,
     });
+  };
+  if (own && viewerId) pin(viewerId, { lng: own.lng, lat: own.lat });
   for (const { key, lng, lat, members } of crowds)
     hosts.push({
       id: `crowd-${key}`,
@@ -97,19 +101,8 @@ export function hostsOf({
       spot: { lng, lat },
       ...project({ lng, lat }),
     });
-  for (const { userId, position } of pins) {
-    if (!position) continue;
-    const spot = { lng: position.lng, lat: position.lat };
-    const { x, y } = project(spot);
-    hosts.push({
-      id: userId,
-      memberIds: [userId],
-      size: FACE_POINTS,
-      spot,
-      x,
-      y: y - pinHeight + FACE_POINTS / 2,
-    });
-  }
+  for (const { userId, position } of pins)
+    if (position) pin(userId, { lng: position.lng, lat: position.lat });
   return hosts;
 }
 

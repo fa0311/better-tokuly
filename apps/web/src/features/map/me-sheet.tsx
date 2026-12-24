@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { geo } from "@tokuly/api";
 import { reelQuery } from "@tokuly/core/happenings";
-import { ghostSummary } from "@tokuly/core/map";
+import { alertsAskingMe, ghostSummary } from "@tokuly/core/map";
 import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
 import type { ReactNode } from "react";
 import { nameOf } from "#/components/identity";
@@ -130,9 +129,7 @@ export function MeSheet() {
     enabled: Boolean(myId),
   });
   const summary = ghostSummary(ghost, now);
-  const pendingAlerts =
-    alerts?.aboutMe.filter((alert) => alert.status === geo.AlertStatus.PENDING_APPROVAL).length ??
-    0;
+  const pendingAlerts = alertsAskingMe(alerts);
 
   return (
     <MapSheet

@@ -1,5 +1,7 @@
-import type { geo, social } from "@tokuly/api";
+import type { common, geo, social } from "@tokuly/api";
 import { pinState } from "@tokuly/core/map";
+import { Ghost } from "lucide-react-native";
+import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
@@ -100,17 +102,51 @@ export function CrowdPin({
   );
 }
 
-/** Where this device is: a brand-coloured dot with a halo, red while an SOS runs. */
-export function OwnDot({ sos = false }: { sos?: boolean }) {
+/** Where this device is: my own face in the brand's colour, red while my SOS runs. It opens my own sheet. */
+export function OwnPin({
+  user,
+  sos,
+  hidden,
+  onPress,
+}: {
+  user: common.UserSummary;
+  sos: boolean;
+  /** Ghost mode hides me from somebody. */
+  hidden: boolean;
+  onPress(): void;
+}) {
+  const { t } = useTranslation("map");
   const { colors } = useTheme();
+  const label = sos ? "SOS" : t("you");
+  const box = sos ? "bg-danger" : "bg-brand";
   return (
-    <View
-      className={`size-7 items-center justify-center rounded-full ${sos ? "bg-danger/25" : "bg-brand/25"}`}
+    <Pressable
+      testID="own-pin"
+      accessibilityRole="button"
+      accessibilityLabel={`${label} · ${t("me.open")}`}
+      onPress={onPress}
+      className="items-center"
     >
-      <View
-        className={`size-4 rounded-full ${sos ? "bg-danger" : "bg-brand"}`}
-        style={sticker(colors, "sm")}
-      />
-    </View>
+      <View>
+        <View className={`absolute -inset-1 rounded-3xl ${box}`} />
+        <UserFace link={false} user={user} size="md" outlined />
+        {hidden && (
+          <View
+            className="absolute -top-2 -left-2 size-6 items-center justify-center rounded-full bg-ink"
+            style={sticker(colors, "sm")}
+          >
+            <Ghost size={12} color={colors.surface} />
+          </View>
+        )}
+      </View>
+      <View className={`mt-1 rounded-full px-2 py-0.5 ${box}`} style={sticker(colors, "sm")}>
+        <Text
+          numberOfLines={1}
+          className={`text-[11px] font-black ${sos ? "text-white" : "text-on-brand"}`}
+        >
+          {label}
+        </Text>
+      </View>
+    </Pressable>
   );
 }

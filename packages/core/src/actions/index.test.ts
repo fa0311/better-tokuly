@@ -186,9 +186,7 @@ describe("what waits", () => {
     for (const client of CLIENTS)
       for (const { waits, subject, action } of leads(client))
         if (waits !== undefined)
-          expect([2140, 2141, 2212, 2223, 2226, 2228, 2229], `${subject} ${action}`).toContain(
-            waits,
-          );
+          expect([2140, 2212, 2223, 2226, 2228, 2229], `${subject} ${action}`).toContain(waits);
   });
 
   it("is on no surface", () => {
@@ -250,6 +248,7 @@ describe("offers", () => {
       "wayThere",
       "plan",
       "hangout",
+      "alert",
       "profile",
       "share",
       "report",

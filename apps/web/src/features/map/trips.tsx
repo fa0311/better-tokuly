@@ -1,7 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo, toMillis } from "@tokuly/api";
-import { decodePolyline } from "@tokuly/core/map";
-import { pushAfter } from "@tokuly/core/query";
+import { geo } from "@tokuly/api";
+import {
+  decodePolyline,
+  endTrip,
+  startTrip,
+  TRAVEL_MODES,
+  type TripDestination,
+  tripArrival,
+  tripDestinationName,
+  tripPlacesQuery,
+  tripsOf,
+  tripTo,
+} from "@tokuly/core/map";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Bike, Car, Footprints, Navigation, Plus, Search, TrainFront } from "lucide-react";
 import { type ComponentType, useState } from "react";
@@ -21,78 +31,30 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import {
-  mapKeys,
-  placeClient,
-  pushTrip,
-  tripClient,
-  tripDestinationName,
-  useActiveTrips,
-  useNow,
-} from "./data";
+import { placeClient, tripClient, useActiveTrips, useNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
 
-export const TRAVEL_MODES: {
-  mode: geo.TravelMode;
-  key: string;
-  icon: ComponentType<{ className?: string }>;
-}[] = [
-  { mode: geo.TravelMode.WALK, key: "walk", icon: Footprints },
-  { mode: geo.TravelMode.BICYCLE, key: "bicycle", icon: Bike },
-  { mode: geo.TravelMode.DRIVE, key: "drive", icon: Car },
-  { mode: geo.TravelMode.TRANSIT, key: "transit", icon: TrainFront },
-];
-
-export type TripDestination =
-  | { kind: "friend"; userId: string; name: string }
-  | { kind: "place"; placeId: string; name: string }
-  | { kind: "point"; lat: number; lng: number; name: string };
-
-function toDestination(destination: TripDestination) {
-  switch (destination.kind) {
-    case "friend":
-      return {
-        target: { case: "userId" as const, value: destination.userId },
-        name: destination.name,
-      };
-    case "place":
-      return {
-        target: { case: "placeId" as const, value: destination.placeId },
-        name: destination.name,
-      };
-    default:
-      return {
-        target: {
-          case: "position" as const,
-          value: { lat: destination.lat, lng: destination.lng },
-        },
-        name: destination.name,
-      };
-  }
-}
+export const TRAVEL_ICONS: Record<
+  (typeof TRAVEL_MODES)[number]["key"],
+  ComponentType<{ className?: string }>
+> = { walk: Footprints, bicycle: Bike, drive: Car, transit: TrainFront };
 
 /** "あと8分" and the clock time of arrival. */
 function useEta(): (trip: geo.Trip, now: number) => { left: string; clock: string } | null {
   const { t, i18n } = useTranslation("map");
   return (trip, now) => {
-    const eta = toMillis(trip.eta);
-    if (!eta) return null;
-    const minutes = Math.max(0, Math.round((eta - now) / 60_000));
-    const left =
-      minutes < 1
-        ? t("trips.almost")
-        : minutes < 60
-          ? t("trips.minutesLeft", { count: minutes })
-          : t("trips.hoursLeft", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });
+    const arrival = tripArrival(trip, now);
+    if (!arrival) return null;
+    const { key, ...options } = arrival.left;
     return {
-      left,
+      left: t(key, options),
       clock: new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
         hour: "2-digit",
         minute: "2-digit",
-      }).format(eta),
+      }).format(arrival.at),
     };
   };
 }
@@ -126,41 +88,11 @@ export function StartTripDialog({
   const [submitted, setSubmitted] = useState("");
   const destination = fixed ?? picked;
 
-  const search = useQuery({
-    queryKey: [
-      "geo",
-      "placeSearch",
-      submitted,
-      own ? own.lat.toFixed(2) : "",
-      own ? own.lng.toFixed(2) : "",
-    ],
-    queryFn: async () =>
-      (
-        await placeClient().searchPlaces({
-          query: submitted,
-          near: own ? { lat: own.lat, lng: own.lng } : undefined,
-          limit: 8,
-        })
-      ).results,
-    enabled: open && !fixed && submitted.length > 0,
-    staleTime: 60_000,
-  });
+  const found = tripPlacesQuery(placeClient, submitted, own);
+  const search = useQuery({ ...found, enabled: open && !fixed && found.enabled });
 
   const start = useMutation({
-    mutationFn: async (target: TripDestination) => {
-      // The new trip replaces the caller's last one; what was pushed meanwhile (it ended already)
-      // comes after it.
-      await pushAfter<geo.Trip[]>(queryClient, mapKeys.trips, async () => {
-        const { trip } = await tripClient().startTrip({
-          destination: toDestination(target),
-          mode,
-          notifyOnArrival: notify,
-        });
-        return (
-          trip && ((list) => [...list.filter((entry) => entry.user?.id !== trip.user?.id), trip])
-        );
-      });
-    },
+    mutationFn: (to: TripDestination) => startTrip(queryClient, tripClient, { to, mode, notify }),
     onSuccess: () => {
       toast.success(t("trips.started"));
       onOpenChange(false);
@@ -221,18 +153,7 @@ export function StartTripDialog({
               <li key={`${result.place?.id}${result.name}${result.position?.lat}`}>
                 <button
                   type="button"
-                  onClick={() =>
-                    setPicked(
-                      result.place
-                        ? { kind: "place", placeId: result.place.id, name: result.place.name }
-                        : {
-                            kind: "point",
-                            lat: result.position?.lat ?? 0,
-                            lng: result.position?.lng ?? 0,
-                            name: result.name,
-                          },
-                    )
-                  }
+                  onClick={() => setPicked(tripTo(result))}
                   className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-surface-2"
                 >
                   <span className="text-xl" aria-hidden>
@@ -271,19 +192,22 @@ export function StartTripDialog({
             onChange={setMode}
             className="grid grid-cols-4 gap-2"
           >
-            {TRAVEL_MODES.map(({ mode: option, key, icon: Icon }) => (
-              <Choice
-                key={key}
-                value={option}
-                className={cn(
-                  "pressable flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-black",
-                  mode === option ? "sticker-sm bg-brand text-on-brand" : "bg-surface-2",
-                )}
-              >
-                <Icon className="size-5" />
-                {t(`travel.${key}`)}
-              </Choice>
-            ))}
+            {TRAVEL_MODES.map(({ mode: option, key }) => {
+              const Icon = TRAVEL_ICONS[key];
+              return (
+                <Choice
+                  key={key}
+                  value={option}
+                  className={cn(
+                    "pressable flex flex-col items-center gap-1 rounded-2xl py-3 text-xs font-black",
+                    mode === option ? "sticker-sm bg-brand text-on-brand" : "bg-surface-2",
+                  )}
+                >
+                  <Icon className="size-5" />
+                  {t(`travel.${key}`)}
+                </Choice>
+              );
+            })}
           </ChoiceGroup>
           <SwitchRow
             label={t("trips.notify")}
@@ -313,7 +237,7 @@ export function TripLayer() {
             polyline={trip.routePolyline}
             mine={mine}
             destination={
-              destination ? { ...destination, name: tripDestinationName(trip) } : undefined
+              destination ? { ...destination, name: tripDestinationName(trip, words) } : undefined
             }
           />
         );
@@ -358,14 +282,9 @@ export function TripChips() {
   const now = useNow(20_000);
   const eta = useEta();
   const open = useMapUi((state) => state.open);
-  const relevant = (trips ?? []).filter(
-    (trip) =>
-      trip.user?.id === myId ||
-      (trip.destination?.target.case === "userId" && trip.destination.target.value === myId),
-  );
   return (
     <>
-      {relevant.map((trip) => {
+      {tripsOf(trips, myId).concerning.map((trip) => {
         const mine = trip.user?.id === myId;
         const time = eta(trip, now);
         return (
@@ -379,7 +298,7 @@ export function TripChips() {
             <Navigation className="size-3.5 shrink-0 text-brand" />
             <span className="truncate">
               {mine
-                ? t("trips.chipMine", { place: tripDestinationName(trip) })
+                ? t("trips.chipMine", { place: tripDestinationName(trip, words) })
                 : t("trips.chipComing", { name: nameOf({ user: trip.user }) })}
               {time && ` · ${time.left}`}
             </span>
@@ -405,10 +324,8 @@ export function TripsPanel() {
   const [ending, setEnding] = useState<geo.Trip | null>(null);
 
   const end = useMutation({
-    mutationFn: (trip: geo.Trip) => tripClient().endTrip({ tripId: trip.id }),
-    onSuccess: (_response, trip) => {
-      // Over: off the list, and off a read of it in flight when that lands.
-      pushTrip(queryClient, { ...trip, status: geo.TripStatus.CANCELLED });
+    mutationFn: (trip: geo.Trip) => endTrip(queryClient, tripClient, trip),
+    onSuccess: () => {
       toast.success(t("trips.ended"));
       setEnding(null);
     },
@@ -426,14 +343,13 @@ export function TripsPanel() {
     fitMapToPoints(map, points);
   };
 
-  const mine = (trips ?? []).filter((trip) => trip.user?.id === myId);
-  const others = (trips ?? []).filter((trip) => trip.user?.id !== myId);
+  const { mine, others } = tripsOf(trips, myId);
 
   const card = (trip: geo.Trip) => {
     const time = eta(trip, now);
     const isMine = trip.user?.id === myId;
-    const mode = TRAVEL_MODES.find((entry) => entry.mode === trip.mode) ?? TRAVEL_MODES[0];
-    const Icon = mode?.icon ?? Footprints;
+    const mode = TRAVEL_MODES.find((entry) => entry.mode === trip.mode);
+    const Icon = TRAVEL_ICONS[mode?.key ?? "walk"];
     return (
       <li key={trip.id} data-testid="trip-card" className="rounded-2xl bg-surface-2 p-3">
         <button
@@ -445,10 +361,10 @@ export function TripsPanel() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-black">
               {isMine
-                ? t("trips.toPlace", { place: tripDestinationName(trip) })
+                ? t("trips.toPlace", { place: tripDestinationName(trip, words) })
                 : t("trips.friendTo", {
                     name: nameOf({ user: trip.user }),
-                    place: tripDestinationName(trip),
+                    place: tripDestinationName(trip, words),
                   })}
             </span>
             <span className="flex items-center gap-1.5 text-xs font-bold text-ink-soft">

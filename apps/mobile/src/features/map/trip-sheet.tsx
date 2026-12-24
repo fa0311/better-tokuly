@@ -1,116 +1,163 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo, toMillis } from "@tokuly/api";
-import { mapKeys } from "@tokuly/core/map";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { geo } from "@tokuly/api";
+import {
+  activeTripsQuery,
+  endTrip,
+  isTripTo,
+  startTrip,
+  TRAVEL_MODES,
+  type TripDestination,
+  tripPlacesQuery,
+  tripsOf,
+  tripTo,
+} from "@tokuly/core/map";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
+import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { api } from "#/lib/api";
+import { useFormatDistance } from "#/features/settings/preferences";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
-
-const tripClient = () => api().service(geo.TripService);
-
-const MODES = [
-  { mode: geo.TravelMode.WALK, key: "walk" },
-  { mode: geo.TravelMode.BICYCLE, key: "bicycle" },
-  { mode: geo.TravelMode.DRIVE, key: "drive" },
-  { mode: geo.TravelMode.TRANSIT, key: "transit" },
-] as const;
-
-/** Where to: a friend, a place of the directory, or a point. */
-export type TripTarget =
-  | Extract<NonNullable<geo.Destination["target"]>, { case: "userId" | "placeId" }>
-  | { case: "position"; value: { lat: number; lng: number } };
-
-const isTo = (trip: geo.Trip, to: TripTarget): boolean => {
-  const target = trip.destination?.target;
-  if (target?.case === "position" && to.case === "position")
-    return target.value.lat === to.value.lat && target.value.lng === to.value.lng;
-  return target?.case === to.case && target?.value === to.value;
-};
+import { useTheme } from "#/lib/theme";
+import { placeClient, tripClient } from "./data";
+import { useLocations } from "./locations-store";
+import { useEta } from "./use-eta";
 
 /**
  * On my way to a friend, a place or a point, as the web's `StartTripDialog`: how I go, whether arriving is told, off.
- * While I am on my way there it says when I will arrive, and ends it.
+ * While I am on my way there it says when I will arrive, and ends it. Without a `destination` it
+ * first lets me look for one.
  */
 export function TripSheet({
   visible,
   onClose,
-  to,
-  name,
+  destination,
 }: {
   visible: boolean;
   onClose(): void;
-  to: TripTarget;
-  name: string;
+  destination?: TripDestination;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="trip-sheet">
-      {visible && <Trip to={to} name={name} onDone={onClose} />}
+      {visible && <TripForm fixed={destination} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Trip({ to, name, onDone }: { to: TripTarget; name: string; onDone(): void }) {
-  const { t, i18n } = useTranslation("map");
+function TripForm({ fixed, onDone }: { fixed?: TripDestination; onDone(): void }) {
+  const [picked, setPicked] = useState<TripDestination | null>(null);
+  const destination = fixed ?? picked;
+  return destination ? (
+    <Trip
+      destination={destination}
+      onChange={fixed ? undefined : () => setPicked(null)}
+      onDone={onDone}
+    />
+  ) : (
+    <WhereTo onPick={setPicked} />
+  );
+}
+
+/** Looking for where to go. What is found has its room from the start. */
+function WhereTo({ onPick }: { onPick(destination: TripDestination): void }) {
+  const { t } = useTranslation("map");
+  const { colors } = useTheme();
+  const formatDistance = useFormatDistance();
+  const own = useLocations((state) => state.own);
+  const [query, setQuery] = useState("");
+  const [settled] = useDebounce(query.trim(), 300);
+  const { data, isFetching } = useQuery(tripPlacesQuery(placeClient, settled, own));
+  return (
+    <View className="gap-3 px-3 pt-1 pb-2">
+      <Text accessibilityRole="header" className="text-xl font-black text-ink">
+        {t("trips.whereTo")}
+      </Text>
+      <TextField
+        testID="trip-search"
+        label={t("trips.searchLabel")}
+        placeholder={t("trips.searchPlaceholder")}
+        value={query}
+        onChangeText={setQuery}
+        maxLength={80}
+        returnKeyType="search"
+        autoCorrect={false}
+        passing
+      />
+      <ScrollView className="h-64" keyboardShouldPersistTaps="handled">
+        {isFetching && !data && <ActivityIndicator className="py-6" color={colors.brand} />}
+        {data?.length === 0 && (
+          <Text className="py-6 text-center text-sm text-ink-soft">{t("trips.searchEmpty")}</Text>
+        )}
+        {data?.map((result) => (
+          <Pressable
+            key={`${result.place?.id}${result.name}${result.position?.lat}`}
+            testID="trip-result"
+            accessibilityRole="button"
+            onPress={() => onPick(tripTo(result))}
+            className="min-h-14 flex-row items-center gap-3 rounded-2xl px-3 py-2 active:bg-surface-2"
+          >
+            <Text className="text-xl">{result.place?.emoji || "📍"}</Text>
+            <View className="min-w-0 flex-1">
+              <Text numberOfLines={1} className="font-bold text-ink">
+                {result.place?.name || result.name}
+              </Text>
+              {result.address !== "" && (
+                <Text numberOfLines={1} className="text-xs text-ink-soft">
+                  {result.address}
+                </Text>
+              )}
+            </View>
+            {result.distanceMeters !== undefined && (
+              <Text className="text-xs font-bold text-ink-soft">
+                {formatDistance(result.distanceMeters)}
+              </Text>
+            )}
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+function Trip({
+  destination,
+  onChange,
+  onDone,
+}: {
+  destination: TripDestination;
+  /** Back to looking for one. */
+  onChange?(): void;
+  onDone(): void;
+}) {
+  const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   const now = useNow();
+  const eta = useEta();
+  const { name, target } = destination;
   const [mode, setMode] = useState<geo.TravelMode>(geo.TravelMode.WALK);
   const [notify, setNotify] = useState(true);
-  // Nothing pushes trips to this query yet: it is read each time the sheet opens.
-  const trips = useQuery({
-    queryKey: mapKeys.trips,
-    queryFn: async () => (await tripClient().listActiveTrips({})).trips,
-    staleTime: 0,
-  });
-  const running = trips.data?.find((trip) => trip.user?.id === myId && isTo(trip, to));
+  const trips = useQuery(activeTripsQuery(tripClient));
+  const running = tripsOf(trips.data, myId).mine.find((trip) => isTripTo(trip, target));
 
   const change = useMutation({
     mutationFn: () =>
-      asAccount(async () => {
-        if (running) await tripClient().endTrip({ tripId: running.id });
-        else
-          await tripClient().startTrip({
-            destination: { target: to, name },
-            mode,
-            notifyOnArrival: notify,
-          });
-        return true;
-      }),
-    onSuccess: (done) => {
-      if (!done) return;
+      running
+        ? endTrip(queryClient, tripClient, running)
+        : startTrip(queryClient, tripClient, { to: destination, mode, notify }),
+    onSuccess: () => {
       toast.success(t(running ? "trips.ended" : "trips.started"));
       onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: mapKeys.trips }),
   });
-
-  const eta = toMillis(running?.eta);
-  const minutes = Math.max(0, Math.round((eta - now) / 60_000));
-  const arrival = !eta
-    ? t("trips.noEta")
-    : t("trips.eta", {
-        left:
-          minutes < 1
-            ? t("trips.almost")
-            : minutes < 60
-              ? t("trips.minutesLeft", { count: minutes })
-              : t("trips.hoursLeft", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }),
-        clock: new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(eta),
-      });
 
   return (
     <View className="gap-4 px-3 pt-1 pb-2">
@@ -119,7 +166,7 @@ function Trip({ to, name, onDone }: { to: TripTarget; name: string; onDone(): vo
           {running ? t("trips.toPlace", { place: name }) : t("trips.startTo", { name })}
         </Text>
         <Text testID="trip-lead" className="text-sm text-ink-soft">
-          {running ? arrival : t("trips.startLead")}
+          {running ? (eta(running, now)?.line ?? t("trips.noEta")) : t("trips.startLead")}
         </Text>
       </View>
       {!running && (
@@ -129,7 +176,7 @@ function Trip({ to, name, onDone }: { to: TripTarget; name: string; onDone(): vo
             label={t("travel.mode")}
             value={mode}
             onChange={setMode}
-            options={MODES.map((option) => ({
+            options={TRAVEL_MODES.map((option) => ({
               value: option.mode,
               label: t(`travel.${option.key}`),
             }))}
@@ -154,6 +201,11 @@ function Trip({ to, name, onDone }: { to: TripTarget; name: string; onDone(): vo
       >
         {t(running ? "trips.end" : "trips.start")}
       </Button>
+      {onChange && (
+        <Button testID="trip-change" variant="ghost" block onPress={onChange}>
+          {t("trips.changeDestination")}
+        </Button>
+      )}
     </View>
   );
 }

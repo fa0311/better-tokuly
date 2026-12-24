@@ -78,9 +78,9 @@ describe("FriendCard", () => {
       "向かう",
       "予定をつくる",
       "たまり場をつくる",
+      "着いたら通知",
       "プロフィール",
-      "シェアする",
-      "通報する",
+      "もっと見る",
     ]);
   });
 
@@ -109,9 +109,11 @@ describe("FriendCard", () => {
 
   it("opens the ways to share, and what to report", async () => {
     await renderCard();
-    await press("share");
+    await press("more");
+    await fireEvent.press(screen.getByText("シェアする"));
     expect(screen.getByText("チャットで送る")).toBeOnTheScreen();
-    await press("report");
+    await press("more");
+    await fireEvent.press(screen.getByText("通報する"));
     expect(screen.getByText("スパム・宣伝")).toBeOnTheScreen();
   });
 
@@ -173,6 +175,26 @@ describe("FriendCard", () => {
     await press("wayThere");
     expect(screen.queryByTestId("trip-sheet")).toBeNull();
     expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it("sets an arrival alert about them", async () => {
+    const sent = serve();
+    await renderCard();
+    await press("alert");
+    await fireEvent.press(screen.getByTestId("alert-spot-school"));
+    await fireEvent.press(screen.getByTestId("alert-when-leave"));
+    await fireEvent.press(screen.getByTestId("alert-create"));
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        name: "createPlaceAlert",
+        request: {
+          subjectUserId: "u1",
+          trigger: geo.AlertTrigger.LEAVE,
+          recurring: false,
+          where: { case: "subjectPlaceLabel", value: geo.PlaceLabel.SCHOOL },
+        },
+      }),
+    );
   });
 
   it("opens a new hangout with them invited", async () => {

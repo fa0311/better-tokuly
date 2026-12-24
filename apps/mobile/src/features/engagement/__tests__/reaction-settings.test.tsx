@@ -46,7 +46,9 @@ it("saves each switch as it moves, and puts it back when refused", async () => {
     expect(save).toHaveBeenCalledWith({ settings: { customEmoji: false, sensitiveEmoji: true } }),
   );
   // Without custom emoji the sensitive ones are off too, and cannot be moved.
-  expect(screen.getByTestId("reaction-settings-sensitive")).toHaveProp("value", false);
+  await waitFor(() =>
+    expect(screen.getByTestId("reaction-settings-sensitive")).toHaveProp("value", false),
+  );
   expect(screen.getByTestId("reaction-settings-sensitive")).toBeDisabled();
 
   save.mockRejectedValueOnce(new Error("offline"));

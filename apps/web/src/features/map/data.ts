@@ -2,15 +2,18 @@ import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-quer
 import { type common, geo, social, toMillis } from "@tokuly/api";
 import {
   activeSosQuery,
+  activeTripsQuery,
   friendPinTold,
-  gatheringEnded,
   gatheringsQuery,
-  gatheringTold,
+  geoEventTold,
+  liveSharesQuery,
+  type MapWords,
   mapFriendsQuery,
   mapKeys,
-  sosTold,
+  nextGhostEnd,
+  placeAlertsQuery,
 } from "@tokuly/core/map";
-import { journal, pushTo, reread, rereadOnWelcome } from "@tokuly/core/query";
+import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { noteServerTime, serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -72,30 +75,13 @@ export const useGhostSettings = (enabled = true) =>
 
 export const useGatherings = () => useQuery(gatheringsQuery(locationClient));
 
-/** The trips under way the caller sees, theirs and friends'; pushes reach it through `pushTo`, as the gatherings do. */
-export const useActiveTrips = () =>
-  useQuery({
-    queryKey: mapKeys.trips,
-    queryFn: async ({ signal }) => (await tripClient().listActiveTrips({}, { signal })).trips,
-    staleTime: 60_000,
-    persister: journal,
-  });
+export const useActiveTrips = () => useQuery(activeTripsQuery(tripClient));
 
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 
-export const usePlaceAlerts = () =>
-  useQuery({
-    queryKey: mapKeys.alerts,
-    queryFn: () => safetyClient().listPlaceAlerts({}),
-    staleTime: 60_000,
-  });
+export const usePlaceAlerts = () => useQuery(placeAlertsQuery(safetyClient));
 
-export const useLiveShares = () =>
-  useQuery({
-    queryKey: mapKeys.shares,
-    queryFn: async () => (await locationClient().listLiveShares({})).shares,
-    staleTime: 30_000,
-  });
+export const useLiveShares = () => useQuery(liveSharesQuery(locationClient));
 
 export const useMapViews = () =>
   useQuery({
@@ -104,119 +90,21 @@ export const useMapViews = () =>
     staleTime: 60_000,
   });
 
-function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
-  return [...withoutId(list, item.id), item];
-}
+/** What core needs to put the map's things into words. */
+export const words: MapWords = { t, nameOf: (user) => nameOf({ user }) };
 
-function withoutId<T extends { id: string }>(list: T[], id: string): T[] {
-  return list.filter((entry) => entry.id !== id);
-}
-
-/** A trip as it is now: on the list while under way, off it once over. */
-export function pushTrip(queryClient: QueryClient, trip: geo.Trip): void {
-  const active = trip.status === geo.TripStatus.ACTIVE;
-  pushTo<geo.Trip[]>(queryClient, mapKeys.trips, (list) =>
-    active ? upsertById(list, trip) : withoutId(list, trip.id),
-  );
-}
-
-/** Brings the map's cached queries and pins in line with a pushed `GeoEvent`. */
+/** Brings the map's cached queries in line with a pushed `GeoEvent`, and says what is worth saying. */
 export function applyGeoEvent(
   queryClient: QueryClient,
-  { event }: geo.GeoEvent,
+  event: geo.GeoEvent,
   myId: string | undefined,
 ): void {
-  switch (event.case) {
-    case "gatheringUpdated":
-      gatheringTold(queryClient, event.value);
-      break;
-    case "gatheringEndedId":
-      gatheringEnded(queryClient, event.value);
-      break;
-    case "tripUpdated": {
-      const trip = event.value;
-      pushTrip(queryClient, trip);
-      if (trip.status === geo.TripStatus.ARRIVED) {
-        const mine = trip.user?.id === myId;
-        toast.success(
-          mine
-            ? t("trips.arrivedMine", { place: tripDestinationName(trip) })
-            : t("trips.arrivedFriend", { name: nameOf({ user: trip.user }) }),
-        );
-        emitEffect({ kind: "celebrate", at: trip.destination?.resolved });
-      }
-      break;
-    }
-    case "placeAlertUpdated":
-      void queryClient.invalidateQueries({ queryKey: mapKeys.alerts });
-      break;
-    case "placeAlertFired": {
-      const alert = event.value.alert;
-      void queryClient.invalidateQueries({ queryKey: mapKeys.alerts });
-      if (alert) {
-        const place = alertPlaceName(alert);
-        toast(
-          alert.trigger === geo.AlertTrigger.LEAVE
-            ? t("safety.firedLeft", { name: nameOf({ user: alert.subject }), place })
-            : t("safety.firedArrived", { name: nameOf({ user: alert.subject }), place }),
-          { icon: "📍" },
-        );
-      }
-      break;
-    }
-    case "sosUpdated": {
-      const sos = event.value;
-      sosTold(queryClient, sos, myId);
-      if (sos.user?.id !== myId) {
-        if (sos.resolvedAt)
-          toast(t("sos.friendResolved", { name: nameOf({ user: sos.user }) }), { icon: "💚" });
-        else
-          toast.error(t("sos.friendTriggered", { name: nameOf({ user: sos.user }) }), {
-            duration: 15_000,
-          });
-      }
-      break;
-    }
-    case "visit": {
-      const visit = event.value;
-      const name = friendNameById(queryClient, visit.userId);
-      const place = visit.placeLabel
-        ? t(`place.${PLACE_LABEL_KEYS[visit.placeLabel] ?? "custom"}`)
-        : visit.placeName;
-      if (name && place)
-        toast(
-          visit.arrived ? t("visit.arrived", { name, place }) : t("visit.left", { name, place }),
-          { icon: visit.arrived ? "🏁" : "👋" },
-        );
-      break;
-    }
-    default:
-      break;
-  }
-}
-
-export const PLACE_LABEL_KEYS: Record<number, "home" | "work" | "school"> = {
-  [geo.PlaceLabel.HOME]: "home",
-  [geo.PlaceLabel.WORK]: "work",
-  [geo.PlaceLabel.SCHOOL]: "school",
-};
-
-function friendNameById(queryClient: QueryClient, userId: string): string {
-  const friend = queryClient
-    .getQueryData<social.Friend[]>(mapKeys.friends)
-    ?.find((entry) => entry.user?.id === userId);
-  return friendName(friend, friend?.user);
-}
-
-/** The place an alert watches, in words. */
-export function alertPlaceName(alert: geo.PlaceAlert): string {
-  const label = PLACE_LABEL_KEYS[alert.subjectPlaceLabel];
-  return label ? t(`place.${label}`) : alert.placeName || t("safety.thisSpot");
-}
-
-/** Where a trip is going, in words. */
-export function tripDestinationName(trip: geo.Trip): string {
-  return trip.destination?.name || t("trips.destination");
+  const news = geoEventTold(queryClient, event, myId, words);
+  if (!news) return;
+  if (news.tone === "success") toast.success(news.text);
+  else if (news.tone === "alarm") toast.error(news.text, { duration: 15_000 });
+  else toast(news.text, { icon: news.icon });
+  if (event.event.case === "tripUpdated") emitEffect({ kind: "celebrate", at: news.arrivedAt });
 }
 
 function applySocialEvent(
@@ -384,10 +272,7 @@ export function useFriendPositionsHousekeeping(): void {
 export function useGhostExpiryRefetch(): void {
   const queryClient = useQueryClient();
   const { data } = useGhostSettings();
-  const ends = [data?.everyone, ...Object.values(data?.overrides ?? {})]
-    .map((setting) => toMillis(setting?.until))
-    .filter((until) => until > serverNow());
-  const next = ends.length ? Math.min(...ends) : 0;
+  const next = nextGhostEnd(data, serverNow());
   useEffect(() => {
     if (!next) return;
     const timer = setTimeout(

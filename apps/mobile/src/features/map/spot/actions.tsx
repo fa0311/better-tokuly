@@ -1,6 +1,6 @@
 import { common, type geo } from "@tokuly/api";
 import { type Offers, offers } from "@tokuly/core/actions";
-import { type MapPoint, wherePath } from "@tokuly/core/map";
+import { type MapPoint, type TripTarget, wherePath } from "@tokuly/core/map";
 import type { PlaceStart } from "@tokuly/core/notes";
 import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
@@ -11,7 +11,7 @@ import { composeHref, placeParams } from "#/features/notes/compose-href";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { useLocations } from "../locations-store";
-import { TripSheet, type TripTarget } from "../trip-sheet";
+import { TripSheet } from "../trip-sheet";
 
 /** What a sheet of the map draws: the slots, what each does here, and the sheets they open. */
 export interface SpotActions {
@@ -29,7 +29,13 @@ function useWayThere(to: TripTarget, name: string): { open(): void; sheet: React
   const [visible, setVisible] = useState(false);
   return {
     open: () => setVisible(true),
-    sheet: <TripSheet visible={visible} onClose={() => setVisible(false)} to={to} name={name} />,
+    sheet: (
+      <TripSheet
+        visible={visible}
+        onClose={() => setVisible(false)}
+        destination={{ target: to, name }}
+      />
+    ),
   };
 }
 

@@ -3,12 +3,16 @@ import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import {
   distanceTo,
+  GHOST_MODES,
+  ghostModeKey,
   ghostRuleFor,
   isBlurred,
   isMoving,
+  PLACE_LABEL_KEYS,
   pinState,
   seeEachOther,
   stayMillis,
+  TRAVEL_MODES,
   travelTime,
 } from "@tokuly/core/map";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -33,7 +37,6 @@ import {
   interactionClient,
   locationClient,
   mapKeys,
-  PLACE_LABEL_KEYS,
   tripClient,
   useFriendsById,
   useFriendsKnown,
@@ -44,7 +47,7 @@ import { buzz, knock, tryBump } from "./nudges";
 import { ACTIVITY_EMOJI, ACTIVITY_KEYS, BatteryBadge } from "./pins";
 import { ReactionBar } from "./reaction-bar";
 import { Fact, MapSheet, SheetSection } from "./sheet";
-import { TRAVEL_MODES } from "./trips";
+import { TRAVEL_ICONS } from "./trips";
 import { useMapUi } from "./ui-store";
 
 /** Where someone is, in words: the badge for home/work/school, a shared place, or the area. */
@@ -182,22 +185,25 @@ export function FriendSheet({ userId }: { userId: string }) {
                   onChange={setMode}
                   className="flex gap-1"
                 >
-                  {TRAVEL_MODES.map(({ mode: option, key, icon: Icon }) => (
-                    <Choice
-                      key={key}
-                      value={option}
-                      aria-label={t(`travel.${key}`)}
-                      title={t(`travel.${key}`)}
-                      className={cn(
-                        "grid size-8 place-items-center rounded-full",
-                        mode === option
-                          ? "sticker-sm bg-brand text-on-brand"
-                          : "text-ink-soft hover:bg-surface-3",
-                      )}
-                    >
-                      <Icon className="size-4" />
-                    </Choice>
-                  ))}
+                  {TRAVEL_MODES.map(({ mode: option, key }) => {
+                    const Icon = TRAVEL_ICONS[key];
+                    return (
+                      <Choice
+                        key={key}
+                        value={option}
+                        aria-label={t(`travel.${key}`)}
+                        title={t(`travel.${key}`)}
+                        className={cn(
+                          "grid size-8 place-items-center rounded-full",
+                          mode === option
+                            ? "sticker-sm bg-brand text-on-brand"
+                            : "text-ink-soft hover:bg-surface-3",
+                        )}
+                      >
+                        <Icon className="size-4" />
+                      </Choice>
+                    );
+                  })}
                 </ChoiceGroup>
                 <div
                   className="min-w-0 flex-1 truncate text-right text-sm font-black"
@@ -501,12 +507,6 @@ function BumpHistory({ userId }: { userId: string }) {
   );
 }
 
-export const GHOST_MODES = [
-  { mode: geo.GhostMode.PRECISE, key: "precise", emoji: "📍" },
-  { mode: geo.GhostMode.BLURRED, key: "blurred", emoji: "🌫️" },
-  { mode: geo.GhostMode.FROZEN, key: "frozen", emoji: "🧊" },
-] as const;
-
 /** One tap sets how precisely the given friends (or, with none, everyone) see me. */
 export function GhostQuickPick({
   userIds,
@@ -524,7 +524,7 @@ export function GhostQuickPick({
       locationClient().setGhostMode({ userIds, mode, durationSeconds }),
     onSuccess: (response, mode) => {
       if (response.settings) queryClient.setQueryData(mapKeys.ghost, response.settings);
-      toast.success(t(`ghost.set.${GHOST_MODES.find((entry) => entry.mode === mode)?.key}`), {
+      toast.success(t(`ghost.set.${ghostModeKey(mode)}`), {
         id: "ghost-set",
       });
     },

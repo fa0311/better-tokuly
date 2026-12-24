@@ -1,6 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo, toMillis } from "@tokuly/api";
-import { pinState, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded } from "@tokuly/core/map";
+import { type geo, toMillis } from "@tokuly/api";
+import {
+  type AlertSpot,
+  alertPlaceName,
+  alertPlacesQuery,
+  alertRow,
+  alertSpots,
+  alertsChanged,
+  createAlert,
+  isLabelled,
+  SOS_HOLD_MS,
+  SOS_TIMEOUT_MS,
+  sosEnded,
+} from "@tokuly/core/map";
 import { BellPlus, Check, Siren, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,21 +33,18 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
 import {
-  alertPlaceName,
   friendName,
-  mapKeys,
   placeClient,
   safetyClient,
   useActiveSos,
   useFriendsById,
   useNow,
   usePlaceAlerts,
+  words,
 } from "./data";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { useMapUi } from "./ui-store";
-
-type Where = "home" | "work" | "school" | "theirSpot" | "mySpot" | `place:${string}`;
 
 /**
  * "Tell me when A arrives at / leaves B". With `subjectId` the friend is
@@ -56,66 +65,25 @@ export function CreateAlertDialog({
   const own = useLocations((state) => state.own);
   const locations = useLocations((state) => state.friends);
   const [chosen, setChosen] = useState("");
-  const [where, setWhere] = useState<Where>("home");
+  const [spot, setSpot] = useState<AlertSpot>("home");
   const [trigger, setTrigger] = useState<"arrive" | "leave">("arrive");
   const [recurring, setRecurring] = useState(false);
   const subject = subjectId ?? chosen;
-  const theirs = locations[subject];
-  const theirSpotKnown =
-    Boolean(theirs?.position) && pinState(theirs as geo.FriendLocation, Date.now()) === "live";
-
-  const places = useQuery({
-    queryKey: ["geo", "myPlaces"],
-    queryFn: async () => (await placeClient().listMyPlaces({})).places,
-    enabled: open,
-    staleTime: 60_000,
-  });
+  const around = { theirs: locations[subject], own };
+  const places = useQuery({ ...alertPlacesQuery(placeClient), enabled: open });
 
   const create = useMutation({
-    mutationFn: () => {
-      const base = {
-        subjectUserId: subject,
-        trigger: trigger === "arrive" ? geo.AlertTrigger.ARRIVE : geo.AlertTrigger.LEAVE,
+    mutationFn: () =>
+      createAlert(queryClient, safetyClient, {
+        ...around,
+        subjectId: subject,
+        spot,
+        trigger,
         recurring,
-      };
-      if (where === "home" || where === "work" || where === "school") {
-        const label =
-          where === "home"
-            ? geo.PlaceLabel.HOME
-            : where === "work"
-              ? geo.PlaceLabel.WORK
-              : geo.PlaceLabel.SCHOOL;
-        return safetyClient().createPlaceAlert({
-          ...base,
-          where: { case: "subjectPlaceLabel", value: label },
-        });
-      }
-      if (where === "theirSpot" && theirs?.position) {
-        return safetyClient().createPlaceAlert({
-          ...base,
-          where: { case: "center", value: theirs.position },
-          placeName: theirs.placeName || theirs.locality || t("safety.thisSpot"),
-        });
-      }
-      if (where === "mySpot" && own) {
-        return safetyClient().createPlaceAlert({
-          ...base,
-          where: { case: "center", value: { lat: own.lat, lng: own.lng } },
-          placeName: t("safety.mySpotName"),
-        });
-      }
-      return safetyClient().createPlaceAlert({
-        ...base,
-        where: { case: "placeId", value: where.replace(/^place:/, "") },
-      });
-    },
-    onSuccess: (response) => {
-      void queryClient.invalidateQueries({ queryKey: mapKeys.alerts });
-      toast.success(
-        response.alert?.status === geo.AlertStatus.PENDING_APPROVAL
-          ? t("safety.createdPending")
-          : t("safety.created"),
-      );
+        names: { thisSpot: t("safety.thisSpot"), mySpot: t("safety.mySpotName") },
+      }),
+    onSuccess: ({ pending }) => {
+      toast.success(t(pending ? "safety.createdPending" : "safety.created"));
       onOpenChange(false);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -124,19 +92,10 @@ export function CreateAlertDialog({
   const friendOptions = Object.values(friends)
     .filter((friend) => friend.user)
     .map((friend) => ({ value: friend.user?.id ?? "", label: friendName(friend, friend.user) }));
-  const whereOptions: { value: Where; label: string }[] = [
-    { value: "home", label: t("safety.where.home") },
-    { value: "school", label: t("safety.where.school") },
-    { value: "work", label: t("safety.where.work") },
-    ...(theirSpotKnown
-      ? [{ value: "theirSpot" as const, label: t("safety.where.theirSpot") }]
-      : []),
-    ...(own ? [{ value: "mySpot" as const, label: t("safety.where.mySpot") }] : []),
-    ...(places.data ?? []).map((place) => ({
-      value: `place:${place.id}` as const,
-      label: `${place.emoji} ${place.name}`.trim(),
-    })),
-  ];
+  const spots = alertSpots(around, places.data, Date.now()).map(({ value, key, name }) => ({
+    value,
+    label: key ? t(key) : (name ?? ""),
+  }));
 
   return (
     <Dialog
@@ -164,16 +123,12 @@ export function CreateAlertDialog({
             options={[{ value: "", label: t("safety.pickFriend") }, ...friendOptions]}
           />
         )}
-        <SelectField<Where>
+        <SelectField<AlertSpot>
           label={t("safety.whereLabel")}
-          value={where}
-          onChange={setWhere}
-          options={whereOptions}
-          hint={
-            where === "home" || where === "work" || where === "school"
-              ? t("safety.labelHint")
-              : undefined
-          }
+          value={spot}
+          onChange={setSpot}
+          options={spots}
+          hint={isLabelled(spot) ? t("safety.labelHint") : undefined}
         />
         <div>
           <p className="mb-1.5 px-1 text-sm font-bold">{t("safety.when")}</p>
@@ -201,12 +156,12 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: mapKeys.alerts });
+  const refresh = () => alertsChanged(queryClient);
   const respond = useMutation({
     mutationFn: (approve: boolean) =>
       safetyClient().respondPlaceAlert({ alertId: alert.id, approve }),
     onSuccess: (_response, approve) => {
-      void refresh();
+      refresh();
       toast.success(approve ? t("safety.approved") : t("safety.declined"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -214,34 +169,15 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const remove = useMutation({
     mutationFn: () => safetyClient().deletePlaceAlert({ alertId: alert.id }),
     onSuccess: () => {
-      void refresh();
+      refresh();
       setDeleting(false);
       toast.success(t("safety.deleted"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const other = mine ? alert.subject : alert.owner;
-  const place = alertPlaceName(alert);
-  const leaving = alert.trigger === geo.AlertTrigger.LEAVE;
-  const sentence = mine
-    ? t(leaving ? "safety.mineLeave" : "safety.mineArrive", {
-        name: nameOf({ user: other }),
-        place,
-      })
-    : t(leaving ? "safety.aboutMeLeave" : "safety.aboutMeArrive", {
-        name: nameOf({ user: other }),
-        place,
-      });
-  const statusKey =
-    {
-      [geo.AlertStatus.PENDING_APPROVAL]: "pending",
-      [geo.AlertStatus.ACTIVE]: "active",
-      [geo.AlertStatus.DECLINED]: "declined",
-      [geo.AlertStatus.FIRED]: "fired",
-      [geo.AlertStatus.EXPIRED]: "expired",
-    }[alert.status as number] ?? "active";
-  const pendingForMe = !mine && alert.status === geo.AlertStatus.PENDING_APPROVAL;
+  const { other, sentence: key, status, asksMe } = alertRow(alert, mine);
+  const sentence = t(key, { name: nameOf({ user: other }), place: alertPlaceName(alert, words) });
 
   return (
     <li data-testid="alert-row" className="rounded-2xl bg-surface-2 p-3">
@@ -253,14 +189,14 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
             <span
               className={cn(
                 "rounded-full px-2 py-0.5",
-                statusKey === "active"
+                status === "active"
                   ? "bg-mint/50 text-ink"
-                  : statusKey === "pending"
+                  : status === "pending"
                     ? "bg-sun/60 text-[#17122b]"
                     : "bg-surface-3",
               )}
             >
-              {t(`safety.status.${statusKey}`)}
+              {t(`safety.status.${status}`)}
             </span>
             <span>{alert.recurring ? t("safety.everyTime") : t("safety.once")}</span>
             {toMillis(alert.lastFiredAt) > 0 && (
@@ -277,7 +213,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
           <Trash2 className="size-4" />
         </button>
       </div>
-      {pendingForMe && (
+      {asksMe && (
         <div className="mt-2 flex justify-end gap-2">
           <Button
             size="sm"

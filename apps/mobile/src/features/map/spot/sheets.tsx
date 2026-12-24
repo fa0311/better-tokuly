@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import type { Spot } from "@tokuly/core/happenings";
-import { type MapPoint, mapKeys, travelTime } from "@tokuly/core/map";
+import { type MapPoint, mapKeys, type TripTarget, travelTime } from "@tokuly/core/map";
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { ChevronRight, MapPinned } from "lucide-react-native";
@@ -11,15 +11,11 @@ import { Pressable, Text, View } from "react-native";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePlace } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { api } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { placeClient } from "../data";
+import { placeClient, tripClient } from "../data";
 import { useLocations } from "../locations-store";
-import type { TripTarget } from "../trip-sheet";
 import { type SpotActions, usePlaceActions, usePointActions } from "./actions";
 import { HappenedHere } from "./happened";
-
-const tripClient = () => api().service(geo.TripService);
 
 interface Opens {
   /** Something without a screen of its own plays in this person's reel. */

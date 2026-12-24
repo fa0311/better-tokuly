@@ -1,6 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { geo, toMillis } from "@tokuly/api";
-import { ghostRuleFor, ghostSummary } from "@tokuly/core/map";
+import { geo } from "@tokuly/api";
+import {
+  GHOST_MODES,
+  GHOST_SEARCH_FROM,
+  GHOST_TIMERS,
+  ghostForEveryone,
+  ghostModeKey,
+  ghostRows,
+  ghostSummary,
+} from "@tokuly/core/map";
 import { Ghost, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,23 +29,9 @@ import {
   useGhostSettings,
   useNow,
 } from "./data";
-import { GHOST_MODES, GhostQuickPick } from "./friend-sheet";
+import { GhostQuickPick } from "./friend-sheet";
 import { MapSheet, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
-
-const TIMERS = [
-  { seconds: 0, key: "forever" },
-  { seconds: 60 * 60, key: "h1" },
-  { seconds: 4 * 60 * 60, key: "h4" },
-  { seconds: 8 * 60 * 60, key: "h8" },
-  { seconds: 24 * 60 * 60, key: "h24" },
-] as const;
-
-const MODE_KEY: Record<number, "precise" | "blurred" | "frozen"> = {
-  [geo.GhostMode.PRECISE]: "precise",
-  [geo.GhostMode.BLURRED]: "blurred",
-  [geo.GhostMode.FROZEN]: "frozen",
-};
 
 /**
  * Always on the map while ghost mode hides me from anyone: what is on, for
@@ -50,7 +44,7 @@ export function GhostIndicator() {
   const open = useMapUi((state) => state.open);
   const summary = ghostSummary(data, now);
   if (!summary) return null;
-  const mode = MODE_KEY[summary.mode] ?? "blurred";
+  const mode = ghostModeKey(summary.mode);
   return (
     <button
       type="button"
@@ -96,22 +90,10 @@ export function GhostPanel() {
     },
   });
 
-  const everyone = ghostRuleFor(
-    settings ? ({ ...settings, overrides: {} } as geo.GetGhostSettingsResponse) : undefined,
-    "",
-    now,
+  const { mode: everyone, until: everyoneUntil } = ghostForEveryone(settings, now);
+  const rows = ghostRows(Object.values(friends), settings, now, search, (friend) =>
+    friendName(friend, friend.user),
   );
-  const everyoneUntil = toMillis(settings?.everyone?.until);
-  const needle = search.trim().toLowerCase();
-  const rows = Object.values(friends)
-    .filter((friend) => friend.user)
-    .filter(
-      (friend) =>
-        !needle ||
-        friendName(friend, friend.user).toLowerCase().includes(needle) ||
-        friend.user?.handle.toLowerCase().includes(needle),
-    )
-    .sort((a, b) => friendName(a, a.user).localeCompare(friendName(b, b.user)));
 
   return (
     <MapSheet
@@ -132,7 +114,7 @@ export function GhostPanel() {
               className="mt-2 rounded-2xl bg-surface-2 px-3 py-2 text-xs leading-relaxed font-bold text-ink-soft"
               data-testid="ghost-explain"
             >
-              {t(`ghost.explain.${MODE_KEY[everyone] ?? "precise"}`)}
+              {t(`ghost.explain.${ghostModeKey(everyone)}`)}
               {everyone !== geo.GhostMode.PRECISE && everyoneUntil > now && (
                 <span className="mt-1 block text-ink">
                   {t("ghost.backIn", { time: compactDuration(everyoneUntil - now) })}
@@ -147,7 +129,7 @@ export function GhostPanel() {
               label={t("ghost.timer")}
               value={timer}
               onChange={setTimer}
-              options={TIMERS.map((option) => ({
+              options={GHOST_TIMERS.map((option) => ({
                 value: option.seconds,
                 label: t(`ghost.timers.${option.key}`),
               }))}
@@ -156,7 +138,7 @@ export function GhostPanel() {
           </SheetSection>
 
           <SheetSection title={t("ghost.perFriend")}>
-            {Object.keys(friends).length > 6 && (
+            {Object.keys(friends).length >= GHOST_SEARCH_FROM && (
               <TextField
                 className="mb-2"
                 aria-label={t("list.search")}
@@ -170,55 +152,46 @@ export function GhostPanel() {
               <p className="py-4 text-center text-sm text-ink-soft">{t("ghost.noFriends")}</p>
             ) : (
               <ul className="space-y-1">
-                {rows.map((friend) => {
-                  const userId = friend.user?.id ?? "";
-                  const rule = ghostRuleFor(settings, userId, now);
-                  const until = toMillis(settings?.overrides[userId]?.until);
-                  return (
-                    <li
-                      key={userId}
-                      className="flex items-center gap-2 rounded-2xl px-2 py-1.5"
-                      data-testid="ghost-friend-row"
-                    >
-                      <Avatar user={friend.user} size="sm" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-bold">
-                          {friendName(friend, friend.user)}
+                {rows.map(({ friend, userId, name, mode: rule, exception, until }) => (
+                  <li
+                    key={userId}
+                    className="flex items-center gap-2 rounded-2xl px-2 py-1.5"
+                    data-testid="ghost-friend-row"
+                  >
+                    <Avatar user={friend.user} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-bold">{name}</span>
+                      {exception && (
+                        <span className="block truncate text-[11px] font-bold text-brand">
+                          {t("ghost.exception")}
+                          {until > now &&
+                            ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
                         </span>
-                        {rule !== everyone && (
-                          <span className="block truncate text-[11px] font-bold text-brand">
-                            {t("ghost.exception")}
-                            {until > now &&
-                              ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
-                          </span>
-                        )}
-                      </span>
-                      <ChoiceGroup
-                        label={t("ghost.forThisFriend", {
-                          name: friendName(friend, friend.user),
-                        })}
-                        value={rule}
-                        onChange={(mode) => setFor.mutate({ userId, mode })}
-                        className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
-                      >
-                        {GHOST_MODES.map(({ mode, key, emoji }) => (
-                          <Choice
-                            key={key}
-                            value={mode}
-                            aria-label={t(`ghost.mode.${key}`)}
-                            title={t(`ghost.mode.${key}`)}
-                            className={cn(
-                              "grid size-8 place-items-center rounded-full text-base",
-                              rule === mode && "sticker-sm bg-brand",
-                            )}
-                          >
-                            <span aria-hidden>{emoji}</span>
-                          </Choice>
-                        ))}
-                      </ChoiceGroup>
-                    </li>
-                  );
-                })}
+                      )}
+                    </span>
+                    <ChoiceGroup
+                      label={t("ghost.forThisFriend", { name })}
+                      value={rule}
+                      onChange={(mode) => setFor.mutate({ userId, mode })}
+                      className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
+                    >
+                      {GHOST_MODES.map(({ mode, key, emoji }) => (
+                        <Choice
+                          key={key}
+                          value={mode}
+                          aria-label={t(`ghost.mode.${key}`)}
+                          title={t(`ghost.mode.${key}`)}
+                          className={cn(
+                            "grid size-8 place-items-center rounded-full text-base",
+                            rule === mode && "sticker-sm bg-brand",
+                          )}
+                        >
+                          <span aria-hidden>{emoji}</span>
+                        </Choice>
+                      ))}
+                    </ChoiceGroup>
+                  </li>
+                ))}
               </ul>
             )}
           </SheetSection>

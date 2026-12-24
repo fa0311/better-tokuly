@@ -39,8 +39,8 @@ env:
     timeout: 15000
 - runFlow: ../subflows/back.yaml
 
-# Friends now: the friend is on the map, with a card. (MapLibre's map view does not expose its
-# markers to accessibility, so the flow, like a screen reader, goes through the map's list.)
+# Friends now: the friend is on the map, with a card. (The list is the
+# way there without a map; `map-panels.yaml` taps a pin.)
 - tapOn: { id: "tab-map" }
 - extendedWaitUntil:
     visible: { id: "${'map-carousel-friend-' + output.friend}" }
