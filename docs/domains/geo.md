@@ -190,7 +190,8 @@ remembers which map was given what, and a client ignores an ID it does not know.
 | the friendship ended, a block between friends (both ways), the account suspended or deleted | `gone_user_id` |
 | the live position hidden (blurred or frozen, by a rule or because an SOS or a timed exception ends) | `gone_where_id` for each thing Tokuly recorded by itself in the last 31 days; what the person posted stays |
 | `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people | `gone_where_id` |
-| what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
+| what a short was made from closed, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
+| the post, or what it was made from, was marked for adults only, or the friend's birthdate was corrected to under 18 | `gone_where_id` |
 | a friend's entry that names somebody the viewer is in a block with | `gone_where_id` |
 | a kind of entry hidden in the log; the viewer left a circle of the owner's | `gone_user_id` |
 | more than 20 of one person's at once | `gone_user_id` instead |

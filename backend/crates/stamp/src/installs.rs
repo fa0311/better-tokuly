@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 
 use sqlx::{PgExecutor, Postgres, Transaction};
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{adults_only_shown, events, prelude::*};
 use tokuly_proto::common::PageInfo;
 
 use crate::{
@@ -120,7 +120,7 @@ struct InstalledRow {
 
 /// One page of the user's installed packs in their order. Packs that were
 /// taken down are left out (except for their own creator, who has to see
-/// what happened).
+/// what happened), and so are those that are not for the user's age.
 pub async fn list(core: &Core, user_id: Uuid, page: &Page) -> AppResult<(Vec<PackRow>, PageInfo)> {
     let cursor: Option<(i32, Uuid)> = page.decode()?;
     let (after_position, after_id) = cursor.unzip();
@@ -131,7 +131,9 @@ pub async fn list(core: &Core, user_id: Uuid, page: &Page) -> AppResult<(Vec<Pac
          FROM stamp_pack_installs i JOIN stamp_packs p ON p.id = i.pack_id
          WHERE i.user_id = $1 AND (p.status <> 5 OR p.creator_id = $1)
            AND ($2::int IS NULL OR (i.position, i.pack_id) > ($2, $3))
-         ORDER BY i.position, i.pack_id
+           AND ",
+        adults_only_shown!("p", "creator_id"),
+        " ORDER BY i.position, i.pack_id
          LIMIT $4"
     ))
     .bind(user_id)

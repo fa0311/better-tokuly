@@ -99,7 +99,7 @@ async fn personal_stamps_are_private_and_managed_by_their_owner() {
         ctx.call("Library", "DeletePersonalStamp", Some(&owner), &delete).await.unwrap();
     assert_eq!(ctx.reason("Library", "DeletePersonalStamp", Some(&owner), &delete).await, "STAMP_NOT_FOUND");
     assert!(
-        tokuly_stamp::stamp_refs(core, &[third.stamp_ref.id.parse().unwrap()]).await.unwrap().is_empty(),
+        tokuly_stamp::stamp_refs(core, &[], &[third.stamp_ref.id.parse().unwrap()]).await.unwrap().is_empty(),
         "deleted everywhere"
     );
     let _: CreatePersonalStampResponse =

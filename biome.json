@@ -35,7 +35,8 @@
         "useImportType": "error"
       },
       "suspicious": {
-        "noArrayIndexKey": "off"
+        "noArrayIndexKey": "off",
+        "noUnusedExpressions": "error"
       },
       "complexity": {
         "noImportantStyles": "off"

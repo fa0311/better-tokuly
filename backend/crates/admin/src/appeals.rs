@@ -9,6 +9,7 @@
 //! | decision | reversed |
 //! | --- | --- |
 //! | removal | `tokuly_core::takedown::reverse`, `admin.content.restored` |
+//! | marked for adults only | the mark goes, the owner's own with it |
 //! | warning | the mark goes |
 //! | suspension, ban | [`Admin::reverse_suspension`] |
 //! | withheld upload | its case is dismissed ([`Admin::apply_resolution`]) |
@@ -18,7 +19,7 @@
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    events as core_events, outbound,
+    adults_only, events as core_events, outbound,
     prelude::*,
     takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
     text::clean,
@@ -44,6 +45,7 @@ use AppealOutcome::{
 };
 use ModerationActionKind::{
     MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_DISMISS as DISMISS, MODERATION_ACTION_KIND_HOLD as HOLD,
+    MODERATION_ACTION_KIND_MARK_ADULTS_ONLY as MARK_ADULTS_ONLY,
     MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
     MODERATION_ACTION_KIND_WARN as WARN,
 };
@@ -58,7 +60,8 @@ const FINAL_BATCH: i64 = 200;
 const COLLEAGUES: i64 = 50;
 
 /// What a decision against a person is, on the moderation log.
-const DECISIONS: [i32; 5] = [REMOVE_CONTENT as i32, WARN as i32, SUSPEND as i32, BAN as i32, HOLD as i32];
+const DECISIONS: [i32; 6] =
+    [REMOVE_CONTENT as i32, WARN as i32, SUSPEND as i32, BAN as i32, HOLD as i32, MARK_ADULTS_ONLY as i32];
 
 macro_rules! appeal_columns {
     () => {
@@ -570,6 +573,13 @@ impl Admin {
         };
         if decision.is(REMOVE_CONTENT) {
             done.content_lost = !self.give_back(conn, staff, decision).await?;
+        }
+        if decision.is(MARK_ADULTS_ONLY)
+            && let Some((subject_type, subject_id)) = decision.subject()
+            && let Some((subject_type, marks)) = self.marks_of(subject_type)
+        {
+            // Nothing to unmark where the content was deleted since.
+            adults_only::mark_by_staff(conn, marks, subject_type, subject_id, false).await?;
         }
         if let Some(until) = until {
             ensure!(

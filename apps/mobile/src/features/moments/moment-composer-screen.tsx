@@ -18,6 +18,7 @@ import { CalendarDays, Camera, RotateCcw, Settings2, Smile, Users } from "lucide
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
@@ -107,6 +108,7 @@ function MomentComposer() {
   const [audienceOverride, setAudienceOverride] = useState<
     { promptKey: string; value: MomentAudienceChoice } | undefined
   >();
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const [cameraFor, setCameraFor] = useState<Side | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
@@ -256,6 +258,7 @@ function MomentComposer() {
           backAssetId,
           frontAssetId,
           caption: cleanedCaption,
+          adultsOnly,
           onMap: map.onMap,
           retakes,
           audience:
@@ -467,6 +470,7 @@ function MomentComposer() {
             {t(checking ? "media:check.short" : "camera.posting")}
           </Text>
         </View>
+        <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />
         <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="moment-post"

@@ -26,6 +26,8 @@ export interface StreamForm {
   autoArchive: boolean;
   autoStart: boolean;
   giftsEnabled: boolean;
+  /** For adults only. */
+  adultsOnly: boolean;
   /** `undefined` = the one it has, `""` = none, otherwise the upload to use. */
   thumbnailAssetId: string | undefined;
 }
@@ -58,6 +60,7 @@ export function streamForm(
     autoArchive: stream?.autoArchive ?? DELIVERY_DEFAULTS.autoArchive,
     autoStart: stream?.studio?.autoStart ?? DELIVERY_DEFAULTS.autoStart,
     giftsEnabled: stream?.giftsEnabled ?? DELIVERY_DEFAULTS.giftsEnabled,
+    adultsOnly: summary?.adultsOnly ?? false,
     thumbnailAssetId: undefined,
   };
 }
@@ -91,6 +94,7 @@ export function streamToCreate(form: StreamForm, zone: string) {
     autoArchive: form.autoArchive,
     autoStart: form.autoStart,
     giftsEnabled: form.giftsEnabled,
+    adultsOnly: form.adultsOnly,
     thumbnailAssetId: form.thumbnailAssetId ?? "",
   } satisfies MessageInitShape<typeof live.CreateStreamRequestSchema>;
 }
@@ -100,7 +104,7 @@ export function streamToCreate(form: StreamForm, zone: string) {
  * (`before`). A stream narrowed or renamed on another device meanwhile keeps that, and a start
  * that was not moved is not sent back (the form shows minutes, the stored start has seconds, and
  * one already past would be refused with the whole edit). The start and auto-start are fixed once
- * the stream is on air; of one that is over only its words and audience change. An empty object:
+ * the stream is on air; of one that is over only its words and who sees it change. An empty object:
  * nothing was changed.
  */
 export function streamChanges(
@@ -116,6 +120,7 @@ export function streamChanges(
   const words = {
     ...changed("title"),
     ...changed("description"),
+    ...changed("adultsOnly"),
     // The circle goes with the audience: the server reads it only next to one.
     ...(sameAudience(before, after) ? {} : { visibility: is.visibility, circleId: is.circleId }),
   };

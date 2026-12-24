@@ -51,9 +51,10 @@ describe("cutting a stream on air", () => {
     expect(url).toBe(
       "https://m.example/get?path=x&start=2026-01-01T00%3A09%3A30.000Z&duration=30.0",
     );
-    expect(clipRequest({ streamId: "s" }, " 名場面 ", range)).toEqual({
+    expect(clipRequest({ streamId: "s" }, { title: " 名場面 ", adultsOnly: true }, range)).toEqual({
       streamId: "s",
       title: "名場面",
+      adultsOnly: true,
       startSeconds: 570,
       durationSeconds: 30,
     });

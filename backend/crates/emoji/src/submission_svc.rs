@@ -187,6 +187,7 @@ impl EmojiSubmissionService for Emoji {
                 aliases,
                 license,
                 sensitive: request.sensitive,
+                adults_only: request.adults_only,
                 local_only: false,
                 author_id: Some(submitter.user_id),
             };
@@ -222,6 +223,7 @@ impl EmojiSubmissionService for Emoji {
                 aliases: request.aliases.as_option().map(|list| validate::aliases(&list.aliases)).transpose()?,
                 license: request.license.as_deref().map(validate::license).transpose()?,
                 sensitive: request.sensitive,
+                adults_only: request.adults_only,
                 ..Default::default()
             };
             self.core.cache.rate_limit(&format!("emoji-edit:{}", submitter.user_id), 60, HOUR).await?;

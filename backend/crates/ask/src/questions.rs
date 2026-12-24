@@ -232,7 +232,7 @@ impl Ask {
         Ok(Renderer {
             viewer,
             users: tokuly_identity::summaries(&self.core, &user_ids).await?,
-            stamps: tokuly_stamp::stamp_refs(&self.core, &stamp_ids).await?,
+            stamps: tokuly_stamp::stamp_refs(&self.core, viewer.as_slice(), &stamp_ids).await?,
             hidden,
         })
     }

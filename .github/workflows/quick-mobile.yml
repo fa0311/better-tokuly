@@ -1,0 +1,60 @@
+# The app's checks that a change elsewhere breaks without its author seeing it: the type check, the
+# checks that read the whole app (writes, the catalogue of screens, licences) and the component tests.
+# On every pull request that touches what the app is built from, under five minutes; everything heavier
+# runs in ci.yml (docs/develop/testing.md#ci).
+name: Quick checks (app)
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - packages/**
+      - proto/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/quick-mobile.yml
+
+# A newer push to the pull request replaces the run before it.
+concurrency:
+  group: quick-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # check out the source
+
+jobs:
+  types:
+    name: "App: type check"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-js
+      - run: pnpm --filter @tokuly/mobile typecheck
+
+  tests:
+    name: "App: component tests ${{ matrix.shard }}/2"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-js
+      # Main's cache (ci.yml saves it); nothing is saved here.
+      - name: Restore jest's cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/jest
+          key: jest-mobile-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: jest-mobile-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: pnpm --filter @tokuly/mobile test --ci --shard="$SHARD/2" --cacheDirectory="$RUNNER_TEMP/jest"
+        env:
+          SHARD: ${{ matrix.shard }}

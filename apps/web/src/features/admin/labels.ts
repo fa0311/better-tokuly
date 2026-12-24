@@ -33,6 +33,7 @@ export const roleKey = (role: string) => `enums.role.${role}`;
 const ACTION_TONES: Partial<Record<admin.ModerationActionKind, Tone>> = {
   [admin.ModerationActionKind.REMOVE_CONTENT]: "warn",
   [admin.ModerationActionKind.WARN]: "warn",
+  [admin.ModerationActionKind.MARK_ADULTS_ONLY]: "warn",
   [admin.ModerationActionKind.SUSPEND]: "danger",
   [admin.ModerationActionKind.BAN]: "danger",
   [admin.ModerationActionKind.UNSUSPEND]: "good",

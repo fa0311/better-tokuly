@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, isNotFound } from "@tokuly/api";
+import { common, isNotFound } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { Flag, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AdultsRating } from "#/components/adults-rating";
 import { UserRow } from "#/components/identity";
 import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -51,6 +52,7 @@ export function AboutScreen({ appId }: { appId: string }) {
         />
       }
     >
+      <AdultsRating on={miniApp?.adultsOnly} />
       {query.isPending ? (
         <div className="flex flex-col gap-4">
           <Skeleton className="h-20" />
@@ -62,8 +64,6 @@ export function AboutScreen({ appId }: { appId: string }) {
           granted={query.data?.grantedScopes ?? []}
           mine={query.data?.mine ?? false}
         />
-      ) : errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
-        <EmptyState emoji="🔞" title={errorMessage(query.error, { namespace: NS })} />
       ) : isNotFound(query.error) ? (
         <EmptyState
           emoji="✨"

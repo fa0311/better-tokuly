@@ -30,21 +30,21 @@ Vertical videos on the channels of [video](video.md).
   only while everyone may watch that source, so a friends-only clip cannot
   leave its audience; the owner of the source channel is not held to that.
 - A short posted from a clip (it plays the clip's media, also when the owner of the channel cut it from their own
-  channel: media the server made is never someone's own upload) has no age restriction of its own and follows the clip at
-  every read: while the clip's video is age-restricted, a guest or an account under 18 does not get the short
-  (left out of every feed, grid and list and as a remix's original, `SHORT_NOT_FOUND` by link), and its owner, if one
-  of them, keeps it without `playback` and `studio.asset_id`. The short also reaches no further than the clip's source
+  channel: media the server made is never someone's own upload) follows the clip at every read, beside
+  its own mark [for adults only](../develop/backend/cross-domain.md#content-for-adults-only): while the clip
+  or what it was cut from is marked, a guest or an account under 18 does not get the short (left out of every feed,
+  grid and list and as a remix's original, `ADULTS_ONLY` by link), and its owner, if one of them, keeps it without
+  `playback` and `studio.asset_id`. The short also reaches no further than the clip's source
   does today: not whoever the source was made private or narrowed for since, not who is in a block with its owner, and
   while that owner is locked only whoever is tied to them; whoever cut the clip keeps it. What
   the channel's owner posts from a clip of their own channel has the audience they chose, and follows only whether they
   are locked.
   A short withheld for either reason is gone everywhere, whoever shares it: its page and lists, the card of a link in a
   chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound,
-  notifications and pushes, the saved and liked shorts of an export. (An age-restricted *video* keeps its card, which
-  its owner answers for; the short's card would show the footage without the restriction's mark.) Only reporting
-  stays, for whoever was told of a mention in it, and under an age restriction for whoever had the short in front of
+  notifications and pushes, the saved and liked shorts of an export. Only reporting
+  stays, for whoever was told of a mention in it, and under a mark for adults for whoever had the short in front of
   them before (watched, served by the for-you feed, liked or saved); a report by anyone else finds no short. Nothing is
-  stored on the short, so lifting the restriction brings it back. `hydrate::withheld_by_clip` is the one rule, asked by
+  stored on the short, so taking the clip's mark off brings it back. `hydrate::withheld_by_clip` is the one rule, asked by
   `hydrate::shorts`, `shorts::can_watch_now`, `sounds`, and by whoever keeps a copy of a short through
   `SubjectResolver::withheld_by_source` ([cross-domain](../develop/backend/cross-domain.md#content-made-from-other-content)).
   An upload that only names a clip as its `source` is its owner's own footage and follows nothing.
@@ -115,11 +115,11 @@ the caller cut it and it is ready; the server bridges it to the live domain
 `tokuly_live::clips::source_of`). Without a directory (tests, tools) "create a
 short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
-(`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
+(`tokuly_live::clips::withheld_media`: the clip or its source is for adults only and they are none, or the clip is gone).
 `ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source does not reach the viewer today: its
 audience, its owner locked, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
 (`tokuly_live::clips::reach_now`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
-when its source is age-restricted), and while that is not everyone the short's activity entry is the owner's alone.
+when it or its source is for adults only), and while that is not everyone the short's activity entry is the owner's alone.
 
 ## Events
 

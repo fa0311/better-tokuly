@@ -61,7 +61,8 @@ so a corrected address receives what was waiting.
   by the emitting domain, for a notification it is the request (kind, actor, title and body in both languages, path,
   image, subject, data); one that says where somebody was (a check-in's) comes without the place, since a delivery is
   kept, listed and repeated without asking again who may know it ([geo](geo.md#check-ins)). Notifications are taken **before** notify applies the recipient's mutes and category
-  switches: a webhook hears every notification addressed to its account.
+  switches: a webhook hears every notification addressed to its account, but for those about something kept from it
+  ([for adults only](../develop/backend/cross-domain.md#content-for-adults-only)).
 - Headers: `Tokuly-Event`, `Tokuly-Delivery`, `User-Agent: Tokuly-Webhooks/1.0` and `Tokuly-Signature:
   t=<unix seconds>,v1=<hex>[,v1=<hex>]` with `v1 = HMAC-SHA256(secret, "<t>.<body>")` (two while a rotated secret
   overlaps). Receivers verify one `v1` and refuse timestamps more than minutes off;

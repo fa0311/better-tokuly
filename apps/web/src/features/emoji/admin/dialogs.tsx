@@ -90,6 +90,7 @@ export function EmojiEditDialog({
         category: value.category,
         license: value.license.trim(),
         sensitive: value.sensitive,
+        adultsOnly: value.adultsOnly,
         localOnly: value.localOnly,
         authorId: author?.id ?? "",
       };

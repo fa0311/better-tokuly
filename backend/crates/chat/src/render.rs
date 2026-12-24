@@ -33,19 +33,22 @@ pub(crate) struct View {
     /// Who alone gets the message, in an RPC or an event: told what only they
     /// may know about it (`Message.ai_messages_left_out`).
     only_for: Option<Uuid>,
+    /// Everybody this copy goes to: a stamp for adults only is in it when
+    /// they all are.
+    shown_to: Vec<Uuid>,
     /// Fill in `Message.read_count`.
     pub read_counts: bool,
 }
 
 impl View {
-    /// For realtime events.
-    pub fn event() -> Self {
-        Self::default()
+    /// For a realtime event that goes to these members.
+    pub fn event(members: Vec<Uuid>) -> Self {
+        Self { shown_to: members, ..Self::default() }
     }
 
     /// For a realtime event that goes to one member.
     pub fn event_for(user_id: Uuid) -> Self {
-        Self { only_for: Some(user_id), ..Self::default() }
+        Self { only_for: Some(user_id), shown_to: vec![user_id], ..Self::default() }
     }
 
     /// For an RPC answered to `me`, about `me`'s conversation.
@@ -53,6 +56,7 @@ impl View {
         Self {
             user_id: Some(me.user_id),
             only_for: Some(me.user_id),
+            shown_to: vec![me.user_id],
             floors: HashMap::from([(me.conversation_id, me.history_from_seq)]),
             read_counts: true,
         }
@@ -63,6 +67,7 @@ impl View {
         Self {
             user_id: Some(user_id),
             only_for: Some(user_id),
+            shown_to: vec![user_id],
             floors: members.into_iter().collect(),
             read_counts: true,
         }
@@ -166,7 +171,7 @@ impl Chat {
         }
 
         let users = tokuly_identity::summaries(core, &user_ids.into_iter().collect::<Vec<_>>()).await?;
-        let stamps = tokuly_stamp::stamp_refs(core, &stamp_ids.into_iter().collect::<Vec<_>>()).await?;
+        let stamps = tokuly_stamp::stamp_refs(core, &view.shown_to, &stamp_ids.into_iter().collect::<Vec<_>>()).await?;
         let calls: HashMap<Uuid, CallRow> = if call_ids.is_empty() {
             HashMap::new()
         } else {
@@ -416,7 +421,7 @@ mod tests {
     #[test]
     fn views_hide_messages_at_or_below_their_floor() {
         let conversation = new_id();
-        let view = View::event().with_floor(conversation, 5);
+        let view = View::event(Vec::new()).with_floor(conversation, 5);
         assert!(!view.sees(conversation, 5));
         assert!(view.sees(conversation, 6));
         assert!(view.sees(new_id(), 1), "other conversations have no floor");

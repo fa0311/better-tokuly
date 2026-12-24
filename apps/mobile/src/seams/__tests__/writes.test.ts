@@ -36,6 +36,10 @@ const ALLOWED: Record<Problem, string[]> = {
     // Each compares the account in use now with the one the work was started as.
     "features/map/background-report.ts",
     "features/media/posts.ts",
+    // The server is of this version again: the app goes on as whoever is in use by then. It sends nothing of theirs.
+    "features/app-update/old-server.tsx",
+    // What the phone keeps of the account in use by then is not taken away.
+    "features/chat/secret/talk.ts",
   ],
   // Its answer would be told to whoever is in use by then.
   unowned: [],

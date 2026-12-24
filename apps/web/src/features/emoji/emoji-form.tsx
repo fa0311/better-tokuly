@@ -17,6 +17,7 @@ import {
 import { Check, ImagePlus, X } from "lucide-react";
 import { type KeyboardEvent, useId, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { FieldMessage } from "#/components/ui/field";
@@ -42,6 +43,7 @@ export interface EmojiDraft {
   aliases: string[];
   license: string;
   sensitive: boolean;
+  adultsOnly: boolean;
   localOnly: boolean;
 }
 
@@ -52,6 +54,7 @@ export const EMPTY_DRAFT: EmojiDraft = {
   aliases: [],
   license: "",
   sensitive: false,
+  adultsOnly: false,
   localOnly: false,
 };
 
@@ -63,6 +66,7 @@ export const draftOf = (emoji: emojiApi.CustomEmoji, license: string): EmojiDraf
   aliases: [...emoji.aliases],
   license,
   sensitive: emoji.sensitive,
+  adultsOnly: emoji.adultsOnly,
   localOnly: emoji.localOnly,
 });
 
@@ -234,6 +238,15 @@ export const EmojiFields = withForm({
                     checked={sensitive}
                     onChange={change}
                   />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="adultsOnly">
+            {(field) => (
+              <field.Control>
+                {(adultsOnly: boolean, change) => (
+                  <AdultsOnlySwitch checked={adultsOnly} onChange={change} />
                 )}
               </field.Control>
             )}

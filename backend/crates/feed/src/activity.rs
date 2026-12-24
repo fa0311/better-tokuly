@@ -514,7 +514,7 @@ impl Feed {
 
     /// Asks which content behind the entries of `authors` between `from` and
     /// `to` (`None`: without end) is kept from the reader right now because of
-    /// what it was made from (`SubjectResolver::withheld_by_source`), and
+    /// what it was made from (`Subjects::withheld`), and
     /// remembers it in `reader`. Whether there was any it did not know yet:
     /// what was read before that has to be read again.
     ///
@@ -537,7 +537,7 @@ impl Feed {
             _ => from.checked_sub_signed(chrono::Duration::days(1 << round.min(16))),
         };
         let from = from.and_then(further);
-        let types: Vec<i32> = self.core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+        let types: Vec<i32> = self.core.subjects.asked_when_shown().into_iter().map(|kind| kind as i32).collect();
         let authors: Vec<Uuid> = authors.iter().copied().filter(|author| reader.viewer != Some(*author)).collect();
         if types.is_empty() || authors.is_empty() {
             return Ok(false);
@@ -556,7 +556,7 @@ impl Feed {
         .bind(&reader.withheld)
         .fetch_all(&self.core.db)
         .await?;
-        let withheld = self.core.subjects.withheld_by_source(subjects, reader.viewer).await?;
+        let withheld = self.core.subjects.withheld(subjects, reader.viewer).await?;
         let learned = !withheld.is_empty();
         reader.withheld.extend(withheld);
         Ok(learned)

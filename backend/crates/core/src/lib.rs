@@ -10,6 +10,7 @@
 //!   while somebody waits.
 //! - [`livekit`] mints access tokens for voice and video rooms and talks to
 //!   LiveKit's room service.
+pub mod adults_only;
 pub mod analytics;
 pub mod api_access;
 pub mod api_tokens;

@@ -5,6 +5,7 @@ import { type notes, toMillis } from "@tokuly/api";
 import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
 import { noteTextRule, WARNING_MAX, warningTextRule } from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -19,12 +20,14 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const form = useAppForm({
-    defaultValues: { text: note.text, warning: note.contentWarningText },
+    defaultValues: {
+      text: note.text,
+      warning: note.contentWarningText,
+      adultsOnly: note.adultsOnly,
+    },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const { note: updated } = await noteClient().editNote(
-          editRequest(note, value.text, value.warning),
-        );
+        const { note: updated } = await noteClient().editNote(editRequest(note, value));
         if (updated)
           patchNote(queryClient, note.id, (current) => ({
             ...updated,
@@ -38,9 +41,7 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
       }
     },
   });
-  const changed = useStore(form.store, ({ values }) =>
-    editChanges(note, values.text, values.warning),
-  );
+  const changed = useStore(form.store, ({ values }) => editChanges(note, values));
   return (
     <form.AppForm>
       <FormDialog
@@ -68,6 +69,15 @@ export function EditDialog({ note, onClose }: { note: notes.Note; onClose(): voi
         <form.AppField name="text" validators={{ onChange: noteTextRule }}>
           {(field) => (
             <field.TextArea namespace="notes" live aria-label={t("edit.title")} rows={6} />
+          )}
+        </form.AppField>
+        <form.AppField name="adultsOnly">
+          {(field) => (
+            <field.Control>
+              {(adultsOnly: boolean, change) => (
+                <AdultsOnlySwitch checked={adultsOnly} onChange={change} />
+              )}
+            </field.Control>
           )}
         </form.AppField>
       </FormDialog>

@@ -47,6 +47,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { nameOf, UserHandle, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
@@ -193,6 +194,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [audienceOpen, setAudienceOpen] = useState(false);
   const [contentWarning, setContentWarning] = useState(draft?.contentWarning ?? false);
   const [warningText, setWarningText] = useState("");
+  const [adultsOnly, setAdultsOnly] = useState(draft?.adultsOnly ?? false);
   const [details, setDetails] = useState<Record<string, { alt: string; sensitive: boolean }>>({});
   const [poll, setPoll] = useState<PollDraft>();
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -272,15 +274,15 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   useEffect(() => {
     if (!touched) return;
     const timer = setTimeout(
-      () => saveDraft(user.id, key, { text, audience: chosenAudience, contentWarning }),
+      () => saveDraft(user.id, key, { text, audience: chosenAudience, contentWarning, adultsOnly }),
       500,
     );
     return () => clearTimeout(timer);
-  }, [touched, user.id, key, text, chosenAudience, contentWarning]);
+  }, [touched, user.id, key, text, chosenAudience, contentWarning, adultsOnly]);
 
   const close = () => {
     if (touched) {
-      saveDraft(user.id, key, { text, audience: chosenAudience, contentWarning });
+      saveDraft(user.id, key, { text, audience: chosenAudience, contentWarning, adultsOnly });
       if (text.trim()) toast(t("compose.draftSaved"));
     }
     closeCompose();
@@ -309,6 +311,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     quoteOfId: context.quote?.id ?? "",
     contentWarning,
     contentWarningText: contentWarning ? warningText : "",
+    adultsOnly,
     attachmentDetails,
     poll: poll ? pollInput(poll) : undefined,
   });
@@ -351,6 +354,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         quoteOfId: context.quote?.id ?? "",
         contentWarning,
         contentWarningText: contentWarning ? warningText : "",
+        adultsOnly,
         attachmentDetails,
         poll: poll ? pollInput(poll) : undefined,
         onMap: map.onMap,
@@ -779,6 +783,14 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </Dialog>
             )}
           </div>
+          <AdultsOnlySwitch
+            checked={adultsOnly}
+            onChange={(next) => {
+              setAdultsOnly(next);
+              setTouched(true);
+            }}
+            className="mt-3"
+          />
           <OnTheMapSwitch place={map} idle={scheduleOpen} className="mt-3" />
         </div>
       )}

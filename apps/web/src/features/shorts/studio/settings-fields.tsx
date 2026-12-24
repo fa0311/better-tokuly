@@ -1,5 +1,6 @@
 import { common } from "@tokuly/api";
 import { type ShortSettings, VISIBILITIES, visibilityKey } from "@tokuly/core/shorts";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { CircleField, LockedNote } from "#/features/video/audience";
@@ -59,6 +60,10 @@ export function SettingsFields({
         hint={t("form.duetHint")}
         checked={value.allowDuet}
         onChange={(allowDuet) => onChange({ ...value, allowDuet })}
+      />
+      <AdultsOnlySwitch
+        checked={value.adultsOnly}
+        onChange={(adultsOnly) => onChange({ ...value, adultsOnly })}
       />
     </div>
   );

@@ -939,7 +939,11 @@ impl ClipDirectory for Clips {
             .map(|(clip_id, _, asset_id)| ClipMedia { clip_id: *clip_id, asset_id: *asset_id }))
     }
 
-    async fn withheld(&self, _viewer: Option<Uuid>, _played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+    async fn withheld(
+        &self,
+        _viewer: &tokuly_video::access::Viewer,
+        _played: &[(Uuid, Uuid)],
+    ) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
     }
 
@@ -961,7 +965,6 @@ impl ClipDirectory for Clips {
 struct RestrictedClip {
     clip: Uuid,
     media: Uuid,
-    adults: Vec<Uuid>,
 }
 
 #[async_trait]
@@ -970,11 +973,14 @@ impl ClipDirectory for RestrictedClip {
         Ok(None)
     }
 
-    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
-        let blocked = viewer.is_none_or(|user_id| !self.adults.contains(&user_id));
+    async fn withheld(
+        &self,
+        viewer: &tokuly_video::access::Viewer,
+        played: &[(Uuid, Uuid)],
+    ) -> AppResult<HashSet<Uuid>> {
         Ok(played
             .iter()
-            .filter(|played| blocked && **played == (self.clip, self.media))
+            .filter(|played| !viewer.adult && **played == (self.clip, self.media))
             .map(|(_, media)| *media)
             .collect())
     }
@@ -1049,7 +1055,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     let carded = async |viewer: Option<&TestUser>| {
         let (subjects, viewer) = (&ctx.app.core.subjects, viewer.map(|user| user.id));
         let asked = [&from_clip, &own].map(|short| (SHORT as i32, id(&short.id)));
-        let withheld = subjects.withheld_by_source(asked, viewer).await.unwrap();
+        let withheld = subjects.withheld(asked, viewer).await.unwrap();
         assert!(!withheld.contains(&id(&own.id)), "her own footage follows nothing");
         let cards = ctx.app.card_titles(SHORT, &[&from_clip.short_id, &from_clip.id, &own.id], viewer).await;
         assert!(cards.contains_key(&own.id));
@@ -1072,15 +1078,15 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
     }
 
     // One minor keeps it, another never came across it.
-    let unaware = ctx.app.user("unaware").await;
+    let unaware = ctx.app.user_aged("unaware", Some(17)).await;
+    ctx.app.aged(&minor, Some(17)).await;
     let keep = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
     let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(&minor), &keep).await.unwrap();
 
-    // The clip's video becomes age-restricted: read at every read, nothing stored.
-    let restricted = |adults: Vec<Uuid>| Arc::new(RestrictedClip { clip, media: id(&clip_media), adults });
-    ctx.shorts.set_clip_directory(restricted(vec![alice.id, adult.id]));
+    // The clip's video is marked for adults: read at every read, nothing stored.
+    ctx.shorts.set_clip_directory(Arc::new(RestrictedClip { clip, media: id(&clip_media) }));
     for viewer in [None, Some(&minor)] {
-        assert_eq!(ctx.get(viewer, &from_clip.short_id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
+        assert_eq!(ctx.get(viewer, &from_clip.short_id).await.unwrap_err().reason, "ADULTS_ONLY");
         assert_eq!(listed(viewer).await, vec!["自分の動画"]);
         assert!(ctx.get(viewer, &own.short_id).await.unwrap().playback.as_option().is_some());
         let batch = BatchGetShortsRequest { short_ids: vec![from_clip.short_id.clone()], ..Default::default() };
@@ -1108,17 +1114,10 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         ("ShareShort", serde_json::json!({ "shortId": from_clip.short_id, "target": "SHARE_TARGET_COPY_LINK" })),
         ("ListRemixes", serde_json::json!({ "shortId": from_clip.short_id })),
     ] {
-        let mut other = request.clone();
-        other["shortId"] = never.into();
-        let answer = async |request: &serde_json::Value| {
-            let answer: Result<serde_json::Value, _> = ctx.call(SHORTS, method, Some(&unaware), request).await;
-            let error = answer.unwrap_err();
-            (error.reason, error.message)
-        };
-        assert_eq!(answer(&request).await, answer(&other).await, "{method}");
+        assert_eq!(ctx.reason(SHORTS, method, Some(&unaware), &request).await, "ADULTS_ONLY", "{method}");
     }
     let save = SaveShortRequest { short_id: from_clip.short_id.clone(), ..Default::default() };
-    assert_eq!(ctx.reason(SHORTS, "SaveShort", Some(&minor), &save).await, "SHORT_NOT_FOUND");
+    assert_eq!(ctx.reason(SHORTS, "SaveShort", Some(&minor), &save).await, "ADULTS_ONLY");
     for viewer in [&adult, &alice] {
         assert_eq!(remixed(Some(viewer)).await, from_clip.short_id);
         assert_eq!(carded(Some(viewer)).await, (true, false));
@@ -1127,7 +1126,7 @@ async fn a_short_from_a_clip_is_withheld_from_whoever_may_not_play_the_clip() {
         assert_eq!(listed(Some(viewer)).await, vec!["自分の動画", "切り抜きから"]);
     }
     // An owner who may not play it keeps the short, without the media.
-    ctx.shorts.set_clip_directory(restricted(vec![adult.id]));
+    ctx.app.aged(&alice, Some(17)).await;
     let hers = ctx.get(Some(&alice), &from_clip.short_id).await.unwrap();
     assert!(hers.playback.as_option().is_none() && hers.status == ShortStatus::SHORT_STATUS_PUBLISHED);
     // The asset's ID would lead to the same media (`MediaService.GetAsset`).
@@ -1342,7 +1341,11 @@ impl ClipDirectory for GoneClips {
         Ok(None)
     }
 
-    async fn withheld(&self, _viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+    async fn withheld(
+        &self,
+        _viewer: &tokuly_video::access::Viewer,
+        played: &[(Uuid, Uuid)],
+    ) -> AppResult<HashSet<Uuid>> {
         Ok(played.iter().map(|(_, media)| *media).collect())
     }
 
@@ -1549,7 +1552,11 @@ impl ClipDirectory for ClosedClip {
         Ok(None)
     }
 
-    async fn withheld(&self, _viewer: Option<Uuid>, _played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+    async fn withheld(
+        &self,
+        _viewer: &tokuly_video::access::Viewer,
+        _played: &[(Uuid, Uuid)],
+    ) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
     }
 
@@ -1606,7 +1613,7 @@ async fn a_short_from_a_clip_of_a_closed_owner_reaches_whom_the_source_does() {
         let card = ctx.app.core.subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.short_id, user_id).await;
         assert_eq!(card.is_ok(), reached);
         let asked = [&short, &other].map(|short| (SubjectType::SUBJECT_TYPE_SHORT as i32, id(&short.id)));
-        let withheld = ctx.app.core.subjects.withheld_by_source(asked, user_id).await.unwrap();
+        let withheld = ctx.app.core.subjects.withheld(asked, user_id).await.unwrap();
         assert_eq!(withheld, HashSet::from_iter((!reached).then(|| id(&short.id))), "what the feed asks");
         let request = ListChannelShortsRequest { channel_id: channel.summary.id.clone(), ..Default::default() };
         let grid: ListChannelShortsResponse = ctx.call(DISCOVERY, "ListChannelShorts", viewer, &request).await.unwrap();
@@ -1722,7 +1729,7 @@ async fn a_minor_is_not_told_of_a_short_from_an_age_restricted_clip() {
         ..Default::default()
     };
     let short = ctx.create(&alice, &request).await.unwrap();
-    let restricted = RestrictedClip { clip, media: id(&media), adults: vec![alice.id, adult.id] };
+    let restricted = RestrictedClip { clip, media: id(&media) };
     ctx.shorts.set_clip_directory(Arc::new(restricted));
 
     ctx.set_visibility(&alice, &short.id, Visibility::VISIBILITY_PUBLIC).await;

@@ -1,6 +1,7 @@
 import { Slider } from "@base-ui/react/slider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type live, type media, toMillis } from "@tokuly/api";
+import { ADULTS_ONLY } from "@tokuly/core/actions";
 import {
   CLIP_MAX_SECONDS,
   CLIP_TITLE_LENGTH,
@@ -22,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
-import { TextInput } from "#/components/fields";
+import { CheckRow, TextInput } from "#/components/fields";
 import { LoadFailed } from "#/components/load-failed";
 import { RECORDING_BOX, Recording } from "#/components/recording";
 import { clipClient, videoClient } from "#/lib/api";
@@ -289,8 +290,9 @@ function Publish({
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const create = useMutation({
-    mutationFn: () => clipClient().createClip(clipRequest(source, title, range)),
+    mutationFn: () => clipClient().createClip(clipRequest(source, { title, adultsOnly }, range)),
     onSuccess: ({ clip }) => {
       toast.success(t("clip.created"));
       if (!clip) return;
@@ -313,6 +315,12 @@ function Publish({
         value={title}
         maxLength={CLIP_TITLE_LENGTH}
         onChange={(event) => setTitle(event.target.value)}
+      />
+      <CheckRow
+        label={t(ADULTS_ONLY.label)}
+        hint={t(ADULTS_ONLY.hint)}
+        checked={adultsOnly}
+        onChange={setAdultsOnly}
       />
       <Button
         type="submit"

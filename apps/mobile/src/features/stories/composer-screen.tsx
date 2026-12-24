@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
@@ -71,6 +72,7 @@ export function StoryComposerScreen() {
   const [audience, setAudience] = useState(notes.StoryAudience.FRIENDS);
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const friends = useQuery({
     ...friendQueries.list(friendClient, ""),
@@ -100,6 +102,7 @@ export function StoryComposerScreen() {
             captions: items.map((item) => item.caption.trim()),
             audience,
             audienceUserIds: picked,
+            adultsOnly,
             onMap: map.onMap,
           },
         },
@@ -275,6 +278,7 @@ export function StoryComposerScreen() {
             </View>
           )}
         </View>
+        <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />
         <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="story-post"

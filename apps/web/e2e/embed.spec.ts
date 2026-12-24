@@ -278,7 +278,7 @@ test("what is not for everybody shows the same plain card, and says nothing of i
       makeVideo(request, owner, file, title, { fields }),
     );
   const friends = await make({ visibility: "VISIBILITY_FRIENDS" });
-  const adults = await make({ ageRestricted: true });
+  const adults = await make({ adultsOnly: true });
   const stream = await (async () => {
     await createChannel(request, owner);
     return createStream(request, owner, { title, visibility: "VISIBILITY_FRIENDS" });
@@ -297,11 +297,7 @@ test("what is not for everybody shows the same plain card, and says nothing of i
     check(html, path).not.toContain("ひみつ");
     check(html, path).not.toContain("放送部");
     check(html, path).not.toMatch(/\/media\//);
-    // What a visitor with the link may see the card of still has no player.
-    const oembedAnswer = await request.get(`/oembed?path=${path}`);
-    if (path.includes(adults.shortId))
-      check(await oembedAnswer.json(), path).toMatchObject({ type: "link" });
-    else check(oembedAnswer.status(), path).toBe(404);
+    check((await request.get(`/oembed?path=${path}`)).status(), path).toBe(404);
     const itsPage = await (await request.get(path, { headers: { cookie: "" } })).text();
     check(itsPage, path).not.toContain("/embed/");
     check(itsPage, path).not.toContain("twitter:player");

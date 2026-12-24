@@ -74,7 +74,7 @@ interface Listed {
   shortId?: string;
   channel?: { name?: string; handle?: string };
   visibility?: string | number;
-  ageRestricted?: boolean;
+  adultsOnly?: boolean;
 }
 interface Upload {
   hlsUrl?: string;
@@ -127,16 +127,15 @@ const CLOSED: Embed = { state: "closed" };
  * watches. Unlisted, followers, friends and private ones are not, although a visitor with the link may
  * be given some of them: the visibility is read here rather than trusted from having got an answer.
  *
- * This is the one place where an embed asks whether something is for adults only: the single rule of
- * #2347 replaces `ageRestricted` here once the API answers it.
+ * The API gives a visitor nothing that is for adults only; it is read here all the same.
  */
-function forEverybody({ visibility, ageRestricted }: Listed): boolean {
+function forEverybody({ visibility, adultsOnly }: Listed): boolean {
   const listed =
     visibility === "VISIBILITY_PUBLIC" ||
     visibility === "VISIBILITY_NO_FEED" ||
     visibility === 1 ||
     visibility === 2;
-  return listed && !ageRestricted;
+  return listed && !adultsOnly;
 }
 
 const byOf = ({ channel }: Listed) => ({

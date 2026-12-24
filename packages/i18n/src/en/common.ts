@@ -25,6 +25,10 @@ export default {
     noPosition: "Your position has not arrived",
     hidden: "Off, because you're in ghost mode",
   },
+  adultsOnly: {
+    label: "For adults only",
+    hint: "Not shown to anyone under 18 or without a birthdate",
+  },
   nav: {
     map: "Map",
     chat: "Chat",

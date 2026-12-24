@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
@@ -135,6 +136,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   return (
     <div className="flex h-full flex-col md:flex-row" data-testid="live-room" data-status={status}>
+      <AdultsRating on={summary.adultsOnly} />
       <Scroller className="h-auto shrink-0 overflow-visible md:h-full md:min-w-0 md:flex-1 md:overflow-y-auto md:px-6 md:pt-4 md:pb-10">
         <div className="relative mx-auto max-w-5xl">
           <FloatingBack to="/live" tone="media" className="md:hidden" />

@@ -64,7 +64,6 @@ export default {
     subscribers: "登録者 {{formatted}}人",
     reply: "返信",
     contentWarning: "閲覧注意",
-    ageRestricted: "年齢制限",
     official: "公式",
     stampCount: "スタンプ {{count}}個",
     free: "無料",

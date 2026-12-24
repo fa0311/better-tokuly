@@ -18,6 +18,9 @@
 //! | CIRCLE (8) | members of that custom circle of the owner (same); to anyone but the owner the video reads as FOLLOWERS |
 //! | PRIVATE | nobody else |
 //!
+//! - a video marked for adults only is for its owner and for accounts of 18 and
+//!   over (`tokuly_core::adults_only`), in every one of these; its address
+//!   says so to somebody whom the age alone keeps out ([`Viewer::ensure_watches`]);
 //! - being *listed* is narrower: a channel page lists PUBLIC and NO_FEED
 //!   videos plus those of the audiences above the viewer is in; the
 //!   subscriptions feed PUBLIC ones plus the same audiences; directories
@@ -56,15 +59,13 @@
 //! visibility and kind of viewer and requires them to agree.
 use std::collections::HashSet;
 
-use chrono::NaiveDate;
 use sqlx::{
     FromRow, Postgres,
     postgres::{PgArguments, PgRow},
     query::{Query, QueryAs, QueryScalar},
 };
-use tokuly_core::prelude::*;
-use tokuly_identity::age;
-use tokuly_proto::{common::Visibility, video::PlaybackBlock};
+use tokuly_core::{adults_only, prelude::*};
+use tokuly_proto::common::Visibility;
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
 /// Stored value of `VideoStatus.VIDEO_STATUS_PUBLISHED`.
@@ -147,6 +148,8 @@ macro_rules! watchable {
         concat!(
             "(v.owner_id = $1 OR (v.status = 3 AND NOT v.suspended AND NOT (v.owner_id = ANY($3)) AND ",
             $crate::reach!("v", "1, 2, 3", link),
+            " AND ",
+            tokuly_core::adults_only_shown!("v", "owner_id"),
             "))"
         )
     };
@@ -160,6 +163,8 @@ macro_rules! listed {
             "(v.status = 3 AND NOT (v.owner_id = ANY($3)) AND ((v.owner_id = $1 AND v.visibility IN (1, 2, 4, 6, 7, 8)) \
              OR (NOT v.suspended AND ",
             $crate::reach!("v", "1, 2"),
+            " AND ",
+            tokuly_core::adults_only_shown!("v", "owner_id"),
             ")))"
         )
     };
@@ -169,7 +174,13 @@ macro_rules! listed {
 /// (subscriptions, friends): public, or shared with an audience they are in.
 macro_rules! in_feed {
     () => {
-        concat!("(v.status = 3 AND NOT v.suspended AND NOT (v.owner_id = ANY($3)) AND ", $crate::reach!("v", "1"), ")")
+        concat!(
+            "(v.status = 3 AND NOT v.suspended AND NOT (v.owner_id = ANY($3)) AND ",
+            $crate::reach!("v", "1"),
+            " AND ",
+            tokuly_core::adults_only_shown!("v", "owner_id"),
+            ")"
+        )
     };
 }
 
@@ -177,7 +188,11 @@ macro_rules! in_feed {
 /// shown to everyone), and not hidden from the viewer.
 macro_rules! public_video {
     () => {
-        "(v.status = 3 AND v.visibility = 1 AND NOT v.suspended AND NOT v.owner_locked AND NOT (v.owner_id = ANY($3)))"
+        concat!(
+            "(v.status = 3 AND v.visibility = 1 AND NOT v.suspended AND NOT v.owner_locked AND NOT (v.owner_id = ANY($3)) AND ",
+            tokuly_core::adults_only_shown!("v", "owner_id"),
+            ")"
+        )
     };
 }
 
@@ -259,12 +274,15 @@ pub struct VideoFacts {
     pub suspended: bool,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    pub adults_only: bool,
 }
 
 /// The caller of a read, with the parts of the social graph the rules need.
 #[derive(Debug, Clone, Default)]
 pub struct Viewer {
     pub user_id: Option<Uuid>,
+    /// 18 or over ([`adults_only::may_see`]).
+    pub adult: bool,
     /// The viewer's friends.
     pub friends: Vec<Uuid>,
     /// Users hidden from the viewer: blocked by them or blocking them.
@@ -288,12 +306,19 @@ impl Viewer {
         let audience = AudienceViewer::load(core, user_id).await?;
         Ok(Self {
             user_id,
+            adult: adults_only::may_see(core, user_id).await?,
             friends: audience.friend_ids(),
             blocked: audience.hidden_ids(),
             following: audience.following_ids(),
             close_friend_of: audience.close_friend_of(),
             circles: audience.circle_ids(),
         })
+    }
+
+    /// The same viewer if they were an adult: what they would see now and do
+    /// not is kept from them by its mark alone.
+    pub fn of_age(&self) -> Self {
+        Self { adult: true, ..self.clone() }
     }
 
     pub fn is(&self, user_id: Uuid) -> bool {
@@ -328,6 +353,12 @@ impl Viewer {
         self.is(owner_id) || (!suspended && !self.hides(owner_id))
     }
 
+    /// Whether the mark `adults_only` on content of `owner_id` lets the viewer
+    /// see it (`adults_only_shown!`).
+    pub fn may_see_marked(&self, owner_id: Uuid, adults_only: bool) -> bool {
+        !adults_only || self.adult || self.is(owner_id)
+    }
+
     /// Whether a viewer who is not the owner (and not hidden from them) is in
     /// the audience `visibility` / `circle_id` of `owner_id`'s content
     /// ([`reach!`]). `open`: whether the visibility counts as open to
@@ -351,7 +382,11 @@ impl Viewer {
         if self.is(video.owner_id) {
             return true;
         }
-        if video.status != PUBLISHED || video.suspended || self.hides(video.owner_id) {
+        if video.status != PUBLISHED
+            || video.suspended
+            || self.hides(video.owner_id)
+            || !self.may_see_marked(video.owner_id, video.adults_only)
+        {
             return false;
         }
         let open = is_open(video.visibility) || (video.visibility == FRIENDS && video.allow_link);
@@ -368,7 +403,9 @@ impl Viewer {
             return !matches!(video.visibility, PRIVATE | UNLISTED);
         }
         let open = matches!(video.visibility, PUBLIC | NO_FEED);
-        !video.suspended && self.reaches(video.owner_id, video.visibility, video.circle_id, video.owner_locked, open)
+        !video.suspended
+            && self.may_see_marked(video.owner_id, video.adults_only)
+            && self.reaches(video.owner_id, video.visibility, video.circle_id, video.owner_locked, open)
     }
 
     /// Whether the viewer reaches content of `owner_id` only as anyone
@@ -392,6 +429,18 @@ impl Viewer {
     pub async fn can_watch_now(&self, core: &Core, video: &VideoFacts) -> AppResult<bool> {
         let open = is_open(video.visibility) || (video.visibility == FRIENDS && video.allow_link);
         Ok(self.can_watch(video) && self.reaches_now(core, video.owner_id, open, video.owner_locked).await?)
+    }
+
+    /// The answer at the address of a video: `VIDEO_NOT_FOUND` for whoever may
+    /// not watch it, and that it is for adults when only that keeps them out.
+    pub async fn ensure_watches(&self, core: &Core, video: &VideoFacts) -> AppResult<()> {
+        if self.can_watch_now(core, video).await? {
+            return Ok(());
+        }
+        if self.of_age().can_watch_now(core, video).await? {
+            return Err(adults_only::refused());
+        }
+        Err(AppError::not_found("VIDEO_NOT_FOUND", "video not found"))
     }
 
     /// Drops the rows of `rows` that the viewer reaches only as anyone would
@@ -451,27 +500,6 @@ impl Viewer {
     }
 }
 
-/// Why the viewer may not play an age-restricted video, if so. The owner
-/// always may; everyone else needs an account with a birthdate that makes
-/// them an adult.
-pub async fn age_block(
-    core: &Core,
-    viewer: &Viewer,
-    owner_id: Uuid,
-    age_restricted: bool,
-) -> AppResult<Option<PlaybackBlock>> {
-    if !age_restricted || viewer.is(owner_id) {
-        return Ok(None);
-    }
-    let Some(user_id) = viewer.user_id else {
-        return Ok(Some(PlaybackBlock::PLAYBACK_BLOCK_SIGN_IN_REQUIRED));
-    };
-    let birthdate: Option<Option<NaiveDate>> =
-        sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1").bind(user_id).fetch_optional(&core.db).await?;
-    let minor = age::minor_on(birthdate.flatten(), now().date_naive());
-    Ok(minor.then_some(PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,6 +513,23 @@ mod tests {
             allow_link: false,
             suspended: false,
             owner_locked: false,
+            adults_only: false,
+        }
+    }
+
+    #[test]
+    fn a_video_for_adults_is_its_owners_and_adults() {
+        let owner = Uuid::now_v7();
+        let friend = Viewer { user_id: Some(Uuid::now_v7()), friends: vec![owner], ..Default::default() };
+        let adult = Viewer { adult: true, ..friend.clone() };
+        let me = Viewer { user_id: Some(owner), ..Default::default() };
+        for visibility in [PUBLIC, NO_FEED, FRIENDS] {
+            let video = VideoFacts { adults_only: true, ..facts(owner, PUBLISHED, visibility) };
+            assert!(adult.can_watch(&video) && adult.sees_listed(&video), "visibility {visibility}");
+            assert!(me.can_watch(&video) && me.sees_listed(&video), "visibility {visibility}");
+            for other in [&friend, &Viewer::anonymous()] {
+                assert!(!other.can_watch(&video) && !other.sees_listed(&video), "visibility {visibility}");
+            }
         }
     }
 

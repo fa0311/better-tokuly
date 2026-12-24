@@ -119,6 +119,7 @@ impl ShortService for Shorts {
                 comments_enabled: req.comments_enabled.unwrap_or(true),
                 allow_remix: req.allow_remix.unwrap_or(true),
                 allow_duet: req.allow_duet.unwrap_or(true),
+                adults_only: req.adults_only,
                 notify_subscribers: req.notify_subscribers.unwrap_or(true),
                 cover: cover_choice(req.cover.into_option())?.unwrap_or(CoverChoice::Poster),
                 sound: sound_choice(req.sound.into_option())?,
@@ -157,6 +158,7 @@ impl ShortService for Shorts {
                 comments_enabled: req.comments_enabled,
                 allow_remix: req.allow_remix,
                 allow_duet: req.allow_duet,
+                adults_only: req.adults_only,
                 cover,
             };
             let row = self.edit(&short, edit).await?;
@@ -201,7 +203,10 @@ impl ShortService for Shorts {
                     let reviewing = ctx
                         .maybe_auth()?
                         .is_some_and(|auth| auth.has_role("moderator") && access::moderator_sees(auth.user_id, &row));
-                    ensure!(reviewing, not_found, "SHORT_NOT_FOUND", "short not found");
+                    if !reviewing {
+                        shorts::ensure_watches(self, &viewer, &row).await?;
+                        return Err(shorts::not_found());
+                    }
                     hydrate::for_review(self, &viewer, &row).await?
                 }
             };

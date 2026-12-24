@@ -253,6 +253,9 @@ message StreamSummary {
   // Hint for players: prefer WebRTC (sub-second) over HLS.
   bool low_latency = 16;
   google.protobuf.Timestamp created_at = 17;
+  // For adults only: the address answers ADULTS_ONLY to whom only their age
+  // keeps out.
+  bool adults_only = 18;
 }
 
 // URLs a player needs. Present while the stream can be watched: LIVE for
@@ -392,6 +395,9 @@ message CreateStreamRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 17;
+  // For adults only: shown to nobody else but the owner, and so is its
+  // archive.
+  bool adults_only = 18;
 }
 
 message CreateStreamResponse {
@@ -418,6 +424,8 @@ message UpdateStreamRequest {
   optional bool gifts_enabled = 15;
   // With `visibility` = VISIBILITY_CIRCLE: one of the caller's circles.
   string circle_id = 16;
+  // Error: ADULTS_ONLY_BY_STAFF (taking off a moderator's mark).
+  optional bool adults_only = 17;
 }
 
 message UpdateStreamResponse {
@@ -1217,8 +1225,7 @@ service ClipService {
   // to the creator with `LiveEvent.clip_updated`.
   // Errors: STREAM_NOT_FOUND, VIDEO_NOT_FOUND, CLIP_SOURCE_REQUIRED,
   // CLIP_SOURCE_NOT_READY, CLIP_SOURCE_NOT_PUBLIC (friends-only and private
-  // sources cannot be clipped), CLIP_SOURCE_AGE_RESTRICTED (an
-  // age-restricted video the caller may not play), CLIP_RANGE_INVALID,
+  // sources cannot be clipped), ADULTS_ONLY, CLIP_RANGE_INVALID,
   // CLIP_TITLE_INVALID, DVR_DISABLED.
   rpc CreateClip(CreateClipRequest) returns (CreateClipResponse);
   // One clip. Its visibility follows its source. Anonymous callers
@@ -1266,7 +1273,8 @@ message Clip {
   double start_seconds = 9;
   double duration_seconds = 10;
   ClipStatus status = 11;
-  // Set once READY, unless `playback_block` is set.
+  // Set once READY. Missing for its creator when it is for adults only by
+  // its source's mark and they are none.
   tokuly.media.v1.VideoInfo playback = 12;
   tokuly.common.v1.Image thumbnail = 13;
   // The source's visibility: who can see the clip.
@@ -1280,12 +1288,9 @@ message Clip {
   // clip as a short (with `source` naming the clip). Empty for everyone
   // else and before then.
   string asset_id = 18;
-  // Why `playback` is missing although the clip is READY: a clip plays
-  // for whoever may play its source, so a clip of an age-restricted video
-  // is withheld from guests and from accounts under 18 as the video is
-  // (`tokuly.video.v1.Video.playback_block`). The source's owner always
-  // plays it.
-  tokuly.video.v1.PlaybackBlock playback_block = 19;
+  reserved 19;
+  // For adults only: its own mark, or that of what it was cut from.
+  bool adults_only = 20;
 }
 
 message CreateClipRequest {
@@ -1299,6 +1304,8 @@ message CreateClipRequest {
   double start_seconds = 4;
   // 0.1-60.
   double duration_seconds = 5;
+  // For adults only (a clip of something marked so is in any case).
+  bool adults_only = 6;
 }
 
 message CreateClipResponse {
@@ -1317,6 +1324,8 @@ message GetClipResponse {
 message UpdateClipRequest {
   string clip_id = 1;
   string title = 2;
+  // For adults only. Error: ADULTS_ONLY_BY_STAFF.
+  optional bool adults_only = 3;
 }
 
 message UpdateClipResponse {

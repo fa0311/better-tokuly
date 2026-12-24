@@ -149,6 +149,7 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             channelId: channel.summary.id,
             allowRemix: settings.allowRemix,
             allowDuet: settings.allowDuet,
+            adultsOnly: settings.adultsOnly,
             notifySubscribers: notify,
             onMap: map.onMap,
             sound: soundDraft,

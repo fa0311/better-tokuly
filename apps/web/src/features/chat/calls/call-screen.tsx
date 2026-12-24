@@ -309,10 +309,10 @@ function useElapsed(sinceMs: number): number {
 
 /** The call this browser is in: full screen, or shrunk to a pill while the app is used. */
 export function CallScreen({ active }: { active: ActiveCall }) {
-  useHoldPage(true);
   // The LiveKit room changes in place (participants, tracks, who speaks) and `active.revision` says when.
   // The compiler would cache what was read from it, so this component is rendered without memoization.
-  ("use no memo");
+  "use no memo";
+  useHoldPage(true);
   const { t } = useTranslation("chat");
   const me = useMe()?.user;
   const call = useLiveCall(active.callId);

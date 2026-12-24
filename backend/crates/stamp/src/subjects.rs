@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     ids::Ref,
     prelude::*,
@@ -25,7 +26,7 @@ pub fn register(core: &Core, identity: &Identity) {
     identity.add_profile_extension(Arc::new(PackCount { core: core.clone() }));
 }
 
-/// Fills in `ProfileStats.stamp_pack_count`: the owner's packs in the store, the same for everyone
+/// Fills in `ProfileStats.stamp_pack_count`: the owner's packs in the store as the viewer finds them
 /// (a draft or a pack in review is not in it, not even for its maker).
 struct PackCount {
     core: Core,
@@ -33,8 +34,8 @@ struct PackCount {
 
 #[async_trait]
 impl ProfileExtension for PackCount {
-    async fn enrich_profile(&self, _viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
-        let count = store::count_by_creator(&self.core, owner).await?;
+    async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
+        let count = store::count_by_creator(&self.core, viewer, owner).await?;
         profile.stats.get_or_insert_default().stamp_pack_count = count.min(i64::from(i32::MAX)) as i32;
         Ok(())
     }
@@ -55,6 +56,10 @@ struct PackSubjects {
 
 #[async_trait]
 impl SubjectResolver for PackSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(packs::MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         // A malformed ID names no pack; that is "not found", not a client error.
         if Ref::parse(id).is_err() {
@@ -136,7 +141,7 @@ impl DataExporter for StampExporter {
         };
         Ok(serde_json::json!({
             "packs": section(
-                "SELECT jsonb_build_object('id', p.id, 'name', p.name, 'description', p.description, 'tags', p.tags, 'price', p.price,
+                "SELECT jsonb_build_object('id', p.id, 'name', p.name, 'description', p.description, 'tags', p.tags, 'price', p.price, 'adults_only', p.adults_only,
                         'status', p.status, 'created_at', p.created_at, 'published_at', p.published_at,
                         'stamps', (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', s.id, 'name', s.name, 'emoji', s.emoji,
                                           'keywords', s.keywords, 'image_url', s.image_url, 'animation_url', s.animation_url)

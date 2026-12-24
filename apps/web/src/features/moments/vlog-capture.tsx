@@ -19,6 +19,7 @@ import {
 import { Film, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
@@ -123,6 +124,7 @@ function Review({
       audience: (group ? "group" : "friends") as VlogAudienceChoice,
       circleId: "",
       conversationId: group ?? "",
+      adultsOnly: false,
     },
     onSubmit: async ({ value }) => {
       setProgress(0);
@@ -139,6 +141,7 @@ function Review({
           assetId: uploaded.current.assetId,
           caption: cleanVlogCaption(value.caption),
           onMap: map.onMap,
+          adultsOnly: value.adultsOnly,
           ...vlogAudience(value.audience, value),
         });
         vlogsChanged(queryClient);
@@ -254,6 +257,15 @@ function Review({
             </form.AppField>
           ))}
         <OnTheMapSwitch place={map} />
+        <form.AppField name="adultsOnly">
+          {(field) => (
+            <field.Control>
+              {(adultsOnly: boolean, change) => (
+                <AdultsOnlySwitch checked={adultsOnly} onChange={change} />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
         <form.SubmitButton
           block
           size="lg"

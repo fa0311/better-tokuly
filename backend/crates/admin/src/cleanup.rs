@@ -201,6 +201,7 @@ fn export_action_name(kind: i32) -> &'static str {
         6 => "suspension_lifted",
         8 => "upload_withheld",
         7 => "birthdate_changed",
+        9 => "marked_adults_only",
         _ => "other",
     }
 }
@@ -222,5 +223,6 @@ mod tests {
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND), "suspension_lifted");
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_HOLD), "upload_withheld");
         assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_CHANGE_BIRTHDATE), "birthdate_changed");
+        assert_eq!(name(ModerationActionKind::MODERATION_ACTION_KIND_MARK_ADULTS_ONLY), "marked_adults_only");
     }
 }

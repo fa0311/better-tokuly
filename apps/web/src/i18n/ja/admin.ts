@@ -324,6 +324,7 @@ export default {
       title: "このケースを解決する",
       hints: {
         DISMISS: "確認したけど問題なし。何もしないよ。",
+        MARK_ADULTS_ONLY: "18歳以上の人にだけ見えるようにして、投稿者に知らせるよ。",
         REMOVE_CONTENT: "コンテンツを削除して、投稿者に知らせるよ。",
         WARN: "投稿者に警告を送るよ。",
         SUSPEND: "投稿者のアカウントを一定期間止めるよ。",
@@ -435,6 +436,7 @@ export default {
       cannotChange: "この判断は、これより軽いものに変えられないよ。",
       reversed: "停止を取り消すよ。本人の記録からも外れるよ。",
       reversedWarning: "警告を取り消すよ。本人の記録からも外れるよ。",
+      reversedAdultsOnly: "大人向けの印を外すよ。もとの公開範囲の人に、また見えるようになるよ。",
       reversedContent: "削除したコンテンツが元どおり表示されて、本人の記録からも外れるよ。",
       reversedLost:
         "本人の記録からは外れるけど、このコンテンツは元にもどせないよ。本人にもそう伝わるよ。",
@@ -1077,6 +1079,7 @@ export default {
     action: {
       UNSPECIFIED: "不明",
       DISMISS: "問題なし（却下）",
+      MARK_ADULTS_ONLY: "大人向けにする",
       REMOVE_CONTENT: "コンテンツを削除",
       WARN: "警告",
       SUSPEND: "一時停止",

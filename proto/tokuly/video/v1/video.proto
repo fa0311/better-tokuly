@@ -508,10 +508,7 @@ enum Rating {
 enum PlaybackBlock {
   // Playback is available.
   PLAYBACK_BLOCK_UNSPECIFIED = 0;
-  // Age-restricted and the caller is not signed in.
-  PLAYBACK_BLOCK_SIGN_IN_REQUIRED = 1;
-  // Age-restricted and the caller is under 18 (or has no birthdate).
-  PLAYBACK_BLOCK_AGE_RESTRICTED = 2;
+  reserved 1, 2;
   // The upload is not ready (only the owner can see such a video).
   PLAYBACK_BLOCK_NOT_READY = 3;
 }
@@ -548,7 +545,9 @@ message VideoSummary {
   ProcessingState processing = 13;
   // Short muted animated preview for hover cards; may be empty.
   string preview_url = 14;
-  bool age_restricted = 15;
+  // For adults only: shown to nobody else but the owner. The address answers
+  // ADULTS_ONLY to whom only their age keeps out.
+  bool adults_only = 15;
   VideoOrigin origin = 16;
   VideoCategory category = 17;
   // Where the caller left off (0 = from the start), for progress bars.
@@ -664,7 +663,8 @@ message CreateVideoRequest {
   string game = 7;
   // Unspecified = PRIVATE. See `VideoSummary.visibility`.
   tokuly.common.v1.Visibility visibility = 8;
-  bool age_restricted = 9;
+  // For adults only (see `VideoSummary.adults_only`).
+  bool adults_only = 9;
   // Unset = comments enabled.
   optional bool comments_enabled = 10;
   // Unset = subscribers are notified.
@@ -690,7 +690,9 @@ message UpdateVideoRequest {
   optional VideoCategory category = 5;
   optional string game = 6;
   optional tokuly.common.v1.Visibility visibility = 7;
-  optional bool age_restricted = 8;
+  // For adults only. Error: ADULTS_ONLY_BY_STAFF (taking off a moderator's
+  // mark).
+  optional bool adults_only = 8;
   optional bool comments_enabled = 9;
   optional bool notify_subscribers = 10;
   // Empty string goes back to the poster frame.

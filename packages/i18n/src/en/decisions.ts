@@ -11,6 +11,7 @@ export default {
     SUSPEND: "We suspended your account",
     BAN: "We suspended your account permanently",
     HOLD: "Your picture or video is hidden while we check it",
+    MARK_ADULTS_ONLY: "We marked your post as for adults only",
     OTHER: "A decision about your account",
   },
   facts: {

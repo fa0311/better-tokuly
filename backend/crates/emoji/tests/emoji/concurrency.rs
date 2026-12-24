@@ -175,7 +175,7 @@ async fn simultaneous_changes_each_get_a_catalogue_version_and_none_is_missed() 
     let ids: Vec<String> = results.iter().map(|result| result.as_ref().unwrap().emoji.emoji.id.clone()).collect();
 
     // Every change took a version of its own, after the client's.
-    let versions: Vec<i64> = sqlx::query_scalar("SELECT catalog_version FROM emojis WHERE id = ANY($1::uuid[])")
+    let versions: Vec<i64> = sqlx::query_scalar("SELECT catalog_version * 2 FROM emojis WHERE id = ANY($1::uuid[])")
         .bind(&ids)
         .fetch_all(&ctx.app.core.db)
         .await

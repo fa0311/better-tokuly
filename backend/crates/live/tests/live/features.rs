@@ -526,8 +526,7 @@ async fn make_ready(ctx: &Ctx, clip_id: &str) {
 }
 
 #[tokio::test]
-async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video() {
-    use tokuly_proto::video::PlaybackBlock;
+async fn a_clip_of_a_video_for_adults_is_there_for_whoever_may_see_the_video() {
     let ctx = start().await;
     let db = &ctx.app.core.db;
     let owner = ctx.app.user("owner").await;
@@ -542,7 +541,7 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(undated.id).execute(db).await.unwrap();
     let channel = ctx.channel(&owner, "R18ch").await;
     let source = video(&ctx, &owner, &channel, Visibility::VISIBILITY_PUBLIC).await;
-    sqlx::query("UPDATE videos SET age_restricted = true WHERE id = $1").bind(source.id).execute(db).await.unwrap();
+    sqlx::query("UPDATE videos SET adults_only = true WHERE id = $1").bind(source.id).execute(db).await.unwrap();
     let cut = CreateClipRequest {
         video_id: source.short_id.clone(),
         title: "切り抜き".into(),
@@ -552,7 +551,7 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     };
     // Who may not play the video may not cut it either.
     for user in [&minor, &undated] {
-        assert_eq!(ctx.reason(CLIPS, "CreateClip", Some(user), &cut).await, "CLIP_SOURCE_AGE_RESTRICTED");
+        assert_eq!(ctx.reason(CLIPS, "CreateClip", Some(user), &cut).await, "ADULTS_ONLY");
     }
     let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&fan), &cut).await.unwrap();
     let clip = created.clip.as_option().unwrap().clone();
@@ -572,34 +571,35 @@ async fn a_clip_of_an_age_restricted_video_plays_for_whoever_may_play_the_video(
     let list = ListClipsRequest { filter: Some(Filter::VideoId(source.short_id.clone())), ..Default::default() };
     // What a short posted from the clip asks: is this media withheld from them?
     let withheld = async |viewer: Option<&TestUser>, media: Uuid| {
-        let viewer = tokuly_video::access::Viewer { user_id: viewer.map(|user| user.id), ..Default::default() };
+        let viewer = tokuly_video::access::Viewer::load(&ctx.app.core, viewer.map(|user| user.id)).await.unwrap();
         !clips::withheld_media(&ctx.app.core, &viewer, &[(id(&clip.id), media)]).await.unwrap().is_empty()
     };
-    let cases: [(&str, Option<&TestUser>, PlaybackBlock); 5] = [
-        ("guest", None, PlaybackBlock::PLAYBACK_BLOCK_SIGN_IN_REQUIRED),
-        ("minor", Some(&minor), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
-        ("no birthdate", Some(&undated), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
-        ("adult creator", Some(&fan), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
-        ("the video's owner", Some(&owner), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
+    let cases: [(&str, Option<&TestUser>, bool); 5] = [
+        ("guest", None, false),
+        ("minor", Some(&minor), false),
+        ("no birthdate", Some(&undated), false),
+        ("adult creator", Some(&fan), true),
+        ("the video's owner", Some(&owner), true),
     ];
-    for (name, viewer, block) in cases {
-        let got: GetClipResponse = ctx.call(CLIPS, "GetClip", viewer, &get).await.unwrap();
-        let listed: ListClipsResponse = ctx.call(CLIPS, "ListClips", viewer, &list).await.unwrap();
-        for seen in [got.clip.as_option().unwrap(), &listed.clips[0]] {
-            assert_eq!(seen.playback_block, block, "{name}");
-            assert_eq!(seen.playback.is_set(), block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED, "{name}");
-            // A short has no age restriction: nobody is handed the media to post one.
-            assert!(seen.asset_id.is_empty(), "{name}");
+    for (name, viewer, shown) in cases {
+        let got = ctx.call::<_, GetClipResponse>(CLIPS, "GetClip", viewer, &get).await;
+        // The clips of one video are at that video's address.
+        match ctx.call::<_, ListClipsResponse>(CLIPS, "ListClips", viewer, &list).await {
+            Ok(listed) => assert!(shown && listed.clips.len() == 1, "{name}"),
+            Err(error) => assert!(!shown && error.reason == "ADULTS_ONLY", "{name}: {}", error.reason),
         }
-        assert_eq!(withheld(viewer, media).await, block != PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED, "{name}");
+        match got {
+            Ok(got) => assert!(shown && got.clip.playback.is_set(), "{name}"),
+            Err(error) => assert!(!shown && error.reason == "ADULTS_ONLY", "{name}: {}", error.reason),
+        }
+        assert_eq!(withheld(viewer, media).await, !shown, "{name}");
         assert!(!withheld(viewer, Uuid::now_v7()).await, "{name}: other media under the clip's name");
     }
 
-    // The restriction is read at every read: lifted, the clip plays for everyone again.
-    sqlx::query("UPDATE videos SET age_restricted = false WHERE id = $1").bind(source.id).execute(db).await.unwrap();
+    // The source's mark is read at every read: taken off, the clip is there for everyone again.
+    sqlx::query("UPDATE videos SET adults_only = false WHERE id = $1").bind(source.id).execute(db).await.unwrap();
     let got: GetClipResponse = ctx.call(CLIPS, "GetClip", Some(&minor), &get).await.unwrap();
-    let seen = got.clip.as_option().unwrap();
-    assert!(seen.playback.is_set() && seen.playback_block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED);
+    assert!(got.clip.playback.is_set());
     assert!(!withheld(Some(&minor), media).await && !withheld(None, media).await);
 
     // A clip that is gone vouches for nobody: what was posted from it is
@@ -1927,7 +1927,7 @@ async fn what_is_posted_from_a_clip_follows_the_audience_its_source_has_now() {
                     !told.hidden.contains(&user_id) && told.only.as_ref().is_none_or(|only| only.contains(&user_id));
                 assert_eq!(tells, open, "whom one is told to: the same people");
                 let asked = [(SubjectType::SUBJECT_TYPE_CLIP as i32, clip)];
-                let kept = ctx.app.core.subjects.withheld_by_source(asked, Some(user_id)).await.unwrap();
+                let kept = ctx.app.core.subjects.withheld(asked, Some(user_id)).await.unwrap();
                 assert_eq!(kept.is_empty(), open, "the clip itself");
             }
             reached.push(open);

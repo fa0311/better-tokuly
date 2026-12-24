@@ -11,6 +11,7 @@ export interface Draft {
   visibility?: common.Visibility;
   audience?: Audience;
   contentWarning?: boolean;
+  adultsOnly?: boolean;
   /** When the draft was last changed (epoch ms): the oldest ones make room for new ones. */
   savedAt: number;
 }
@@ -46,6 +47,7 @@ const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
     undefined,
   ),
   contentWarning: v.fallback(v.optional(v.boolean()), undefined),
+  adultsOnly: v.fallback(v.optional(v.boolean()), undefined),
   savedAt: v.fallback(v.number(), 0),
 });
 

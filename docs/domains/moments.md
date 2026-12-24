@@ -85,6 +85,10 @@ On time is up to the announcement plus the window (and an upload grace);
 | … unlocked | everything, with the location when it has one: it [belongs to the moment](geo.md#where-things-happened) (`core.wheres.of_subjects`) |
 | anyone else | nothing (`MOMENT_NOT_FOUND`, as for a moment that does not exist) |
 
+A moment and a vlog can be marked [for adults only](../develop/backend/cross-domain.md#content-for-adults-only)
+when they are posted; somebody else under 18 or without a birthdate then gets neither, locked or not,
+in a group chat's vlogs or anywhere else.
+
 Reactions are listed without people on either side of a block with the viewer
 and without suspended or deleted accounts. Unlocked moments shown to someone
 other than the owner are recorded for reports. Whether the switch starts

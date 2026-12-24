@@ -8,6 +8,8 @@ export interface ShortSettings {
   commentsEnabled: boolean;
   allowRemix: boolean;
   allowDuet: boolean;
+  /** For adults only. */
+  adultsOnly: boolean;
 }
 
 export const DEFAULT_SETTINGS: ShortSettings = {
@@ -17,6 +19,7 @@ export const DEFAULT_SETTINGS: ShortSettings = {
   commentsEnabled: true,
   allowRemix: true,
   allowDuet: true,
+  adultsOnly: false,
 };
 
 /** Every audience a short may have, with its name in the `shorts` strings (`visibility.<key>.label`). */
@@ -50,6 +53,7 @@ export function shortForm(short: shorts.Short): ShortForm {
     commentsEnabled: short.commentsEnabled,
     allowRemix: short.allowRemix,
     allowDuet: short.allowDuet,
+    adultsOnly: short.adultsOnly,
   };
 }
 
@@ -59,7 +63,7 @@ export function shortForm(short: shorts.Short): ShortForm {
  * its circle. Empty when nothing changed.
  */
 export function shortFormChanges(before: ShortForm, after: ShortForm): Partial<ShortForm> {
-  const { caption, visibility, commentsEnabled, allowRemix, allowDuet } = after;
+  const { caption, visibility, commentsEnabled, allowRemix, allowDuet, adultsOnly } = after;
   return {
     ...(caption.trim() !== before.caption.trim() ? { caption: caption.trim() } : {}),
     ...(visibility !== before.visibility || circleOf(after) !== circleOf(before)
@@ -68,6 +72,7 @@ export function shortFormChanges(before: ShortForm, after: ShortForm): Partial<S
     ...(commentsEnabled !== before.commentsEnabled ? { commentsEnabled } : {}),
     ...(allowRemix !== before.allowRemix ? { allowRemix } : {}),
     ...(allowDuet !== before.allowDuet ? { allowDuet } : {}),
+    ...(adultsOnly !== before.adultsOnly ? { adultsOnly } : {}),
   };
 }
 

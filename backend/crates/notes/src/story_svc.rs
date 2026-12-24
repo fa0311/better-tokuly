@@ -32,6 +32,7 @@ impl StoryService for Notes {
                 items,
                 audience: requested_audience(request.audience),
                 audience_user_ids: parse_ids(&request.audience_user_ids)?,
+                adults_only: request.adults_only,
                 on_map: request.on_map,
             };
             let story = self.create_story_once(user_id, &request.idempotency_key, input).await?;
