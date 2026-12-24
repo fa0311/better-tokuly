@@ -135,6 +135,19 @@ describe("useLayout", () => {
     expect(mounted).toBe(1);
   });
 
+  it("keeps a column inside another on the side it is on", async () => {
+    mockWindow = { ...mockWindow, width: 900 };
+    mockFold = { runs: "down", start: 390, end: 400 };
+    await render(
+      <Column width="full">
+        <Column width="wide">
+          <Told />
+        </Column>
+      </Column>,
+    );
+    expect(told()).toBe("expanded 500");
+  });
+
   it("tells a pane's width inside a pane, and the window's class", async () => {
     mockWindow = { ...mockWindow, width: 841 };
     await render(

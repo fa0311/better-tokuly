@@ -7,13 +7,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
-import { useLayout } from "#/lib/layout";
+import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { ANNOUNCEMENT_CATEGORIES, categoryKey, NS, useAnnouncements } from "./data";
 import { AnnouncementCard } from "./parts";
 
-/** Two columns from here on: each as wide as the narrowest phone. */
-const TWO_FROM = 640;
+/** Two columns as soon as each is as wide as the narrowest phone. */
+const COLUMNS = { phone: 1, tile: 320 };
 
 /**
  * `/announcements`: the product update log, pinned announcements first, as on the web. The
@@ -23,7 +23,7 @@ export function AnnouncementsScreen({ category }: { category?: admin.Announcemen
   const { t, i18n } = useTranslation(NS);
   const list = useAnnouncements(i18n.language, category);
   const announcements = list.data?.pages.flatMap((page) => page.announcements) ?? [];
-  const two = useLayout().width >= TWO_FROM;
+  const two = tilesAcross(useLayout().width, COLUMNS) > 1;
   // The first and the pinned ones have the whole width; of the others the last one too, when it
   // would stand alone. As on the web.
   const leads = announcements.filter(({ pinned }, index) => pinned || index === 0).length;

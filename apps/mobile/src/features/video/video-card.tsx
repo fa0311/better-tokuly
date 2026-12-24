@@ -86,7 +86,11 @@ export function Thumbnail({
         : Math.min(1, summary.resumePositionSeconds / summary.durationSeconds)
       : 0;
   return (
-    <View className="aspect-video overflow-hidden rounded-2xl bg-surface-3" style={{ width }}>
+    <View
+      testID="video-picture"
+      className="aspect-video overflow-hidden rounded-2xl bg-surface-3"
+      style={{ width }}
+    >
       {withheld ? (
         <BeingChecked />
       ) : uri ? (
@@ -145,7 +149,7 @@ export function VideoCard({
   /** The playlist the card plays in. */
   list?: string;
   layout?: "large" | "row";
-  /** The screen's width, for the large card's picture. */
+  /** How wide the large card's picture is. */
   width?: number;
   menu?: SheetAction[];
   /** Before the row card's picture: a playlist's grip. */
@@ -182,9 +186,9 @@ export function VideoCard({
         accessibilityLabel={summary.title}
         onPress={onPress}
         onLongPress={() => setOpen(true)}
-        className="gap-2.5 px-4 pb-5"
+        className="gap-2.5 pb-5"
       >
-        <Thumbnail summary={summary} width={(width ?? 360) - 32} />
+        <Thumbnail summary={summary} width={width ?? 328} />
         <View className="flex-row gap-3">
           <UserFace channel={summary.channel} size="md" />
           <View className="flex-1 gap-0.5">

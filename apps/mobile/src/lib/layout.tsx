@@ -115,11 +115,13 @@ const WIDEST: Record<Exclude<PageWidth, "own">, number> = {
  * The column of a page, in the middle of the window. Every screen is in one, its navigator puts it
  * there (`width` of `ScreenEntry` and `TabEntry`), so no screen caps its own width. Its limits are the
  * layout engine's, not a measured width: a resize settles with the window, in one step. The views
- * are the same in every form, so what is inside stays as it is.
+ * are the same in every form, so what is inside stays as it is. A column in another one is on its
+ * side of the fold already.
  */
 export function Column({ width, children }: { width: PageWidth; children: ReactNode }) {
   const layout = useLayout();
-  const side = sideOf(layout.width, width === "own" ? null : layout.fold);
+  const inside = useContext(RoomWidth) !== null;
+  const side = sideOf(layout.width, width === "own" || inside ? null : layout.fold);
   const parted = side.width < layout.width;
   const widest = width === "own" ? Number.POSITIVE_INFINITY : WIDEST[width];
   return (

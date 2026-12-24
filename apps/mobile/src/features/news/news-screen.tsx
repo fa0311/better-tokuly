@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   listShape,
@@ -11,8 +12,9 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Heart, Megaphone, Rss, SlidersHorizontal, X } from "lucide-react-native";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { CARD, EDGE, useCards } from "#/components/cards";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -59,17 +61,19 @@ export function NewsScreen({
   const { t } = useTranslation(NS);
   const list = useInfiniteQuery(newsQueries.list(newsClient, params, PAGE_SIZE));
   const tags = useNewsTags();
+  const cards = useCards(320);
   const articles = list.data?.pages.flatMap((page) => page.articles) ?? [];
   const { filtered, narrowed, recommended } = listShape(params, list.data?.pages[0]);
 
   return (
     <View className="flex-1 bg-bg" testID="news">
       <Header inWatchTab={inWatchTab} />
-      <FlatList
+      <FlashList
+        {...cards.list}
         data={articles}
         keyExtractor={(article) => article.id}
         renderItem={({ item }) => (
-          <View className="px-4 pb-3">
+          <View className={`pb-3 ${CARD}`}>
             <ArticleRow article={item} />
           </View>
         )}
@@ -179,7 +183,7 @@ function Filters({
   const label = (on: boolean) => `text-sm font-bold ${on ? "text-surface" : "text-ink-soft"}`;
 
   return (
-    <View className="gap-3 px-4 pt-3 pb-4">
+    <View className={`gap-3 px-4 pt-3 pb-4 ${EDGE}`}>
       <View className="flex-row flex-wrap items-center gap-2">
         <Tabs
           testID="news-order"
