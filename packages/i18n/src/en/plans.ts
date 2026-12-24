@@ -213,11 +213,9 @@ export default {
       capacityPlaceholder: "No limit",
       currency: "Currency of the cost split",
       errors: {
-        title: "Say what the plan is",
         date: "Choose a day",
         time: "Choose a time",
         end: "The end must be after the start and within 31 days",
-        capacity: "Capacity is 1 to 10,000",
       },
     },
   },

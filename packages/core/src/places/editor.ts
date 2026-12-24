@@ -97,8 +97,6 @@ export function withLabel(form: PlaceForm, label: geo.PlaceLabel): PlaceForm {
 /** Home, work and school are only ever a badge for friends: they stay private. */
 export const fixedPrivate = (form: PlaceForm): boolean => form.label !== geo.PlaceLabel.CUSTOM;
 
-export const placeFormValid = (form: PlaceForm): boolean => form.name.trim() !== "";
-
 /** What the form sends, to create a place or (with `placeId`) to change one. */
 export function placeRequest(form: PlaceForm) {
   return {

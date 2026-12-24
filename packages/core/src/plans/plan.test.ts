@@ -5,11 +5,11 @@ import {
   canInvite,
   EMPTY_FORM,
   formFromPlan,
-  formProblem,
   PLAN_MAX_LENGTH_DAYS,
   type PlanFormValue,
   planStartRange,
   planTimeText,
+  timeProblem,
   toCreateRequest,
   toUpdateRequest,
   untilText,
@@ -38,31 +38,29 @@ describe("the plan form", () => {
     expect(PLAN_MAX_LENGTH_DAYS).toBe(31);
   });
 
-  it("says what is missing before it can be sent", () => {
-    expect(formProblem(form({ title: " " }), TOKYO)).toBe("title");
-    expect(formProblem(form({ when: "date" }), TOKYO)).toBe("date");
-    expect(formProblem(form({ when: "time", date: "2026-12-24", time: "7pm" }), TOKYO)).toBe(
+  it("says what is wrong with the time", () => {
+    expect(timeProblem(form({ when: "date" }), TOKYO)).toBe("date");
+    expect(timeProblem(form({ when: "time", date: "2026-12-24", time: "7pm" }), TOKYO)).toBe(
       "time",
     );
     expect(
-      formProblem(
+      timeProblem(
         form({ when: "time", date: "2026-12-24", time: "18:00", hasEnd: true, endTime: "17:00" }),
         TOKYO,
       ),
     ).toBe("end");
-    expect(formProblem(form({ capacity: "0" }), TOKYO)).toBe("capacity");
     expect(
-      formProblem(
+      timeProblem(
         form({ when: "date", date: "2026-12-24", hasEnd: true, endDate: "2026-12-24" }),
         TOKYO,
       ),
     ).toBeNull();
-    expect(formProblem(form({}), TOKYO)).toBeNull();
+    expect(timeProblem(form({}), TOKYO)).toBeNull();
   });
 
   it("wants a timed plan to end after it starts, as the server does", () => {
     const at = (time: string, endTime: string, date = "2026-12-24", zone = TOKYO) =>
-      formProblem(form({ when: "time", date, time, hasEnd: true, endTime }), zone);
+      timeProblem(form({ when: "time", date, time, hasEnd: true, endTime }), zone);
     expect(at("18:00", "18:00")).toBe("end");
     expect(at("18:00", "18:05")).toBeNull();
     // 02:00 and 02:30 are skipped in Los Angeles that night: read with the offset before the
@@ -70,7 +68,7 @@ describe("the plan form", () => {
     expect(at("02:00", "02:30", "2026-03-08", "America/Los_Angeles")).toBeNull();
     expect(at("02:30", "03:00", "2026-03-08", "America/Los_Angeles")).toBe("end");
     expect(
-      formProblem(
+      timeProblem(
         form({
           when: "time",
           date: "2026-12-24",
@@ -83,7 +81,7 @@ describe("the plan form", () => {
       ),
     ).toBeNull();
     expect(
-      formProblem(
+      timeProblem(
         form({
           when: "time",
           date: "2026-12-24",
@@ -99,13 +97,13 @@ describe("the plan form", () => {
 
   it("limits a day-only plan to the server's 31-day maximum length", () => {
     expect(
-      formProblem(
+      timeProblem(
         form({ when: "date", date: "2026-12-24", hasEnd: true, endDate: "2027-01-24" }),
         TOKYO,
       ),
     ).toBeNull();
     expect(
-      formProblem(
+      timeProblem(
         form({ when: "date", date: "2026-12-24", hasEnd: true, endDate: "2027-01-25" }),
         TOKYO,
       ),
@@ -116,7 +114,7 @@ describe("the plan form", () => {
     const night = form({ when: "time", date: "2026-12-24", time: "22:00", hasEnd: true });
     const late = withEndTime(night, "01:00");
     expect(late).toMatchObject({ endDate: "2026-12-25", endTime: "01:00" });
-    expect(formProblem(late, TOKYO)).toBeNull();
+    expect(timeProblem(late, TOKYO)).toBeNull();
     // Later the same day stays that day; an end day already after the start is kept.
     expect(withEndTime(night, "23:30")).toMatchObject({ endDate: "" });
     expect(withEndTime(late, "23:30")).toMatchObject({ endDate: "2026-12-25" });

@@ -103,6 +103,16 @@ export const capacityRule = v.pipe(
   ),
 );
 
+/** Which field a refusal of a plan is about. */
+export const PLAN_FIELD_OF_REASON = {
+  TITLE_REQUIRED: "title",
+  TITLE_TOO_LONG: "title",
+  DESCRIPTION_TOO_LONG: "description",
+  TIME_INVALID: "date",
+  PLACE_INVALID: "placeName",
+  CAPACITY_INVALID: "capacity",
+} as const;
+
 // ── What people write around a plan ──
 
 export const CHECKLIST_TEXT_MAX = 100;
@@ -114,6 +124,14 @@ export const ANNIVERSARY_TITLE_MAX = 40;
 
 export const checklistTextRule = requiredLine(CHECKLIST_TEXT_MAX, "TEXT_REQUIRED", "TEXT_TOO_LONG");
 export const expenseTitleRule = requiredLine(EXPENSE_TITLE_MAX, "TITLE_REQUIRED", "TITLE_TOO_LONG");
+/** Which field a refusal of an expense is about. */
+export const EXPENSE_FIELD_OF_REASON = {
+  TITLE_REQUIRED: "title",
+  TITLE_TOO_LONG: "title",
+  AMOUNT_INVALID: "amount",
+  SHARES_REQUIRED: "included",
+  SHARES_INVALID: "included",
+} as const;
 export const answerCommentRule = line(ANSWER_COMMENT_MAX, "COMMENT_TOO_LONG");
 export const countdownTitleRule = requiredLine(
   COUNTDOWN_TITLE_MAX,

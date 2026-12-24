@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, plans } from "@tokuly/api";
 import {
@@ -5,25 +6,32 @@ import {
   expenseCurrency,
   expenseDraft,
   expensePeople,
-  expenseProblem,
   formatMoney,
   hasRemainder,
+  parseMoney,
   planKeys,
   readExpense,
   type SplitMethodKey,
   sharePreview,
+  splitProblem,
   toExpenseInput,
 } from "@tokuly/core/plans";
+import {
+  EXPENSE_FIELD_OF_REASON,
+  EXPENSE_TITLE_MAX,
+  expenseTitleRule,
+} from "@tokuly/core/plans/rules";
 import { Check, Trash2 } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { Tabs } from "#/components/tabs";
-import { Field, FormError, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -69,16 +77,14 @@ function ExpenseForm({
   const queryClient = useQueryClient();
   const currency = expenseCurrency(plan, expense);
   const people = expensePeople(plan, expense);
-  const [draft, setDraft] = useState<ExpenseDraft>(() => expenseDraft(plan, expense, myId));
-  const set = (patch: Partial<ExpenseDraft>) => setDraft((current) => ({ ...current, ...patch }));
-
-  const read = readExpense(draft, people, currency);
-  const wrong = expenseProblem(draft, read);
-  const problem = !wrong
-    ? null
-    : wrong.key === "exact"
+  /** What is wrong with who the expense is for and how it is divided. */
+  const splitWords = (value: ExpenseDraft): string | undefined => {
+    const wrong = splitProblem(value, readExpense(value, people, currency));
+    if (!wrong) return undefined;
+    return wrong.key === "exact"
       ? t("split.form.errors.exact", { rest: formatMoney(wrong.rest, currency, i18n.language) })
       : t(`split.form.errors.${wrong.key}`);
+  };
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: planKeys.expenses(plan.id) });
@@ -86,8 +92,8 @@ function ExpenseForm({
     void queryClient.invalidateQueries({ queryKey: planKeys.plan(plan.id) });
   };
   const save = useMutation({
-    mutationFn: () => {
-      const input = toExpenseInput(draft, read, currency);
+    mutationFn: (value: ExpenseDraft) => {
+      const input = toExpenseInput(value, readExpense(value, people, currency), currency);
       return asViewer<{ expense?: plans.Expense }>((service) =>
         expense
           ? service.updateExpense({ expenseId: expense.id, expense: input })
@@ -99,8 +105,19 @@ function ExpenseForm({
       refresh();
       onDone();
     },
-    onError: showPlanError,
   });
+  const form = useAppForm({
+    defaultValues: expenseDraft(plan, expense, myId),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, EXPENSE_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const draft = useStore(form.store, (state) => state.values);
+  const read = readExpense(draft, people, currency);
   const remove = useMutation({
     mutationFn: () =>
       asViewer((service) => service.removeExpense({ expenseId: expense?.id ?? "" })),
@@ -113,34 +130,53 @@ function ExpenseForm({
   });
 
   const toggle = (user: common.UserSummary) =>
-    set({
-      included: draft.included.includes(user.id)
+    form.setFieldValue(
+      "included",
+      draft.included.includes(user.id)
         ? draft.included.filter((id) => id !== user.id)
         : [...draft.included, user.id],
-    });
+    );
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 px-2 pb-4">
+    <FormScrollView contentContainerClassName="gap-4 px-2 pb-4">
       <Text className="text-center text-lg font-black text-ink">
         {expense ? t("split.form.editTitle") : t("split.form.title")}
       </Text>
-      <TextField
-        testID="expense-title"
-        labelTestID="expense-title-label"
-        label={t("split.form.what")}
-        placeholder={t("split.form.whatPlaceholder")}
-        value={draft.title}
-        maxLength={80}
-        onChangeText={(title) => set({ title })}
-      />
-      <TextField
-        testID="expense-amount"
-        label={t("split.form.amount", { currency })}
-        keyboardType="decimal-pad"
-        placeholder="0"
-        value={draft.amount}
-        onChangeText={(amount) => set({ amount })}
-      />
+      <form.AppField
+        name="title"
+        validators={{
+          onChange: ({ value }) =>
+            value.trim() ? reasonOf(expenseTitleRule, value) : t("split.form.errors.title"),
+        }}
+      >
+        {(field) => (
+          <field.TextField
+            namespace="plans"
+            testID="expense-title"
+            labelTestID="expense-title-label"
+            label={t("split.form.what")}
+            placeholder={t("split.form.whatPlaceholder")}
+            maxLength={EXPENSE_TITLE_MAX}
+          />
+        )}
+      </form.AppField>
+      <form.AppField
+        name="amount"
+        validators={{
+          onChange: ({ value }) =>
+            parseMoney(value, currency) === null ? t("split.form.errors.amount") : undefined,
+        }}
+      >
+        {(field) => (
+          <field.TextField
+            namespace="plans"
+            testID="expense-amount"
+            label={t("split.form.amount", { currency })}
+            keyboardType="decimal-pad"
+            placeholder="0"
+          />
+        )}
+      </form.AppField>
 
       <Field label={t("split.form.payer")}>
         <View className="flex-row flex-wrap gap-2">
@@ -152,7 +188,7 @@ function ExpenseForm({
                 testID={`expense-payer-${user.id}`}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
-                onPress={() => set({ payerId: user.id })}
+                onPress={() => form.setFieldValue("payerId", user.id)}
                 className={`flex-row items-center gap-1.5 rounded-full border-2 py-1 pr-3 pl-1 ${
                   selected ? "border-ink bg-brand-soft" : "border-line bg-surface"
                 }`}
@@ -170,16 +206,20 @@ function ExpenseForm({
       </Field>
 
       <Field label={t("split.form.how")}>
-        <Tabs<SplitMethodKey>
-          testID="expense-method"
-          value={draft.method}
-          onChange={(method) => set({ method })}
-          items={[
-            { value: "equal", label: t("split.form.equal") },
-            { value: "exact", label: t("split.form.exact") },
-            { value: "shares", label: t("split.form.shares") },
-          ]}
-        />
+        <form.AppField name="method">
+          {(field) => (
+            <Tabs<SplitMethodKey>
+              testID="expense-method"
+              value={draft.method}
+              onChange={(method) => field.handleChange(method)}
+              items={[
+                { value: "equal", label: t("split.form.equal") },
+                { value: "exact", label: t("split.form.exact") },
+                { value: "shares", label: t("split.form.shares") },
+              ]}
+            />
+          )}
+        </form.AppField>
         <View className="gap-1">
           {people.map((user) => {
             const on = draft.included.includes(user.id);
@@ -208,28 +248,34 @@ function ExpenseForm({
                   <UserName link={false} user={user} size="md" className="font-bold text-ink" />
                 </Pressable>
                 {on && draft.method === "exact" && (
-                  <TextInput
-                    testID={`expense-exact-${user.id}`}
-                    accessibilityLabel={t("split.form.exactFor", { name: nameOf({ user: user }) })}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    placeholderTextColor={colors["ink-faint"]}
-                    value={draft.exact[user.id] ?? ""}
-                    onChangeText={(value) => set({ exact: { ...draft.exact, [user.id]: value } })}
-                    className="h-10 w-24 rounded-xl border-2 border-line bg-surface px-3 text-right font-bold text-ink"
-                  />
+                  <form.AppField name={`exact.${user.id}`}>
+                    {(field) => (
+                      <TextInput
+                        testID={`expense-exact-${user.id}`}
+                        accessibilityLabel={t("split.form.exactFor", { name: nameOf({ user }) })}
+                        keyboardType="decimal-pad"
+                        placeholder="0"
+                        placeholderTextColor={colors["ink-faint"]}
+                        value={draft.exact[user.id] ?? ""}
+                        onChangeText={(value) => field.handleChange(value)}
+                        className="h-10 w-24 rounded-xl border-2 border-line bg-surface px-3 text-right font-bold text-ink"
+                      />
+                    )}
+                  </form.AppField>
                 )}
                 {on && draft.method === "shares" && (
-                  <TextInput
-                    testID={`expense-weight-${user.id}`}
-                    accessibilityLabel={t("split.form.weightFor", { name: nameOf({ user: user }) })}
-                    keyboardType="number-pad"
-                    value={draft.weights[user.id] ?? "1"}
-                    onChangeText={(value) =>
-                      set({ weights: { ...draft.weights, [user.id]: value } })
-                    }
-                    className="h-10 w-14 rounded-xl border-2 border-line bg-surface px-2 text-center font-bold text-ink"
-                  />
+                  <form.AppField name={`weights.${user.id}`}>
+                    {(field) => (
+                      <TextInput
+                        testID={`expense-weight-${user.id}`}
+                        accessibilityLabel={t("split.form.weightFor", { name: nameOf({ user }) })}
+                        keyboardType="number-pad"
+                        value={draft.weights[user.id] ?? "1"}
+                        onChangeText={(value) => field.handleChange(value)}
+                        className="h-10 w-14 rounded-xl border-2 border-line bg-surface px-2 text-center font-bold text-ink"
+                      />
+                    )}
+                  </form.AppField>
                 )}
                 {on && draft.method !== "exact" && (
                   <Text className="w-20 text-right text-sm font-bold text-ink-soft">
@@ -240,23 +286,32 @@ function ExpenseForm({
             );
           })}
         </View>
+        {/* Read again with every part of it: the sum still missing is said while the parts are typed. */}
+        <form.AppField
+          name="included"
+          validators={{
+            onChangeListenTo: [
+              "amount",
+              "method",
+              ...people.flatMap(({ id }) => [`exact.${id}`, `weights.${id}`] as const),
+            ],
+            onChange: ({ value, fieldApi }) =>
+              splitWords({ ...fieldApi.form.state.values, included: value }),
+          }}
+        >
+          {(field) => <field.Errors live namespace="plans" />}
+        </form.AppField>
         {hasRemainder(draft, read) && (
           <Text className="px-1 text-xs text-ink-faint">{t("split.form.remainder")}</Text>
         )}
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
       </Field>
 
-      <FormError>{draft.title || draft.amount ? problem : undefined}</FormError>
-
-      <Button
-        testID="expense-save"
-        block
-        loading={save.isPending}
-        disabled={Boolean(problem)}
-        onPress={() => save.mutate()}
-      >
-        {expense ? t("split.form.save") : t("split.form.add")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="expense-save" block disabled={remove.isPending}>
+          {expense ? t("split.form.save") : t("split.form.add")}
+        </form.SubmitButton>
+      </form.AppForm>
       {expense && (
         <Button
           testID="expense-delete"
@@ -269,6 +324,6 @@ function ExpenseForm({
           <Text className="font-black text-danger">{t("split.form.delete")}</Text>
         </Button>
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }

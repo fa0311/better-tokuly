@@ -5,7 +5,6 @@ import { mayNamePlace } from "@tokuly/core/places";
 import {
   draftFromStart,
   formFromDraft,
-  formProblem,
   namesInLine,
   type PlanFormValue,
   type PlanStart,
@@ -13,12 +12,13 @@ import {
   startPeople,
   toCreateRequest,
 } from "@tokuly/core/plans";
+import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
-import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { nameOf } from "#/components/identity";
 import { Page, Spinner } from "#/components/page";
@@ -29,10 +29,10 @@ import { usePlace } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { asViewer, showPlanError } from "./actions";
+import { asViewer } from "./actions";
 import { usePlanZone } from "./data";
 import { takePlanDraft } from "./draft";
-import { PlanForm } from "./plan-form";
+import { PlanFields } from "./plan-form";
 
 /**
  * A new plan, empty or with whom, where and what day it was started from filled in (`start`, from
@@ -50,10 +50,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const people = useQuery(startPeople(api, start, myId));
   const [toGroup, setToGroup] = useState(false);
   const [draft] = useState(takePlanDraft);
-  const [edited, setEdited] = useState<PlanFormValue | null>(null);
-  const [tried, setTried] = useState(false);
 
-  // Until the person types, the form follows the draft.
+  // Until the person types, the form follows the draft: an untouched form takes new default values.
   const friendUsers =
     people.data?.friends ??
     (friends.data?.friends ?? []).flatMap((friend) => (friend.user ? [friend.user] : []));
@@ -61,21 +59,18 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   const found = place.data?.place;
   // Someone else's place for friends stays between them: whoever is asked would read it here.
   const placeLeftOut = Boolean(start.placeId && !(found && mayNamePlace(found, myId)));
-  const value =
-    edited ??
-    formFromDraft(
-      draftFromStart(start, {
-        draft,
-        people: people.data,
-        place: found,
-        viewerId: myId,
-        unnamed: t("plan.start.spot"),
-        zone,
-      }),
-      friendUsers,
+  const startsWith = formFromDraft(
+    draftFromStart(start, {
+      draft,
+      people: people.data,
+      place: found,
+      viewerId: myId,
+      unnamed: t("plan.start.spot"),
       zone,
-    );
-  const problem = formProblem(value, zone);
+    }),
+    friendUsers,
+    zone,
+  );
 
   const tellGroup = async (conversationId: string, id: string) => {
     try {
@@ -95,7 +90,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   };
 
   const createPlan = useMutation({
-    mutationFn: () => asViewer((service) => service.createPlan(toCreateRequest(value, zone))),
+    mutationFn: (value: PlanFormValue) =>
+      asViewer((service) => service.createPlan(toCreateRequest(value, zone))),
     onSuccess: async (response) => {
       const plan = response?.plan;
       if (!plan) return;
@@ -105,7 +101,16 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       noteMade(plan.id);
       router.replace(`/plans/${plan.id}`);
     },
-    onError: showPlanError,
+  });
+  const form = useAppForm({
+    defaultValues: startsWith,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await createPlan.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, PLAN_FIELD_OF_REASON, "plans");
+      }
+    },
   });
 
   // The form opens with what it was started from in it: nothing comes in under the finger.
@@ -137,12 +142,9 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
           })}
         </Text>
       )}
-      <PlanForm
-        value={value}
-        onChange={setEdited}
-        withInvitees
-        problem={tried && problem ? t(`plan.form.errors.${problem}`) : null}
-      />
+      <form.AppForm>
+        <PlanFields form={form} withInvitees />
+      </form.AppForm>
       {start.group && (
         <SwitchRow
           testID="plan-to-group"
@@ -152,18 +154,11 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
           onChange={setToGroup}
         />
       )}
-      <Button
-        testID="plan-create"
-        size="lg"
-        block
-        loading={createPlan.isPending}
-        onPress={() => {
-          setTried(true);
-          if (!problem) createPlan.mutate();
-        }}
-      >
-        {t("plan.create")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton testID="plan-create" size="lg" block>
+          {t("plan.create")}
+        </form.SubmitButton>
+      </form.AppForm>
     </Page>
   );
 }

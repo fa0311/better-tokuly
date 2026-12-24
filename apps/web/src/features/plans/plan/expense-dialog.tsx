@@ -6,16 +6,20 @@ import {
   expenseCurrency,
   expenseDraft,
   expensePeople,
-  expenseProblem,
   formatMoney,
   hasRemainder,
   parseMoney,
   readExpense,
   type SplitMethodKey,
   sharePreview,
+  splitProblem,
   toExpenseInput,
 } from "@tokuly/core/plans";
-import { EXPENSE_TITLE_MAX, expenseTitleRule } from "@tokuly/core/plans/rules";
+import {
+  EXPENSE_FIELD_OF_REASON,
+  EXPENSE_TITLE_MAX,
+  expenseTitleRule,
+} from "@tokuly/core/plans/rules";
 import { Check, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { nameOf, UserName } from "#/components/identity";
@@ -32,15 +36,6 @@ import { useMe } from "#/stores/session";
 import { keys, planClient } from "../api";
 
 type Method = SplitMethodKey;
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  TITLE_REQUIRED: "title",
-  TITLE_TOO_LONG: "title",
-  AMOUNT_INVALID: "amount",
-  SHARES_REQUIRED: "included",
-  SHARES_INVALID: "included",
-} as const;
 
 /**
  * Records who paid what and how it is divided: equally, by exact amounts, or
@@ -76,7 +71,7 @@ export function ExpenseDialog({
         onOpenChange(false);
         toast.success(expense ? t("split.saved") : t("split.added"));
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "plans");
+        showRefusal(formApi, error, EXPENSE_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -84,13 +79,9 @@ export function ExpenseDialog({
   const read = readExpense(draft, people, currency);
   const { included } = read;
   /** What is wrong with who the expense is for and how it is divided. */
-  const splitProblem = (value: ExpenseDraft): string | undefined => {
-    // Its name and amount are said under their own fields.
-    const wrong = expenseProblem(
-      { ...value, title: value.title.trim() || "-" },
-      readExpense(value, people, currency),
-    );
-    if (!wrong || wrong.key === "title" || wrong.key === "amount") return undefined;
+  const splitWords = (value: ExpenseDraft): string | undefined => {
+    const wrong = splitProblem(value, readExpense(value, people, currency));
+    if (!wrong) return undefined;
     return wrong.key === "exact"
       ? t("split.form.errors.exact", { rest: formatMoney(wrong.rest, currency, i18n.language) })
       : t(`split.form.errors.${wrong.key}`);
@@ -282,7 +273,7 @@ export function ExpenseDialog({
                 ...people.flatMap(({ id }) => [`exact.${id}`, `weights.${id}`] as const),
               ],
               onChange: ({ value, fieldApi }) =>
-                splitProblem({ ...fieldApi.form.state.values, included: value }),
+                splitWords({ ...fieldApi.form.state.values, included: value }),
             }}
           >
             {(field) => <field.Errors namespace="plans" live />}

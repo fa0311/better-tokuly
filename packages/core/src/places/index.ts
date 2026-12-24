@@ -16,7 +16,6 @@ export {
   type PlaceDraft,
   type PlaceForm,
   placeFormOf,
-  placeFormValid,
   placeRequest,
   RADIUS,
   withLabel,

@@ -5,11 +5,11 @@ import {
   type ExpenseDraft,
   expenseDraft,
   expensePeople,
-  expenseProblem,
   hasRemainder,
   myNet,
   readExpense,
   sharePreview,
+  splitProblem,
   toExpenseInput,
 } from "./split";
 
@@ -78,12 +78,11 @@ describe("the expense form", () => {
     });
   });
 
-  it("names the first thing to fix", () => {
+  it("names the first thing to fix in the split", () => {
     const people = expensePeople(PLAN);
-    const problem = (value: ExpenseDraft) =>
-      expenseProblem(value, readExpense(value, people, "JPY"));
-    expect(problem(draft({ title: " " }))).toEqual({ key: "title" });
-    expect(problem(draft({ amount: "0" }))).toEqual({ key: "amount" });
+    const problem = (value: ExpenseDraft) => splitProblem(value, readExpense(value, people, "JPY"));
+    // The title and the amount have rules of their own.
+    expect(problem(draft({ title: " ", amount: "0", method: "exact" }))).toBeNull();
     expect(problem(draft({ included: [] }))).toEqual({ key: "people" });
     expect(problem(draft({ method: "exact", exact: { yui: "1000", me: "1500" } }))).toEqual({
       key: "exact",

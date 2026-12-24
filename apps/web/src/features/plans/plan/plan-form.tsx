@@ -3,7 +3,7 @@ import type { common } from "@tokuly/api";
 import {
   CURRENCIES,
   EMPTY_FORM,
-  REMINDER_MINUTES,
+  reminderChoices,
   timeProblem,
   type WhenKind,
 } from "@tokuly/core/plans";
@@ -35,19 +35,9 @@ const QUICK_EMOJI = ["🎤", "🍜", "🎬", "🛍️", "⚽", "📚", "🎡", "
 /** The fields the time's check reads: a change of any of them checks the time again. */
 const TIME_FIELDS = ["when", "time", "hasEnd", "endDate", "endTime"] as const;
 
-/** Which field a refusal of the server belongs under. */
-export const PLAN_FIELD_OF_REASON = {
-  TITLE_REQUIRED: "title",
-  TITLE_TOO_LONG: "title",
-  DESCRIPTION_TOO_LONG: "description",
-  TIME_INVALID: "date",
-  PLACE_INVALID: "placeName",
-  CAPACITY_INVALID: "capacity",
-} as const;
-
 /**
  * The fields of a plan, for creating and for editing one, by the rules of
- * `@tokuly/core/plans` (shared with the app: `formProblem` reads the same).
+ * `@tokuly/core/plans`, as the app's.
  * `invitees` is shown only `withInvitees` (a new plan: people are added to
  * an existing one from its page).
  */
@@ -75,11 +65,6 @@ export const PlanFields = withForm({
       (state) => (state.fieldMeta.capacity?.errors.length ?? 0) > 0,
     );
     const open = more || capacityWrong;
-    const reminderOptions = REMINDER_MINUTES.includes(
-      remindMinutesBefore as (typeof REMINDER_MINUTES)[number],
-    )
-      ? [...REMINDER_MINUTES]
-      : [...REMINDER_MINUTES, remindMinutesBefore];
 
     return (
       <div className="flex flex-col gap-5">
@@ -316,7 +301,7 @@ export const PlanFields = withForm({
                   label={t("plan.form.remindBefore")}
                   value={String(remindMinutesBefore)}
                   onChange={(minutes) => field.handleChange(Number(minutes))}
-                  options={reminderOptions.map((minutes) => ({
+                  options={reminderChoices(remindMinutesBefore).map((minutes) => ({
                     value: String(minutes),
                     label:
                       minutes === 0

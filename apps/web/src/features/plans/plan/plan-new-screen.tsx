@@ -10,6 +10,7 @@ import {
   startPeople,
   toCreateRequest,
 } from "@tokuly/core/plans";
+import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
@@ -26,7 +27,7 @@ import { useMe } from "#/stores/session";
 import { planClient, rememberPlan, useFriends } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, takePlanDraft } from "../draft";
-import { PLAN_FIELD_OF_REASON, PlanFields } from "./plan-form";
+import { PlanFields } from "./plan-form";
 
 /**
  * `/plans/new`: a new plan, empty or with whom, where and what day it was started from filled in

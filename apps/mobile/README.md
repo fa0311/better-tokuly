@@ -146,7 +146,7 @@ comment shows one whole. It does what the web's does ([`apps/web/README.md`](../
 which rule a field gets, where a refusal goes, what is no form), and the logic of both is `@tokuly/core/form`.
 
 - **The fields** are `field.TextField`, `field.Birthdate`, `field.Select`, `field.Checkbox`, and `field.Field` around a
-  control of the feature's own; `field.Control` is for one that cannot be wrong. A field the server can refuse needs a
+  control of the feature's own (`field.Errors` is its line alone); `field.Control` is for one that cannot be wrong. A field the server can refuse needs a
   rule too: only a field with one keeps its line, and gives the refusal up once it is changed.
 - **A refusal** that is under no field is said by the screen: `refuseFields` gives its words for a `FormError`,
   `showRefusal` says them in a toast.
