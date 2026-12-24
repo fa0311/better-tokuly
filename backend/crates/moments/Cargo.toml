@@ -17,6 +17,7 @@ tokuly-identity.workspace = true
 tokuly-social.workspace = true
 tokuly-media.workspace = true
 tokuly-stamp.workspace = true
+tokuly-chat.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 connectrpc.workspace = true
@@ -34,7 +35,7 @@ rand.workspace = true
 
 [dev-dependencies]
 # API packages only the tests name.
-tokuly-proto = { workspace = true, features = ["geo", "social", "stamp"] }
+tokuly-proto = { workspace = true, features = ["chat", "geo", "social", "stamp"] }
 # Where a moment was taken is recorded and shown by the geo domain.
 tokuly-geo.workspace = true
 tokuly-testkit.workspace = true

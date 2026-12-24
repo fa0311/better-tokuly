@@ -142,12 +142,16 @@ service MomentAdminService {
 // seen without posting one.
 //
 // - The owner keeps every vlog, day by day (`ListMyVlogs`, `GetVlogCalendar`).
-// - Everyone else sees a vlog for 24 hours, and only when they are the
-//   owner's friend and in its audience (friends, close friends, or one of
-//   the owner's circles): never across a block either way, never of a
-//   suspended or deleted account. Otherwise it is VLOG_NOT_FOUND.
-// - The location is part of the vlog, as a moment's is: whoever may see it
-//   sees where it was.
+// - Everyone else sees a vlog for 24 hours, and only when they are in its
+//   audience: the owner's friends, those of them who are close friends or in
+//   one circle of the owner's, or the members of one group chat the owner is
+//   in (friends of theirs or not; who joins later sees what is posted from
+//   then on, who leaves sees no more of it). Never across a block either
+//   way, never of a suspended or deleted account. Otherwise it is
+//   VLOG_NOT_FOUND.
+// - The location is part of the vlog, as a moment's is: a friend who may see
+//   it sees where it was. In a group, members who are not the owner's friends
+//   get the vlog without it.
 // - Replies are comments on the subject SUBJECT_TYPE_VLOG
 //   (tokuly.engagement.v1); a vlog is reported the same way.
 service VlogService {
@@ -158,8 +162,9 @@ service VlogService {
   // ASSET_FAILED (the asset reasons of `tokuly.media.v1`), ASSET_NOT_VIDEO,
   // ASSET_IN_USE (the upload is another vlog already), INVALID_CAPTION (more
   // than 100 characters, or a line break), INVALID_AUDIENCE
-  // (unknown, or VLOG_AUDIENCE_CIRCLE without a circle), CIRCLE_NOT_FOUND
-  // (not a circle of the caller), RATE_LIMITED.
+  // (unknown, or a circle or group audience without its circle or group),
+  // CIRCLE_NOT_FOUND (not a circle of the caller), CONVERSATION_NOT_FOUND
+  // (not a group chat the caller is in), RATE_LIMITED.
   rpc PostVlog(PostVlogRequest) returns (PostVlogResponse);
   // Deletes one of the caller's vlogs.
   // Errors: VLOG_NOT_FOUND (not the caller's).
@@ -170,6 +175,14 @@ service VlogService {
   // Friends' vlogs of the last 24 hours that the caller may see, newest
   // first; the caller's own are not among them.
   rpc ListFriendVlogs(ListFriendVlogsRequest) returns (ListFriendVlogsResponse);
+  // The caller's group chats, to share a vlog with or to see the vlogs of: the
+  // one with the latest vlog first, those without any of the last 24 hours
+  // after them, by their last message.
+  rpc ListVlogGroups(ListVlogGroupsRequest) returns (ListVlogGroupsResponse);
+  // The vlogs of the last 24 hours shared with one group chat of the
+  // caller's, newest first; the caller's own are among them.
+  // Errors: CONVERSATION_NOT_FOUND (not a group chat the caller is in).
+  rpc ListGroupVlogs(ListGroupVlogsRequest) returns (ListGroupVlogsResponse);
   // The caller's own vlogs of one day (by their clock when each was
   // posted), oldest first: the day's log. At most 500.
   // Errors: INVALID_DATE.
@@ -469,6 +482,9 @@ message MomentsEvent {
     VlogRef vlog_posted = 5;
     // A vlog the receiver could see was deleted.
     VlogRef vlog_deleted = 6;
+    // The receiver is not in a group chat any more: the vlogs others shared
+    // with it are gone for them.
+    VlogGroupLeft vlog_group_left = 7;
   }
 }
 
@@ -490,6 +506,9 @@ enum VlogAudience {
   VLOG_AUDIENCE_CLOSE_FRIENDS = 2;
   // One of the owner's circles (`circle_id`); its members who are friends.
   VLOG_AUDIENCE_CIRCLE = 3;
+  // One group chat the owner is in (`conversation_id`); its members, friends
+  // or not.
+  VLOG_AUDIENCE_GROUP = 4;
 }
 
 message Vlog {
@@ -514,6 +533,9 @@ message Vlog {
   string circle_id = 11;
   // Where it was taken, if the viewer may see it (see the service).
   tokuly.common.v1.Where where = 12;
+  // With VLOG_AUDIENCE_GROUP: the group chat. Everyone who sees the vlog is in
+  // it (its owner may have left).
+  string conversation_id = 13;
 }
 
 message PostVlogRequest {
@@ -530,6 +552,8 @@ message PostVlogRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 6;
+  // With VLOG_AUDIENCE_GROUP: a group chat the caller is in.
+  string conversation_id = 7;
 }
 
 message PostVlogResponse {
@@ -555,6 +579,33 @@ message ListFriendVlogsRequest {
 }
 
 message ListFriendVlogsResponse {
+  repeated Vlog vlogs = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message ListVlogGroupsRequest {}
+
+message ListVlogGroupsResponse {
+  repeated VlogGroup groups = 1;
+}
+
+// A group chat (tokuly.chat.v1) and the vlogs shared with it.
+message VlogGroup {
+  string conversation_id = 1;
+  string name = 2;
+  tokuly.common.v1.Image icon = 3;
+  // The vlogs the caller can see now, their own among them, and when the
+  // latest was posted (unset: there is none).
+  int32 count = 4;
+  google.protobuf.Timestamp latest_at = 5;
+}
+
+message ListGroupVlogsRequest {
+  string conversation_id = 1;
+  tokuly.common.v1.PageRequest page = 2;
+}
+
+message ListGroupVlogsResponse {
   repeated Vlog vlogs = 1;
   tokuly.common.v1.PageInfo page = 2;
 }
@@ -589,4 +640,8 @@ message GetVlogCalendarResponse {
 message VlogRef {
   string vlog_id = 1;
   string author_id = 2;
+}
+
+message VlogGroupLeft {
+  string conversation_id = 1;
 }

@@ -12,8 +12,8 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Moments,
     events::{
-        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, ContentRemoved, MOMENT_DELETED, MomentDeleted, USER_DELETED,
-        UserDeleted, VLOG_DELETED, VlogDeleted,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, ContentRemoved, GROUP_LEFT, MOMENT_DELETED, MemberLeft,
+        MomentDeleted, USER_DELETED, UserDeleted, VLOG_DELETED, VlogDeleted,
     },
     model::{moment_holder, reaction_holder, realmoji_holder, reason},
     vlogs::vlog_holder,
@@ -28,6 +28,10 @@ impl Moments {
         match event.topic.as_str() {
             USER_DELETED => self.erase_account(event.data::<UserDeleted>()?.user_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            GROUP_LEFT => {
+                let left: MemberLeft = event.data()?;
+                self.on_group_left(left.user_id, left.conversation_id).await
+            }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             _ => Ok(()),
         }

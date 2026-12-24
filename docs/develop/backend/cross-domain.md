@@ -239,6 +239,7 @@ fit their order; "new" is an entity the transaction creates.
 | `moments.moment.deleted`, `moments.moment.posted` | `moment` | the moment |
 | `moments.prompt.sent` | `moment_day` | the day |
 | `moments.vlog.deleted`, `moments.vlog.expired`, `moments.vlog.posted` | `vlog` | the vlog |
+| `moments.vlogs.hidden` | `user` | nothing: a hint to read again |
 | `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |

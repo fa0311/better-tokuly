@@ -80,6 +80,40 @@ impl VlogService for Moments {
         .await
     }
 
+    async fn list_vlog_groups(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, ListVlogGroupsRequest>,
+    ) -> ServiceResult<ListVlogGroupsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            ok(ListVlogGroupsResponse { groups: self.vlog_groups(user_id).await?, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_group_vlogs(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListGroupVlogsRequest>,
+    ) -> ServiceResult<ListGroupVlogsResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            self.limit_vlog_reads(user_id).await?;
+            let page = Page::from_view(request.page.as_option(), 100);
+            let after: Option<VlogCursor> = page.decode()?;
+            let mut rows = self.group_vlogs(user_id, parse_id(request.conversation_id)?, after, page.fetch()).await?;
+            let info = page.finish(&mut rows, |vlog| VlogCursor { posted_at: vlog.posted_at, id: vlog.id });
+            ok(ListGroupVlogsResponse {
+                vlogs: self.render_vlogs(user_id, &rows).await?,
+                page: info.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn list_my_vlogs(
         &self,
         ctx: RequestContext,

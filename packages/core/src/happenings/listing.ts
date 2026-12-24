@@ -239,6 +239,7 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
         momentKeys.friends,
         momentKeys.moments,
         vlogKeys.friends,
+        vlogKeys.groupLists,
         vlogKeys.vlogs,
       ]);
       void rereadWheres(queryClient);

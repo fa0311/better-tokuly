@@ -1594,6 +1594,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("DeleteVlog", Write, SignedIn),
         ("GetVlog", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListFriendVlogs", With(&["moments:read", "geo:read"]), SignedIn),
+        // Names the caller's group chats, as the list of conversations does.
+        ("ListVlogGroups", With(&["moments:read", "chat:read"]), SignedIn),
+        ("ListGroupVlogs", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListMyVlogs", Read, SignedIn),
         ("GetVlogCalendar", Read, SignedIn),
     ]),

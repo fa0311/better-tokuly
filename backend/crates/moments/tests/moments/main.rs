@@ -10,4 +10,5 @@ mod posting;
 mod reactions;
 mod staff;
 mod viewing;
+mod vlog_groups;
 mod vlogs;

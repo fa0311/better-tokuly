@@ -194,6 +194,7 @@ export function applyMomentsEvent(
     }
     case "vlogPosted":
     case "vlogDeleted":
+    case "vlogGroupLeft":
       applyVlogEvent(queryClient, event);
       break;
     default:

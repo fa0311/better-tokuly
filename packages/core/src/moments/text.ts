@@ -63,6 +63,7 @@ const VLOG_AUDIENCES = {
   [moments.VlogAudience.FRIENDS]: "moments:vlog.review.audienceFriends",
   [moments.VlogAudience.CLOSE_FRIENDS]: "moments:vlog.review.audienceCloseFriends",
   [moments.VlogAudience.CIRCLE]: "moments:vlog.review.circle",
+  [moments.VlogAudience.GROUP]: "moments:vlog.review.group",
 } as const;
 
 /** When a vlog was posted and, on one's own, who sees it. */

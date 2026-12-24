@@ -282,6 +282,7 @@ impl DataExporter for MomentsExporter {
             "vlogs": section(
                 "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
                         'caption', caption, 'audience', audience, 'circle_id', circle_id,
+                        'conversation_id', conversation_id,
                         'asset_id', asset_id, 'deleted_at', deleted_at)
                  FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,

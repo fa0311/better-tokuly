@@ -236,6 +236,12 @@ export const EMPTY = {
     body: "moments:vlog.friendsEmptyBody",
     fill: start("findFriends"),
   },
+  vlogGroups: {
+    emoji: "🎞️",
+    title: "moments:vlog.groupsEmpty",
+    body: "moments:vlog.groupsEmptyBody",
+    fill: start("newChat"),
+  },
   // Places and one's own history.
   myPlaces: {
     emoji: "📍",

@@ -188,9 +188,10 @@ Consumed (durable consumer `feed`):
   `social.user.blocked`, `social.follow.removed`,
   `social.circle.members_changed`, `social.circle.deleted`,
   `moments.moment.deleted` (friends' moments lock again for who deleted their
-  own), `moments.vlog.expired` (its 24 hours are over). The open maps of
-  the owner's friends are looked at again (`crates/feed/src/gone.rs`);
-  nothing stored changes.
+  own), `moments.vlog.expired` (its 24 hours are over),
+  `moments.vlogs.hidden` (someone left a group chat vlogs were shared with).
+  The open maps of the owner's friends are looked at again
+  (`crates/feed/src/gone.rs`); nothing stored changes.
 - `moments.moment.posted`, `moments.vlog.posted` — tell the open maps of those who
   may have the moment or the vlog; nothing is stored.
 - `identity.user.created` — records `account.joined` (public, path

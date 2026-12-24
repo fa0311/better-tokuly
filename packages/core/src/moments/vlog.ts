@@ -25,6 +25,29 @@ export const vlogQueries = {
     staleTime: 30_000,
   }),
 
+  /** The caller's group chats, the one with the latest vlog first; those without any come last. */
+  groups: (client: Vlogs) => ({
+    queryKey: vlogKeys.groups,
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().listVlogGroups({}, { signal })).groups,
+    persister: journal,
+    staleTime: 30_000,
+  }),
+
+  /** The vlogs of the last 24 hours shared with a group chat, the caller's too, newest first. */
+  group: (client: Vlogs, conversationId: string) => ({
+    queryKey: vlogKeys.group(conversationId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listGroupVlogs(
+        { conversationId, page: { cursor: pageParam, limit: 100 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    persister: journal,
+    staleTime: 30_000,
+  }),
+
   /** The caller's own vlogs of one day, oldest first: the day's log. */
   day: (client: Vlogs, date: string) => ({
     queryKey: vlogKeys.day(date),
@@ -79,25 +102,31 @@ export function vlogHours(vlogs: readonly moments.Vlog[]): VlogHour[] {
 }
 
 /** Who a vlog is for, as the capture screen offers it. */
-export type VlogAudienceChoice = "friends" | "closeFriends" | "circle";
+export type VlogAudienceChoice = "friends" | "closeFriends" | "circle" | "group";
 
 /** The choices in the order both apps list them, each with its words' key. */
 export const VLOG_AUDIENCE_CHOICES = [
   { value: "friends", label: "moments:vlog.review.audienceFriends" },
   { value: "closeFriends", label: "moments:vlog.review.audienceCloseFriends" },
   { value: "circle", label: "moments:vlog.review.audienceCircle" },
+  { value: "group", label: "moments:vlog.review.audienceGroup" },
 ] as const satisfies readonly { value: VlogAudienceChoice; label: string }[];
 
 const AUDIENCES: Record<VlogAudienceChoice, VlogAudience> = {
   friends: VlogAudience.FRIENDS,
   closeFriends: VlogAudience.CLOSE_FRIENDS,
   circle: VlogAudience.CIRCLE,
+  group: VlogAudience.GROUP,
 };
 
-/** The audience of a `PostVlogRequest`; `circleId` counts only for a circle. */
-export const vlogAudience = (choice: VlogAudienceChoice, circleId: string) => ({
+/** The audience of a `PostVlogRequest`; an ID counts only for the choice it belongs to. */
+export const vlogAudience = (
+  choice: VlogAudienceChoice,
+  { circleId, conversationId }: { circleId: string; conversationId: string },
+) => ({
   audience: AUDIENCES[choice],
   circleId: choice === "circle" ? circleId : "",
+  conversationId: choice === "group" ? conversationId : "",
 });
 
 /** Where these vlogs were filmed is not for the caller any more: they stay, off the map. */
@@ -113,17 +142,18 @@ export function dropVlogPlaces(
   };
   pushToAll<moments.Vlog>(queryClient, vlogKeys.vlogs, placeless);
   pushToAll<moments.Vlog[]>(queryClient, vlogKeys.days, all);
-  pushToAll<InfiniteData<moments.ListFriendVlogsResponse>>(
-    queryClient,
-    vlogKeys.friends,
-    (data) => {
-      const pages = data.pages.map((page) => {
-        const vlogs = all(page.vlogs);
-        return vlogs === page.vlogs ? page : { ...page, vlogs };
-      });
-      return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
-    },
-  );
+  for (const key of [vlogKeys.friends, vlogKeys.groupLists])
+    pushToAll<InfiniteData<moments.ListFriendVlogsResponse | moments.ListGroupVlogsResponse>>(
+      queryClient,
+      key,
+      (data) => {
+        const pages = data.pages.map((page) => {
+          const vlogs = all(page.vlogs);
+          return vlogs === page.vlogs ? page : { ...page, vlogs };
+        });
+        return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
+      },
+    );
 }
 
 /**
@@ -140,20 +170,50 @@ export function forgetUserVlogs(queryClient: QueryClient, userId: string): void 
     queryKey: vlogKeys.vlogs,
     predicate: ({ state }) => (state.data as moments.Vlog | undefined)?.author?.id === userId,
   });
-  void forgetQueries(queryClient, [vlogKeys.friends]);
+  void forgetQueries(queryClient, [vlogKeys.friends, vlogKeys.groupLists, vlogKeys.groups]);
+}
+
+/** The caller is not in a group chat any more: what others shared with it is not theirs to see. */
+function leaveVlogGroup(queryClient: QueryClient, conversationId: string): void {
+  void queryClient.resetQueries({
+    queryKey: vlogKeys.vlogs,
+    predicate: ({ state }) => {
+      const vlog = state.data as moments.Vlog | undefined;
+      return vlog?.conversationId === conversationId && !vlog.mine;
+    },
+  });
+  void queryClient.resetQueries({ queryKey: vlogKeys.group(conversationId), exact: true });
+  void reread(queryClient, [vlogKeys.friends, vlogKeys.groups]);
 }
 
 /** What a pushed vlog event changes: the lists are read again as the caller may see them. */
 export function applyVlogEvent(
   queryClient: QueryClient,
-  event: { case: "vlogPosted" | "vlogDeleted"; value: moments.VlogRef },
+  event:
+    | { case: "vlogPosted" | "vlogDeleted"; value: moments.VlogRef }
+    | { case: "vlogGroupLeft"; value: moments.VlogGroupLeft },
 ): void {
+  if (event.case === "vlogGroupLeft") {
+    leaveVlogGroup(queryClient, event.value.conversationId);
+    return;
+  }
   if (event.case === "vlogDeleted") forgetVlog(queryClient, event.value.vlogId);
-  void reread(queryClient, [vlogKeys.friends, vlogKeys.days, vlogKeys.calendars]);
+  void reread(queryClient, [
+    vlogKeys.friends,
+    vlogKeys.groups,
+    vlogKeys.groupLists,
+    vlogKeys.days,
+    vlogKeys.calendars,
+  ]);
 }
 
-/** After the caller posted or deleted a vlog: their days and the calendar are read again. */
+/** After the caller posted or deleted a vlog: their days, the calendar and the groups are read again. */
 export function vlogsChanged(queryClient: QueryClient, deletedId?: string): void {
   if (deletedId) forgetVlog(queryClient, deletedId);
-  void reread(queryClient, [vlogKeys.days, vlogKeys.calendars]);
+  void reread(queryClient, [
+    vlogKeys.days,
+    vlogKeys.calendars,
+    vlogKeys.groups,
+    vlogKeys.groupLists,
+  ]);
 }

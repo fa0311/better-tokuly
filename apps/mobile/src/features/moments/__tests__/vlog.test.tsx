@@ -307,6 +307,58 @@ describe("the 2-second vlog", () => {
     expect(said).toHaveBeenCalledWith("Vlogを削除したよ");
   });
 
+  it("lists a group chat's vlogs by the hour and films for that group", async () => {
+    const calls = serve({
+      listFriendVlogs: () => ({ vlogs: [], page: { nextCursor: "" } }),
+      listVlogGroups: () => ({
+        groups: [
+          { conversationId: "g1", name: "放課後", count: 2 },
+          { conversationId: "g2", name: "部活", count: 0 },
+        ],
+      }),
+      listGroupVlogs: ({ conversationId }: { conversationId: string }) => ({
+        vlogs: conversationId === "g1" ? [vlog("b", { hour: 15 }), vlog("a")] : [],
+        page: { nextCursor: "" },
+      }),
+      postVlog: () => ({ vlog: vlog("new", { mine: true }) }),
+    });
+    const view = await show(<VlogScreen />);
+    await fireEvent.press(await screen.findByText("グループ"));
+    expect(await screen.findByText("放課後（2本）")).toBeOnTheScreen();
+    expect(await screen.findByText("きょう 15時")).toBeOnTheScreen();
+
+    // The first one filmed plays first, with who filmed it.
+    await fireEvent.press(screen.getByTestId("vlog-play-group"));
+    await waitFor(() =>
+      expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith({
+        uri: expect.stringContaining("/media/a.mp4"),
+      }),
+    );
+    await fireEvent.press(screen.getByTestId("vlog-day-player-close"));
+
+    await fireEvent.press(screen.getByTestId("vlog-group-choose"));
+    await fireEvent.press(await screen.findByText("部活"));
+    expect(await screen.findByText("ここにはまだ1本もないよ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("vlog-capture"));
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/vlog/new", params: { group: "g2" } });
+    await view.unmount();
+
+    await show(<VlogCaptureScreen group="g2" />);
+    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    expect(await screen.findByText("部活")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("vlog-post"));
+    await waitFor(() =>
+      expect(calls).toContainEqual([
+        "postVlog",
+        expect.objectContaining({
+          audience: moments.VlogAudience.GROUP,
+          circleId: "",
+          conversationId: "g2",
+        }),
+      ]),
+    );
+  });
+
   it("films two seconds and posts them with a word to close friends", async () => {
     const calls = serve({ postVlog: () => ({ vlog: vlog("new", { mine: true }) }) });
     await show(<VlogCaptureScreen />);
@@ -326,6 +378,7 @@ describe("the 2-second vlog", () => {
           onMap: false,
           audience: moments.VlogAudience.CLOSE_FRIENDS,
           circleId: "",
+          conversationId: "",
         },
       ]),
     );

@@ -40,7 +40,11 @@ export async function postVlog(
   request: APIRequestContext,
   browser: Browser,
   as: Account,
-  { caption = "", onMap = false }: { caption?: string; onMap?: boolean } = {},
+  {
+    caption = "",
+    onMap = false,
+    group = "",
+  }: { caption?: string; onMap?: boolean /** A group chat of theirs. */; group?: string } = {},
 ): Promise<string> {
   const file = await makeTestVideo(browser, "vlog", { width: 360, height: 640, seconds: 1.5 });
   const assetId = await uploadVideoFile(request, as, file, "ASSET_PURPOSE_VLOG");
@@ -57,7 +61,14 @@ export async function postVlog(
   const { vlog } = await rpc<{ vlog: { id: string } }>(
     request,
     "tokuly.moments.v1.VlogService/PostVlog",
-    { assetId, caption, onMap, audience: "VLOG_AUDIENCE_FRIENDS" },
+    {
+      assetId,
+      caption,
+      onMap,
+      ...(group
+        ? { audience: "VLOG_AUDIENCE_GROUP", conversationId: group }
+        : { audience: "VLOG_AUDIENCE_FRIENDS" }),
+    },
     as,
   );
   return vlog.id;

@@ -13,11 +13,12 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { CalendarDays, ChevronLeft, ChevronRight, Film, Play, X } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { SelectField } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
@@ -29,19 +30,28 @@ import { useAccountToday } from "#/features/history/data";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { VlogCalendarSheet } from "./calendar-sheet";
-import { useFriendVlogs, useMyVlogs, vlogPoster, vlogSource } from "./data";
+import {
+  useFriendVlogs,
+  useGroupVlogs,
+  useMyVlogs,
+  useVlogGroups,
+  vlogPoster,
+  vlogSource,
+} from "./data";
 
-type Tab = "friends" | "mine";
+type Tab = "friends" | "groups" | "mine";
 
 /**
- * The 2-second vlog: friends' clips of the last 24 hours by the hour, the
- * caller's own days as a log that plays through, and the way to film one.
+ * The 2-second vlog: friends' clips of the last 24 hours by the hour, a
+ * group chat's the same way, the caller's own days as a log that plays through,
+ * and the way to film one.
  */
 export function VlogScreen() {
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("friends");
+  const [group, setGroup] = useState<string>();
   return (
     <View className="flex-1 bg-bg" testID="vlog-screen">
       <View className="px-4 pt-3 pb-2">
@@ -51,11 +61,20 @@ export function VlogScreen() {
           onChange={setTab}
           items={[
             { value: "friends", label: t("vlog.tabs.friends") },
+            { value: "groups", label: t("vlog.tabs.groups") },
             { value: "mine", label: t("vlog.tabs.mine") },
           ]}
         />
       </View>
-      <View className="flex-1">{tab === "friends" ? <FriendVlogs /> : <MyVlogs />}</View>
+      <View className="flex-1">
+        {tab === "friends" ? (
+          <FriendVlogs />
+        ) : tab === "groups" ? (
+          <GroupVlogs group={group} onGroupChange={setGroup} />
+        ) : (
+          <MyVlogs />
+        )}
+      </View>
       <View
         className="border-t border-line bg-bg px-4 pt-3"
         style={{ paddingBottom: Math.max(insets.bottom, 12) }}
@@ -64,7 +83,13 @@ export function VlogScreen() {
           testID="vlog-capture"
           block
           icon={<Film size={18} color={colors["on-brand"]} />}
-          onPress={() => router.push("/vlog/new")}
+          onPress={() =>
+            router.push(
+              tab === "groups" && group
+                ? { pathname: "/vlog/new", params: { group } }
+                : "/vlog/new",
+            )
+          }
         >
           {t("vlog.capture")}
         </Button>
@@ -102,6 +127,119 @@ function FriendVlogs() {
       refreshing={refresh.refreshing}
       contentContainerClassName="gap-4 px-4 pt-2 pb-6"
     />
+  );
+}
+
+function GroupVlogs({
+  group,
+  onGroupChange,
+}: {
+  group: string | undefined;
+  onGroupChange(group: string): void;
+}) {
+  const groups = useVlogGroups();
+  const chosen = groups.data?.find(({ conversationId }) => conversationId === group);
+  // The first is chosen once: a vlog that comes in does not change the group shown.
+  const first = groups.data?.[0]?.conversationId;
+  const choose = useEffectEvent(onGroupChange);
+  useEffect(() => {
+    if (!chosen && first) choose(first);
+  }, [chosen, first]);
+  if (groups.isError && !groups.data)
+    return (
+      <View className="p-4">
+        <LoadFailed
+          testID="vlog-groups-failed"
+          error={groups.error}
+          retry={() => void groups.refetch()}
+        />
+      </View>
+    );
+  if (groups.data?.length === 0) return <Nothing of="vlogGroups" />;
+  if (!groups.data || !chosen) return <Spinner />;
+  return (
+    <GroupHours
+      key={chosen.conversationId}
+      chosen={chosen}
+      groups={groups.data}
+      onGroupChange={onGroupChange}
+    />
+  );
+}
+
+function GroupHours({
+  chosen: { conversationId },
+  groups,
+  onGroupChange,
+}: {
+  chosen: moments.VlogGroup;
+  groups: readonly moments.VlogGroup[];
+  onGroupChange(group: string): void;
+}) {
+  const { t } = useTranslation("moments");
+  const { colors } = useTheme();
+  const group = useGroupVlogs(conversationId);
+  const refresh = usePullRefresh(() => group.refetch());
+  const [playing, setPlaying] = useState<moments.Vlog[]>();
+  const vlogs = group.data?.pages.flatMap((page) => page.vlogs) ?? [];
+  return (
+    <>
+      <FlashList
+        testID="vlog-group"
+        data={vlogHours(vlogs)}
+        keyExtractor={(hour) => `${hour.date}-${hour.hour}`}
+        renderItem={({ item }) => <HourBlock hour={item} dated />}
+        ListHeaderComponent={
+          <View className="gap-3">
+            <SelectField
+              testID="vlog-group-choose"
+              label={t("vlog.group")}
+              value={conversationId}
+              onChange={onGroupChange}
+              options={groups.map(({ conversationId: value, name, count }) => ({
+                value,
+                label: count ? t("vlog.groupCount", { name, count }) : name,
+              }))}
+            />
+            <Button
+              testID="vlog-play-group"
+              variant="secondary"
+              block
+              disabled={vlogs.length === 0}
+              icon={<Play size={16} color={colors.ink} />}
+              onPress={() => setPlaying([...vlogs].reverse())}
+            >
+              {t("vlog.playGroup")}
+            </Button>
+          </View>
+        }
+        ListEmptyComponent={
+          group.isError && !group.data ? (
+            <LoadFailed
+              testID="vlog-group-failed"
+              error={group.error}
+              retry={() => void group.refetch()}
+            />
+          ) : group.isPending ? (
+            <Spinner />
+          ) : (
+            <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
+          )
+        }
+        ListFooterComponent={<LoadMore query={group} />}
+        onEndReached={() => loadMore(group)}
+        onRefresh={refresh.onRefresh}
+        refreshing={refresh.refreshing}
+        contentContainerClassName="gap-4 px-4 pt-2 pb-6"
+      />
+      {playing && (
+        <VlogPlayer
+          vlogs={playing}
+          label={t("vlog.playGroup")}
+          onClose={() => setPlaying(undefined)}
+        />
+      )}
+    </>
   );
 }
 
@@ -209,12 +347,14 @@ function MyVlogs() {
           setDate(next);
         }}
       />
-      {playing && vlogs.length > 0 && <DayPlayer vlogs={vlogs} onClose={() => setPlaying(false)} />}
+      {playing && vlogs.length > 0 && (
+        <VlogPlayer vlogs={vlogs} label={t("vlog.playDay")} onClose={() => setPlaying(false)} />
+      )}
     </>
   );
 }
 
-/** One hour's clips under its heading; `dated` names the day too (friends' hours span two). */
+/** One hour's clips under its heading; `dated` names the day too (others' hours span two). */
 function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boolean }) {
   const { i18n } = useTranslation("moments");
   const today = useAccountToday();
@@ -274,8 +414,17 @@ function VlogTile({ vlog }: { vlog: moments.Vlog }) {
   );
 }
 
-/** A day's clips one after the other, full screen: a tap skips to the next, the last one closes. */
-function DayPlayer({ vlogs, onClose }: { vlogs: moments.Vlog[]; onClose(): void }) {
+/** Vlogs one after the other, full screen: a tap skips to the next, the last one closes. */
+function VlogPlayer({
+  vlogs,
+  label,
+  onClose,
+}: {
+  vlogs: moments.Vlog[];
+  /** What plays, for assistive technology. */
+  label: string;
+  onClose(): void;
+}) {
   const { t, i18n } = useTranslation("moments");
   const insets = useScreenInsets();
   const playable = vlogs.filter((vlog) => vlogSource(vlog));
@@ -303,7 +452,7 @@ function DayPlayer({ vlogs, onClose }: { vlogs: moments.Vlog[]; onClose(): void 
       <Pressable
         testID="vlog-day-player"
         accessibilityRole="button"
-        accessibilityLabel={t("vlog.playDay")}
+        accessibilityLabel={label}
         onPress={next}
         className="flex-1 bg-black"
       >
@@ -324,6 +473,11 @@ function DayPlayer({ vlogs, onClose }: { vlogs: moments.Vlog[]; onClose(): void 
               {"  "}
               {t("vlog.playing", { current: index + 1, total: playable.length })}
             </Text>
+            {current && !current.mine ? (
+              <Text numberOfLines={1} className="text-sm font-bold text-white">
+                {nameOf({ user: current.author }) || t("vlog.someone")}
+              </Text>
+            ) : null}
             {current?.caption ? (
               <Text numberOfLines={2} className="text-sm text-white">
                 {current.caption}

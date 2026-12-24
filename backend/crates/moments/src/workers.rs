@@ -21,7 +21,7 @@ use tokuly_core::{
 use crate::{
     Moments,
     days::{Prompt, PromptJob},
-    events::{ASSET_DELETED, CONTENT_REMOVED, USER_DELETED},
+    events::{ASSET_DELETED, CONTENT_REMOVED, GROUP_LEFT, USER_DELETED},
     vlogs::{Expire, ExpireJob},
 };
 
@@ -87,7 +87,7 @@ impl Moments {
             events::consume(
                 moments.core.bus.clone(),
                 "moments",
-                &[USER_DELETED, CONTENT_REMOVED, ASSET_DELETED],
+                &[USER_DELETED, CONTENT_REMOVED, ASSET_DELETED, GROUP_LEFT],
                 ConsumeOptions::default(),
                 moments.core.shutdown.clone(),
                 move |event| {

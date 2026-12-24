@@ -34,6 +34,7 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
+import { useVlogGroups } from "./data";
 
 const circleClient = () => api().service(social.CircleService);
 
@@ -41,8 +42,9 @@ const circleClient = () => api().service(social.CircleService);
  * Film two seconds and post them: the camera first, then the clip on a loop
  * with a word, who sees it and whether the place goes with it. Everything is
  * sent as the account that filmed; a switch of accounts drops the clip.
+ * `group`: the group chat it is filmed for.
  */
-export function VlogCaptureScreen() {
+export function VlogCaptureScreen({ group }: { group?: string }) {
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -52,8 +54,9 @@ export function VlogCaptureScreen() {
   const [camera, setCamera] = useState(true);
   const [saving, setSaving] = useState(false);
   const [caption, setCaption] = useState("");
-  const [audience, setAudience] = useState<VlogAudienceChoice>("friends");
+  const [audience, setAudience] = useState<VlogAudienceChoice>(group ? "group" : "friends");
   const [circleId, setCircleId] = useState("");
+  const [conversationId, setConversationId] = useState(group ?? "");
   const map = useOnTheMap();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -75,6 +78,9 @@ export function VlogCaptureScreen() {
   });
   const custom = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
   const circleChosen = custom.some((circle) => circle.id === circleId);
+
+  const groups = useVlogGroups(audience === "group");
+  const groupChosen = groups.data?.some((one) => one.conversationId === conversationId);
 
   const captured = async (file: LocalMedia, account = currentAccount()) => {
     if (!account) return;
@@ -100,6 +106,10 @@ export function VlogCaptureScreen() {
     if (busy || posted.current || !clip) return;
     if (audience === "circle" && !circleChosen) {
       toast.error(t("vlog.review.circleMissing"));
+      return;
+    }
+    if (audience === "group" && !groupChosen) {
+      toast.error(t("vlog.review.groupMissing"));
       return;
     }
     const account = currentAccount();
@@ -128,7 +138,7 @@ export function VlogCaptureScreen() {
           assetId,
           caption: cleanVlogCaption(caption),
           onMap: map.onMap,
-          ...vlogAudience(audience, circleId),
+          ...vlogAudience(audience, { circleId, conversationId }),
         },
         { signal: abort.signal },
       );
@@ -199,6 +209,25 @@ export function VlogCaptureScreen() {
                   options={custom.map((circle) => ({
                     value: circle.id,
                     label: `${circle.emoji} ${circle.name}`,
+                  }))}
+                />
+              ))}
+            {audience === "group" &&
+              (groups.isPending ? (
+                <Spinner />
+              ) : !groups.data?.length ? (
+                <Text testID="vlog-group-none" className="text-sm text-ink-soft">
+                  {groups.isError ? errorMessage(groups.error) : t("vlog.review.groupNone")}
+                </Text>
+              ) : (
+                <SelectField
+                  testID="vlog-group"
+                  label={t("vlog.review.group")}
+                  value={groupChosen ? conversationId : ""}
+                  onChange={setConversationId}
+                  options={groups.data.map((one) => ({
+                    value: one.conversationId,
+                    label: one.name,
                   }))}
                 />
               ))}

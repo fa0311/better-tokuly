@@ -225,8 +225,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/moments.index.tsx": member(),
     "_app/moments.$momentId.tsx": member({ params: (w) => ({ momentId: w.moment }) }),
     "_app/vlog.index.tsx": owner({
-      variants: ["friends", "mine"],
-      search: (_, variant) => (variant === "mine" ? "tab=mine" : undefined),
+      variants: ["friends", "groups", "mine"],
+      search: (_, variant) => (variant === "friends" ? undefined : `tab=${variant}`),
     }),
     "_app/vlog.new.tsx": owner(),
     "_app/vlog.$vlogId.tsx": owner({ params: (w) => ({ vlogId: w.vlog }) }),

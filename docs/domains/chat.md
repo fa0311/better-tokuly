@@ -329,6 +329,14 @@ tokuly_chat::direct_conversations_of(core, user_id) -> AppResult<Vec<Uuid>>    /
 // The two people of a direct conversation, members or not; None for groups and unknown conversations.
 // How a consumer that knows only a conversation learns who it connects (the server bridges it).
 tokuly_chat::direct_members(core, conversation_id) -> AppResult<Option<(Uuid, Uuid)>>
+
+// For what is shared with a group outside its messages (a 2-second vlog): the groups someone is in and
+// since when (who joins sees nothing from before), who is in one, and what they are called. Direct
+// conversations and secret talks are no groups. `group_membership` fails with CONVERSATION_NOT_FOUND.
+tokuly_chat::groups_of(core, user_id) -> AppResult<Vec<GroupMembership>>
+tokuly_chat::group_membership(core, conversation_id, user_id) -> AppResult<GroupMembership>
+tokuly_chat::group_member_ids(core, conversation_id) -> AppResult<Vec<Uuid>>
+tokuly_chat::group_names(core, conversation_ids) -> AppResult<HashMap<Uuid, GroupName>>
 ```
 
 ## Events
