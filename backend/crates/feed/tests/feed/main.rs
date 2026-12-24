@@ -5,6 +5,7 @@ mod check_ins_migration;
 mod common;
 mod home;
 mod maintenance;
+mod map_looks;
 mod news_articles;
 mod news_fetch;
 mod news_jobs;

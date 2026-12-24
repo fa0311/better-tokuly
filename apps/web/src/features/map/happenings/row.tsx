@@ -20,7 +20,14 @@ import { useUntil } from "./until";
  * Things that happened, in a list over the map. A line that leaves takes none of the height along:
  * what is around the list, the close button of its sheet too, stays where it is.
  */
-export function HappeningLines({ things }: { things: readonly Happening[] }) {
+export function HappeningLines({
+  things,
+  unseen,
+}: {
+  things: readonly Happening[];
+  /** Those marked as new. */
+  unseen?: ReadonlySet<string>;
+}) {
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (list.current) list.current.style.minHeight = `${list.current.offsetHeight}px`;
@@ -28,14 +35,14 @@ export function HappeningLines({ things }: { things: readonly Happening[] }) {
   return (
     <ul ref={list} className="flex flex-col gap-1">
       {things.map((thing) => (
-        <HappeningRow key={thing.id} thing={thing} />
+        <HappeningRow key={thing.id} thing={thing} unseen={unseen?.has(thing.id) ?? false} />
       ))}
     </ul>
   );
 }
 
 /** One thing that happened; a tap opens it. What can be done with a post is on its card. */
-function HappeningRow({ thing }: { thing: Happening }) {
+function HappeningRow({ thing, unseen }: { thing: Happening; unseen: boolean }) {
   const open = useOpenHappening();
   const viewerId = useMe()?.user?.id ?? "";
   return (
@@ -45,7 +52,7 @@ function HappeningRow({ thing }: { thing: Happening }) {
         onClick={() => open(thing)}
         className="pressable min-w-0 flex-1 rounded-2xl px-2 text-left hover:bg-surface-2"
       >
-        <HappeningFace thing={thing} />
+        <HappeningFace thing={thing} unseen={unseen} />
       </button>
       {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
     </li>
@@ -53,12 +60,20 @@ function HappeningRow({ thing }: { thing: Happening }) {
 }
 
 /** Who did what, when, with its picture. */
-export function HappeningFace({ thing }: { thing: Happening }) {
+export function HappeningFace({ thing, unseen = false }: { thing: Happening; unseen?: boolean }) {
   const { t } = useTranslation("map");
   const until = useUntil();
   return (
     <span className="flex min-h-14 items-center gap-3 py-2">
       <span className="relative shrink-0">
+        {unseen && (
+          <span
+            role="img"
+            aria-label={t("happenings.unseen")}
+            data-testid="unseen"
+            className="absolute -top-1 -left-1 z-1 size-3.5 rounded-full border-2 border-surface bg-danger"
+          />
+        )}
         {thing.user ? (
           <Avatar user={thing.user} size="md" />
         ) : (

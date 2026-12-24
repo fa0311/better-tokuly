@@ -77,3 +77,4 @@ export {
   roomHappenings,
   type Standing,
 } from "./sources";
+export { mapLookQuery, unseenOf } from "./unseen";

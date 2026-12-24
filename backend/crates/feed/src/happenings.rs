@@ -40,6 +40,8 @@ const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
 /// `Where`s asked for at a time, and at most looked at for one page.
 const BATCH: i64 = 100;
 const MAX_BATCHES: usize = 20;
+/// Who has not looked at the map for this long comes back to it.
+const AWAY_MINUTES: i32 = 10;
 /// What somebody posts: one author's, with one entry that says where. Of
 /// anything else (a place, a plan) many entries may be about the same.
 const POSTS: [SubjectType; 5] = [
@@ -389,6 +391,31 @@ impl HappeningService for Feed {
             let info = page.finish(&mut items, OnMap::key);
             let happenings = self.to_happenings(&reader, &items).await?;
             ok(ListHappeningsResponse { happenings, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn look_at_map(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, LookAtMapRequest>,
+    ) -> ServiceResult<LookAtMapResponse> {
+        handle(async {
+            let user_id = ctx.auth()?.user_id;
+            // In one statement: of two devices that open the map together, neither takes the
+            // other's first moment for the last visit.
+            let since: Time = sqlx::query_scalar(
+                "INSERT INTO map_looks AS l (user_id) VALUES ($1)
+                 ON CONFLICT (user_id) DO UPDATE SET
+                     since = CASE WHEN l.looked_at < now() - make_interval(mins => $2) THEN l.looked_at ELSE l.since END,
+                     looked_at = now()
+                 RETURNING since",
+            )
+            .bind(user_id)
+            .bind(AWAY_MINUTES)
+            .fetch_one(&self.core.db)
+            .await?;
+            ok(LookAtMapResponse { since: ts(since), ..Default::default() })
         })
         .await
     }

@@ -119,6 +119,11 @@ async fn deleting_an_account_removes_every_trace_of_it() {
         .await
         .unwrap();
 
+    let _: LookAtMapResponse = ctx
+        .call("tokuly.feed.v1.HappeningService", "LookAtMap", Some(&gone), &LookAtMapRequest::default())
+        .await
+        .unwrap();
+
     // What other people's logs say about the account: its name is in those summaries.
     ctx.record(bump(&friend, &gone, 35.0, 139.0), 20).await;
     ctx.record(
@@ -143,6 +148,7 @@ async fn deleting_an_account_removes_every_trace_of_it() {
         ),
         ("hidden kinds", "SELECT count(*) FROM activity_hidden_kinds WHERE user_id = $1"),
         ("story views", "SELECT count(*) FROM map_story_views WHERE viewer_id = $1 OR author_id = $1"),
+        ("looks at the map", "SELECT count(*) FROM map_looks WHERE user_id = $1"),
         ("news clicks", "SELECT count(*) FROM news_clicks WHERE user_id = $1"),
         ("news feedback", "SELECT count(*) FROM news_feedback WHERE user_id = $1"),
         ("news interests", "SELECT count(*) FROM news_tag_affinity WHERE user_id = $1"),
@@ -432,6 +438,10 @@ async fn the_personal_data_export_has_a_feed_section() {
         .into_iter()
         .find(|exporter| exporter.name() == "feed")
         .expect("the feed exporter is registered");
+    let _: LookAtMapResponse = ctx
+        .call("tokuly.feed.v1.HappeningService", "LookAtMap", Some(&me), &LookAtMapRequest::default())
+        .await
+        .unwrap();
     let export = exporter.export(me.id).await.unwrap();
     let activities = export["activities"].as_array().unwrap();
     assert_eq!(activities.len(), 2);
@@ -441,6 +451,7 @@ async fn the_personal_data_export_has_a_feed_section() {
     assert_eq!(export["hidden_activity_kinds"], serde_json::json!(["geo"]));
     assert_eq!(export["map_story_views"].as_array().unwrap().len(), 1);
     assert_eq!(export["map_story_views"][0]["activity_id"], serde_json::json!(friend_story));
+    assert!(export["map_looked_at"].is_string(), "when I last looked at the map");
     assert_eq!(export["news_clicks"][0]["title"], "Direct article");
     assert_eq!(export["news_feedback"][0]["feedback"], "less");
     let interests = export["news_interests"].as_array().unwrap();
@@ -461,6 +472,7 @@ async fn the_personal_data_export_has_a_feed_section() {
     ] {
         assert_eq!(empty[section], serde_json::json!([]), "{section}");
     }
+    assert!(empty["map_looked_at"].is_null());
     let friends = exporter.export(friend.id).await.unwrap();
     assert_eq!(friends["activities"].as_array().unwrap().len(), 1);
     assert!(friends["map_story_views"].as_array().unwrap().is_empty(), "who watched my stories is not my data");

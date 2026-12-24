@@ -22,8 +22,13 @@ import { useUntil } from "./until";
  */
 export function HappeningLines({
   things,
+  unseen,
   ...opens
-}: { things: readonly Happening[] } & OpensOnMap) {
+}: {
+  things: readonly Happening[];
+  /** Those marked as new. */
+  unseen?: ReadonlySet<string>;
+} & OpensOnMap) {
   const [height, setHeight] = useState(0);
   return (
     <View
@@ -34,14 +39,23 @@ export function HappeningLines({
       }
     >
       {things.map((thing) => (
-        <HappeningRow key={thing.id} thing={thing} {...opens} />
+        <HappeningRow
+          key={thing.id}
+          thing={thing}
+          unseen={unseen?.has(thing.id) ?? false}
+          {...opens}
+        />
       ))}
     </View>
   );
 }
 
 /** One thing that happened; a tap opens it. What can be done with a post is on its card. */
-function HappeningRow({ thing, ...opens }: { thing: Happening } & OpensOnMap) {
+function HappeningRow({
+  thing,
+  unseen,
+  ...opens
+}: { thing: Happening; unseen: boolean } & OpensOnMap) {
   const { t } = useTranslation("map");
   const about = useAbout(thing);
   const open = useOpenHappening(opens);
@@ -52,11 +66,18 @@ function HappeningRow({ thing, ...opens }: { thing: Happening } & OpensOnMap) {
       <Pressable
         testID={`happening-${thing.kind}`}
         accessibilityRole="button"
-        accessibilityLabel={[...about, thing.user && kind, thing.title].filter(Boolean).join(" · ")}
+        accessibilityLabel={[
+          unseen && t("happenings.unseen"),
+          ...about,
+          thing.user && kind,
+          thing.title,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
         onPress={() => open(thing)}
         className="min-w-0 flex-1 rounded-2xl px-2 active:bg-surface-2"
       >
-        <HappeningFace thing={thing} />
+        <HappeningFace thing={thing} unseen={unseen} />
       </Pressable>
       {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
     </View>
@@ -74,7 +95,7 @@ function useAbout(thing: Happening): (string | undefined)[] {
 }
 
 /** Who did what, when, with its picture. */
-export function HappeningFace({ thing }: { thing: Happening }) {
+export function HappeningFace({ thing, unseen = false }: { thing: Happening; unseen?: boolean }) {
   const { t } = useTranslation("map");
   const about = useAbout(thing);
   const picture = mediaUrl(thing.picture);
@@ -94,6 +115,12 @@ export function HappeningFace({ thing }: { thing: Happening }) {
               {thing.emoji}
             </Text>
           </View>
+        )}
+        {unseen && (
+          <View
+            testID="unseen"
+            className="absolute -top-1 -left-1 size-3.5 rounded-full border-2 border-surface bg-danger"
+          />
         )}
       </View>
       <View className="min-w-0 flex-1">

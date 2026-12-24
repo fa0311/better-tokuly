@@ -21,6 +21,10 @@ interface HappeningsStore {
   /** The IDs of what bursts out, the first first: several at one pin take turns. */
   popping: readonly string[];
   playing: Playing | null;
+  /** What is new to the viewer since they last looked at the map, and was not opened yet. */
+  unseen: ReadonlySet<string>;
+  /** What they opened since the app started: it is new no more. */
+  opened: ReadonlySet<string>;
   setCalm(calm: boolean): void;
 }
 
@@ -38,6 +42,8 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   calm: keptCalm(),
   popping: [],
   playing: null,
+  unseen: new Set(),
+  opened: new Set(),
   setCalm: (calm) => {
     set({ calm });
     void writeSecure(CALM_KEY, calm ? "1" : null).catch(() => {});
@@ -52,6 +58,14 @@ export function useLeft(userId: string): boolean {
   return wasThere && !there;
 }
 
+/** These were opened. */
+export function markOpened(ids: readonly string[]): void {
+  useHappenings.setState(({ opened, unseen }) => ({
+    opened: new Set([...opened, ...ids]),
+    unseen: new Set([...unseen].filter((id) => !ids.includes(id))),
+  }));
+}
+
 /** It has had its moment and settles. */
 export function popped(id: string): void {
   useHappenings.setState(({ popping }) => ({ popping: popping.filter((other) => other !== id) }));
@@ -60,5 +74,11 @@ export function popped(id: string): void {
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
   useHappenings.getState().setCalm(false);
-  useHappenings.setState({ layer: NO_HAPPENINGS, popping: [], playing: null });
+  useHappenings.setState({
+    layer: NO_HAPPENINGS,
+    popping: [],
+    playing: null,
+    unseen: new Set(),
+    opened: new Set(),
+  });
 }

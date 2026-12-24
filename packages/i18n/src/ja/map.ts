@@ -36,6 +36,7 @@ export default {
     takenOff: "地図から外したよ。投稿はそのまま残るよ",
     calm: "しずかなマップ",
     more: "ほか{{count}}件",
+    unseen: "あたらしい",
     until: {
       now: "いま",
       today: "きょう",

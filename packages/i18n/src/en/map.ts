@@ -36,6 +36,7 @@ export default {
     takenOff: "It's off the map. The post itself stays",
     calm: "Calm map",
     more: "{{count}} more",
+    unseen: "New",
     until: {
       now: "Now",
       today: "Today",

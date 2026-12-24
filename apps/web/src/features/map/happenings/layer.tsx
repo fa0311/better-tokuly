@@ -1,16 +1,20 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { feed } from "@tokuly/api";
 import {
   arrivals,
   type Drawn,
+  mapLookQuery,
   mayTakeOff,
   nextLayer,
   pinnedChanged,
   pinnedReader,
+  unseenOf,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
+import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -36,6 +40,7 @@ export function HappeningsLayer() {
   return (
     <>
       <LayerSync />
+      <UnseenSync />
       <Glow />
       <Flights />
       <LayerCanvas />
@@ -48,7 +53,7 @@ function LayerCanvas() {
   const map = useMap();
   const viewerId = useMe()?.user?.id ?? "";
   const { data: sos } = useActiveSos();
-  const { layer, playing, calm, focusedKey } = useHappenings();
+  const { layer, playing, calm, focusedKey, unseen } = useHappenings();
   const motion = useMotion();
   const until = useUntil();
   const covered = useMapUi((state) =>
@@ -94,9 +99,10 @@ function LayerCanvas() {
       calm,
       motion,
       focusedKey,
+      unseen,
       until,
     });
-  }, [viewerId, layer, sos, playing, covered, calm, motion, focusedKey, until]);
+  }, [viewerId, layer, sos, playing, covered, calm, motion, focusedKey, unseen, until]);
 
   // After what is shown: a pop needs its thing on the layer.
   useEffect(
@@ -125,11 +131,13 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
             data-kind={entry.top.kind}
             data-form={entry.form}
             data-user-id={entry.top.user?.id}
+            data-unseen={entry.unseen}
             onClick={() => onOpen(entry)}
             onFocus={() => useHappenings.setState({ focusedKey: entry.key })}
             onBlur={() => useHappenings.setState({ focusedKey: null })}
           >
             {[
+              entry.unseen && t("happenings.unseen"),
               entry.top.user && nameOf({ user: entry.top.user }),
               entry.top.called ?? t(`happenings.kinds.${entry.top.kind}`),
               entry.top.title,
@@ -143,6 +151,20 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
       ))}
     </ul>
   );
+}
+
+/** Keeps in step what is new to the viewer; the map being open is what counts as looking. */
+function UnseenSync() {
+  const viewerId = useMe()?.user?.id ?? "";
+  const layer = useHappenings((state) => state.layer);
+  const opened = useHappenings((state) => state.opened);
+  const { data: since } = useQuery(mapLookQuery(() => api().service(feed.HappeningService)));
+  useLayoutEffect(() => {
+    useHappenings.setState(({ unseen }) => ({
+      unseen: unseenOf(layer.shown, viewerId, since, opened, unseen),
+    }));
+  }, [layer, viewerId, since, opened]);
+  return null;
 }
 
 /** Keeps the layer in step with the pins, the friends and what the features tell. */
