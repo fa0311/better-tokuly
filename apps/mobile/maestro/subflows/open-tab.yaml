@@ -1,13 +1,9 @@
 appId: app.tokuly.mobile
 name: Open a tab
 ---
-# TAB is the tab's id (`tab-<name>`). Right after signing in, a tab sometimes does not
-# take a press that reaches the app (#358, open): the tab is tapped until it is the one
-# shown. CI's logcat says how far each tap got (`[touch-log]`).
+# TAB is the tab's id (`tab-<name>`). One press opens it, right after signing in too: a press that
+# is lost fails the flow here, and CI's logcat says how far it got (`[touch-log]`).
 - tapOn: { id: "${TAB}" }
-- repeat:
-    while:
-      notVisible: { id: "${TAB}", selected: true }
-    times: 3
-    commands:
-      - tapOn: { id: "${TAB}" }
+- extendedWaitUntil:
+    visible: { id: "${TAB}", selected: true }
+    timeout: 10000
