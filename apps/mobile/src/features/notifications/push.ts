@@ -230,8 +230,8 @@ async function setOwed(sessionId: string, isOwed: boolean): Promise<void> {
   await writeJson(UNREGISTER_OWED_KEY, isOwed ? [...rest, sessionId] : rest);
 }
 
-/** Removes the registrations still owed: the active session's, or those of a parked one. */
-async function settleOwed(activeSessionId: string): Promise<void> {
+/** Removes the registrations still owed: the active session's (`null`: nobody is in use), or those of a parked one. */
+export async function settleOwed(activeSessionId: string | null): Promise<void> {
   const client = pushClient();
   for (const sessionId of await owed()) {
     try {

@@ -31,7 +31,8 @@ is its own duty:
 - **Owed work.** What must reach the server and could not is written down before it is tried,
   by session or user ID, and retried until it goes through: at the next start as that account, or
   for a parked account, which gets no access token, by handing its refresh token in with a call that takes
-  something back (`giveUpForParked`, `features/session/parked.ts`). The model is
+  something back (`giveUpForParked`, `features/session/parked.ts`). With nobody in use that is tried in
+  `whileNobodyIn()` of `lifecycle.ts`: a set-aside account may be the only one on the phone. The model is
   `features/notifications/push.ts` and `features/map/sharing.ts`.
 - **A session that left for good** is ended on the server by its refresh token (`settleDeparted`), and what it left
   there ends with it: a feature is not asked to work as it again. `beforeEnd()` lets go of what the device holds

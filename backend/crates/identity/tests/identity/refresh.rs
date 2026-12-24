@@ -277,3 +277,31 @@ async fn a_browser_that_lost_the_answer_keeps_its_session() {
     assert!(!tab.jar.contains_key("tokuly_rt"));
     assert!(revoked(&ext, session).await);
 }
+
+/// The phone hangs up as soon as the database has the end of the session: its access token stops all the same.
+#[tokio::test]
+async fn a_sign_out_whose_request_is_dropped_goes_to_its_end() {
+    let ext = start(IdentityConfig::default()).await;
+    for all in [false, true] {
+        let Device { user, issued } = signed_in(&ext).await;
+        request_with(&ext, &issued.access_token).await;
+        let sign_out = async {
+            if all {
+                ext.identity.revoke_all_sessions(user, None).await.map(drop)
+            } else {
+                ext.identity.revoke_session(user, issued.session_id).await.map(drop)
+            }
+        };
+        let mut sign_out = Box::pin(sign_out);
+        while !revoked(&ext, issued.session_id).await {
+            let _ = futures::poll!(&mut sign_out);
+        }
+        drop(sign_out);
+        let refused = async {
+            while matches!(ext.app.core.tokens.authenticate(&issued.access_token).await, AuthState::Authenticated(_)) {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), refused).await.expect("the access token stops");
+    }
+}

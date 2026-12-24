@@ -470,11 +470,18 @@ impl Identity {
     /// The live session a native client holds `refresh_token` of, parked or
     /// not, and its account: for giving something up in the account's name
     /// (its push registrations here, the session itself), never for getting
-    /// into it or reading anything of it. The token is not replaced.
+    /// into it or reading anything of it. The token is not replaced. A spent
+    /// one ends its session, as at a refresh: whoever hands it in means to
+    /// give something up, takes the refusal for "it is over", and the session
+    /// would go on in the hands of whoever has the token after it.
     pub async fn set_aside_session(&self, meta: &ClientMeta, refresh_token: &str) -> AppResult<(Uuid, Uuid)> {
         self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
         let held = self.live_sessions(&[refresh_token.to_owned()], meta).await?;
-        held.first().map(|session| (session.user_id, session.id)).ok_or_else(not_on_device)
+        let Some(session) = held.first() else {
+            self.end_replayed(refresh_token, meta).await?;
+            return Err(not_on_device());
+        };
+        Ok((session.user_id, session.id))
     }
 
     /// Ends `session_id`, or with `all` every session of the account.

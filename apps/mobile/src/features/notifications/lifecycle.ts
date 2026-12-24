@@ -1,5 +1,5 @@
 import type { AccountLifecycle } from "#/seams/lifecycle";
-import { leavePush } from "./push";
+import { leavePush, settleOwed } from "./push";
 
 /**
  * No push of an account reaches the phone once it is in someone else's hands. One that is signed
@@ -7,4 +7,5 @@ import { leavePush } from "./push";
  */
 export default {
   beforeLeave: ({ sessionId }) => leavePush(sessionId),
+  whileNobodyIn: () => settleOwed(null),
 } satisfies AccountLifecycle;

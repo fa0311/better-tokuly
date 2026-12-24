@@ -27,7 +27,7 @@ use chrono::{DateTime, Duration, Utc};
 use connectrpc::ErrorCode;
 use cookie::{Cookie, SameSite};
 use sqlx::PgConnection;
-use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*};
+use tokuly_core::{auth::ClientMeta, keys::random_token, prelude::*, to_end};
 use tokuly_proto::identity::{ClientInfo, Session};
 
 pub use crate::device_accounts::SessionOrigin;
@@ -356,18 +356,7 @@ impl Identity {
 
         let Some(row) = row else {
             // Unknown token for a live session: an old token is being replayed.
-            if let Some(session_id) = session_id_of(presented) {
-                let owner: Option<Uuid> = sqlx::query_scalar(
-                    "UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING user_id",
-                )
-                .bind(session_id)
-                .fetch_optional(&core.db)
-                .await?;
-                if let Some(user_id) = owner {
-                    let revoked = RevokedSessions::of(vec![session_id]);
-                    self.replay_detected(user_id, session_id, revoked, meta).await?;
-                }
-            }
+            self.end_replayed(presented, meta).await?;
             return Err(invalid());
         };
         if row.revoked_at.is_some() || row.expires_at <= Utc::now() {
@@ -470,6 +459,27 @@ impl Identity {
         Ok(Rotation::Replayed(RevokedSessions::of(vec![session_id])))
     }
 
+    /// Ends the live session that `spent` names, a token that is neither its
+    /// current one nor a repeat ([`Presented::Spent`]): whoever goes on with
+    /// the session has another, so one of the two is not its owner. Nothing
+    /// happens when the session is over already.
+    pub(crate) async fn end_replayed(&self, spent: &str, meta: &ClientMeta) -> AppResult<()> {
+        let Some(session_id) = session_id_of(spent) else { return Ok(()) };
+        let (identity, meta) = (self.clone(), meta.clone());
+        to_end(async move {
+            let owner: Option<Uuid> = sqlx::query_scalar(
+                "UPDATE sessions SET revoked_at = now()
+                 WHERE id = $1 AND revoked_at IS NULL AND expires_at > now() RETURNING user_id",
+            )
+            .bind(session_id)
+            .fetch_optional(&identity.core.db)
+            .await?;
+            let Some(user_id) = owner else { return Ok(()) };
+            identity.replay_detected(user_id, session_id, RevokedSessions::of(vec![session_id]), &meta).await
+        })
+        .await
+    }
+
     /// After a session was revoked because a spent refresh token of it was
     /// presented: its access tokens stop, and the account's log says why.
     async fn replay_detected(
@@ -507,27 +517,40 @@ impl Identity {
         .await?)
     }
 
-    /// Revokes one session of a user. Returns whether it existed.
+    /// Revokes one session of a user. Returns whether it existed. Goes to its
+    /// end when the request is dropped: a session that is over in the database
+    /// would keep its access token until that runs out, and the next attempt
+    /// would find nothing left to end.
     pub async fn revoke_session(&self, user_id: Uuid, session_id: Uuid) -> AppResult<bool> {
-        let done =
-            sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL")
-                .bind(session_id)
-                .bind(user_id)
-                .execute(&self.core.db)
-                .await?;
-        self.sessions_revoked(RevokedSessions::of(vec![session_id])).await?;
-        Ok(done.rows_affected() > 0)
+        let identity = self.clone();
+        to_end(async move {
+            let done = sqlx::query(
+                "UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+            )
+            .bind(session_id)
+            .bind(user_id)
+            .execute(&identity.core.db)
+            .await?;
+            identity.sessions_revoked(RevokedSessions::of(vec![session_id])).await?;
+            Ok(done.rows_affected() > 0)
+        })
+        .await
     }
 
     /// Revokes every session of a user except `keep`. An app's session and
     /// the web session it opened (a hand-off) count as one here: keeping
     /// either keeps both, so changing the password in the app's web view
-    /// does not sign out the app around it.
+    /// does not sign out the app around it. Goes to its end like
+    /// [`Self::revoke_session`].
     pub async fn revoke_all_sessions(&self, user_id: Uuid, keep: Option<Uuid>) -> AppResult<u64> {
-        let revoked = revoke_sessions_on(&mut *self.core.db.acquire().await?, user_id, keep).await?;
-        let count = revoked.count() as u64;
-        self.sessions_revoked(revoked).await?;
-        Ok(count)
+        let identity = self.clone();
+        to_end(async move {
+            let revoked = revoke_sessions_on(&mut *identity.core.db.acquire().await?, user_id, keep).await?;
+            let count = revoked.count() as u64;
+            identity.sessions_revoked(revoked).await?;
+            Ok(count)
+        })
+        .await
     }
 
     /// Whether an app's session is live and the active account of its

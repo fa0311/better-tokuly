@@ -38,6 +38,12 @@ export interface AccountLifecycle {
    */
   beforeEnd?(): Promise<unknown>;
   /**
+   * Nobody is in use on this device: a start that signed nobody in, or the last account left. The
+   * accounts set aside are still on it, and what the feature owes the server for one is tried
+   * here (`giveUpForParked`); with an account in use the feature does so in the signed-in tree.
+   */
+  whileNobodyIn?(): Promise<void>;
+  /**
    * The account has left: what the feature holds of it in memory (stores
    * outside the signed-in tree, a sheet about to open) is dropped, before the
    * next account's screens mount. Runs on every switch, added account and
@@ -90,6 +96,11 @@ export function runForget(lifecycles = LIFECYCLES): void {
       console.error("lifecycle: forgetting an account failed", error);
     }
   }
+}
+
+/** With nobody in use the features settle what they owe for the accounts set aside; one that fails stops no other. */
+export async function runWhileNobodyIn(lifecycles = LIFECYCLES): Promise<void> {
+  await Promise.allSettled(lifecycles.map(async ({ whileNobodyIn }) => whileNobodyIn?.()));
 }
 
 /** What the features let go of a departed session; the first failure stops it from being ended. */

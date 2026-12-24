@@ -417,7 +417,7 @@ service PushService {
   // Removes one registration of the caller, or every registration of the
   // calling session when `device_id` is empty (call it before signing out).
   // With `refresh_token`, those of another account of this device: what a
-  // switch away from it could not remove.
+  // switch away from it could not remove. That needs nobody signed in.
   // Errors: DEVICE_NOT_FOUND, ACCOUNT_NOT_ON_DEVICE (the token's session has
   // ended, and its registrations with it), RATE_LIMITED.
   rpc UnregisterDevice(UnregisterDeviceRequest) returns (UnregisterDeviceResponse);

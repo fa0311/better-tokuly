@@ -43,7 +43,7 @@ async function mockServer(input: string, init: { body: Uint8Array }): Promise<Re
   await new Promise((resolve) => setTimeout(resolve, 20));
   if (method === "SwitchAccount")
     return ok(toBinary(identity.AuthResponseSchema, answer("alt", `${refreshToken}-1`)));
-  if (method === "UnregisterDevice" && refusal)
+  if (method !== "SwitchAccount" && refusal)
     return new Response(JSON.stringify({ code: refusal.code, message: refusal.reason }), {
       status: refusal.status,
       headers: { "content-type": "application/json", "x-tokuly-error": refusal.reason },
@@ -85,6 +85,12 @@ describe("giving something up for parked accounts", () => {
     expect(sent).toEqual([]);
     refusal = { status: 404, code: "not_found", reason: "ACCOUNT_NOT_ON_DEVICE" };
     await expect(giveUp("s-x")).resolves.toBeUndefined();
+  });
+
+  it("takes an account the server has signed out already off the device", async () => {
+    refusal = { status: 404, code: "not_found", reason: "ACCOUNT_NOT_ON_DEVICE" };
+    await removeParkedAccount("s-x");
+    expect(await parkedTokens()).toEqual({ "s-alt": "rt-alt" });
   });
 
   it("is not done when the server is busy, and holds up nothing behind it", async () => {

@@ -298,17 +298,20 @@ async fn an_account_set_aside_gives_its_registrations_up_with_its_refresh_token(
         ctx.app.call::<_, UnregisterDeviceResponse>(UNREGISTER, caller, &request).await
     };
 
-    // Of whoever holds the token only: a session's ID says nothing.
-    let guessed = format!("{}.{}", phone.session_id.simple(), "x".repeat(43));
+    // A token of no session here does nothing.
+    let guessed = format!("{}.{}", uuid::Uuid::now_v7().simple(), "x".repeat(43));
     assert_eq!(give_up(Some(&bob), &guessed).await.unwrap_err().reason, "ACCOUNT_NOT_ON_DEVICE");
-    assert_eq!(give_up(None, &phone.refresh_token).await.unwrap_err().status, 401);
     assert_eq!(ctx.devices(&alice).await.len(), 2);
 
     // As the account in use here now. Twice: the first answer may have been lost.
     give_up(Some(&bob), &phone.refresh_token).await.unwrap();
     give_up(Some(&bob), &phone.refresh_token).await.unwrap();
     let ids = |devices: Vec<PushDevice>| devices.into_iter().map(|d| d.id).collect::<Vec<_>>();
-    assert_eq!(ids(ctx.devices(&alice).await), [elsewhere.id], "only what that session registered");
+    assert_eq!(
+        ids(ctx.devices(&alice).await),
+        std::slice::from_ref(&elsewhere.id),
+        "only what that session registered"
+    );
     assert_eq!(ids(ctx.devices(&bob).await), [bobs.id], "nothing of the caller's");
     let parked: bool =
         sqlx::query_scalar("SELECT parked_at IS NOT NULL AND revoked_at IS NULL FROM sessions WHERE id = $1")
@@ -317,6 +320,11 @@ async fn an_account_set_aside_gives_its_registrations_up_with_its_refresh_token(
             .await
             .unwrap();
     assert!(parked, "the account stays on the device, set aside");
+
+    // With nobody signed in on the phone: its pushes arrive there all the same.
+    ctx.register_browser(&on_phone).await;
+    give_up(None, &phone.refresh_token).await.unwrap();
+    assert_eq!(ids(ctx.devices(&alice).await), [elsewhere.id]);
 
     ctx.app.identity.revoke_session(alice.id, phone.session_id).await.unwrap();
     let ended = give_up(Some(&bob), &phone.refresh_token).await.unwrap_err();

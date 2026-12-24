@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { create, identity, notify } from "@tokuly/api";
 import { listOf } from "@tokuly/core/stored";
 import * as v from "valibot";
-import { settleDeparted, signOut, switchAccount } from "#/features/session/session";
+import { settleDeparted, signOut, startSession, switchAccount } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
 import { parkedTokens, VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
@@ -290,6 +290,36 @@ describe("push registration", () => {
     await waitFor(() => expect(usePush.getState()).toMatchObject({ userId: "alt", loaded: true }));
     expect(calls).toEqual([]);
     await later.unmount();
+  });
+
+  it("removes it also while nobody is signed in: at a start, and once the last one signs out", async () => {
+    const startSignedOut = async () => {
+      resetApi();
+      calls.length = 0;
+      await startSession();
+    };
+    await writeSecure(VAULT.active, null);
+    await writeJson(VAULT.parked, { "s-alt": "rt-alt" });
+    await writeJson(UNREGISTER_OWED_KEY, ["s-alt"]);
+    giveUpFails = true;
+    await startSignedOut();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await readJson(UNREGISTER_OWED_KEY, listOf(v.string()), [])).toEqual(["s-alt"]);
+
+    giveUpFails = false;
+    await startSignedOut();
+    await waitFor(() => expect(calls).toEqual(["unregister with rt-alt undefined"]));
+    await waitFor(async () =>
+      expect(await readJson(UNREGISTER_OWED_KEY, listOf(v.string()), [])).toEqual([]),
+    );
+
+    const hook = await signedInMain();
+    await waitFor(() => expect(calls).toContain("register as main: apns"));
+    await writeJson(UNREGISTER_OWED_KEY, ["s-alt"]);
+    calls.length = 0;
+    await act(() => signOut());
+    await waitFor(() => expect(calls).toContain("unregister with rt-alt undefined"));
+    await hook.unmount();
   });
 
   it("keeps a removal that outlasts the leave hook for the account that left, and owes it meanwhile", async () => {

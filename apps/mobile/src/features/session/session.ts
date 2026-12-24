@@ -6,7 +6,13 @@ import { prepareRealtime, resetRealtime } from "#/lib/realtime";
 import { DEVICE_ID_KEY } from "#/platform/device";
 import { forgetPreviousInstall } from "#/platform/install";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
-import { FEATURE_SECURE_KEYS, runBeforeEnd, runBeforeLeave, runForget } from "#/seams/lifecycle";
+import {
+  FEATURE_SECURE_KEYS,
+  runBeforeEnd,
+  runBeforeLeave,
+  runForget,
+  runWhileNobodyIn,
+} from "#/seams/lifecycle";
 import { type Account, accountsOnDevice, currentAccount } from "./account";
 import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
 import { unlessGone, withParkedTokens } from "./parked";
@@ -78,6 +84,7 @@ export async function startSession(): Promise<void> {
     else api().session.assumeSignedOut();
     void sweepKeptFiles();
     void settleDeparted();
+    if (api().session.state.status === "signedOut") void runWhileNobodyIn();
   } catch (error) {
     // Not knowing whose tokens storage holds (this install's or a previous one's), nobody is signed in by itself.
     console.warn("Could not resume the session; starting signed out.", error);
@@ -118,6 +125,8 @@ async function startOver(response: identity.AuthResponse | null): Promise<void> 
   if (response && activeSessionId()) useSessionStore.setState({ state: { status: "unknown" } });
   if (!response || !(await session.adopt(response))) session.assumeSignedOut();
   bindStore(true);
+  // Not waited for: it takes its turn in the queue of the device's tokens, which this may be running in.
+  if (!response) void runWhileNobodyIn();
 }
 
 /**
@@ -219,7 +228,7 @@ async function switchTo(
 export function removeParkedAccount(sessionId: string): Promise<void> {
   return withParkedTokens(async () => {
     const token = (await parkedTokens())[sessionId];
-    if (token) await authClient().removeDeviceAccount({ refreshToken: token });
+    if (token) await authClient().removeDeviceAccount({ refreshToken: token }).catch(unlessGone);
     await forgetParked(sessionId);
   });
 }
