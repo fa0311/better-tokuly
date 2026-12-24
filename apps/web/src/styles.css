@@ -17,6 +17,33 @@
 @import "@fontsource/m-plus-rounded-1c/900.css";
 
 /*
+ * The device's own typeface with the line metrics of M PLUS Rounded 1c: a line drawn before the
+ * typeface's files are there has its final height, and so has one that mixes the two.
+ */
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 100 500;
+  src:
+    local("HiraMaruProN-W4"), local("HiraginoSans-W3"), local("YuGothicUI-Regular"),
+    local("Yu Gothic UI"), local("NotoSansCJKjp-Regular"), local("Noto Sans CJK JP"),
+    local("Roboto"), local("Arial");
+  ascent-override: 107.5%;
+  descent-override: 32%;
+  line-gap-override: 9%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 600 900;
+  src:
+    local("HiraginoSans-W7"), local("YuGothicUI-Bold"), local("Yu Gothic UI Bold"),
+    local("NotoSansCJKjp-Bold"), local("Noto Sans CJK JP Bold"), local("Roboto Bold"),
+    local("Arial Bold");
+  ascent-override: 107.5%;
+  descent-override: 32%;
+  line-gap-override: 9%;
+}
+
+/*
  * Tokuly design tokens.
  *
  * The look is "sticker pop": rounded shapes outlined in ink with a hard drop
@@ -63,8 +90,8 @@
 
 @theme inline {
   --font-sans:
-    "M PLUS Rounded 1c", ui-rounded, "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI",
-    system-ui, sans-serif;
+    "M PLUS Rounded 1c", "Tokuly Fallback", ui-rounded, "Hiragino Maru Gothic ProN",
+    "Hiragino Sans", "Yu Gothic UI", system-ui, sans-serif;
 
   --shadow-float: 0 12px 32px -8px rgb(23 18 43 / 0.28);
 

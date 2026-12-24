@@ -209,6 +209,25 @@ function namespacesOfPath(path: string): string[] {
   );
 }
 
+/** A profile shows a part of many areas. */
+const PROFILE = [
+  "profile",
+  "follows",
+  "notes",
+  "engagement",
+  "stories",
+  "ask",
+  "plans",
+  "quest",
+  "school",
+  "spaces",
+  "stamps",
+  "shorts",
+  "community",
+  "footprints",
+  "clips",
+];
+
 /** The words of an area whose address is not the name of its namespace. */
 const AREAS: Record<string, readonly string[]> = {
   notifications: ["permissions"],
@@ -228,10 +247,10 @@ const AREAS: Record<string, readonly string[]> = {
   settings: ["legal"],
   watch: ["video"],
   studio: ["video"],
-  u: ["profile"],
+  u: PROFILE,
   g: ["community"],
   communities: ["community"],
-  me: ["profile"],
+  me: PROFILE,
 };
 
 let every: Promise<unknown> | undefined;

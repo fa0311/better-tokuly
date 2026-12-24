@@ -699,7 +699,7 @@ function TopChrome() {
   const tabs = useCoveredInset<HTMLDivElement>("tabs");
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
-      <div ref={ref} className="flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
+      <div ref={ref} className="fills-down flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
         <div ref={tabs} className="flex flex-col gap-2">
           <MapSearch />
           <SectionSwitcher parent="map" onMap />

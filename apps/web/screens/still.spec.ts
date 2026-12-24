@@ -34,12 +34,24 @@ export interface Move {
   what: { element: string; from: number[]; to: number[] }[];
 }
 
-/** 0.3 to 1.5 s, always the same for one method: answers come one after the other, in the same order each run. */
-function delayOf(url: string): number {
+/**
+ * How the API answers (`--answers`): `slow` (0.3 to 1.5 s, always the same for one method, so answers
+ * come one after the other in the same order each run), `reversed` (the slowest of those first),
+ * `fast` (at once), or `failed` (as `slow`, but half of the reads fail; the session's never do).
+ */
+const ANSWERS = process.env.TOKULY_SCREENS_ANSWERS || "slow";
+if (!["slow", "reversed", "fast", "failed"].includes(ANSWERS))
+  throw new Error(`--answers ${ANSWERS}: slow, reversed, fast or failed`);
+
+function answerOf(url: string): { delay: number; fails: boolean } {
   const method = new URL(url).pathname;
   let hash = 0;
   for (const char of method) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
-  return 300 + (hash % 13) * 100;
+  const step = ANSWERS === "reversed" ? 12 - (hash % 13) : hash % 13;
+  return {
+    delay: ANSWERS === "fast" ? 0 : 300 + step * 100,
+    fails: ANSWERS === "failed" && hash % 2 === 0 && !method.includes("tokuly.identity."),
+  };
 }
 
 async function watchMoves(page: Page): Promise<void> {
@@ -87,11 +99,13 @@ function check(file: string, screen: Screen, variant: string): void {
     if (screen.renew) await renewals[screen.renew](request, world);
     await watchMoves(page);
     await page.route("**/api/tokuly.**", async (held) => {
-      await new Promise((done) => setTimeout(done, delayOf(held.request().url())));
+      const { delay, fails } = answerOf(held.request().url());
+      await new Promise((done) => setTimeout(done, delay));
+      if (fails) return void (await held.abort().catch(() => {}));
       // The page may have gone on meanwhile.
       await held.continue().catch(() => {});
     });
-    const folder = join(dir, "still");
+    const folder = join(dir, ANSWERS === "slow" ? "still" : `still-${ANSWERS}`);
     mkdirSync(folder, { recursive: true });
     const name = `${testInfo.project.name}-${shotName(id)}`;
     const url = address(world, route, screen, variant);

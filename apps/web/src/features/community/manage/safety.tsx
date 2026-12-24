@@ -143,6 +143,7 @@ export function SafetySection({ community: c }: { community: community.Community
       <SectionTitle>{t("manage.safety.slow")}</SectionTitle>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.slowHint")}</p>
       <div className="mt-2 flex flex-col gap-2">
+        {channels.isLoading && <Held />}
         {channels.data?.map((channel) => (
           <div key={channel.id} className="flex items-center gap-3 rounded-card bg-surface p-3">
             <p className="min-w-0 flex-1 truncate font-bold">

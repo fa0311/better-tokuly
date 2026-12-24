@@ -28,7 +28,7 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
         <Logo />
       </Link>
       <article className="sticker-lg rounded-[2rem] bg-surface p-6 sm:p-8">
-        <h1 className="text-2xl leading-snug font-black">{t(`title.${name}`)}</h1>
+        <h1 className="min-h-[1lh] text-2xl leading-snug font-black">{t(`title.${name}`)}</h1>
         <div className="mt-5">
           {documents.isError ? (
             <LoadFailed error={documents.error} retry={() => void documents.refetch()} />
