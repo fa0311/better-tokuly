@@ -262,10 +262,12 @@ fn had(audience: &Audience, began: DateTime<Utc>, viewer: Uuid, since: DateTime<
 /// the past of `owners` (`uuid[]`) and is their friend since the times in
 /// `since` (`timestamptz[]`, in the same order), saw `owner` at `began`.
 /// `row` is the alias of the table with the stored `audience`.
+/// (No friend: no position in the array, no time, not true. Looked up in the
+/// array rather than in `unnest`, which would build a row per friend for every
+/// row it is asked about.)
 fn had_sql(row: &str, owner: &str, began: &str, viewer: &str, owners: &str, since: &str) -> String {
     format!(
-        "({included} AND EXISTS (SELECT 1 FROM unnest({owners}::uuid[], {since}::timestamptz[]) AS seen (owner_id, since)
-                                 WHERE seen.owner_id = {row}.{owner} AND seen.since <= {began}))",
+        "({included} AND ({since}::timestamptz[])[array_position({owners}::uuid[], {row}.{owner})] <= {began})",
         included = Audience::sql_includes(&format!("{row}.audience"), &format!("{row}.audience_ids"), viewer),
     )
 }
@@ -534,12 +536,15 @@ impl Geo {
             return Ok(Vec::new());
         }
         let (seen, since) = self.sighted(viewer, friends).await?.friends();
+        // (`OFFSET 0`: asked of each visit through its index. Without it the
+        // planner may read everybody's `Where`s into a hash table instead.)
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT v.place_id, v.user_id, count(*) FROM geo_visits v
              WHERE v.place_id = ANY($1)
                AND (v.user_id = $2
                     OR (v.user_id = ANY($3)
-                        AND ({stayed} OR EXISTS (SELECT 1 FROM geo_wheres w WHERE w.visit_id = v.id AND {checked_in}))))
+                        AND ({stayed} OR EXISTS (SELECT 1 FROM geo_wheres w WHERE w.visit_id = v.id AND {checked_in}
+                                                 OFFSET 0))))
              GROUP BY v.place_id, v.user_id ORDER BY count(*) DESC, v.user_id",
             stayed = had_sql("v", "user_id", "v.arrived_at", "$2", "$3", "$4"),
             checked_in = had_sql("w", "owner_id", BEGAN, "$2", "$3", "$4"),

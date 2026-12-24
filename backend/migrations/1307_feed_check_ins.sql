@@ -11,11 +11,15 @@
 -- Where none of this is there (a check-in during a stay that was not for all
 -- friends: the visit says who saw the stay begin, nothing says who saw the
 -- check-in), nothing is recorded, and only its author has it. No row goes.
+--
+-- (They wait for no row longer than 300 ms, less than the second after which the
+-- database looks for a deadlock and fails one of the two: it is always the step
+-- here which gives way and is tried again, never somebody's request.)
 
 -- Looks at the next `step` entries after `after` and settles the check-ins
 -- among them; the last one's ID, NULL when there were none.
 CREATE FUNCTION feed_settle_check_ins(after uuid, step integer) RETURNS uuid
-LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan SET client_min_messages = warning AS $$
+LANGUAGE plpgsql SET lock_timeout = '300ms' SET plan_cache_mode = force_custom_plan SET client_min_messages = warning AS $$
 DECLARE
     last uuid;
 BEGIN
@@ -67,7 +71,7 @@ END $$;
 -- The same for check-ins without an entry (deleted from the log, or older than
 -- it reaches): the next `step` visits after `after`.
 CREATE FUNCTION geo_settle_check_ins(after uuid, step integer) RETURNS uuid
-LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
+LANGUAGE plpgsql SET lock_timeout = '300ms' SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
     last uuid;
 BEGIN
@@ -94,7 +98,7 @@ END $$;
 -- place only while their recipient may have it. (They told of the newest
 -- check-in of the visit at that time. A test's database may have none.)
 CREATE FUNCTION notify_settle_check_ins(after uuid, step integer) RETURNS uuid
-LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
+LANGUAGE plpgsql SET lock_timeout = '300ms' SET plan_cache_mode = force_custom_plan AS $$
 DECLARE
     last uuid;
 BEGIN
