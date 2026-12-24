@@ -1,11 +1,13 @@
-import { type ReactNode, useEffect, useState } from "react";
-import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextArea } from "#/components/ui/field";
+import {
+  ACTION_REASON_MAX,
+  actionReasonRule,
+  STAFF_NOTE_MAX,
+  staffNoteRule,
+} from "@tokuly/core/admin/rules";
+import type { ReactNode } from "react";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
-
-/** Limits of the API for the texts staff attach to an action. */
-export const REASON_MAX = 500;
-export const NOTE_MAX = 2000;
 
 export interface ActionTexts {
   /** Shown to the affected user. */
@@ -14,10 +16,17 @@ export interface ActionTexts {
   note: string;
 }
 
+/** Where the server's word about an action's texts goes. */
+export const ACTION_FIELDS = {
+  REASON_REQUIRED: "reason",
+  REASON_TOO_LONG: "reason",
+  NOTE_INVALID: "note",
+} as const;
+
 /**
- * The confirmation step of every staff action: says what is about to happen
- * and collects the reason for the user and/or the internal note the API takes
- * for it.
+ * The confirmation step of a staff action: says what is about to happen and collects the reason for
+ * the user and the internal note the API takes for it. An action with more to choose has a form of
+ * its own with these two fields.
  */
 export function ActionDialog({
   open,
@@ -26,12 +35,8 @@ export function ActionDialog({
   description,
   confirmLabel,
   danger,
-  loading,
-  requireReason,
-  note = true,
+  requireReason = false,
   noteLabel,
-  validate,
-  children,
   onConfirm,
 }: {
   open: boolean;
@@ -40,77 +45,56 @@ export function ActionDialog({
   description?: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  loading?: boolean;
   /** Ask for the text shown to the user; the action cannot be confirmed without it. */
   requireReason?: boolean;
-  /** Ask for an internal note (default on). */
-  note?: boolean;
   noteLabel?: string;
-  /** Checks the caller's own fields (`children`); returning false keeps the dialog open. */
-  validate?(): boolean;
-  /** Extra fields between the description and the texts (a duration, a switch). */
-  children?: ReactNode;
-  onConfirm(texts: ActionTexts): void;
+  /** Rejects when the server refuses it: the dialog stays and says why. */
+  onConfirm(texts: ActionTexts): Promise<unknown>;
 }) {
   const { t } = useTranslation("admin");
-  const [reasonText, setReasonText] = useState("");
-  const [noteText, setNoteText] = useState("");
-  const [missing, setMissing] = useState(false);
-
-  // Every opening starts from empty fields.
-  useEffect(() => {
-    if (!open) return;
-    setReasonText("");
-    setNoteText("");
-    setMissing(false);
-  }, [open]);
-
-  const confirm = () => {
-    const ownFieldsOk = validate?.() ?? true;
-    if (requireReason && !reasonText.trim()) {
-      setMissing(true);
-      return;
-    }
-    if (!ownFieldsOk) return;
-    onConfirm({ reason: reasonText.trim(), note: noteText.trim() });
-  };
-
+  const form = useAppForm({
+    defaultValues: { reason: "", note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onConfirm({ reason: value.reason.trim(), note: value.note.trim() });
+      } catch (error) {
+        showRefusal(formApi, error, ACTION_FIELDS, "admin");
+      }
+    },
+  });
   return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={title}
-      description={description}
-      confirmLabel={confirmLabel}
-      danger={danger}
-      loading={loading}
-      onConfirm={confirm}
-    >
-      <div className="flex flex-col gap-4">
-        {children}
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={title}
+        description={description}
+        submitLabel={confirmLabel}
+        danger={danger}
+      >
         {requireReason && (
-          <TextArea
-            label={t("common.reason")}
-            hint={t("common.reasonHint")}
-            error={missing ? t("errors:REASON_REQUIRED") : undefined}
-            value={reasonText}
-            maxLength={REASON_MAX}
-            onChange={(event) => {
-              setReasonText(event.target.value);
-              setMissing(false);
-            }}
-          />
+          <form.AppField name="reason" validators={{ onChange: actionReasonRule() }}>
+            {(field) => (
+              <field.TextArea
+                namespace="admin"
+                label={t("common.reason")}
+                hint={t("common.reasonHint")}
+                maxLength={ACTION_REASON_MAX}
+              />
+            )}
+          </form.AppField>
         )}
-        {note && (
-          <TextArea
-            label={noteLabel ?? t("common.note")}
-            hint={t("common.noteHint")}
-            value={noteText}
-            maxLength={NOTE_MAX}
-            onChange={(event) => setNoteText(event.target.value)}
-          />
-        )}
-      </div>
-    </ConfirmDialog>
+        <form.AppField name="note" validators={{ onChange: staffNoteRule() }}>
+          {(field) => (
+            <field.TextArea
+              namespace="admin"
+              label={noteLabel ?? t("common.note")}
+              hint={t("common.noteHint")}
+              maxLength={STAFF_NOTE_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

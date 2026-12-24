@@ -100,7 +100,6 @@ export default {
       title: "Take an article down",
       lead: "Paste the address of the article's page (or its ID), check that it is the right one, then take it down.",
       field: "Article address or ID",
-      invalid: "No article ID found in this text",
       find: "Look it up",
     },
     sources: {
@@ -157,25 +156,23 @@ export default {
       failures: "failed {{count}} times in a row",
       state: { ok: "OK", failing: "Failing", waiting: "Waiting", off: "Disabled" },
     },
-    errors: {
-      INVALID_FEED_URL: "That is not a valid feed URL",
-      FEED_URL_NOT_ALLOWED:
-        "This URL cannot be fetched (public http/https addresses on the default ports only)",
-      INVALID_NAME: "The name is too long or contains characters that cannot be used",
-      INVALID_SITE_URL: "That is not a valid site URL",
-      INVALID_LANGUAGE: "Enter the language as a tag such as ja or en",
-      INVALID_TAG: "One of the tags cannot be used",
-      TOO_MANY_TAGS: "A source can have up to 10 default tags",
-      NEWS_SOURCE_EXISTS: "This feed is already registered",
-      TOO_MANY_NEWS_SOURCES: "There can be up to 500 news sources",
-      NEWS_SOURCE_NOT_FOUND: "That source was not found",
-      NEWS_SOURCE_DISABLED: "A disabled source cannot be fetched. Enable it first",
-      NEWS_SOURCE_CONFIGURED:
-        "A source listed in the server settings (TOKULY_NEWS_FEEDS) cannot be deleted. Disable it, or take it out of the settings first",
-      NEWS_ARTICLE_NOT_FOUND: "That article was not found (it may have been taken down already)",
-    },
   },
   errors: {
-    INVALID_LANGUAGE: "That language cannot be used as a filter",
+    INVALID_FEED_URL: "That is not a valid feed URL",
+    FEED_URL_NOT_ALLOWED:
+      "This URL cannot be fetched (public http/https addresses on the default ports only)",
+    INVALID_NAME: "The name is too long or contains characters that cannot be used",
+    INVALID_SITE_URL: "That is not a valid site URL",
+    INVALID_LANGUAGE: "Enter the language as a tag such as ja or en",
+    INVALID_TAG: "One of the tags cannot be used",
+    TOO_MANY_TAGS: "A source can have up to 10 default tags",
+    NEWS_SOURCE_EXISTS: "This feed is already registered",
+    TOO_MANY_NEWS_SOURCES: "There can be up to 500 news sources",
+    NEWS_SOURCE_NOT_FOUND: "That source was not found",
+    NEWS_SOURCE_DISABLED: "A disabled source cannot be fetched. Enable it first",
+    NEWS_SOURCE_CONFIGURED:
+      "A source listed in the server settings (TOKULY_NEWS_FEEDS) cannot be deleted. Disable it, or take it out of the settings first",
+    NEWS_ARTICLE_NOT_FOUND: "That article was not found (it may have been taken down already)",
+    ARTICLE_ADDRESS_INVALID: "No article ID found in this text",
   },
 } as const;

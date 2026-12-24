@@ -1,20 +1,22 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { searchKeys } from "@tokuly/core/search";
+import {
+  blockedTermNoteRule,
+  blockedTermRule,
+  SEARCH_NOTE_MAX,
+  SEARCH_TERM_MAX,
+} from "@tokuly/core/search/rules";
 import { Ban, X } from "lucide-react";
-import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
-
-const TERM_MAX = 64;
-const NOTE_MAX = 200;
 
 /**
  * Terms that keep a query out of trending and out of the typeahead's popular
@@ -24,8 +26,6 @@ const NOTE_MAX = 200;
 export function BlockedTerms() {
   const { t } = useTranslation("search");
   const queryClient = useQueryClient();
-  const [term, setTerm] = useState("");
-  const [note, setNote] = useState("");
   const list = useInfiniteQuery({
     queryKey: searchKeys.admin.blockedTerms,
     queryFn: ({ pageParam }) =>
@@ -40,15 +40,27 @@ export function BlockedTerms() {
       queryClient.invalidateQueries({ queryKey: searchKeys.trending }),
       queryClient.invalidateQueries({ queryKey: searchKeys.suggestions }),
     ]);
-  const add = useMutation({
-    mutationFn: () => searchAdminClient().addBlockedTerm({ term: term.trim(), note: note.trim() }),
-    onSuccess: (response) => {
-      toast.success(t("staff.blocked.added", { term: response.term?.term ?? term.trim() }));
-      setTerm("");
-      setNote("");
-      return refresh();
+  const form = useAppForm({
+    defaultValues: { term: "", note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const term = value.term.trim();
+      try {
+        const response = await searchAdminClient().addBlockedTerm({
+          term,
+          note: value.note.trim(),
+        });
+        toast.success(t("staff.blocked.added", { term: response.term?.term ?? term }));
+      } catch (error) {
+        return showRefusal(
+          formApi,
+          error,
+          { TERM_INVALID: "term", NOTE_TOO_LONG: "note" },
+          "search",
+        );
+      }
+      formApi.reset();
+      await refresh();
     },
-    onError: (error) => toast.error(staffErrorMessage(error)),
   });
   const remove = useMutation({
     mutationFn: (value: string) => searchAdminClient().removeBlockedTerm({ term: value }),
@@ -59,42 +71,46 @@ export function BlockedTerms() {
     onError: (error) => toast.error(staffErrorMessage(error)),
   });
   const terms = list.data?.pages.flatMap((page) => page.terms) ?? [];
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (term.trim()) add.mutate();
-  };
 
   return (
     <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[22rem_minmax(0,1fr)]">
       <Pane title={t("staff.blocked.addTitle")}>
-        <form method="post" onSubmit={submit} className="flex flex-col gap-3 p-4">
-          <p className="text-sm leading-relaxed text-ink-soft">{t("staff.blocked.lead")}</p>
-          <TextField
-            label={t("staff.blocked.term")}
-            value={term}
-            onChange={(event) => setTerm(event.target.value)}
-            maxLength={TERM_MAX}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <TextField
-            label={t("staff.blocked.note")}
-            hint={t("staff.blocked.noteHint")}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            maxLength={NOTE_MAX}
-            autoComplete="off"
-          />
-          <Button
-            type="submit"
-            disabled={!term.trim()}
-            loading={add.isPending}
-            icon={<Ban className="size-4" />}
-          >
-            {t("staff.blocked.add")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form className="flex flex-col gap-3 p-4">
+            <p className="text-sm leading-relaxed text-ink-soft">{t("staff.blocked.lead")}</p>
+            <form.AppField name="term" validators={{ onChange: blockedTermRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="search"
+                  label={t("staff.blocked.term")}
+                  maxLength={SEARCH_TERM_MAX}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              )}
+            </form.AppField>
+            <form.AppField name="note" validators={{ onChange: blockedTermNoteRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="search"
+                  label={t("staff.blocked.note")}
+                  hint={t("staff.blocked.noteHint")}
+                  maxLength={SEARCH_NOTE_MAX}
+                  autoComplete="off"
+                />
+              )}
+            </form.AppField>
+
+            <form.Subscribe selector={(state) => state.values.term.trim() === ""}>
+              {(empty) => (
+                <form.SubmitButton disabled={empty} icon={<Ban className="size-4" />}>
+                  {t("staff.blocked.add")}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          </form.Form>
+        </form.AppForm>
       </Pane>
       <Pane title={t("staff.blocked.listTitle")}>
         {list.isPending ? (

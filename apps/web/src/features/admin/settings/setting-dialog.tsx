@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { admin, errorReason, isApiError } from "@tokuly/api";
-import { useState } from "react";
 import { toast } from "sonner";
+import * as v from "valibot";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { refuseField, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -38,112 +39,104 @@ export function SettingDialog({
 }) {
   const { t } = useTranslation("admin");
   const queryClient = useQueryClient();
-  const [value, setValue] = useState(
-    setting.secret ? "" : (setting.consoleValue ?? setting.value ?? setting.defaultValue ?? ""),
-  );
-  const [error, setError] = useState<string>();
-
-  const save = useMutation({
-    mutationFn: (reset: boolean) =>
-      serverSettingsClient().updateServerSetting({
-        section: setting.section,
-        key: setting.key,
-        value,
-        reset,
-      }),
-    onSuccess: ({ setting: saved }, reset) => {
-      toast.success(
-        reset
-          ? t("settings.resetDone")
-          : saved?.restartPending
-            ? t("settings.savedRestart")
-            : t("settings.saved"),
-      );
-      onOpenChange(false);
-      return queryClient.invalidateQueries({ queryKey: settingsKey });
+  const send = async (value: string, reset: boolean) => {
+    const { setting: saved } = await serverSettingsClient().updateServerSetting({
+      section: setting.section,
+      key: setting.key,
+      value,
+      reset,
+    });
+    toast.success(
+      reset
+        ? t("settings.resetDone")
+        : saved?.restartPending
+          ? t("settings.savedRestart")
+          : t("settings.saved"),
+    );
+    onOpenChange(false);
+    void queryClient.invalidateQueries({ queryKey: settingsKey });
+  };
+  const refused = (error: unknown) => refuseField(form, "value", errorText(error));
+  const form = useAppForm({
+    defaultValues: {
+      value: setting.secret
+        ? ""
+        : (setting.consoleValue ?? setting.value ?? setting.defaultValue ?? ""),
     },
-    onError: (failure) => setError(errorText(failure)),
+    onSubmit: ({ value }) => send(value.value, false).catch(refused),
+  });
+  const reset = useMutation({
+    mutationFn: () => send(form.state.values.value, true),
+    onError: refused,
   });
 
   const label = setting.secret ? t("settings.newSecret") : t("settings.newValue");
-  const input =
-    setting.kind === admin.ServerSettingKind.BOOL ? (
-      <SwitchRow
-        label={setting.key}
-        checked={value === "true"}
-        onChange={(on) => setValue(String(on))}
-      />
-    ) : setting.choices.length > 0 ? (
-      <SelectField
-        label={label}
-        value={value}
-        onChange={setValue}
-        options={setting.choices.map((choice) => ({ value: choice, label: choice }))}
-      />
-    ) : setting.kind === admin.ServerSettingKind.LIST ? (
-      <TextArea
-        label={label}
-        hint={t("settings.listHint")}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-      />
-    ) : (
-      <TextField
-        label={label}
-        type={setting.secret ? "password" : "text"}
-        autoComplete="off"
-        inputMode={
-          setting.kind === admin.ServerSettingKind.INTEGER ||
-          setting.kind === admin.ServerSettingKind.NUMBER
-            ? "decimal"
-            : undefined
-        }
-        hint={
-          setting.secret
-            ? t("settings.secretHint")
-            : setting.kind === admin.ServerSettingKind.INTEGER ||
-                setting.kind === admin.ServerSettingKind.NUMBER
-              ? t("settings.numberHint")
-              : undefined
-        }
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-      />
-    );
+  const numeric =
+    setting.kind === admin.ServerSettingKind.INTEGER ||
+    setting.kind === admin.ServerSettingKind.NUMBER;
   const saved = setting.consoleValue !== undefined || setting.consoleSecretSet;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("settings.editTitle", { key: `${setting.section}.${setting.key}` })}
-      description={setting.description}
-      footer={
-        <>
-          {saved && (
-            <Button
-              variant="secondary"
-              loading={save.isPending && save.variables}
-              onClick={() => save.mutate(true)}
-            >
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("settings.editTitle", { key: `${setting.section}.${setting.key}` })}
+        description={setting.description}
+        submitLabel={t("settings.save")}
+        submitProps={{ disabled: reset.isPending }}
+        cancelLabel={false}
+        aside={
+          saved && (
+            <Button variant="secondary" loading={reset.isPending} onClick={() => reset.mutate()}>
               {t("settings.reset")}
             </Button>
-          )}
-          <Button loading={save.isPending && !save.variables} onClick={() => save.mutate(false)}>
-            {t("settings.save")}
-          </Button>
-        </>
-      }
-    >
-      <form
-        method="post"
-        className="flex flex-col gap-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save.mutate(false);
-        }}
+          )
+        }
+        formClassName="flex flex-col gap-3"
       >
-        {input}
+        {/* What a value may be only the server knows: its word goes under the field. */}
+        <form.AppField name="value" validators={{ onChange: v.string() }}>
+          {(field) =>
+            setting.kind === admin.ServerSettingKind.BOOL ? (
+              <div>
+                <SwitchRow
+                  label={setting.key}
+                  checked={field.state.value === "true"}
+                  onChange={(on) => field.handleChange(String(on))}
+                />
+                <field.Errors namespace="admin" />
+              </div>
+            ) : setting.choices.length > 0 ? (
+              <div>
+                <SelectField
+                  label={label}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  options={setting.choices.map((choice) => ({ value: choice, label: choice }))}
+                />
+                <field.Errors namespace="admin" />
+              </div>
+            ) : setting.kind === admin.ServerSettingKind.LIST ? (
+              <field.TextArea namespace="admin" label={label} hint={t("settings.listHint")} />
+            ) : (
+              <field.TextField
+                namespace="admin"
+                label={label}
+                type={setting.secret ? "password" : "text"}
+                autoComplete="off"
+                inputMode={numeric ? "decimal" : undefined}
+                hint={
+                  setting.secret
+                    ? t("settings.secretHint")
+                    : numeric
+                      ? t("settings.numberHint")
+                      : undefined
+                }
+              />
+            )
+          }
+        </form.AppField>
         <p className="text-xs text-ink-soft">
           {setting.live
             ? t("settings.live")
@@ -151,13 +144,8 @@ export function SettingDialog({
           {!setting.secret &&
             ` · ${t("settings.defaultValue")}: ${valueText(setting, setting.defaultValue)}`}
         </p>
-        {error && (
-          <p role="alert" className="text-sm font-bold text-danger">
-            {error}
-          </p>
-        )}
-      </form>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

@@ -9,7 +9,6 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { accessBlockClient } from "../api";
@@ -49,7 +48,6 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
       setLifting(null);
       return queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
 
   const columns: Column<admin.AccessBlock>[] = [
@@ -204,8 +202,9 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
         title={t("accessBlocks.lift.title", { target: lifting?.target })}
         description={t("accessBlocks.lift.description")}
         confirmLabel={t("accessBlocks.lift.confirm")}
-        loading={lift.isPending}
-        onConfirm={({ note }) => lifting && lift.mutate({ id: lifting.id, note })}
+        onConfirm={async ({ note }) => {
+          if (lifting) await lift.mutateAsync({ id: lifting.id, note });
+        }}
       />
     </ConsolePage>
   );

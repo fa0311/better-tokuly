@@ -1,14 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
-import { useState } from "react";
+import {
+  ACTION_REASON_MAX,
+  actionReasonRule,
+  STAFF_NOTE_MAX,
+  staffNoteRule,
+  subjectIdRule,
+} from "@tokuly/core/admin/rules";
 import { toast } from "sonner";
-import { TextField } from "#/components/ui/field";
-import { errorMessage } from "#/lib/errors";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient } from "../api";
 import { SUBJECT_TYPES } from "../filter-values";
 import { subjectTypeKey } from "../labels";
-import { ActionDialog, type ActionTexts } from "../ui/action-dialog";
+import { ACTION_FIELDS } from "../ui/action-dialog";
 import { FilterSelect } from "../ui/filters";
 
 /** Accounts are suspended, not taken down, so they are not offered here. */
@@ -29,65 +35,97 @@ export function TakedownDialog({
 }) {
   const { t } = useTranslation("admin");
   const queryClient = useQueryClient();
-  const [type, setType] = useState<common.SubjectType>(common.SubjectType.NOTE);
-  const [id, setId] = useState("");
-  const [idMissing, setIdMissing] = useState(false);
-
-  const takedown = useMutation({
-    mutationFn: (texts: ActionTexts) =>
-      moderationClient().takedownContent({
-        subject: { type, id: id.trim() },
-        reason: texts.reason,
-        note: texts.note,
-      }),
-    onSuccess: (response) => {
-      toast.success(
-        t(response.resolvedCase ? "moderation.takedown.doneWithCase" : "moderation.takedown.done"),
-      );
-      setId("");
-      onOpenChange(false);
-      return queryClient.invalidateQueries({ queryKey: ["admin"] });
+  const form = useAppForm({
+    defaultValues: {
+      type: common.SubjectType.NOTE as common.SubjectType,
+      id: "",
+      reason: "",
+      note: "",
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await moderationClient().takedownContent({
+          subject: { type: value.type, id: value.id.trim() },
+          reason: value.reason.trim(),
+          note: value.note.trim(),
+        });
+        toast.success(
+          t(
+            response.resolvedCase ? "moderation.takedown.doneWithCase" : "moderation.takedown.done",
+          ),
+        );
+        onOpenChange(false);
+        void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { ...ACTION_FIELDS, SUBJECT_INVALID: "id", SUBJECT_NOT_FOUND: "id" },
+          "admin",
+        );
+      }
+    },
   });
 
   return (
-    <ActionDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("moderation.takedown.title")}
-      description={t("moderation.takedown.description")}
-      confirmLabel={t("moderation.takedown.confirm")}
-      danger
-      loading={takedown.isPending}
-      requireReason
-      validate={() => {
-        setIdMissing(!id.trim());
-        return Boolean(id.trim());
-      }}
-      onConfirm={(texts) => takedown.mutate(texts)}
-    >
-      <FilterSelect
-        label={t("moderation.takedown.type")}
-        value={String(type)}
-        onChange={(value) => setType(Number(value) as common.SubjectType)}
-        options={REMOVABLE_TYPES.map((option) => ({
-          value: String(option),
-          label: t(subjectTypeKey(option)),
-        }))}
-      />
-      <TextField
-        label={t("moderation.takedown.id")}
-        hint={t("moderation.takedown.idHint")}
-        error={idMissing ? t("errors:SUBJECT_INVALID") : undefined}
-        value={id}
-        onChange={(event) => {
-          setId(event.target.value);
-          setIdMissing(false);
-        }}
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-    </ActionDialog>
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("moderation.takedown.title")}
+        description={t("moderation.takedown.description")}
+        submitLabel={t("moderation.takedown.confirm")}
+        danger
+      >
+        <form.AppField name="type">
+          {(field) => (
+            <field.Control>
+              {(value: common.SubjectType, change) => (
+                <FilterSelect
+                  label={t("moderation.takedown.type")}
+                  value={String(value)}
+                  onChange={(next) => change(Number(next) as common.SubjectType)}
+                  options={REMOVABLE_TYPES.map((option) => ({
+                    value: String(option),
+                    label: t(subjectTypeKey(option)),
+                  }))}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="id" validators={{ onChange: subjectIdRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="admin"
+              label={t("moderation.takedown.id")}
+              hint={t("moderation.takedown.idHint")}
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="reason" validators={{ onChange: actionReasonRule() }}>
+          {(field) => (
+            <field.TextArea
+              namespace="admin"
+              label={t("common.reason")}
+              hint={t("common.reasonHint")}
+              maxLength={ACTION_REASON_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="note" validators={{ onChange: staffNoteRule() }}>
+          {(field) => (
+            <field.TextArea
+              namespace="admin"
+              label={t("common.note")}
+              hint={t("common.noteHint")}
+              maxLength={STAFF_NOTE_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

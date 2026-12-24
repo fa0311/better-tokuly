@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
 import { isKind, KINDS, type Kind, kindSlug, searchKeys } from "@tokuly/core/search";
 import { Search, Trash2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
@@ -151,50 +151,59 @@ export function Documents() {
 function ById({ onPick }: { onPick(target: Target): void }) {
   const { t } = useTranslation("search");
   const selectId = useId();
-  const [kind, setKind] = useState<Kind>(KINDS[0]);
-  const [id, setId] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (id.trim()) onPick({ kind, id: id.trim() });
-  };
+  const form = useAppForm({
+    defaultValues: { kind: KINDS[0] as Kind, id: "" },
+    onSubmit: ({ value }) => onPick({ kind: value.kind, id: value.id.trim() }),
+  });
   return (
     <Pane title={t("staff.documents.byIdTitle")}>
-      <form method="post" onSubmit={submit} className="flex flex-col gap-3 p-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={selectId} className="px-1 text-sm font-bold text-ink-soft">
-            {t("staff.documents.kind")}
-          </label>
-          <select
-            id={selectId}
-            value={kind}
-            onChange={(event) => setKind(Number(event.target.value) as Kind)}
-            className="h-12 w-full rounded-control border-2 border-line bg-surface px-3 text-[15px] font-bold text-ink focus:border-brand focus:outline-none"
-          >
-            {KINDS.map((option) => (
-              <option key={option} value={option}>
-                {t(`kinds.${kindSlug(option)}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <TextField
-          label={t("staff.documents.id")}
-          value={id}
-          onChange={(event) => setId(event.target.value)}
-          placeholder="01a200b9-ba8c-7882-b900-6820e398de5d"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          disabled={!id.trim()}
-          icon={<Trash2 className="size-4" />}
-        >
-          {t("staff.documents.remove")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-3 p-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={selectId} className="px-1 text-sm font-bold text-ink-soft">
+              {t("staff.documents.kind")}
+            </label>
+            <form.AppField name="kind">
+              {(field) => (
+                <select
+                  id={selectId}
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(Number(event.target.value) as Kind)}
+                  className="h-12 w-full rounded-control border-2 border-line bg-surface px-3 text-[15px] font-bold text-ink focus:border-brand focus:outline-none"
+                >
+                  {KINDS.map((option) => (
+                    <option key={option} value={option}>
+                      {t(`kinds.${kindSlug(option)}`)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </form.AppField>
+          </div>
+          <form.AppField name="id">
+            {(field) => (
+              <field.TextField
+                label={t("staff.documents.id")}
+                placeholder="01a200b9-ba8c-7882-b900-6820e398de5d"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            )}
+          </form.AppField>
+          <form.Subscribe selector={(state) => state.values.id.trim() === ""}>
+            {(empty) => (
+              <form.SubmitButton
+                variant="secondary"
+                disabled={empty}
+                icon={<Trash2 className="size-4" />}
+              >
+                {t("staff.documents.remove")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
+        </form.Form>
+      </form.AppForm>
     </Pane>
   );
 }

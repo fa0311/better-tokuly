@@ -352,7 +352,6 @@ export default {
       "イベントの賞品など、手動でバッジを付与するよ。理由は記録に残り、本人には表示されないよ。",
     player: "ユーザー",
     find: "さがす",
-    userNotFound: "ユーザーが見つからないよ",
     badge: "バッジ",
     pickBadge: "バッジをえらぶ",
     reason: "理由",

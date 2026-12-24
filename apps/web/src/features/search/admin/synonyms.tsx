@@ -1,18 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
 import { searchKeys } from "@tokuly/core/search";
+import { parseSynonyms, synonymsRule } from "@tokuly/core/search/rules";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
-import { MAX_WORDS, MIN_WORDS, parseWords } from "./words";
 
 /** Groups of words that find each other's documents ("スタンプ", "ステッカー", "sticker"). */
 export function Synonyms() {
@@ -128,45 +128,46 @@ export function Synonyms() {
 function GroupDialog({ group, onClose }: { group?: search.SynonymGroup; onClose(): void }) {
   const { t } = useTranslation(["search", "common"]);
   const queryClient = useQueryClient();
-  const [text, setText] = useState(group?.words.join("\n") ?? "");
-  const words = parseWords(text);
-  const valid = words.length >= MIN_WORDS && words.length <= MAX_WORDS;
-  const save = useMutation({
-    mutationFn: () => searchAdminClient().saveSynonymGroup({ id: group?.id ?? "", words }),
-    onSuccess: () => {
+  const form = useAppForm({
+    defaultValues: { words: group?.words.join("\n") ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await searchAdminClient().saveSynonymGroup({
+          id: group?.id ?? "",
+          words: parseSynonyms(value.words),
+        });
+      } catch (error) {
+        return showRefusal(formApi, error, { SYNONYMS_INVALID: "words" }, "search");
+      }
       toast.success(t("search:staff.synonyms.saved"));
       onClose();
-      return queryClient.invalidateQueries({ queryKey: searchKeys.admin.synonyms });
+      await queryClient.invalidateQueries({ queryKey: searchKeys.admin.synonyms });
     },
-    onError: (error) => toast.error(staffErrorMessage(error)),
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t(group ? "search:staff.synonyms.editTitle" : "search:staff.synonyms.addTitle")}
-      description={t("search:staff.synonyms.dialogLead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button onClick={() => save.mutate()} disabled={!valid} loading={save.isPending}>
-            {t("common:actions.save")}
-          </Button>
-        </>
-      }
-    >
-      <TextArea
-        label={t("search:staff.synonyms.words")}
-        hint={t("search:staff.synonyms.wordsHint", { count: words.length })}
-        error={words.length > MAX_WORDS ? t("search:staff.errors.SYNONYMS_INVALID") : undefined}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        rows={6}
-        autoCapitalize="none"
-        spellCheck={false}
-      />
-    </Dialog>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t(group ? "search:staff.synonyms.editTitle" : "search:staff.synonyms.addTitle")}
+        description={t("search:staff.synonyms.dialogLead")}
+        submitLabel={t("common:actions.save")}
+      >
+        <form.AppField name="words" validators={{ onChange: synonymsRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="search"
+              label={t("search:staff.synonyms.words")}
+              hint={t("search:staff.synonyms.wordsHint", {
+                count: parseSynonyms(field.state.value).length,
+              })}
+              rows={6}
+              autoCapitalize="none"
+              spellCheck={false}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

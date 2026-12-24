@@ -1,22 +1,22 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, quest, toDate } from "@tokuly/api";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
-import { type FormEvent, useState } from "react";
+import { badgeReasonRule } from "@tokuly/core/quest/rules";
+import { requiredRule } from "@tokuly/core/text-rules";
+import { useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserRow } from "#/components/identity";
-import { Button } from "#/components/ui/button";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { useStaffAccess } from "#/features/admin";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { questAdminClient, useBadgeCatalog, useLocalized } from "./api";
 import { SectionTitle, useBadgeName } from "./parts";
-
-const REASON_LIMIT = 500;
 
 /**
  * `/quest/admin` (admins only): giving a player a badge by hand — event
@@ -40,52 +40,50 @@ function AdminTools() {
   const badgeName = useBadgeName();
   const queryClient = useQueryClient();
   const catalog = useBadgeCatalog();
-  const [handle, setHandle] = useState("");
   const [player, setPlayer] = useState<common.UserSummary | null>(null);
-  const [badgeKey, setBadgeKey] = useState("");
-  const [reason, setReason] = useState("");
 
-  const find = useMutation({
-    mutationFn: async (value: string) =>
-      (await profileClient().getProfile({ by: { case: "handle", value } })).profile?.user,
-    onSuccess: (user) => {
+  const find = useAppForm({
+    defaultValues: { handle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const user = await profileClient()
+        .getProfile({ by: { case: "handle", value: value.handle.trim().replace(/^@/, "") } })
+        .then((response) => response.profile?.user)
+        .catch(() => undefined);
       setPlayer(user ?? null);
-      if (!user) toast.error(t("admin.userNotFound"));
-    },
-    onError: () => {
-      setPlayer(null);
-      toast.error(t("admin.userNotFound"));
+      if (!user) refuseField(formApi, "handle", "USER_NOT_FOUND");
     },
   });
 
-  const afterAction = () => {
-    setReason("");
-    void queryClient.invalidateQueries({ queryKey: ["quest", "admin"] });
-  };
-  const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "quest" }));
-  const target = { userId: player?.id ?? "", badgeKey, reason: reason.trim() };
-  const award = useMutation({
-    mutationFn: () => questAdminClient().awardBadge(target),
-    onSuccess: (response) => {
-      afterAction();
-      toast.success(t(response.awarded ? "admin.awarded" : "admin.alreadyOwned"));
+  const give = useAppForm({
+    defaultValues: { badgeKey: "", reason: "", action: "award" as "award" | "revoke" },
+    onSubmit: async ({ value, formApi }) => {
+      const target = {
+        userId: player?.id ?? "",
+        badgeKey: value.badgeKey,
+        reason: value.reason.trim(),
+      };
+      try {
+        if (value.action === "award") {
+          const { awarded } = await questAdminClient().awardBadge(target);
+          toast.success(t(awarded ? "admin.awarded" : "admin.alreadyOwned"));
+        } else {
+          const { revoked } = await questAdminClient().revokeBadge(target);
+          toast.success(t(revoked ? "admin.revoked" : "admin.notOwned"));
+        }
+      } catch (error) {
+        return showRefusal(
+          formApi,
+          error,
+          { REASON_REQUIRED: "reason", REASON_TOO_LONG: "reason" },
+          "quest",
+        );
+      }
+      // The same badge often goes to the next person: only the reason is asked anew.
+      formApi.reset({ ...value, reason: "" }, { keepDefaultValues: true });
+      await queryClient.invalidateQueries({ queryKey: ["quest", "admin"] });
     },
-    onError,
   });
-  const revoke = useMutation({
-    mutationFn: () => questAdminClient().revokeBadge(target),
-    onSuccess: (response) => {
-      afterAction();
-      toast.success(t(response.revoked ? "admin.revoked" : "admin.notOwned"));
-    },
-    onError,
-  });
-
-  const search = (event: FormEvent) => {
-    event.preventDefault();
-    const value = handle.trim().replace(/^@/, "");
-    if (value) find.mutate(value);
-  };
+  const badgeKey = useStore(give.store, (state) => state.values.badgeKey);
 
   // Special badges first: they are what is given by hand. Unearned secrets have no real key here.
   const families = [...(catalog.data?.families ?? [])].sort(
@@ -99,9 +97,7 @@ function AdminTools() {
         label: `${badge.emoji} ${badgeName(badge)} (${text(family.name)})`,
       })),
   );
-  // The server counts characters, not UTF-16 units.
-  const tooLong = Array.from(reason).length > REASON_LIMIT;
-  const ready = Boolean(player && badgeKey && reason.trim()) && !tooLong;
+  const ready = Boolean(player && badgeKey);
 
   return (
     <div className="flex flex-col gap-7">
@@ -109,20 +105,28 @@ function AdminTools() {
         <SectionTitle>{t("admin.give")}</SectionTitle>
         <p className="mt-1 text-sm text-ink-soft">{t("admin.giveHint")}</p>
 
-        <form method="post" onSubmit={search} className="mt-4 flex items-end gap-2">
-          <TextField
-            className="flex-1"
-            label={t("admin.player")}
-            placeholder="@handle"
-            value={handle}
-            onChange={(event) => setHandle(event.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-          />
-          <Button type="submit" variant="secondary" loading={find.isPending}>
-            {t("admin.find")}
-          </Button>
-        </form>
+        <find.AppForm>
+          <find.Form className="mt-4">
+            <FieldRow>
+              <find.AppField
+                name="handle"
+                validators={{ onChange: requiredRule("USER_NOT_FOUND") }}
+              >
+                {(field) => (
+                  <field.TextField
+                    className="min-w-0 flex-1"
+                    namespace="quest"
+                    label={t("admin.player")}
+                    placeholder="@handle"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                  />
+                )}
+              </find.AppField>
+              <find.SubmitButton variant="secondary">{t("admin.find")}</find.SubmitButton>
+            </FieldRow>
+          </find.Form>
+        </find.AppForm>
         {player && (
           <UserRow
             user={player}
@@ -132,35 +136,40 @@ function AdminTools() {
           />
         )}
 
-        <SelectField
-          className="mt-4"
-          label={t("admin.badge")}
-          value={badgeKey}
-          onChange={setBadgeKey}
-          disabled={catalog.isPending}
-          options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
-        />
-        <TextArea
-          className="mt-4"
-          label={t("admin.reason")}
-          hint={t("admin.reasonHint")}
-          error={tooLong ? t("errors.REASON_TOO_LONG") : undefined}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button disabled={!ready} loading={award.isPending} onClick={() => award.mutate()}>
-            {t("admin.award")}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={!ready}
-            loading={revoke.isPending}
-            onClick={() => revoke.mutate()}
-          >
-            {t("admin.revoke")}
-          </Button>
-        </div>
+        <give.AppForm>
+          <give.Form>
+            <give.AppField name="badgeKey">
+              {(field) => (
+                <SelectField
+                  className="mt-4"
+                  label={t("admin.badge")}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  disabled={catalog.isPending}
+                  options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
+                />
+              )}
+            </give.AppField>
+            <give.AppField name="reason" validators={{ onChange: badgeReasonRule }}>
+              {(field) => (
+                <field.TextArea
+                  className="mt-4"
+                  namespace="quest"
+                  label={t("admin.reason")}
+                  hint={t("admin.reasonHint")}
+                />
+              )}
+            </give.AppField>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <give.SubmitButton name="action" value="award" disabled={!ready}>
+                {t("admin.award")}
+              </give.SubmitButton>
+              <give.SubmitButton name="action" value="revoke" variant="danger" disabled={!ready}>
+                {t("admin.revoke")}
+              </give.SubmitButton>
+            </div>
+          </give.Form>
+        </give.AppForm>
       </section>
 
       <ActionLog player={player} />

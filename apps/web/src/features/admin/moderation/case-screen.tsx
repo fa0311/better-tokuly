@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, common, toMillis } from "@tokuly/api";
+import { STAFF_NOTE_MAX, staffNoteRule } from "@tokuly/core/admin/rules";
 import { ExternalLink, Hand, RotateCcw, ShieldAlert, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -17,7 +18,7 @@ import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-d
 import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
 import { categoryKey } from "../labels";
-import { ActionDialog, NOTE_MAX } from "../ui/action-dialog";
+import { ActionDialog } from "../ui/action-dialog";
 import { ConsolePage, Fact, Section } from "../ui/console-page";
 import { CopyableId } from "../ui/copy";
 import { useIsExtraWide } from "../ui/hooks";
@@ -476,7 +477,6 @@ function ResolutionCard({
       toast.success(t("moderation.toast.reopened"));
       return onChanged(response.moderationCase);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   return (
     <Section title={t("moderation.resolution.title")}>
@@ -524,9 +524,8 @@ function ResolutionCard({
         title={t("moderation.reopen.title")}
         description={t("moderation.reopen.description")}
         confirmLabel={t("moderation.reopen.confirm")}
-        loading={reopen.isPending}
         noteLabel={t("moderation.reopen.note")}
-        onConfirm={(texts) => reopen.mutate(texts.note)}
+        onConfirm={(texts) => reopen.mutateAsync(texts.note)}
       />
     </Section>
   );
@@ -609,15 +608,18 @@ function Notes({
   onAdded(): unknown;
 }) {
   const { t } = useTranslation("admin");
-  const [body, setBody] = useState("");
-  const add = useMutation({
-    mutationFn: () => moderationClient().addCaseNote({ caseId, body: body.trim() }),
-    onSuccess: () => {
-      setBody("");
-      toast.success(t("moderation.toast.noteAdded"));
-      return onAdded();
+  const form = useAppForm({
+    defaultValues: { body: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await moderationClient().addCaseNote({ caseId, body: value.body.trim() });
+        formApi.reset();
+        toast.success(t("moderation.toast.noteAdded"));
+        await onAdded();
+      } catch (error) {
+        showRefusal(formApi, error, { NOTE_INVALID: "body" }, "admin");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   return (
     <Section
@@ -637,32 +639,35 @@ function Notes({
           ))}
         </ul>
       )}
-      <form
-        method="post"
-        className={cn("flex flex-col gap-2 p-4", notes.length > 0 && "border-t-2 border-line")}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (body.trim()) add.mutate();
-        }}
-      >
-        <TextArea
-          aria-label={t("moderation.notes.add")}
-          placeholder={t("moderation.notes.placeholder")}
-          value={body}
-          maxLength={NOTE_MAX}
-          onChange={(event) => setBody(event.target.value)}
-        />
-        <Button
-          type="submit"
-          size="sm"
-          variant="secondary"
-          className="self-end"
-          disabled={!body.trim()}
-          loading={add.isPending}
+      <form.AppForm>
+        <form.Form
+          className={cn("flex flex-col gap-2 p-4", notes.length > 0 && "border-t-2 border-line")}
         >
-          {t("moderation.notes.add")}
-        </Button>
-      </form>
+          <form.AppField name="body" validators={{ onChange: staffNoteRule(true) }}>
+            {(field) => (
+              <field.TextArea
+                namespace="admin"
+                aria-label={t("moderation.notes.add")}
+                placeholder={t("moderation.notes.placeholder")}
+                maxLength={STAFF_NOTE_MAX}
+              />
+            )}
+          </form.AppField>
+
+          <form.Subscribe selector={(state) => state.values.body.trim() === ""}>
+            {(empty) => (
+              <form.SubmitButton
+                size="sm"
+                variant="secondary"
+                className="self-end"
+                disabled={empty}
+              >
+                {t("moderation.notes.add")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
+        </form.Form>
+      </form.AppForm>
     </Section>
   );
 }

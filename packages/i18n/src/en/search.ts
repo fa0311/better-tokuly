@@ -213,14 +213,14 @@ export default {
       empty: "No synonym groups yet",
       emptyBody: "Grouping spelling variants and rewordings makes search smarter.",
     },
-    errors: {
-      KIND_REQUIRED: "Choose a kind",
-      TERM_INVALID: "A term is 1 to 64 characters",
-      TERM_NOT_FOUND: "That term is not blocked",
-      NOTE_TOO_LONG: "A note can be up to 200 characters",
-      SYNONYMS_INVALID: "Enter 2 to 20 words of up to 64 characters each",
-      SYNONYM_GROUP_NOT_FOUND: "That synonym group was not found",
-      TOO_MANY_SYNONYM_GROUPS: "There can be up to 500 synonym groups",
-    },
+  },
+  errors: {
+    KIND_REQUIRED: "Choose a kind",
+    TERM_INVALID: "A term is 1 to 64 characters",
+    TERM_NOT_FOUND: "That term is not blocked",
+    NOTE_TOO_LONG: "A note can be up to 200 characters",
+    SYNONYMS_INVALID: "Enter 2 to 20 words of up to 64 characters each",
+    SYNONYM_GROUP_NOT_FOUND: "That synonym group was not found",
+    TOO_MANY_SYNONYM_GROUPS: "There can be up to 500 synonym groups",
   },
 } as const;

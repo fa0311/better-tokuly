@@ -39,18 +39,26 @@ export function useAssistSettings() {
   });
 }
 
+/** Stores the settings a change was answered with. */
+export function useStoreAssistSettings() {
+  const queryClient = useQueryClient();
+  return (settings: chat.AssistSettings | undefined) => {
+    queryClient.setQueryData(aiKeys.settings, settings);
+    void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
+  };
+}
+
 /** A mutation of the caller's settings that stores what the server answers; no answer: nothing was changed. */
 export function useAssistSettingsChange<T>(
   change: (input: T) => Promise<{ settings?: chat.AssistSettings } | undefined>,
   done?: string,
 ) {
-  const queryClient = useQueryClient();
+  const store = useStoreAssistSettings();
   return useMutation({
     mutationFn: change,
     onSuccess: (response) => {
       if (!response) return;
-      queryClient.setQueryData(aiKeys.settings, response.settings);
-      void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
+      store(response.settings);
       if (done) toast.success(done);
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -78,6 +86,5 @@ export function useAssistInstanceChange<T>(
       void queryClient.invalidateQueries({ queryKey: chatKeys.capabilities });
       toast.success(i18n.t("chat:aiAdmin.saved"));
     },
-    onError: (error) => toast.error(errorMessage(error)),
   });
 }

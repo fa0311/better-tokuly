@@ -1,14 +1,17 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { federation, toDate } from "@tokuly/api";
 import { policyKey } from "@tokuly/core/federation";
+import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
 import { nextCursor } from "@tokuly/core/query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -16,7 +19,6 @@ import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(federation.FederationAdminService);
@@ -225,83 +227,102 @@ function DecideDialog({
 }) {
   const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
-  const [host, setHost] = useState(initial.host);
-  const [policy, setPolicy] = useState(initial.policy);
-  const [reason, setReason] = useState("");
-  const save = useMutation({
-    mutationFn: () =>
-      adminClient().setInstancePolicy({ host: host.trim(), policy, reason: reason.trim() }),
-    onSuccess: () => {
+  const form = useAppForm({
+    defaultValues: { host: initial.host, policy: initial.policy, reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const host = value.host.trim();
+      try {
+        await adminClient().setInstancePolicy({
+          host,
+          policy: value.policy,
+          reason: value.reason.trim(),
+        });
+      } catch (error) {
+        return showRefusal(
+          formApi,
+          error,
+          { INVALID_HOST: "host", PUBLIC_SUFFIX: "host", REASON_REQUIRED: "reason" },
+          "federation",
+        );
+      }
       toast.success(
-        t("staff.saved", { host: host.trim(), policy: t(`staff.policies.${policyKey(policy)}`) }),
+        t("staff.saved", { host, policy: t(`staff.policies.${policyKey(value.policy)}`) }),
       );
       onClose();
-      return queryClient.invalidateQueries({ queryKey: KEY });
+      await queryClient.invalidateQueries({ queryKey: KEY });
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
   });
-  const suspending = policy === federation.InstancePolicy.SUSPEND;
+  const host = useStore(form.store, (state) => state.values.host);
+  const suspending = useStore(
+    form.store,
+    (state) => state.values.policy === federation.InstancePolicy.SUSPEND,
+  );
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("staff.dialogTitle", { host: host || "…" })}
-      footer={
-        <Button
-          variant={suspending ? "danger" : "primary"}
-          disabled={!host.trim() || !reason.trim() || save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {t("staff.save")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("staff.dialogTitle", { host: host || "…" })}
+        submitLabel={t("staff.save")}
+        cancelLabel={false}
+        danger={suspending}
+      >
         {!initial.host && (
-          <TextField
-            label={t("staff.host")}
-            placeholder="mastodon.example"
-            value={host}
-            onChange={(event) => setHost(event.target.value)}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
+          <form.AppField name="host" validators={{ onChange: serverHostRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="federation"
+                label={t("staff.host")}
+                placeholder="mastodon.example"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+            )}
+          </form.AppField>
         )}
         <fieldset className="flex flex-col gap-2">
           <legend className="px-1 pb-1 text-sm font-bold">{t("staff.policy")}</legend>
-          {POLICIES.map((entry) => (
-            <label
-              key={entry.name}
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-2xl border-2 px-3 py-2",
-                policy === entry.value ? "border-ink" : "border-line",
-              )}
-            >
-              <input
-                type="radio"
-                name="policy"
-                className="mt-1"
-                checked={policy === entry.value}
-                onChange={() => setPolicy(entry.value)}
-              />
-              <span>
-                <span className="block font-black">{t(`staff.policies.${entry.name}`)}</span>
-                <span className="block text-xs text-ink-soft">
-                  {t(`staff.policyHints.${entry.name}`)}
-                </span>
-              </span>
-            </label>
-          ))}
+          <form.AppField name="policy">
+            {(field) =>
+              POLICIES.map((entry) => (
+                <label
+                  key={entry.name}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-2xl border-2 px-3 py-2",
+                    field.state.value === entry.value ? "border-ink" : "border-line",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="policy"
+                    className="mt-1"
+                    checked={field.state.value === entry.value}
+                    onChange={() => field.handleChange(entry.value)}
+                  />
+                  <span>
+                    <span className="block font-black">{t(`staff.policies.${entry.name}`)}</span>
+                    <span className="block text-xs text-ink-soft">
+                      {t(`staff.policyHints.${entry.name}`)}
+                    </span>
+                  </span>
+                </label>
+              ))
+            }
+          </form.AppField>
         </fieldset>
-        <TextArea
-          label={t("staff.reason")}
-          hint={t("staff.reasonHint")}
-          maxLength={500}
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-        />
+        <form.AppField name="reason" validators={{ onChange: policyReasonRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="federation"
+              label={t("staff.reason")}
+              hint={t("staff.reasonHint")}
+              maxLength={POLICY_REASON_MAX}
+            />
+          )}
+        </form.AppField>
+
         {suspending && <p className="text-sm font-bold text-danger">{t("staff.suspendConfirm")}</p>}
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }
