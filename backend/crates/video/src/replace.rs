@@ -136,7 +136,7 @@ pub async fn request(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         "the archive of a live stream keeps its file"
     );
     let holder = videos::holder(video.id);
-    assets::admit(core, &[asset.id], assets::Audience::with_visibility(video.visibility)).await?;
+    assets::admit(core, &[asset.id], video.shown_to()).await?;
     let mut tx = core.db.begin().await?;
     ensure_unused_in(&mut tx, asset.id).await?;
     let locked = videos::find_in(&mut tx, video.id).await?.or_not_found("VIDEO_NOT_FOUND", "video not found")?;
@@ -173,8 +173,7 @@ pub async fn request(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     for asset_id in &released {
         assets::detach(&mut tx, *asset_id, &holder).await?;
     }
-    let shown = assets::Shown::as_admitted(assets::Audience::with_visibility(locked.visibility));
-    assets::attach(&mut *tx, asset.id, &holder, shown).await?;
+    assets::attach(&mut *tx, asset.id, &holder, assets::Shown::as_admitted(locked.shown_to())).await?;
     tx.commit().await?;
     delete_released(core, video.owner_id, released).await;
 

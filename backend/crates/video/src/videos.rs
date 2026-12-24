@@ -181,6 +181,17 @@ impl VideoRow {
         self.status == PUBLISHED
     }
 
+    /// Who the video shows its uploads to: nobody but the owner while it is a draft. From the
+    /// moment its publication is asked for, whoever the video is for: the gate is passed while
+    /// there is somebody to refuse, and what the check finds until its time comes withholds it.
+    pub(crate) fn shown_to(&self) -> assets::Audience {
+        shown_to(self.status, self.visibility)
+    }
+
+    pub(crate) fn is_draft(&self) -> bool {
+        self.status == DRAFT
+    }
+
     pub fn is_ready(&self) -> bool {
         self.processing == READY
     }
@@ -636,7 +647,8 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         None => None,
     };
     let uploads: Vec<Uuid> = std::iter::once(new.asset_id).chain(new.thumbnail_asset_id).collect();
-    let shown = assets::admit(core, &uploads, assets::Audience::with_visibility(visibility)).await?;
+    let audience = shown_to(if new.publish { SCHEDULED } else { DRAFT }, visibility);
+    let shown = assets::admit(core, &uploads, audience).await?;
     Ok(CheckedVideo {
         new: NewVideo { title, description, tags, game, allow_link, circle_id, ..new },
         channel,
@@ -742,6 +754,7 @@ pub(crate) fn chapters_json(chapters: &[Chapter]) -> AppResult<serde_json::Value
 /// Publishes `video` now, or at `publish_at`. A video that is still
 /// processing is scheduled for the moment it is ready (or `publish_at`,
 /// whichever is later). Publishing a video that is already live is a no-op.
+/// The caller has passed the gate for its audience ([`admit_published`]).
 pub(crate) async fn request_publish_in(
     core: &Core,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -770,6 +783,30 @@ pub(crate) async fn request_publish_in(
             .bind(at.max(current))
             .execute(&mut **tx)
             .await?;
+    }
+    let row = find_in(tx, video.id).await?.ok_or_else(not_found)?;
+    show_uploads_in(tx, &row).await
+}
+
+pub(crate) fn shown_to(status: i32, visibility: i32) -> assets::Audience {
+    if status == DRAFT { assets::Audience::CHOSEN } else { assets::Audience::with_visibility(visibility) }
+}
+
+/// The gate for everything `video` holds, before it is published for `visibility`; but for
+/// `leaving`, which the same change takes away.
+pub(crate) async fn admit_published(core: &Core, video: &VideoRow, visibility: i32, leaving: &[Uuid]) -> AppResult<()> {
+    assets::admit_held_by(core, &holder(video.id), leaving, shown_to(PUBLISHED, visibility)).await?;
+    Ok(())
+}
+
+/// Shows the uploads of `row` to whom the video is for now: after every change of its status or its
+/// visibility. What fewer people see from now on leaves the addresses it had
+/// (docs/domains/media.md, "Narrowed assets"), the file replaced a moment ago with it.
+pub(crate) async fn show_uploads_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, row: &VideoRow) -> AppResult<()> {
+    let audience = row.shown_to();
+    assets::set_shown(tx, &holder(row.id), assets::Shown::as_admitted(audience)).await?;
+    if audience == assets::Audience::CHOSEN {
+        assets::set_shown(tx, &crate::replace::retired_holder(row.id), assets::Shown::CHOSEN).await?;
     }
     Ok(())
 }
@@ -995,6 +1032,7 @@ pub(crate) async fn unpublish_in(
         .execute(&mut **tx)
         .await?;
     let row = find_in(tx, video.id).await?.ok_or_else(not_found)?;
+    show_uploads_in(tx, &row).await?;
     if video.is_published() {
         let channel =
             channels::find_in(tx, row.channel_id).await?.or_not_found("CHANNEL_NOT_FOUND", "channel not found")?;
@@ -1151,6 +1189,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
         return Ok(());
     }
     let row = find_in(&mut tx, video.id).await?.ok_or_else(not_found)?;
+    show_uploads_in(&mut tx, &row).await?;
     let named = named(&row.title);
     let request = outbound::NotificationRequest::new(
         row.owner_id,

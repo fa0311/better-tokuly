@@ -36,7 +36,10 @@ use tokuly_proto::{
     video::{SubtitleFormat, SubtitleTrack},
 };
 
-use crate::{validate, videos::VideoRow};
+use crate::{
+    validate,
+    videos::{self, VideoRow},
+};
 
 /// Largest subtitle file accepted, in bytes.
 pub const MAX_BYTES: usize = 1024 * 1024;
@@ -318,12 +321,13 @@ pub(crate) struct MovedFiles {
 /// The files of the video have left their public addresses. When that is because only chosen people see it
 /// from now on, its subtitles get addresses nobody was given, too, and the ones they had stop answering.
 pub(crate) async fn follow_file(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    let narrowed: Vec<(Uuid, i32)> = sqlx::query_as("SELECT id, visibility FROM videos WHERE asset_id = $1")
-        .bind(asset_id)
-        .fetch_all(&core.db)
-        .await?;
-    for (video_id, visibility) in narrowed {
-        if assets::Audience::with_visibility(visibility) != assets::Audience::CHOSEN {
+    let narrowed: Vec<(Uuid, i32, i32)> =
+        sqlx::query_as("SELECT id, status, visibility FROM videos WHERE asset_id = $1")
+            .bind(asset_id)
+            .fetch_all(&core.db)
+            .await?;
+    for (video_id, status, visibility) in narrowed {
+        if videos::shown_to(status, visibility) != assets::Audience::CHOSEN {
             continue;
         }
         let mut tx = core.db.begin().await?;
