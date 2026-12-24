@@ -137,15 +137,15 @@ impl Live {
     /// until the run is over, so two looks at the media server are never
     /// applied in the wrong order. (It expires by itself if its holder dies.)
     async fn reconcile_alone(&self) -> AppResult<()> {
-        let cache = &self.core.cache;
-        if !cache.set_nx(RECONCILE_LOCK, "1", RECONCILE_LOCK_TTL).await? {
-            return Ok(());
-        }
-        let reconciled = self.reconcile().await;
-        if let Err(error) = cache.del(RECONCILE_LOCK).await {
-            tracing::warn!(%error, "could not release the reconciler lock");
-        }
-        let report = reconciled?;
+        let live = self.clone();
+        let reconciled = self
+            .core
+            .cache
+            .locked(RECONCILE_LOCK.to_owned(), RECONCILE_LOCK_TTL, Duration::ZERO, move |_| async move {
+                live.reconcile().await
+            })
+            .await?;
+        let Some(report) = reconciled else { return Ok(()) };
         if report != Default::default() {
             tracing::info!(?report, "live streams reconciled");
         }

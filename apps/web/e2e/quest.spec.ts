@@ -40,6 +40,16 @@ interface MissionsJson {
 const missionsOf = (request: APIRequestContext, as: Account) =>
   rpc<MissionsJson>(request, `${QUEST}.MissionService/ListMissions`, {}, as);
 
+async function totalXpOf(request: APIRequestContext, as: Account): Promise<number> {
+  const { progress } = await rpc<{ progress?: { level?: { totalXp?: string } } }>(
+    request,
+    `${QUEST}.QuestService/GetProgress`,
+    {},
+    as,
+  );
+  return Number(progress?.level?.totalXp ?? 0);
+}
+
 async function coinsOf(request: APIRequestContext, as: Account): Promise<number> {
   const { balance } = await rpc<{ balance?: { coins?: string } }>(
     request,
@@ -148,6 +158,8 @@ test("XP pushed while the level was being read is not lost to that read", async 
   request,
   me,
 }) => {
+  // The 10 XP of signing up are in first: their push would pass for the login bonus's.
+  await expect.poll(() => totalXpOf(request, me), { timeout: SETTLE }).toBe(10);
   const connected = await pushes(page);
   const read = await holdAnswers(page, `${QUEST}.QuestService/GetProgress`);
   await page.goto("/quest");

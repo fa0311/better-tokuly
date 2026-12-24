@@ -59,12 +59,14 @@ pub mod takedown;
 pub mod telemetry;
 pub mod text;
 pub mod time;
+mod to_end;
 pub mod validation;
 pub mod view_events;
 pub mod wheres;
 
 pub use crate::core::{Core, CoreInner, SESSIONS_CUT_OFF_MARGIN};
 pub use crate::error::{AppError, AppResult};
+pub use crate::to_end::to_end;
 
 /// The handful of names nearly every domain module needs.
 pub mod prelude {

@@ -64,3 +64,8 @@ request which items led to a change.
     a caller of such a rule, search for the other writers and readers of the same state (other RPCs, edits
     after creation, transfers of ownership, scheduled jobs, column defaults, search documents, what already
     exists) and say in the pull request what you found.
+13. **A lock or mark that a dropped request leaves behind.** A client that hangs up drops its request at any
+    `await`, and what comes after never runs. A transaction undoes itself; a lock, a lease or an "in progress"
+    mark in Valkey or in a committed row does not, and turns the person's next requests away until it expires.
+    Take them with `Cache::locked` (a lock) or `Cache::claimed` (once per key, given back when the work fails),
+    and put anything else that is given back after an `await` inside `tokuly_core::to_end`, the taking included.

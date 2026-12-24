@@ -20,9 +20,11 @@ use serde::{Serialize, de::DeserializeOwned};
 
 use crate::error::{AppError, AppResult};
 
+mod held;
 mod read_through;
 mod shared_load;
 
+pub use held::Lock;
 pub use read_through::{Json, Kept, LONGEST_KEEP, Loaded, ReadThrough};
 
 /// Counts a hit in the window of `KEYS[1]` (`ARGV[1]` seconds) and returns
@@ -137,7 +139,8 @@ impl Cache {
     }
 
     /// Sets `key` only if it is absent; returns whether this call set it.
-    /// Useful as a short lock or an idempotency marker.
+    /// For a mark that nobody gives back (a cool-down, "seen already"). One
+    /// that is given back is [`Cache::locked`] or [`Cache::claimed`].
     pub async fn set_nx(&self, key: &str, value: &str, ttl: Duration) -> AppResult<bool> {
         let result: Option<String> = redis::cmd("SET")
             .arg(key)

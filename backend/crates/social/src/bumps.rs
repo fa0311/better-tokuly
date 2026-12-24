@@ -375,15 +375,15 @@ impl Social {
         let claim = pair_key("pair", Pair::of(caller, other));
         let bump_id = new_id();
         let cooldown = Duration::from_secs(self.cfg.bump_cooldown_seconds.max(1));
-        if cache.set_nx(&claim, &bump_id.to_string(), cooldown).await? {
-            return match self.create_bump(bump_id, caller, mine, candidate).await {
-                Ok(bump) => Ok(Some(bump)),
-                Err(e) => {
-                    // Let the next shake try again instead of waiting out the cool-down.
-                    let _ = cache.del(&claim).await;
-                    Err(e)
-                }
-            };
+        let social = self.clone();
+        // A bump that failed lets the next shake try again instead of waiting out the cool-down.
+        let bumped = cache
+            .claimed(claim.clone(), bump_id.to_string(), cooldown, async move {
+                social.create_bump(bump_id, caller, mine, candidate).await
+            })
+            .await?;
+        if bumped.is_some() {
+            return Ok(bumped);
         }
         // The other phone's request won the claim, or the two bumped moments
         // ago: return that bump rather than counting a second one.

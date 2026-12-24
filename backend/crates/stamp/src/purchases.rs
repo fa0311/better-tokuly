@@ -26,6 +26,7 @@ use tokuly_core::{
     events,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    to_end,
 };
 use tokuly_proto::common::{PageInfo, SubjectType};
 use tokuly_wallet::ledger;
@@ -201,12 +202,21 @@ impl Stamp {
                     (self.place_order(user_id, pack, expected_price).await?, true)
                 }
             };
-            if claim(&core.db, &order).await? {
-                match self.settle_claimed(&order, pack, pay, true).await? {
-                    Settled::Bought(charged) => return Ok(charged),
-                    Settled::Ended if !pay => continue,
-                    Settled::Ended => return Err(not_for_sale()),
+            // To its end, also when the buyer hangs up: the lease would keep
+            // them from the order they come back for.
+            let (stamp, pack_now) = (self.clone(), pack.clone());
+            let settled = to_end(async move {
+                if !claim(&stamp.core.db, &order).await? {
+                    return Ok(None);
                 }
+                stamp.settle_claimed(&order, &pack_now, pay, true).await.map(Some)
+            })
+            .await?;
+            match settled {
+                Some(Settled::Bought(charged)) => return Ok(charged),
+                Some(Settled::Ended) if !pay => continue,
+                Some(Settled::Ended) => return Err(not_for_sale()),
+                None => {}
             }
             // Someone else (a second tap) is settling it: wait for them.
             tries += 1;

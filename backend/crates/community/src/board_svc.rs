@@ -2,7 +2,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, to_end};
 use tokuly_proto::community::{mark_read_request::Target, *};
 
 use crate::{
@@ -139,7 +139,10 @@ impl CommunityBoardService for Domain {
             let (caller, _) = Caller::signed_in(&ctx)?;
             let req = request.to_owned_message();
             let (channel, access) = self.open_channel(&caller, &req.channel_id).await?;
-            let thread = self.create_thread(&access, &channel, &req).await?;
+            // To its end, also when the author hangs up: the slow-mode slot of
+            // a post that was not stored is given back.
+            let (community, author) = (self.clone(), access.clone());
+            let thread = to_end(async move { community.create_thread(&author, &channel, &req).await }).await?;
             let blocked = self.blocked(caller.user_id).await?;
             ok(CreateThreadResponse {
                 thread: self.thread_response(&access, &blocked, &thread).await?.into(),
@@ -443,8 +446,14 @@ impl CommunityBoardService for Domain {
             let (caller, _) = Caller::signed_in(&ctx)?;
             let req = request.to_owned_message();
             let (thread, access, blocked) = self.open_thread(&caller, &req.thread_id).await?;
+            let (community, author, hidden) = (self.clone(), access.clone(), blocked.clone());
+            // To its end, as in `create_thread`.
+            let reply = to_end(async move {
+                let view = View { access: &author, blocked: &hidden };
+                community.create_reply(&view, &thread, &req).await
+            })
+            .await?;
             let view = View { access: &access, blocked: &blocked };
-            let reply = self.create_reply(&view, &thread, &req).await?;
             ok(CreateReplyResponse {
                 reply: self.render_reply(Some(&view), &reply).await?.into(),
                 ..Default::default()
