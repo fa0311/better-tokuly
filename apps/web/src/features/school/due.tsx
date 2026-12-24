@@ -11,13 +11,19 @@ import {
   toLocalInput,
   urgencyKey,
 } from "@tokuly/core/school";
+import {
+  ASSIGNMENT_TITLE_MAX,
+  assignmentTitleRule,
+  SCHOOL_MEMO_MAX,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
 import { BellOff, Check, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { SwitchRow } from "#/components/ui/switch";
@@ -212,46 +218,46 @@ export function AssignmentDialog({
 }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState(assignment?.title ?? "");
-  const [subjectId, setSubjectId] = useState(assignment?.subject?.id ?? "");
   // A new assignment is due at the end of the account's tomorrow.
   const zone = useAccountTimeZone();
   const today = useAccountToday();
-  const [due, setDue] = useState(() =>
-    toLocalInput(
-      toDate(assignment?.dueAt) ?? new Date(zonedMoment(addDays(today, 1), 23 * 60 + 59, zone)),
-      zone,
-    ),
-  );
-  const [memo, setMemo] = useState(assignment?.memo ?? "");
-  const [remind, setRemind] = useState(assignment?.remind ?? true);
   const [deleting, setDeleting] = useState(false);
-  const dueDate = fromLocalInput(due, zone);
-
   const done = () => {
     refreshSchool(queryClient, "assignments");
     onClose();
   };
-  const save = useMutation({
-    mutationFn: async () => {
-      const dueAt = dueDate ? fromDate(dueDate) : undefined;
-      if (assignment)
-        await assignmentClient().updateAssignment({
-          assignmentId: assignment.id,
-          title,
-          subjectId,
-          dueAt,
-          memo,
-          remind,
-        });
-      else await assignmentClient().createAssignment({ title, subjectId, dueAt, memo, remind });
+  const form = useAppForm({
+    defaultValues: {
+      title: assignment?.title ?? "",
+      subjectId: assignment?.subject?.id ?? "",
+      due: toLocalInput(
+        toDate(assignment?.dueAt) ?? new Date(zonedMoment(addDays(today, 1), 23 * 60 + 59, zone)),
+        zone,
+      ),
+      memo: assignment?.memo ?? "",
+      remind: assignment?.remind ?? true,
     },
-    onSuccess: () => {
-      if (!assignment)
-        toast.success(remind ? t("assignments.addedWithReminder") : t("assignments.added"));
-      done();
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { title, subjectId, memo, remind } = value;
+        const due = fromLocalInput(value.due, zone);
+        const input = { title, subjectId, dueAt: due && fromDate(due), memo, remind };
+        if (assignment)
+          await assignmentClient().updateAssignment({ assignmentId: assignment.id, ...input });
+        else {
+          await assignmentClient().createAssignment(input);
+          toast.success(remind ? t("assignments.addedWithReminder") : t("assignments.added"));
+        }
+        done();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { ASSIGNMENT_TITLE_INVALID: "title", DUE_REQUIRED: "due", DUE_INVALID: "due" },
+          "school",
+        );
+      }
     },
-    onError: toastError,
   });
   const remove = useMutation({
     mutationFn: () => assignmentClient().deleteAssignment({ assignmentId: assignment?.id ?? "" }),
@@ -261,67 +267,84 @@ export function AssignmentDialog({
 
   return (
     <>
-      <Dialog
-        open
-        onOpenChange={(open) => !open && onClose()}
-        title={assignment ? t("assignments.edit") : t("assignments.add")}
-        footer={
-          <>
-            {assignment && (
+      <form.AppForm>
+        <FormDialog
+          open
+          onOpenChange={(open) => !open && onClose()}
+          title={assignment ? t("assignments.edit") : t("assignments.add")}
+          submitLabel={assignment ? t("common:actions.save") : t("assignments.addAction")}
+          aside={
+            assignment && (
               <Button
                 variant="ghost"
-                className="mr-auto text-danger"
+                className="text-danger"
                 icon={<Trash2 className="size-4" />}
                 onClick={() => setDeleting(true)}
               >
                 {t("common:actions.delete")}
               </Button>
+            )
+          }
+        >
+          <form.AppField name="title" validators={{ onChange: assignmentTitleRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("assignments.titleField")}
+                maxLength={ASSIGNMENT_TITLE_MAX}
+                placeholder={t("assignments.titlePlaceholder")}
+                autoFocus
+              />
             )}
-            <Button variant="ghost" onClick={onClose}>
-              {t("common:actions.cancel")}
-            </Button>
-            <Button
-              loading={save.isPending}
-              disabled={!title.trim() || !dueDate}
-              onClick={() => save.mutate()}
-            >
-              {assignment ? t("common:actions.save") : t("assignments.addAction")}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <TextField
-            label={t("assignments.titleField")}
-            value={title}
-            maxLength={80}
-            placeholder={t("assignments.titlePlaceholder")}
-            onChange={(event) => setTitle(event.target.value)}
-            autoFocus
-          />
-          <SubjectSelect value={subjectId} onChange={setSubjectId} />
-          <TextField
-            label={t("assignments.due")}
-            type="datetime-local"
-            value={due}
-            onChange={(event) => setDue(event.target.value)}
-          />
-          <TextArea
-            label={t("assignments.memo")}
-            value={memo}
-            maxLength={500}
-            onChange={(event) => setMemo(event.target.value)}
-          />
+          </form.AppField>
+          <form.AppField name="subjectId">
+            {(field) => (
+              <field.Control>
+                {(value: string, change) => <SubjectSelect value={value} onChange={change} />}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField
+            name="due"
+            validators={{
+              onChange: ({ value }) => (fromLocalInput(value, zone) ? undefined : "DUE_REQUIRED"),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("assignments.due")}
+                type="datetime-local"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="school"
+                label={t("assignments.memo")}
+                maxLength={SCHOOL_MEMO_MAX}
+              />
+            )}
+          </form.AppField>
           <div className="-mx-3">
-            <SwitchRow
-              label={t("assignments.remind")}
-              hint={t("assignments.remindHint")}
-              checked={remind}
-              onChange={setRemind}
-            />
+            <form.AppField name="remind">
+              {(field) => (
+                <field.Control>
+                  {(value: boolean, change) => (
+                    <SwitchRow
+                      label={t("assignments.remind")}
+                      hint={t("assignments.remindHint")}
+                      checked={value}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
           </div>
-        </div>
-      </Dialog>
+        </FormDialog>
+      </form.AppForm>
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

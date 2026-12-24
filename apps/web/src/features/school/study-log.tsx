@@ -11,13 +11,15 @@ import {
   studyTime,
   toLocalInput,
 } from "@tokuly/core/school";
+import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Nothing } from "#/features/create/nothing";
@@ -107,79 +109,109 @@ export function StudyLog() {
   );
 }
 
+/** What is wrong with the times of a form, said under its end. */
+function timesError(
+  times: { start: string; end: string },
+  zone: string,
+  timed?: { start: string; end: string },
+): "outside" | "TIME_RANGE_INVALID" | undefined {
+  const { outside, valid } = sessionTimesCheck(
+    {
+      ...times,
+      startedAt: fromLocalInput(times.start, zone),
+      endedAt: fromLocalInput(times.end, zone),
+    },
+    timed,
+  );
+  return outside ? "outside" : valid ? undefined : "TIME_RANGE_INVALID";
+}
+
 /** Logs study time after the fact. It counts in one's own totals, not in the friends' ranking. */
 function LogDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
   // Times are entered on the account's clock, like every time of the school area.
   const zone = useAccountTimeZone();
-  const [start, setStart] = useState(() => toLocalInput(new Date(Date.now() - 60 * 60_000), zone));
-  const [end, setEnd] = useState(() => toLocalInput(new Date(), zone));
-  const [subjectId, setSubjectId] = useState("");
-  const [memo, setMemo] = useState("");
-  const startedAt = fromLocalInput(start, zone);
-  const endedAt = fromLocalInput(end, zone);
-  const { valid } = sessionTimesCheck({ start, end, startedAt, endedAt });
-  const log = useMutation({
-    mutationFn: () =>
-      studyClient().logStudySession({
-        startedAt: startedAt && fromDate(startedAt),
-        endedAt: endedAt && fromDate(endedAt),
-        subjectId,
-        memo,
-      }),
-    onSuccess: () => {
-      toast.success(t("log.added"));
-      refreshSchool(queryClient, "study");
-      onClose();
+  const form = useAppForm({
+    defaultValues: {
+      start: toLocalInput(new Date(Date.now() - 60 * 60_000), zone),
+      end: toLocalInput(new Date(), zone),
+      subjectId: "",
+      memo: "",
     },
-    onError: toastError,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const startedAt = fromLocalInput(value.start, zone);
+        const endedAt = fromLocalInput(value.end, zone);
+        await studyClient().logStudySession({
+          startedAt: startedAt && fromDate(startedAt),
+          endedAt: endedAt && fromDate(endedAt),
+          subjectId: value.subjectId,
+          memo: value.memo,
+        });
+        toast.success(t("log.added"));
+        refreshSchool(queryClient, "study");
+        onClose();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { TIME_RANGE_INVALID: "end", SESSION_OVERLAPS: "end" },
+          "school",
+        );
+      }
+    },
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("log.addTitle")}
-      description={t("log.addLead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button loading={log.isPending} disabled={!valid} onClick={() => log.mutate()}>
-            {t("log.addAction")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextField
-            label={t("log.start")}
-            type="datetime-local"
-            value={start}
-            onChange={(event) => setStart(event.target.value)}
-          />
-          <TextField
-            label={t("log.end")}
-            type="datetime-local"
-            value={end}
-            onChange={(event) => setEnd(event.target.value)}
-          />
-        </div>
-        <SubjectSelect value={subjectId} onChange={setSubjectId} />
-        <TextField
-          label={t("timer.memo")}
-          value={memo}
-          maxLength={200}
-          placeholder={t("timer.memoPlaceholder")}
-          onChange={(event) => setMemo(event.target.value)}
-        />
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("log.addTitle")}
+        description={t("log.addLead")}
+        submitLabel={t("log.addAction")}
+      >
+        <FieldRow className="grid gap-3 sm:grid-cols-2">
+          <form.AppField name="start">
+            {(field) => (
+              <field.TextField namespace="school" label={t("log.start")} type="datetime-local" />
+            )}
+          </form.AppField>
+          <form.AppField
+            name="end"
+            validators={{
+              onChangeListenTo: ["start"],
+              onChange: ({ value, fieldApi }) =>
+                timesError({ start: fieldApi.form.state.values.start, end: value }, zone),
+            }}
+          >
+            {(field) => (
+              <field.TextField namespace="school" label={t("log.end")} type="datetime-local" />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="subjectId">
+          {(field) => (
+            <field.Control>
+              {(value: string, change) => <SubjectSelect value={value} onChange={change} />}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="school"
+              label={t("timer.memo")}
+              maxLength={SCHOOL_MEMO_MAX}
+              placeholder={t("timer.memoPlaceholder")}
+            />
+          )}
+        </form.AppField>
         <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
           {t("log.manualNote")}
         </p>
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
@@ -196,42 +228,43 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
     start: toLocalInput(toDate(session.startedAt) ?? new Date(), zone),
     end: toLocalInput(toDate(session.endedAt) ?? new Date(), zone),
   };
-  const [start, setStart] = useState(original.start);
-  const [end, setEnd] = useState(original.end);
-  const [subjectId, setSubjectId] = useState(session.subject?.id ?? "");
-  const [memo, setMemo] = useState(session.memo);
   const [deleting, setDeleting] = useState(false);
   const [cheersOpen, setCheersOpen] = useState(false);
   const timed = session.source !== school.SessionSource.MANUAL;
-  const timesChanged = start !== original.start || end !== original.end;
-  const startedAt = fromLocalInput(start, zone);
-  const endedAt = fromLocalInput(end, zone);
-  const { outside, valid } = sessionTimesCheck(
-    { start, end, startedAt, endedAt },
-    timed ? original : undefined,
-  );
-
   const done = () => {
     refreshSchool(queryClient, "study");
     onClose();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      studyClient().updateStudySession({
-        sessionId: session.id,
-        ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
-        ...(memo !== session.memo ? { memo } : {}),
-        // An untouched end keeps its seconds: only what was changed is sent as typed.
-        ...(timesChanged
-          ? {
-              startedAt:
-                start === original.start ? session.startedAt : startedAt && fromDate(startedAt),
-              endedAt: end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
-            }
-          : {}),
-      }),
-    onSuccess: done,
-    onError: toastError,
+  const form = useAppForm({
+    defaultValues: { ...original, subjectId: session.subject?.id ?? "", memo: session.memo },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { start, end, subjectId, memo } = value;
+        const startedAt = fromLocalInput(start, zone);
+        const endedAt = fromLocalInput(end, zone);
+        await studyClient().updateStudySession({
+          sessionId: session.id,
+          ...(subjectId !== (session.subject?.id ?? "") ? { subjectId } : {}),
+          ...(memo !== session.memo ? { memo } : {}),
+          // An untouched end keeps its seconds: only what was changed is sent as typed.
+          ...(start !== original.start || end !== original.end
+            ? {
+                startedAt:
+                  start === original.start ? session.startedAt : startedAt && fromDate(startedAt),
+                endedAt: end === original.end ? session.endedAt : endedAt && fromDate(endedAt),
+              }
+            : {}),
+        });
+        done();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { TIME_RANGE_INVALID: "end", SESSION_OVERLAPS: "end" },
+          "school",
+        );
+      }
+    },
   });
   const remove = useMutation({
     mutationFn: () => studyClient().deleteStudySession({ sessionId: session.id }),
@@ -244,54 +277,78 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
 
   return (
     <>
-      <Dialog
-        open
-        onOpenChange={(open) => !open && onClose()}
-        title={t("log.editTitle")}
-        description={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
-        footer={
-          <>
+      <form.AppForm>
+        <FormDialog
+          open
+          onOpenChange={(open) => !open && onClose()}
+          title={t("log.editTitle")}
+          description={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
+          submitLabel={t("common:actions.save")}
+          cancelLabel={false}
+          aside={
             <Button
               variant="ghost"
-              className="mr-auto text-danger"
+              className="text-danger"
               icon={<Trash2 className="size-4" />}
               onClick={() => setDeleting(true)}
             >
               {t("common:actions.delete")}
             </Button>
-            <Button loading={save.isPending} disabled={!valid} onClick={() => save.mutate()}>
-              {t("common:actions.save")}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <SubjectSelect value={subjectId} onChange={setSubjectId} />
-          <TextField
-            label={t("timer.memo")}
-            value={memo}
-            maxLength={200}
-            onChange={(event) => setMemo(event.target.value)}
-          />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextField
-              label={t("log.start")}
-              type="datetime-local"
-              value={start}
-              min={timed ? original.start : undefined}
-              max={timed ? original.end : undefined}
-              onChange={(event) => setStart(event.target.value)}
-            />
-            <TextField
-              label={t("log.end")}
-              type="datetime-local"
-              value={end}
-              min={timed ? original.start : undefined}
-              max={timed ? original.end : undefined}
-              onChange={(event) => setEnd(event.target.value)}
-              error={outside ? t("log.onlyShorter") : undefined}
-            />
-          </div>
+          }
+        >
+          <form.AppField name="subjectId">
+            {(field) => (
+              <field.Control>
+                {(value: string, change) => <SubjectSelect value={value} onChange={change} />}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("timer.memo")}
+                maxLength={SCHOOL_MEMO_MAX}
+              />
+            )}
+          </form.AppField>
+          <FieldRow className="grid gap-3 sm:grid-cols-2">
+            <form.AppField name="start">
+              {(field) => (
+                <field.TextField
+                  namespace="school"
+                  label={t("log.start")}
+                  type="datetime-local"
+                  min={timed ? original.start : undefined}
+                  max={timed ? original.end : undefined}
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="end"
+              validators={{
+                onChangeListenTo: ["start"],
+                onChange: ({ value, fieldApi }) => {
+                  const wrong = timesError(
+                    { start: fieldApi.form.state.values.start, end: value },
+                    zone,
+                    timed ? original : undefined,
+                  );
+                  return wrong === "outside" ? t("log.onlyShorter") : wrong;
+                },
+              }}
+            >
+              {(field) => (
+                <field.TextField
+                  namespace="school"
+                  label={t("log.end")}
+                  type="datetime-local"
+                  min={timed ? original.start : undefined}
+                  max={timed ? original.end : undefined}
+                />
+              )}
+            </form.AppField>
+          </FieldRow>
           <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
             {timed ? t("log.timedNote") : t("log.manualNote")}
           </p>
@@ -300,8 +357,8 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
               📣 {t("study.cheersCount", { count: session.cheerCount })}
             </Button>
           )}
-        </div>
-      </Dialog>
+        </FormDialog>
+      </form.AppForm>
       {cheersOpen && <CheersDialog sessionId={session.id} onClose={() => setCheersOpen(false)} />}
       <ConfirmDialog
         open={deleting}

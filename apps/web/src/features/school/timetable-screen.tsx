@@ -16,6 +16,12 @@ import {
   schoolKeys,
 } from "@tokuly/core/school";
 import {
+  SCHOOL_MEMO_MAX,
+  SCHOOL_NAME_MAX,
+  schoolLineRule,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
+import {
   CalendarOff,
   Check,
   Eraser,
@@ -34,8 +40,9 @@ import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { Skeleton } from "#/components/ui/page";
@@ -573,6 +580,13 @@ function BrushChoice({
   );
 }
 
+/** What is noted at a class: who teaches, where, a memo. */
+const noted = (entry: GridEntry | undefined) => ({
+  teacher: entry?.teacher ?? "",
+  room: entry?.room ?? "",
+  memo: entry?.memo ?? "",
+});
+
 /** One slot up close: who teaches where, a private memo, and removing the class. */
 function EntryDialog({
   term,
@@ -596,38 +610,35 @@ function EntryDialog({
     choices[0]?.weekPattern || school.WeekPattern.EVERY,
   );
   const entry = entryFor(slot, pattern) ?? choices[0];
-  const [form, setForm] = useState({
-    teacher: entry?.teacher ?? "",
-    room: entry?.room ?? "",
-    memo: entry?.memo ?? "",
+  const form = useAppForm({
+    defaultValues: noted(entry),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await timetableClient().putTimetableEntries({
+          termId: term.id,
+          entries: [
+            {
+              weekday,
+              period: period.number,
+              weekPattern: entry?.weekPattern || school.WeekPattern.EVERY,
+              subjectId: entry?.subject?.id ?? "",
+              color: entry?.color ?? "",
+              ...value,
+            },
+          ],
+        });
+        refreshSchool(queryClient, "timetable");
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, {}, "school");
+      }
+    },
   });
   const pick = (next: school.WeekPattern) => {
-    const other = entryFor(slot, next);
     setPattern(next);
-    setForm({ teacher: other?.teacher ?? "", room: other?.room ?? "", memo: other?.memo ?? "" });
+    form.reset(noted(entryFor(slot, next)), { keepDefaultValues: true });
   };
 
-  const save = useMutation({
-    mutationFn: () =>
-      timetableClient().putTimetableEntries({
-        termId: term.id,
-        entries: [
-          {
-            weekday,
-            period: period.number,
-            weekPattern: entry?.weekPattern || school.WeekPattern.EVERY,
-            subjectId: entry?.subject?.id ?? "",
-            color: entry?.color ?? "",
-            ...form,
-          },
-        ],
-      }),
-    onSuccess: () => {
-      refreshSchool(queryClient, "timetable");
-      onClose();
-    },
-    onError: toastError,
-  });
   const remove = useMutation({
     mutationFn: () =>
       timetableClient().deleteTimetableEntries({
@@ -643,31 +654,28 @@ function EntryDialog({
   if (!entry) return null;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("timetable.slotLabel", {
-        weekday: t(`weekdays.long.${weekday}`),
-        period: period.number,
-      })}
-      footer={
-        <>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("timetable.slotLabel", {
+          weekday: t(`weekdays.long.${weekday}`),
+          period: period.number,
+        })}
+        submitLabel={t("common:actions.save")}
+        cancelLabel={false}
+        aside={
           <Button
             variant="ghost"
-            className="mr-auto text-danger"
+            className="text-danger"
             icon={<Trash2 className="size-4" />}
             loading={remove.isPending}
             onClick={() => remove.mutate()}
           >
             {t("timetable.removeClass")}
           </Button>
-          <Button loading={save.isPending} onClick={() => save.mutate()}>
-            {t("common:actions.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
+        }
+      >
         {choices.length > 1 && (
           <Segmented
             label={t("timetable.pattern")}
@@ -687,30 +695,39 @@ function EntryDialog({
           {entry.weekPattern === school.WeekPattern.A && <Chip>{t("timetable.weekA")}</Chip>}
           {entry.weekPattern === school.WeekPattern.B && <Chip>{t("timetable.weekB")}</Chip>}
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <TextField
-            label={t("subjects.teacher")}
-            value={form.teacher}
-            maxLength={40}
-            placeholder={entry.subject?.teacher}
-            onChange={(event) => setForm({ ...form, teacher: event.target.value })}
-          />
-          <TextField
-            label={t("subjects.room")}
-            value={form.room}
-            maxLength={40}
-            placeholder={entry.subject?.room}
-            onChange={(event) => setForm({ ...form, room: event.target.value })}
-          />
-        </div>
-        <TextArea
-          label={t("timetable.memo")}
-          hint={t("timetable.memoHint")}
-          value={form.memo}
-          maxLength={500}
-          onChange={(event) => setForm({ ...form, memo: event.target.value })}
-        />
-      </div>
-    </Dialog>
+        <FieldRow className="grid grid-cols-2 gap-3">
+          <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("subjects.teacher")}
+                maxLength={SCHOOL_NAME_MAX}
+                placeholder={entry.subject?.teacher}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("subjects.room")}
+                maxLength={SCHOOL_NAME_MAX}
+                placeholder={entry.subject?.room}
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="school"
+              label={t("timetable.memo")}
+              hint={t("timetable.memoHint")}
+              maxLength={SCHOOL_MEMO_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
