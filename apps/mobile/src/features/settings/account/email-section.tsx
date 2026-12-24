@@ -20,6 +20,7 @@ const FIELD_OF_REASON = {
   EMAIL_INVALID: "email",
   EMAIL_TAKEN: "email",
   EMAIL_UNCHANGED: "email",
+  EMAIL_DOMAIN_BLOCKED: "email",
 } as const;
 
 /** The sign-in email: whether it is verified, sending the verification mail again, changing it. */

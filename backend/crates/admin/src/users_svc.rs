@@ -81,8 +81,9 @@ impl UserAdminService for Admin {
             Self::check_may_sanction(&staff, &target)?;
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
-            let action =
-                self.warn(&mut tx, &staff, &target, Sanction { reason: &reason, note: &note, case: None }).await?;
+            let action = self
+                .warn(&mut tx, &staff, &target, Sanction::direct(&reason, &note, self.cfg.moderation_appeal_days))
+                .await?;
             tx.commit().await?;
             ok(WarnUserResponse { action: self.action_to_proto(&action).await?.into(), ..Default::default() })
         })
@@ -110,10 +111,16 @@ impl UserAdminService for Admin {
             self.limit_sanctions(&staff).await?;
             let mut tx = self.core.db.begin().await?;
             let (action, changed) = self
-                .suspend(&mut tx, &staff, &target, Sanction { reason: &reason, note: &note, case: None }, expires_at)
+                .suspend(
+                    &mut tx,
+                    &staff,
+                    &target,
+                    Sanction::direct(&reason, &note, self.cfg.moderation_appeal_days),
+                    expires_at,
+                )
                 .await?;
             tx.commit().await?;
-            self.after_suspension(&target, changed, &reason, expires_at).await;
+            self.after_suspension(&target, changed, &action).await;
             ok(SuspendUserResponse {
                 user: self.admin_user(target.id).await?.into(),
                 action: self.action_to_proto(&action).await?.into(),

@@ -203,6 +203,7 @@ export const LOG_ACTION_KEYS: Record<community.ModerationAction, string> = {
   [M.CONTENT_TAKEN_DOWN]: "contentTakenDown",
   [M.EVENT_REMOVED]: "eventRemoved",
   [M.INVITE_REVOKED]: "inviteRevoked",
+  [M.CONTENT_RESTORED]: "contentRestored",
 };
 
 /** The actions the log can be narrowed to. */

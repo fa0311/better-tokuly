@@ -11,6 +11,7 @@ export { DELETING, type DeletablePost, deletable } from "./deleting";
 export { ABOUT, AFTER, nextStep, ON_MAP, type Step, type Steps } from "./next";
 export {
   callAgain,
+  chatAdds,
   gatheringOffers,
   messageTo,
   type Offers,

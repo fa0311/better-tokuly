@@ -94,6 +94,7 @@ const EMAIL_FIELD_OF_REASON = {
   EMAIL_INVALID: "email",
   EMAIL_TAKEN: "email",
   EMAIL_UNCHANGED: "email",
+  EMAIL_DOMAIN_BLOCKED: "email",
 } as const;
 
 function ChangeEmailDialog({

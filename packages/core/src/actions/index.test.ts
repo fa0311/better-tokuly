@@ -11,6 +11,7 @@ import {
   AFTER,
   type Client,
   callAgain,
+  chatAdds,
   gatheringOffers,
   messageTo,
   nextStep,
@@ -56,6 +57,7 @@ const post = (kind: Subjects["post"]["kind"]): Subjects["post"] => ({
   placeId: "s1",
   author: { handle: "aoi" },
 });
+const TAKES = { messages: true, calls: true };
 const viewer = (status: community.MembershipStatus, more: object = {}) =>
   create(community.CommunityViewerSchema, {
     status,
@@ -75,7 +77,7 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   place: { subject: { id: "s1" }, said: { named: true, shared: true, own: HERE } },
   point: { subject: { ...HERE, name: "駅" }, said: { own: HERE } },
   me: { subject: {}, said: {} },
-  post: { subject: post("note"), said: { mine: false, comments: true } },
+  post: { subject: post("note"), said: { mine: false, comments: true, reach: TAKES } },
   plan: {
     subject: { id: "l1", at: HERE },
     said: { myRole: plans.PlanRole.GUEST, status: plans.PlanStatus.ACTIVE, over: false },
@@ -189,7 +191,7 @@ describe("what waits", () => {
   it("names the issue that builds it", () => {
     for (const client of CLIENTS)
       for (const { waits, subject, action } of leads(client))
-        if (waits !== undefined) expect([2212, 2229], `${subject} ${action}`).toContain(waits);
+        if (waits !== undefined) expect(waits, `${subject} ${action}`).toBe(2229);
   });
 
   it("is on no surface", () => {
@@ -251,6 +253,7 @@ describe("offers", () => {
       "wayThere",
       "plan",
       "hangout",
+      "reel",
       "alert",
       "profile",
       "share",
@@ -380,6 +383,31 @@ describe("offers", () => {
     expect(ids("moment")).not.toContain("save");
     expect(ids("moment", true)).not.toContain("react");
     expect(ids("note", true)).not.toContain("report");
+  });
+
+  it("offers to answer a story or a moment only where its author takes messages", () => {
+    const ids = (kind: Subjects["post"]["kind"], reach: Said["post"]["reach"]) =>
+      all("post", "mapCard", "app", {
+        subject: post(kind),
+        said: { mine: false, comments: true, reach },
+      }).slots.map((slot) => slot.id);
+    for (const kind of ["story", "moment"] as const) {
+      expect(ids(kind, TAKES)).toContain("answer");
+      expect(ids(kind, { messages: false, calls: true })).not.toContain("answer");
+      expect(ids(kind, undefined)).not.toContain("answer");
+    }
+    // A note is answered in the open.
+    expect(ids("note", undefined)).toContain("answer");
+  });
+
+  it("starts a plan with the friend or the group one talks to, beside what can be sent", () => {
+    for (const client of CLIENTS) {
+      const paths = (talk: Parameters<typeof chatAdds>[0]) =>
+        chatAdds(talk, client).map(({ path }) => path);
+      expect(paths({ friend })).toEqual(["/plans/new?invite=u1&handle=aoi"]);
+      expect(paths({ conversationId: "c1", open: true })).toEqual(["/plans/new?group=c1"]);
+      expect(paths({ conversationId: "c1", open: false })).toEqual([]);
+    }
   });
 
   it("asks who is not a member to join where a member answers", () => {

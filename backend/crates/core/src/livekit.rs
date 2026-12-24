@@ -91,6 +91,7 @@ fn unavailable(reason: &'static str, message: String, cause: String) -> AppError
         reason: Cow::Borrowed(reason),
         message: Cow::Owned(message),
         source: Some(anyhow::anyhow!(cause)),
+        detail: None,
     }
 }
 

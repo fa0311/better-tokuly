@@ -18,7 +18,9 @@
 //! (an invitation, a shared position). `Guest` RPCs read content everyone
 //! may see, and answer a caller without an account only where the operator
 //! lets guests look around (`guest_viewing`, off on a closed server); with
-//! it off they are `SignedIn`. The handlers check the caller again
+//! it off they are `SignedIn`. `Suspended` RPCs are all a suspended account can
+//! call beyond `Anyone` and `Guest`: they take its appeal token, which is no
+//! credential anywhere else. The handlers check the caller again
 //! themselves.
 //!
 //! The table fails closed: **an RPC that is not listed cannot be called
@@ -26,7 +28,7 @@
 //! RPC adds its line, having looked at what it reads and writes; a test in
 //! `tokuly-dev` walks the API's descriptor set and fails for any RPC
 //! missing here.
-use Caller::{Anyone, Guest, SignedIn};
+use Caller::{Anyone, Guest, SignedIn, Suspended};
 use Rule::{Any, Read, Session, With, Write};
 
 /// Who may call an RPC.
@@ -39,6 +41,9 @@ pub enum Caller {
     Guest,
     /// Only a signed-in caller (a session or a token).
     SignedIn,
+    /// A signed-in caller, or a suspended account: that one has no session,
+    /// and brings the appeal token of its refused sign-in in the request.
+    Suspended,
 }
 
 /// How an RPC may be reached with an API token.
@@ -89,6 +94,16 @@ pub fn caller_for(path: &str) -> Option<Caller> {
     methods.iter().find(|(name, _, _)| *name == method).map(|(_, _, caller)| *caller)
 }
 
+/// The RPCs a suspended account can call with its appeal token.
+pub fn open_to_suspended() -> impl Iterator<Item = String> {
+    TABLE.iter().flat_map(|(service, methods)| {
+        methods
+            .iter()
+            .filter(|(_, _, caller)| *caller == Suspended)
+            .map(move |(method, _, _)| format!("/{service}/{method}"))
+    })
+}
+
 /// Every listed RPC as `(path, access)`, for the API reference and for tests.
 pub fn classified() -> impl Iterator<Item = (String, Access)> {
     TABLE.iter().flat_map(|(service, methods)| {
@@ -114,6 +129,17 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ReopenCase", Session, SignedIn),
         ("TakedownContent", Session, SignedIn),
         ("ListModerationActions", Session, SignedIn),
+    ]),
+    ("tokuly.admin.v1.DecisionService", &[
+        ("ListMyDecisions", Session, Suspended),
+        ("GetMyDecision", Session, Suspended),
+        ("AppealDecision", Session, Suspended),
+    ]),
+    ("tokuly.admin.v1.AppealService", &[
+        ("ListAppeals", Session, SignedIn),
+        ("GetAppeal", Session, SignedIn),
+        ("TakeAppeal", Session, SignedIn),
+        ("AnswerAppeal", Session, SignedIn),
     ]),
     ("tokuly.admin.v1.UserAdminService", &[
         ("SearchUsers", Session, SignedIn),

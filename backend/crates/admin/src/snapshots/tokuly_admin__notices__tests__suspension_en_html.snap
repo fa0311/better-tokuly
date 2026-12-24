@@ -2,4 +2,4 @@
 source: crates/admin/src/notices.rs
 expression: mail.html
 ---
-<p>Thank you for using Tokuly.</p><p>We found activity on your account that breaks the community rules, so the account has been suspended. You cannot sign in while it is suspended.</p><p>Reason: spam<br/>Suspended: permanently</p><p>If you believe this is a mistake, reply to this email and let us know.</p>
+<p>Thank you for using Tokuly.</p><p>We found activity on your account that breaks the community rules, so the account has been suspended. You cannot sign in while it is suspended.</p><p>Reason: spam<br/>Suspended: permanently</p><p>If you think this is wrong, you can appeal once, until 2026-11-30 00:00 (UTC). Sign in on this page to see the decision and to appeal:<br/>https://tokuly.example/login</p>

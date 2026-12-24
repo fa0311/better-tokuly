@@ -186,6 +186,15 @@ describe("what a subject opens", () => {
     await expect(find({ friends })).rejects.toThrow("offline");
   });
 
+  it("is a friend's reel or one's own, and nobody else's", async () => {
+    const found = (id: string) =>
+      findSubject(new QueryClient(), server({ friends: ["aoi"] }), { kind: "reel", id }, "me");
+    expect(mapSubject({ reel: "aoi" })).toEqual({ kind: "reel", id: "aoi" });
+    expect(await found("aoi")).toEqual({ kind: "reel", userId: "aoi" });
+    expect(await found("me")).toEqual({ kind: "reel", userId: "me" });
+    expect(await found("stranger")).toBeNull();
+  });
+
   it("is a place with its point, and a point as it is", async () => {
     const queryClient = new QueryClient();
     const place = create(geo.PlaceSchema, { id: "p", center: { lat: 1, lng: 2 } });

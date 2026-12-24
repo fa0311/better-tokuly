@@ -1312,6 +1312,72 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
     return cases?.[0]?.id ?? "";
   });
 
+  const decisions = await step(
+    "decisions",
+    { open: "", sent: "", answered: "", appeal: "" },
+    async () => {
+      // Not the admin's own decisions: whoever decided does not answer the appeal.
+      const moderator = await named("tsubasa", "つばさ");
+      await rpc(
+        request,
+        "tokuly.admin.v1.UserAdminService/SetUserRoles",
+        { userId: moderator.userId, roles: ["moderator"] },
+        admin,
+      );
+      const warn = async (reason: string) => {
+        const { action } = await rpc<{ action: { id: string } }>(
+          request,
+          "tokuly.admin.v1.UserAdminService/WarnUser",
+          { userId: me.userId, reason },
+          moderator,
+        );
+        return action.id;
+      };
+      const sent = await warn("コミュニティルール「いやがらせ」にあたるコメントがありました。");
+      const open = await warn("コミュニティルール「宣伝」にあたる投稿が続いています。");
+      const answered = await warn("コミュニティルール「なりすまし」にあたるプロフィールでした。");
+      const appealTo = (decisionId: string, text: string) =>
+        rpc(request, "tokuly.admin.v1.DecisionService/AppealDecision", { decisionId, text }, me);
+      await appealTo(
+        sent,
+        "友だちとの冗談のやりとりで、相手もそのことを知っています。もう一度確認してください。",
+      );
+      await appealTo(answered, "本人のアカウントです。プロフィールの写真も自分のものです。");
+      const { appeals } = await rpc<{ appeals?: { id: string; action: { id: string } }[] }>(
+        request,
+        "tokuly.admin.v1.AppealService/ListAppeals",
+        { page: { limit: 100 } },
+        admin,
+      );
+      const appealOf = (decisionId: string) =>
+        appeals?.find(({ action }) => action.id === decisionId)?.id ?? "";
+      await rpc(
+        request,
+        "tokuly.admin.v1.AppealService/AnswerAppeal",
+        {
+          appealId: appealOf(answered),
+          outcome: "APPEAL_OUTCOME_REVERSED",
+          answer: "ご本人のアカウントであることを確認しました。ご不便をおかけしました。",
+        },
+        admin,
+      );
+      return { open, sent, answered, appeal: appealOf(sent) };
+    },
+  );
+  const suspended = await named("nagi", "なぎ");
+  await step("suspended account", undefined, async () => {
+    await rpc(
+      request,
+      "tokuly.admin.v1.UserAdminService/SuspendUser",
+      {
+        userId: suspended.userId,
+        reason: "コミュニティルール「宣伝」にあたる投稿を、警告のあとも続けていました。",
+        suspensionSeconds: 7 * 86_400,
+      },
+      admin,
+    );
+  });
+
   // ── Notifications: what the friends did above reached me; a few more. ─
   await step("notifications", undefined, async () => {
     await rpc(
@@ -1355,6 +1421,9 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
     dev,
     mailLinks,
     moderationCase: adminCase,
+    decisions: { open: decisions.open, sent: decisions.sent, answered: decisions.answered },
+    appeal: decisions.appeal,
+    suspended: person(suspended),
     gaps,
   };
 }

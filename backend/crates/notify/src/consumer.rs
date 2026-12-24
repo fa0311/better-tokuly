@@ -18,6 +18,7 @@ use tokuly_core::{
     events::Event,
     outbound::{NOTIFY_TOPIC, NotificationRequest},
     prelude::*,
+    takedown::{RESTORED_TOPIC, Restored},
 };
 use tokuly_proto::notify::{NotificationReceived, UnreadCount, notify_event::Event as NotifyEventKind};
 
@@ -50,6 +51,7 @@ pub const TOPICS: &[&str] = &[
     USER_BLOCKED_TOPIC,
     USER_UNBLOCKED_TOPIC,
     CONTENT_REMOVED_TOPIC,
+    RESTORED_TOPIC,
     COMMENT_EDITED_TOPIC,
     INTERACTION_EDITED_TOPIC,
     // `withdraw::RULES`
@@ -267,6 +269,7 @@ impl Notify {
                 let deleted: UserDeleted = event.data()?;
                 self.purge_user(deleted.user_id).await
             }
+            RESTORED_TOPIC => self.forget_withdrawn(event.data::<Restored>()?.subject_id).await,
             _ => match withdraw::withdrawal_of(&event)? {
                 Some(withdrawal) => self.withdraw(&withdrawal).await,
                 None => Ok(()),

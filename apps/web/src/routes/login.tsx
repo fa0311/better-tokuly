@@ -1,11 +1,13 @@
 import { startAuthentication } from "@simplewebauthn/browser";
 import { useStore } from "@tanstack/react-form";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { appealTokenOf } from "@tokuly/core/decisions";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
+import { onDemand } from "#/components/on-demand";
 import { Button } from "#/components/ui/button";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
@@ -32,6 +34,13 @@ export const Route = createFileRoute("/login")({
   component: Login,
 });
 
+/** Few ever see it, so it is not in what the form waits for. */
+const SuspendedAccount = onDemand(
+  () => import("#/features/decisions/suspended-account").then((module) => module.SuspendedAccount),
+  "notice",
+  "spinner",
+);
+
 /** A refusal of the second step: a wrong code is the code field's; a wrong password is the form's. */
 const FIELD_OF_REASON = { INVALID_TOTP: "totpCode" } as const;
 
@@ -44,6 +53,8 @@ function Login() {
   /** The second step: the account asks for a code. */
   const [needsTotp, setNeedsTotp] = useState(false);
   const [error, setError] = useState<string>();
+  /** The account is suspended: what the refusal lets it do, kept in memory only. */
+  const [appealToken, setAppealToken] = useState<string>();
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const passkeys = usePasskeysAvailable();
   const capabilities = useAuthCapabilities();
@@ -71,6 +82,8 @@ function Login() {
         await api().session.adopt(response);
         await finish();
       } catch (refusal) {
+        const token = appealTokenOf(refusal);
+        if (token) return setAppealToken(token);
         setError(refuseFields(formApi, refusal, FIELD_OF_REASON));
       }
     },
@@ -94,10 +107,26 @@ function Login() {
       await finish();
     } catch (e) {
       // Dismissing the browser's passkey sheet is not an error worth showing.
-      if (!(e instanceof Error && e.name === "NotAllowedError")) setError(errorMessage(e));
+      if (e instanceof Error && e.name === "NotAllowedError") return;
+      const token = appealTokenOf(e);
+      if (token) return setAppealToken(token);
+      setError(errorMessage(e));
     } finally {
       setPasskeyBusy(false);
     }
+  }
+
+  if (appealToken) {
+    return (
+      <SuspendedAccount
+        appealToken={appealToken}
+        onBack={() => {
+          setAppealToken(undefined);
+          setNeedsTotp(false);
+          form.reset();
+        }}
+      />
+    );
   }
 
   return (

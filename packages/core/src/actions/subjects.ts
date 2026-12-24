@@ -141,6 +141,8 @@ export interface Said {
     whereId?: string;
     /** `Moment.locked`: the viewer has not posted theirs yet. */
     locked?: moments.Moment["locked"];
+    /** What its author takes from the viewer: an answer to a story or a moment is a message to them. */
+    reach?: Said["friend"]["reach"];
   };
   /** `PlanService/GetPlan`. */
   plan: Pick<plans.Plan, "myRole" | "status" | "over">;
@@ -319,7 +321,6 @@ const FRIEND: readonly Action<"friend">[] = [
         : said.reel === false
           ? { key: "map:stories.empty" }
           : true,
-    waits: { app: 2212 },
   },
   {
     id: "showOnMap",
@@ -424,7 +425,7 @@ const OWN_PIN: readonly Action<"ownPin">[] = [
   { id: "checkIn" },
   { id: "note" },
   { id: "plan", path: () => "/plans/new" },
-  { id: "reel", waits: { app: 2212 } },
+  { id: "reel" },
   // `LocationService/CreateLiveShare`
   { id: "shareLocation" },
   { id: "ghost" },
@@ -437,6 +438,9 @@ const ANSWERED: readonly PostKind[] = ["note", "story", "moment"];
 const SAVED: readonly PostKind[] = ["note", "short", "video", "stream"];
 /** Nobody reacts to or answers these of their own. */
 const FOR_OTHERS: readonly PostKind[] = ["story", "moment"];
+
+/** Answered in the author's chat (`ConversationService/OpenDirect`), so only if they take messages. */
+const BY_MESSAGE: readonly PostKind[] = ["story", "moment"];
 
 const POST_PAGE: Record<PostKind, string> = {
   note: "/notes",
@@ -458,7 +462,8 @@ const POST: readonly Action<"post">[] = [
     // One slot: an answer or the comments, by the kind.
     id: "answer",
     fits: ({ kind }) => ANSWERED.includes(kind),
-    allowed: (said, { kind }) => toOthers(said, kind),
+    allowed: (said, { kind }) =>
+      BY_MESSAGE.includes(kind) && !said.reach?.messages ? "never" : toOthers(said, kind),
   },
   {
     id: "comments",

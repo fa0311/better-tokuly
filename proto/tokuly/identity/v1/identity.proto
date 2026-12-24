@@ -36,8 +36,9 @@ import "tokuly/common/v1/options.proto";
 // HttpOnly cookie and leaves `refresh_token` empty in responses.
 service AuthService {
   // Creates an account and signs it in.
-  // Errors: CHALLENGE_REQUIRED (see GetChallenge), REGISTRATION_CLOSED, INVITE_REQUIRED (the server takes sign-ups
-  // by invitation only and `invite_code` is not the current code of an
+  // Errors: CHALLENGE_REQUIRED (see GetChallenge), REGISTRATION_CLOSED, NETWORK_BLOCKED (this server takes no
+  // sign-ups from the caller's network), EMAIL_DOMAIN_BLOCKED (nor with addresses of this domain), INVITE_REQUIRED
+  // (the server takes sign-ups by invitation only and `invite_code` is not the current code of an
   // account in good standing), EMAIL_INVALID, PASSWORD_TOO_WEAK,
   // HANDLE_INVALID, HANDLE_RESERVED, HANDLE_TAKEN, DISPLAY_NAME_INVALID,
   // BIRTHDATE_INVALID, AGE_RESTRICTED (under the minimum age), EMAIL_TAKEN,
@@ -45,8 +46,10 @@ service AuthService {
   rpc SignUp(SignUpRequest) returns (AuthResponse);
   // Signs in with email or handle and password. With two-factor on and no
   // `totp_code` the answer is `mfa_required` instead of tokens.
-  // Errors: INVALID_CREDENTIALS, INVALID_TOTP, ACCOUNT_BANNED,
-  // TOO_MANY_ACCOUNTS (`add_account`).
+  // Errors: INVALID_CREDENTIALS, INVALID_TOTP, ACCOUNT_BANNED (after the
+  // second factor, with the detail `AccountSuspended`), NETWORK_BLOCKED (this server takes no sign-ins from the
+  // caller's network) and EMAIL_DOMAIN_BLOCKED (nor from accounts with an address of this domain), both
+  // once everything given was right, TOO_MANY_ACCOUNTS (`add_account`).
   rpc SignIn(SignInRequest) returns (AuthResponse);
   // Exchanges a refresh token (body or cookie) for a new token pair.
   // Errors: REFRESH_INVALID, SESSION_EXPIRED, REFRESH_TOKEN_REUSE,
@@ -89,7 +92,7 @@ service AuthService {
   rpc BeginPasskeySignIn(BeginPasskeySignInRequest) returns (BeginPasskeySignInResponse);
   // Signs in with the passkey's assertion.
   // Errors: PASSKEY_EXPIRED, PASSKEY_INVALID, PASSKEY_UNKNOWN, PASSKEY_FAILED,
-  // ACCOUNT_BANNED, TOO_MANY_ACCOUNTS (`add_account`).
+  // ACCOUNT_BANNED, NETWORK_BLOCKED, EMAIL_DOMAIN_BLOCKED, TOO_MANY_ACCOUNTS (`add_account`).
   rpc FinishPasskeySignIn(FinishPasskeySignInRequest) returns (AuthResponse);
 
   // Mails a verification link to the account's address; signed-in callers only.
@@ -101,7 +104,7 @@ service AuthService {
   // an undo link (7 days, once) and stays reserved for it until then
   // (sign-up and ChangeEmail treat it as taken). The undo restores the
   // address with its original verification.
-  // Errors: TOKEN_INVALID, EMAIL_TAKEN (the link stays usable).
+  // Errors: TOKEN_INVALID, EMAIL_TAKEN and EMAIL_DOMAIN_BLOCKED (the link stays usable).
   rpc VerifyEmail(VerifyEmailRequest) returns (VerifyEmailResponse);
   // Mails a reset link when the address belongs to an account; the answer is
   // the same either way.
@@ -118,7 +121,8 @@ service AuthService {
   rpc StartDeviceLogin(StartDeviceLoginRequest) returns (StartDeviceLoginResponse);
   // The poll: `status` says whether the code was approved. An unknown or
   // expired code answers EXPIRED.
-  // Errors: ACCOUNT_BANNED.
+  // Errors: ACCOUNT_BANNED, NETWORK_BLOCKED and EMAIL_DOMAIN_BLOCKED (this server takes no sign-ins from where the
+  // new device is). Each ends the login: polling again answers EXPIRED.
   rpc PollDeviceLogin(PollDeviceLoginRequest) returns (PollDeviceLoginResponse);
   // What a code asks for, so the user can compare it with the device. Needs a
   // signed-in caller.
@@ -262,6 +266,15 @@ message AuthResponse {
   bool mfa_required = 5;
   // Names the session in `ListSessions` and `RevokeSession`.
   string session_id = 6;
+}
+
+// The error detail of ACCOUNT_BANNED where the caller has just shown that the
+// account is theirs (a password with its second factor, a passkey, a device
+// login).
+message AccountSuspended {
+  // Opens `tokuly.admin.v1.DecisionService` for the suspended account, and
+  // nothing else, for an hour.
+  string appeal_token = 1;
 }
 
 message RefreshTokenRequest {
@@ -636,7 +649,8 @@ service AccountService {
   // link is opened (`AuthService.VerifyEmail`). An address that belongs to
   // another account is answered like any other (so the RPC does not reveal who
   // is registered) but is sent no link.
-  // Errors: INVALID_CREDENTIALS, EMAIL_INVALID, EMAIL_UNCHANGED.
+  // Errors: INVALID_CREDENTIALS, EMAIL_INVALID, EMAIL_UNCHANGED, EMAIL_DOMAIN_BLOCKED (this server
+  // takes no addresses of this domain).
   rpc ChangeEmail(ChangeEmailRequest) returns (ChangeEmailResponse);
 
   // The account's sessions, one per signed-in device.

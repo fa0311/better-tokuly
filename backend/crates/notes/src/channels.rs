@@ -122,6 +122,18 @@ pub(crate) async fn uncount_notes(tx: &mut Transaction<'_, Postgres>, gone: &Has
     Ok(())
 }
 
+/// Counts a note that is back in its channel, unless it had been taken out of it.
+pub(crate) async fn count_restored_note(tx: &mut Transaction<'_, Postgres>, note_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE note_channels c SET note_count = c.note_count + 1
+         FROM notes n WHERE n.id = $1 AND n.channel_removed_at IS NULL AND c.id = n.channel_id",
+    )
+    .bind(note_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// The references shown on notes for these channels.
 pub(crate) async fn refs(core: &Core, channel_ids: &[Uuid]) -> AppResult<HashMap<Uuid, ChannelRef>> {
     if channel_ids.is_empty() {

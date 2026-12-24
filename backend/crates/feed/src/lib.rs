@@ -34,7 +34,7 @@
 //! - [`gone`]: telling open maps what is not theirs to show any more.
 use std::{ops::Deref, sync::Arc, time::Duration};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, takedown::Kept};
 use tokuly_geo::Geo;
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
@@ -108,6 +108,11 @@ impl Feed {
         let news_ranker =
             NewsRanker::configured(&cfg, core.cfg.model_policy()).map(|model| core.models.register(model));
 
+        core.takedowns.register(&[Kept {
+            // Where it happened goes with an entry, also where it is no subject's.
+            needs: &[("geo_wheres", "where_id")],
+            ..Kept::hanging("feed", "activities")
+        }]);
         core.exporters.register(Arc::new(maintenance::FeedExporter { core: core.clone() }));
         core.subjects.register(
             SubjectType::SUBJECT_TYPE_NEWS_ARTICLE,

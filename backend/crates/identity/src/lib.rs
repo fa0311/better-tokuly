@@ -36,6 +36,7 @@ pub mod access_blocks;
 mod account_svc;
 pub mod age;
 pub mod answers;
+pub mod appeals;
 mod auth_svc;
 pub mod birthdate;
 pub mod birthdays;

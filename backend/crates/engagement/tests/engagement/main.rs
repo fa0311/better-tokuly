@@ -8,4 +8,5 @@ mod interactions;
 mod lifecycle;
 mod links;
 mod moderation;
+mod restores;
 mod revocation;

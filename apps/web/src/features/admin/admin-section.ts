@@ -4,6 +4,7 @@ import {
   Inbox,
   LayoutDashboard,
   Megaphone,
+  Scale,
   ScrollText,
   ShieldBan,
   SlidersHorizontal,
@@ -30,6 +31,14 @@ export default [
     icon: Gavel,
     needs: "moderator",
     label: label("moderation"),
+  },
+  {
+    id: "appeals",
+    order: 15,
+    to: "/admin/appeals",
+    icon: Scale,
+    needs: "moderator",
+    label: label("appeals"),
   },
   {
     id: "users",

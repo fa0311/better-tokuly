@@ -342,7 +342,7 @@ fit their order; "new" is an entity the transaction creates.
 | Topics | Key | Locked by the producer |
 |---|---|---|
 | `activity.recorded` | `subject` or `none` | what the entry is about, by some producers |
-| `admin.content.released`, `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
+| `admin.content.expunged`, `admin.content.released`, `admin.content.removed`, `admin.content.restored` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
 | `admin.server_setting.changed` | `none` | — |
 | `ask.answer.deleted`, `ask.answer.published`, `ask.question.stored` | `question` | the question |

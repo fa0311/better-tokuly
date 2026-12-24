@@ -25,6 +25,8 @@ export type Surface =
   | "row"
   /** Beside a person named inside something else: a member, a streak, who is free. */
   | "aside"
+  /** What a conversation's 「＋」 has besides things to send. */
+  | "chatAdd"
   /** A call that is over, in the history and in its conversation: the way to call again. */
   | "callAgain"
   /** Over one photo or video that fills the screen. */
@@ -62,6 +64,7 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
   aside: { front: 1, only: ["message"] },
+  chatAdd: { front: 1, only: ["plan"] },
   callAgain: { front: 1, only: ["call"] },
   viewer: { front: 2 },
   createSheet: { front: Number.POSITIVE_INFINITY },
@@ -156,16 +159,37 @@ export function messageTo(
   client: Client,
 ): Slot | undefined {
   if (!person) return undefined;
-  const said: Said["friend"] = {
-    relationship: identity.Relationship.UNSPECIFIED,
-    reach,
-    location: undefined,
-    own: null,
-    ghost: undefined,
-    reel: "unknown",
-    now: 0,
-  };
+  const said = known({ relationship: identity.Relationship.UNSPECIFIED, reach });
   return offers("friend", person, said, { surface: "aside", client }).front[0];
+}
+
+/** A person of whom no more than this is known. */
+const known = (told: Pick<Said["friend"], "relationship" | "reach">): Said["friend"] => ({
+  ...told,
+  location: undefined,
+  own: null,
+  ghost: undefined,
+  reel: "unknown",
+  now: 0,
+});
+
+/**
+ * What a conversation's 「＋」 offers to make with the people in it (`chatAdd`): a plan with the
+ * friend one talks to, or with a group.
+ */
+export function chatAdds(
+  talk:
+    | { friend: Pick<common.UserSummary, "id" | "handle"> }
+    | { conversationId: string; open: boolean },
+  client: Client,
+): Slot[] {
+  const where = { surface: "chatAdd", client } as const;
+  if ("friend" in talk) {
+    const said = known({ relationship: identity.Relationship.FRIENDS, reach: undefined });
+    return offers("friend", talk.friend, said, where).front;
+  }
+  const { conversationId, open } = talk;
+  return offers("group", { conversationId }, { open, calls: "unknown", full: false }, where).front;
 }
 
 /**

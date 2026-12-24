@@ -164,10 +164,7 @@ impl Identity {
         client: Option<&ClientInfo>,
         meta: &ClientMeta,
     ) -> AppResult<Issued> {
-        let admitted = self
-            .admit(Attempt::SignIn, &meta.ip, user.email.as_deref())
-            .await?
-            .ok_or_else(crate::auth_svc::wrong_credentials)?;
+        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
         self.create_session_with(user, client, meta, SessionOrigin::default(), admitted).await
     }
 
@@ -301,7 +298,7 @@ impl Identity {
             return Err(invalid());
         }
         if user.banned_at.is_some() {
-            return Err(AppError::denied("ACCOUNT_BANNED", "this account has been suspended"));
+            return Err(crate::appeals::suspended());
         }
 
         let refresh_token = match self.rotate(row.id, &hashes, meta).await? {

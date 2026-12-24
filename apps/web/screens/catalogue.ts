@@ -36,7 +36,7 @@ export interface Screen {
    * What a person does once the screen has settled, for a state no address reaches (a press that
    * turns something on). It ends when the new state shows; the screen settles again before the shot.
    */
-  act?: (page: Page, variant: string) => Promise<void>;
+  act?: (page: Page, variant: string, world: World) => Promise<void>;
   /**
    * Failed requests that are the screen's own answer (a lookup that finds nothing): still written
    * down with the shot, not counted as a problem.
@@ -103,7 +103,16 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("start", {
     "index.tsx": guest(),
-    "login.tsx": guest(),
+    "login.tsx": guest({
+      variants: ["form", "suspended"],
+      act: async (page, variant, w) => {
+        if (variant !== "suspended") return;
+        await page.locator('input[autocomplete~="username"]').fill(w.suspended.handle);
+        await page.locator('input[type="password"]').fill(w.password);
+        await page.locator('form button[type="submit"]').click();
+        await page.getByTestId("decision").waitFor({ timeout: 15_000 });
+      },
+    }),
     "signup.tsx": guest(),
     "reset-password.tsx": guest({
       variants: ["request", "link"],
@@ -455,6 +464,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/announcements.$announcementId.tsx": member({
       params: (w) => ({ announcementId: w.announcement }),
     }),
+    "_app/decisions.index.tsx": owner(),
+    "_app/decisions.$decisionId.tsx": owner({
+      variants: ["open", "sent", "answered"],
+      params: (w, variant) => ({ decisionId: w.decisions[variant as keyof typeof w.decisions] }),
+    }),
   }),
 
   ...area("settings", {
@@ -537,6 +551,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/admin.moderation.index.tsx": admin(),
     "_app/admin.moderation.$caseId.tsx": admin({ params: (w) => ({ caseId: w.moderationCase }) }),
     "_app/admin.moderation.log.tsx": admin(),
+    "_app/admin.appeals.index.tsx": admin(),
+    "_app/admin.appeals.$appealId.tsx": admin({ params: (w) => ({ appealId: w.appeal }) }),
     "_app/admin.announcements.index.tsx": admin(),
     "_app/admin.announcements.new.tsx": admin(),
     "_app/admin.announcements.$announcementId.tsx": admin({

@@ -666,6 +666,7 @@ export default {
       channelDeleted: "チャンネルを削除した",
       communityUpdated: "コミュニティの設定を変えた",
       contentTakenDown: "運営がコンテンツを削除した",
+      contentRestored: "運営がコンテンツを元に戻した",
       eventRemoved: "イベントを取り下げた",
       inviteRevoked: "招待を無効にした",
     },

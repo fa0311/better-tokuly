@@ -1404,6 +1404,8 @@ enum ModerationAction {
   // A moderator removed or cancelled someone else's event.
   MODERATION_ACTION_EVENT_REMOVED = 29;
   MODERATION_ACTION_INVITE_REVOKED = 30;
+  // Site moderation took back that it took a thread or a reply down.
+  MODERATION_ACTION_CONTENT_RESTORED = 31;
 }
 
 // A decision about a hidden post.

@@ -1038,6 +1038,12 @@
 # (TOKULY_MODERATION_EVIDENCE_DAYS; console; restart: api, worker)
 # moderation_evidence_days = 90
 
+# Days a person has to appeal against a decision (a removal, a warning, a suspension, a withheld
+# upload). What a removal took is kept that long, and until an appeal is answered, so that it can be
+# given back.
+# (TOKULY_MODERATION_APPEAL_DAYS; console; restart: api, worker)
+# moderation_appeal_days = 30
+
 # Minutes between two measurements of what the object store holds, by kind (the dashboard's storage
 # numbers and the `tokuly.storage.*` metrics). A measurement lists every object, a thousand per
 # request. 0 turns it off.

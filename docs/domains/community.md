@@ -175,6 +175,8 @@ Consumed (durable consumer `community`, `Community::handle_event`, every handler
 - `admin.content.removed` — `COMMUNITY` closes the community; `COMMUNITY_THREAD`, `_REPLY`, `_EVENT` remove the item
   and write `CONTENT_TAKEN_DOWN` into the community's log; retained like anything removed. The owner is not notified
   here (admin does).
+- `admin.content.restored` — a thread or reply is shown again, unless it had been deleted or hidden before, and
+  `CONTENT_RESTORED` is written into the log.
 - `media.asset.deleted` — icons, banners and covers are cleared; the image leaves posts; a reply that was only the
   image is deleted.
 

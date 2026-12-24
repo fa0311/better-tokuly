@@ -17,7 +17,9 @@ use chrono::{DateTime, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{outbound, prelude::*};
 use tokuly_identity::{moderation::set_banned_on, session_source::AccountChanged};
-use tokuly_proto::admin::ModerationActionKind;
+use tokuly_proto::admin::ModerationActionKind::{
+    self, MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
+};
 
 use crate::{
     Admin,
@@ -32,6 +34,8 @@ use crate::{
 const END_LIFTED: &str = "lifted";
 const END_EXPIRED: &str = "expired";
 const END_SUPERSEDED: &str = "superseded";
+/// An appeal found it wrong.
+const END_REVERSED: &str = "reversed";
 
 /// Suspensions lifted per pass of the expiry worker.
 const EXPIRY_BATCH: i64 = 200;
@@ -67,11 +71,40 @@ pub(crate) struct Sanction<'a> {
     pub note: &'a str,
     /// The case being resolved, when the sanction is its outcome.
     pub case: Option<&'a CaseRow>,
+    /// The decision it takes the place of, in answer to an appeal. The answer
+    /// tells the person; it has no appeal of its own.
+    pub replaces: Option<&'a ActionRow>,
+    /// Days the person has to appeal.
+    pub appeal_days: i32,
 }
 
 impl<'a> Sanction<'a> {
+    /// A sanction from an account's page, without a case.
+    pub fn direct(reason: &'a str, note: &'a str, appeal_days: i32) -> Self {
+        Self { reason, note, case: None, replaces: None, appeal_days }
+    }
+
+    /// An audit entry about it: whatever it is for may hide its author.
+    fn audit(&self, entry: Audit) -> Audit {
+        match self.replaces {
+            Some(replaced) => entry.about_hidden(replaced),
+            None => entry.for_case(self.case),
+        }
+    }
+
     fn action(&self, kind: ModerationActionKind, staff: &Staff, target: &Target) -> NewAction<'a> {
-        let action = NewAction::new(kind, Some(staff.id)).target(Some(target.id)).texts(self.reason, self.note);
+        let action = NewAction::new(kind, Some(staff.id))
+            .target(Some(target.id))
+            .texts(self.reason, self.note)
+            .appealable(self.appeal_days)
+            .replacing(self.replaces.map(|action| action.id));
+        if let Some(replaced) = self.replaces {
+            let action = action.case(replaced.case_id).hidden_target(replaced.target_hidden);
+            return match replaced.subject() {
+                Some((subject_type, subject_id)) => action.subject(subject_type, subject_id, &replaced.subject_title),
+                None => action,
+            };
+        }
         match self.case {
             Some(case) => action
                 .case(Some(case.id))
@@ -80,6 +113,10 @@ impl<'a> Sanction<'a> {
             None => action,
         }
     }
+}
+
+fn action_id_of(action: Option<&ActionRow>) -> Option<Uuid> {
+    action.map(|action| action.id)
 }
 
 /// Serializes every suspension change of one account (suspend, lift, expiry)
@@ -166,14 +203,15 @@ impl Admin {
         target: &Target,
         sanction: Sanction<'_>,
     ) -> AppResult<ActionRow> {
-        outbound::notify(&mut *conn, &notices::warning(target.id, sanction.reason)).await?;
         let action =
             sanction.action(ModerationActionKind::MODERATION_ACTION_KIND_WARN, staff, target).insert(conn).await?;
-        Audit::by(staff, "user.warned")
-            .user(target.id)
-            .for_case(sanction.case)
+        if sanction.replaces.is_none() {
+            outbound::notify(&mut *conn, &notices::warning(target.id, action.id, sanction.reason)).await?;
+        }
+        sanction
+            .audit(Audit::by(staff, "user.warned").user(target.id))
             .reason(sanction.reason)
-            .after(serde_json::json!({ "note": sanction.note, "case_id": sanction.case.map(|c| c.id) }))
+            .after(serde_json::json!({ "note": sanction.note, "case_id": action.case_id, "replaces": action_id_of(sanction.replaces) }))
             .record(&mut *conn)
             .await?;
         Ok(action)
@@ -204,24 +242,22 @@ impl Admin {
         .bind(staff.id)
         .fetch_optional(&mut *conn)
         .await?;
+        let kind = match expires_at {
+            Some(_) => SUSPEND,
+            None => BAN,
+        };
+        let action = sanction.action(kind, staff, target).expires(expires_at).insert(&mut *conn).await?;
         let suspension_id: Uuid =
             sqlx::query_scalar("INSERT INTO user_suspensions (user_id, moderator_id, case_id, reason, expires_at) VALUES ($1, $2, $3, $4, $5) RETURNING id")
                 .bind(target.id)
                 .bind(staff.id)
-                .bind(sanction.case.map(|c| c.id))
+                .bind(action.case_id)
                 .bind(sanction.reason)
                 .bind(expires_at)
                 .fetch_one(&mut *conn)
                 .await?;
-
-        let kind = match expires_at {
-            Some(_) => ModerationActionKind::MODERATION_ACTION_KIND_SUSPEND,
-            None => ModerationActionKind::MODERATION_ACTION_KIND_BAN,
-        };
-        let action = sanction.action(kind, staff, target).expires(expires_at).insert(conn).await?;
-        Audit::by(staff, "user.suspended")
-            .user(target.id)
-            .for_case(sanction.case)
+        sanction
+            .audit(Audit::by(staff, "user.suspended").user(target.id))
             .reason(sanction.reason)
             .before(serde_json::json!({ "suspended": target.banned_at.is_some(), "replaced_suspension_id": replaced }))
             .after(serde_json::json!({
@@ -229,7 +265,8 @@ impl Admin {
                 "permanent": expires_at.is_none(),
                 "expires_at": expires_at,
                 "note": sanction.note,
-                "case_id": sanction.case.map(|c| c.id),
+                "case_id": action.case_id,
+                "replaces": action_id_of(sanction.replaces),
             }))
             .record(&mut *conn)
             .await?;
@@ -239,38 +276,137 @@ impl Admin {
     /// Lifts an account's suspension or ban on a staff member's request.
     pub(crate) async fn lift_suspension(&self, staff: &Staff, target: &Target, note: &str) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        lock_sanctions(&mut tx, target.id).await?;
+        let changed = self.lift_on(&mut tx, staff, target, note, END_LIFTED).await?;
+        tx.commit().await?;
+        self.identity.account_changed(changed).await;
+        self.send_mail(target.email.clone(), notices::suspension_lifted_mail(&target.locale));
+        Ok(())
+    }
+
+    /// Lifts the suspension in force inside the caller's transaction.
+    async fn lift_on(
+        &self,
+        conn: &mut PgConnection,
+        staff: &Staff,
+        target: &Target,
+        note: &str,
+        cause: &str,
+    ) -> AppResult<AccountChanged> {
+        lock_sanctions(conn, target.id).await?;
         // Re-read under the lock: the expiry worker may have lifted it already.
         let banned: bool = sqlx::query_scalar("SELECT banned_at IS NOT NULL FROM users WHERE id = $1")
             .bind(target.id)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut *conn)
             .await?;
         ensure!(banned, precondition, "USER_NOT_SUSPENDED", "this account is not suspended");
-        let changed = set_banned_on(&mut tx, target.id, None).await?;
+        let changed = set_banned_on(conn, target.id, None).await?;
         let ended: Option<Uuid> = sqlx::query_scalar(
             "UPDATE user_suspensions SET ended_at = now(), end_cause = $2, ended_by = $3 WHERE user_id = $1 AND ended_at IS NULL RETURNING id",
         )
         .bind(target.id)
-        .bind(END_LIFTED)
+        .bind(cause)
         .bind(staff.id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(&mut *conn)
         .await?;
         NewAction::new(ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND, Some(staff.id))
             .target(Some(target.id))
             .texts("", note)
-            .insert(&mut tx)
+            .insert(&mut *conn)
             .await?;
         Audit::by(staff, "user.unsuspended")
             .user(target.id)
             .reason(note)
             .before(serde_json::json!({ "suspended": true, "suspension_id": ended }))
             .after(serde_json::json!({ "suspended": false }))
-            .record(&mut *tx)
+            .record(&mut *conn)
             .await?;
-        tx.commit().await?;
-        self.identity.account_changed(changed).await;
-        self.send_mail(target.email.clone(), notices::suspension_lifted_mail(&target.locale));
-        Ok(())
+        Ok(changed)
+    }
+
+    /// Whether the suspension that `action` imposed is the one in force.
+    pub(crate) async fn suspension_in_force<'e, E: sqlx::PgExecutor<'e>>(
+        executor: E,
+        action: &ActionRow,
+    ) -> AppResult<bool> {
+        Ok(Self::suspension_by(executor, action).await?.is_some())
+    }
+
+    /// The suspension in force, if `action` imposed it. The two were written in
+    /// one transaction, whose start is the `created_at` of both, and an account
+    /// is suspended at most once in one.
+    async fn suspension_by<'e, E: sqlx::PgExecutor<'e>>(executor: E, action: &ActionRow) -> AppResult<Option<Uuid>> {
+        if !action.is(SUSPEND) && !action.is(BAN) {
+            return Ok(None);
+        }
+        Ok(sqlx::query_scalar(
+            "SELECT id FROM user_suspensions WHERE user_id = $1 AND created_at = $2 AND ended_at IS NULL",
+        )
+        .bind(action.target_user_id)
+        .bind(action.created_at)
+        .fetch_optional(executor)
+        .await?)
+    }
+
+    /// Takes back the suspension that `action` imposed, inside the caller's
+    /// transaction that marks the action undone. Where it is in force, the
+    /// account gets back the standing it had: free, or suspended by the
+    /// decision this one had replaced, if that still stands and has not run
+    /// out. Where it is not, only the mark goes. Returns what to announce after
+    /// the commit ([`Identity::account_changed`]) when the account changed.
+    ///
+    /// [`Identity::account_changed`]: tokuly_identity::Identity::account_changed
+    pub(crate) async fn reverse_suspension(
+        &self,
+        conn: &mut PgConnection,
+        staff: &Staff,
+        target: &Target,
+        action: &ActionRow,
+        note: &str,
+    ) -> AppResult<Option<AccountChanged>> {
+        lock_sanctions(conn, target.id).await?;
+        let Some(suspension_id) = Self::suspension_by(&mut *conn, action).await? else { return Ok(None) };
+        // The last one before it that was not itself taken back, if this one
+        // replaced it and it has not run out.
+        let earlier: Option<(Uuid, String, Option<DateTime<Utc>>)> = sqlx::query_as(
+            "SELECT id, reason, expires_at FROM (
+                 SELECT s.id, s.reason, s.expires_at, s.end_cause FROM user_suspensions s
+                 WHERE s.user_id = $1 AND s.created_at < $2 AND s.end_cause <> $4
+                   AND NOT EXISTS (SELECT 1 FROM moderation_actions a
+                                   WHERE a.target_user_id = s.user_id AND a.created_at = s.created_at
+                                     AND a.kind IN (4, 5) AND a.undone_at IS NOT NULL)
+                 ORDER BY s.created_at DESC LIMIT 1
+             ) before
+             WHERE end_cause = $3 AND (expires_at IS NULL OR expires_at > now())",
+        )
+        .bind(target.id)
+        .bind(action.created_at)
+        .bind(END_SUPERSEDED)
+        .bind(END_REVERSED)
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some((earlier_id, reason, expires_at)) = earlier else {
+            return self.lift_on(conn, staff, target, note, END_REVERSED).await.map(Some);
+        };
+        sqlx::query("UPDATE user_suspensions SET ended_at = now(), end_cause = $2, ended_by = $3 WHERE id = $1")
+            .bind(suspension_id)
+            .bind(END_REVERSED)
+            .bind(staff.id)
+            .execute(&mut *conn)
+            .await?;
+        sqlx::query("UPDATE user_suspensions SET ended_at = NULL, end_cause = '', ended_by = NULL WHERE id = $1")
+            .bind(earlier_id)
+            .execute(&mut *conn)
+            .await?;
+        let changed = set_banned_on(conn, target.id, Some(&reason)).await?;
+        Audit::by(staff, "user.suspension_resumed")
+            .user(target.id)
+            .about_hidden(action)
+            .reason(note)
+            .before(serde_json::json!({ "suspended": true, "suspension_id": suspension_id }))
+            .after(serde_json::json!({ "suspended": true, "suspension_id": earlier_id, "expires_at": expires_at }))
+            .record(&mut *conn)
+            .await?;
+        Ok(Some(changed))
     }
 
     /// Lifts every timed suspension that has run out. Returns how many were
@@ -342,13 +478,7 @@ impl Admin {
     /// What follows a suspension once its transaction has committed: the
     /// account's requests are refused, it is signed out everywhere, and its
     /// owner gets the mail.
-    pub(crate) async fn after_suspension(
-        &self,
-        target: &Target,
-        changed: AccountChanged,
-        reason: &str,
-        expires_at: Option<DateTime<Utc>>,
-    ) {
+    pub(crate) async fn after_suspension(&self, target: &Target, changed: AccountChanged, action: &ActionRow) {
         self.identity.account_changed(changed).await;
         // At once, as a rule. Should it fail, identity's own consumer of
         // `identity.user.banned` (committed with the suspension) signs the
@@ -356,15 +486,13 @@ impl Admin {
         if let Err(e) = self.identity.revoke_all_sessions(target.id, None).await {
             tracing::warn!(user_id = %target.id, error = %e, "signing a suspended account out failed");
         }
-        self.send_mail(
-            target.email.clone(),
-            notices::suspension_mail(&target.locale, &target.time_zone, reason, expires_at),
-        );
+        let sign_in = self.core.web_url("login");
+        self.send_mail(target.email.clone(), notices::suspension_mail(target, action, &sign_in));
     }
 
     /// Sends a mail in the background; a delivery failure is logged and never
     /// fails the moderation action it reports.
-    fn send_mail(&self, to: Option<String>, mail: Mail) {
+    pub(crate) fn send_mail(&self, to: Option<String>, mail: Mail) {
         let Some(to) = to else { return };
         let core = self.core.clone();
         tokio::spawn(async move {

@@ -303,6 +303,36 @@ async fn deleted_history_and_the_export_cover_the_places_of_ones_things() {
     assert!(!placed(&ctx, &aoi, &aoi, note).await);
 }
 
+#[tokio::test]
+async fn a_place_comes_back_with_its_note_unless_its_owner_deleted_it() {
+    let (ctx, aoi, ren, _, _) = three().await;
+    ctx.app.core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_NOTE);
+    for deletes_history in [false, true] {
+        let note = ctx.note(&aoi).await;
+        let before = ctx.app.rows_naming(&note.to_string(), &["feed_processed_events"]).await;
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_NOTE, &note.to_string()).await;
+        ctx.deliver("subject.deleted", aoi.id, takedown.removed.clone()).await;
+        ctx.deliver_to_feed("admin.content.removed", takedown.removed.clone()).await;
+        assert!(ctx.on_map(&ren).await.is_empty());
+        if deletes_history {
+            let _: DeleteHistoryResponse =
+                ctx.history("DeleteHistory", &aoi, &DeleteHistoryRequest::default()).await.unwrap();
+        }
+        ctx.app.reverse_takedown(&takedown).await;
+        ctx.deliver("admin.content.restored", aoi.id, takedown.restored.clone()).await;
+        ctx.deliver_to_feed("admin.content.restored", takedown.restored.clone()).await;
+        if deletes_history {
+            assert_eq!(wheres_of(&ctx, &aoi).await, 0);
+            assert!(!placed(&ctx, &aoi, &aoi, note).await, "the note is back without it");
+        } else {
+            assert_eq!(ctx.app.rows_naming(&note.to_string(), &["feed_processed_events"]).await, before);
+            assert_eq!(ctx.on_map(&ren).await, [note]);
+            let _: DeleteHistoryResponse =
+                ctx.history("DeleteHistory", &aoi, &DeleteHistoryRequest::default()).await.unwrap();
+        }
+    }
+}
+
 /// Aoi sets out to somewhere 5 km away, goes a bent way and posts once.
 /// Returns the trip, the points gone through and the note.
 async fn go(ctx: &Ctx, aoi: &TestUser, from: Point, destination: Value) -> (String, Vec<Point>, Uuid) {

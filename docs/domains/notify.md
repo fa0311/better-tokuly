@@ -178,6 +178,7 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   removes the blocker's non-system entries the blocked person caused.
 - `admin.content.removed` — withdraws the subject ID for any subject type except `SUBJECT_TYPE_USER` (a profile
   takedown keeps what the person did in other inboxes).
+- `admin.content.restored` — what comes later about the content is delivered again; withdrawn entries stay away.
 - Deleted: `chat.message.deleted`, `engagement.comment.deleted`, `notes.note.deleted`, `notes.story.deleted`,
   `community.thread.deleted`, `video.playlist.deleted`, `video.video.deleted`, `shorts.short.deleted`,
   `live.stream.deleted` — withdraw that ID. `ask.answer.deleted` withdraws the asker's `ask.answered` entries for

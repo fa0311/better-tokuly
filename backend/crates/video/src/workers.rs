@@ -16,6 +16,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
+    takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
 };
 use tokuly_media::events::AssetEvent;
 use tokuly_proto::common::SubjectType;
@@ -135,6 +136,8 @@ impl Video {
                     USER_BLOCKED,
                     FOLLOW_SETTINGS_CHANGED,
                     CONTENT_REMOVED,
+                    RESTORED_TOPIC,
+                    EXPUNGED_TOPIC,
                     VIDEO_PUBLISHED,
                 ],
                 // Deleting a creator's whole catalogue takes a while.
@@ -194,6 +197,8 @@ impl Video {
                 self.sync_owner_lock(event.data::<FollowSettingsChanged>()?.user_id).await.map(drop)
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
+            EXPUNGED_TOPIC => self.on_content_expunged(event.data()?).await,
             VIDEO_PUBLISHED => self.on_video_published(event.data()?).await,
             _ => Ok(()),
         }
@@ -439,6 +444,45 @@ impl Video {
             tx.commit().await?;
         }
         Ok(())
+    }
+
+    /// The takedown of a video was reversed: it is back with its subtitles,
+    /// ratings, history and places in playlists, and found again. Clips cut
+    /// from it and watch parties that ended with it do not come back.
+    async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        if takedown::put_back(&mut tx, restored.action_id, "video", &[]).await? == 0 {
+            return Ok(());
+        }
+        // The owner may have been suspended, or let back in, meanwhile.
+        sqlx::query(
+            "UPDATE videos v SET suspended = c.suspended FROM channels c WHERE v.id = $1 AND c.id = v.channel_id",
+        )
+        .bind(restored.subject_id)
+        .execute(&mut *tx)
+        .await?;
+        let mut owner = None;
+        if let Some(video) = videos::find_in(&mut tx, restored.subject_id).await? {
+            if let Some(channel) = channels::find_in(&mut tx, video.channel_id).await? {
+                search::sync_video(&mut tx, true, &video, &channel).await?;
+            }
+            owner = Some(video.owner_id);
+        }
+        tx.commit().await?;
+        if let Some(owner) = owner {
+            self.sync_owner_lock(owner).await?;
+        }
+        Ok(())
+    }
+
+    /// The takedown of a video can no longer be reversed: its subtitle files go.
+    async fn on_content_expunged(&self, ended: Restored) -> AppResult<()> {
+        if ended.subject_type != SubjectType::SUBJECT_TYPE_VIDEO as i32
+            || videos::find_by_id(&self.core, ended.subject_id).await?.is_some()
+        {
+            return Ok(());
+        }
+        videos::delete_subtitle_files(&self.core, ended.subject_id).await
     }
 
     /// A video reached its audience for the first time: start telling the

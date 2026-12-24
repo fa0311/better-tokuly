@@ -1,7 +1,8 @@
 /**
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
- * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?group=<conversation id>`
- * (the friends in a group chat), `?post=<kind>:<id>` (something posted, where it happened), or
+ * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?reel=<user id>` (what they did
+ * lately, played), `?group=<conversation id>` (the friends in a group chat),
+ * `?post=<kind>:<id>` (something posted, where it happened), or
  * `?at=<lat>,<lng>` (a point). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
  *
@@ -15,7 +16,7 @@ export interface MapSubject {
 }
 
 /** The kinds in the order they are looked for: an emergency before everything else. */
-const KINDS = ["sos", "gathering", "place", "friend", "group", "post", "at"] as const;
+const KINDS = ["sos", "gathering", "place", "friend", "reel", "group", "post", "at"] as const;
 
 /** What the query of an address no longer says once its subject was taken from it. */
 export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
@@ -23,10 +24,14 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
   gathering: undefined,
   place: undefined,
   friend: undefined,
+  reel: undefined,
   group: undefined,
   post: undefined,
   at: undefined,
 };
+
+/** The map playing what this person did lately. */
+export const reelPath = (userId: string): string => `/map?reel=${encodeURIComponent(userId)}`;
 
 /** The subject in the query of a map address, or `null` for the plain map. */
 export function mapSubject(query: Readonly<Record<string, unknown>>): MapSubject | null {

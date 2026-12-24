@@ -6,6 +6,7 @@ use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
+    takedown::RESTORED_TOPIC,
 };
 use tokuly_identity::maintenance::UserRef;
 use tokuly_social::events::BlockChanged;
@@ -128,8 +129,8 @@ impl Notes {
     }
 
     /// Starts the notes workers (worker processes only): the consumer of
-    /// `identity.user.deleted`, `social.user.blocked`, `media.asset.deleted`
-    /// and `admin.content.removed`.
+    /// `identity.user.deleted`, `social.user.blocked`, `media.asset.deleted`,
+    /// `admin.content.removed` and `admin.content.restored`.
     pub fn spawn_workers(&self) {
         let notes = self.clone();
         tokio::spawn(async move {
@@ -137,7 +138,15 @@ impl Notes {
             events::consume(
                 notes.core.bus.clone(),
                 "notes",
-                &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, BIRTHDATE_GIVEN, ASSET_DELETED, CONTENT_REMOVED],
+                &[
+                    USER_DELETED,
+                    USER_BLOCKED,
+                    FOLLOW_SETTINGS_CHANGED,
+                    BIRTHDATE_GIVEN,
+                    ASSET_DELETED,
+                    CONTENT_REMOVED,
+                    RESTORED_TOPIC,
+                ],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 notes.core.shutdown.clone(),
@@ -167,6 +176,7 @@ impl Notes {
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            RESTORED_TOPIC => self.on_content_restored(event.data()?).await,
             _ => Ok(()),
         }
     }

@@ -193,7 +193,8 @@ fn needs_an_account(procedure: Option<&str>, guests: bool) -> bool {
     match procedure.and_then(caller_for) {
         Some(Caller::SignedIn) => true,
         Some(Caller::Guest) => !guests,
-        Some(Caller::Anyone) | None => false,
+        // The handler checks the appeal token, or the session.
+        Some(Caller::Anyone | Caller::Suspended) | None => false,
     }
 }
 

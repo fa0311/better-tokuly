@@ -69,7 +69,8 @@ export type IconName =
   | "BookOpen"
   | "Clock"
   | "DoorOpen"
-  | "Tv";
+  | "Tv"
+  | "Gavel";
 
 /** A bright fill for an icon bubble, with ink on it (`@tokuly/core/tokens`). */
 export type Tint = "lime" | "pink" | "sky" | "sun" | "coral" | "mint";

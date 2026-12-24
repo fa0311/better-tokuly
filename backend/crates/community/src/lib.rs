@@ -104,6 +104,7 @@ impl Community {
         cfg.validate()?;
         let community = Self(Arc::new(CommunityInner { core: core.clone(), identity: identity.clone(), cfg }));
         subjects::register(&community);
+        core.takedowns.register(cleanup::KEPT);
         identity.add_profile_extension(Arc::new(community.clone()));
         core.exporters.register(Arc::new(export::CommunityExporter::new(community.clone())));
         community.register_jobs();

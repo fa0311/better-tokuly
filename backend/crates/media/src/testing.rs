@@ -174,3 +174,17 @@ pub async fn release_claim(core: &Core, asset_id: Uuid) -> AppResult<()> {
         None => Ok(()),
     }
 }
+
+/// Keeps the uploads of content that a test takes down (`TestApp::take_down`
+/// names their holders), like the moderation team's decision does.
+pub async fn keep_taken_down(core: &Core, action_id: Uuid, holders: &[String]) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    crate::takedown::keep(&mut tx, action_id, holders, None).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// What media does when the takedown is reversed.
+pub async fn put_back(core: &Core, action_id: Uuid) -> AppResult<()> {
+    crate::takedown::put_back(core, action_id, None).await
+}

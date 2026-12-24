@@ -9,6 +9,13 @@ use wana_kana::{ConvertJapanese as _, Options};
 
 use crate::links;
 
+/// What a person wrote for others to read, as stored: line endings unified, control characters dropped,
+/// surrounding whitespace trimmed.
+pub fn clean(input: &str) -> String {
+    let unified = input.replace("\r\n", "\n").replace('\r', "\n");
+    unified.chars().filter(|c| *c == '\n' || !c.is_control()).collect::<String>().trim().to_owned()
+}
+
 /// Katakana the two libraries do not convert alike (wana_kana makes ヷ
 /// `わ`, wanakana a code point that is no letter): kept as written.
 const KEPT: std::ops::RangeInclusive<char> = '\u{30F7}'..='\u{30FA}';

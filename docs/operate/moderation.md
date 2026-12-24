@@ -1,4 +1,4 @@
-# Screening of uploads
+# Screening of uploads, and appeals
 
 Tokuly looks at every uploaded picture, and at frames of every uploaded video, before someone has to report it. What
 is found becomes a case in the staff console (Moderation), and what is clear enough is also withheld until a moderator
@@ -89,3 +89,20 @@ docker compose exec worker tokuly screening backfill --again         # also what
 It runs in batches behind new uploads, in the `models` container, whose log says how far it is. When the model cannot
 be loaded it stops after a few attempts; start it again once `models` works. Nothing is hidden while it
 waits; what is found is handled as if it were new, so expect cases. Try a `--limit` first.
+
+## Appeals
+
+Whoever is warned, suspended or loses content to a moderator, or has an upload withheld, can appeal once per decision:
+from the notice, from Settings, or, when suspended, at the login form. Appeals wait in the staff console under Appeals.
+
+- **Who answers**: another moderator than the one who decided. With a single moderator on the server, that one may
+  answer their own decision, and the audit log says so. A second moderator is worth having for this alone.
+- **How long**: `TOKULY_MODERATION_APPEAL_DAYS` (default 30, 1 to 365; `moderation_appeal_days` under `[admin]`, or the
+  console). A change counts for decisions made from then on.
+  Those from before the update that brought appeals have 30 days from their own date; what they removed does not come back.
+- **What is kept for it**: removed notes, stories, comments, shorts, videos, community posts and uploads stay in the
+  database and the store, visible to nobody, until that time is over or the appeal is answered. That includes pictures
+  that matched a list. Then they are deleted, unless they are also evidence of a case (above).
+- **Mail**: a suspended person learns the answer by mail, so mail has to work.
+
+How it works, and what does not come back: [`docs/domains/admin.md`](../domains/admin.md#behaviour).

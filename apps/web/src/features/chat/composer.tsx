@@ -43,6 +43,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { AssistButton, SuggestedReplies } from "./assist";
 import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { BotMentionHint } from "./bot";
+import { useChatAdds } from "./chat-adds";
 import { useConversationContext } from "./conversation-context";
 import { loadDraft, saveDraft } from "./drafts";
 import { errorMessage } from "./errors";
@@ -96,6 +97,7 @@ export function Composer({
   const queryClient = useQueryClient();
   const { conversation, me, capabilities, writable } = useConversationContext();
   const actions = useMessageActions();
+  const adds = useChatAdds();
   const hover = useHover();
   const input = useRef<HTMLTextAreaElement>(null);
   const typedAt = useRef(0);
@@ -389,6 +391,7 @@ export function Composer({
     ...(onRequestPov
       ? [{ label: t("composer.pov"), icon: <Camera />, disabled: limited, onSelect: onRequestPov }]
       : []),
+    ...adds,
   ];
   const round =
     "grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink";

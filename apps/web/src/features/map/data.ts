@@ -17,6 +17,7 @@ import { noteServerTime, serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
+import { useHold } from "#/lib/hold";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";
@@ -62,6 +63,16 @@ export function useFriendsById(): Record<string, social.Friend> {
     if (friend.user) byId[friend.user.id] = friend;
   }
   return byId;
+}
+
+/**
+ * What a friend takes from the viewer, where all there is at hand is who they are; nothing for
+ * anybody else. Whether something is there at all hangs on it, so the page waits for the answer.
+ */
+export function useFriendReach(userId: string | undefined): common.PersonReach | undefined {
+  const friends = useQuery({ ...friendsQuery, enabled: Boolean(userId) });
+  useHold(friends);
+  return userId ? friends.data?.find(({ user }) => user?.id === userId)?.reach : undefined;
 }
 
 /** What a friend is called here: the nickname I gave them, else their display name. */

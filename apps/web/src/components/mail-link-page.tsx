@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { api, authClient } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -16,6 +17,8 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
   const [state, setState] = useState<"ready" | "working" | "done" | "reverted" | "failed">(
     token ? "ready" : "failed",
   );
+  /** Why the server refused; without it there was no link to use. */
+  const [refusal, setRefusal] = useState<string>();
   // The page is server-rendered: the button only works once the app runs.
   const [interactive, setInteractive] = useState(false);
   useEffect(() => setInteractive(true), []);
@@ -30,7 +33,10 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
         // A browser signed in to the account is let in at once where the server waited for this.
         if (api().session.state.status === "signedIn") void api().session.refresh();
       })
-      .catch(() => setState("failed"));
+      .catch((error: unknown) => {
+        setRefusal(errorMessage(error));
+        setState("failed");
+      });
   };
 
   const title = {
@@ -38,7 +44,7 @@ export function MailLinkPage({ token, kind }: { token?: string; kind: "verify" |
     working: kind === "undo" ? t("verify.undoWorking") : t("verify.working"),
     done: t("verify.done"),
     reverted: t("verify.reverted"),
-    failed: t("verify.failed"),
+    failed: refusal ?? t("verify.failed"),
   }[state];
 
   return (

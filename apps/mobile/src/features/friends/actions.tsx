@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, identity, type social } from "@tokuly/api";
+import { common, type geo, identity, type social } from "@tokuly/api";
 import { type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
-import { ghostRuleFor } from "@tokuly/core/map";
+import { ghostRuleFor, reelPath } from "@tokuly/core/map";
+import { type Href, router } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,7 +17,7 @@ import { ActionButtons, type ActionRuns, useSlotActions } from "#/features/engag
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { AlertSheet } from "#/features/map/alerts";
-import { useGhostSettings } from "#/features/map/data";
+import { useGhostSettings, useReelTray } from "#/features/map/data";
 import { GhostPick, useSetGhost } from "#/features/map/ghost";
 import { useLocations } from "#/features/map/locations-store";
 import { ReactionBar } from "#/features/map/nudge-row";
@@ -52,13 +53,17 @@ export function useFriendActions(
   { user, relationship, reach, name = nameOf({ user }) }: FriendAbout,
   surface: Surface,
   own: ActionRuns = {},
+  /** How I would get to them, as chosen beside the travel time. */
+  mode?: geo.TravelMode,
 ): { offers: Offers; runs: ActionRuns; sheets: ReactNode } {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   const location = useLocations((state) => state.friends[user.id]);
   const position = useLocations((state) => state.own);
   const inCall = useCallSession((state) => state.active !== null);
-  const { data: ghost } = useGhostSettings(relationship === identity.Relationship.FRIENDS);
+  const isFriend = relationship === identity.Relationship.FRIENDS;
+  const { data: ghost } = useGhostSettings(isFriend);
+  const { data: tray } = useReelTray(isFriend && surface !== "row");
   const now = useNow();
   const call = useOpenDirect((id) => void startCall(queryClient, id, false));
   const subject = { type: common.SubjectType.USER, id: user.id };
@@ -78,7 +83,7 @@ export function useFriendActions(
         location,
         own: position,
         ghost,
-        reel: "unknown",
+        reel: tray ? tray.entries.some((entry) => entry.user?.id === user.id) : "unknown",
         now,
       },
       { surface, client: "app" },
@@ -92,6 +97,7 @@ export function useFriendActions(
       buzz: () => void buzz({ user, name }),
       knock: () => void knock({ user, name }),
       hangout: ask("hangout"),
+      reel: () => router.navigate(reelPath(user.id) as Href),
       share: share.open,
       alert: ask("alert"),
       ghost: ask("ghost"),
@@ -104,6 +110,7 @@ export function useFriendActions(
           visible={asked === "wayThere"}
           onClose={close}
           destination={{ target: { case: "userId", value: user.id }, name }}
+          mode={mode}
         />
         <AlertSheet visible={asked === "alert"} onClose={close} subject={{ id: user.id, name }} />
         <HangoutForm visible={asked === "hangout"} onClose={close} invited={[user]} />

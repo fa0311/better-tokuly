@@ -86,7 +86,7 @@ export function StudyingFriends() {
 }
 
 /** Sends 「がんばれ！」 to a friend who is studying; one per friend every few minutes. */
-function CheerButton({ userId, name }: { userId: string; name: string }) {
+export function CheerButton({ userId, name }: { userId: string; name: string }) {
   const { t } = useTranslation(NS);
   const [sent, setSent] = useState(false);
   const cheer = useMutation({
