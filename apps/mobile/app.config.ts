@@ -160,6 +160,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
           "android.permission.BLUETOOTH_ADMIN",
           // The contacts library declares it; the app only reads the address book.
           "android.permission.WRITE_CONTACTS",
+          // The gallery library declares it for picking single photos to read; the app only adds.
+          "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         ],
         ...(linkHost
           ? {
@@ -214,6 +216,15 @@ export default ({ config }: ConfigContext): ExpoConfig =>
               "トークの写真や、記憶・ショート・いまの瞬間を撮るために使います。/ Lets you take photos and videos for chats, stories, shorts and Moments.",
             microphonePermission:
               "トークでボイスメッセージを送るとき、ルームやたまり場で話すとき、記憶やショートの動画に音を入れるときに使うよ！/ Lets you send voice messages, talk in rooms and hangouts, and record sound with the videos of your stories and shorts.",
+          },
+        ],
+        // 「端末に保存」 only ever adds to the gallery: nothing here asks to read it.
+        [
+          "expo-media-library",
+          {
+            savePhotosPermission:
+              "トークやノートの写真と動画を、端末に保存するために使います。/ Lets you save photos and videos from chats and notes to your device.",
+            granularPermissions: [],
           },
         ],
         [

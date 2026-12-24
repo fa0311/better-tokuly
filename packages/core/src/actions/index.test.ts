@@ -97,6 +97,7 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   gathering: { subject: { id: "g1", memberIds: ["u1", "u2"] }, said: {} },
   ownPin: { subject: {}, said: {} },
   hangout: { subject: { id: "h1" }, said: {} },
+  media: { subject: { file: "/media/a.webp" }, said: { from: "message", mine: false } },
 };
 const KINDS = Object.keys(SUBJECT_ACTIONS) as SubjectKind[];
 const ALL_SURFACES = Object.keys(SURFACES) as Surface[];
@@ -135,6 +136,7 @@ describe("the actions of each subject", () => {
       gathering: "wayThere react plan showOnMap",
       ownPin: "checkIn note plan reel shareLocation ghost",
       hangout: "invite",
+      media: "keep sendOut",
     });
   });
 
@@ -414,6 +416,29 @@ describe("offers", () => {
     expect(slots.find((slot) => slot.id === "thread")?.dimmed?.key).toBe(
       "community:channel.moderatorsOnly",
     );
+  });
+
+  it("lets a photo or video be kept and sent out only where it was given to the viewer", () => {
+    const ids = (from: Said["media"]["from"], mine: boolean, more: Partial<Said["media"]> = {}) =>
+      all("media", "viewer", "app", {
+        subject: { file: "/media/a.webp" },
+        said: { from, mine, ...more },
+      }).front.map((slot) => slot.id);
+    const both = ["keep", "sendOut"];
+    for (const from of ["message", "note"] as const)
+      for (const mine of [true, false]) expect(ids(from, mine), from).toEqual(both);
+    for (const from of ["story", "moment"] as const) {
+      expect(ids(from, true), from).toEqual(both);
+      expect(ids(from, false), from).toEqual([]);
+    }
+    // A POV answer nobody saved: not even by who took it.
+    for (const mine of [true, false]) expect(ids("message", mine, { passing: true })).toEqual([]);
+    expect(
+      all("media", "viewer", "app", {
+        subject: { file: undefined },
+        said: { from: "note", mine: true },
+      }).slots,
+    ).toEqual([]);
   });
 
   it("gives a group what its chat has: a call where there are calls, a plan, inviting until it is full", () => {

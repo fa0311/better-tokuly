@@ -60,6 +60,8 @@ export interface Subjects {
   ownPin: Record<never, never>;
   /** A hangout just made; its page is its home. */
   hangout: { id: string };
+  /** One photo or video shown full screen; `file` is `mediaFile` of `../media`, unset while there is none. */
+  media: { file: string | undefined };
 }
 
 export type SubjectKind = keyof Subjects;
@@ -149,6 +151,14 @@ export interface Said {
   gathering: Record<never, never>;
   ownPin: Record<never, never>;
   hangout: Record<never, never>;
+  media: {
+    /** What it was posted in. */
+    from: "message" | "note" | "story" | "moment";
+    /** The viewer posted it. */
+    mine: boolean;
+    /** It goes away again unless the one it was made for keeps it (a POV answer nobody saved yet). */
+    passing?: boolean;
+  };
 }
 
 /** This device's position as the server has it: `null` while it is not shared, unset where nobody looked. */
@@ -601,6 +611,21 @@ const GATHERING: readonly Action<"gathering">[] = [
 /** `HangoutService/InviteToHangout` */
 const HANGOUT: readonly Action<"hangout">[] = [{ id: "invite" }];
 
+// ── A photo or video ──────────────────────────────────────────
+
+/** Shown for a day or to those who posted theirs: for the eyes, and never to be kept by others. */
+const ONLY_TO_SEE: readonly Said["media"]["from"][] = ["story", "moment"];
+
+const mayKeep = ({ from, mine, passing }: Said["media"]): Answer =>
+  when(!passing && (mine || !ONLY_TO_SEE.includes(from)));
+
+const hasFile = ({ file }: Subjects["media"]) => Boolean(file);
+
+const MEDIA: readonly Action<"media">[] = [
+  { id: "keep", fits: hasFile, allowed: mayKeep },
+  { id: "sendOut", fits: hasFile, allowed: mayKeep },
+];
+
 /** Every subject and its actions, in the one order they have on every surface. */
 export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[] } = {
   friend: FRIEND,
@@ -615,4 +640,5 @@ export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[
   gathering: GATHERING,
   ownPin: OWN_PIN,
   hangout: HANGOUT,
+  media: MEDIA,
 };

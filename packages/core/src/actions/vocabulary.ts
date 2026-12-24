@@ -47,6 +47,9 @@ export const ACTIONS = {
   save: { label: "common:actions.save", icon: "Bookmark" },
   share: { label: "common:actions.share", icon: "Share2" },
   report: { label: "map:actions.report", icon: "Flag" },
+  // With a photo or video itself: into the device's gallery, and to another app.
+  keep: { label: "media:keep.save", icon: "Download" },
+  sendOut: { label: "media:keep.sendOut", icon: "Share" },
 } as const satisfies Record<string, { label: string; icon: string }>;
 
 /** The stable name of an action: what an app's own function for it is looked up by. */

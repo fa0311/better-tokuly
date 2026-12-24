@@ -1,4 +1,4 @@
-import { type common, toMillis } from "@tokuly/api";
+import { type common, create, media, toMillis } from "@tokuly/api";
 import { wherePath } from "@tokuly/core/map";
 import { latenessText } from "@tokuly/core/moments";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -11,6 +11,7 @@ import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { PhotoViewer } from "#/features/notes/media";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { MomentReportSheet } from "./actions";
@@ -25,6 +26,7 @@ export function MomentDetailScreen() {
   const { colors } = useTheme();
   const [reporting, setReporting] = useState(false);
   const [reactionsVisible, setReactionsVisible] = useState(false);
+  const [viewing, setViewing] = useState<number>();
   const query = useMoment(momentId);
   const today = useMomentToday();
   const moment = query.data;
@@ -78,6 +80,11 @@ export function MomentDetailScreen() {
       }).format(new Date(toMillis(moment.postedAt)))
     : undefined;
   const location = moment.where?.point;
+  const photos = [
+    { image: moment.back, alt: t("card.back") },
+    { image: moment.front, alt: t("card.front") },
+  ];
+  const seen = photos.filter(({ image }) => image?.url);
 
   return (
     <Page testID="moment-detail">
@@ -99,9 +106,25 @@ export function MomentDetailScreen() {
       </View>
 
       <View className="flex-row gap-3">
-        <MomentPhoto image={moment.back} alt={t("card.back")} />
-        <MomentPhoto image={moment.front} alt={t("card.front")} />
+        {photos.map((photo) => (
+          <MomentPhoto key={photo.alt} {...photo} onOpen={() => setViewing(seen.indexOf(photo))} />
+        ))}
       </View>
+      <PhotoViewer
+        attachments={seen.map(({ image }) =>
+          create(media.AttachmentSchema, {
+            assetId: image?.assetId,
+            kind: media.AssetKind.IMAGE,
+            status: media.AssetStatus.READY,
+            url: image?.url,
+            image,
+          }),
+        )}
+        index={viewing}
+        mine={moment.mine}
+        said={() => ({ from: "moment", mine: moment.mine })}
+        onClose={() => setViewing(undefined)}
+      />
 
       {moment.caption ? (
         <View className="rounded-card bg-surface p-4">
@@ -154,21 +177,30 @@ export function MomentDetailScreen() {
   );
 }
 
-function MomentPhoto({ image, alt }: { image?: common.Image; alt: string }) {
+function MomentPhoto({
+  image,
+  alt,
+  onOpen,
+}: {
+  image?: common.Image;
+  alt: string;
+  onOpen(): void;
+}) {
   // Two side by side, a little taller than wide.
   const url = pictureUrl(image, useWindowDimensions().width / 1.5);
   return (
-    <View className="aspect-[3/4] flex-1 items-center justify-center overflow-hidden rounded-card bg-surface">
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel={alt}
+      disabled={!url}
+      onPress={onOpen}
+      className="aspect-[3/4] flex-1 items-center justify-center overflow-hidden rounded-card bg-surface"
+    >
       {url ? (
-        <Image
-          accessibilityLabel={alt}
-          source={{ uri: url }}
-          contentFit="cover"
-          style={{ width: "100%", height: "100%" }}
-        />
+        <Image source={{ uri: url }} contentFit="cover" style={{ width: "100%", height: "100%" }} />
       ) : (
         <Text className="text-xs text-ink-faint">{alt}</Text>
       )}
-    </View>
+    </Pressable>
   );
 }

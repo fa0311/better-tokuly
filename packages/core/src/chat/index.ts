@@ -112,6 +112,7 @@ export {
   sendRetryDelay,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
+export { isPassing } from "./passing";
 export { chatSentences } from "./preview";
 export {
   canSearchAll,

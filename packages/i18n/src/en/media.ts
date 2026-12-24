@@ -110,6 +110,15 @@ export default {
     everyone: "Needs a check before everyone can see it",
     everyoneOrFriends: "Needs a check before everyone can see it. You can post it to friends now",
   },
+  /** A photo or video shown full screen, into the phone's gallery or to another app. */
+  keep: {
+    save: "Save to device",
+    sendOut: "Send to another app",
+    saved: "Saved to your device!",
+    noSpace: "Your device doesn't have enough space. Free some up and try again",
+    gone: "It's no longer available, so it can't be saved or sent",
+    failed: "That didn't work. Try again",
+  },
   errors: {
     CUTOUT_UNAVAILABLE: "Background removal is not available right now — use the brush",
   },

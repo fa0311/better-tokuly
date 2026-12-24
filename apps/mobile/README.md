@@ -206,6 +206,15 @@ recent chat, a new note or a new story. The chooser sends nothing; it hands the 
 to the composer of the choice (`useHanded`, taken once), which sends them the way it sends anything
 else. What was shared waits for a sign-in or an account switch, and is forgotten with the account.
 
+## Photos and videos out of Tokuly
+
+`ViewerActions` (`src/features/media/viewer-actions.tsx`) downloads the best file others are given
+(`mediaFile` of `@tokuly/core/media`; originals stay on the server) into the cache and puts it in the
+gallery (`src/platform/gallery.ts`, `expo-media-library`, which only adds and reads nothing) or
+opens the system's share sheet with it. The gallery is asked for at that moment (`savePhotos`);
+Android 11 and later ask for nothing. A build from before the library says it cannot save, and still
+sends out.
+
 ## Friends from the phone's contacts
 
 連絡先からさがす (`src/features/friends/contacts.ts`, on the add-friend screen and in the first run)

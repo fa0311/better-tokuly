@@ -7,6 +7,7 @@
  * pictures of other sites may be loaded at all: only through the instance.
  */
 export { beingChecked, chosenPeopleOnly, LONG_CHECK_MS } from "./check";
+export { type MediaFile, mediaFile } from "./file";
 export { imageUrl } from "./image";
 export { learnRecordingLimit, onRecordingLimits, recordingLimit } from "./limits";
 export { linkPreviewImage } from "./link-image";

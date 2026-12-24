@@ -48,6 +48,12 @@ export default {
       body: "Only the photos and videos you choose are sent. Nothing is read without asking!",
       fallback: "You can take one with the camera instead.",
     },
+    savePhotos: {
+      name: "Saving to Photos",
+      title: "Save to your device?",
+      body: "It puts the photo or video you chose in your device's album. We don't look at your other photos!",
+      fallback: "You can keep it with “Send to another app” too.",
+    },
     motion: {
       name: "Motion sensors",
       title: "Use your phone's motion?",

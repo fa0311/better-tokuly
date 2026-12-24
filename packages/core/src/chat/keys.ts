@@ -34,6 +34,8 @@ export const chatKeys = {
   /** What an invite code leads to, as the viewer stands towards it. */
   invitePreview: (code: string) => ["chat", "invitePreview", code] as const,
   pinned: (id: string) => ["chat", "pinned", id] as const,
+  /** One message, read for what is known of it beyond a list that names it. */
+  message: (messageId: string) => ["chat", "message", messageId] as const,
   media: (id: string, filter: chat.SharedMediaFilter) => ["chat", "media", id, filter] as const,
   search: (id: string, query: string) => ["chat", "search", id, query] as const,
   /** The messages found in every conversation, by conversation. */
