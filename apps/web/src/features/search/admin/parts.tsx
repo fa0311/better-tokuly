@@ -1,4 +1,4 @@
-import { errorReason, type Timestamp, toDate } from "@tokuly/api";
+import { type Timestamp, toDate } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import type { ReactNode } from "react";
 import { Page } from "#/components/ui/page";
@@ -103,8 +103,5 @@ export function formatDateTime(timestamp: Timestamp | undefined): string {
  * same reason names (`NOTE_TOO_LONG`) for other things.
  */
 export function staffErrorMessage(error: unknown): string {
-  const reason = errorReason(error);
-  if (reason && i18n.exists(`staff.errors.${reason}`, { ns: "search" }))
-    return i18n.t(`staff.errors.${reason}`, { ns: "search" });
-  return errorMessage(error);
+  return errorMessage(error, { namespace: "search" });
 }

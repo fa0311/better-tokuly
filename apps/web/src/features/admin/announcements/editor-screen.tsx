@@ -1,13 +1,22 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { admin, type common, fromDate, isNotFound, media } from "@tokuly/api";
+import {
+  ANNOUNCEMENT_BODY_MAX,
+  ANNOUNCEMENT_SUMMARY_MAX,
+  ANNOUNCEMENT_TITLE_MAX,
+  announcementBodyRule,
+  announcementSummaryRule,
+  announcementTitleRule,
+} from "@tokuly/core/admin/rules";
 import { CalendarClock, ExternalLink, ImagePlus, Save, Send, Trash2, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
@@ -36,11 +45,6 @@ const HEADER_IMAGE: MediaRules = {
   types: ["image/jpeg", "image/png", "image/webp", "image/gif"],
   max: 1,
 };
-
-// Limits of the API, per language.
-const TITLE_MAX = 120;
-const SUMMARY_MAX = 300;
-const BODY_MAX = 20_000;
 
 type Language = "ja" | "en";
 type Localized = Record<Language, string>;
@@ -131,12 +135,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
   const { t } = useTranslation("admin");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState<Draft>(announcement ? draftOf(announcement) : EMPTY);
-  const [showErrors, setShowErrors] = useState(false);
   const [previewLanguage, setPreviewLanguage] = useState<Language>("ja");
-  const dirty = !sameDraft(draft, announcement ? draftOf(announcement) : EMPTY);
-  const set = (changes: Partial<Draft>) => setDraft((current) => ({ ...current, ...changes }));
-
   /** Puts the server's new version into the cache and re-reads the lists that show it. */
   const stored = (next: admin.ManagedAnnouncement | undefined) => {
     if (next)
@@ -149,59 +148,57 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
       );
     return queryClient.invalidateQueries({ queryKey: ["admin"] });
   };
-  const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "admin" }));
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const texts = { title: draft.title, summary: draft.summary, body: draft.body };
-      if (!announcement)
-        return (
-          await announcementAdminClient().createAnnouncement({
-            ...texts,
-            category: draft.category,
-            pinned: draft.pinned,
-            image: draft.image,
-          })
-        ).announcement;
-      const imageChanged = (draft.image?.url ?? "") !== (announcement.image?.url ?? "");
-      return (
-        await announcementAdminClient().updateAnnouncement({
-          id: announcement.id,
-          ...texts,
-          category: draft.category,
-          pinned: draft.pinned,
-          image: imageChanged ? draft.image : undefined,
-          clearImage: imageChanged && !draft.image,
-        })
-      ).announcement;
+  const base = announcement ? draftOf(announcement) : EMPTY;
+  const formId = useId();
+  const form = useAppForm({
+    defaultValues: base,
+    onSubmit: async ({ value, formApi }) => {
+      const { image, ...fields } = value;
+      try {
+        let next: admin.ManagedAnnouncement | undefined;
+        if (announcement) {
+          const imageChanged = (image?.url ?? "") !== (announcement.image?.url ?? "");
+          ({ announcement: next } = await announcementAdminClient().updateAnnouncement({
+            id: announcement.id,
+            ...fields,
+            image: imageChanged ? image : undefined,
+            clearImage: imageChanged && !image,
+          }));
+        } else
+          ({ announcement: next } = await announcementAdminClient().createAnnouncement({
+            ...fields,
+            image,
+          }));
+        toast.success(
+          t(announcement ? "announcements.toast.saved" : "announcements.toast.created"),
+        );
+        await stored(next);
+        if (!next) return;
+        // The server trims texts: carry on from exactly what it stored.
+        formApi.reset(draftOf(next), { keepDefaultValues: true });
+        if (!announcement)
+          await navigate({
+            to: "/admin/announcements/$announcementId",
+            params: { announcementId: next.id },
+            replace: true,
+          });
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { TITLE_INVALID: "title.ja", SUMMARY_TOO_LONG: "summary.ja", BODY_INVALID: "body.ja" },
+          "admin",
+        );
+      }
     },
-    onSuccess: async (next) => {
-      toast.success(t(announcement ? "announcements.toast.saved" : "announcements.toast.created"));
-      await stored(next);
-      if (!next) return;
-      // The server trims texts: carry on from exactly what it stored.
-      setDraft(draftOf(next));
-      if (!announcement)
-        await navigate({
-          to: "/admin/announcements/$announcementId",
-          params: { announcementId: next.id },
-          replace: true,
-        });
-    },
-    onError,
   });
+  const draft = useStore(form.store, (state) => state.values);
+  const dirty = !sameDraft(draft, base);
 
   const headerUpload = usePictureUpload({
     purpose: media.AssetPurpose.THUMBNAIL,
     namespace: "admin",
   });
-
-  const missingTitle = !draft.title.ja.trim();
-  const missingBody = !draft.body.ja.trim();
-  const submit = () => {
-    setShowErrors(true);
-    if (!missingTitle && !missingBody) save.mutate();
-  };
 
   const preview: AnnouncementContent = {
     category: draft.category,
@@ -217,156 +214,159 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
   };
 
   return (
-    <ConsolePage
-      title={
-        announcement ? draft.title.ja || t("announcements.untitled") : t("announcements.create")
-      }
-      back="/admin/announcements"
-      actions={
-        <>
-          {announcement && <AnnouncementStatusChip status={announcement.status} />}
-          <Button
-            size="sm"
-            icon={<Save className="size-4" />}
-            disabled={headerUpload.busy || (Boolean(announcement) && !dirty)}
-            loading={save.isPending}
-            onClick={submit}
-          >
-            {announcement ? t("announcements.save") : t("announcements.saveDraft")}
-          </Button>
-        </>
-      }
-    >
-      <div className="@container">
-        <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_24rem]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <Section title={t("announcements.sections.settings")}>
-              <div className="grid gap-4 p-4 @2xl:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <FilterSelect
-                    label={t("announcements.fields.category")}
-                    value={String(draft.category)}
-                    onChange={(value) =>
-                      set({ category: Number(value) as admin.AnnouncementCategory })
-                    }
-                    options={ANNOUNCEMENT_CATEGORIES.map((category) => ({
-                      value: String(category),
-                      label: t(`announcements:${announcementCategoryKey(category)}`),
-                    }))}
+    <form.AppForm>
+      <ConsolePage
+        title={
+          announcement ? draft.title.ja || t("announcements.untitled") : t("announcements.create")
+        }
+        back="/admin/announcements"
+        actions={
+          <>
+            {announcement && <AnnouncementStatusChip status={announcement.status} />}
+            <form.SubmitButton
+              form={formId}
+              size="sm"
+              icon={<Save className="size-4" />}
+              disabled={headerUpload.busy || (Boolean(announcement) && !dirty)}
+            >
+              {announcement ? t("announcements.save") : t("announcements.saveDraft")}
+            </form.SubmitButton>
+          </>
+        }
+      >
+        <div className="@container">
+          <div className="grid items-start gap-4 @5xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <form.Form id={formId} className="flex min-w-0 flex-col gap-4">
+              <Section title={t("announcements.sections.settings")}>
+                <div className="grid gap-4 p-4 @2xl:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <FilterSelect
+                      label={t("announcements.fields.category")}
+                      value={String(draft.category)}
+                      onChange={(value) =>
+                        form.setFieldValue("category", Number(value) as admin.AnnouncementCategory)
+                      }
+                      options={ANNOUNCEMENT_CATEGORIES.map((category) => ({
+                        value: String(category),
+                        label: t(`announcements:${announcementCategoryKey(category)}`),
+                      }))}
+                    />
+                    <div className="-mx-3">
+                      <SwitchRow
+                        label={t("announcements.fields.pinned")}
+                        hint={t("announcements.fields.pinnedHint")}
+                        checked={draft.pinned}
+                        onChange={(pinned) => form.setFieldValue("pinned", pinned)}
+                      />
+                    </div>
+                  </div>
+                  <HeaderImage
+                    image={draft.image}
+                    picture={headerUpload}
+                    onChange={(image) => form.setFieldValue("image", image)}
                   />
-                  <div className="-mx-3">
-                    <SwitchRow
-                      label={t("announcements.fields.pinned")}
-                      hint={t("announcements.fields.pinnedHint")}
-                      checked={draft.pinned}
-                      onChange={(pinned) => set({ pinned })}
-                    />
-                  </div>
                 </div>
-                <HeaderImage
-                  image={draft.image}
-                  picture={headerUpload}
-                  onChange={(image) => set({ image })}
-                />
-              </div>
-            </Section>
+              </Section>
 
-            <div className="grid gap-4 @3xl:grid-cols-2">
-              {(["ja", "en"] as const).map((language) => (
-                <Section
-                  key={language}
-                  title={t(`announcements.languages.${language}`)}
-                  aside={
-                    <span className="text-xs text-ink-faint">
-                      {t(language === "ja" ? "announcements.required" : "announcements.optional")}
-                    </span>
-                  }
-                >
-                  <div className="flex flex-col gap-4 p-4">
-                    <TextField
-                      label={t("announcements.fields.title")}
-                      value={draft.title[language]}
-                      maxLength={TITLE_MAX}
-                      error={
-                        language === "ja" && showErrors && missingTitle
-                          ? t("errors.TITLE_INVALID")
-                          : undefined
-                      }
-                      onChange={(event) =>
-                        set({ title: { ...draft.title, [language]: event.target.value } })
-                      }
-                      lang={language}
-                    />
-                    <TextArea
-                      label={t("announcements.fields.summary")}
-                      hint={t("announcements.fields.summaryHint")}
-                      value={draft.summary[language]}
-                      maxLength={SUMMARY_MAX}
-                      rows={2}
-                      onChange={(event) =>
-                        set({ summary: { ...draft.summary, [language]: event.target.value } })
-                      }
-                      lang={language}
-                    />
-                    <TextArea
-                      label={t("announcements.fields.body")}
-                      hint={t("announcements.fields.bodyHint")}
-                      value={draft.body[language]}
-                      maxLength={BODY_MAX}
-                      rows={14}
-                      error={
-                        language === "ja" && showErrors && missingBody
-                          ? t("errors:BODY_INVALID")
-                          : undefined
-                      }
-                      onChange={(event) =>
-                        set({ body: { ...draft.body, [language]: event.target.value } })
-                      }
-                      lang={language}
-                    />
-                  </div>
-                </Section>
-              ))}
+              <div className="grid gap-4 @3xl:grid-cols-2">
+                {(["ja", "en"] as const).map((language) => (
+                  <Section
+                    key={language}
+                    title={t(`announcements.languages.${language}`)}
+                    aside={
+                      <span className="text-xs text-ink-faint">
+                        {t(language === "ja" ? "announcements.required" : "announcements.optional")}
+                      </span>
+                    }
+                  >
+                    <div className="flex flex-col gap-4 p-4">
+                      <form.AppField
+                        name={`title.${language}`}
+                        validators={{ onChange: announcementTitleRule(language === "ja") }}
+                      >
+                        {(field) => (
+                          <field.TextField
+                            namespace="admin"
+                            label={t("announcements.fields.title")}
+                            maxLength={ANNOUNCEMENT_TITLE_MAX}
+                            lang={language}
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField
+                        name={`summary.${language}`}
+                        validators={{ onChange: announcementSummaryRule }}
+                      >
+                        {(field) => (
+                          <field.TextArea
+                            namespace="admin"
+                            label={t("announcements.fields.summary")}
+                            hint={t("announcements.fields.summaryHint")}
+                            maxLength={ANNOUNCEMENT_SUMMARY_MAX}
+                            rows={2}
+                            lang={language}
+                          />
+                        )}
+                      </form.AppField>
+                      <form.AppField
+                        name={`body.${language}`}
+                        validators={{ onChange: announcementBodyRule(language === "ja") }}
+                      >
+                        {(field) => (
+                          <field.TextArea
+                            namespace="admin"
+                            label={t("announcements.fields.body")}
+                            hint={t("announcements.fields.bodyHint")}
+                            maxLength={ANNOUNCEMENT_BODY_MAX}
+                            rows={14}
+                            lang={language}
+                          />
+                        )}
+                      </form.AppField>
+                    </div>
+                  </Section>
+                ))}
+              </div>
+            </form.Form>
+
+            {/* Beside the form when there is room for a third column; otherwise under it, publishing next to the preview. */}
+            <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-1">
+              {announcement ? (
+                <PublishPanel announcement={announcement} dirty={dirty} onStored={stored} />
+              ) : (
+                <p className="rounded-2xl border-2 border-dashed border-line px-4 py-3 text-sm text-ink-soft">
+                  {t("announcements.publish.saveFirst")}
+                </p>
+              )}
+              <Section
+                title={t("announcements.preview.title")}
+                aside={
+                  <Tabs<Language>
+                    value={previewLanguage}
+                    onChange={setPreviewLanguage}
+                    items={[
+                      { value: "ja", label: "日本語" },
+                      { value: "en", label: "English" },
+                    ]}
+                  />
+                }
+              >
+                <div className="flex flex-col gap-4 bg-bg p-4" lang={previewLanguage}>
+                  <p className="text-xs font-bold text-ink-faint">
+                    {t("announcements.preview.card")}
+                  </p>
+                  <AnnouncementCard announcement={preview} className="h-auto" />
+                  <p className="text-xs font-bold text-ink-faint">
+                    {t("announcements.preview.article")}
+                  </p>
+                  <AnnouncementArticle announcement={preview} />
+                </div>
+              </Section>
             </div>
           </div>
-
-          {/* Beside the form when there is room for a third column; otherwise under it, publishing next to the preview. */}
-          <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-1">
-            {announcement ? (
-              <PublishPanel announcement={announcement} dirty={dirty} onStored={stored} />
-            ) : (
-              <p className="rounded-2xl border-2 border-dashed border-line px-4 py-3 text-sm text-ink-soft">
-                {t("announcements.publish.saveFirst")}
-              </p>
-            )}
-            <Section
-              title={t("announcements.preview.title")}
-              aside={
-                <Tabs<Language>
-                  value={previewLanguage}
-                  onChange={setPreviewLanguage}
-                  items={[
-                    { value: "ja", label: "日本語" },
-                    { value: "en", label: "English" },
-                  ]}
-                />
-              }
-            >
-              <div className="flex flex-col gap-4 bg-bg p-4" lang={previewLanguage}>
-                <p className="text-xs font-bold text-ink-faint">
-                  {t("announcements.preview.card")}
-                </p>
-                <AnnouncementCard announcement={preview} className="h-auto" />
-                <p className="text-xs font-bold text-ink-faint">
-                  {t("announcements.preview.article")}
-                </p>
-                <AnnouncementArticle announcement={preview} />
-              </div>
-            </Section>
-          </div>
         </div>
-      </div>
-    </ConsolePage>
+      </ConsolePage>
+    </form.AppForm>
   );
 }
 
@@ -447,11 +447,15 @@ function PublishPanel({
 }) {
   const { t } = useTranslation("admin");
   const navigate = useNavigate();
-  const [when, setWhen] = useState("");
-  const [notify, setNotify] = useState(announcement.notifyUsers);
   const [confirming, setConfirming] = useState<"publish" | "unpublish" | "delete" | null>(null);
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "admin" }));
 
+  // It is asked once more before it is sent.
+  const form = useAppForm({
+    defaultValues: { when: "", notify: announcement.notifyUsers },
+    onSubmit: () => setConfirming("publish"),
+  });
+  const { when, notify } = useStore(form.store, (state) => state.values);
   const scheduledFor = fromLocalInput(when);
   const later = scheduledFor !== undefined && scheduledFor.getTime() > Date.now();
   const isDraft = announcement.status === admin.AnnouncementStatus.DRAFT;
@@ -469,7 +473,7 @@ function PublishPanel({
     onSuccess: (response) => {
       toast.success(t(later ? "announcements.toast.scheduled" : "announcements.toast.published"));
       setConfirming(null);
-      setWhen("");
+      form.setFieldValue("when", "");
       return onStored(response.announcement);
     },
     onError,
@@ -527,48 +531,51 @@ function PublishPanel({
       </dl>
 
       {!isPublished && (
-        <div className="flex flex-col gap-3 border-t-2 border-line p-4">
-          <FilterInput
-            type="datetime-local"
-            label={t("announcements.publish.when")}
-            value={when}
-            onChange={setWhen}
-          />
-          <p className="-mt-1 px-1 text-xs text-ink-faint">{t("announcements.publish.whenHint")}</p>
-          <div className="-mx-3">
-            <SwitchRow
-              label={t("announcements.publish.notify")}
-              hint={t(
-                alreadyNotified
-                  ? "announcements.publish.notifyDone"
-                  : "announcements.publish.notifyHint",
-              )}
-              checked={notify && !alreadyNotified}
-              disabled={alreadyNotified}
-              onChange={setNotify}
+        <form.AppForm>
+          <form.Form className="flex flex-col gap-3 border-t-2 border-line p-4">
+            <FilterInput
+              type="datetime-local"
+              label={t("announcements.publish.when")}
+              value={when}
+              onChange={(next) => form.setFieldValue("when", next)}
             />
-          </div>
-          <Button
-            block
-            variant="lime"
-            icon={later ? <CalendarClock className="size-4" /> : <Send className="size-4" />}
-            disabled={dirty}
-            onClick={() => setConfirming("publish")}
-          >
-            {t(
-              later
-                ? isScheduled
-                  ? "announcements.publish.reschedule"
-                  : "announcements.publish.schedule"
-                : "announcements.publish.now",
-            )}
-          </Button>
-          {dirty && (
-            <p className="px-1 text-xs font-bold text-ink-soft">
-              {t("announcements.publish.dirtyHint")}
+            <p className="-mt-1 px-1 text-xs text-ink-faint">
+              {t("announcements.publish.whenHint")}
             </p>
-          )}
-        </div>
+            <div className="-mx-3">
+              <SwitchRow
+                label={t("announcements.publish.notify")}
+                hint={t(
+                  alreadyNotified
+                    ? "announcements.publish.notifyDone"
+                    : "announcements.publish.notifyHint",
+                )}
+                checked={notify && !alreadyNotified}
+                disabled={alreadyNotified}
+                onChange={(next) => form.setFieldValue("notify", next)}
+              />
+            </div>
+            <form.SubmitButton
+              block
+              variant="lime"
+              icon={later ? <CalendarClock className="size-4" /> : <Send className="size-4" />}
+              disabled={dirty}
+            >
+              {t(
+                later
+                  ? isScheduled
+                    ? "announcements.publish.reschedule"
+                    : "announcements.publish.schedule"
+                  : "announcements.publish.now",
+              )}
+            </form.SubmitButton>
+            {dirty && (
+              <p className="px-1 text-xs font-bold text-ink-soft">
+                {t("announcements.publish.dirtyHint")}
+              </p>
+            )}
+          </form.Form>
+        </form.AppForm>
       )}
 
       <div className="flex flex-wrap items-center gap-2 border-t-2 border-line p-4">

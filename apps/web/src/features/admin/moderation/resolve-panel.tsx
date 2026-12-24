@@ -1,14 +1,19 @@
+import { useStore } from "@tanstack/react-form";
 import { admin, common } from "@tokuly/api";
+import {
+  ACTION_REASON_MAX,
+  actionReasonRule,
+  STAFF_NOTE_MAX,
+  staffNoteRule,
+} from "@tokuly/core/admin/rules";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextArea } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { actionKey } from "../labels";
-import { NOTE_MAX, REASON_MAX } from "../ui/action-dialog";
 import { Section } from "../ui/console-page";
 import { DurationSelect, useDurationLabel } from "../ui/duration";
 
@@ -59,12 +64,17 @@ export function ResolvePanel({
 }) {
   const { t } = useTranslation("admin");
   const durationLabel = useDurationLabel();
-  const [action, setAction] = useState<ResolveAction | null>(null);
-  const [removeContent, setRemoveContent] = useState(false);
-  const [seconds, setSeconds] = useState(7 * 86_400);
-  const [reason, setReason] = useState("");
-  const [note, setNote] = useState("");
-  const [reasonMissing, setReasonMissing] = useState(false);
+  const form = useAppForm({
+    defaultValues: {
+      action: undefined as ResolveAction | undefined,
+      removeContent: false,
+      seconds: 7 * 86_400,
+      reason: "",
+      note: "",
+    },
+    onSubmit: () => setConfirming(true),
+  });
+  const { action, removeContent, seconds } = useStore(form.store, (state) => state.values);
   const [confirming, setConfirming] = useState(false);
 
   const aboutBirthdate = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
@@ -77,9 +87,9 @@ export function ResolvePanel({
     return undefined;
   };
 
-  const isSanction = action !== null && SANCTIONS.includes(action);
+  const isSanction = action !== undefined && SANCTIONS.includes(action);
   const needsReason =
-    action !== null && action !== admin.ModerationActionKind.DISMISS && !aboutBirthdate;
+    action !== undefined && action !== admin.ModerationActionKind.DISMISS && !aboutBirthdate;
   // The person who asked is told why not, if the moderator says so.
   const mayGiveReason = aboutBirthdate && action === admin.ModerationActionKind.DISMISS;
   // A known picture is not shown again unless the case is dismissed.
@@ -92,17 +102,9 @@ export function ResolvePanel({
       ? t("moderation.birthdate.keep")
       : t(actionKey(candidate));
 
-  const review = () => {
-    if (action === null) return;
-    if (needsReason && !reason.trim()) {
-      setReasonMissing(true);
-      return;
-    }
-    setConfirming(true);
-  };
-
   const submit = () => {
-    if (action === null) return;
+    if (action === undefined) return;
+    const { reason, note } = form.state.values;
     onResolve({
       action,
       removeContent: alsoRemoves,
@@ -115,104 +117,111 @@ export function ResolvePanel({
 
   return (
     <Section title={t("moderation.resolve.title")}>
-      <div className="flex flex-col gap-4 p-4">
-        <ChoiceGroup
-          label={t("moderation.resolve.title")}
-          value={action ?? undefined}
-          onChange={(next) => {
-            setAction(next);
-            setReasonMissing(false);
-          }}
-          className="flex flex-col gap-1.5"
-        >
-          {(aboutBirthdate ? BIRTHDATE_ACTIONS : ACTIONS).map((candidate) => {
-            const blocked = unavailable(candidate);
-            const selected = action === candidate;
-            return (
-              <Choice
-                key={candidate}
-                value={candidate}
-                disabled={Boolean(blocked)}
-                className={cn(
-                  "flex items-start gap-3 rounded-xl border-2 px-3 py-2 text-left transition-colors data-[disabled]:opacity-50",
-                  selected ? "border-brand bg-brand-soft" : "border-line hover:border-ink-faint",
-                )}
-              >
-                <span
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-4 p-4">
+          <ChoiceGroup
+            label={t("moderation.resolve.title")}
+            value={action}
+            onChange={(next) => form.setFieldValue("action", next)}
+            className="flex flex-col gap-1.5"
+          >
+            {(aboutBirthdate ? BIRTHDATE_ACTIONS : ACTIONS).map((candidate) => {
+              const blocked = unavailable(candidate);
+              const selected = action === candidate;
+              return (
+                <Choice
+                  key={candidate}
+                  value={candidate}
+                  disabled={Boolean(blocked)}
                   className={cn(
-                    "mt-1 grid size-4 shrink-0 place-items-center rounded-full border-2",
-                    selected ? "border-brand" : "border-ink-faint",
+                    "flex items-start gap-3 rounded-xl border-2 px-3 py-2 text-left transition-colors data-[disabled]:opacity-50",
+                    selected ? "border-brand bg-brand-soft" : "border-line hover:border-ink-faint",
                   )}
                 >
-                  {selected && <span className="size-2 rounded-full bg-brand" />}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-sm font-bold">{labelOf(candidate)}</span>
-                  <span className="block text-xs text-ink-soft">
-                    {blocked ??
-                      t(
-                        `moderation.${aboutBirthdate ? "birthdate" : "resolve"}.hints.${admin.ModerationActionKind[candidate]}`,
-                      )}
+                  <span
+                    className={cn(
+                      "mt-1 grid size-4 shrink-0 place-items-center rounded-full border-2",
+                      selected ? "border-brand" : "border-ink-faint",
+                    )}
+                  >
+                    {selected && <span className="size-2 rounded-full bg-brand" />}
                   </span>
-                </span>
-              </Choice>
-            );
-          })}
-        </ChoiceGroup>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-bold">{labelOf(candidate)}</span>
+                    <span className="block text-xs text-ink-soft">
+                      {blocked ??
+                        t(
+                          `moderation.${aboutBirthdate ? "birthdate" : "resolve"}.hints.${admin.ModerationActionKind[candidate]}`,
+                        )}
+                    </span>
+                  </span>
+                </Choice>
+              );
+            })}
+          </ChoiceGroup>
 
-        {action === admin.ModerationActionKind.SUSPEND && (
-          <DurationSelect value={seconds} onChange={setSeconds} />
-        )}
-        {isSanction && !aboutAccount && (
-          <SwitchRow
-            label={t("moderation.resolve.alsoRemove")}
-            hint={t(
-              mustRemove
-                ? "moderation.resolve.mustRemoveHint"
-                : "moderation.resolve.alsoRemoveHint",
-            )}
-            checked={removeContent || mustRemove}
-            disabled={mustRemove}
-            onChange={setRemoveContent}
-          />
-        )}
-        {(needsReason || mayGiveReason) && (
-          <TextArea
-            label={t(mayGiveReason ? "moderation.birthdate.reason" : "common.reason")}
-            hint={t(mayGiveReason ? "moderation.birthdate.reasonHint" : "common.reasonHint")}
-            error={reasonMissing ? t("errors:REASON_REQUIRED") : undefined}
-            value={reason}
-            maxLength={REASON_MAX}
-            onChange={(event) => {
-              setReason(event.target.value);
-              setReasonMissing(false);
-            }}
-          />
-        )}
-        {action !== null && (
-          <TextArea
-            label={t("common.note")}
-            hint={t("common.noteHint")}
-            value={note}
-            maxLength={NOTE_MAX}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        )}
+          {action === admin.ModerationActionKind.SUSPEND && (
+            <form.AppField name="seconds">
+              {(field) => (
+                <field.Control>
+                  {(value: number, change) => <DurationSelect value={value} onChange={change} />}
+                </field.Control>
+              )}
+            </form.AppField>
+          )}
+          {isSanction && !aboutAccount && (
+            <SwitchRow
+              label={t("moderation.resolve.alsoRemove")}
+              hint={t(
+                mustRemove
+                  ? "moderation.resolve.mustRemoveHint"
+                  : "moderation.resolve.alsoRemoveHint",
+              )}
+              checked={removeContent || mustRemove}
+              disabled={mustRemove}
+              onChange={(next) => form.setFieldValue("removeContent", next)}
+            />
+          )}
+          {(needsReason || mayGiveReason) && (
+            <form.AppField name="reason" validators={{ onChange: actionReasonRule(needsReason) }}>
+              {(field) => (
+                <field.TextArea
+                  namespace="admin"
+                  label={t(mayGiveReason ? "moderation.birthdate.reason" : "common.reason")}
+                  hint={t(mayGiveReason ? "moderation.birthdate.reasonHint" : "common.reasonHint")}
+                  maxLength={ACTION_REASON_MAX}
+                />
+              )}
+            </form.AppField>
+          )}
+          {action !== undefined && (
+            <form.AppField name="note" validators={{ onChange: staffNoteRule() }}>
+              {(field) => (
+                <field.TextArea
+                  namespace="admin"
+                  label={t("common.note")}
+                  hint={t("common.noteHint")}
+                  maxLength={STAFF_NOTE_MAX}
+                />
+              )}
+            </form.AppField>
+          )}
 
-        <Button
-          block
-          variant={
-            action === null || action === admin.ModerationActionKind.DISMISS || aboutBirthdate
-              ? "primary"
-              : "danger"
-          }
-          disabled={action === null}
-          loading={loading}
-          onClick={review}
-        >
-          {t("moderation.resolve.submit")}
-        </Button>
-      </div>
+          <form.SubmitButton
+            block
+            variant={
+              action === undefined ||
+              action === admin.ModerationActionKind.DISMISS ||
+              aboutBirthdate
+                ? "primary"
+                : "danger"
+            }
+            disabled={action === undefined || loading}
+          >
+            {t("moderation.resolve.submit")}
+          </form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
 
       <ConfirmDialog
         open={confirming}
@@ -223,7 +232,7 @@ export function ResolvePanel({
         loading={loading}
         onConfirm={submit}
       >
-        {action !== null && (
+        {action !== undefined && (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
             <li className="font-bold">
               {labelOf(action)}

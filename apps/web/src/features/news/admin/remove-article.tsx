@@ -1,15 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { feed } from "@tokuly/api";
 import { dropArticle, newsKeys } from "@tokuly/core/news";
+import { articleAddressRule, articleIdFrom } from "@tokuly/core/news/rules";
 import { Search, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient, newsClient } from "../api";
 import { PublishedAt, SourceIcon } from "../parts";
-import { articleIdFrom } from "./input";
 import { Pane, staffErrorMessage } from "./parts";
 
 /**
@@ -20,66 +21,70 @@ import { Pane, staffErrorMessage } from "./parts";
 export function RemoveArticle() {
   const { t } = useTranslation("news");
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
-  const [articleId, setArticleId] = useState<string>();
+  const [article, setArticle] = useState<feed.NewsArticle>();
   const [confirming, setConfirming] = useState(false);
-  const found = useQuery({
-    queryKey: newsKeys.article(articleId ?? ""),
-    queryFn: () => newsClient().getNewsArticle({ articleId: articleId as string }),
-    enabled: Boolean(articleId),
-    retry: false,
+  const form = useAppForm({
+    defaultValues: { address: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const id = articleIdFrom(value.address) ?? "";
+      try {
+        const found = await queryClient.fetchQuery({
+          queryKey: newsKeys.article(id),
+          queryFn: () => newsClient().getNewsArticle({ articleId: id }),
+        });
+        setArticle(found.article);
+      } catch (error) {
+        showRefusal(formApi, error, { NEWS_ARTICLE_NOT_FOUND: "address" }, "news");
+      }
+    },
   });
   const remove = useMutation({
     mutationFn: (id: string) => newsAdminClient().removeNewsArticle({ articleId: id }),
     onSuccess: (_response, id) => {
       dropArticle(queryClient, id);
       toast.success(t("staff.articleRemoved"));
-      setText("");
-      setArticleId(undefined);
+      form.reset();
+      setArticle(undefined);
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
     onSettled: () => setConfirming(false),
   });
-  const pasted = articleIdFrom(text);
-  const lookUp = (event: FormEvent) => {
-    event.preventDefault();
-    setArticleId(pasted);
-  };
-  const article = articleId ? found.data?.article : undefined;
 
   return (
     <Pane title={t("staff.remove.title")}>
-      <form method="post" onSubmit={lookUp} className="flex flex-col gap-3 p-4">
-        <p className="text-sm leading-relaxed text-ink-soft">{t("staff.remove.lead")}</p>
-        <TextField
-          label={t("staff.remove.field")}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value);
-            setArticleId(undefined);
-          }}
-          error={
-            text.trim() && !pasted
-              ? t("staff.remove.invalid")
-              : articleId && found.isError
-                ? staffErrorMessage(found.error)
-                : undefined
-          }
-          placeholder="/news/01a200b9-…"
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          disabled={!pasted}
-          loading={Boolean(articleId) && found.isFetching}
-          icon={<Search className="size-4" />}
-        >
-          {t("staff.remove.find")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-3 p-4">
+          <p className="text-sm leading-relaxed text-ink-soft">{t("staff.remove.lead")}</p>
+          <form.AppField
+            name="address"
+            validators={{ onChange: articleAddressRule }}
+            // What was found is no longer what is typed.
+            listeners={{ onChange: () => setArticle(undefined) }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="news"
+                label={t("staff.remove.field")}
+                placeholder="/news/01a200b9-…"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            )}
+          </form.AppField>
+          <form.Subscribe selector={(state) => state.values.address.trim() === ""}>
+            {(empty) => (
+              <form.SubmitButton
+                variant="secondary"
+                disabled={empty}
+                icon={<Search className="size-4" />}
+              >
+                {t("staff.remove.find")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
+        </form.Form>
+      </form.AppForm>
       {article && (
         <div
           className="flex flex-col gap-3 border-t-2 border-line p-4"

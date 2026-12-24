@@ -1,14 +1,23 @@
+import { useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { chat } from "@tokuly/api";
+import { API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { KeyRound, Send, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
-import { providerName, useAssistSettings, useAssistSettingsChange } from "./ai-settings";
+import {
+  providerName,
+  useAssistSettings,
+  useAssistSettingsChange,
+  useStoreAssistSettings,
+} from "./ai-settings";
 import { assistClient } from "./api";
 import { BotSettingsSection } from "./bot";
 
@@ -167,59 +176,64 @@ function OwnKeys({ settings }: { settings: chat.AssistSettings }) {
 
 function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat.OwnApiKey }) {
   const { t } = useTranslation("chat");
-  const [key, setKey] = useState("");
-  const save = useAssistSettingsChange(
-    (apiKey: string) => assistClient().setOwnApiKey({ provider, apiKey }),
-    t("aiSettings.keySaved"),
-  );
+  const store = useStoreAssistSettings();
   const remove = useAssistSettingsChange(
     () => assistClient().removeOwnApiKey({ provider }),
     t("aiSettings.keyRemoved"),
   );
+  const form = useAppForm({
+    defaultValues: { key: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        store((await assistClient().setOwnApiKey({ provider, apiKey: value.key.trim() })).settings);
+        toast.success(t("aiSettings.keySaved"));
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, { API_KEY_INVALID: "key" }, "chat");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.key.trim() !== "");
   const name = providerName(provider);
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (key.trim()) save.mutate(key.trim(), { onSuccess: () => setKey("") });
-      }}
-    >
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-bold">{name}</span>
-        <span className="text-ink-soft" data-testid={`own-key-${chat.AiProvider[provider]}`}>
-          {stored ? t("aiSettings.keySet", { last4: stored.last4 }) : t("aiSettings.keyNone")}
-        </span>
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="password"
-          autoComplete="off"
-          value={key}
-          maxLength={512}
-          aria-label={`${name}: ${t("aiSettings.keyPlaceholder")}`}
-          placeholder={t("aiSettings.keyPlaceholder")}
-          onChange={(event) => setKey(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-xl border-2 border-line bg-surface px-3 font-mono text-sm outline-none focus:border-ink"
-        />
-        <Button type="submit" size="sm" loading={save.isPending} disabled={!key.trim()}>
-          {t("aiSettings.saveKey")}
-        </Button>
-        {stored && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            loading={remove.isPending}
-            onClick={() => remove.mutate(undefined)}
-            aria-label={`${name}: ${t("aiSettings.removeKey")}`}
-          >
-            <Trash2 className="size-4" />
-            {t("aiSettings.removeKey")}
-          </Button>
-        )}
-      </div>
-    </form>
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-2">
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-bold">{name}</span>
+          <span className="text-ink-soft" data-testid={`own-key-${chat.AiProvider[provider]}`}>
+            {stored ? t("aiSettings.keySet", { last4: stored.last4 }) : t("aiSettings.keyNone")}
+          </span>
+        </p>
+        <FieldRow className="flex flex-wrap items-center gap-2">
+          <form.AppField name="key" validators={{ onChange: apiKeyRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-40 flex-1 [&_input]:font-mono"
+                type="password"
+                autoComplete="off"
+                maxLength={API_KEY_MAX}
+                aria-label={`${name}: ${t("aiSettings.keyPlaceholder")}`}
+                placeholder={t("aiSettings.keyPlaceholder")}
+              />
+            )}
+          </form.AppField>
+          <form.SubmitButton size="sm" disabled={!typed}>
+            {t("aiSettings.saveKey")}
+          </form.SubmitButton>
+          {stored && (
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={remove.isPending}
+              onClick={() => remove.mutate(undefined)}
+              aria-label={`${name}: ${t("aiSettings.removeKey")}`}
+            >
+              <Trash2 className="size-4" />
+              {t("aiSettings.removeKey")}
+            </Button>
+          )}
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
   );
 }

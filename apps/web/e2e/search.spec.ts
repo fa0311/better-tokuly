@@ -785,8 +785,12 @@ test.describe("staff", () => {
     await page.getByRole("button", { name: "グループを追加" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "ことば" }).fill(one);
-    // One word is not a group.
-    await expect(dialog.getByRole("button", { name: "保存する" })).toBeDisabled();
+    // One word is not a group: said, and nothing is sent.
+    await dialog.getByRole("button", { name: "保存する" }).click();
+    await expect(
+      dialog.getByText("2〜20個のことば（それぞれ64文字まで）を入力してね"),
+    ).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "ことば" })).toBeFocused();
     await dialog.getByRole("textbox", { name: "ことば" }).fill(`${one}, ${two}`);
     await dialog.getByRole("button", { name: "保存する" }).click();
     const group = page.getByTestId("synonym-group").filter({ hasText: one });

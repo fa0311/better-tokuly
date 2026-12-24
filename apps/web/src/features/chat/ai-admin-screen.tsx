@@ -1,13 +1,22 @@
+import { useStore } from "@tanstack/react-form";
 import { chat } from "@tokuly/api";
+import {
+  AI_BASE_URL_MAX,
+  AI_MODEL_MAX,
+  API_KEY_MAX,
+  aiBaseUrlRule,
+  aiModelRule,
+  newApiKeyRule,
+} from "@tokuly/core/chat/rules";
 import { ShieldAlert } from "lucide-react";
-import { useState } from "react";
-import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { toast } from "sonner";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
   AI_PROVIDERS,
@@ -61,6 +70,7 @@ export function AiAdminScreen() {
                 onChange={(next) =>
                   setDefault.mutate(
                     next === "FIRST" ? chat.AiProvider.UNSPECIFIED : chat.AiProvider[next],
+                    { onError: (error) => toast.error(errorMessage(error)) },
                   )
                 }
                 options={[
@@ -88,133 +98,168 @@ export function AiAdminScreen() {
 function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
   const { t } = useTranslation("chat");
   const compatible = config.provider === chat.AiProvider.OPENAI_COMPATIBLE;
-  const [enabled, setEnabled] = useState(config.enabled);
-  const [model, setModel] = useState(config.model);
-  const [baseUrl, setBaseUrl] = useState(config.baseUrl);
-  const [newKey, setNewKey] = useState("");
-  const [clearKey, setClearKey] = useState(false);
-  const [allowPrivateHost, setAllowPrivateHost] = useState(config.allowPrivateHost);
-  const save = useAssistInstanceChange(() =>
-    assistAdminClient().updateAssistProvider({
-      provider: config.provider,
-      enabled,
-      model: model.trim(),
-      baseUrl: baseUrl.trim(),
-      apiKeyChange: newKey.trim()
-        ? chat.ApiKeyChange.SET
-        : clearKey
-          ? chat.ApiKeyChange.CLEAR
-          : chat.ApiKeyChange.UNSPECIFIED,
-      apiKey: newKey.trim(),
-      allowPrivateHost: compatible && allowPrivateHost,
-    }),
-  );
+  const save = useAssistInstanceChange(assistAdminClient().updateAssistProvider);
+  const form = useAppForm({
+    defaultValues: {
+      enabled: config.enabled,
+      model: config.model,
+      baseUrl: config.baseUrl,
+      newKey: "",
+      clearKey: false,
+      allowPrivateHost: config.allowPrivateHost,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const apiKey = value.newKey.trim();
+      try {
+        await save.mutateAsync({
+          provider: config.provider,
+          enabled: value.enabled,
+          model: value.model.trim(),
+          baseUrl: value.baseUrl.trim(),
+          apiKeyChange: apiKey
+            ? chat.ApiKeyChange.SET
+            : value.clearKey
+              ? chat.ApiKeyChange.CLEAR
+              : chat.ApiKeyChange.UNSPECIFIED,
+          apiKey,
+          allowPrivateHost: compatible && value.allowPrivateHost,
+        });
+      } catch (error) {
+        return showRefusal(formApi, error, {
+          MODEL_INVALID: "model",
+          BASE_URL_INVALID: "baseUrl",
+          BASE_URL_NOT_ALLOWED: "baseUrl",
+          API_KEY_INVALID: "newKey",
+        });
+      }
+      formApi.reset({ ...value, newKey: "", clearKey: false }, { keepDefaultValues: true });
+    },
+  });
+  const enabled = useStore(form.store, (state) => state.values.enabled);
   const name = providerName(config.provider);
 
   return (
-    <form
-      method="post"
-      aria-label={name}
-      className="rounded-2xl border-2 border-line bg-surface"
-      onSubmit={(event) => {
-        event.preventDefault();
-        save.mutate(undefined, {
-          onSuccess: () => {
-            setNewKey("");
-            setClearKey(false);
-          },
-        });
-      }}
-    >
-      <header className="flex flex-wrap items-center gap-2 border-b-2 border-line px-4 py-2">
-        <h2 className="min-w-0 flex-1 truncate font-black">{name}</h2>
-        {config.fromEnvironment && (
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
-            {t("aiAdmin.fromEnvironment")}
+    <form.AppForm>
+      <form.Form aria-label={name} className="rounded-2xl border-2 border-line bg-surface">
+        <header className="flex flex-wrap items-center gap-2 border-b-2 border-line px-4 py-2">
+          <h2 className="min-w-0 flex-1 truncate font-black">{name}</h2>
+          {config.fromEnvironment && (
+            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
+              {t("aiAdmin.fromEnvironment")}
+            </span>
+          )}
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-xs font-black",
+              config.ready ? "bg-lime text-[#17122b]" : "bg-surface-3 text-ink-soft",
+            )}
+          >
+            {config.ready ? t("aiAdmin.ready") : t("aiAdmin.notReady")}
           </span>
-        )}
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-xs font-black",
-            config.ready ? "bg-lime text-[#17122b]" : "bg-surface-3 text-ink-soft",
-          )}
-        >
-          {config.ready ? t("aiAdmin.ready") : t("aiAdmin.notReady")}
-        </span>
-      </header>
-      <div className="flex flex-col gap-3 p-4">
-        <SwitchRow label={t("aiAdmin.enabled")} checked={enabled} onChange={setEnabled} />
-        <TextField
-          label={t("aiAdmin.model")}
-          value={model}
-          maxLength={200}
-          onChange={(event) => setModel(event.target.value)}
-        />
-        <TextField
-          label={t("aiAdmin.baseUrl")}
-          hint={compatible ? "http://lmstudio.local:1234/v1" : t("aiAdmin.baseUrlHint")}
-          value={baseUrl}
-          inputMode="url"
-          maxLength={500}
-          onChange={(event) => setBaseUrl(event.target.value)}
-        />
-        <div className="flex flex-col gap-1.5">
-          <p className="text-sm">
-            <span className="font-bold">
-              {compatible ? t("aiAdmin.apiKeyOptional") : t("aiAdmin.apiKey")}:{" "}
-            </span>
-            <span
-              className="text-ink-soft"
-              data-testid={`admin-key-${chat.AiProvider[config.provider]}`}
-            >
-              {config.apiKeySet
-                ? t("aiAdmin.keySet", { last4: config.apiKeyLast4 })
-                : t("aiAdmin.keyNone")}
-            </span>
-          </p>
-          <input
-            type="password"
-            autoComplete="off"
-            value={newKey}
-            maxLength={512}
-            aria-label={`${name}: ${t("aiAdmin.newKey")}`}
-            placeholder={t("aiAdmin.newKey")}
-            onChange={(event) => setNewKey(event.target.value)}
-            className="h-11 rounded-xl border-2 border-line bg-surface px-3 font-mono text-sm outline-none focus:border-ink"
-          />
-          {config.apiKeySet && (
-            <label className="flex items-center gap-2 text-sm font-bold">
-              <input
-                type="checkbox"
-                checked={clearKey}
-                disabled={Boolean(newKey.trim())}
-                onChange={(event) => setClearKey(event.target.checked)}
+        </header>
+        <div className="flex flex-col gap-3 p-4">
+          <form.AppField name="enabled">
+            {(field) => (
+              <field.Control>
+                {(value: boolean, change) => (
+                  <SwitchRow label={t("aiAdmin.enabled")} checked={value} onChange={change} />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="model" validators={{ onChange: aiModelRule(enabled) }}>
+            {(field) => (
+              <field.TextField
+                namespace="chat"
+                label={t("aiAdmin.model")}
+                maxLength={AI_MODEL_MAX}
               />
-              {t("aiAdmin.clearKey")}
-            </label>
-          )}
-        </div>
-        {compatible && (
-          <div className="rounded-2xl border-2 border-dashed border-line">
-            <SwitchRow
-              label={
-                <span className="flex items-center gap-1.5">
-                  <ShieldAlert className="size-4 text-danger" />
-                  {t("aiAdmin.allowPrivate")}
-                </span>
-              }
-              hint={t("aiAdmin.allowPrivateHint")}
-              checked={allowPrivateHost}
-              onChange={setAllowPrivateHost}
-            />
+            )}
+          </form.AppField>
+          <form.AppField
+            name="baseUrl"
+            validators={{ onChange: aiBaseUrlRule(compatible && enabled) }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="chat"
+                label={t("aiAdmin.baseUrl")}
+                hint={compatible ? "http://lmstudio.local:1234/v1" : t("aiAdmin.baseUrlHint")}
+                inputMode="url"
+                maxLength={AI_BASE_URL_MAX}
+              />
+            )}
+          </form.AppField>
+          <div className="flex flex-col gap-1.5">
+            <p className="text-sm">
+              <span className="font-bold">
+                {compatible ? t("aiAdmin.apiKeyOptional") : t("aiAdmin.apiKey")}:{" "}
+              </span>
+              <span
+                className="text-ink-soft"
+                data-testid={`admin-key-${chat.AiProvider[config.provider]}`}
+              >
+                {config.apiKeySet
+                  ? t("aiAdmin.keySet", { last4: config.apiKeyLast4 })
+                  : t("aiAdmin.keyNone")}
+              </span>
+            </p>
+            <form.AppField name="newKey" validators={{ onChange: newApiKeyRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="chat"
+                  type="password"
+                  autoComplete="off"
+                  maxLength={API_KEY_MAX}
+                  aria-label={`${name}: ${t("aiAdmin.newKey")}`}
+                  placeholder={t("aiAdmin.newKey")}
+                />
+              )}
+            </form.AppField>
+            {config.apiKeySet && (
+              <form.Subscribe selector={(state) => state.values.newKey.trim() !== ""}>
+                {(replaced) => (
+                  <form.AppField name="clearKey">
+                    {(field) => (
+                      <label className="flex items-center gap-2 text-sm font-bold">
+                        <input
+                          type="checkbox"
+                          checked={field.state.value}
+                          disabled={replaced}
+                          onChange={(event) => field.handleChange(event.target.checked)}
+                        />
+                        {t("aiAdmin.clearKey")}
+                      </label>
+                    )}
+                  </form.AppField>
+                )}
+              </form.Subscribe>
+            )}
           </div>
-        )}
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" loading={save.isPending}>
-            {t("aiAdmin.save")}
-          </Button>
+          {compatible && (
+            <div className="rounded-2xl border-2 border-dashed border-line">
+              <form.AppField name="allowPrivateHost">
+                {(field) => (
+                  <SwitchRow
+                    label={
+                      <span className="flex items-center gap-1.5">
+                        <ShieldAlert className="size-4 text-danger" />
+                        {t("aiAdmin.allowPrivate")}
+                      </span>
+                    }
+                    hint={t("aiAdmin.allowPrivateHint")}
+                    checked={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          )}
+          <div className="flex justify-end">
+            <form.SubmitButton size="sm">{t("aiAdmin.save")}</form.SubmitButton>
+          </div>
         </div>
-      </div>
-    </form>
+      </form.Form>
+    </form.AppForm>
   );
 }

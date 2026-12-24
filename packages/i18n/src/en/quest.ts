@@ -352,7 +352,6 @@ export default {
       "Give a badge by hand (event prizes and the like). The reason is kept with the record and never shown to the player.",
     player: "Player",
     find: "Find",
-    userNotFound: "No such user",
     badge: "Badge",
     pickBadge: "Pick a badge",
     reason: "Reason",

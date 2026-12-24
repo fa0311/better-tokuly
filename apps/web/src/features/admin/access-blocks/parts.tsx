@@ -1,5 +1,4 @@
 import { admin } from "@tokuly/api";
-import { Button } from "#/components/ui/button";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -55,36 +54,8 @@ export function RiskNotice({
   );
 }
 
-/** Cancel and block. The second press, after a warning, says that it is one. */
-export function BlockFooter({
-  warned,
-  loading,
-  disabled,
-  onCancel,
-  onBlock,
-}: {
-  warned: boolean;
-  loading: boolean;
-  disabled?: boolean;
-  onCancel(): void;
-  onBlock(): void;
-}) {
-  const { t } = useTranslation(["admin", "common"]);
-  const labels = [t("accessBlocks.create.confirm"), t("accessBlocks.create.confirmAnyway")];
-  return (
-    <>
-      <Button variant="ghost" onClick={onCancel} disabled={loading}>
-        {t("common:actions.cancel")}
-      </Button>
-      <Button
-        variant="danger"
-        labels={labels}
-        loading={loading}
-        disabled={disabled}
-        onClick={onBlock}
-      >
-        {labels[warned ? 1 : 0]}
-      </Button>
-    </>
-  );
+/** What the button that blocks says: the second press, after a warning, says that it is one. */
+export function useBlockLabels(): [first: string, afterWarning: string] {
+  const { t } = useTranslation("admin");
+  return [t("accessBlocks.create.confirm"), t("accessBlocks.create.confirmAnyway")];
 }

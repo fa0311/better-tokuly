@@ -1,16 +1,18 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { admin } from "@tokuly/api";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { accessBlockClient } from "../api";
 import { formatDateTime } from "../format";
 import { DurationSelect } from "../ui/duration";
 import { ToneChip } from "../ui/tone";
-import { BlockFooter, CoversSignInSwitch, DEFAULT_BLOCK_SECONDS, RiskNotice } from "./parts";
+import { CoversSignInSwitch, DEFAULT_BLOCK_SECONDS, RiskNotice, useBlockLabels } from "./parts";
 
 /**
  * The step after a suspension: block the addresses the account signed in from,
@@ -80,68 +82,62 @@ function ChooseAddresses({
 }) {
   const { t } = useTranslation("admin");
   const queryClient = useQueryClient();
-  // Chosen from the start: what nobody else uses. A shared address takes a decision.
-  const [chosen, setChosen] = useState<ReadonlySet<string>>(
-    () =>
-      new Set(
-        found.addresses
-          .filter(
-            (entry) => !entry.blocked && entry.risks.length === 0 && entry.otherAccounts === 0,
-          )
-          .map((entry) => entry.address),
-      ),
-  );
-  const [coversSignIn, setCoversSignIn] = useState(false);
-  const [seconds, setSeconds] = useState(DEFAULT_BLOCK_SECONDS);
-  const [warned, setWarned] = useState(false);
-  const risky = found.addresses
-    .filter((entry) => entry.risks.length > 0 && chosen.has(entry.address))
-    .map((entry) => ({ target: entry.address, risks: entry.risks }));
-
-  const block = useMutation({
-    mutationFn: () =>
-      accessBlockClient().blockSuspendedUserAddresses({
-        userId,
-        addresses: [...chosen],
-        coversSignIn,
-        durationSeconds: BigInt(seconds),
-        confirmed: warned ? risky.flatMap((entry) => entry.risks) : [],
-      }),
-    onSuccess: (response) => {
-      toast.success(t("accessBlocks.toast.addresses", { count: response.blocks.length }));
-      onOpenChange(false);
-      return queryClient.invalidateQueries({ queryKey: ["admin"] });
+  const form = useAppForm({
+    defaultValues: {
+      // Chosen from the start: what nobody else uses. A shared address takes a decision.
+      chosen: found.addresses
+        .filter((entry) => !entry.blocked && entry.risks.length === 0 && entry.otherAccounts === 0)
+        .map((entry) => entry.address),
+      coversSignIn: false,
+      seconds: DEFAULT_BLOCK_SECONDS,
+      /** What is risky among them was named: the next press says yes to it. */
+      warned: false,
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
+    onSubmit: async ({ value, formApi }) => {
+      const risky = riskyOf(value.chosen);
+      if (risky.length > 0 && !value.warned) return formApi.setFieldValue("warned", true);
+      try {
+        const response = await accessBlockClient().blockSuspendedUserAddresses({
+          userId,
+          addresses: value.chosen,
+          coversSignIn: value.coversSignIn,
+          durationSeconds: BigInt(value.seconds),
+          confirmed: risky.flatMap((entry) => entry.risks),
+        });
+        toast.success(t("accessBlocks.toast.addresses", { count: response.blocks.length }));
+        onOpenChange(false);
+        void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      } catch (error) {
+        showRefusal(formApi, error, {}, "admin");
+      }
+    },
   });
-
+  const riskyOf = (chosen: string[]) =>
+    found.addresses
+      .filter((entry) => entry.risks.length > 0 && chosen.includes(entry.address))
+      .map((entry) => ({ target: entry.address, risks: entry.risks }));
+  const { chosen, warned } = useStore(form.store, (state) => state.values);
+  const labels = useBlockLabels();
   const toggle = (address: string) => {
-    setWarned(false);
-    setChosen((current) => {
-      const next = new Set(current);
-      if (!next.delete(address)) next.add(address);
-      return next;
-    });
+    form.setFieldValue("warned", false);
+    form.setFieldValue("chosen", (current) =>
+      current.includes(address)
+        ? current.filter((held) => held !== address)
+        : [...current, address],
+    );
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      dismissible={!block.isPending}
-      title={t("accessBlocks.offer.title", { handle })}
-      description={t("accessBlocks.offer.found", { count: found.days })}
-      footer={
-        <BlockFooter
-          warned={warned}
-          loading={block.isPending}
-          disabled={chosen.size === 0}
-          onCancel={() => onOpenChange(false)}
-          onBlock={() => (risky.length > 0 && !warned ? setWarned(true) : block.mutate())}
-        />
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("accessBlocks.offer.title", { handle })}
+        description={t("accessBlocks.offer.found", { count: found.days })}
+        submitLabel={labels[warned ? 1 : 0]}
+        submitProps={{ labels, disabled: chosen.length === 0 }}
+        danger
+      >
         {found.addresses.length === 0 ? (
           <p className="text-sm text-ink-soft">{t("accessBlocks.offer.empty")}</p>
         ) : (
@@ -156,7 +152,7 @@ function ChooseAddresses({
                     <input
                       type="checkbox"
                       className="mt-0.5 size-5 shrink-0 accent-brand"
-                      checked={entry.blocked || chosen.has(entry.address)}
+                      checked={entry.blocked || chosen.includes(entry.address)}
                       disabled={entry.blocked}
                       onChange={() => toggle(entry.address)}
                     />
@@ -188,16 +184,32 @@ function ChooseAddresses({
               ))}
             </ul>
             <p className="text-xs text-ink-soft">{t("accessBlocks.offer.sharedHint")}</p>
-            <CoversSignInSwitch checked={coversSignIn} onChange={setCoversSignIn} />
-            <DurationSelect
-              label={t("accessBlocks.fields.duration")}
-              value={seconds}
-              onChange={setSeconds}
-            />
-            {warned && <RiskNotice targets={risky} />}
+            <form.AppField name="coversSignIn">
+              {(field) => (
+                <field.Control>
+                  {(value: boolean, change) => (
+                    <CoversSignInSwitch checked={value} onChange={change} />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="seconds">
+              {(field) => (
+                <field.Control>
+                  {(value: number, change) => (
+                    <DurationSelect
+                      label={t("accessBlocks.fields.duration")}
+                      value={value}
+                      onChange={change}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            {warned && <RiskNotice targets={riskyOf(chosen)} />}
           </>
         )}
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

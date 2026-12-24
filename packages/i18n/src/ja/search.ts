@@ -213,14 +213,14 @@ export default {
       empty: "同義語グループはまだないよ",
       emptyBody: "表記ゆれや言いかえをまとめると、検索がかしこくなるよ。",
     },
-    errors: {
-      KIND_REQUIRED: "種類をえらんでね",
-      TERM_INVALID: "ことばは1〜64文字で入力してね",
-      TERM_NOT_FOUND: "そのことばはブロックされていないよ",
-      NOTE_TOO_LONG: "メモは200文字までだよ",
-      SYNONYMS_INVALID: "2〜20個のことば（それぞれ64文字まで）を入力してね",
-      SYNONYM_GROUP_NOT_FOUND: "その同義語グループは見つからないよ",
-      TOO_MANY_SYNONYM_GROUPS: "同義語グループは500個までだよ",
-    },
+  },
+  errors: {
+    KIND_REQUIRED: "種類をえらんでね",
+    TERM_INVALID: "ことばは1〜64文字で入力してね",
+    TERM_NOT_FOUND: "そのことばはブロックされていないよ",
+    NOTE_TOO_LONG: "メモは200文字までだよ",
+    SYNONYMS_INVALID: "2〜20個のことば（それぞれ64文字まで）を入力してね",
+    SYNONYM_GROUP_NOT_FOUND: "その同義語グループは見つからないよ",
+    TOO_MANY_SYNONYM_GROUPS: "同義語グループは500個までだよ",
   },
 } as const;

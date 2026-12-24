@@ -27,7 +27,8 @@ function sourceFiles(directory: string): string[] {
  * Keys a feature's code asks for: the first argument of a literal `t("...")`,
  * plus every other string literal shaped like a dotted key of the namespace
  * (the branches of `t(open ? "a.b" : "a.c")`). Keys built with template
- * strings are not seen. `namespace:` prefixes of this namespace are dropped.
+ * strings are not seen, and what stands behind a server's reason (`TITLE_INVALID: "title.ja"`) is
+ * the form field it goes to. `namespace:` prefixes of this namespace are dropped.
  */
 function usedKeys(directory: string, namespace: string, strings: Strings): string[] {
   const groups = new Set(Object.keys(strings));
@@ -39,7 +40,9 @@ function usedKeys(directory: string, namespace: string, strings: Strings): strin
   for (const file of sourceFiles(directory)) {
     const source = readFileSync(file, "utf8");
     for (const match of source.matchAll(/\bt\(\s*"([A-Za-z0-9_.:]+)"/g)) add(match[1] as string);
-    for (const match of source.matchAll(/"((?:[a-z]+:)?[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)"/g)) {
+    for (const match of source.matchAll(
+      /(?<!\b[A-Z][A-Z_]+: )"((?:[a-z]+:)?[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)"/g,
+    )) {
       const literal = match[1] as string;
       if (groups.has((literal.split(":").pop() as string).split(".")[0] as string)) add(literal);
     }
