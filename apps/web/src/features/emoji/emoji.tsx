@@ -1,5 +1,5 @@
 import { type Catalog, type CatalogEmoji, stillUrl } from "@tokuly/core/emoji";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
 import { useCatalog } from "./catalog";
 import { useMotionAllowed, useShowSensitive, watchVisibility } from "./prefs";
@@ -48,9 +48,9 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
       decoding="async"
       draggable={false}
       // Its room in the line is there before the picture, and stays when the picture does not load.
-      style={{ aspectRatio: emoji.ratio }}
+      style={{ "--ratio": emoji.ratio } as CSSProperties}
       className={cn(
-        "inline-block h-[1.35em] w-auto max-w-none object-contain align-[-0.3em]",
+        "inline-block h-[1.35em] w-[calc(1.35em*var(--ratio,1))] max-w-none object-contain align-[-0.3em]",
         emoji.sensitive && !reveal && !showSensitive && "blur-[0.22em]",
         className,
       )}

@@ -43,6 +43,38 @@
   line-gap-override: 9%;
 }
 
+/* Its Latin letters and digits are also about as wide as the typeface's, so that lines break where they will. */
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 100 500;
+  src: local("Arial"), local("Roboto"), local("Liberation Sans");
+  unicode-range: U+20-7E;
+  size-adjust: 105%;
+  ascent-override: 102.4%;
+  descent-override: 30.5%;
+  line-gap-override: 8.6%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 600 800;
+  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  unicode-range: U+20-7E;
+  size-adjust: 104%;
+  ascent-override: 103.4%;
+  descent-override: 30.8%;
+  line-gap-override: 8.7%;
+}
+@font-face {
+  font-family: "Tokuly Fallback";
+  font-weight: 900;
+  src: local("Arial Bold"), local("Roboto Bold"), local("Liberation Sans Bold");
+  unicode-range: U+20-7E;
+  size-adjust: 110%;
+  ascent-override: 97.7%;
+  descent-override: 29.1%;
+  line-gap-override: 8.2%;
+}
+
 /*
  * Tokuly design tokens.
  *
