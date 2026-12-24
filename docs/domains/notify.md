@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migration `1200_notify.sql`, `1204_notify_subject_type_index.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migrations `1200_notify.sql` to `1205_notify_tells_where.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
@@ -78,6 +78,13 @@ quoting an older version show the new body; an `engagement.mention` whose recipi
 inbox, except the subject owner's of a top-level comment, which becomes the ordinary entry the event names
 (`owner_notice`). Nobody the comment was hidden from is shown the new text. The latest edit per comment is
 remembered, so out-of-order handling ends in the latest state.
+
+**Where somebody was.** A request that says so (a check-in's, `NotificationRequest::telling_where`) names the `Where`
+and brings a title and a path without the place. The recipient has the full title, body and path only while they may
+have that `Where` (`core.wheres.seen`, [geo](geo.md#check-ins)), asked each time the entry is listed, sent as an event,
+exported, or pushed (a queued push when it is sent); otherwise those two and no body. The entry and the counts stay as
+they are. A push already
+on a screen stays there.
 
 **What pushes show** (`Preferences.push_preview`; 「通知に内容を表示」):
 

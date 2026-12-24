@@ -1,6 +1,6 @@
 # feed — ログ・マップストーリー・ニュース
 
-Crate `tokuly-feed`, migrations `1300_feed.sql` to `1306_feed_wheres_only.sql`,
+Crate `tokuly-feed`, migrations `1300_feed.sql` to `1309_feed_check_ins_settled.sql`,
 API `tokuly.feed.v1` (`ActivityService`, `HappeningService`, `MapStoryService`, `HomeFeedService`,
 `NewsService`, `NewsAdminService`, `RecapService`; realtime
 `FeedEvent`). Depends on `identity`, `social`, `geo` (where things happened) and
@@ -32,8 +32,11 @@ read that decides **when it is read** what the reader may see.
 6. **Where** it happened is a row of the geo domain; the entry has its ID. Every
    list asks `Geo::seen_wheres` with the reader, which applies
    [ghost mode](geo.md#where-things-happened), and an entry shown without its
-   `where` does not say so. An entry that *is* a position (a trip's recap) is
-   shown only with it.
+   `where` does not say so. An entry that *is* a position (`needs_where`:
+   [a check-in](geo.md#check-ins), a trip's recap) is shown only with it: the
+   lists put `Geo::sighted` into their queries, so it takes no place on a page
+   and joins no burst, and the people it names are shown only to readers who
+   may know it of them.
 7. A named place on an entry everyone may see (a public note with a place tag)
    is shown to others only while its author is 18 or over
    (`reach::public_place_taggers_among`). Nothing is removed, so it shows again
@@ -139,7 +142,8 @@ time.
 | `kind` | filters, labels, burst collapsing, card type |
 | `subject` | card type and link target; duplicate detection in the home feed; `admin.content.removed` |
 | `with_user_ids` | "with" avatars; block filtering; bump and new-friend statistics in recaps |
-| `where_id` (`Activity::happened_at`) | puts the entry on the map and in the map stories; "areas" in recaps |
+| `where_id` (`ActivityEntry::happened_at`) | puts the entry on the map and in the map stories; "areas" in recaps |
+| `needs_where` (`ActivityEntry::needing_where`) | the entry itself says where its author was (rule 6) |
 | `data.place_name` (or `data.name` on a place subject), `data.region_code`, `data.region_name` | place and region names in recaps |
 
 The card type (`ActivityCardType`) comes from the kind (`account.joined`,

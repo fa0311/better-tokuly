@@ -199,6 +199,7 @@ fn inbox_entry<'a>(
         refs,
         urgent: request.urgent,
         occurred_at,
+        tells_where: request.tells_where.as_ref(),
     }
 }
 
@@ -233,6 +234,7 @@ fn push_job(
         actor_unnamed: request.actor_unnamed,
         call: request.call,
         ttl_seconds: request.ttl_seconds,
+        tells_where: request.tells_where.clone(),
         created_at: event.occurred_at,
     }
 }

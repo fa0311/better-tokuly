@@ -25,6 +25,7 @@ use crate::{
     regions::{KIND_ADMIN1, KIND_COUNTRY, RegionIndex, RegionMeta, WORLD_ID},
     state::RegionRef,
     visibility,
+    wheres::SaidPosition,
 };
 
 /// Cells returned by a recap at most.
@@ -286,7 +287,18 @@ impl Geo {
                             ActivityAudience::Friends
                         };
                         let where_id = self
-                            .record_position(&mut tx, user_id, region.center, None, sees, owner.trip.as_ref())
+                            .record_position(
+                                &mut tx,
+                                user_id,
+                                SaidPosition {
+                                    visit_id: None,
+                                    point: region.center,
+                                    place: None,
+                                    audience: sees,
+                                    at: Utc::now(),
+                                },
+                                owner.trip.as_ref(),
+                            )
                             .await?;
                         let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
                             .path("/footprints")

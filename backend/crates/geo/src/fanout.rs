@@ -408,17 +408,31 @@ impl Geo {
     /// Tells friends that the owner arrived at or left a place — those who
     /// see the precise pin, and only what each may know about the place.
     pub(crate) async fn push_visit_news(&self, owner: Uuid, ctx: &OwnerCtx, news: &[VisitNews]) -> AppResult<()> {
+        if news.iter().all(|item| item.place.is_none()) {
+            return Ok(());
+        }
+        let now = Utc::now();
+        let mut viewers = graph::friend_ids(&self.core, owner).await?;
+        viewers.retain(|viewer| visibility::sees_precisely(ctx, *viewer, now));
+        self.tell_visit_news(owner, ctx, news, &viewers).await
+    }
+
+    /// Tells `viewers`, who may know where the owner is, what each may know
+    /// about the place.
+    pub(crate) async fn tell_visit_news(
+        &self,
+        owner: Uuid,
+        ctx: &OwnerCtx,
+        news: &[VisitNews],
+        viewers: &[Uuid],
+    ) -> AppResult<()> {
         let with_place: Vec<(&VisitNews, &StayPlace)> =
             news.iter().filter_map(|item| item.place.as_ref().map(|place| (item, place))).collect();
         if with_place.is_empty() || !ctx.active {
             return Ok(());
         }
         let public_owners = self.public_owners_of(with_place.iter().map(|(_, place)| *place)).await?;
-        let now = Utc::now();
-        for viewer in graph::friend_ids(&self.core, owner).await? {
-            if !visibility::sees_precisely(ctx, viewer, now) {
-                continue;
-            }
+        for &viewer in viewers {
             let share_labels = ctx.privacy.share_place_labels || ctx.sos_for(viewer);
             for (item, place) in &with_place {
                 let Some(shown) =

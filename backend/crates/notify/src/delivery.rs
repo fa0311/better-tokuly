@@ -23,7 +23,7 @@ use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     link_names::NamedLinks,
-    outbound::{CallSignal, Localized},
+    outbound::{CallSignal, Localized, TellsWhere},
     prelude::*,
 };
 use tokuly_proto::notify::{PushChannelKind, PushPreview};
@@ -127,6 +127,10 @@ pub struct PushJob {
     /// than `push_ttl_seconds` ([`Notify::ttl_of`]).
     #[serde(default)]
     pub ttl_seconds: Option<u32>,
+    /// It says where somebody was: whether the recipient may know that is
+    /// asked when the push is sent.
+    #[serde(default)]
+    pub tells_where: Option<TellsWhere>,
     pub created_at: Time,
 }
 
@@ -267,9 +271,13 @@ impl Notify {
         if devices.is_empty() {
             return Ok(report);
         }
-        // A content warning put over the quoted words while the push waited.
+        // While the push waited, a content warning may have been put over the
+        // quoted words, or the recipient may have stopped having the place.
         let mut job = job.clone();
         warnings::cover(&self.core, job.user_id, std::slice::from_mut(&mut job)).await?;
+        let tells = job.tells_where.take();
+        inbox::settle_place(&self.core, job.user_id, tells.as_ref(), &mut job.title, &mut job.body, &mut job.path)
+            .await?;
         let job = &job;
         let account_locale = inbox::locale_of(&self.core, job.user_id).await?;
         // Read now rather than when the push was queued: a change to what
@@ -351,6 +359,7 @@ impl Notify {
             actor_unnamed: entry.actor_unnamed,
             title: entry.title(),
             body: entry.body(),
+            tells_where: entry.tells_where(),
             kind: entry.kind,
             category: entry.category,
             image_url: entry.image_url,
@@ -498,6 +507,7 @@ mod tests {
             actor_unnamed: false,
             call: None,
             ttl_seconds: None,
+            tells_where: None,
             created_at: now(),
         }
     }

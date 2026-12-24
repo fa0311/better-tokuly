@@ -240,10 +240,9 @@ impl ActivityService for Feed {
                 return ok(ListUserActivityResponse::default());
             }
 
-            let recaps = match reader.viewer {
-                Some(viewer) if !own => self.geo.recaps_seen(viewer, &[owner_id]).await?,
-                _ => Vec::new(),
-            };
+            // (Signed out, somebody sees no friend.)
+            let authors: &[Uuid] = if friends { &[owner_id] } else { &[] };
+            let sighted = self.geo.sighted(reader.viewer.unwrap_or_default(), authors).await?;
             // Read again while something on the page turns out to be withheld.
             let mut round = 0;
             let mut rows: Vec<ActivityRow> = loop {
@@ -253,7 +252,7 @@ impl ActivityService for Feed {
                 if !own {
                     query.push(concat!(" AND ", kind_shown!("a")));
                     push_not_involving(&mut query, "a", &reader);
-                    push_place_known(&mut query, "a", &recaps);
+                    push_place_known(&mut query, "a", &sighted);
                 }
                 push_kind_filter(&mut query, "a", prefix.as_deref());
                 if let Some((at, id)) = after {
@@ -292,10 +291,10 @@ impl ActivityService for Feed {
             let mut reader = self.reader_for(user_id).await?;
             let friends = self.visible_friends(user_id, &reader.hidden).await?;
 
-            let recaps = self.geo.recaps_seen(user_id, &friends).await?;
+            let sighted = self.geo.sighted(user_id, &friends).await?;
             let query = CardQuery {
                 authors: &friends,
-                recaps: &recaps,
+                sighted: &sighted,
                 kind_prefix: prefix.as_deref(),
                 after,
                 limit: page.fetch(),
@@ -303,7 +302,7 @@ impl ActivityService for Feed {
             };
             let mut heads = self.card_heads(&mut reader, &query).await?;
             let info = page.finish(&mut heads, ActivityRow::key);
-            let bursts = self.bursts(heads, &reader, &recaps).await?;
+            let bursts = self.bursts(heads, &reader, &sighted).await?;
             ok(ListFriendsActivityResponse {
                 cards: self.to_cards(&reader, &bursts).await?,
                 page: info.into(),

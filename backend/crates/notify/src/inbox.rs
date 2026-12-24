@@ -11,11 +11,21 @@
 //! not in the inbox while that is kept from its recipient ([`Withheld`]): no
 //! list, count, event, push or export has it, and what acts on the whole inbox
 //! passes it by. It is there again when its source opens.
+//!
+//! An entry that says where somebody was (a check-in's) stays when its
+//! recipient may no longer know that, without the place: they were told that
+//! something happened, and the entry or a count that vanished would say that
+//! they were shut out. Whether they may is asked on every way out
+//! ([`without_places`], [`settle_place`]).
 use std::collections::HashSet;
 
 use futures::{StreamExt as _, TryStreamExt as _};
 use sqlx::{PgExecutor, Postgres, Transaction};
-use tokuly_core::{link_names::NamedLinks, outbound::Localized, prelude::*};
+use tokuly_core::{
+    link_names::NamedLinks,
+    outbound::{Localized, TellsWhere},
+    prelude::*,
+};
 use tokuly_proto::{
     common::{SubjectRef, UserSummary},
     notify::{Notification, UnreadCount},
@@ -27,7 +37,8 @@ use crate::warnings;
 macro_rules! notification_columns {
     () => {
         "id, user_id, kind, category, actor_id, actor_unnamed, title_ja, title_en, body_ja, body_en, image_url, path, \
-         subject_type, subject_id, collapse_key, data, urgent, group_count, read_at, occurred_at"
+         subject_type, subject_id, collapse_key, data, urgent, group_count, read_at, occurred_at, \
+         where_id, without_where_ja, without_where_en, without_where_path"
     };
 }
 pub(crate) use notification_columns;
@@ -55,11 +66,27 @@ pub struct NotificationRow {
     pub group_count: i32,
     pub read_at: Option<Time>,
     pub occurred_at: Time,
+    /// The title, the body and the path say where somebody was: this `Where`.
+    pub where_id: Option<Uuid>,
+    /// The title and path for a recipient who may not have it.
+    pub without_where_ja: Option<String>,
+    pub without_where_en: Option<String>,
+    pub without_where_path: Option<String>,
 }
 
 impl NotificationRow {
     pub fn title(&self) -> Localized {
         Localized::new(&self.title_ja, &self.title_en)
+    }
+
+    /// What the entry says of where somebody was, and instead of it.
+    pub fn tells_where(&self) -> Option<TellsWhere> {
+        Some(TellsWhere {
+            // (An older entry whose check-in is not known: nobody may have it.)
+            where_id: self.where_id.unwrap_or_default(),
+            title: Localized::new(self.without_where_ja.as_deref()?, self.without_where_en.as_deref()?),
+            path: self.without_where_path.clone()?,
+        })
     }
 
     pub fn body(&self) -> Localized {
@@ -124,6 +151,7 @@ pub struct NewNotification<'a> {
     pub refs: &'a [Uuid],
     pub urgent: bool,
     pub occurred_at: Time,
+    pub tells_where: Option<&'a TellsWhere>,
 }
 
 /// Stores a notification, replacing the user's entry with the same collapse
@@ -139,8 +167,9 @@ pub async fn upsert(
     let row = sqlx::query_as(concat!(
         "INSERT INTO notifications
             (user_id, kind, category, actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
-             subject_type, subject_id, collapse_key, data, refs, urgent, occurred_at, actor_unnamed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+             subject_type, subject_id, collapse_key, data, refs, urgent, occurred_at, actor_unnamed,
+             where_id, without_where_ja, without_where_en, without_where_path)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
          ON CONFLICT (user_id, collapse_key) WHERE collapse_key IS NOT NULL DO UPDATE SET
             kind = EXCLUDED.kind, category = EXCLUDED.category, actor_id = EXCLUDED.actor_id,
             actor_unnamed = EXCLUDED.actor_unnamed,
@@ -148,7 +177,9 @@ pub async fn upsert(
             body_ja = EXCLUDED.body_ja, body_en = EXCLUDED.body_en,
             image_url = EXCLUDED.image_url, path = EXCLUDED.path,
             subject_type = EXCLUDED.subject_type, subject_id = EXCLUDED.subject_id,
-            data = EXCLUDED.data,
+            data = EXCLUDED.data, where_id = EXCLUDED.where_id,
+            without_where_ja = EXCLUDED.without_where_ja, without_where_en = EXCLUDED.without_where_en,
+            without_where_path = EXCLUDED.without_where_path,
             -- Unread, the entry stands for every event folded in since it was
             -- read, so it refers to what all of them refer to.
             refs = CASE WHEN notifications.read_at IS NULL
@@ -180,6 +211,10 @@ pub async fn upsert(
     .bind(new.urgent)
     .bind(new.occurred_at)
     .bind(new.actor_unnamed)
+    .bind(new.tells_where.map(|tells| tells.where_id))
+    .bind(new.tells_where.map(|tells| &tells.title.ja))
+    .bind(new.tells_where.map(|tells| &tells.title.en))
+    .bind(new.tells_where.map(|tells| &tells.path))
     .fetch_optional(&mut **tx)
     .await?;
     Ok(row)
@@ -314,6 +349,39 @@ pub async fn unread_now(core: &Core, user_id: Uuid) -> AppResult<UnreadCount> {
     unread_count(&core.db, user_id, &withheld).await
 }
 
+/// Puts `tells`' text in the place of `title`, `body` and `path` unless
+/// `recipient` may have the `Where` right now.
+pub async fn settle_place(
+    core: &Core,
+    recipient: Uuid,
+    tells: Option<&TellsWhere>,
+    title: &mut Localized,
+    body: &mut Localized,
+    path: &mut String,
+) -> AppResult<()> {
+    let Some(tells) = tells else { return Ok(()) };
+    if !core.wheres.seen(recipient, &[tells.where_id]).await?.contains_key(&tells.where_id) {
+        *title = tells.title.clone();
+        *body = Localized::default();
+        path.clone_from(&tells.path);
+    }
+    Ok(())
+}
+
+/// Takes out of `rows`, entries of `recipient`, the places they may not know
+/// right now.
+pub(crate) async fn without_places(core: &Core, recipient: Uuid, rows: &mut [NotificationRow]) -> AppResult<()> {
+    let told: Vec<Uuid> = rows.iter().filter_map(NotificationRow::tells_where).map(|tells| tells.where_id).collect();
+    let seen = core.wheres.seen(recipient, &told).await?;
+    for row in rows {
+        if let Some(tells) = row.tells_where().filter(|tells| !seen.contains_key(&tells.where_id)) {
+            (row.title_ja, row.title_en, row.path) = (tells.title.ja, tells.title.en, tells.path);
+            (row.body_ja, row.body_en) = Default::default();
+        }
+    }
+    Ok(())
+}
+
 /// The entries of `user_id` as API messages in `locale`, with their actors'
 /// summaries, and with the warning of what has one in place of its words.
 pub async fn to_protos(
@@ -324,6 +392,7 @@ pub async fn to_protos(
 ) -> AppResult<Vec<Notification>> {
     let mut rows = rows.to_vec();
     warnings::cover(core, user_id, &mut rows).await?;
+    without_places(core, user_id, &mut rows).await?;
     // An unnamed actor is not even looked up.
     let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
     actor_ids.sort_unstable();
@@ -371,6 +440,10 @@ mod tests {
             group_count: 3,
             read_at: None,
             occurred_at: now(),
+            where_id: None,
+            without_where_ja: None,
+            without_where_en: None,
+            without_where_path: None,
         }
     }
 
