@@ -11,10 +11,8 @@ env:
     env:
       ACCOUNT: ${output.me}
 - runFlow:
-    file: ../subflows/open-tab.yaml
-    env: { TAB: tab-notes }
-- tapOn: { id: "notes-sources" }
-- tapOn: { id: "sheet-channels" }
+    file: ../subflows/open-section.yaml
+    env: { TAB: tab-notes, SECTION: channels }
 - extendedWaitUntil:
     visible: { id: "channels" }
     timeout: 15000

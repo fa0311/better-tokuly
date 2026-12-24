@@ -171,6 +171,7 @@ describe("the features on the seams", () => {
       "news/sources",
       "notes/[id]",
       "notes/antenna/[id]",
+      "notes/antennas/index",
       "notes/channels/[id]",
       "notes/channels/index",
       "notes/clips/[id]",
@@ -397,7 +398,7 @@ describe("the features on the seams", () => {
     expect(screenFor("/developers")).toBe(`/web?path=${encodeURIComponent("/developers")}`);
     expect(screenFor("/notes/channels")).toBe("/notes/channels");
     expect(screenFor("/notes/channels/c1")).toBe("/notes/channels/c1");
-    expect(screenFor("/notes/antennas")).toBe(`/web?path=${encodeURIComponent("/notes/antennas")}`);
+    expect(screenFor("/notes/antennas")).toBe("/notes/antennas");
     // What no feature claims opens on the web.
     expect(screenFor("/login")).toBeNull();
     expect(targetOf("/chat/c1?m=5")).toEqual({ type: "screen", href: "/chat/c1?m=5" });
@@ -413,8 +414,8 @@ describe("the features on the seams", () => {
       `/web?path=${encodeURIComponent("/developers?tab=goal#top")}`,
     );
     // A page a feature leaves to the web keeps them inside the page's own path, like any web-only one.
-    expect(screenFor("/notes/antennas?tab=mine#top")).toBe(
-      `/web?path=${encodeURIComponent("/notes/antennas?tab=mine#top")}`,
+    expect(screenFor("/communities/c1/roles?tab=mine#top")).toBe(
+      `/web?path=${encodeURIComponent("/communities/c1/roles?tab=mine#top")}`,
     );
     expect(screenFor("/developers?tab=chat")).toBe(
       `/web?path=${encodeURIComponent("/developers?tab=chat")}`,

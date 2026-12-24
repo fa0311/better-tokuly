@@ -246,11 +246,6 @@ export default {
   stories: {
     limits: "Up to {{count}} photos and videos. Videos up to {{limit}}",
     remove: "Remove",
-    replyPlaceholder: "Reply to {{name}}…",
-    replySend: "Send",
-    replied: "Sent in chat!",
-    replyTo: "📸 Replied to your story: {{text}}",
-    replyToTitled: "📸 Replied to “{{title}}”: {{text}}",
   },
   shorts: {
     pickHint: "A vertical video up to {{limit}}. Trim it if it's longer!",
@@ -261,9 +256,6 @@ export default {
     record: "Record",
   },
   notes: {
-    sources: "Timelines to read",
-    noSources: "No lists or antennas yet. You can make lists from here!",
-    clips: "Clips",
     defaultAudience: "Your usual audience",
     leaveTitle: "What about this note?",
     keepWriting: "Keep writing",

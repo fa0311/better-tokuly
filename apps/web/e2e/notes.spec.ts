@@ -311,26 +311,58 @@ test("a note edited or deleted before its card followed it shows as it is now", 
   await expect(cardById(page, deleted.id)).toHaveCount(0);
 });
 
-test("the home tab mixes notes with what else friends did", async ({ page, me, request }) => {
+test("the notes open on what friends wrote, under their stories, and one's own new note is there at once", async ({
+  page,
+  me,
+  request,
+}) => {
   const friend = await friendOf(request, me);
-  const text = `e2e フィードのノート ${tag()}`;
+  await agree(request, me);
+  const text = `e2e ともだちのノート ${tag()}`;
   const note = await post(request, friend, { text });
+  // More than a screen of notes, to have somewhere to scroll.
+  for (let index = 0; index < 8; index++)
+    await post(request, friend, { text: `e2e ながいノート ${index}\n\n\n\n${tag()}` });
 
   await page.goto("/notes");
-  await expect(page.getByRole("tab", { name: "ホーム" })).toHaveAttribute("aria-selected", "true");
-  const feed = page.getByTestId("home-feed");
-  await expect(feed.locator('[data-testid="note"]', { hasText: text })).toBeVisible();
-  // Not a note: the two becoming friends, as a compact card that leads to the profile.
-  await expect(
-    feed.locator('[data-testid="feed-card"]', { hasText: "ともだちになったよ" }).first(),
-  ).toBeVisible();
+  await expect(page.getByRole("tablist").first().getByRole("tab")).toHaveText([
+    "ともだち",
+    "フォロー中",
+    "みんな",
+    "メンション",
+  ]);
+  await expect(page.getByRole("tab", { name: "ともだち" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByTestId("story-tray")).toBeVisible();
+  await expect(page.getByTestId("timeline").getByTestId("note").first()).toBeVisible();
+
+  // An address from when there was a fifth tab opens on the first.
+  await page.goto("/notes?tab=feed");
+  await expect(page.getByRole("tab", { name: "ともだち" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+
+  // Written from down the list, on both tabs that hold one's own notes: the list shows it on top.
+  for (const tab of ["ともだち", "フォロー中"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await expect(page.getByTestId("timeline").getByTestId("note").first()).toBeVisible();
+    await page.getByTestId("timeline").hover();
+    await page.mouse.wheel(0, 900);
+    const mine = `e2e じぶんの ${tab} ${tag()}`;
+    await openComposer(page);
+    await composer(page).getByRole("textbox", { name: "今何してる？" }).fill(mine);
+    await page.getByRole("dialog").getByRole("button", { name: "ノートする" }).click();
+    await expect(page.getByTestId("timeline").getByTestId("note").first()).toContainText(mine);
+    await expect(card(page, mine)).toBeInViewport();
+  }
 
   // Everyone's public notes, and nothing but notes.
   await page.getByRole("tab", { name: "みんな" }).click();
   await expect(page).toHaveURL(/tab=global/);
   await expect(page.getByTestId("timeline").getByTestId("note").first()).toBeVisible();
-  await expect(page.getByTestId("home-feed")).toHaveCount(0);
-  await expect(page.getByTestId("feed-card")).toHaveCount(0);
   // The friend's public note is one of them. The global timeline is shared with every test
   // running at the same time, and a burst of their notes can push this one past the first page
   // the tab shows: it is looked for in the timeline itself, page by page.

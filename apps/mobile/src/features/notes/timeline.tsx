@@ -1,7 +1,13 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
-import { entryKey, lookForNewEntries, notesKeys, type TimelineSource } from "@tokuly/core/notes";
+import {
+  entryKey,
+  lookForNewEntries,
+  notesKeys,
+  ownNoteOnTop,
+  type TimelineSource,
+} from "@tokuly/core/notes";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -14,7 +20,6 @@ import { freshPage, useDeletedNotes, useTimeline } from "./data";
 import { onTimelineHint } from "./live";
 import { NoteCard } from "./note-card";
 import { RemoteNoteCard } from "./remote-note-card";
-import { shouldScrollToNewOwnEntry } from "./timeline-scroll";
 import { reportViewed, VIEWABILITY } from "./views";
 
 /** A timeline row whose note is there (a row without one has nothing to show). */
@@ -64,7 +69,7 @@ export function TimelineRowView({ row }: { row: Row }) {
 export interface TimelineProps {
   source: TimelineSource;
   empty: { emoji: string; title: string; body?: string };
-  /** Above the first note (a hashtag's header, a profile's tabs). */
+  /** Above the first note, from the start: also while the notes are read, and when they could not be. */
   header?: ReactElement;
   testID?: string;
 }
@@ -166,6 +171,14 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
   // A look still behind the pill ends with the screen.
   useEffect(() => () => pill.current?.(false), []);
 
+  // To what is above the first note. The list holds the note being read in its place when others go
+  // in above it, and would undo a plain scroll to 0 made meanwhile; `scrollToIndex` holds that back.
+  const toTop = (animated: boolean) => {
+    const at = list.current;
+    if (!at) return;
+    void at.scrollToIndex({ index: 0, animated, viewOffset: -at.getFirstItemOffset() });
+  };
+
   const refresh = async () => {
     setRefreshing(true);
     try {
@@ -178,7 +191,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
           return true;
         },
       );
-      list.current?.scrollToOffset({ offset: 0, animated: true });
+      toTop(true);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {
@@ -189,35 +202,37 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
   const pages = timeline.data?.pages ?? [];
   const rows = timelineRows(pages, deleted);
   const entries = rows.flatMap((row) => (row.kind === "entry" ? [row.entry] : []));
-  const newestEntry = entries[0];
-  const newestEntryKey = newestEntry ? entryKey(newestEntry) : undefined;
-  const previousNewestEntry = useRef<string | undefined>(undefined);
 
-  // A local post is prepended while this screen is behind the composer. FlashList preserves
-  // the old visible row when data is inserted before it, which can leave that post offscreen.
-  // Put the viewer's own new top entry in view when the composer returns.
+  // The viewer's own new note goes on top, which may be far above where they are reading: show it.
+  // It arrives while the composer covers this screen. A scroll made then does not last: coming back
+  // into view, the list moves by what went in above its old first row. So the list starts afresh.
+  const [starts, setStarts] = useState(0);
+  const drawn = useRef<string[] | undefined>(undefined);
   useEffect(() => {
-    if (
-      shouldScrollToNewOwnEntry(
-        previousNewestEntry.current,
-        newestEntryKey,
-        newestEntry?.note.author?.id,
-        myId,
-      )
-    ) {
-      list.current?.scrollToOffset({ offset: 0, animated: false });
-    }
-    previousNewestEntry.current = newestEntryKey;
-  }, [newestEntryKey, newestEntry?.note.author?.id, myId]);
+    if (!loaded) return;
+    if (ownNoteOnTop(drawn.current, entries, myId)) setStarts((before) => before + 1);
+    drawn.current = entries.map(entryKey);
+  });
 
-  if (timeline.isPending) return <ListSkeleton testID="timeline-loading" />;
-  if (timeline.isLoadingError)
+  if (timeline.isPending || timeline.isLoadingError)
     return (
-      <LoadFailed error={timeline.error} namespace="notes" retry={() => void timeline.refetch()} />
+      <View className="flex-1" testID={testID}>
+        {header}
+        {timeline.isPending ? (
+          <ListSkeleton testID="timeline-loading" />
+        ) : (
+          <LoadFailed
+            error={timeline.error}
+            namespace="notes"
+            retry={() => void timeline.refetch()}
+          />
+        )}
+      </View>
     );
   return (
     <View className="flex-1" testID={testID}>
       <FlashList
+        key={starts}
         ref={list}
         data={rows}
         keyExtractor={rowKey}
@@ -246,7 +261,7 @@ export function Timeline({ source, empty, header, testID }: TimelineProps) {
           accessibilityRole="button"
           onPress={() => {
             waiting.take(true);
-            list.current?.scrollToOffset({ offset: 0, animated: true });
+            toTop(true);
           }}
           className="absolute top-3 self-center rounded-full bg-brand px-4 py-2"
         >

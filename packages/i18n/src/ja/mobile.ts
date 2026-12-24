@@ -246,11 +246,6 @@ export default {
   stories: {
     limits: "写真と動画を{{count}}こまで。動画は{{limit}}までだよ",
     remove: "はずす",
-    replyPlaceholder: "{{name}}さんに返信…",
-    replySend: "送る",
-    replied: "チャットで送ったよ！",
-    replyTo: "📸 記憶に返信: {{text}}",
-    replyToTitled: "📸「{{title}}」に返信: {{text}}",
   },
   shorts: {
     pickHint: "たて動画を{{limit}}まで。長いときは切りとってね！",
@@ -261,9 +256,6 @@ export default {
     record: "撮る",
   },
   notes: {
-    sources: "見るタイムライン",
-    noSources: "リストもアンテナもまだないよ。リストはここからつくれるよ！",
-    clips: "クリップ",
     defaultAudience: "いつもの公開範囲",
     leaveTitle: "書きかけのノート、どうする？",
     keepWriting: "書きつづける",
