@@ -13,7 +13,10 @@ use tokuly_admin::{Admin, AdminConfig};
 use tokuly_ask::{Ask, AskConfig};
 use tokuly_chat::{Chat, ChatConfig};
 use tokuly_community::{Community, CommunityConfig};
-use tokuly_core::{Core, analytics, auth::auth_middleware, events, settings::Process, validation::RequestChecks};
+use tokuly_core::{
+    Core, analytics, auth::auth_middleware, events, origins::AllowedOrigins, settings::Process,
+    validation::RequestChecks,
+};
 use tokuly_dev::{Dev, DevConfig};
 use tokuly_emoji::{Emoji, EmojiConfig};
 use tokuly_engagement::{Engagement, EngagementConfig};
@@ -352,23 +355,15 @@ fn spawn_workers(core: &Core, domains: &Domains) {
     tracing::info!("workers started");
 }
 
-fn cors_layer(core: &Core, extra_origins: Vec<String>) -> CorsLayer {
-    let mut allowed: Vec<String> = vec![core.cfg.public_url().to_owned()];
-    allowed
-        .extend(extra_origins.into_iter().map(|o| o.trim().trim_end_matches('/').to_owned()).filter(|o| !o.is_empty()));
-    let development = !core.cfg.is_production();
+/// Browsers may call the API from the public URL's pages, from the origins the
+/// operator adds and, in development, from any page of this machine.
+fn cors_layer(core: &Core, extra_origins: &[String]) -> CorsLayer {
+    let allowed = AllowedOrigins::new(
+        std::iter::once(core.cfg.public_url()).chain(extra_origins.iter().map(String::as_str)),
+        !core.cfg.is_production(),
+    );
     let origin = AllowOrigin::predicate(move |origin: &HeaderValue, _| {
-        let Ok(origin) = origin.to_str() else { return false };
-        if allowed.iter().any(|a| a == origin) {
-            return true;
-        }
-        // Dev servers, Expo web and Tauri run on assorted local ports.
-        development
-            && (origin.starts_with("http://localhost:")
-                || origin.starts_with("http://127.0.0.1:")
-                || origin == "http://localhost"
-                || origin == "tauri://localhost"
-                || origin == "http://tauri.localhost")
+        origin.to_str().is_ok_and(|origin| allowed.allows(origin))
     });
     CorsLayer::new()
         .allow_origin(origin)
@@ -537,7 +532,7 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         .layer(metrics)
         .layer(axum::middleware::from_fn(standard_methods))
         .layer(TraceLayer::new_for_http())
-        .layer(cors_layer(&core, api.cors_origins.clone()))
+        .layer(cors_layer(&core, &api.cors_origins))
 }
 
 pub async fn serve_api(core: Core, domains: Domains, api: ApiConfig) -> anyhow::Result<()> {
@@ -739,6 +734,26 @@ mod tests {
         let allowed = ask(Method::OPTIONS, OPEN, preflight).await;
         let allowed = allowed.headers()["access-control-allow-headers"].to_str().unwrap().to_owned();
         assert!(allowed.contains("tokuly-api-version"), "{allowed}");
+    }
+
+    /// A page under a Japanese name sends its name in ASCII, whichever way the operator wrote it.
+    #[tokio::test]
+    async fn a_page_of_an_added_origin_may_call_from_a_browser() {
+        let app = tokuly_testkit::TestApp::start(MIGRATIONS, |_, _, router| router).await;
+        let added = ["https://とくりー.ゆき.com/".to_owned(), String::new()];
+        let router =
+            axum::Router::new().route("/", axum::routing::get(|| async {})).layer(cors_layer(&app.core, &added));
+        for (origin, may) in [
+            ("https://xn--y8j6b9ett.xn--w8j2f.com", true),
+            (app.core.cfg.public_url(), true),
+            ("https://xn--w8j2f.com", false),
+            ("null", false),
+        ] {
+            let request = axum::http::Request::get("/").header("origin", origin).body(axum::body::Body::empty());
+            let response = router.clone().oneshot(request.unwrap()).await.unwrap();
+            let answer = response.headers().get("access-control-allow-origin").map(|origin| origin.to_str().unwrap());
+            assert_eq!(answer, may.then_some(origin), "{origin}");
+        }
     }
 
     /// The pictures of link previews are served by the API's router, behind

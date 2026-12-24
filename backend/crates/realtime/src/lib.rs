@@ -36,7 +36,7 @@ use std::{
 
 use tokio::{net::TcpListener, sync::watch, task::JoinHandle};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
-use tokuly_core::{Core, proxies::TrustedProxies};
+use tokuly_core::{Core, origins::AllowedOrigins, proxies::TrustedProxies};
 
 mod audience;
 mod certs;
@@ -65,8 +65,8 @@ pub use config::RealtimeConfig;
 pub use stats::GatewayStats;
 
 use crate::{
-    audience::Audience, certs::Certificates, hub::Hub, origin::OriginPolicy, peer::IpLimiter, presence::Presence,
-    stats::Counters, wt::WtListener,
+    audience::Audience, certs::Certificates, hub::Hub, peer::IpLimiter, presence::Presence, stats::Counters,
+    wt::WtListener,
 };
 
 /// How long the background loops get to withdraw shared state on shutdown.
@@ -91,7 +91,7 @@ pub struct GatewayInner {
     presence: Presence,
     audience: Audience,
     certificates: Certificates,
-    origins: OriginPolicy,
+    origins: AllowedOrigins,
     trusted_proxies: TrustedProxies,
     ip_limiter: Arc<IpLimiter>,
     /// Periodic guard checks of this gateway, over all connections.
@@ -129,7 +129,7 @@ impl Gateway {
 
         let public_wt_url = endpoints::webtransport_url(&core.cfg, &cfg);
         let public_ws_url = endpoints::websocket_url(&core.cfg, &cfg);
-        let origins = OriginPolicy::new(
+        let origins = AllowedOrigins::new(
             [core.cfg.public_url(), public_wt_url.as_str(), public_ws_url.as_str()]
                 .into_iter()
                 .chain(cfg.allowed_origins.iter().map(String::as_str)),

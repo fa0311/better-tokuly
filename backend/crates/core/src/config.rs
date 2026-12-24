@@ -9,7 +9,7 @@ use clap::Args;
 #[derive(Debug, Clone, Args)]
 pub struct Config {
     /// Public origin of the web app (scheme + host [+ port], no trailing slash).
-    #[arg(long, env = "TOKULY_PUBLIC_URL", default_value = "http://localhost:8080")]
+    #[arg(long, env = "TOKULY_PUBLIC_URL", value_parser = crate::host::setting, default_value = "http://localhost:8080")]
     pub public_url: String,
 
     /// Path prefix under which the edge proxy exposes the API to browsers
@@ -307,8 +307,8 @@ impl Config {
     pub fn public_host(&self) -> String {
         url::Url::parse(self.public_url())
             .ok()
-            .and_then(|u| u.host_str().map(str::to_owned))
-            .unwrap_or_else(|| "localhost".to_owned())
+            .and_then(|url| crate::host::Host::of(&url))
+            .map_or_else(|| "localhost".to_owned(), |host| host.to_string())
     }
 
     /// The overall request limits (`TOKULY_RATE_LIMIT_*_PER_MINUTE`).

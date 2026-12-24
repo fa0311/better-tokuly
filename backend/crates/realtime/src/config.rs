@@ -48,7 +48,7 @@ pub struct RealtimeConfig {
     pub public_ws_url: Option<String>,
     /// Extra browser origins allowed to connect (comma separated). The public
     /// URL is always allowed; in development so is any localhost port.
-    #[arg(long = "rt-allowed-origins", env = "TOKULY_RT_ALLOWED_ORIGINS", value_delimiter = ',', default_value = "")]
+    #[arg(long = "rt-allowed-origins", env = "TOKULY_RT_ALLOWED_ORIGINS", value_parser = tokuly_core::host::setting, value_delimiter = ',', default_value = "")]
     pub allowed_origins: Vec<String>,
 
     // ── Admission ──

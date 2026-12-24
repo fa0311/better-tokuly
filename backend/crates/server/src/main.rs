@@ -733,13 +733,11 @@ mod tests {
     /// server, whichever the operator wrote (`tokuly_core::host`).
     #[test]
     fn every_address_setting_takes_a_name_in_any_alphabet() {
-        // Compared with a browser's `Origin`.
-        const NOT_YET: &[&str] = &["TOKULY_PUBLIC_URL", "TOKULY_CORS_ORIGINS", "TOKULY_RT_ALLOWED_ORIGINS"];
         let registry = crate::settings::registry().unwrap();
         let command = Cli::command();
         let is_address = |id: &str| ["url", "endpoint", "origins"].iter().any(|end| id.ends_with(end));
         let mut seen = 0;
-        for def in registry.defs().iter().filter(|def| is_address(&def.id) && !NOT_YET.contains(&def.env.as_str())) {
+        for def in registry.defs().iter().filter(|def| is_address(&def.id)) {
             let flag = command.get_arguments().find(|arg| arg.get_id() == def.id.as_str()).unwrap();
             let flag = format!("--{}", flag.get_long().unwrap());
             let mut argv = vec!["tokuly", "--secret", "0123456789abcdef0123456789abcdef"];
