@@ -152,6 +152,8 @@ test("without a connection the app opens with what was last seen, and catches up
   await page.reload();
   await expect(page.getByTestId("message-list")).toContainText("駅ついた！");
   await expect(page.getByTestId("message-list")).toContainText("ハチ公のとこにいるね");
+  // The composer is there with them, not after every try to ask the server has failed.
+  await expect(page.getByTestId("composer")).toBeVisible({ timeout: 2_500 });
   // The timeline.
   await page.goto("/notes");
   await expect(page.getByText("きょうの夕焼けやばい")).toBeVisible();

@@ -588,8 +588,13 @@ function OpenConversation({
               <BotOffBanner
                 peer={isGroup(conversation) ? undefined : peerOf(conversation, me.id)}
               />
-              {/* Which buttons stand beside the box is the server's to say. */}
-              <div className={cn("contents", capabilitiesRead.isLoading && "invisible")}>
+              {/* Which buttons stand beside the box is the server's to say; one that does not answer is not waited for. */}
+              <div
+                className={cn(
+                  "contents",
+                  capabilitiesRead.isLoading && capabilitiesRead.failureCount === 0 && "invisible",
+                )}
+              >
                 <Composer
                   // One that disappeared meanwhile is not answered any more.
                   replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
