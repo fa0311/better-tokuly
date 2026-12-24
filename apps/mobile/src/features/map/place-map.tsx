@@ -1,22 +1,21 @@
 import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
-import type { plans } from "@tokuly/api";
+import type { MapPoint } from "@tokuly/core/map";
 import { MapPin } from "lucide-react-native";
 import { Text, View } from "react-native";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 /**
- * The place on the app's own map, as a still picture with its pin; a tap
- * opens the map app. The map cannot be touched, so the data's credit (the
- * map screen's ⓘ) is written on it.
+ * Where a plan or an event is on the app's own map, as a still picture with its pin. The map cannot
+ * be touched, so the data's credit (the map screen's ⓘ) is written on it.
  */
-export function PlaceMap({ location }: { location: NonNullable<plans.PlanPlace["location"]> }) {
+export function PlaceMap({ location }: { location: MapPoint }) {
   const theme = useTheme();
   const mapStyle = useMapStyle();
   const center: [number, number] = [location.lng, location.lat];
   return (
     <View
-      testID="plan-place-map"
+      testID="place-map"
       pointerEvents="none"
       className="mt-2 h-36 overflow-hidden rounded-2xl"
       style={sticker(theme.colors, "sm")}
@@ -33,7 +32,7 @@ export function PlaceMap({ location }: { location: NonNullable<plans.PlanPlace["
         touchPitch={false}
       >
         <Camera initialViewState={{ center, zoom: 15 }} />
-        <Marker id="plan-place" lngLat={center} anchor="bottom">
+        <Marker id="place" lngLat={center} anchor="bottom">
           <View
             className="size-9 items-center justify-center rounded-full bg-sky"
             style={sticker(theme.colors, "sm")}

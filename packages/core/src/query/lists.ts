@@ -33,3 +33,17 @@ export function changePages<P extends Partial<Record<K, unknown[]>>, K extends k
   });
   return changed ? { ...data, pages } : data;
 }
+
+/** Every page of a list that has an end (a group's members, one's friends). */
+export async function everyPage<T>(
+  read: (cursor: string) => Promise<{ items: T[]; next: string | undefined }>,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor = "";
+  do {
+    const { items, next } = await read(cursor);
+    all.push(...items);
+    cursor = next ?? "";
+  } while (cursor);
+  return all;
+}

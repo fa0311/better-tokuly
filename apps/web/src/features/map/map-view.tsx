@@ -203,6 +203,8 @@ export function fitMapToPoints(
   map: MapLibreMap,
   points: MapPoint[],
   options: { maxZoom?: number; padding?: number; animate?: boolean } = {},
+  /** Goes with the events of the move. */
+  eventData?: object,
 ): void {
   if (points.length === 0) return;
   const { maxZoom = 16, padding = 72, animate = true } = options;
@@ -213,17 +215,23 @@ export function fitMapToPoints(
   const south = Math.min(...lats);
   const north = Math.max(...lats);
   if (west === east && south === north) {
-    map.easeTo({
-      center: [west, south],
-      zoom: Math.max(map.getZoom(), Math.min(maxZoom, 15)),
-      duration: animate ? 700 : 0,
-      essential: true,
-    });
+    map.easeTo(
+      {
+        center: [west, south],
+        zoom: Math.max(map.getZoom(), Math.min(maxZoom, 15)),
+        duration: animate ? 700 : 0,
+        essential: true,
+      },
+      eventData,
+    );
     return;
   }
-  // A pin stands above its point: leave room for it, without eating a small map.
+  // A pin stands above its point: leave room for it, without eating what a sheet leaves of a small map.
   const box = map.getContainer();
-  const side = Math.min(padding, box.clientWidth / 5, box.clientHeight / 5);
+  const covered = map.getPadding();
+  const width = box.clientWidth - (covered.left ?? 0) - (covered.right ?? 0);
+  const height = box.clientHeight - (covered.top ?? 0) - (covered.bottom ?? 0);
+  const side = Math.min(padding, width / 5, height / 5);
   map.fitBounds(
     [
       [west, south],
@@ -231,7 +239,7 @@ export function fitMapToPoints(
     ],
     {
       padding: {
-        top: Math.min(side + 64, box.clientHeight / 2.5),
+        top: Math.min(side + 64, height / 2.5),
         bottom: side,
         left: side,
         right: side,
@@ -240,6 +248,7 @@ export function fitMapToPoints(
       duration: animate ? 900 : 0,
       essential: true,
     },
+    eventData,
   );
 }
 

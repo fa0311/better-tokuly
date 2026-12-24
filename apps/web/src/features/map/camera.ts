@@ -1,6 +1,6 @@
 import { isBlurred } from "@tokuly/core/map";
 import { useLocations } from "#/stores/locations";
-import { useMap } from "./map-view";
+import { fitMapToPoints, useMap } from "./map-view";
 
 function reducedMotion(): boolean {
   return (
@@ -14,7 +14,12 @@ function reducedMotion(): boolean {
  * when it rests, which on a slow phone is long after the map got there; whoever applies the padding
  * lands the flight in what is still visible. Any move of the map to somewhere else ends it.
  */
-let aim: { lng: number; lat: number; zoom: number; at: number } | null = null;
+let aim: (Aim & { at: number }) | null = null;
+
+/** A point at a zoom, or several points to have in view. */
+type Aim =
+  | { lng: number; lat: number; zoom: number }
+  | { points: { lng: number; lat: number }[]; maxZoom: number; animate: boolean };
 
 /** Goes with every camera call that keeps to the aim, and so with the events of that move. */
 export const AIMED = { aimed: true } as const;
@@ -28,7 +33,7 @@ export function onMoveStart(event: object): void {
  * Where to land with a new padding: during the flight always, later when it `covers` more of the map
  * than before. When less is covered (the sheet closed) the flight is over, and the map stays.
  */
-export function takeAim(covers: boolean): { lng: number; lat: number; zoom: number } | null {
+export function takeAim(covers: boolean): Aim | null {
   const target = aim;
   if (target && performance.now() - target.at < 1500) return target;
   if (!covers) aim = null;
@@ -59,5 +64,25 @@ export function useFlyToUser(): (userId: string) => void {
     // A blurred pin stands for an area: show the whole of it, whatever accuracy the server names.
     if (isBlurred(location)) flyTo(location.position.lng, location.position.lat, 11, 12.5);
     else flyTo(location.position.lng, location.position.lat, 15);
+  };
+}
+
+/** Moves the map so that every one of these friends who has a pin is in view. */
+export function useFlyToUsers(): (userIds: readonly string[]) => void {
+  const map = useMap();
+  const flyToUser = useFlyToUser();
+  return (userIds) => {
+    const { friends } = useLocations.getState();
+    const seen = userIds.flatMap((id) => (friends[id]?.position ? [friends[id]] : []));
+    const [only] = seen;
+    if (only && seen.length === 1) return flyToUser(only.userId);
+    const points = seen.flatMap(({ position }) =>
+      position ? [{ lng: position.lng, lat: position.lat }] : [],
+    );
+    // As for one friend: what stands for an area is not looked at more closely than that.
+    const maxZoom = seen.some(isBlurred) ? 12.5 : 15;
+    const target = { points, maxZoom, animate: !reducedMotion() };
+    aim = { ...target, at: performance.now() };
+    fitMapToPoints(map, points, target, AIMED);
   };
 }

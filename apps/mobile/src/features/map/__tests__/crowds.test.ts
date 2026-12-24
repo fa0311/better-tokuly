@@ -1,5 +1,5 @@
 import { create, geo } from "@tokuly/api";
-import { boundsOf, crowdsAt } from "../crowds";
+import { boundsOf, crowdsAt, gatheringCrowds } from "../crowds";
 
 const pin = (userId: string, lat: number, lng: number) =>
   create(geo.FriendLocationSchema, { userId, position: { lat, lng } });
@@ -12,7 +12,7 @@ describe("crowdsAt", () => {
     const crowds = crowdsAt(pins, 11);
     expect(crowds.map((crowd) => crowd.key)).toEqual(["a,b"]);
     expect(crowds[0]?.lat).toBeCloseTo(35.6586, 4);
-    expect(boundsOf(crowds[0]!)).toEqual([139.7016, 35.658, 139.7024, 35.6592]);
+    expect(boundsOf(crowds[0]!.members)).toEqual([139.7016, 35.658, 139.7024, 35.6592]);
   });
 
   it("parts them once the map is zoomed in as far as the stack says", () => {
@@ -35,5 +35,25 @@ describe("crowdsAt", () => {
     expect(rest).toEqual([]);
     expect(crowd?.key).toBe("a,b");
     expect(crowd?.partsAt).toBe(Number.POSITIVE_INFINITY);
+  });
+});
+
+describe("gatheringCrowds", () => {
+  const gathering = create(geo.GatheringSchema, {
+    id: "g",
+    center: { lat: 35.6586, lng: 139.702 },
+    members: ["me", "a", "b"].map((id) => ({ user: { id } })),
+  });
+
+  it("keeps the friends in a gathering together at any zoom, in the middle of them", () => {
+    const [crowd] = gatheringCrowds([gathering], pins);
+    expect(crowd).toMatchObject({ key: "gathering:g", lat: 35.6586, lng: 139.702 });
+    expect(crowd?.members.map(({ userId }) => userId)).toEqual(["a", "b"]);
+    expect(crowd?.partsAt).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it("leaves whoever needs help a pin of their own", () => {
+    const [crowd] = gatheringCrowds([gathering], pins, new Set(["a"]));
+    expect(crowd?.members.map(({ userId }) => userId)).toEqual(["b"]);
   });
 });

@@ -1,4 +1,4 @@
-import { type common, identity } from "@tokuly/api";
+import { type common, type geo, identity } from "@tokuly/api";
 import {
   type Action,
   type Client,
@@ -179,4 +179,28 @@ export function callAgain(
 ): Slot | undefined {
   const said: Said["group"] = { open: may, calls: true, full: false, inCall };
   return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
+}
+
+/** What can be done with friends in one spot, on the sheet the map opens for them. */
+export function gatheringOffers(
+  gathering: geo.Gathering,
+  viewerId: string | undefined,
+  own: Said["gathering"]["own"],
+  client: Client,
+): Offers {
+  const { id, center, members, placeName, atPrivatePlace } = gathering;
+  const memberIds = members.flatMap(({ user }) => (user ? [user.id] : []));
+  return offers(
+    "gathering",
+    {
+      id,
+      memberIds: memberIds.filter((memberId) => memberId !== viewerId),
+      at:
+        center && !atPrivatePlace
+          ? { lat: center.lat, lng: center.lng, name: placeName || undefined }
+          : undefined,
+    },
+    { own, among: viewerId !== undefined && memberIds.includes(viewerId) },
+    { surface: "mapCard", client },
+  );
 }

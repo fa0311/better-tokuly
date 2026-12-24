@@ -5,18 +5,25 @@ import { storyKeys } from "@tokuly/core/stories";
 import { useOpenPath } from "#/features/engagement";
 import { openStoryViewer } from "#/features/stories";
 import { useMe } from "#/stores/session";
+import { useFlyTo } from "../camera";
 import { useMapUi } from "../ui-store";
 
 /**
- * Opens what a happening is, over the map: a friend's story plays, any other post has its card,
- * with everything that can be done with it. What is no post is a page of its own.
+ * Opens what a happening is, over the map: a friend's story plays, any other post and a plan's or an
+ * event's flag have their card, with everything that can be done with it. Anything else is a page of its own.
  */
 export function useOpenHappening(): (thing: Happening) => void {
   const viewerId = useMe()?.user?.id;
   const queryClient = useQueryClient();
   const openPath = useOpenPath();
+  const flyTo = useFlyTo();
   return (thing) => {
     const { push, open } = useMapUi.getState();
+    if (thing.flag) {
+      push({ kind: "flag", flag: thing.flag });
+      if (thing.at !== "pin") flyTo(thing.at.lng, thing.at.lat);
+      return;
+    }
     const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray);
     const reelIndex = reels?.findIndex((reel) => reel.user?.id === thing.user?.id) ?? -1;
     const storyId = thing.subjectId;

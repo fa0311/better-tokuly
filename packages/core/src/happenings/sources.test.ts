@@ -222,7 +222,13 @@ describe("plans and events", () => {
       time: { start: { case: "startDate", value: "2026-12-24" }, timeZone: "Asia/Tokyo" },
     });
     expect(planHappenings([timed, day], "UTC")).toMatchObject([
-      { id: "plan:p", at: { lat: 35, lng: 139 }, startedAt: 1_000, endedAt: 10_801_000 },
+      {
+        id: "plan:p",
+        at: { lat: 35, lng: 139 },
+        startedAt: 1_000,
+        endedAt: 10_801_000,
+        flag: { kind: "plan", id: "p" },
+      },
       {
         startedAt: Date.UTC(2026, 11, 23, 15),
         endedAt: Date.UTC(2026, 11, 24, 15),
@@ -255,7 +261,9 @@ describe("plans and events", () => {
       } as object);
     expect(
       eventHappenings([event({}), event({ cancelled: true }), event({ place: undefined })]),
-    ).toMatchObject([{ id: "event:e", kind: "plan", path: "/e" }]);
+    ).toMatchObject([
+      { id: "event:e", kind: "plan", path: "/e", flag: { kind: "event", id: "e" } },
+    ]);
   });
 });
 

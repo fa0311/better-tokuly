@@ -74,10 +74,16 @@ function FriendRow({
   );
 }
 
-/** Everyone on the map as a list: nearest or most recent first, searchable; a tap flies to the person. */
-export function FriendListPanel() {
+/**
+ * Everyone on the map as a list: nearest or most recent first, searchable; a tap flies to the
+ * person. `memberIds`: only these, whom a link to the map named (the friends in a group chat).
+ */
+export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }) {
   const { t } = useTranslation("map");
-  const friends = useFriendsById();
+  const everyone = useFriendsById();
+  const friends = memberIds
+    ? Object.fromEntries(Object.entries(everyone).filter(([id]) => memberIds.includes(id)))
+    : everyone;
   const friendsKnown = useFriendsKnown();
   const locations = useLocations((state) => state.friends);
   const own = useLocations((state) => state.own);
@@ -146,7 +152,7 @@ export function FriendListPanel() {
       ) : (
         <>
           {/* Who is free right now, and "ひま！" for oneself. */}
-          <FreeFriendsStrip bare quiet className="pb-3" />
+          {!memberIds && <FreeFriendsStrip bare quiet className="pb-3" />}
           <div className="space-y-2 pb-2">
             <TextField
               aria-label={t("list.search")}

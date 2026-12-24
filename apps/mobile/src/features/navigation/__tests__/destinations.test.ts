@@ -114,6 +114,8 @@ describe("where the actions of @tokuly/core/actions lead", () => {
       "post: showOnMap",
       "community: plan",
       "group: plan",
+      "group: showOnMap",
+      "gathering: plan",
       "gathering: showOnMap",
     ]);
     // The map hands its address to `mapSubject`, whose test reads the values.

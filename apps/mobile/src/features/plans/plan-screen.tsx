@@ -39,6 +39,7 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { PlaceMap } from "#/features/map/place-map";
 import { SERVER_URL } from "#/lib/config";
 import { errorMessage, notThere } from "#/lib/errors";
 import { openInMaps } from "#/lib/maps";
@@ -48,7 +49,6 @@ import { sharePlanCalendar } from "./calendar-file";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
-import { PlaceMap } from "./place";
 import { planOffers, planSubject, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
@@ -90,7 +90,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       : "",
   ].filter(Boolean);
 
-  const { runs, sheet } = usePlanRuns(plan);
+  const { runs, sheets } = usePlanRuns(plan);
   const next = useNextStep(AFTER.planMade, runs);
   useJustMade(plan.id, t("plans:plan.created"), () => next({ plan: planSubject(plan) }));
 
@@ -320,7 +320,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         actions={actions}
         onClose={() => setMenu(false)}
       />
-      {sheet}
+      {sheets}
       <ReportSheet
         subject={reporting ? { type: common.SubjectType.PLAN, id: plan.id } : null}
         onClose={() => setReporting(false)}

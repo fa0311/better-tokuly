@@ -158,7 +158,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "plan-time" }
     timeout: 15000
-- assertVisible: { id: "plan-place-map" }
+- assertVisible: { id: "place-map" }
 - assertVisible: { id: "plan-reminders" }
 - runFlow:
     file: ../subflows/tap-in-view.yaml

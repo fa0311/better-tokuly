@@ -62,8 +62,17 @@ export interface Subjects {
   community: { handle: string };
   /** A conversation as itself: a group chat, or the one a call was in. */
   group: { conversationId: string };
-  /** Friends in one spot. */
-  gathering: { id: string; memberIds: readonly string[] };
+  /** Friends in one spot (`gatheringOffers`). */
+  gathering: {
+    id: string;
+    /** Everyone the viewer sees there but themselves. */
+    memberIds: readonly string[];
+    /**
+     * The middle of them, which a plan and a trip tell others: unset at somebody's home, work or
+     * school (`Gathering.at_private_place`).
+     */
+    at?: Point & { name?: string };
+  };
   /** The viewer's own pin. */
   ownPin: Record<never, never>;
   /** A hangout just made; its page is its home. */
@@ -160,7 +169,11 @@ export interface Said {
     /** Whether it holds as many people as a group can (`Capabilities.max_group_members`). */
     full: boolean;
   };
-  gathering: Record<never, never>;
+  gathering: {
+    own?: OwnPosition;
+    /** The viewer is one of them. */
+    among: boolean;
+  };
   ownPin: Record<never, never>;
   hangout: Record<never, never>;
   media: {
@@ -596,8 +609,9 @@ const GROUP: readonly Action<"group">[] = [
   },
   {
     id: "showOnMap",
+    // Its members who are the viewer's friends: a group shows nobody's position.
     path: ({ conversationId }) => address("/map", { group: conversationId }),
-    waits: both(2228),
+    allowed: ({ open }) => when(open),
   },
   // `ConversationService/AddMembers`
   {
@@ -608,12 +622,24 @@ const GROUP: readonly Action<"group">[] = [
 ];
 
 const GATHERING: readonly Action<"gathering">[] = [
-  { id: "wayThere", waits: both(2223) },
-  { id: "react", waits: { app: 2140 } },
+  {
+    // `TripService/StartTrip`
+    id: "wayThere",
+    fits: ({ at }) => Boolean(at),
+    allowed: (said) => (said.among ? { key: "map:gathering.youAreHere" } : located(said)),
+  },
+  // `social.InteractionService/SendMapReaction`, to all of them at once
+  { id: "react" },
   {
     id: "plan",
-    path: ({ memberIds }) => address("/plans/new", { invite: memberIds.join(",") }),
-    waits: both(2223),
+    path: ({ memberIds, at }) =>
+      memberIds.length > 0
+        ? address("/plans/new", {
+            invite: memberIds.join(","),
+            at: latLng(at),
+            name: at?.name,
+          })
+        : undefined,
   },
   { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }) },
 ];

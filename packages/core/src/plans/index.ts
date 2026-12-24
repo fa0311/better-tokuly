@@ -17,6 +17,7 @@ export {
   forgetPlan,
   mergeChecklist,
   patchFreeStatuses,
+  planInLists,
   rememberPlan,
   rememberPoll,
   showMyRsvp,

@@ -15,6 +15,12 @@ export interface Point {
   lng: number;
 }
 
+/** What a flag on the map stands for. */
+export interface FlagSubject {
+  kind: "plan" | "event";
+  id: string;
+}
+
 /** One thing that happens, drawn on the live map. */
 export interface Happening {
   /** Stable for the life of the thing: `live:<stream id>`, `activity:<entry id>`. */
@@ -43,6 +49,8 @@ export interface Happening {
   allDay?: boolean;
   /** The path in the product it opens; empty for what has no page and plays in its person's reel. */
   path: string;
+  /** The plan or event whose card the map opens for it (`FlagSubject`), with an answer to it. */
+  flag?: FlagSubject;
   /** The ID of the thing itself (the story, the note), where it has one. */
   subjectId?: string;
   /** Which post it is, for what is one: what can be done with it is the post's. */

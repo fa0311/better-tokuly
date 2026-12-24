@@ -1,0 +1,97 @@
+appId: app.tokuly.mobile
+name: The map leads to what friends do together - a gathering, a plan's flag, the friends in a group
+env:
+  PASSWORD: tokuly-e2e-pass
+  PREFIX: ${PREFIX || ''}
+---
+- runScript: ../scripts/map-together.js
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: 35.6580
+    longitude: 139.7016
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The way there needs to know where I am: sharing, with the OS permission granted at launch.
+- tapOn: { id: "sharing-status-needsConsent" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 60000
+- tapOn: { id: "map-sheet-close" }
+
+# Friends in one spot stand together. A plan with everyone there, at that spot, is two taps away.
+- extendedWaitUntil:
+    visible: { id: "gathering-pin" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: map-together-01-map
+- tapOn: { id: "gathering-pin" }
+- assertVisible: { id: "gathering-panel" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-02-gathering
+- tapOn: { id: "action-wayThere" }
+- assertVisible: { id: "trip-start" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-03-way-there
+- runFlow: ../subflows/dismiss-sheet.yaml
+- tapOn: { id: "action-plan" }
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: map-together-04-plan
+- runFlow: ../subflows/back.yaml
+- tapOn: { id: "map-sheet-close" }
+
+# A plan's flag has its card on the map, where it is answered; its page has the place on a map.
+# (A flag is a picture on the map, not in the accessibility tree: the link brings its spot to a known one.)
+- openLink: "tokuly://map?at=35.655,139.704"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "point-spot" }
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: { id: "map-sheet-close" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-05-spot
+- tapOn: { point: "50%,35%" }
+- assertVisible: { id: "flag-card" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-06-flag
+- tapOn: { id: "action-join" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-07-answer
+- tapOn: "(行く！|Going!?)"
+- assertVisible: { id: "flag-card" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-08-answered
+- tapOn: { id: "flag-page" }
+- extendedWaitUntil:
+    visible: { id: "plan-screen" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "place-map" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-09-place
+- runFlow: ../subflows/back.yaml
+
+# The friends in a group, from the group: nobody who is not my friend.
+- openLink: "tokuly://chat/${output.group}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "conversation-menu" }
+    timeout: 20000
+- tapOn: { id: "conversation-menu" }
+- tapOn: { id: "sheet-showOnMap" }
+- extendedWaitUntil:
+    visible: { id: "${'map-friend-' + output.hina}" }
+    timeout: 15000
+- assertVisible: { id: "${'map-friend-' + output.kai}" }
+- assertNotVisible: { id: "${'map-friend-' + output.stranger}" }
+- waitForAnimationToEnd
+- takeScreenshot: map-together-10-group
