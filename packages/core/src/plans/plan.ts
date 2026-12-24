@@ -1,6 +1,5 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import * as v from "valibot";
 import {
   addDays,
   combine,
@@ -11,7 +10,6 @@ import {
   todayYmd,
   ymd,
 } from "./dates";
-import { capacityRule, planTitleRule } from "./rules";
 
 /**
  * A plan's rules and its form: who may do what, how the time of a plan is
@@ -73,6 +71,11 @@ export const EMPTY_FORM: PlanFormValue = {
 
 /** The reminder lead times offered, in minutes (0 = off). */
 export const REMINDER_MINUTES = [0, 10, 30, 60, 120, 180] as const;
+
+/** The lead times to choose from: one set elsewhere (another client, an older version) stays among them. */
+export const reminderChoices = (current: number): number[] => [
+  ...new Set([...REMINDER_MINUTES, current]),
+];
 
 /** The server's accepted range for a plan start. */
 export const PLAN_START_RANGE_DAYS = { past: 31, future: 3 * 366 } as const;
@@ -192,22 +195,6 @@ export function timeProblem(value: PlanFormValue, zone: string): "date" | "time"
         return "end";
     }
   }
-  return null;
-}
-
-/**
- * Why the form cannot be sent yet, as a key of the `plan.form.errors` strings;
- * `null` when it can. The rules of `./rules` and `timeProblem`, for a form
- * that shows one problem at a time (the app's).
- */
-export function formProblem(
-  value: PlanFormValue,
-  zone: string,
-): "title" | "date" | "time" | "end" | "capacity" | null {
-  if (!v.is(planTitleRule, value.title)) return "title";
-  const time = timeProblem(value, zone);
-  if (time) return time;
-  if (!v.is(capacityRule, value.capacity)) return "capacity";
   return null;
 }
 

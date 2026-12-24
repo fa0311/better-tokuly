@@ -4,7 +4,11 @@ import { geo, maxItems } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
-import { CHECK_IN_MESSAGE_MAX, checkInMessageRule } from "@tokuly/core/places/rules";
+import {
+  CHECK_IN_FIELD_OF_REASON,
+  CHECK_IN_MESSAGE_MAX,
+  checkInMessageRule,
+} from "@tokuly/core/places/rules";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
@@ -102,7 +106,7 @@ export function CheckInDialog({
           next(place ? { place } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
         );
       } catch (error) {
-        showRefusal(formApi, error, { MESSAGE_TOO_LONG: "message" }, "places");
+        showRefusal(formApi, error, CHECK_IN_FIELD_OF_REASON, "places");
       }
     },
   });

@@ -85,9 +85,11 @@ export function expenseDraft(
   };
 }
 
-/** What is wrong with a draft, under `split.form.errors.<key>`; `rest` is what the exact amounts miss. */
-export type ExpenseProblem =
-  { key: "title" | "amount" | "people" | "weights" } | { key: "exact"; rest: bigint };
+/**
+ * What is wrong with who an expense is for and how it is divided, under `split.form.errors.<key>`;
+ * `rest` is what the exact amounts miss.
+ */
+export type SplitProblem = { key: "people" | "weights" } | { key: "exact"; rest: bigint };
 
 /** A draft read as numbers: the amount, the people it is for, and each one's part. */
 export interface ReadExpense {
@@ -116,12 +118,10 @@ export function readExpense(
   };
 }
 
-/** The first thing to fix before an expense can be saved, or `null`. */
-export function expenseProblem(draft: ExpenseDraft, read: ReadExpense): ExpenseProblem | null {
-  if (!draft.title.trim()) return { key: "title" };
-  if (read.amount === null) return { key: "amount" };
+/** The first thing to fix in the split, or `null`; its title and its amount have rules of their own. */
+export function splitProblem(draft: ExpenseDraft, read: ReadExpense): SplitProblem | null {
   if (read.included.length === 0) return { key: "people" };
-  if (draft.method === "exact") {
+  if (draft.method === "exact" && read.amount !== null) {
     const total = read.exactAmounts.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n);
     if (read.exactAmounts.some((value) => value === null) || total !== read.amount)
       return { key: "exact", rest: read.amount - total };

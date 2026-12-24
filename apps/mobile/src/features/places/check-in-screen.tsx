@@ -1,28 +1,33 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, geo, maxItems } from "@tokuly/api";
+import { type common, geo, type MessageInitShape, maxItems } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { historyKeys } from "@tokuly/core/history";
 import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, nearbyPlaces, placeKeys } from "@tokuly/core/places";
-import { router } from "expo-router";
+import {
+  CHECK_IN_FIELD_OF_REASON,
+  CHECK_IN_MESSAGE_MAX,
+  checkInMessageRule,
+} from "@tokuly/core/places/rules";
+import { router, useNavigation } from "expo-router";
 import { Check, UserPlus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName } from "#/components/identity";
 import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { GazetteerCredit } from "#/features/history/parts";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, isRecent, NS, placeClient, useDevicePosition, usePlace } from "./data";
 import { PlaceBubble } from "./parts";
 
-const MAX_MESSAGE = 200;
 const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
 
 /**
@@ -57,22 +62,13 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const next = useNextStep(AFTER.checkedIn);
-  const [message, setMessage] = useState("");
-  const [tagged, setTagged] = useState<common.UserSummary[]>([]);
   const [picking, setPicking] = useState(false);
-  const [pickedPlaceId, setPickedPlaceId] = useState<string | null>(null);
+  const navigation = useNavigation();
   const here = useHere(!place);
 
-  const where = checkInWhere(place?.id ?? pickedPlaceId, here.position);
   const checkIn = useMutation({
-    mutationFn: () =>
-      asAccount(() =>
-        placeClient().checkIn({
-          where,
-          message: message.trim(),
-          withUserIds: tagged.map((user) => user.id),
-        }),
-      ),
+    mutationFn: (request: MessageInitShape<typeof geo.CheckInRequestSchema>) =>
+      asAccount(() => placeClient().checkIn(request)),
     onSuccess: (answer) => {
       if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
@@ -84,21 +80,51 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
         next(at ? { place: at } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
       );
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  const form = useAppForm({
+    defaultValues: {
+      message: "",
+      tagged: [] as common.UserSummary[],
+      placeId: null as string | null,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const answer = await checkIn.mutateAsync({
+          where: checkInWhere(place?.id ?? value.placeId, here.position),
+          message: value.message.trim(),
+          withUserIds: value.tagged.map((user) => user.id),
+        });
+        // Closing is this screen's own: once the person left it, the answer moves nothing.
+        if (answer && navigation.isFocused()) router.back();
+      } catch (error) {
+        showRefusal(formApi, error, CHECK_IN_FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const { tagged, placeId: picked } = useStore(form.store, (state) => state.values);
+  const ready = Boolean(checkInWhere(place?.id ?? picked, here.position));
 
   return (
     <Page testID="check-in">
       {children}
-      {!place && <HerePicker here={here} picked={pickedPlaceId} onPick={setPickedPlaceId} />}
-      <TextField
-        testID="check-in-message"
-        label={t("checkIn.message")}
-        placeholder={t("checkIn.messagePlaceholder")}
-        value={message}
-        maxLength={MAX_MESSAGE}
-        onChangeText={setMessage}
-      />
+      {!place && (
+        <HerePicker
+          here={here}
+          picked={picked}
+          onPick={(id) => form.setFieldValue("placeId", id)}
+        />
+      )}
+      <form.AppField name="message" validators={{ onChange: checkInMessageRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="check-in-message"
+            label={t("checkIn.message")}
+            placeholder={t("checkIn.messagePlaceholder")}
+            maxLength={CHECK_IN_MESSAGE_MAX}
+          />
+        )}
+      </form.AppField>
       <Field label={t("checkIn.with")}>
         <View className="flex-row flex-wrap items-center gap-2">
           {tagged.map((user) => (
@@ -124,21 +150,18 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
         </View>
       </Field>
       <Text className="text-xs text-ink-faint">{t("checkIn.audience")}</Text>
-      <Button
-        testID="check-in-submit"
-        variant="lime"
-        block
-        size="lg"
-        // Every check-in is a visit of its own and is told to friends: one per opening.
-        disabled={!where || checkIn.isSuccess}
-        loading={checkIn.isPending}
-        // Closing is this screen's own: once the person left it, the answer moves nothing.
-        onPress={() =>
-          checkIn.mutate(undefined, { onSuccess: (answer) => answer && router.back() })
-        }
-      >
-        {t("checkIn.submit")}
-      </Button>
+      <form.AppForm>
+        <form.SubmitButton
+          testID="check-in-submit"
+          variant="lime"
+          block
+          size="lg"
+          // Every check-in is a visit of its own and is told to friends: one per opening.
+          disabled={!ready || checkIn.isSuccess}
+        >
+          {t("checkIn.submit")}
+        </form.SubmitButton>
+      </form.AppForm>
       <FriendPicker
         testID="check-in-friend"
         visible={picking}
@@ -146,7 +169,7 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
         initial={tagged}
         confirmLabel={t("common:actions.done")}
         onConfirm={(chosen) => {
-          setTagged(chosen.slice(0, MAX_TAGGED));
+          form.setFieldValue("tagged", chosen.slice(0, MAX_TAGGED));
           setPicking(false);
         }}
         onClose={() => setPicking(false)}

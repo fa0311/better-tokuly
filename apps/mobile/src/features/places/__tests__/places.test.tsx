@@ -19,6 +19,7 @@ import { PlacesScreen } from "../places-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
 }));
 jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
@@ -389,6 +390,7 @@ describe("a place", () => {
     await fireEvent.press(await screen.findByTestId("check-in-submit"));
     await waitFor(() => expect(written).toHaveLength(1));
     await view.unmount();
+    mockIsFocused.mockReturnValue(false);
     await answerWrites();
     expect(written.map((entry) => entry.name)).toEqual(["checkIn"]);
     expect(router.back).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, create, geo } from "@tokuly/api";
+import { Code, ConnectError, common, create, geo } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -15,6 +15,7 @@ import { EditPlaceScreen, NewPlaceScreen } from "../place-editor-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
 }));
 jest.mock("#/platform/location", () => ({
@@ -27,6 +28,7 @@ let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ isFocused: () => true }),
   Stack: { Screen: () => null },
 }));
 // The map is the device's.
@@ -56,7 +58,7 @@ const cafe = create(geo.PlaceSchema, {
 const mio = { id: "u2", handle: "mio", displayName: "みお" };
 
 /** The signed-in account's services; what was written is in `written`. */
-function signIn() {
+function signIn(answers: object = {}) {
   const written: { name: string; request: Record<string, unknown> }[] = [];
   const write = (name: string, answer: unknown) => async (request: Record<string, unknown>) => {
     written.push({ name, request });
@@ -70,6 +72,7 @@ function signIn() {
     createPlace: write("create", { place: { id: "new1" } }),
     updatePlace: write("update", { place: { id: "p1" } }),
     checkIn: write("checkIn", { visit: {} }),
+    ...answers,
   };
   const client = { service: () => service };
   jest.mocked(api).mockReturnValue(client as never);
@@ -115,6 +118,25 @@ it("opens new places and their editor here", () => {
 });
 
 describe("the place editor", () => {
+  it("sends nothing without a name, and keeps what the server refuses", async () => {
+    mockParams = { lat: "35.7", lng: "139.8" };
+    const written = signIn({
+      createPlace: async () => {
+        throw new ConnectError("no", Code.InvalidArgument, { "x-tokuly-error": "INVALID_NAME" });
+      },
+    });
+    await show(<NewPlaceScreen />);
+    await fireEvent.press(await screen.findByTestId("place-save"));
+    expect(await screen.findByText("なまえは1〜60文字で入力してね")).toBeTruthy();
+    expect(written).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("place-name"), "部室");
+    expect(screen.queryByText("なまえは1〜60文字で入力してね")).toBeNull();
+    await fireEvent.press(screen.getByTestId("place-save"));
+    expect(await screen.findByText("なまえは1〜60文字で入力してね")).toBeTruthy();
+    expect(screen.getByTestId("place-name").props.value).toBe("部室");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("makes a home where the phone is, private whatever else", async () => {
     mockParams = { label: "home" };
     const written = signIn();

@@ -5,7 +5,8 @@ import {
   Layer,
   Map as MapLibre,
 } from "@maplibre/maplibre-react-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { media } from "@tokuly/api";
 import { circleRing } from "@tokuly/core/map";
 import {
@@ -22,7 +23,6 @@ import {
   newPlaceForm,
   type PlaceForm,
   placeFormOf,
-  placeFormValid,
   placeKeys,
   placeRequest,
   RADIUS,
@@ -31,6 +31,7 @@ import {
   withLabel,
   zoomForRadius,
 } from "@tokuly/core/places";
+import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/core/places/rules";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { ImagePlus, LocateFixed } from "lucide-react-native";
@@ -38,19 +39,19 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
-import { Field, TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
 import type { Account } from "#/features/session/account";
-import { errorMessage } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, devicePosition, NS, placeClient, useDevicePosition, usePlace } from "./data";
@@ -113,31 +114,22 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState(initial);
   const picture = usePictureUpload({ purpose: media.AssetPurpose.PLACE_PHOTO, namespace: NS });
-  const set = (change: Partial<PlaceForm>) => setForm((current) => ({ ...current, ...change }));
-  const isFixedPrivate = fixedPrivate(form);
-
-  const area = useQuery({
-    queryKey: placeKeys.reverse(form.center, i18n.language),
-    queryFn: () => placeClient().reverseGeocode({ position: form.center, language: i18n.language }),
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
-  const areaName = [area.data?.result?.name, area.data?.result?.region]
-    .filter((part, index, all) => part && all.indexOf(part) === index)
-    .join("・");
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (value: PlaceForm) =>
       asAccount(async () => {
-        const shared = placeRequest(form);
+        const shared = placeRequest(value);
         if (placeId)
           return (
-            await placeClient().updatePlace({ placeId, ...shared, photoAssetId: form.photoAssetId })
+            await placeClient().updatePlace({
+              placeId,
+              ...shared,
+              photoAssetId: value.photoAssetId,
+            })
           ).place;
         return (
-          await placeClient().createPlace({ ...shared, photoAssetId: form.photoAssetId ?? "" })
+          await placeClient().createPlace({ ...shared, photoAssetId: value.photoAssetId ?? "" })
         ).place;
       }),
     onSuccess: async (place) => {
@@ -146,8 +138,36 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
       toast.success(placeId ? t("editor.updated") : t("editor.created"));
       router.replace(`/places/${place.id}`);
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+
+  const editor = useAppForm({
+    defaultValues: initial,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(value);
+      } catch (error) {
+        showRefusal(formApi, error, PLACE_FIELD_OF_REASON, NS);
+      }
+    },
+  });
+  const form = useStore(editor.store, (state) => state.values);
+  const set = (change: Partial<PlaceForm>) => {
+    for (const [name, value] of Object.entries(change))
+      editor.setFieldValue(name as keyof PlaceForm, value);
+  };
+  const isFixedPrivate = fixedPrivate(form);
+
+  const area = useQuery({
+    queryKey: placeKeys.reverse(form.center, i18n.language),
+    queryFn: () => placeClient().reverseGeocode({ position: form.center, language: i18n.language }),
+    staleTime: 10 * 60_000,
+    retry: false,
+    // While the pin moves, the name of where it was stays until the next is known.
+    placeholderData: keepPreviousData,
+  });
+  const areaName = [area.data?.result?.name, area.data?.result?.region]
+    .filter((part, index, all) => part && all.indexOf(part) === index)
+    .join("・");
 
   const photo = useAddMedia({
     rules: { kinds: ["image"], max: 1 },
@@ -163,14 +183,19 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
     <Page testID="place-editor">
       <EditorMap form={form} onMove={(center) => set({ center })} />
       <Text className="px-1 text-sm font-bold text-ink-soft">{t("mobile:places.pinHint")}</Text>
-      {areaName ? (
-        <View className="px-1">
-          <Text testID="place-area" className="text-sm font-bold text-ink">
-            📍 {areaName}
-          </Text>
-          <GazetteerCredit />
-        </View>
-      ) : null}
+      {/* Its lines stay where nothing has a name: what is under it does not jump as the pin moves. */}
+      <View
+        className="px-1"
+        style={{ opacity: areaName ? 1 : 0 }}
+        pointerEvents={areaName ? "auto" : "none"}
+        accessibilityElementsHidden={!areaName}
+        importantForAccessibility={areaName ? "auto" : "no-hide-descendants"}
+      >
+        <Text testID="place-area" className="text-sm font-bold text-ink">
+          📍 {areaName}
+        </Text>
+        <GazetteerCredit />
+      </View>
 
       <Field label={t("editor.kind")}>
         <View className="flex-row gap-2" accessibilityRole="radiogroup">
@@ -183,7 +208,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
                 testID={`place-kind-${meta.key}`}
                 accessibilityRole="radio"
                 accessibilityState={{ selected }}
-                onPress={() => setForm((current) => withLabel(current, label))}
+                onPress={() => set({ label, emoji: withLabel(form, label).emoji })}
                 className={`flex-1 items-center gap-1 rounded-2xl border-2 px-1 py-2.5 ${selected ? `border-ink ${meta.tint}` : "border-line bg-surface"}`}
               >
                 <Text className="text-2xl">{meta.emoji}</Text>
@@ -199,14 +224,17 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         </View>
       </Field>
 
-      <TextField
-        testID="place-name"
-        label={t("editor.name")}
-        placeholder={t("editor.namePlaceholder")}
-        value={form.name}
-        maxLength={60}
-        onChangeText={(name) => set({ name })}
-      />
+      <editor.AppField name="name" validators={{ onChange: placeNameRule }}>
+        {(field) => (
+          <field.TextField
+            namespace={NS}
+            testID="place-name"
+            label={t("editor.name")}
+            placeholder={t("editor.namePlaceholder")}
+            maxLength={PLACE_NAME_MAX}
+          />
+        )}
+      </editor.AppField>
 
       <Field label={t("editor.icon")}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -338,16 +366,11 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         </View>
       </Field>
 
-      <Button
-        testID="place-save"
-        size="lg"
-        block
-        loading={save.isPending}
-        disabled={!placeFormValid(form) || picture.busy}
-        onPress={() => save.mutate()}
-      >
-        {placeId ? t("editor.save") : t("editor.create")}
-      </Button>
+      <editor.AppForm>
+        <editor.SubmitButton testID="place-save" size="lg" block disabled={picture.busy}>
+          {placeId ? t("editor.save") : t("editor.create")}
+        </editor.SubmitButton>
+      </editor.AppForm>
       {photo.node}
     </Page>
   );
