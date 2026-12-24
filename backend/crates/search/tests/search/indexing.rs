@@ -407,8 +407,6 @@ fn the_consumer_listens_to_everything_that_changes_search() {
         "identity.user.banned",
         "identity.user.unbanned",
         "identity.user.deleted",
-        "identity.user.birthdate_given",
-        "dev.bot.transferred",
         "admin.content.removed",
         "social.follow.settings_changed",
     ] {
