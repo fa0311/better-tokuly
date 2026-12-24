@@ -169,3 +169,103 @@ test("an error of a form takes the room kept for it: the button stays under the 
   await expect(page.locator("form").getByRole("alert")).toBeVisible();
   expect(await place()).toBe(beforeBox);
 });
+
+/** Where the headings and every part of the forms are laid out (a hovered button is only lifted). */
+function laidOut(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        "main :is(h2, form :is(label, input, textarea, button))",
+      ),
+    ].map((element) => {
+      let y = 0;
+      for (let at: Element | null = element; at instanceof HTMLElement; at = at.offsetParent)
+        y += at.offsetTop;
+      const name = element.getAttribute("name") ?? element.textContent?.trim().slice(0, 20);
+      return `${element.tagName.toLowerCase()} ${name}: ${y}, ${element.offsetHeight} high`;
+    }),
+  );
+}
+
+/** Makes the errors come and go: neither moves anything. */
+async function errorsMoveNothing(
+  page: Page,
+  wrong: () => Promise<void>,
+  right: () => Promise<void>,
+) {
+  const errors = page.locator("main").getByRole("alert");
+  await expect(errors).toHaveCount(0);
+  const before = await laidOut(page);
+  await wrong();
+  await expect(errors.first()).toBeVisible();
+  expect(await laidOut(page)).toEqual(before);
+  await right();
+  await expect(errors).toHaveCount(0);
+  expect(await laidOut(page)).toEqual(before);
+}
+
+test("the errors of fields come and go and nothing moves: signed out", async ({ page }) => {
+  await page.goto("/login");
+  const send = page.locator("form button[type=submit]");
+  await expect(send).toBeEnabled();
+  await errorsMoveNothing(
+    page,
+    () => send.click(),
+    async () => {
+      await page.locator("input[name=identifier]").fill("devtest-nobody");
+      await page.locator("input[name=password]").fill("a-password");
+    },
+  );
+
+  await page.goto("/signup");
+  await expect(send).toBeEnabled();
+  await errorsMoveNothing(
+    page,
+    async () => {
+      await page.locator("input[name=handle]").fill("a");
+      await send.click();
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(6);
+    },
+    async () => {
+      await page.locator("input[name=displayName]").fill("ためし");
+      await page.locator("input[name=handle]").fill(`devtest_${Date.now().toString(36)}`);
+      await page.locator("input[name=email]").fill("devtest-nobody@example.com");
+      await page.locator("input[name=password]").fill("correct-horse-battery");
+      await page.locator("input[name=birthdate]").fill("2008-04-02");
+      await page.getByRole("checkbox").check();
+    },
+  );
+});
+
+test("the errors of fields come and go and nothing moves: the profile's forms", async ({
+  page,
+  me,
+}) => {
+  await page.goto("/settings/profile");
+  const name = page.locator("input[name=displayName]");
+  await expect(name).toHaveValue(me.displayName);
+  await expect(page.locator("input[name=schoolName]")).toBeVisible();
+  // A dense one: two fields and a button on a row, which share one line.
+  await page.getByRole("button", { name: "リンクを追加" }).click();
+  await page.waitForLoadState("networkidle");
+  const title = page.locator('input[name="links[0].title"]');
+  const url = page.locator('input[name="links[0].url"]');
+  await errorsMoveNothing(
+    page,
+    async () => {
+      await name.fill("");
+      await page.locator("input[name=handle]").fill("a");
+      await page.locator("textarea[name=bio]").fill("あ".repeat(600));
+      await title.fill("ブログ");
+      await url.fill("no address");
+      await url.blur();
+      await expect(page.locator("main").getByRole("alert")).toHaveCount(4);
+    },
+    async () => {
+      await name.fill("ためし");
+      await page.locator("input[name=handle]").fill(me.handle);
+      await page.locator("textarea[name=bio]").fill("こんにちは");
+      await url.fill("https://example.com/");
+    },
+  );
+});

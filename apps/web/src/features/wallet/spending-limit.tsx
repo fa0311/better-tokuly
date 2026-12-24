@@ -17,7 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -209,27 +209,28 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
         </div>
         <form
           method="post"
-          className="flex items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (typedYen !== null && problem === null) save.mutate(typedYen);
           }}
         >
-          <TextField
-            className="flex-1"
-            label={t("limit.custom")}
-            inputMode="numeric"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value.replace(/[^\d]/g, ""))}
-            error={problem ? reasonText(problem, { namespace: "wallet" }) : undefined}
-          />
-          <Button
-            type="submit"
-            disabled={typedYen === null || problem !== null}
-            loading={save.isPending}
-          >
-            {t("limit.save")}
-          </Button>
+          <FieldRow>
+            <TextField
+              className="flex-1"
+              label={t("limit.custom")}
+              inputMode="numeric"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value.replace(/[^\d]/g, ""))}
+              error={problem ? reasonText(problem, { namespace: "wallet" }) : undefined}
+            />
+            <Button
+              type="submit"
+              disabled={typedYen === null || problem !== null}
+              loading={save.isPending}
+            >
+              {t("limit.save")}
+            </Button>
+          </FieldRow>
         </form>
         {canClear && (
           <Button

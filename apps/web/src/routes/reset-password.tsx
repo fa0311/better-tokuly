@@ -76,7 +76,6 @@ function NewPasswordForm({ token, onDone }: { token: string; onDone(): void }) {
             <field.TextField
               label={t("signUp.password")}
               hint={<NewPasswordHint />}
-              twoLines
               type="password"
               autoComplete="new-password"
               autoFocus

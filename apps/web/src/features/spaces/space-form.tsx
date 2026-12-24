@@ -17,6 +17,7 @@ import { FriendPicker } from "#/components/friend-picker";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
+import { FieldRow } from "#/components/ui/field";
 import { reasonOf, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
@@ -295,31 +296,33 @@ function Fields({
               </form.AppField>
             )}
             {mode === "later" ? (
-              <div className="grid grid-cols-2 gap-3">
-                <form.AppField
-                  name="date"
-                  validators={{
-                    onChangeListenTo: ["clock", "mode"],
-                    onChange: ({ value, fieldApi }) =>
-                      fieldApi.form.getFieldValue("mode") === "later"
-                        ? reasonOf(
-                            spaceStartRule(Date.now(), maxDays),
-                            momentOf(value, fieldApi.form.getFieldValue("clock")),
-                          )
-                        : undefined,
-                  }}
-                >
-                  {(field) => (
-                    <field.TextField live namespace="spaces" type="date" label={t("form.date")} />
-                  )}
-                </form.AppField>
-                <form.AppField name="clock">
-                  {(field) => <field.TextField type="time" label={t("form.time")} />}
-                </form.AppField>
-                <p className="col-span-2 px-1 text-xs text-ink-faint">
+              <>
+                <FieldRow className="grid grid-cols-2 gap-3">
+                  <form.AppField
+                    name="date"
+                    validators={{
+                      onChangeListenTo: ["clock", "mode"],
+                      onChange: ({ value, fieldApi }) =>
+                        fieldApi.form.getFieldValue("mode") === "later"
+                          ? reasonOf(
+                              spaceStartRule(Date.now(), maxDays),
+                              momentOf(value, fieldApi.form.getFieldValue("clock")),
+                            )
+                          : undefined,
+                    }}
+                  >
+                    {(field) => (
+                      <field.TextField live namespace="spaces" type="date" label={t("form.date")} />
+                    )}
+                  </form.AppField>
+                  <form.AppField name="clock">
+                    {(field) => <field.TextField type="time" label={t("form.time")} />}
+                  </form.AppField>
+                </FieldRow>
+                <p className="px-1 text-xs text-ink-faint">
                   {t("form.laterHint", { days: maxDays })}
                 </p>
-              </div>
+              </>
             ) : (
               audioOff &&
               !space && (

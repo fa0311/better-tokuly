@@ -1,4 +1,5 @@
 import { stampEmojiRule, stampKeywordsRule, stampNameRule } from "@tokuly/core/stamps/rules";
+import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -31,7 +32,7 @@ export const StampMetaFields = withForm({
             />
           )}
         </form.AppField>
-        <div className="grid grid-cols-[6.5rem_1fr] gap-3">
+        <FieldRow className="grid grid-cols-[6.5rem_1fr] gap-3">
           <form.AppField name="emoji" validators={{ onChange: stampEmojiRule }}>
             {(field) => (
               <field.TextField
@@ -53,7 +54,7 @@ export const StampMetaFields = withForm({
               />
             )}
           </form.AppField>
-        </div>
+        </FieldRow>
         <p className="px-1 text-xs text-ink-faint">{t("meta.hint")}</p>
       </div>
     );

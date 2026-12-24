@@ -9,14 +9,15 @@ import { newPasswordRule } from "@tokuly/core/session/rules";
 import { useEffect, useState } from "react";
 import * as v from "valibot";
 import { useFieldContext } from "#/components/ui/form";
+import { SteadyText } from "#/components/ui/steady-text";
 import { useAuthCapabilities } from "#/features/settings";
 import { cn } from "#/lib/cn";
 import { reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
- * The hint of a field for a new password (`hint`, with `twoLines`): its length, then, while it is
- * typed, whether it is easy to guess. Help only; the server's answer decides. `owner` is what the
+ * The hint of a field for a new password (`hint`): its length, then, while it is
+ * typed, whether it is easy to guess, in the room of the longest it says. Help only; the server's answer decides. `owner` is what the
  * form knows about the person.
  */
 export function NewPasswordHint({ owner = {} }: { owner?: PasswordOwner }) {
@@ -43,16 +44,17 @@ export function NewPasswordHint({ owner = {} }: { owner?: PasswordOwner }) {
     score && v.is(newPasswordRule, password)
       ? passwordStrength(score(password, owner), least)
       : undefined;
+  const plain = t("newPassword.hint");
+  const strong = t("newPassword.strong");
+  const weak = reasonText("PASSWORD_TOO_WEAK") ?? "";
   return (
     <span
       role="status"
       className={cn(strength && "font-bold", strength === "strong" && "text-success")}
     >
-      {strength === "weak"
-        ? reasonText("PASSWORD_TOO_WEAK")
-        : strength === "strong"
-          ? t("newPassword.strong")
-          : t("newPassword.hint")}
+      <SteadyText others={[plain, strong, weak]}>
+        {strength === "weak" ? weak : strength === "strong" ? strong : plain}
+      </SteadyText>
     </span>
   );
 }

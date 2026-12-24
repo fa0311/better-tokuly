@@ -234,6 +234,14 @@ nobody can see is not worth work.
 - **A control keeps its place and size in every state**: idle, loading, disabled, done, failed. A `Button` whose
   words change names all of them in `labels`; a text that changes in place is a `SteadyText`. A row of actions has
   its entries from the start.
+- **A field that can be wrong keeps the room for saying so from the start**, under it; hint and error share that
+  room, so neither comes nor goes with a move. It is one line, or the hint's own lines when it has more; a hint
+  that changes is a `SteadyText`. An error is short: one line of a phone, two at most, and the second is written
+  into the space before the next field, which is therefore 12 px (`gap-3`) or more. A field that cannot be wrong
+  (no rule, and nothing the server refuses it for) keeps nothing. **Fields side by side share one line** under
+  their row, for the first of them that is wrong, so a dense form pays a line per row and a button beside a field
+  stays level with it. On the web `TextField` and `TextArea` do it by themselves, a row is a `FieldRow`
+  (`#/components/ui/field`), and a control drawn by the feature has `field.Errors`.
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
   read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
   off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).

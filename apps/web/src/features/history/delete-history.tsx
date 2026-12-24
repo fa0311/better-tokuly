@@ -4,7 +4,7 @@ import { DELETED_HISTORY_KEYS, dayRange } from "@tokuly/core/history";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { accountTimeZone, useAccountToday } from "#/lib/account-time";
@@ -106,7 +106,7 @@ export function DeleteHistoryDialog({
                 onChange={setScope}
               />
               {scope === "range" && (
-                <div className="grid grid-cols-2 gap-3">
+                <FieldRow className="grid grid-cols-2 gap-3">
                   <TextField
                     type="date"
                     label={t("delete.from")}
@@ -122,7 +122,7 @@ export function DeleteHistoryDialog({
                     error={valid ? undefined : t("delete.invalidRange")}
                     onChange={(event) => setTo(event.target.value)}
                   />
-                </div>
+                </FieldRow>
               )}
             </>
           )}

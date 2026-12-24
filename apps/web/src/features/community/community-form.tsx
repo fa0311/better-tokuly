@@ -230,7 +230,7 @@ export const CommunityFields = withForm({
             <>
               {rules.state.value.map((_, index) => (
                 <div key={index} className="flex gap-2 rounded-2xl border-2 border-line p-3">
-                  <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-3">
                     <form.AppField
                       name={`rules[${index}].title`}
                       validators={{ onChange: ruleTitleRule }}

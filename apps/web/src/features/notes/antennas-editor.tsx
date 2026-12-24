@@ -203,7 +203,7 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           }}
         >
           {(list) => (
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
               <p className="px-1 text-sm font-bold text-ink-soft">{t("antennaEditor.keywords")}</p>
               <p className="px-1 text-xs text-ink-faint">{t("antennaEditor.keywordsHint")}</p>
               {groups.map((_, index) => (
