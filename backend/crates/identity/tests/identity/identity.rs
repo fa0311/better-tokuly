@@ -3,6 +3,7 @@ use tokuly_identity::{
     IdentityConfig,
     access_blocks::{self, NewBlock, Target},
 };
+use tokuly_proto::common::SubjectType;
 use tokuly_proto::identity::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 
@@ -2051,9 +2052,13 @@ async fn profile_images_hold_their_uploads() {
     assert_eq!(avatar.asset_id, first.id.to_string());
     assert!(assets::is_attached(&app.core, first.id).await.unwrap());
 
-    // Replacing it releases the old upload and holds the new one.
+    // Replacing it takes the old one off its address, also while a case keeps it, and holds the new one.
+    let kind = SubjectType::SUBJECT_TYPE_USER;
+    let reported = testing::Reported::new(&app.core, kind, owner.id, &[first.id]).await;
+    set_avatar(&owner, first.id.to_string()).await.unwrap();
+    assert!(reported.is_public().await, "the same picture again");
     set_avatar(&owner, second.id.to_string()).await.unwrap();
-    assert!(!assets::is_attached(&app.core, first.id).await.unwrap());
+    reported.is_only_the_cases().await;
     assert!(assets::is_attached(&app.core, second.id).await.unwrap());
 
     // Someone else's upload cannot be used, and an empty ID clears the avatar.
@@ -2061,7 +2066,35 @@ async fn profile_images_hold_their_uploads() {
     assert_eq!(err.reason, "ASSET_NOT_FOUND");
     let cleared = set_avatar(&owner, String::new()).await.unwrap();
     assert!(cleared.me.as_option().unwrap().user.as_option().unwrap().avatar.is_unset());
-    assert!(!assets::is_attached(&app.core, second.id).await.unwrap());
+    assert!(assets::find(&app.core, second.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_erased_account_leaves_no_profile_picture_at_its_address() {
+    use tokuly_media::testing;
+    use tokuly_proto::media::AssetPurpose;
+
+    let app = app().await;
+    let owner = app.user("pic").await;
+    let mut uploads = Vec::new();
+    for purpose in [AssetPurpose::ASSET_PURPOSE_AVATAR, AssetPurpose::ASSET_PURPOSE_BANNER] {
+        uploads.push(testing::ready_image(&app.core, owner.id, purpose).await.unwrap().id);
+    }
+    let request = UpdateProfileRequest {
+        avatar_asset_id: Some(uploads[0].to_string()),
+        banner_asset_id: Some(uploads[1].to_string()),
+        ..Default::default()
+    };
+    let _: UpdateProfileResponse =
+        app.call("tokuly.identity.v1.AccountService/UpdateProfile", Some(&owner), &request).await.unwrap();
+    let reported = testing::Reported::new(&app.core, SubjectType::SUBJECT_TYPE_USER, owner.id, &uploads).await;
+    sqlx::query("UPDATE users SET deletion_scheduled_at = now() WHERE id = $1")
+        .bind(owner.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    app.identity.purge_deleted_accounts().await.unwrap();
+    reported.is_only_the_cases().await;
 }
 
 #[tokio::test]

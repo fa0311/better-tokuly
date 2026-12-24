@@ -590,7 +590,7 @@ impl Geo {
 
     /// The uploaded file is not kept once it has been read.
     async fn delete_upload(&self, import_id: Uuid, asset_id: Uuid) -> AppResult<()> {
-        assets::detach(&self.core.db, asset_id, &holder(import_id)).await?;
+        assets::detach(&mut *self.core.db.acquire().await?, asset_id, &holder(import_id)).await?;
         assets::delete(&self.core, asset_id, None).await?;
         Ok(())
     }

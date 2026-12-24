@@ -8,6 +8,9 @@
 //!   the retention period (`TOKULY_COMMUNITY_REMOVED_RETENTION_DAYS`),
 //!   counted from the moment it was removed — never from when it was
 //!   written, which would purge an old post the moment it is deleted;
+//! - its uploads leave their public addresses at once
+//!   (`tokuly_media::assets::withdraw`): from then on only a moderation case
+//!   shows them, and the staff of the community read the post without them;
 //! - members no longer see it, but whoever could read it can still
 //!   **report** it (the subject resolvers keep resolving it, see `subjects`);
 //! - the staff and site moderation can still **read** it, with what it said
@@ -16,11 +19,11 @@
 //! - after the retention period [`Community::purge_removed`] blanks the
 //!   content, releases the uploads and drops the edit history; a closed
 //!   community is then deleted altogether, memberships and log included.
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
-    common::SubjectType,
+    common::{Image, SubjectType},
     community::{self as pb, content_ref::Content as ContentTarget, post_ref::Post as PostTarget},
 };
 
@@ -165,7 +168,7 @@ impl Community {
                 staff_only(&access)?;
                 let removed_at = post.removed_at().or(access.community.deleted_at);
                 let view = View { access: &access, blocked: &[] };
-                let (current, revisions) = match &post {
+                let (mut current, revisions) = match &post {
                     Post::Thread(thread) => (
                         Current::Thread(Box::new(self.render_thread(&access.community, Some(&view), thread).await?)),
                         self.revisions(revised::THREAD, thread.id).await?,
@@ -175,6 +178,14 @@ impl Community {
                         self.revisions(revised::REPLY, reply.id).await?,
                     ),
                 };
+                // Pictures of what was removed are for a moderation case only.
+                if removed_at.is_some() {
+                    match &mut current {
+                        Current::Thread(thread) => thread.images.clear(),
+                        Current::Reply(reply) => reply.images.clear(),
+                        Current::Event(_) => {}
+                    }
+                }
                 Ok(pb::GetContentHistoryResponse {
                     current: Some(current),
                     removed_at: opt_ts(removed_at),
@@ -199,9 +210,14 @@ impl Community {
                     Err(error) => return Err(error),
                 };
                 staff_only(&access)?;
+                let removed_at = event.deleted_at.or(access.community.deleted_at);
+                let mut current = self.render_event(&access, &event).await?;
+                if removed_at.is_some() {
+                    current.cover = None::<Image>.into();
+                }
                 Ok(pb::GetContentHistoryResponse {
-                    current: Some(Current::Event(Box::new(self.render_event(&access, &event).await?))),
-                    removed_at: opt_ts(event.deleted_at.or(access.community.deleted_at)),
+                    current: Some(Current::Event(Box::new(current))),
+                    removed_at: opt_ts(removed_at),
                     revisions: self.revisions(revised::EVENT, event.id).await?,
                     ..Default::default()
                 })
@@ -236,8 +252,8 @@ impl Community {
         .await?;
         for community_id in closed {
             let mut tx = db.begin().await?;
-            assets::detach_holder(&mut *tx, &icon_holder(community_id)).await?;
-            assets::detach_holder(&mut *tx, &banner_holder(community_id)).await?;
+            assets::detach_holder(&mut tx, &icon_holder(community_id)).await?;
+            assets::detach_holder(&mut tx, &banner_holder(community_id)).await?;
             for statement in [
                 "UPDATE community_threads t SET deleted_at = c.deleted_at FROM communities c
                  WHERE c.id = $1 AND t.community_id = c.id AND t.deleted_at IS NULL",
@@ -273,7 +289,7 @@ impl Community {
                     .bind(thread_id)
                     .fetch_all(&mut *tx)
                     .await?;
-            assets::detach_holder(&mut *tx, &thread_holder(thread_id)).await?;
+            assets::detach_holder(&mut tx, &thread_holder(thread_id)).await?;
             for reply_id in &replies {
                 purge_reply(&mut tx, *reply_id).await?;
             }
@@ -321,7 +337,7 @@ impl Community {
         .await?;
         for event_id in events {
             let mut tx = db.begin().await?;
-            assets::detach_holder(&mut *tx, &cover_holder(event_id)).await?;
+            assets::detach_holder(&mut tx, &cover_holder(event_id)).await?;
             sqlx::query("DELETE FROM community_revisions WHERE kind = $2 AND content_id = $1")
                 .bind(event_id)
                 .bind(revised::EVENT)
@@ -378,7 +394,7 @@ async fn forget(tx: &mut Transaction<'_, Postgres>, kind: i32, subject_type: Sub
 
 /// Purges one reply: its upload holds, its history, its content.
 async fn purge_reply(tx: &mut Transaction<'_, Postgres>, reply_id: Uuid) -> AppResult<()> {
-    assets::detach_holder(&mut **tx, &reply_holder(reply_id)).await?;
+    assets::detach_holder(tx, &reply_holder(reply_id)).await?;
     forget(tx, revised::REPLY, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, reply_id).await?;
     sqlx::query(
         "UPDATE community_replies SET body = '', mentions = '[]', images = '[]', asset_ids = '{}', stamp_id = NULL,
@@ -388,6 +404,52 @@ async fn purge_reply(tx: &mut Transaction<'_, Postgres>, reply_id: Uuid) -> AppR
     .bind(reply_id)
     .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// The uploads of these threads, which are gone, and of all their replies leave
+/// their public addresses; they stay on file until [`Community::purge_removed`].
+pub(crate) async fn withdraw_uploads_of_threads(conn: &mut PgConnection, thread_ids: &[Uuid]) -> AppResult<()> {
+    if thread_ids.is_empty() {
+        return Ok(());
+    }
+    let replies: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM community_replies WHERE thread_id = ANY($1) AND asset_ids <> '{}' AND purged_at IS NULL",
+    )
+    .bind(thread_ids)
+    .fetch_all(&mut *conn)
+    .await?;
+    let threads = thread_ids.iter().copied().map(thread_holder);
+    let holders: Vec<String> = threads.chain(replies.into_iter().map(reply_holder)).collect();
+    assets::withdraw(conn, &holders).await
+}
+
+/// The thread is there again: so are its uploads and those of the replies that
+/// were not removed on their own.
+pub(crate) async fn show_uploads_of_thread(conn: &mut PgConnection, thread_id: Uuid) -> AppResult<()> {
+    let replies: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM community_replies WHERE thread_id = $1 AND asset_ids <> '{}' AND deleted_at IS NULL",
+    )
+    .bind(thread_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let holders: Vec<String> =
+        [thread_holder(thread_id)].into_iter().chain(replies.into_iter().map(reply_holder)).collect();
+    assets::show_again(conn, &holders).await
+}
+
+/// [`withdraw_uploads_of_threads`] for the covers of a closed community's events.
+pub(crate) async fn withdraw_covers_of(core: &Core, community_id: Uuid) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    let events: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM community_events
+         WHERE community_id = $1 AND cover_asset_id IS NOT NULL AND purged_at IS NULL",
+    )
+    .bind(community_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    assets::withdraw(&mut tx, &events.into_iter().map(cover_holder).collect::<Vec<_>>()).await?;
+    tx.commit().await?;
     Ok(())
 }
 

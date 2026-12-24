@@ -278,12 +278,7 @@ impl Ask {
         let updated = updated
             .ok_or_else(|| AppError::precondition("QUESTION_NOT_ANSWERED", "this question has no answer yet"))?;
         if new_image_id != current.answer_image_asset_id {
-            if let Some(old) = current.answer_image_asset_id {
-                assets::detach(&mut *tx, old, &holder).await?;
-            }
-            if let Some(new) = new_image_id {
-                assets::attach(&mut *tx, new, &holder, shown).await?;
-            }
+            assets::replace(&mut tx, &holder, new_image_id.as_slice(), shown).await?;
         }
         assets::set_shown(&mut tx, &holder, shown).await?;
         assets::set_shown(&mut tx, &question_holder(question_id), question_shown).await?;
@@ -353,7 +348,7 @@ impl Ask {
         answered: &QuestionRow,
         actor: Option<Uuid>,
     ) -> AppResult<()> {
-        assets::detach_holder(&mut **tx, &answer_holder(answered.id)).await?;
+        assets::detach_holder(tx, &answer_holder(answered.id)).await?;
         // The question's picture was shown with it, and is private again.
         let asked = assets::Shown::chosen_unnamed_if(!answered.signed);
         assets::set_shown(tx, &question_holder(answered.id), asked).await?;

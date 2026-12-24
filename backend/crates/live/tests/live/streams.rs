@@ -64,6 +64,10 @@ async fn a_stream_is_created_edited_and_deleted() {
     assert!(doc["tags"].as_array().unwrap().iter().any(|tag| tag == game.as_str()));
 
     // Editing: only what is sent changes; an empty thumbnail ID removes the picture.
+    let picture = summary.thumbnail.asset_id.parse().unwrap();
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_LIVE_STREAM;
+    let stream_id = summary.id.parse().unwrap();
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, stream_id, &[picture]).await;
     let update = UpdateStreamRequest {
         stream_id: summary.short_id.clone(),
         title: Some("タイトル変更".into()),
@@ -78,6 +82,7 @@ async fn a_stream_is_created_edited_and_deleted() {
     assert_eq!(card(updated).title, "タイトル変更");
     assert_eq!(updated.description, "みんな来てね");
     assert!(!card(updated).thumbnail.is_set() && !card(updated).scheduled_at.is_set() && !updated.dvr_enabled);
+    reported.is_only_the_cases().await;
     // No longer public: out of the search index.
     assert_eq!(ctx.search_docs(&summary.id).await.pop().unwrap(), None);
 

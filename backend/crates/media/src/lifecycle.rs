@@ -772,6 +772,22 @@ pub(crate) async fn delete_if_unheld(core: &Core, asset_id: Uuid) -> AppResult<b
     Ok(matches!(remove(core, asset_id, None, Held::Refuse).await?, Removal::Done))
 }
 
+/// Deletes a withdrawn asset that nothing keeps, now rather than at the
+/// janitor's next sweep. Returns whether it did: not when something keeps it,
+/// or when it still waits for its screening ([`withdrawn`]).
+pub(crate) async fn delete_if_over(core: &Core, asset_id: Uuid) -> AppResult<bool> {
+    let over: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM media_assets
+                        WHERE id = $1 AND withdrawn_at IS NOT NULL AND holder_count = 0 AND deleted_at IS NULL
+                          AND screening_since IS NULL)",
+    )
+    .bind(asset_id)
+    .fetch_one(&core.db)
+    .await?;
+    // A withdrawn asset gets no new holder that shows it; evidence may come in between, and is respected.
+    Ok(over && delete_if_unheld(core, asset_id).await?)
+}
+
 /// What to do when the asset to delete has holders.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Held {

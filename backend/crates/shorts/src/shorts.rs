@@ -1178,7 +1178,6 @@ impl Shorts {
         .execute(&mut *tx)
         .await?;
         if let Some(cover) = &cover {
-            release_cover_in(&mut tx, &current, &mut aftermath).await?;
             let (kind, image, asset_id, offset_ms) = match cover {
                 CoverPlan::Poster => (COVER_POSTER, None, None, None),
                 CoverPlan::Frame(offset_ms) => (COVER_FRAME, None, None, Some(*offset_ms)),
@@ -1187,6 +1186,7 @@ impl Shorts {
             if let Some(asset_id) = asset_id {
                 assets::attach(&mut *tx, asset_id, &holder(short.id), shown).await?;
             }
+            release_cover_in(&mut tx, &current, asset_id, &mut aftermath).await?;
             // Without an image of its own the cover is the poster frame
             // (for a FRAME cover: until the frame has been cut).
             sqlx::query(
@@ -1222,10 +1222,17 @@ async fn queue_cover(tx: &mut Tx<'_>, short_id: Uuid, offset_ms: i32) -> AppResu
 }
 
 /// Lets go of the image assets behind a short's current cover: the upload
-/// of an IMAGE cover is released, a frame this domain cut is deleted.
-pub(crate) async fn release_cover_in(tx: &mut Tx<'_>, short: &ShortRow, aftermath: &mut Aftermath) -> AppResult<()> {
-    for asset_id in [short.cover_asset_id, short.cover_pending_asset_id].into_iter().flatten() {
-        assets::detach(&mut **tx, asset_id, &holder(short.id)).await?;
+/// of an IMAGE cover is over, a frame this domain cut is deleted. `next` is the
+/// image that takes its place, which may be the same.
+pub(crate) async fn release_cover_in(
+    tx: &mut Tx<'_>,
+    short: &ShortRow,
+    next: Option<Uuid>,
+    aftermath: &mut Aftermath,
+) -> AppResult<()> {
+    let before = [short.cover_asset_id, short.cover_pending_asset_id].into_iter().flatten();
+    for asset_id in before.filter(|before| Some(*before) != next) {
+        assets::detach(tx, asset_id, &holder(short.id)).await?;
         let cut_here = short.cover_kind == COVER_FRAME || Some(asset_id) == short.cover_pending_asset_id;
         if cut_here {
             aftermath.delete_if_unused(asset_id, short.owner_id);
@@ -1353,8 +1360,8 @@ pub async fn delete_in(
     let Some(short) = find_in(tx, short.id).await? else { return Ok(Aftermath::default()) };
     let mut aftermath = Aftermath { removed: true, ..Default::default() };
     listing::unlist_in(tx, &short).await?;
-    release_cover_in(tx, &short, &mut aftermath).await?;
-    assets::detach_holder(&mut **tx, &holder(short.id)).await?;
+    release_cover_in(tx, &short, None, &mut aftermath).await?;
+    assets::detach_holder(tx, &holder(short.id)).await?;
     sqlx::query("DELETE FROM shorts WHERE id = $1").bind(short.id).execute(&mut **tx).await?;
     if let Some(sound_id) = short.sound_id {
         sounds::drop_if_orphaned_in(tx, sound_id).await?;
@@ -1431,6 +1438,8 @@ async fn withdraw_in(tx: &mut Tx<'_>, short: &ShortRow, actor: Option<Uuid>, rem
         .bind(short.id)
         .execute(&mut **tx)
         .await?;
+    // Kept for moderators, and nobody else's to fetch any more.
+    assets::withdraw(tx, &[holder(short.id)]).await?;
     core_events::emit(
         &mut **tx,
         SHORT_DELETED,

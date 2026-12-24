@@ -95,7 +95,7 @@ writing assistant and Tokuly Bot.
     cannot be taken back, and the setting says so.
   - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
     its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
-    that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
+    that the erasing waits for (`SubjectResolver::lock_for_report`): so either the report has everything, however late a
     case is opened, or the reporter is told that the message is gone. Nobody reads it in that time, staff included. What
     staff see: [admin](admin.md#behaviour).
   - Clients take it out of what they hold by themselves, also offline and from the copy on the device
@@ -381,7 +381,7 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Subject `SUBJECT_TYPE_CHAT_MESSAGE` (reports only): resolves for members who can see the message (not from before
   they joined or cleared history, not declined) and for reports also a deleted message while its kept text lives; an
   edited or deleted message reports as its version history. A report holds its uploads from its own transaction on
-  (`hold_for_report`). Owner is the sender; notices resolve nowhere.
+  (`lock_for_report`). Owner is the sender; notices resolve nowhere.
 - Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
   whoever the invite's page would let in. No comments, reactions or reports.
 - Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an

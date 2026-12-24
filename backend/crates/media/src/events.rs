@@ -7,7 +7,8 @@
 //! | `media.asset.failed` | the upload was rejected or could not be processed |
 //! | `media.asset.deleted` | the owner (or account deletion) removed the asset |
 //! | `media.asset.flagged` | screening asks for a moderation case ([`AssetFlagged`]) |
-//! | `media.asset.hold_changed` | an asset was held or given back ([`AssetRef`]); consumed here |
+//! | `media.asset.hold_changed` | an asset was held, given back or withdrawn ([`AssetRef`]); consumed here |
+//! | `media.asset.put_away` | the files of an asset that still exists have left the public bucket ([`AssetRef`]) |
 //!
 //! The first four carry an [`AssetEvent`]. Realtime: every state or progress change
 //! is pushed as `MediaEvent.asset_updated` to the owner, and to the topic
@@ -24,6 +25,9 @@ pub const ASSET_FAILED: &str = "media.asset.failed";
 pub const ASSET_DELETED: &str = "media.asset.deleted";
 pub const ASSET_FLAGGED: &str = "media.asset.flagged";
 pub const ASSET_HOLD_CHANGED: &str = "media.asset.hold_changed";
+/// For whoever caches the public bucket for longer than its headers say: what
+/// `media.asset.deleted` is for a deleted asset, sent once the files are gone.
+pub const ASSET_PUT_AWAY: &str = "media.asset.put_away";
 
 /// Consumed, from admin: a takedown, and a case decided without one
 /// ([`Decided`]). Only those about an upload (`SUBJECT_TYPE_UPLOAD`) are ours.

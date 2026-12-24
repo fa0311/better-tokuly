@@ -13,7 +13,7 @@ use tokuly_social::graph::{self, ContentAudience};
 use crate::{
     Moments,
     events::{MOMENT_DELETED, MOMENT_POSTED, MomentDeleted, MomentPosted},
-    model::{MOMENT_COLUMNS, MomentRow, audience, moment_holder},
+    model::{MOMENT_COLUMNS, MomentRow, audience, moment_holder, reaction_holder},
     rules,
 };
 
@@ -106,7 +106,8 @@ impl Moments {
     }
 
     /// Deletes a moment for `reason`. It stays on record (for reports)
-    /// until the evidence period is over, and its day stays used. Whoever
+    /// until the evidence period is over, its pictures off their public
+    /// addresses, and its day stays used. Whoever
     /// could see it is told (realtime). Idempotent.
     pub(crate) async fn withdraw(&self, moment_id: Uuid, reason: &str, actor: Option<Uuid>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
@@ -120,6 +121,14 @@ impl Moments {
         .fetch_optional(&mut *tx)
         .await?;
         let Some((owner_id, audience)) = withdrawn else { return Ok(()) };
+        // With it go the faces of whoever reacted.
+        let reactions: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM moment_reactions WHERE moment_id = $1 AND asset_id IS NOT NULL")
+                .bind(moment_id)
+                .fetch_all(&mut *tx)
+                .await?;
+        let reactions = reactions.into_iter().map(reaction_holder);
+        assets::withdraw(&mut tx, &reactions.chain([moment_holder(moment_id)]).collect::<Vec<_>>()).await?;
         self.core.wheres.forget(&mut tx, (SubjectType::SUBJECT_TYPE_MOMENT as i32, moment_id)).await?;
         let deleted = MomentDeleted { moment_id, owner_id, reason: reason.to_owned() };
         events::emit(&mut *tx, MOMENT_DELETED, Key::of("moment", moment_id), actor, &deleted).await?;

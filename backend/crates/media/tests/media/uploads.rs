@@ -1129,13 +1129,14 @@ async fn held_assets_cannot_be_deleted_by_their_owner() {
     // A second holder (the photo was also sent in a chat); each must let go.
     assets::attach(&core.db, id, "chat:message:42", assets::Shown::CHOSEN).await.unwrap();
     assert_eq!(holder_count(&h, id).await, (2, 2));
-    assets::detach(&core.db, id, &avatar).await.unwrap();
-    assets::detach(&core.db, id, &avatar).await.unwrap(); // detaching twice is harmless
-    assets::detach(&core.db, id, "never:attached").await.unwrap();
+    assets::detach(&mut core.db.acquire().await.unwrap(), id, &avatar).await.unwrap();
+    assets::detach(&mut core.db.acquire().await.unwrap(), id, &avatar).await.unwrap(); // detaching twice is harmless
+    assets::detach(&mut core.db.acquire().await.unwrap(), id, "never:attached").await.unwrap();
     assert_eq!(holder_count(&h, id).await, (1, 1));
     assert!(in_use(h.rpc::<_, DeleteAssetResponse>("DeleteAsset", Some(&alice), &delete(&asset.id)).await));
 
-    assets::detach(&core.db, id, "chat:message:42").await.unwrap();
+    // Taken out of a draft: its owner may use it again, or delete it.
+    assets::release(&mut core.db.acquire().await.unwrap(), id, "chat:message:42").await.unwrap();
     assert_eq!(holder_count(&h, id).await, (0, 0));
     assert!(!assets::is_attached(core, id).await.unwrap());
     let detached: bool = sqlx::query_scalar("SELECT detached_at IS NOT NULL FROM media_assets WHERE id = $1")
@@ -1168,7 +1169,7 @@ async fn held_assets_cannot_be_deleted_by_their_owner() {
     assets::attach(&core.db, upload_id, "video:draft:1", assets::Shown::CHOSEN).await.unwrap();
     let abort = AbortUploadRequest { upload_id: upload.upload_id.clone(), ..Default::default() };
     assert!(in_use(h.rpc::<_, AbortUploadResponse>("AbortUpload", Some(&alice), &abort).await));
-    assert_eq!(assets::detach_holder(&core.db, "video:draft:1").await.unwrap(), 1);
+    assert_eq!(assets::detach_holder(&mut core.db.acquire().await.unwrap(), "video:draft:1").await.unwrap(), 1);
     let _: AbortUploadResponse = h.rpc("AbortUpload", Some(&alice), &abort).await.unwrap();
 }
 
@@ -1208,9 +1209,9 @@ async fn holds_join_the_callers_transaction_and_holders_release_in_bulk() {
 
     // Deleting the note releases everything it held, in the deleting transaction.
     let mut tx = core.db.begin().await.unwrap();
-    assert_eq!(assets::detach_holder(&mut *tx, &note).await.unwrap(), 3);
+    assert_eq!(assets::detach_holder(&mut tx, &note).await.unwrap(), 3);
     tx.commit().await.unwrap();
-    assert_eq!(assets::detach_holder(&core.db, &note).await.unwrap(), 0);
+    assert_eq!(assets::detach_holder(&mut core.db.acquire().await.unwrap(), &note).await.unwrap(), 0);
     assert_eq!(holder_count(&h, ids[0]).await, (1, 1), "still quoted by another note");
     assert_eq!(holder_count(&h, ids[1]).await, (0, 0));
     assert_eq!(holder_count(&h, ids[2]).await, (0, 0));
@@ -1308,7 +1309,7 @@ async fn unused_assets_are_collected_and_held_ones_are_not() {
     for asset in [&unused, &held, &released] {
         age_ready(asset_id(asset)).await.unwrap();
     }
-    assets::detach_holder(&core.db, "chat:message:2").await.unwrap();
+    assets::release(&mut core.db.acquire().await.unwrap(), asset_id(&released), "chat:message:2").await.unwrap();
 
     let sweep = h.media.sweep().await.unwrap();
     assert_eq!(sweep.unattached_assets, 1, "{sweep:?}");
@@ -1341,7 +1342,7 @@ async fn unused_assets_are_collected_and_held_ones_are_not() {
     assert!(h.get_asset(&alice, &held.id).await.is_ok(), "held assets are never collected, however old");
 
     // Re-attaching before the deadline keeps an asset for good.
-    assets::detach_holder(&core.db, "chat:message:1").await.unwrap();
+    assets::release(&mut core.db.acquire().await.unwrap(), asset_id(&held), "chat:message:1").await.unwrap();
     assets::attach(&core.db, asset_id(&held), "chat:message:3", assets::Shown::CHOSEN).await.unwrap();
     sqlx::query(
         "UPDATE media_assets SET detached_at = now() - interval '49 hours' WHERE id = $1 AND detached_at IS NOT NULL",
@@ -1401,11 +1402,9 @@ async fn account_deletion_spares_assets_that_are_still_held() {
     assert!(kept.is_attached());
     assert!(h.media_object(&art.url).await.is_some());
 
-    // When the pack finally lets go, the art is collected like any unused asset.
-    assert_eq!(assets::detach_holder(&core.db, "stamp:123").await.unwrap(), 1);
-    assert_eq!(h.media.sweep().await.unwrap().unattached_assets, 0, "not before the unattached lifetime has passed");
-    sqlx::query("UPDATE media_assets SET detached_at = now() - interval '3 days', ready_at = now() - interval '9 days' WHERE id = $1").bind(asset_id(&art)).execute(&core.db).await.unwrap();
-    assert_eq!(h.media.sweep().await.unwrap().unattached_assets, 1);
+    // When the pack finally lets go, nothing shows the art any more, and it goes.
+    assert_eq!(assets::detach_holder(&mut core.db.acquire().await.unwrap(), "stamp:123").await.unwrap(), 1);
+    h.media.sweep().await.unwrap();
     assert!(h.media_object(&art.url).await.is_none());
 }
 

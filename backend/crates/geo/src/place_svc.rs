@@ -372,12 +372,7 @@ impl PlaceService for Geo {
                 Err(e) => return Err(e.into()),
             }
             if replaced {
-                if let Some(old) = before.photo_asset_id {
-                    assets::detach(&mut *tx, old, &holder).await?;
-                }
-                if let Some(new) = new_photo_id {
-                    assets::attach(&mut *tx, new, &holder, shown).await?;
-                }
+                assets::replace(&mut tx, &holder, new_photo_id.as_slice(), shown).await?;
             }
             assets::set_shown(&mut tx, &holder, shown).await?;
             if place.name != before.name {

@@ -1,5 +1,5 @@
 //! A reported message keeps its uploads for the moderation queue: unsending
-//! it does not take the evidence along (`tokuly_chat::hold_message_media`,
+//! it does not take the evidence along (`tokuly_media::assets::keep_shown_by`,
 //! used by the server's `ReportEvidence` bridge for the admin domain).
 use std::sync::Arc;
 
@@ -27,10 +27,7 @@ impl ReportEvidence for Evidence {
         subject_id: Uuid,
         holder: &str,
     ) -> AppResult<()> {
-        if subject_type == SubjectType::SUBJECT_TYPE_CHAT_MESSAGE {
-            tokuly_chat::hold_message_media(conn, subject_id, holder).await?;
-        }
-        Ok(())
+        tokuly_media::assets::keep_shown_by(conn, subject_type, subject_id, holder).await.map(drop)
     }
 
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()> {

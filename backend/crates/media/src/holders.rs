@@ -26,8 +26,9 @@
 //! trigger on the holders). Attaching and withdrawing have its objects follow at once; when a
 //! detach changes it, the sweep of the next minute does (`crate::screening::placement`).
 use chrono::{DateTime, Utc};
-use sqlx::{Acquire, PgConnection, PgExecutor, Postgres};
+use sqlx::{Acquire, PgConnection, Postgres};
 use tokuly_core::prelude::*;
+use tokuly_proto::common::SubjectType;
 
 use crate::{
     gate::{Shown, being_checked, forbidden},
@@ -86,9 +87,10 @@ where
     hold(db, asset_id, holder, Shown::CHOSEN, None).await
 }
 
-/// The content behind each of `holders` is over for good: from now on they
-/// only keep the files, until [`detach_holder`]. An asset that no other holder
-/// shows is withdrawn with it ([`crate::assets`], "Withdrawn assets").
+/// The content behind each of `holders` was deleted and its domain keeps it for
+/// a while, for reports: from now on they only keep the files, until
+/// [`detach_holder`]. An asset that no other holder shows is withdrawn with it
+/// ([`crate::assets`], "Withdrawn assets").
 pub async fn withdraw(conn: &mut PgConnection, holders: &[String]) -> AppResult<()> {
     let assets = lock_held_by(&mut *conn, holders).await?;
     if assets.is_empty() {
@@ -98,16 +100,121 @@ pub async fn withdraw(conn: &mut PgConnection, holders: &[String]) -> AppResult<
         .bind(holders)
         .execute(&mut *conn)
         .await?;
+    withdraw_unshown(conn, &assets).await
+}
+
+/// The other way round: the content behind each of `holders` is there again,
+/// because the takedown that removed it was reversed.
+pub async fn show_again(conn: &mut PgConnection, holders: &[String]) -> AppResult<()> {
+    let assets = lock_held_by(&mut *conn, holders).await?;
+    sqlx::query("UPDATE media_asset_holders SET keeps = false WHERE holder = ANY($1) AND keeps")
+        .bind(holders)
+        .execute(&mut *conn)
+        .await?;
+    end_withdrawal(conn, &assets).await
+}
+
+/// Those of `assets` that something shows after all are at their address again.
+/// The caller has them locked.
+pub(crate) async fn end_withdrawal(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<()> {
+    let back: Vec<Uuid> = sqlx::query_scalar(
+        "UPDATE media_assets a SET withdrawn_at = NULL
+         WHERE id = ANY($1) AND withdrawn_at IS NOT NULL AND deleted_at IS NULL
+           AND EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND NOT h.keeps)
+         RETURNING id",
+    )
+    .bind(assets)
+    .fetch_all(&mut *conn)
+    .await?;
+    for asset_id in &back {
+        // What was found in it meanwhile counts now.
+        screening::settle(&mut *conn, *asset_id, None).await?;
+    }
+    placement::follow(conn, &back).await
+}
+
+/// Withdraws those of `assets` that nothing shows (any more). The caller has
+/// them locked since before the statement that let go of them.
+async fn withdraw_unshown(conn: &mut PgConnection, assets: &[Uuid]) -> AppResult<()> {
+    if assets.is_empty() {
+        return Ok(());
+    }
     sqlx::query(
         "UPDATE media_assets a SET withdrawn_at = now()
          WHERE id = ANY($1) AND withdrawn_at IS NULL AND deleted_at IS NULL
            AND NOT EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND NOT h.keeps)",
     )
-    .bind(&assets)
+    .bind(assets)
     .execute(&mut *conn)
     .await?;
     // Also of those that only content with an end shows from now on.
-    placement::follow(conn, &assets).await
+    placement::follow(conn, assets).await
+}
+
+/// `holder` shows exactly `assets` from now on: a new picture in the place of
+/// the old one, or the same again. What it showed before and does not any more
+/// is let go of as by [`detach`].
+pub async fn replace(conn: &mut PgConnection, holder: &str, assets: &[Uuid], shown: Shown) -> AppResult<()> {
+    // All of them at once and in ID order, like every other statement here.
+    sqlx::query(
+        "SELECT 1 FROM media_assets
+         WHERE id = ANY($2) OR id IN (SELECT asset_id FROM media_asset_holders WHERE holder = $1)
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(holder)
+    .bind(assets)
+    .execute(&mut *conn)
+    .await?;
+    for asset_id in assets {
+        attach(&mut *conn, *asset_id, holder, shown).await?;
+    }
+    let before: Vec<Uuid> =
+        sqlx::query_scalar("SELECT asset_id FROM media_asset_holders WHERE holder = $1 AND asset_id <> ALL($2)")
+            .bind(holder)
+            .bind(assets)
+            .fetch_all(&mut *conn)
+            .await?;
+    for asset_id in before {
+        detach(&mut *conn, asset_id, holder).await?;
+    }
+    Ok(())
+}
+
+/// Has `holder` keep every upload that this content shows now, or that its
+/// domain still keeps of it ([`crate::shown`]): what a report or a case is
+/// about. Returns how many there were.
+pub async fn keep_shown_by(
+    conn: &mut PgConnection,
+    subject_type: SubjectType,
+    subject_id: Uuid,
+    holder: &str,
+) -> AppResult<usize> {
+    let shown_as = crate::shown::holders_showing(subject_type, subject_id);
+    let assets = lock_held_by(&mut *conn, &shown_as).await?;
+    let mut kept = 0;
+    for asset_id in assets {
+        match keep(&mut *conn, asset_id, holder).await {
+            Ok(()) => kept += 1,
+            // Taken down.
+            Err(error) if error.is_not_found() => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(kept)
+}
+
+/// What `from` shows of the asset is shown by `to` from now on, to the same
+/// people. Does nothing when `from` does not hold it.
+pub async fn move_to(conn: &mut PgConnection, asset_id: Uuid, from: &str, to: &str) -> AppResult<()> {
+    check_holder(to)?;
+    sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *conn).await?;
+    sqlx::query("UPDATE media_asset_holders SET holder = $3 WHERE asset_id = $1 AND holder = $2")
+        .bind(asset_id)
+        .bind(from)
+        .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// What `from` holds is kept by `to` from now on, without a moment in between
@@ -256,47 +363,59 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
     Ok(())
 }
 
-/// Records that `holder` no longer uses the asset. Does nothing when it did
-/// not. When this was the last holder the asset becomes collectable (after
-/// the unattached lifetime).
-pub async fn detach<'e, E: PgExecutor<'e>>(executor: E, asset_id: Uuid, holder: &str) -> AppResult<()> {
-    sqlx::query(
-        "WITH asset AS (
-             SELECT id FROM media_assets WHERE id = $1 FOR UPDATE
-         ), released AS (
-             DELETE FROM media_asset_holders WHERE asset_id IN (SELECT id FROM asset) AND holder = $2
-             RETURNING asset_id
-         )
-         UPDATE media_assets
-         SET holder_count = GREATEST(holder_count - 1, 0),
-             detached_at = CASE WHEN holder_count <= 1 THEN now() ELSE detached_at END
-         WHERE id IN (SELECT asset_id FROM released)",
-    )
-    .bind(asset_id)
-    .bind(holder)
-    .execute(executor)
-    .await?;
-    Ok(())
+/// `holder` does not use the asset any more, and what it showed is over: the
+/// message was deleted, the picture replaced. An asset that nothing else shows
+/// is withdrawn ([`crate::assets`], "Withdrawn assets"): it leaves its address
+/// even if a case still keeps it, and is deleted as soon as nothing does.
+/// Does nothing when `holder` did not hold it.
+///
+/// This is what letting go means unless a domain says otherwise. The one
+/// exception has a name of its own, [`release`].
+pub async fn detach(conn: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
+    let shown = let_go(&mut *conn, Some(asset_id), &[holder.to_owned()]).await?.shown;
+    withdraw_unshown(conn, &shown).await
 }
 
-/// Releases every asset `holder` uses, for when the holding thing itself is
-/// deleted. Returns how many assets it held.
-pub async fn detach_holder<'e, E: PgExecutor<'e>>(executor: E, holder: &str) -> AppResult<u64> {
-    detach_holders(executor, &[holder.to_owned()]).await
+/// [`detach`] for every asset `holder` uses, for when the holding thing itself
+/// is deleted. Returns how many assets it held.
+pub async fn detach_holder(conn: &mut PgConnection, holder: &str) -> AppResult<u64> {
+    detach_holders(conn, &[holder.to_owned()]).await
 }
 
 /// [`detach_holder`] for many at once.
-pub async fn detach_holders<'e, E: PgExecutor<'e>>(executor: E, holders: &[String]) -> AppResult<u64> {
+pub async fn detach_holders(conn: &mut PgConnection, holders: &[String]) -> AppResult<u64> {
+    let gone = let_go(&mut *conn, None, holders).await?;
+    withdraw_unshown(conn, &gone.shown).await?;
+    Ok(gone.holds)
+}
+
+/// `holder` does not use the asset any more, and its owner may use it again
+/// right away: a picture taken out of a draft. Nobody but the owner can have
+/// seen it there. It stays usable for the lifetime of an unused upload.
+pub async fn release(conn: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
+    let_go(conn, Some(asset_id), &[holder.to_owned()]).await.map(drop)
+}
+
+struct LetGo {
+    holds: u64,
+    /// What was shown by one of the holders, not only kept.
+    shown: Vec<Uuid>,
+}
+
+/// Drops the holds of `holders`, on one asset or on all of theirs. An asset
+/// without any becomes collectable (after the unattached lifetime).
+async fn let_go(conn: &mut PgConnection, only: Option<Uuid>, holders: &[String]) -> AppResult<LetGo> {
     // Assets are locked in ID order, so two bulk releases that overlap
     // cannot wait on each other in a circle.
-    let released: i64 = sqlx::query_scalar(
+    let released: Vec<(Uuid, bool)> = sqlx::query_as(
         "WITH asset AS (
              SELECT id FROM media_assets
-             WHERE id IN (SELECT asset_id FROM media_asset_holders WHERE holder = ANY($1))
+             WHERE id IN (SELECT asset_id FROM media_asset_holders
+                          WHERE holder = ANY($1) AND ($2::uuid IS NULL OR asset_id = $2))
              ORDER BY id FOR UPDATE
          ), released AS (
              DELETE FROM media_asset_holders WHERE holder = ANY($1) AND asset_id IN (SELECT id FROM asset)
-             RETURNING asset_id
+             RETURNING asset_id, keeps
          ), counted AS (
              UPDATE media_assets a
              SET holder_count = GREATEST(a.holder_count - r.holds, 0),
@@ -304,12 +423,14 @@ pub async fn detach_holders<'e, E: PgExecutor<'e>>(executor: E, holders: &[Strin
              FROM (SELECT asset_id, count(*)::int AS holds FROM released GROUP BY asset_id) r
              WHERE a.id = r.asset_id
          )
-         SELECT count(*) FROM released",
+         SELECT asset_id, keeps FROM released",
     )
     .bind(holders)
-    .fetch_one(executor)
+    .bind(only)
+    .fetch_all(conn)
     .await?;
-    Ok(released as u64)
+    let shown = released.iter().filter(|(_, keeps)| !keeps).map(|(asset_id, _)| *asset_id).collect();
+    Ok(LetGo { holds: released.len() as u64, shown })
 }
 
 /// Whether anything holds the asset right now. `false` for assets that do

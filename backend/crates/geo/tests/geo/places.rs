@@ -85,6 +85,8 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert!(my_places(&ctx, &ren).await.is_empty());
 
     // Update: only the fields sent change.
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_PLACE;
+    let reported = tokuly_media::testing::Reported::new(core, kind, place.id.parse().unwrap(), &[photo.id]).await;
     let moved = offset(spot, 90.0, 40.0);
     let update = UpdatePlaceRequest {
         place_id: place.id.clone(),
@@ -102,7 +104,7 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert_eq!(updated.radius_meters, 120.0);
     assert_eq!(updated.visibility, Visibility::VISIBILITY_FRIENDS);
     assert!(updated.photo.as_option().is_none());
-    assert!(!assets::is_attached(core, photo.id).await.unwrap(), "the photo was released");
+    reported.is_only_the_cases().await;
     // No longer public: removed from the search index.
     assert!(search_change(&ctx, &place.id).await.unwrap().data["doc"].is_null());
 
