@@ -7,7 +7,7 @@ import {
   type RefreshTokenStore,
 } from "@tokuly/api";
 import { fetch as expoFetch } from "expo/fetch";
-import { activeTokenStore } from "#/features/session/vault";
+import { activeTokenStore, parkedTokens } from "#/features/session/vault";
 import { API_URL } from "#/lib/config";
 import i18n from "#/lib/i18n";
 import { apiClientKind } from "#/platform/device";
@@ -60,6 +60,7 @@ function activeApi(own: number): ActiveApi {
     get: () => (settling ? Promise.reject(accountLeft()) : whileCurrent(activeTokenStore.get)),
     set: (token) => whileCurrent(() => activeTokenStore.set(token)),
     clear: () => whileCurrent(() => activeTokenStore.clear()),
+    beside: () => whileCurrent(async () => Object.values(await parkedTokens())),
   };
   const fetch = ((input: string, init?: RequestInit) => {
     // A refresh carries no access token; nor does a call made once the held one ran out.

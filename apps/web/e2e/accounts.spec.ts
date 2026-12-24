@@ -112,6 +112,50 @@ test("a switch in one tab reloads the other tab as the new account", async ({
   await expect(active).toContainText(`@${me.handle}`);
 });
 
+test("a switch whose answer is lost leaves both accounts on the browser, the one before in use", async ({
+  page,
+  me,
+  context,
+  request,
+}) => {
+  const second = await createAccount(request, "lost");
+  await page.goto("/login?add=true", { waitUntil: "networkidle" });
+  await expect(page.getByRole("heading", { name: "アカウントを追加" })).toBeVisible();
+  await page.getByLabel("メールアドレス または ハンドル").fill(second.handle);
+  await page.getByLabel("パスワード").fill(PASSWORD);
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await page.waitForURL("**/map");
+
+  // The server switches; the browser hears neither the answer nor its cookies.
+  await page.goto("/settings/accounts");
+  const rows = page.getByTestId("device-account");
+  await expect(rows).toHaveCount(2);
+  let lost = 0;
+  await page.route("**/*.AuthService/SwitchAccount", async (route) => {
+    const before = await context.cookies();
+    const answer = await route.fetch();
+    expect(answer.status()).toBe(200);
+    await context.clearCookies();
+    await context.addCookies(before);
+    lost += 1;
+    await route.abort("connectionreset");
+  });
+  await rows
+    .filter({ hasText: `@${me.handle}` })
+    .getByRole("button", { name: "切り替え" })
+    .click();
+  await expect.poll(() => lost).toBe(1);
+  await page.unroute("**/*.AuthService/SwitchAccount");
+
+  // The next refresh finds the account parked, and takes it back.
+  const back = page.waitForResponse("**/*.AuthService/SwitchAccount");
+  await page.reload();
+  expect((await back).status()).toBe(200);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "使用中" })).toContainText(`@${second.handle}`);
+  await expect(rows.filter({ hasText: `@${me.handle}` })).toBeVisible();
+});
+
 test("signing every account out of a shared computer leaves none on it", async ({
   page,
   me,

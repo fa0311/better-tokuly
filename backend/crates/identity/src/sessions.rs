@@ -157,11 +157,11 @@ fn without_versions(user_agent: &str) -> String {
         .collect()
 }
 
-/// Whether a refused refresh is about the session itself. Anything else (the
-/// database did not answer, a limit) says nothing about it, and the client
-/// keeps its token.
+/// Whether a refused refresh says that the session is over. Anything else (the
+/// database did not answer, a limit) says nothing about it, and a parked
+/// session (`SWITCH_REQUIRED`) goes on with a switch: the client keeps its token.
 pub(crate) fn ends_the_session(refusal: ErrorCode) -> bool {
-    matches!(refusal, ErrorCode::Unauthenticated | ErrorCode::PermissionDenied | ErrorCode::FailedPrecondition)
+    matches!(refusal, ErrorCode::Unauthenticated | ErrorCode::PermissionDenied)
 }
 
 fn new_refresh_token(session_id: Uuid) -> String {
@@ -778,10 +778,10 @@ mod tests {
     }
 
     #[test]
-    fn only_a_refusal_about_the_session_costs_the_browser_its_cookie() {
+    fn only_the_end_of_the_session_costs_the_browser_its_cookie() {
         assert!(ends_the_session(ErrorCode::Unauthenticated), "revoked, replayed or unknown");
         assert!(ends_the_session(ErrorCode::PermissionDenied), "suspended");
-        assert!(ends_the_session(ErrorCode::FailedPrecondition), "parked");
+        assert!(!ends_the_session(ErrorCode::FailedPrecondition), "parked");
         for passing in [ErrorCode::Internal, ErrorCode::Unavailable, ErrorCode::DeadlineExceeded] {
             assert!(!ends_the_session(passing), "{passing:?}");
         }

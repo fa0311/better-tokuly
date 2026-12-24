@@ -38,6 +38,7 @@ function bindStore(nextGeneration = false): void {
   unbind = session.subscribe((state) => {
     rememberSession(state);
     useSessionStore.setState({ state });
+    if (state.status === "signedOut" && state.setAside) void parkSetAside(state.setAside);
   });
   rememberSession(session.state);
   useSessionStore.setState((s) => ({
@@ -126,6 +127,24 @@ async function startOver(response: identity.AuthResponse | null): Promise<void> 
  */
 function park(sessionId: string): Promise<void> {
   return settleApi(() => parkActive(sessionId));
+}
+
+/**
+ * The account in use asks for its second factor before it goes on (`SessionState.setAside`): it
+ * joins the parked ones, which the signed-out app offers to continue as. Until then its token
+ * stays the active one, so a start in between comes here again.
+ */
+async function parkSetAside(sessionId: string): Promise<void> {
+  try {
+    await withParkedTokens(async () => {
+      // A switch or a sign-in on its way went through meanwhile, and dealt with the token.
+      if (activeSessionId()) return;
+      await park(sessionId);
+      await startOver(null);
+    });
+  } catch (error) {
+    console.warn("Could not set the account aside; the next start tries again.", error);
+  }
 }
 
 function activeSessionId(): string | null {

@@ -12,6 +12,7 @@ use tokuly_proto::identity::*;
 use crate::{
     Identity,
     access_blocks::{Admitted, Attempt},
+    device_accounts::SwitchTarget,
     password,
     session_source::AccountChanged,
     sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
@@ -1176,7 +1177,9 @@ impl AuthService for Identity {
         handle(async {
             let meta = ctx.client();
             let current = ctx.maybe_auth().ok().flatten().filter(|a| a.api_token.is_none()).map(|a| a.session_id);
-            self.switch_account(&meta, current, request.session_id, request.refresh_token, request.totp_code).await
+            let beside: Vec<String> = request.parked_refresh_tokens.iter().map(|t| t.to_string()).collect();
+            let target = SwitchTarget { session_id: request.session_id, native_token: request.refresh_token };
+            self.switch_account(&meta, current, target, &beside, request.totp_code).await
         })
         .await
     }

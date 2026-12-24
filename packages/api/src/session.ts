@@ -13,6 +13,12 @@ export interface RefreshTokenStore {
   get(): Promise<string | null>;
   set(token: string): Promise<void>;
   clear(): Promise<void>;
+  /**
+   * The refresh tokens of the accounts parked beside this one. Only the store of the account in
+   * use has it: a refresh the server answers with `SWITCH_REQUIRED` then switches back to that
+   * account. Work done as a parked account (a store without it) never makes it the active one.
+   */
+  beside?(): Promise<string[]>;
 }
 
 export type SessionState =
@@ -20,8 +26,10 @@ export type SessionState =
   /**
    * `resumable`: the server could not be asked at the start, so the device still
    * holds what resumes the session, and the next start tries again.
+   * `setAside`: the session that asks for its account's second factor before it goes on. It has
+   * not ended: it is one of the device's accounts, to be continued as with the code.
    */
-  | { status: "signedOut"; resumable?: true }
+  | { status: "signedOut"; resumable?: true; setAside?: string }
   | { status: "signedIn"; me: Me; sessionId: string };
 
 /**
@@ -90,7 +98,7 @@ function after(ms: number, giveUp: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-/** Refusals that are about the session itself, as in `ends_the_session` of the server. */
+/** Refusals that are about the session itself: it ended, or is parked. */
 const ABOUT_THE_SESSION = new Set([
   Code.Unauthenticated,
   Code.PermissionDenied,
@@ -365,7 +373,11 @@ export class Session {
     for (const request of this.requests) request.abort(noAnswer());
   }
 
-  /** Asks for the next tokens, for `REFRESH_LIMIT_MS` at most. */
+  /**
+   * Asks for the next tokens, for `REFRESH_LIMIT_MS` at most. `SWITCH_REQUIRED` says that another
+   * account was made the active one and this device goes on as this one: it never got the answer
+   * to that switch. So it switches back, as the server asks for.
+   */
   private async requestTokens(refreshToken: string): Promise<AuthResponse> {
     const request = new AbortController();
     const { signal } = request;
@@ -376,7 +388,15 @@ export class Session {
     const cancel = after(REFRESH_LIMIT_MS, () => request.abort(noAnswer()));
     this.requests.add(request);
     try {
-      return await Promise.race([this.auth.refreshToken({ refreshToken }, { signal }), aborted]);
+      const refreshed = this.auth
+        .refreshToken({ refreshToken }, { signal })
+        .catch(async (error) => {
+          const inUse = !this.store || this.store.beside;
+          if (!inUse || errorReason(error) !== "SWITCH_REQUIRED") throw error;
+          const parkedRefreshTokens = (await this.store?.beside?.()) ?? [];
+          return this.auth.switchAccount({ refreshToken, parkedRefreshTokens }, { signal });
+        });
+      return await Promise.race([refreshed, aborted]);
     } finally {
       cancel();
       this.requests.delete(request);
@@ -393,6 +413,10 @@ export class Session {
       }
       const response = await this.requestTokens(refreshToken);
       if (adoptions !== this.adoptions) return this.peekAccessToken() !== null;
+      if (response.mfaRequired) {
+        if (signOuts === this.signOuts) this.forget(response.sessionId);
+        return false;
+      }
       return await this.adoptUnlessSignedOut(response, signOuts);
     } catch (error) {
       // Signed out meanwhile: the answer is about a session that is gone here.
@@ -414,10 +438,10 @@ export class Session {
     }
   }
 
-  private forget(): void {
+  private forget(setAside?: string): void {
     this.accessTokenValue = null;
     this.expiresAtMs = 0;
-    this.setState({ status: "signedOut" });
+    this.setState({ status: "signedOut", ...(setAside && { setAside }) });
   }
 
   /**

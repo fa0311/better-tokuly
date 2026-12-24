@@ -18,6 +18,11 @@
 //! cookie ([`PARKED_COOKIE`]) scoped like it. Native clients keep every
 //! token in their secure storage and hand the parked ones in.
 //!
+//! The answer to a switch can be lost on its way. The device then goes on as
+//! the account it had, which is parked here, and learns so from its next
+//! refresh (`SWITCH_REQUIRED`): it switches back to that account, under the
+//! same rules as any other switch.
+//!
 //! # What stays separate
 //!
 //! The server never records that two accounts share a device: there is no
@@ -112,6 +117,15 @@ pub struct SessionOrigin {
     /// A web session opened from this app session (a hand-off): it ends
     /// with it.
     pub linked_to: Option<Uuid>,
+}
+
+/// Which account a switch goes to.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SwitchTarget<'a> {
+    /// Web: one of the browser's sessions; empty for the one its own refresh cookie holds.
+    pub session_id: &'a str,
+    /// Native: that account's refresh token.
+    pub native_token: &'a str,
 }
 
 /// Stops a web response from carrying a header value that cannot be one.
@@ -321,13 +335,16 @@ impl Identity {
         Ok((accounts, rewritten))
     }
 
-    /// `SwitchAccount`.
+    /// `SwitchAccount`. The target may be the account in the browser's own
+    /// refresh cookie: its answer to a switch away from it was lost, so it is
+    /// parked here and in use there. `beside`: the other accounts a native
+    /// client says it holds.
     pub(crate) async fn switch_account(
         &self,
         meta: &ClientMeta,
         current: Option<Uuid>,
-        session_id: &str,
-        native_token: &str,
+        to: SwitchTarget<'_>,
+        beside: &[String],
         totp_code: &str,
     ) -> AppResult<Response<AuthResponse>> {
         let core = &self.core;
@@ -335,12 +352,14 @@ impl Identity {
         let not_on_device = || AppError::not_found("ACCOUNT_NOT_ON_DEVICE", "sign in to that account again");
         let cookies = meta.is_web.then(|| DeviceTokens::from_cookies(meta));
         let target_token = match &cookies {
+            Some(cookies) if to.session_id.is_empty() => cookies.active.clone().ok_or_else(not_on_device)?,
             Some(cookies) => {
-                let wanted = parse_id(session_id).map_err(|_| not_on_device())?;
-                let live = self.live_sessions(&cookies.parked, meta).await?;
+                let wanted = parse_id(to.session_id).map_err(|_| not_on_device())?;
+                let held: Vec<String> = cookies.active.iter().chain(&cookies.parked).cloned().collect();
+                let live = self.live_sessions(&held, meta).await?;
                 live.into_iter().find(|s| s.id == wanted).map(|s| s.token).ok_or_else(not_on_device)?
             }
-            None => native_token.to_owned(),
+            None => to.native_token.to_owned(),
         };
         let target = self
             .live_sessions(std::slice::from_ref(&target_token), meta)
@@ -349,7 +368,7 @@ impl Identity {
             .next()
             .ok_or_else(not_on_device)?;
         ensure!(
-            Some(target.id) != current,
+            Some(target.id) != current || target.parked_at.is_some(),
             precondition,
             "ACCOUNT_ALREADY_ACTIVE",
             "this account is already the active one"
@@ -364,7 +383,21 @@ impl Identity {
         let mut mfa_passed = false;
         if self.switch_needs_mfa(&user, &target) {
             if totp_code.trim().is_empty() {
-                return Ok(Response::new(AuthResponse { mfa_required: true, ..Default::default() }));
+                let asks = Response::new(AuthResponse {
+                    mfa_required: true,
+                    session_id: target.id.to_string(),
+                    ..Default::default()
+                });
+                // The browser's own account, parked by a switch it never heard of: until the code is
+                // given it is one of the accounts set aside, or the next sign-in would take its cookie's place.
+                return Ok(match &cookies {
+                    Some(cookies) if target.parked_at.is_some() && cookies.active.as_ref() == Some(&target_token) => {
+                        let aside: Vec<String> = cookies.active.iter().chain(&cookies.parked).cloned().collect();
+                        asks.with_header("set-cookie", self.clear_refresh_cookie())
+                            .with_header("set-cookie", self.parked_cookie(&aside))
+                    }
+                    _ => asks,
+                });
             }
             if let SecondFactor::RecoveryCode(code) = self.second_factor(&user, totp_code, meta).await? {
                 if !self.spend_recovery_code(user.id, &code).await? {
@@ -402,8 +435,12 @@ impl Identity {
                 }
             }
             None => {
-                if let Some(current) = current {
-                    self.park_session(current).await?;
+                let held = self.cfg.device_account_limit.max(1) as usize;
+                let beside: Vec<String> = beside.iter().take(held).cloned().collect();
+                let live = self.live_sessions(&beside, meta).await?;
+                let in_use = live.iter().filter(|s| s.parked_at.is_none()).map(|s| s.id).chain(current);
+                for session in in_use.filter(|id| *id != issued.session_id) {
+                    self.park_session(session).await?;
                 }
             }
         }
