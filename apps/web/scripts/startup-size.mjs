@@ -103,6 +103,8 @@
  * without what is over since (0.4 kB, before anything of it is drawn), the event and the fields in chat's
  * API (0.25 kB) and the server's clock, which the map and the questions had for themselves. What keeps
  * the cache clean afterwards loads once the page is up. 210.2 kB (209.5 before); the budget is 213 kB.
+ * With those the map stood at 1090.0 kB on main, at its budget; reading the friends again when an
+ * unknown one's pin comes (#2291) is 65 bytes more. The budget is the next 5 kB: 1095 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

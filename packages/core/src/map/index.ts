@@ -25,7 +25,7 @@ export {
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
-export { mapFriendsQuery } from "./friends";
+export { friendPinTold, mapFriendsQuery } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export { hereOnMap } from "./here";

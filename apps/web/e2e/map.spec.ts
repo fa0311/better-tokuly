@@ -194,6 +194,21 @@ test("a friend's pin appears on the map and moves when they report a new positio
     .toBeGreaterThan(before + 40);
 });
 
+test("a request I accept on another device brings the new friend to a map already open", async ({
+  page,
+  me,
+  request,
+}) => {
+  await friendAt(request, me, "Mio", 0.002, 0.001);
+  const aoi = await createAccount(request, "Aoi");
+  await report(request, aoi, sample(HERE.lat + 0.001, HERE.lng + 0.001));
+  await openMap(page);
+  await expect(page.getByTestId("friend-pin")).toHaveCount(1);
+  // `befriend` accepts as its second account: here mine, outside this page.
+  await befriend(request, aoi, me);
+  await expect(pinOf(page, aoi)).toBeVisible({ timeout: 20_000 });
+});
+
 test("a friend's moment of today sits on the map where it was taken and opens it", async ({
   page,
   me,
