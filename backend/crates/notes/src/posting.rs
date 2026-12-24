@@ -113,6 +113,9 @@ pub struct AntennaMatchJob {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinkPreviewJob {
     pub note_id: Uuid,
+    /// How often the link was looked at before, for a reason that may have passed.
+    #[serde(default)]
+    pub looks: u8,
 }
 
 /// What a user asks to post.
@@ -847,7 +850,7 @@ impl Notes {
         }
         let at_once = EnqueueOptions::default();
         if note.link_url.is_some() {
-            jobs::enqueue(&mut tx, LinkPreview, &LinkPreviewJob { note_id: note.id }, at_once).await?;
+            jobs::enqueue(&mut tx, LinkPreview, &LinkPreviewJob { note_id: note.id, looks: 0 }, at_once).await?;
         }
         // Followers who asked to hear of every post are told in the background.
         if note.reply_to_id.is_none() && note.visibility != visibility::PRIVATE {
@@ -1214,21 +1217,42 @@ impl Notes {
 
     /// Fetches the preview of a note's first link, stores it and tells the
     /// clients showing the note (the `notes.link_preview` job).
-    pub async fn resolve_link_preview(&self, note_id: Uuid) -> AppResult<()> {
+    ///
+    /// A page that was not read for a reason that may pass gets its plain link
+    /// now and is looked at again later ([`tokuly_media::Looked::again`]).
+    /// What a later look finds is stored without telling the clients: the
+    /// timeline would move under whoever reads it.
+    pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
+        let LinkPreviewJob { note_id, looks } = job;
         let pending: Option<(Uuid, String, bool)> =
-            sqlx::query_as("SELECT author_id, link_url, listed FROM notes WHERE id = $1 AND link_url IS NOT NULL AND link_preview IS NULL")
+            sqlx::query_as("SELECT author_id, link_url, listed FROM notes WHERE id = $1 AND link_url IS NOT NULL AND (link_preview IS NULL OR $2)")
                 .bind(note_id)
+                .bind(looks > 0)
                 .fetch_optional(&self.core.db)
                 .await?;
         let Some((author_id, url, listed)) = pending else { return Ok(()) };
-        let Some(preview) = tokuly_media::link_preview(&self.core, &url).await? else { return Ok(()) };
-        let stored = sqlx::query("UPDATE notes SET link_preview = $2 WHERE id = $1 AND link_preview IS NULL")
-            .bind(note_id)
-            .bind(to_json(&preview)?)
-            .execute(&self.core.db)
-            .await?;
-        if stored.rows_affected() == 0 {
-            return Ok(()); // deleted meanwhile, or another worker was faster
+        let looked = tokuly_media::link_preview(&self.core, &url).await?;
+        let again = looked.again(looks);
+        let Some(preview) = looked.preview else { return Ok(()) };
+        let mut tx = self.core.db.begin().await?;
+        // Only if the link is still the one that was looked up.
+        let stored = sqlx::query(
+            "UPDATE notes SET link_preview = $2
+             WHERE id = $1 AND link_url = $3 AND (link_preview IS NULL OR ($4 AND link_preview IS DISTINCT FROM $2))",
+        )
+        .bind(note_id)
+        .bind(to_json(&preview)?)
+        .bind(&url)
+        .bind(looks > 0)
+        .execute(&mut *tx)
+        .await?;
+        if let Some(after) = again {
+            let next = LinkPreviewJob { note_id, looks: looks + 1 };
+            jobs::enqueue(&mut tx, LinkPreview, &next, EnqueueOptions { run_at: Some(now() + after) }).await?;
+        }
+        tx.commit().await?;
+        if looks > 0 || stored.rows_affected() == 0 {
+            return Ok(()); // nothing to tell, deleted meanwhile, or another worker was faster
         }
         let event = || {
             Push::LinkPreviewResolved(Box::new(tokuly_proto::notes::NoteLinkPreview {

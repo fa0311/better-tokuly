@@ -1,12 +1,14 @@
 //! Fetching a page for its preview metadata, within strict limits.
 //!
-//! One preview costs at most [`TOTAL_TIMEOUT`] of wall-clock time,
+//! One fetch costs at most [`TOTAL_TIMEOUT`] of wall-clock time (unless its
+//! caller says otherwise),
 //! [`MAX_BODY_BYTES`] of downloaded (decompressed) body and
 //! [`MAX_REDIRECTS`] redirect hops. Redirects are followed by hand so that
 //! every hop passes the SSRF checks of `tokuly_core::egress`.
 use std::time::Duration;
 
 use reqwest::{StatusCode, header};
+use tokio::time::Instant;
 use tokuly_core::egress::{self, Policy, Refusal, check_url};
 use url::Url;
 
@@ -48,7 +50,7 @@ impl std::fmt::Display for FetchError {
             Self::Refused(refusal) => write!(f, "refused: {refusal}"),
             Self::Status(status) => write!(f, "HTTP {status}"),
             Self::TooManyRedirects => write!(f, "more than {MAX_REDIRECTS} redirects"),
-            Self::Timeout => write!(f, "no answer within {TOTAL_TIMEOUT:?}"),
+            Self::Timeout => write!(f, "no answer in time"),
             Self::Network(detail) => write!(f, "network: {detail}"),
         }
     }
@@ -56,8 +58,13 @@ impl std::fmt::Display for FetchError {
 
 /// An HTTP client that can only talk to what `policy` permits.
 pub fn guarded_client(policy: Policy, user_agent: &str) -> anyhow::Result<reqwest::Client> {
+    guarded_client_within(policy, user_agent, TOTAL_TIMEOUT)
+}
+
+/// [`guarded_client`] whose requests may take up to `limit`.
+pub fn guarded_client_within(policy: Policy, user_agent: &str, limit: Duration) -> anyhow::Result<reqwest::Client> {
     // Hops are followed (and checked) by `fetch`.
-    egress::client_builder(Some(policy), TOTAL_TIMEOUT)
+    egress::client_builder(Some(policy), limit)
         .user_agent(user_agent)
         // Every preview goes to a different site; keeping connections around
         // buys nothing.
@@ -92,7 +99,19 @@ pub async fn fetch_limited(
     accept: &str,
     max_bytes: usize,
 ) -> Result<Page, FetchError> {
-    match tokio::time::timeout(TOTAL_TIMEOUT, fetch_unbounded(client, policy, url, accept, max_bytes)).await {
+    fetch_until(client, policy, url, accept, max_bytes, Instant::now() + TOTAL_TIMEOUT).await
+}
+
+/// [`fetch_limited`] that ends at `deadline`.
+pub async fn fetch_until(
+    client: &reqwest::Client,
+    policy: Policy,
+    url: Url,
+    accept: &str,
+    max_bytes: usize,
+    deadline: Instant,
+) -> Result<Page, FetchError> {
+    match tokio::time::timeout_at(deadline, fetch_unbounded(client, policy, url, accept, max_bytes)).await {
         Ok(result) => result,
         Err(_) => Err(FetchError::Timeout),
     }

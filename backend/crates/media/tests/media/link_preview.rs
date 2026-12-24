@@ -16,7 +16,10 @@ use tokio::{
 };
 use tokuly_media::{
     MediaConfig,
-    link_preview::image_proxy::{Kind, proxy_url},
+    link_preview::{
+        Previews,
+        image_proxy::{Kind, proxy_url},
+    },
 };
 use tokuly_proto::media::*;
 
@@ -58,7 +61,7 @@ impl Site {
                             Ok(read) => request.extend_from_slice(&buffer[..read]),
                         }
                     }
-                    counter.fetch_add(1, Ordering::SeqCst);
+                    let earlier = counter.fetch_add(1, Ordering::SeqCst);
                     let head = String::from_utf8_lossy(&request);
                     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
                     if path.starts_with("/slow") {
@@ -68,6 +71,10 @@ impl Site {
                         // A picture of an ordinary site.
                         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                     }
+                    if path == "/tarpit" {
+                        // Lets an unknown client wait for just over five seconds.
+                        tokio::time::sleep(std::time::Duration::from_millis(5300)).await;
+                    }
                     let crawler = head.contains("facebookexternalhit") && head.contains("TokulyBot");
                     let response = match path.as_str() {
                         // A site that knows the crawlers of messengers and
@@ -75,7 +82,9 @@ impl Site {
                         "/for-crawlers" if !crawler => respond("/empty"),
                         // A site that turns bots away and answers a browser.
                         "/for-browsers" if crawler => http("403 Forbidden", &[], b""),
-                        "/for-crawlers" | "/for-browsers" => respond("/article"),
+                        // A server in trouble for its first two requests.
+                        "/recovers" if earlier < 2 => http("503 Service Unavailable", &[], b""),
+                        "/for-crawlers" | "/for-browsers" | "/recovers" | "/tarpit" => respond("/article"),
                         // A site that turns bots away and sends browsers inward.
                         "/inward-for-browsers" | "/metadata-for-browsers" if crawler => http("403 Forbidden", &[], b""),
                         "/inward-for-browsers" => respond("/to-private"),
@@ -244,6 +253,48 @@ async fn sites_that_answer_only_some_clients_still_preview() {
     assert_eq!(site.hits(), before + 2);
 }
 
+/// A server in trouble says nothing about its page: that is remembered for a
+/// minute only, and whoever keeps the preview is told to look again.
+#[tokio::test]
+async fn a_failure_that_may_pass_is_not_the_answer() {
+    let h = loopback_harness().await;
+    let core = &h.app.core;
+    let site = Site::start().await;
+    let previews = Previews::new(tokuly_core::egress::Policy { allow_loopback: true }, core.cfg.public_url()).unwrap();
+    let minutes = |looked: &tokuly_media::Looked, before| looked.again(before).map(|after| after.as_secs() / 60);
+
+    let url = site.url("/recovers");
+    for _ in 0..2 {
+        let failed = previews.look(core, &url).await.unwrap();
+        assert_eq!(failed.preview, plain(&url, "127.0.0.1"));
+        assert_eq!([0, 1, 2].map(|before| minutes(&failed, before)), [Some(2), Some(30), None]);
+        assert_eq!(site.hits(), 2, "the site is left alone for a minute");
+    }
+    sqlx::query("UPDATE link_previews SET fetched_at = fetched_at - interval '61 seconds' WHERE url = $1")
+        .bind(&url)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let found = previews.look(core, &url).await.unwrap();
+    assert_eq!(found.preview.as_ref().expect("a preview").title, "今日のおでかけ & ごはん");
+    assert_eq!(minutes(&found, 0), None);
+
+    // What the site itself says stands, and so does a refusal of ours.
+    for path in ["/missing", "/empty", "/data.json", "/to-private", "/loop"] {
+        let answered = previews.look(core, &site.url(path)).await.unwrap();
+        assert_eq!(minutes(&answered, 0), None, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_site_that_lets_strangers_wait_still_previews() {
+    let h = loopback_harness().await;
+    let site = Site::start().await;
+    let alice = h.app.user("alice").await;
+    let found = preview(&h, &alice, &site.url("/tarpit")).await.expect("the second look waits longer");
+    assert_eq!(found.title, "今日のおでかけ & ごはん");
+}
+
 #[tokio::test]
 async fn redirects_charsets_and_size_limits() {
     let h = loopback_harness().await;
@@ -342,7 +393,7 @@ async fn requests_that_lead_inward_are_refused() {
         "http://[::1]/".to_owned(),
         "http://0x7f000001/".to_owned(),
     ] {
-        let found = tokuly_media::link_preview(core, &url).await.unwrap().expect("a plain preview");
+        let found = tokuly_media::link_preview(core, &url).await.unwrap().preview.expect("a plain preview");
         assert!(found.title.is_empty() && !found.site_name.is_empty(), "{url}: {found:?}");
     }
     assert_eq!(site.hits(), before);

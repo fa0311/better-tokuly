@@ -90,7 +90,7 @@ async fn the_jobs_of_a_message_are_there_with_it_and_a_reply_is_posted_once() {
         notice: Localized::new("おしらせ", "A notice"),
     };
     core.jobs.enqueue(BotReply::KIND, &BotReplyJob { message_id }).await.unwrap();
-    core.jobs.enqueue(LinkPreview::KIND, &LinkPreviewJob { message_id }).await.unwrap();
+    core.jobs.enqueue(LinkPreview::KIND, &LinkPreviewJob { message_id, looks: 0 }).await.unwrap();
     core.jobs.enqueue(Notices::KIND, &notice).await.unwrap();
     core.start_jobs(tokuly_core::jobs::JOB_ROLES);
     until("the AI service is asked", async || asked.load(SeqCst) == 1).await;

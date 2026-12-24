@@ -73,7 +73,7 @@ pub use config::{MediaConfig, VideoEncoder};
 pub use ingest::create_asset_from_file;
 pub use janitor::Sweep;
 pub use lifecycle::{ProcessAsset, ProcessJob, TranscodeTurn};
-pub use link_preview::link_preview;
+pub use link_preview::{Looked, link_preview};
 pub use process::{
     ProcessError, ProcessResult,
     encode::{EncodeSettings, Hardware, LiveRung, VideoEncoders},

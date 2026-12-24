@@ -462,7 +462,10 @@ async fn a_shared_card_is_found_by_its_own_text_only() {
     let (taro, hanako) = ctx.friends("taro", "hanako").await;
     let conversation = ctx.direct(&taro, &hanako).await;
     let link = ctx.text(&taro, &conversation.id, "これ見て http://localhost:8080/watch/dQw4w9WgXcQ").await;
-    ctx.chat.resolve_link_preview(link.id.parse().unwrap()).await.unwrap();
+    ctx.chat
+        .resolve_link_preview(tokuly_chat::LinkPreviewJob { message_id: link.id.parse().unwrap(), looks: 0 })
+        .await
+        .unwrap();
     let preview = ctx.message(&hanako, &link.id).await.link_preview.as_option().cloned().expect("a preview");
     assert!(!preview.embed_id.is_empty());
     assert_eq!(ctx.found_for(&hanako, "これ見て").await.len(), 1);
