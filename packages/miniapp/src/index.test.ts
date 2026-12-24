@@ -25,8 +25,8 @@ const launch = { path: "/", language: "ja", inConversation: true, grantedScopes:
 describe("connect", () => {
   it("says hello, then makes calls and reads their answers", async () => {
     const environment = host((request) => {
-      if (request.call.method === "hello") return answer(request.id, launch);
-      if (request.call.method === "getProfile")
+      if (request.method === "tokuly/hello") return answer(request.id, launch);
+      if (request.method === "tokuly/getProfile")
         return answer(request.id, { id: "a1", name: "ゆい", avatarUrl: "" });
       return refuse(request.id, "CANCELLED", "closed");
     });
@@ -36,16 +36,24 @@ describe("connect", () => {
     const refused = await tokuly.pickFriends({ max: 3 }).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(BridgeError);
     expect((refused as BridgeError).code).toBe("CANCELLED");
-    expect(environment.sent.map((request) => request.call.method)).toEqual([
-      "hello",
-      "getProfile",
-      "pickFriends",
+    expect(environment.sent.map((request) => request.method)).toEqual([
+      "tokuly/hello",
+      "tokuly/getProfile",
+      "tokuly/pickFriends",
     ]);
+    // What goes out is JSON-RPC 2.0, and hello says which version of the protocol it speaks.
+    expect(environment.sent[0]).toEqual({
+      jsonrpc: "2.0",
+      id: environment.sent[0]?.id,
+      method: "tokuly/hello",
+      params: { protocol: 1 },
+    });
+    expect(environment.sent[2]?.params).toEqual({ max: 3 });
   });
 
   it("asks for a sign-in code with the server's challenge, and hands the code back", async () => {
     const environment = host((request) => {
-      if (request.call.method === "hello") return answer(request.id, launch);
+      if (request.method === "tokuly/hello") return answer(request.id, launch);
       return answer(request.id, { code: "one-time" });
     });
     const tokuly = await connect({ hostOrigins: [] }, environment);
@@ -53,15 +61,15 @@ describe("connect", () => {
     // RFC 7636 appendix B.
     expect(challenge).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
     expect(await tokuly.requestSignIn(challenge)).toBe("one-time");
-    expect(environment.sent[1]?.call).toEqual({
-      method: "requestSignIn",
-      codeChallenge: challenge,
+    expect(environment.sent[1]).toMatchObject({
+      method: "tokuly/requestSignIn",
+      params: { codeChallenge: challenge },
     });
   });
 
   it("ignores answers it did not ask for", async () => {
     const environment = host((request) =>
-      request.call.method === "hello"
+      request.method === "tokuly/hello"
         ? answer(request.id, launch)
         : answer("someone-else", { id: "x" }),
     );

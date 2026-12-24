@@ -1,4 +1,3 @@
-import { PROTOCOL } from "@tokuly/miniapp/protocol";
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
 import { approvedMiniApp, directWith, frameOf, frameTakesInput, MINI_APPS } from "./mini-apps";
 import {
@@ -28,7 +27,8 @@ const ask = (call, id) => new Promise((resolve) => {
     if (event.data && event.data.id === id) { removeEventListener("message", listener); resolve(event.data); }
   };
   addEventListener("message", listener);
-  parent.postMessage({ protocol: "${PROTOCOL}", id, call }, "*");
+  const { method, ...params } = call;
+  parent.postMessage({ jsonrpc: "2.0", id, method: "tokuly/" + method, params }, "*");
 });
 (async () => {
   for (const [name, call] of [
@@ -39,7 +39,7 @@ const ask = (call, id) => new Promise((resolve) => {
     ["unknown", { method: "getLocation" }],
   ]) {
     const answer = await ask(call, name);
-    log(name + " " + (answer.ok ? "ok" : answer.error.code));
+    log(name + " " + (answer.error ? answer.error.data.reason : "ok"));
   }
   try { void parent.document.title; log("parent open"); } catch { log("parent closed"); }
   try { top.location.href = "https://example.com/"; log("top moved"); } catch { log("top stays"); }
@@ -264,13 +264,18 @@ test.describe("mini apps", () => {
 
     // Requests from anything but the mini app's frame are not answered: this
     // window itself, and a frame of this origin put on the page.
-    const answered = await page.evaluate(async (protocol) => {
-      const request = { protocol, id: "forged", call: { method: "hello" } };
+    const answered = await page.evaluate(async () => {
+      const request = {
+        jsonrpc: "2.0",
+        id: "forged",
+        method: "tokuly/hello",
+        params: { protocol: 1 },
+      };
       const helper = document.createElement("iframe");
       document.body.append(helper);
       let answers = 0;
       const count = (event: MessageEvent) => {
-        if (event.data?.id === "forged" && "ok" in event.data) answers += 1;
+        if (event.data?.id === "forged" && !("method" in event.data)) answers += 1;
       };
       window.addEventListener("message", count);
       helper.contentWindow?.addEventListener("message", count);
@@ -278,7 +283,7 @@ test.describe("mini apps", () => {
       helper.contentWindow?.parent.postMessage(request, "*");
       await new Promise((resolve) => setTimeout(resolve, 500));
       return answers;
-    }, PROTOCOL);
+    });
     expect(answered).toBe(0);
 
     // The frame cannot leave for an origin the page does not allow.
