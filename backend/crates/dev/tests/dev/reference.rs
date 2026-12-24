@@ -1,10 +1,29 @@
 //! The API reference as served: the RPCs and the raw descriptor set.
+use std::{collections::BTreeSet, fs, path::Path};
+
 use buffa::Message as _;
 use tokuly_proto::dev::*;
 
 use crate::common::*;
 
 const REFERENCE_SERVICE: &str = "tokuly.dev.v1.ReferenceService";
+
+/// The RPCs of this domain as its proto file writes them: `<Service>/<Method>`.
+fn written() -> BTreeSet<String> {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../proto/tokuly/dev/v1/dev.proto");
+    let file = fs::read_to_string(file).unwrap();
+    let mut service = "";
+    let mut found = BTreeSet::new();
+    for line in file.lines() {
+        if let Some(name) = line.strip_prefix("service ") {
+            service = name.trim_end_matches(" {");
+        } else if let Some(rpc) = line.strip_prefix("  rpc ") {
+            found.insert(format!("{service}/{}", rpc.split('(').next().unwrap()));
+        }
+    }
+    assert!(found.contains("WebhookService/CreateWebhook"), "the proto file is read: {found:?}");
+    found
+}
 
 #[tokio::test]
 async fn the_server_describes_its_own_api() {
@@ -30,10 +49,13 @@ async fn the_server_describes_its_own_api() {
         )
         .await
         .unwrap();
-    assert_eq!(dev.services.len(), 9);
     assert!(dev.services.iter().all(|s| s.domain == "dev" && !s.description.is_empty()));
-    let methods: usize = dev.services.iter().map(|s| s.methods.len()).sum();
-    assert_eq!(methods, 61, "every RPC of this domain is listed");
+    let listed: BTreeSet<String> = dev
+        .services
+        .iter()
+        .flat_map(|s| s.methods.iter().map(|m| format!("{}/{}", s.name.trim_start_matches("tokuly.dev.v1."), m.name)))
+        .collect();
+    assert_eq!(listed, written(), "every RPC of this domain is listed, and nothing else");
 
     // What the reference says a token needs is what the middleware enforces.
     let identity: ListServicesResponse = ctx
@@ -98,6 +120,11 @@ async fn the_raw_descriptor_set_is_served_for_code_generators() {
         .iter()
         .find(|file| file.name.as_deref() == Some("tokuly/dev/v1/dev.proto"))
         .expect("this domain's file");
-    assert_eq!(dev.service.len(), 9);
+    let described: BTreeSet<String> = dev
+        .service
+        .iter()
+        .flat_map(|s| s.method.iter().map(|m| format!("{}/{}", s.name.as_deref().unwrap(), m.name.as_deref().unwrap())))
+        .collect();
+    assert_eq!(described, written());
     assert!(dev.source_code_info.as_option().is_some_and(|info| !info.location.is_empty()), "comments are included");
 }

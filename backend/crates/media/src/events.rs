@@ -95,9 +95,24 @@ impl AssetEvent {
     }
 }
 
+/// What an [`AssetEvent`] tells of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Became {
+    Playable,
+    Ready,
+    Failed,
+    Deleted,
+}
+
 /// Tells the other domains what became of an asset, in the transaction that made it so.
-pub(crate) async fn tell(conn: &mut PgConnection, topic: &'static str, row: &AssetRow) -> AppResult<()> {
+pub(crate) async fn tell(conn: &mut PgConnection, became: Became, row: &AssetRow) -> AppResult<()> {
     let Some(event) = AssetEvent::of(row) else { return Ok(()) };
+    let topic = match became {
+        Became::Playable => ASSET_PLAYABLE,
+        Became::Ready => ASSET_READY,
+        Became::Failed => ASSET_FAILED,
+        Became::Deleted => ASSET_DELETED,
+    };
     events::emit(conn, topic, Key::of("asset", row.id), row.owner_id, &event).await
 }
 

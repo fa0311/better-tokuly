@@ -48,7 +48,7 @@ use tokuly_proto::{
 
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow},
-    events::{ASSET_DELETED, ASSET_FAILED, ASSET_READY, push_update, tell},
+    events::{Became, push_update, tell},
     process::ladder::VERSION,
     recipe, remote, screening, store,
 };
@@ -727,7 +727,7 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
     if processed.av1_pending {
         enqueue_remake_in(&mut tx, row.id).await?;
     }
-    tell(&mut tx, ASSET_READY, &row).await?;
+    tell(&mut tx, Became::Ready, &row).await?;
     tx.commit().await?;
     push_update(core, &row).await;
     Ok(Some(row))
@@ -749,7 +749,7 @@ pub(crate) async fn fail(core: &Core, asset_id: Uuid, reason: &str) -> AppResult
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    tell(&mut tx, ASSET_FAILED, &row).await?;
+    tell(&mut tx, Became::Failed, &row).await?;
     tx.commit().await?;
     push_update(core, &row).await;
     if let Err(e) = remove_objects(core, &row).await {
@@ -867,7 +867,7 @@ async fn remove(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>, held: Held)
     // An upload that never completed and that nothing held was never
     // visible to other domains.
     if !row.has_status(AssetStatus::ASSET_STATUS_UPLOADING) || row.is_attached() {
-        tell(&mut tx, ASSET_DELETED, &row).await?;
+        tell(&mut tx, Became::Deleted, &row).await?;
     }
     tx.commit().await?;
     if kept == 0
