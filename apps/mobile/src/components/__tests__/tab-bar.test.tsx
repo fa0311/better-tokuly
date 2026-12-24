@@ -3,6 +3,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useCreate } from "#/features/create/store";
 import { openTab } from "#/features/navigation/tabs-under";
 import { TabBar } from "../tab-bar";
+import { toast } from "../toast";
 
 jest.mock("#/features/session/store", () => ({ useMe: () => undefined }));
 jest.mock("#/seams/badges", () => ({ useBadges: () => ({ chat: 120, hub: 0 }) }));
@@ -57,7 +58,9 @@ describe("the tab bar", () => {
   it("has the create button beside it, which opens the sheet with what the tab is about", async () => {
     await show();
     useCreate.setState({ read: () => ({ here: { lat: 35.66, lng: 139.7 } }) });
+    const dismiss = jest.spyOn(toast, "dismiss");
     await fireEvent.press(screen.getByTestId("create"));
+    expect(dismiss).toHaveBeenCalledWith(); // a toast would lie on the sheet's first choice
     expect(useCreate.getState()).toMatchObject({
       open: true,
       subject: { here: { lat: 35.66, lng: 139.7 } },
