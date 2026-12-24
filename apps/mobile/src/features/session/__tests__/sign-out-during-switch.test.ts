@@ -45,6 +45,11 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
       const user = refreshToken.replace(/^rt-/, "").replace(/-\d+$/, "");
       return proto(toBinary(identity.AuthResponseSchema, answer(user, `${refreshToken}-r`)));
     }
+    case "RemoveDeviceAccount": {
+      const { refreshToken } = fromBinary(identity.RemoveDeviceAccountRequestSchema, init.body);
+      calls.push(`end ${refreshToken}`);
+      return proto(new Uint8Array());
+    }
     default:
       calls.push(`${method} as ${bearer}`);
       return proto(new Uint8Array());
@@ -78,17 +83,13 @@ describe("signing out while a switch is on its way", () => {
     await expect(switching).resolves.toBe("switched");
     await signingOut;
 
-    // `alt` is the account in use and stays signed in; `main` left this device and was ended as itself.
+    // `alt` is the account in use and stays signed in; `main` left this device and was ended with its own token.
     const { state } = useSessionStore.getState();
     expect(state.status === "signedIn" && state.sessionId).toBe("s-alt");
     expect(await activeTokenStore.get()).toBe("rt-alt-2");
     expect(await parkedTokens()).toEqual({});
     expect(await departedTokens()).toEqual({});
-    expect(calls).toEqual([
-      "SwitchAccount with rt-alt",
-      "RefreshToken with rt-main",
-      "SignOut as main",
-    ]);
+    expect(calls).toEqual(["SwitchAccount with rt-alt", "end rt-main"]);
   });
 
   it("ends nobody when it was asked while the new account was being adopted", async () => {
@@ -132,9 +133,7 @@ describe("signing every account out of the device", () => {
     expect(await parkedTokens()).toEqual({});
     expect(await departedTokens()).toEqual({});
     // The one in use is told twice, as with `signOut`: at once, and when it is settled.
-    expect(new Set(calls.filter((call) => call.startsWith("SignOut")))).toEqual(
-      new Set(["SignOut as alt", "SignOut as main"]),
-    );
+    expect(calls).toEqual(["SignOut as main", "end rt-alt", "end rt-main"]);
   });
 
   it("also ends the account a switch on its way brings in", async () => {
@@ -149,8 +148,11 @@ describe("signing every account out of the device", () => {
     expect(await activeTokenStore.get()).toBeNull();
     expect(await parkedTokens()).toEqual({});
     // The one in use is told twice, as with `signOut`: at once, and when it is settled.
-    expect(new Set(calls.filter((call) => call.startsWith("SignOut")))).toEqual(
-      new Set(["SignOut as alt", "SignOut as main"]),
-    );
+    expect(calls).toEqual([
+      "SwitchAccount with rt-alt",
+      "SignOut as alt",
+      "end rt-main",
+      "end rt-alt-2",
+    ]);
   });
 });

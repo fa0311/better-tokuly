@@ -83,7 +83,7 @@ describe("signing out when the active store cannot be emptied", () => {
 
     expect(useSessionStore.getState().state.status).toBe("signedOut");
     expect(await activeTokenStore.get()).toBeNull();
-    expect(calls).toEqual(["RefreshToken with rt-main", "SignOut"]);
+    expect(calls).toEqual(["RemoveDeviceAccount"]);
     expect(await departedTokens()).toEqual({});
   });
 });

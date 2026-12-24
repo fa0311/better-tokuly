@@ -111,7 +111,7 @@ export function settleApi<T>(move: () => Promise<T>): Promise<T> {
  */
 export const ANSWER_LIMIT_MS = 30_000;
 
-/** The API as the session whose refresh token `store` keeps (the active one, or a parked one). */
+/** The API as the session whose refresh token `store` keeps (the active one's). */
 export function apiWith(store: RefreshTokenStore, fetch = withoutCookies): Api {
   return createApi({
     baseUrl: API_URL,

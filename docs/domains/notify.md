@@ -137,7 +137,8 @@ APNs `apns-collapse-id` and `thread-id`). A push without one has the digest of i
 deleted; 429, 5xx or network → retried (a retry reaches only devices not reached yet); anything else → logged on
 the registration (`rejections`, `last_error`), not retried. Registrations of revoked or expired sessions get
 nothing and are deleted (identity publishes no event for revocation, so this is checked at send time and swept
-hourly). Web Push endpoints may only point to allowed hosts and public addresses; `aps.interruption-level:
+hourly). An app removes what a switch could not, for an account it set aside, by handing that account's refresh token to
+`UnregisterDevice`, also while nobody is signed in on it ([identity](identity.md)). Web Push endpoints may only point to allowed hosts and public addresses; `aps.interruption-level:
 time-sensitive` takes effect only when the iOS app has the Time Sensitive Notifications capability.
 
 ## For other domains

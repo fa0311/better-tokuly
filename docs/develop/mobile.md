@@ -30,11 +30,13 @@ is its own duty:
   await.
 - **Owed work.** What must reach the server and could not is written down before it is tried,
   by session or user ID, and retried until it goes through: at the next start as that account, or
-  at once with `asParked(sessionId, work)` (`features/session/parked.ts`). The model is
+  for a parked account, which gets no access token, by handing its refresh token in with a call that takes
+  something back (`giveUpForParked`, `features/session/parked.ts`). With nobody in use that is tried in
+  `whileNobodyIn()` of `lifecycle.ts`: a set-aside account may be the only one on the phone. The model is
   `features/notifications/push.ts` and `features/map/sharing.ts`.
-- **A session that left for good** is resumed once more before the server ends it:
-  `beforeEnd(session)` takes back what the feature left on the server for it, and throwing keeps
-  the session aside for the next start. What a feature keeps on the device for an account is
+- **A session that left for good** is ended on the server by its refresh token (`settleDeparted`), and what it left
+  there ends with it: a feature is not asked to work as it again. `beforeEnd()` lets go of what the device holds
+  for it, and throwing keeps the session aside for the next start. What a feature keeps on the device for an account is
   dropped once `accountsOnDevice()` does not list the session.
 - **Nothing stays in memory.** A store outside the signed-in tree (friends' positions, who is
   typing) is emptied in `forget()` of `lifecycle.ts`, which runs after every leave, before the
@@ -48,11 +50,12 @@ is its own duty:
 - The access token lives in memory, refresh tokens in secure storage. Nothing but
   `features/session` reads the vault's tokens, and parked tokens go through one queue: a
   replaced refresh token sent again once the new tokens are in use revokes its session
-  ([identity](../domains/identity.md)), so work as a parked account is `asParked`.
+  ([identity](../domains/identity.md)). There is no working as a parked account: its token is
+  good for a switch and for giving something up (`giveUpForParked`).
 - Once an account has left, its API never refreshes (`lib/api.ts`): only a call with the access
   token it still holds goes out, and any other is refused (`ACCOUNT_LEFT`). A sign-out waits behind
   a switch on its way and ends the account that was in use when it was asked.
-- A signed-out session's token is kept until the server has ended the session and removed its push
+- A signed-out session's token is kept until the server has ended the session, and with it its push
   registrations.
 
 ## Consent

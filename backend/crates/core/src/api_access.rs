@@ -908,7 +908,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.notify.v1.PushService", &[
         ("GetPushConfig", Read, Anyone),
         ("RegisterDevice", Session, SignedIn),
-        ("UnregisterDevice", Session, SignedIn),
+        ("UnregisterDevice", Session, Anyone),
         ("ListDevices", Session, SignedIn),
         ("SendTestPush", Write, SignedIn),
     ]),

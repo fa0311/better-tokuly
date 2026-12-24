@@ -49,8 +49,15 @@
 //!   TOTP on later are asked at their next switch.
 //! - *A parked token is taken off the device* (a modified client, a backup).
 //!   `RefreshToken` refuses a parked session (`SWITCH_REQUIRED`), so the
-//!   token is only good through `SwitchAccount`, which applies the rule
-//!   above; replaying an old token revokes the session as everywhere else.
+//!   token gets into the account only through `SwitchAccount`, which
+//!   applies the rule above; replaying an old token revokes the session as
+//!   everywhere else. What the token does without the second factor is
+//!   *giving up*, and none of it answers with anything of the account:
+//!   signing the account out, here or everywhere (`RemoveDeviceAccount`,
+//!   `SignOut`), and ending this device's push registrations
+//!   (`UnregisterDevice`). A device settles with it what it owes for an
+//!   account it set aside ([`Identity::set_aside_session`]). Whoever took
+//!   the token can annoy its owner that way, and learns nothing.
 //! - *Correlating accounts* (staff, a leaked database, a data export).
 //!   Nothing beyond what sessions already record (device name, address)
 //!   ties the sessions of a device together; parked tokens are only ever
@@ -126,6 +133,10 @@ pub(crate) struct SwitchTarget<'a> {
     pub session_id: &'a str,
     /// Native: that account's refresh token.
     pub native_token: &'a str,
+}
+
+fn not_on_device() -> AppError {
+    AppError::not_found("ACCOUNT_NOT_ON_DEVICE", "that account is not on this device")
 }
 
 /// Stops a web response from carrying a header value that cannot be one.
@@ -456,29 +467,61 @@ impl Identity {
         Ok(if meta.is_web { response.with_header("set-cookie", self.parked_cookie(&parked_after)) } else { response })
     }
 
-    /// `RemoveDeviceAccount`: signs a parked account out of this device.
+    /// The live session a native client holds `refresh_token` of, parked or
+    /// not, and its account: for giving something up in the account's name
+    /// (its push registrations here, the session itself), never for getting
+    /// into it or reading anything of it. The token is not replaced. A spent
+    /// one ends its session, as at a refresh: whoever hands it in means to
+    /// give something up, takes the refusal for "it is over", and the session
+    /// would go on in the hands of whoever has the token after it.
+    pub async fn set_aside_session(&self, meta: &ClientMeta, refresh_token: &str) -> AppResult<(Uuid, Uuid)> {
+        self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
+        let held = self.live_sessions(&[refresh_token.to_owned()], meta).await?;
+        let Some(session) = held.first() else {
+            self.end_replayed(refresh_token, meta).await?;
+            return Err(not_on_device());
+        };
+        Ok((session.user_id, session.id))
+    }
+
+    /// Ends `session_id`, or with `all` every session of the account.
+    async fn sign_out_device_account(
+        &self,
+        meta: &ClientMeta,
+        user_id: Uuid,
+        session_id: Uuid,
+        all: bool,
+    ) -> AppResult<()> {
+        if all {
+            self.revoke_all_sessions(user_id, None).await?;
+        } else {
+            self.revoke_session(user_id, session_id).await?;
+        }
+        self.log_security_event(user_id, "SIGN_OUT", meta, "", serde_json::json!({ "all": all })).await;
+        Ok(())
+    }
+
+    /// `RemoveDeviceAccount`: signs an account out of this device, or with
+    /// `all_sessions` out of every one.
     pub(crate) async fn remove_device_account(
         &self,
         meta: &ClientMeta,
         session_id: &str,
         native_token: &str,
+        all_sessions: bool,
     ) -> AppResult<Option<String>> {
-        self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
-        let not_on_device = || AppError::not_found("ACCOUNT_NOT_ON_DEVICE", "that account is not on this device");
         if meta.is_web {
+            self.core.cache.rate_limit(&format!("device-accounts:{}", meta.ip), 120, Duration::from_secs(60)).await?;
             let cookies = DeviceTokens::from_cookies(meta);
             let wanted = parse_id(session_id).map_err(|_| not_on_device())?;
             let live = self.live_sessions(&cookies.parked, meta).await?;
             let target = live.iter().find(|s| s.id == wanted).ok_or_else(not_on_device)?;
-            self.revoke_session(target.user_id, target.id).await?;
-            self.log_security_event(target.user_id, "SIGN_OUT", meta, "", serde_json::json!({ "all": false })).await;
+            self.sign_out_device_account(meta, target.user_id, target.id, all_sessions).await?;
             let rest: Vec<String> = live.iter().filter(|s| s.id != wanted).map(|s| s.token.clone()).collect();
             return Ok(Some(self.parked_cookie(&rest)));
         }
-        let target =
-            self.live_sessions(&[native_token.to_owned()], meta).await?.into_iter().next().ok_or_else(not_on_device)?;
-        self.revoke_session(target.user_id, target.id).await?;
-        self.log_security_event(target.user_id, "SIGN_OUT", meta, "", serde_json::json!({ "all": false })).await;
+        let (user_id, session_id) = self.set_aside_session(meta, native_token).await?;
+        self.sign_out_device_account(meta, user_id, session_id, all_sessions).await?;
         Ok(None)
     }
 

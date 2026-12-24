@@ -4,17 +4,15 @@ import { create, identity } from "@tokuly/api";
 import { api, resetApi } from "#/lib/api";
 import { settleDeparted, signOut } from "../session";
 import { useSessionStore } from "../store";
+import { departedTokens } from "../vault";
 
-// Of the features' hooks (`#/seams/lifecycle`), the one a session that left meets: its push registrations go.
-jest.mock("#/generated/seams/lifecycle", () => {
-  const push = jest.requireActual("#/features/notifications/lifecycle").default;
-  return { __esModule: true, default: [{ beforeEnd: push.beforeEnd }] };
-});
+jest.mock("#/generated/seams/lifecycle", () => ({ __esModule: true, default: [] }));
 
-/** The server, at the edge: what it was asked, as whom. */
+/** The server, at the edge: what it was asked. `main` may be in use there or parked by a switch. */
 const calls: string[] = [];
 let offline = false;
-const ended = new Set<string>();
+let parkedThere = false;
+let ended = false;
 
 const answer = (user: string, refreshToken: string) =>
   create(identity.AuthResponseSchema, {
@@ -25,8 +23,13 @@ const answer = (user: string, refreshToken: string) =>
     me: { user: { id: user, handle: user } },
   });
 
-const reply = (status: number, body: Uint8Array | string, type: string) =>
-  new Response(body as BodyInit, { status, headers: { "content-type": type } });
+const ok = (body = new Uint8Array()) =>
+  new Response(body as BodyInit, { status: 200, headers: { "content-type": "application/proto" } });
+const refuse = (status: number, code: string, reason: string) =>
+  new Response(JSON.stringify({ code, message: reason }), {
+    status,
+    headers: { "content-type": "application/json", "x-tokuly-error": reason },
+  });
 
 async function mockServer(input: string, init: { body: Uint8Array; headers?: HeadersInit }) {
   if (offline) throw new TypeError("Network request failed");
@@ -34,29 +37,27 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
   const bearer = new Headers(init.headers).get("authorization")?.replace("Bearer access-", "");
   switch (method) {
     case "RefreshToken": {
-      const { refreshToken } = fromBinary(identity.RefreshTokenRequestSchema, init.body);
-      const user = refreshToken.replace(/^rt-/, "").replace(/-\d+$/, "");
-      if (ended.has(user))
-        return reply(
-          401,
-          JSON.stringify({ code: "unauthenticated", message: "ended" }),
-          "application/json",
-        );
-      return reply(
-        200,
-        toBinary(identity.AuthResponseSchema, answer(user, `${refreshToken}-1`)),
-        "application/proto",
-      );
+      calls.push("RefreshToken");
+      if (ended) return refuse(401, "unauthenticated", "SESSION_REVOKED");
+      if (parkedThere) return refuse(400, "failed_precondition", "SWITCH_REQUIRED");
+      return ok(toBinary(identity.AuthResponseSchema, answer("main", "rt-main-1")));
     }
     case "SignOut": {
       const { allSessions } = fromBinary(identity.SignOutRequestSchema, init.body);
       calls.push(`SignOut as ${bearer}${allSessions ? " everywhere" : ""}`);
-      if (bearer) ended.add(bearer);
-      return reply(200, new Uint8Array(), "application/proto");
+      ended = true;
+      return ok();
+    }
+    case "RemoveDeviceAccount": {
+      const request = fromBinary(identity.RemoveDeviceAccountRequestSchema, init.body);
+      if (ended) return refuse(404, "not_found", "ACCOUNT_NOT_ON_DEVICE");
+      calls.push(`end ${request.refreshToken}${request.allSessions ? " everywhere" : ""}`);
+      ended = true;
+      return ok();
     }
     default:
       calls.push(`${method} as ${bearer}`);
-      return reply(200, new Uint8Array(), "application/proto");
+      return ok();
   }
 }
 jest.mock("expo/fetch", () => ({
@@ -66,7 +67,8 @@ jest.mock("expo/fetch", () => ({
 
 beforeEach(async () => {
   calls.length = 0;
-  ended.clear();
+  ended = false;
+  parkedThere = false;
   offline = false;
   resetApi();
   await api().session.adopt(answer("main", "rt-main"));
@@ -84,7 +86,7 @@ describe("signing out of every session", () => {
     expect(calls).toEqual([]);
     offline = false;
     await settleDeparted();
-    expect(calls).toEqual(["UnregisterDevice as main", "SignOut as main everywhere"]);
+    expect(calls).toEqual(["end rt-main everywhere"]);
     calls.length = 0;
     await settleDeparted();
     expect(calls).toEqual([]);
@@ -93,5 +95,24 @@ describe("signing out of every session", () => {
   it("online, is done at once and nothing is left pending", async () => {
     await expect(signOut(true)).resolves.toEqual({ everywherePending: false });
     expect(calls).toEqual(["SignOut as main everywhere"]);
+  });
+
+  it("reaches the server for an account that is parked there, which gets no access token", async () => {
+    offline = true;
+    await signOut(true);
+    parkedThere = true;
+    offline = false;
+    await settleDeparted();
+    expect(calls).toEqual(["end rt-main everywhere"]);
+    expect(await departedTokens()).toEqual({});
+  });
+
+  it("is forgotten when the server had ended the session already", async () => {
+    offline = true;
+    await signOut();
+    offline = false;
+    ended = true;
+    await settleDeparted();
+    expect(await departedTokens()).toEqual({});
   });
 });

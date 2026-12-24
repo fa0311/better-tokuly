@@ -1094,7 +1094,9 @@ impl AuthService for Identity {
     ) -> ServiceResult<RemoveDeviceAccountResponse> {
         handle(async {
             let meta = ctx.client();
-            let cookie = self.remove_device_account(&meta, request.session_id, request.refresh_token).await?;
+            let cookie = self
+                .remove_device_account(&meta, request.session_id, request.refresh_token, request.all_sessions)
+                .await?;
             let response = Response::new(RemoveDeviceAccountResponse::default());
             Ok(match cookie {
                 Some(cookie) => response.with_header("set-cookie", cookie),

@@ -60,6 +60,8 @@ use crate::push::{
 pub struct NotifyInner {
     pub core: Core,
     pub cfg: NotifyConfig,
+    /// Whose session a refresh token of the caller's device is (`UnregisterDevice`).
+    pub(crate) identity: Identity,
     /// The Web Push application-server key.
     pub(crate) vapid: Arc<Vapid>,
     /// Which Web Push endpoints may be registered and sent to.
@@ -82,16 +84,18 @@ impl Deref for Notify {
 }
 
 impl Notify {
-    /// `_identity` is unused: actor summaries come from
-    /// `tokuly_identity::summaries`, which only needs the database. The
-    /// parameter keeps the constructor shape every domain shares.
-    pub fn new(core: Core, _identity: Identity, cfg: NotifyConfig) -> anyhow::Result<Self> {
-        Self::with_channels(core, cfg, Vec::new())
+    pub fn new(core: Core, identity: Identity, cfg: NotifyConfig) -> anyhow::Result<Self> {
+        Self::with_channels(core, identity, cfg, Vec::new())
     }
 
     /// [`Self::new`] with channels of its own beside or instead of the
     /// configured ones (a push service's local stand-in under test).
-    pub fn with_channels(core: Core, cfg: NotifyConfig, own: Vec<Arc<dyn PushChannel>>) -> anyhow::Result<Self> {
+    pub fn with_channels(
+        core: Core,
+        identity: Identity,
+        cfg: NotifyConfig,
+        own: Vec<Arc<dyn PushChannel>>,
+    ) -> anyhow::Result<Self> {
         cfg.validate(core.cfg.is_production())?;
         let http = push::http_client()?;
 
@@ -132,7 +136,7 @@ impl Notify {
             json: &[],
             text: &["image_url"],
         }]);
-        let notify = Self(Arc::new(NotifyInner { core, cfg, vapid, endpoint_policy, channels }));
+        let notify = Self(Arc::new(NotifyInner { core, cfg, identity, vapid, endpoint_policy, channels }));
         notify.register_jobs();
         Ok(notify)
     }
