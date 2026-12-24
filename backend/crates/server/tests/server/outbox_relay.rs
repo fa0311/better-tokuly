@@ -609,6 +609,39 @@ async fn many_writers_and_the_relay_keep_the_order_of_each_key() {
     core.shutdown.cancel();
 }
 
+/// A transaction that has its numbers and is still being committed: the relay
+/// goes on with higher numbers of other partitions, and takes the lower ones
+/// when they appear, before those of whoever waited for the same partition.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_relay_takes_a_lower_number_that_appears_after_a_higher_one() {
+    let _alone = RELAY.lock().await;
+    const TOPIC: &str = "latetest.thing.changed";
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let core = &app.core;
+    let db = &core.db;
+    tokio::spawn(events::run_outbox_relay(db.clone(), core.bus.clone(), core.shutdown.clone()));
+    let (held, other) = (key_in(3), key_in(4));
+
+    let mut first = db.begin().await.unwrap();
+    write_events(&mut first, TOPIC, &[held], 1).await;
+    stop_in_the_commit(&mut first).await;
+    let mut second = db.begin().await.unwrap();
+    write_events(&mut second, TOPIC, &[held], 2).await;
+    let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *second).await.unwrap();
+    let second = tokio::spawn(second.commit());
+    waits_for_a_lock(db, backend).await;
+    let mut passing = db.begin().await.unwrap();
+    write_events(&mut passing, TOPIC, &[other], 3).await;
+    tokio::time::timeout(Duration::from_secs(5), passing.commit()).await.expect("another partition").unwrap();
+
+    let numbers = |found: Vec<Event>| found.iter().map(|e| e.data["n"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(numbers(stored(&core.bus, TOPIC, 1).await), [3], "nothing uncommitted leaves, nothing waits for it");
+    first.commit().await.unwrap();
+    second.await.unwrap().unwrap();
+    assert_eq!(numbers(stored(&core.bus, TOPIC, 3).await), [3, 1, 2]);
+    core.shutdown.cancel();
+}
+
 /// What waits in the outbox when the numbers come to be given per partition
 /// leaves first, in its order, and what the release before still writes fits in.
 #[tokio::test]
