@@ -7,6 +7,9 @@ import { assetState, sentState, UPLOAD_START, type UploadState } from "#/lib/upl
 import { UploadVeil } from "./being-checked";
 import { useHoldSubmit } from "./ui/form";
 
+/** A dotLottie animation: a stamp's file that is no picture (browsers have no type for it). */
+const LOTTIE = /\.lottie$/i;
+
 /**
  * A picture picked for a form, which goes up at once and is used when the form is saved. The form
  * draws `sending` in the picture's box while there is one, with `veil` over it:
@@ -30,7 +33,7 @@ export function usePictureUpload({
   /** Says why it failed, where a toast is not enough. */
   onRefused?(message: string): void;
 }) {
-  const [upload, setUpload] = useState<{ url: string; state: UploadState }>();
+  const [upload, setUpload] = useState<{ url?: string; state: UploadState }>();
   useHoldSubmit(upload !== undefined);
   const running = useRef<AbortController>(undefined);
   const urls = useRef<string[]>([]);
@@ -50,8 +53,9 @@ export function usePictureUpload({
     running.current = controller;
     const url = URL.createObjectURL(file);
     urls.current.push(url);
+    const drawn = LOTTIE.test(file.name ?? "") ? undefined : url;
     const show = (state: UploadState) => {
-      if (!controller.signal.aborted) setUpload({ url, state });
+      if (!controller.signal.aborted) setUpload({ url: drawn, state });
     };
     show(UPLOAD_START);
     try {
@@ -70,7 +74,7 @@ export function usePictureUpload({
   };
 
   return {
-    /** The picked picture while it is on its way. */
+    /** The picked picture while it is on its way; nothing for an animation no `<img>` can draw. */
     sending: upload?.url,
     busy: upload !== undefined,
     /** Lies over the picture's box, which has a position. */
