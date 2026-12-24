@@ -37,8 +37,13 @@ pub fn address_spelling(input: &str) -> Option<String> {
     Some(format!("{}@{}", local.to_ascii_lowercase(), domain_spelling(domain)?))
 }
 
-/// A domain, and no IP address: `1` alone is one to the URL standard.
+/// A domain as it is written in an address, and no IP address: `1` alone is
+/// one to the URL standard. That undoes percent-encoding too, which mail does
+/// not have: `x%61.example` would become the domain of somebody else.
 fn domain_spelling(domain: &str) -> Option<Host> {
+    if domain.contains('%') {
+        return None;
+    }
     let host = Host::parse(domain)?;
     let is_ip = host.as_str().starts_with('[') || host.as_str().parse::<std::net::IpAddr>().is_ok();
     (!is_ip).then_some(host)
@@ -268,6 +273,7 @@ mod tests {
             "mei@とくりー.ゆき.com:25",
             "mei@とくりー",
             "mei@１２７.0.0.1",
+            "mei@ex%61mple.com",
         ] {
             assert_eq!(account_address(bad), None, "{bad} should be refused");
         }

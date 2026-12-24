@@ -721,6 +721,8 @@ mod tests {
             ("mei@XN--Y8J6B9ETT.xn--w8j2f.com", "mei@xn--y8j6b9ett.xn--w8j2f.com"),
             // An address that is none is looked for as it is.
             ("mei@xn--zz--.com", "mei@xn--zz--.com"),
+            ("Mei@ex%61mple.com", "mei@ex%61mple.com"),
+            ("mei@999.1.1.1", "mei@999.1.1.1"),
         ] {
             assert_eq!(normalize_identifier(typed), name, "{typed}");
         }
