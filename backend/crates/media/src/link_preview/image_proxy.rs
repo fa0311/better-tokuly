@@ -287,7 +287,7 @@ impl Previews {
             return Err(Missing::Busy);
         }
         let _slot = self.work_slot(client).await.ok_or(Missing::Busy)?;
-        let server = format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0));
+        let server = super::server(&url);
         if core
             .cache
             .rate_limit(&format!("media:link-image-host:{server}"), HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))

@@ -42,7 +42,7 @@ use fetch::{FetchError, Page};
 use html::PageMeta;
 use oembed::OEmbed;
 use tokio::time::Instant;
-use tokuly_core::egress::Policy;
+use tokuly_core::{egress::Policy, host::Host};
 
 /// How long a found preview / a "nothing to show" result is reused.
 const POSITIVE_TTL_SECONDS: i64 = 7 * 24 * 3600;
@@ -60,6 +60,10 @@ const SECOND_LOOK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Cached rows older than this are deleted by the janitor.
 pub(crate) const CACHE_RETENTION_DAYS: i32 = 30;
 const MAX_URL_LENGTH: usize = 2048;
+/// Longest address of a picture or an endpoint that is kept, as written by a
+/// page. A picture's travels with every copy of the preview, and one much
+/// longer than this could not be asked for through [`image_proxy`] anyway.
+const MAX_REFERENCE_LENGTH: usize = 8 * 1024;
 /// Fetches per minute towards one server, across all users: we must not be
 /// usable as a traffic amplifier against someone else's site.
 const HOST_FETCHES_PER_MINUTE: u32 = 30;
@@ -112,6 +116,18 @@ impl Looked {
     /// passing reason would leave the link bare for good.
     pub fn again(&self, before: u8) -> Option<Duration> {
         LOOK_AGAIN_AFTER.get(usize::from(before)).copied().filter(|_| self.passing)
+    }
+
+    /// Whether whoever keeps the preview puts this one in the place of what
+    /// `before` earlier looks found. A later look is there to fill a gap: one
+    /// that brought no more than the bare link leaves what was found.
+    pub fn replaces(&self, before: u8) -> bool {
+        before == 0
+            || self.preview.as_ref().is_some_and(|preview| {
+                [&preview.title, &preview.description, &preview.image_url, &preview.embed_id]
+                    .iter()
+                    .any(|text| !text.is_empty())
+            })
     }
 }
 
@@ -199,15 +215,22 @@ fn cache_key(url: &Url) -> String {
     hex::encode(Sha256::digest(url.as_str().as_bytes()))
 }
 
-/// An absolute http(s) URL for `reference` as found in `page`; empty when
-/// it is missing or points anywhere else (`data:`, `javascript:`…).
+/// The server of `url`, as its allowances are counted: one, however its name
+/// is spelled.
+fn server(url: &Url) -> String {
+    let host = Host::of(url).map(|host| host.to_string()).unwrap_or_default();
+    format!("{host}:{}", url.port_or_known_default().unwrap_or(0))
+}
+
+/// An absolute http(s) URL for `reference` as found in `page`; empty when it
+/// is missing, too long or points anywhere else (`data:`, `javascript:`…).
 fn resolve_reference(page: &Url, reference: &str) -> String {
     let reference = reference.trim();
     if reference.is_empty() {
         return String::new();
     }
     match page.join(reference) {
-        Ok(url) if matches!(url.scheme(), "http" | "https") => url.into(),
+        Ok(url) if matches!(url.scheme(), "http" | "https") && url.as_str().len() <= MAX_REFERENCE_LENGTH => url.into(),
         _ => String::new(),
     }
 }
@@ -341,9 +364,12 @@ impl Previews {
     /// Whether the server of `url` may get one more page request from us
     /// this minute (pictures have their own budget, see [`image_proxy`]).
     async fn may_fetch_from(&self, core: &Core, url: &Url) -> bool {
-        let server = format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0));
         core.cache
-            .rate_limit(&format!("media:preview-host:{server}"), HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(
+                &format!("media:preview-host:{}", server(url)),
+                HOST_FETCHES_PER_MINUTE,
+                Duration::from_secs(60),
+            )
             .await
             .is_ok()
     }
@@ -694,6 +720,31 @@ mod tests {
         assert_eq!(resolve_reference(&base, "data:image/png;base64,AAAA"), "");
         assert_eq!(resolve_reference(&base, "//cdn.example.com/x.png"), "https://cdn.example.com/x.png");
         assert_eq!(resolve_reference(&base, "  "), "");
+        // An address of a megabyte would travel with every copy of the message.
+        assert_eq!(resolve_reference(&base, &format!("/{}", "x".repeat(MAX_REFERENCE_LENGTH))), "");
+        assert_ne!(resolve_reference(&base, &format!("/{}", "x".repeat(4000))), "");
+    }
+
+    #[test]
+    fn a_server_has_one_allowance_however_it_is_spelled() {
+        for (address, counted) in [
+            ("https://とくりー.ゆき.com/oembed", "xn--y8j6b9ett.xn--w8j2f.com:443"),
+            ("https://XN--Y8J6B9ETT.xn--w8j2f.com./other", "xn--y8j6b9ett.xn--w8j2f.com:443"),
+            ("http://example.com./x", "example.com:80"),
+            ("http://127.0.0.1:8000/", "127.0.0.1:8000"),
+        ] {
+            assert_eq!(server(&Url::parse(address).unwrap()), counted, "{address}");
+        }
+    }
+
+    #[test]
+    fn a_later_look_replaces_only_with_something() {
+        let looked = |preview: LinkPreview| Looked { preview: Some(preview), passing: true };
+        let bare = looked(LinkPreview { site_name: "example.com".into(), ..Default::default() });
+        assert_eq!([0, 1, 2].map(|before| bare.replaces(before)), [true, false, false]);
+        assert!(looked(LinkPreview { title: "T".into(), ..Default::default() }).replaces(1));
+        assert!(looked(LinkPreview { embed_id: "x".into(), ..Default::default() }).replaces(1));
+        assert!(!Looked { preview: None, passing: false }.replaces(1));
     }
 
     #[test]

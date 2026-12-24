@@ -466,7 +466,8 @@ sent anywhere.
     per preview, and not when it is the page itself or this instance.
   - An endpoint that cannot be asked or does not answer with an oEmbed
     document leaves the gap. When the reason may pass, the preview is looked
-    at again as above; otherwise it stands without it.
+    at again as above; otherwise it stands without it. A later look that brings
+    nothing leaves the preview that was found.
   - Never taken: `html` (which player is embedded is `embed::recognise`'s
     list), any other field, the XML form, and the registry of endpoints
     (`providers.json`).

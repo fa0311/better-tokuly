@@ -1220,7 +1220,7 @@ impl Notes {
     ///
     /// A page that was not read for a reason that may pass gets its plain link
     /// now and is looked at again later ([`tokuly_media::Looked::again`]).
-    /// What a later look finds is stored without telling the clients: the
+    /// What a later look finds, if anything, is stored without telling the clients: the
     /// timeline would move under whoever reads it.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
         let LinkPreviewJob { note_id, looks } = job;
@@ -1233,6 +1233,7 @@ impl Notes {
         let Some((author_id, url, listed)) = pending else { return Ok(()) };
         let looked = tokuly_media::link_preview(&self.core, &url).await?;
         let again = looked.again(looks);
+        let replaces = looks > 0 && looked.replaces(looks);
         let Some(preview) = looked.preview else { return Ok(()) };
         let mut tx = self.core.db.begin().await?;
         // Only if the link is still the one that was looked up.
@@ -1243,7 +1244,7 @@ impl Notes {
         .bind(note_id)
         .bind(to_json(&preview)?)
         .bind(&url)
-        .bind(looks > 0)
+        .bind(replaces)
         .execute(&mut *tx)
         .await?;
         if let Some(after) = again {
