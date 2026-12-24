@@ -1,5 +1,6 @@
-import { useEffect, useId } from "react";
+import { type ReactNode, useEffect, useId } from "react";
 import { Platform, useWindowDimensions } from "react-native";
+import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
 import { ToastArea } from "#/components/toast-area";
@@ -43,6 +44,18 @@ function InWindow({ inSheet }: { inSheet: boolean }) {
   return inFront ? <Toasts inSheet={inSheet} /> : null;
 }
 
+/**
+ * iOS's window above all others, without which VoiceOver would know only the toast for as long as
+ * one shows: by default the window says that it is modal.
+ */
+function Above({ children }: { children?: ReactNode }) {
+  return (
+    <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>
+      {children}
+    </FullWindowOverlay>
+  );
+}
+
 /** Swiped up, a toast goes. A sheet has less room above its toasts than a screen. */
 function Toasts({ inSheet = false }: { inSheet?: boolean }) {
   const { colors, dark } = useTheme();
@@ -52,7 +65,7 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
       <SonnerToaster
         position="top-center"
         theme={dark ? "dark" : "light"}
-        fullWindowOverlay
+        ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
         swipeToDismissDirection="up"
         visibleToasts={3}
         duration={4000}
