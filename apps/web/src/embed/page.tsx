@@ -44,6 +44,13 @@ const SUBJECT: Record<EmbedKind, common.SubjectType> = {
 const THEME =
   'document.documentElement.dataset.theme=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"';
 
+/**
+ * A press before `entry.ts` runs is not lost: the button says it is busy, and the entry goes on from
+ * there. It stands before the stylesheet, which a script after it would wait for.
+ */
+const EARLY_PRESS =
+  'addEventListener("click",(event)=>{const play=event.target.closest("#play");if(play)play.ariaBusy="true"})';
+
 /** JSON inside a `<script>`: nothing in it may close the element. */
 const scriptJson = (value: unknown): string => JSON.stringify(value).replaceAll("<", "\\u003c");
 
@@ -75,6 +82,7 @@ function EmbedDocument({ embed, asked, i18n, nonce, assets, origin }: EmbedPageP
         <title>{title ? `${title} · Tokuly` : "Tokuly"}</title>
         {thing && <link rel="canonical" href={`${origin}${thing.page}`} />}
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME }} />
+        {plays && <script nonce={nonce} dangerouslySetInnerHTML={{ __html: EARLY_PRESS }} />}
         <link rel="stylesheet" href={assets.style} />
         {plays && (
           <>

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { dirname, join, matchesGlob } from "node:path";
 import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
@@ -29,6 +31,20 @@ interface Built {
   files: Map<string, string | Uint8Array>;
 }
 
+/** A component whose classes the stylesheet does not collect would be drawn without them, unseen by a test. */
+function checkStyled(root: string, modules: Iterable<string>): void {
+  const style = join(root, STYLE);
+  const sources = [...readFileSync(style, "utf8").matchAll(/^@source "(.+)";$/gm)].map((match) =>
+    join(dirname(style), match[1] ?? ""),
+  );
+  const missing = [...modules]
+    .map((id) => id.split("?")[0] ?? id)
+    .filter((id) => id.startsWith(join(root, "src")) && id.endsWith(".tsx"))
+    .filter((id) => !sources.some((source) => matchesGlob(id, source)));
+  if (missing.length > 0)
+    throw new Error(`Name these in an @source of ${STYLE}: ${missing.join(", ")}`);
+}
+
 async function buildEmbed(): Promise<Built> {
   const root = fileURLToPath(new URL(".", import.meta.url));
   const output = await build({
@@ -48,6 +64,10 @@ async function buildEmbed(): Promise<Built> {
   });
   if (Array.isArray(output) || !("output" in output))
     throw new Error("The embed's build gave no single output.");
+  checkStyled(
+    root,
+    output.output.flatMap((file) => (file.type === "chunk" ? file.moduleIds : [])),
+  );
   const files: Built["files"] = new Map();
   let entry: string | undefined;
   let style: string | undefined;

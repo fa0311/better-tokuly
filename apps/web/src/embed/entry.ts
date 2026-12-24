@@ -19,8 +19,7 @@ if (stage && cover && button) {
   stage.addEventListener("pointerenter", soon, { once: true });
   button.addEventListener("focus", soon, { once: true });
   const notLoaded = document.getElementById("not-loaded");
-  button.addEventListener("click", () => {
-    if (button.ariaBusy === "true") return;
+  const start = () => {
     button.ariaBusy = "true";
     if (notLoaded) notLoaded.hidden = true;
     loadPlayer().then(
@@ -36,7 +35,12 @@ if (stage && cover && button) {
         if (notLoaded) notLoaded.hidden = false;
       },
     );
-  });
+  };
+  // From here on the presses are this script's; one that came before it is taken up (`page.tsx`).
+  button.onclick = () => {
+    if (button.ariaBusy !== "true") start();
+  };
+  if (button.ariaBusy === "true") start();
 }
 
 const startsAt = document.getElementById("starts-at");

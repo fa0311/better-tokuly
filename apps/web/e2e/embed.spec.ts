@@ -170,6 +170,14 @@ test("a public video plays in a frame on another site, and nothing there moves o
     await plays(frame);
     check(await places()).toEqual(before);
     await shot(page, "video-playing");
+    // The shared menu has its look here too: the embed collects its styles by itself.
+    await frame.getByRole("button", { name: "設定" }).click();
+    const menu = frame.getByRole(testInfo.project.name === "phone" ? "dialog" : "menu");
+    await expect(menu).toBeVisible();
+    await expect(menu).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await shot(page, "video-settings");
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
 
     // The view is reported as from another site.
     const start = asked.find((one) => one.url.endsWith("PlaybackService/StartPlayback"));
@@ -194,10 +202,16 @@ test("a public video plays in a frame on another site, and nothing there moves o
   // A frame as small as a sidebar's: the title over the picture leaves the play button free.
   const small = answer.html.replace(/width="\d+" height="\d+"/, 'width="200" height="113"');
   check(small).not.toBe(answer.html);
+  // Its script comes late, as on a slow line: the press before it is not lost.
+  await page.route("**/assets/embed/entry-*.js", async (route) => {
+    await expect(playButton(page.frameLocator("iframe"))).toHaveAttribute("aria-busy", "true");
+    await route.continue();
+  });
   await onAnotherSite(small, async (url) => {
-    await page.goto(url);
-    await playButton(page.frameLocator("iframe")).click();
-    await plays(page.frameLocator("iframe"));
+    await page.goto(url, { waitUntil: "commit" });
+    const frame = page.frameLocator("iframe");
+    await playButton(frame).click();
+    await plays(frame);
   });
   check(asked.filter((one) => one.cookie || one.authorization)).toEqual([]);
   check(await page.context().cookies()).toEqual([]);
@@ -350,7 +364,10 @@ test("the share sheet copies the code of a public video, and says so when there 
   // Signed in, on the embed itself: still nobody.
   const asked: Record<string, string>[] = [];
   page.on("request", async (sent) => {
-    if (sent.url().includes("/api/")) asked.push(await sent.allHeaders());
+    if (!sent.url().includes("/api/")) return;
+    // One still on its way when the test is over has no headers to give any more.
+    const headers = await sent.allHeaders().catch(() => undefined);
+    if (headers) asked.push(headers);
   });
   await page.goto(`/embed/watch/${open.shortId}`);
   await page.locator("#play").click();
