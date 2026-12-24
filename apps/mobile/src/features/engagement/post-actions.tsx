@@ -11,6 +11,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
+import { useFriendReach } from "#/features/map/data";
 import { composeHref } from "#/features/notes/compose-href";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -51,6 +52,7 @@ export function usePostActions(
   const { kind, id } = post;
   const subject = postSubject(kind, id);
   const { data } = useEngagement(subject, kind !== "moment");
+  const reach = useFriendReach(kind === "story" || kind === "moment" ? author?.id : undefined);
   const bookmark = useBookmark(subject);
   const share = useShareSheet(subject, { title });
   const askDelete = useDeletePost();
@@ -69,6 +71,7 @@ export function usePostActions(
         saved: data?.bookmarked,
         whereId,
         locked,
+        reach,
       },
       { surface, client: "app" },
     ),

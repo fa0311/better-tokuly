@@ -1230,9 +1230,13 @@ test("the map's address opens a friend, a gathering, a place or a point", async 
     page.getByTestId("friend-sheet").getByRole("heading", { name: "Hina", exact: true }),
   ).toBeVisible();
 
+  await openMap(page, `/map?reel=${hina.userId}`);
+  await expect(page.getByTestId("story-panel")).toBeVisible();
+
   // Not the viewer's to see, and nothing at all: the same line.
   for (const gone of [
     `friend=${stranger.userId}`,
+    `reel=${stranger.userId}`,
     `place=${await place("VISIBILITY_PRIVATE")}`,
     "gathering=nothing",
     "place=nothing",

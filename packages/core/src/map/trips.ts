@@ -34,6 +34,18 @@ export const activeTripsQuery = (client: Trips) => ({
   persister: journal,
 });
 
+/** How far it is to a friend and how long it takes, one way of going at a time. */
+export const directionsQuery = (client: Trips, userId: string, mode: geo.TravelMode) => ({
+  queryKey: mapKeys.directions(userId, mode),
+  queryFn: ({ signal }: { signal: AbortSignal }) =>
+    client().getDirections(
+      { destination: { target: { case: "userId", value: userId } }, mode },
+      { signal },
+    ),
+  staleTime: 60_000,
+  retry: false,
+});
+
 /** A trip as it is now: on the list while under way, off it once over. */
 export function tripTold(queryClient: QueryClient, trip: geo.Trip): void {
   const active = trip.status === geo.TripStatus.ACTIVE;

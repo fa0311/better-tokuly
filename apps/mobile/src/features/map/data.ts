@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, feed, geo, social } from "@tokuly/api";
+import { chat, type common, feed, geo, social } from "@tokuly/api";
+import { reelTrayQuery } from "@tokuly/core/happenings";
 import {
   activeSosQuery,
   activeTripsQuery,
@@ -18,6 +19,7 @@ import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { nameOf } from "#/components/identity";
+import { useHold } from "#/components/show-together";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -52,6 +54,20 @@ export function useFriendsById(): Record<string, social.Friend> {
   for (const friend of data ?? []) if (friend.user) byId[friend.user.id] = friend;
   return byId;
 }
+
+/**
+ * What a friend takes from the viewer, where all there is at hand is who they are; nothing for
+ * anybody else. Whether something is there at all hangs on it, so the page waits for the answer.
+ */
+export function useFriendReach(userId: string | undefined): common.PersonReach | undefined {
+  const friends = useQuery({ ...mapFriendsQuery(friendClient), enabled: Boolean(userId) });
+  useHold(friends);
+  return userId ? friends.data?.find(({ user }) => user?.id === userId)?.reach : undefined;
+}
+
+/** Whose reels there are to play. */
+export const useReelTray = (enabled: boolean) =>
+  useQuery({ ...reelTrayQuery(mapStoryClient), enabled });
 
 /** What a friend is called here: the nickname I gave them, else their display name. */
 export function friendName(friend: social.Friend | undefined): string {

@@ -39,24 +39,36 @@ export function TripSheet({
   visible,
   onClose,
   destination,
+  mode,
 }: {
   visible: boolean;
   onClose(): void;
   destination?: TripDestination;
+  /** How to go, chosen before (the friend card's travel times). */
+  mode?: geo.TravelMode;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="trip-sheet">
-      {visible && <TripForm fixed={destination} onDone={onClose} />}
+      {visible && <TripForm fixed={destination} mode={mode} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function TripForm({ fixed, onDone }: { fixed?: TripDestination; onDone(): void }) {
+function TripForm({
+  fixed,
+  mode,
+  onDone,
+}: {
+  fixed?: TripDestination;
+  mode?: geo.TravelMode;
+  onDone(): void;
+}) {
   const [picked, setPicked] = useState<TripDestination | null>(null);
   const destination = fixed ?? picked;
   return destination ? (
     <Trip
       destination={destination}
+      initialMode={mode}
       onChange={fixed ? undefined : () => setPicked(null)}
       onDone={onDone}
     />
@@ -128,10 +140,12 @@ function WhereTo({ onPick }: { onPick(destination: TripDestination): void }) {
 
 function Trip({
   destination,
+  initialMode = geo.TravelMode.WALK,
   onChange,
   onDone,
 }: {
   destination: TripDestination;
+  initialMode?: geo.TravelMode;
   /** Back to looking for one. */
   onChange?(): void;
   onDone(): void;
@@ -142,18 +156,19 @@ function Trip({
   const now = useNow();
   const eta = useEta();
   const { name, target } = destination;
-  const [mode, setMode] = useState<geo.TravelMode>(geo.TravelMode.WALK);
+  const [mode, setMode] = useState(initialMode);
   const [notify, setNotify] = useState(true);
   const trips = useQuery(activeTripsQuery(tripClient));
   const running = tripsOf(trips.data, myId).mine.find((trip) => isTripTo(trip, target));
 
   const change = useMutation({
-    mutationFn: () =>
-      running
-        ? endTrip(queryClient, tripClient, running)
+    // What is done is said with the trip as it was at the press: the list has changed by the answer.
+    mutationFn: (ending: geo.Trip | undefined) =>
+      ending
+        ? endTrip(queryClient, tripClient, ending)
         : startTrip(queryClient, tripClient, { to: destination, mode, notify }),
-    onSuccess: () => {
-      toast.success(t(running ? "trips.ended" : "trips.started"));
+    onSuccess: (_, ending) => {
+      toast.success(t(ending ? "trips.ended" : "trips.started"));
       onDone();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -197,7 +212,7 @@ function Trip({
         variant={running ? "secondary" : "primary"}
         // Whether a trip there is under way is not known yet: the button waits for it.
         loading={change.isPending || trips.isPending}
-        onPress={() => change.mutate()}
+        onPress={() => change.mutate(running)}
       >
         {t(running ? "trips.end" : "trips.start")}
       </Button>

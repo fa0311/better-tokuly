@@ -153,7 +153,9 @@ profile and their conversation alike, and never asks again who is meant.
   profile, a friend list, a search, a direct conversation, a member list, who is free, streaks and shared free
   periods), and a no says that the person does not take it now; a block is never named. Where a person is
   only named inside something else, `messageTo` there says whether they can be written to, by that answer alone; a
-  picker of people to write to leaves out who cannot be. Calling again is `callAgain`.
+  picker of people to write to leaves out who cannot be. Calling again is `callAgain`. Answering a story or a
+  moment is a message to its author, so it is there only for who takes them.
+- **What a conversation's 「＋」 can make with its people** (a plan) is `chatAdds`, after what can be sent.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a

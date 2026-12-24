@@ -113,6 +113,7 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
           onDone={() => {}}
           requestLeft={-1}
           group={false}
+          adds={[]}
           {...with_}
         />
       </QueryClientProvider>
