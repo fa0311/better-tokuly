@@ -207,8 +207,18 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **The server is MLS's delivery and authentication service only.** It stores each device's public signature
   key, KeyPackages, the group's commits and welcomes, and messages as ciphertext (`MESSAGE_KIND_ENCRYPTED`); it
   never holds a key that decrypts. What it vouches for is which devices belong to whom: a client accepts a leaf
-  only with the signature key `GetGroup` lists for that device. Verifying that list out of band (safety numbers)
-  is not built yet.
+  only with the signature key `GetGroup` lists for that device. The first key learnt for a device stays: another one
+  under the same id is refused.
+- **Who reads a talk is on the screen.** 端末 in the bar over the talk lists the devices the group is encrypted to,
+  from the group's own state and not from the server's list: one's own by the name of their session, each with a
+  button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
+  person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
+  on every device that was in the talk, kept there. The app, which does not read secret talks yet, leads to the
+  signed-in devices in the settings.
+- **No safety numbers.** Comparing keys out of band finds a server that lies about them. The web gets its code from
+  that same server, which could as well send code that shows matching numbers, so they would promise more than they
+  hold; the list and the lines above show a stolen sign-in, the case that happens. To be decided again when the app
+  reads secret talks, since its code does not come from the server.
 - **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
   storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
   expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices

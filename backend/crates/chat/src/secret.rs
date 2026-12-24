@@ -88,6 +88,7 @@ impl DeviceRow {
     pub fn to_proto(&self, current_session: Uuid) -> pb::SecretDevice {
         pb::SecretDevice {
             id: self.id.to_string(),
+            session_id: self.session_id.to_string(),
             created_at: ts(self.created_at),
             current: self.session_id == current_session,
             ..Default::default()
@@ -101,6 +102,7 @@ pub(crate) struct GroupDeviceRow {
     pub id: Uuid,
     pub user_id: Uuid,
     pub signature_key: Vec<u8>,
+    pub created_at: Time,
 }
 
 /// The SQL condition for a device whose session is still signed in (`d`
@@ -342,20 +344,6 @@ impl Chat {
         Ok(device)
     }
 
-    /// Removes one of the caller's devices. Succeeds when it is gone already.
-    pub(crate) async fn remove_device(&self, user_id: Uuid, device_id: Uuid) -> AppResult<()> {
-        self.ensure_secret_enabled()?;
-        let removed = sqlx::query("DELETE FROM chat_mls_devices WHERE id = $1 AND user_id = $2")
-            .bind(device_id)
-            .bind(user_id)
-            .execute(&self.core.db)
-            .await?;
-        if removed.rows_affected() > 0 {
-            self.push_secret_talks_of(user_id).await;
-        }
-        Ok(())
-    }
-
     pub(crate) async fn list_devices(&self, user_id: Uuid) -> AppResult<Vec<DeviceRow>> {
         self.ensure_secret_enabled()?;
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -369,7 +357,8 @@ impl Chat {
 
     /// Deletes devices whose session ended (sign-out, revocation, expiry);
     /// listings left them out already. The commits only they still needed go
-    /// too. Returns how many devices went.
+    /// too, and the other devices are told to take them out of their groups.
+    /// Returns how many devices went.
     pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
         let mut tx = self.core.db.begin().await?;
         let (devices, talks): (i64, Vec<Uuid>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -381,6 +370,9 @@ impl Chat {
         .await?;
         prune_commits(&mut tx, &talks).await?;
         tx.commit().await?;
+        for conversation_id in talks {
+            self.push_secret_changed(conversation_id).await;
+        }
         Ok(devices)
     }
 
@@ -441,7 +433,7 @@ impl Chat {
     async fn group_devices(&self, conv: &ConversationRow) -> AppResult<Vec<GroupDeviceRow>> {
         let Some((lo, hi)) = conv.pair() else { return Ok(Vec::new()) };
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id, d.user_id, d.signature_key FROM chat_mls_devices d
+            "SELECT d.id, d.user_id, d.signature_key, d.created_at FROM chat_mls_devices d
              WHERE d.user_id = ANY($1) AND {LIVE}
                AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = d.user_id)
              ORDER BY d.created_at, d.id"

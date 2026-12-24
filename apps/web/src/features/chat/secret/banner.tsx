@@ -1,18 +1,21 @@
 import { isSecret, peerOf } from "@tokuly/core/chat";
 import { Lock } from "lucide-react";
+import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
+import { SecretDevicesDialog } from "./devices";
 import { membersOf, syncSecretTalk, useTalkStatus } from "./talk";
 
 /**
  * Over a secret talk: that it is end-to-end encrypted, that this device cannot
- * read what came before it, and how far its keys are.
+ * read what came before it, and how far its keys are, with the way to the devices that read it.
  */
 export function SecretBanner() {
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
+  const [devices, setDevices] = useState(false);
   const status = useTalkStatus(conversation.id);
   if (!isSecret(conversation)) return null;
   const peer = peerOf(conversation, me.id);
@@ -45,6 +48,10 @@ export function SecretBanner() {
           {t("secret.retry")}
         </Button>
       )}
+      <Button size="sm" variant="secondary" className="shrink-0" onClick={() => setDevices(true)}>
+        {t("secret.devices.open")}
+      </Button>
+      <SecretDevicesDialog open={devices} onOpenChange={setDevices} />
     </div>
   );
 }

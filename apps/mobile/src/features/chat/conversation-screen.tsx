@@ -140,7 +140,17 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
     return (
       <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <EmptyState emoji="🔒" title={t("secret.mobileTitle")} body={t("secret.mobileBody")} />
+        <EmptyState
+          emoji="🔒"
+          title={t("secret.mobileTitle")}
+          body={t("secret.mobileBody")}
+          action={
+            // What can read one's secret talks is what one is signed in on.
+            <Button variant="secondary" onPress={() => router.push("/settings/security")}>
+              {t("secret.mobileDevices")}
+            </Button>
+          }
+        />
       </Screen>
     );
   return <Open conversation={conversation.data} me={me} />;

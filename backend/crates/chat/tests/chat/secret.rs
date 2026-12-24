@@ -254,7 +254,10 @@ async fn a_device_belongs_to_one_session_and_goes_with_it() {
         .unwrap();
     let group = ctx.mls_group(&b, &conversation_id).await;
     assert!(group.devices.iter().all(|device| device.device_id != laptop_device));
+    let mut b_events = ctx.listen(&b).await;
     ctx.chat.sweep_secret_devices().await.unwrap();
+    let events = ctx.events(&mut b_events).await;
+    assert!(events.is_empty(), "it was in no group yet: {events:?}");
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_devices WHERE id = $1::uuid")
         .bind(&laptop_device)
         .fetch_one(&ctx.app.core.db)
@@ -266,10 +269,14 @@ async fn a_device_belongs_to_one_session_and_goes_with_it() {
     let new_device = ctx.device(&again).await;
     assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().any(|device| device.device_id == new_device));
 
-    // Removing a device explicitly.
-    let request = RemoveDeviceRequest { device_id: new_device.clone(), ..Default::default() };
-    let _: RemoveDeviceResponse = ctx.call("SecretTalk", "RemoveDevice", &again, &request).await.unwrap();
-    assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().all(|device| device.device_id != new_device));
+    // Its owner sees which session each device is; the other person sees none of that.
+    let devices: ListDevicesResponse =
+        ctx.call("SecretTalk", "ListDevices", &again, &ListDevicesRequest::default()).await.unwrap();
+    let own = devices.devices.iter().find(|device| device.id == new_device).expect("listed");
+    assert_eq!((own.session_id.as_str(), own.current), (again.session_id.to_string().as_str(), true));
+    let devices: ListDevicesResponse =
+        ctx.call("SecretTalk", "ListDevices", &b, &ListDevicesRequest::default()).await.unwrap();
+    assert_eq!(devices.devices.iter().map(|device| &device.id).collect::<Vec<_>>(), [&b_device]);
 }
 
 #[tokio::test]
@@ -517,8 +524,12 @@ async fn a_commit_is_kept_until_every_signed_in_device_is_past_it() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
+    let mut a_events = ctx.listen(&a).await;
     ctx.chat.sweep_secret_devices().await.unwrap();
     assert_eq!(ctx.kept_commits(&conversation_id).await, [7]);
+    // The others are told, to take it out of the group.
+    let events = ctx.events(&mut a_events).await;
+    assert!(events.iter().any(|event| matches!(event, Push::SecretTalk(_))));
 }
 
 #[tokio::test]

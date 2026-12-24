@@ -14,6 +14,7 @@ import {
   type SecretApi,
   SecretApiError,
   SecretEngine,
+  type TalkDevices,
   type WireMessage,
 } from "./engine";
 import { IdbStore } from "./idb";
@@ -190,6 +191,10 @@ function publish(conversationId: string, puts: Array<[string, Plain]>, removed: 
   });
 }
 
+function publishDevices(conversationId: string, devices: TalkDevices): void {
+  useSecret.setState((state) => ({ devices: { ...state.devices, [conversationId]: devices } }));
+}
+
 function engineFor(userId: string): Promise<SecretEngine> {
   if (current?.userId === userId && !current.store.broken) return current.engine;
   void current?.store.close();
@@ -200,6 +205,7 @@ function engineFor(userId: string): Promise<SecretEngine> {
     userId,
     lock: lockFor(userId),
     onPlain: publish,
+    onDevices: publishDevices,
   });
   current = { userId, engine, store, prepared: false };
   // An engine that could not start (no IndexedDB here, say) is made anew on the next try.
@@ -252,6 +258,8 @@ export async function syncTalk(
       // What was unsent goes before anything is shown, so no reply quotes it for a moment. When the
       // server does not answer, the sync below says so.
       await engine.forgetUnsent(conversationId).catch(() => {});
+      const devices = await engine.devices(conversationId);
+      if (devices) publishDevices(conversationId, devices);
       const read = await engine.read(conversationId);
       publish(conversationId, [...read.entries()], []);
     }
