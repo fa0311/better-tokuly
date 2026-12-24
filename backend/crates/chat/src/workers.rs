@@ -11,26 +11,26 @@
 //! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
 //! | job `chat.disappear`: messages whose time is over ([`crate::disappearing`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
-//! | job `chat.links`: link previews whose job was lost | 5 min |
+//! | job `chat.links`: link previews whose job was given up on | 5 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use std::time::Duration;
 
 use tokuly_core::{
     events::{self, ConsumeOptions},
-    jobs::{JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
 };
 
 use crate::{
     Chat,
-    assist::bot::{BotReplyJob, JOB_BOT_REPLY},
+    assist::bot::{BotReply, BotReplyJob},
     calls::{Ringing, RingingJob},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, BIRTHDATE_GIVEN, CONTENT_REMOVED, FRIEND_ACCEPTED,
         MEMBER_JOINED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
-    send::{JOB_LINK_PREVIEW, LinkPreviewJob},
-    server_notices::{JOB_NOTICES, NoticeBatch},
+    send::{LinkPreview, LinkPreviewJob},
+    server_notices::{NoticeBatch, Notices},
 };
 
 /// Announces members whose co-presence ran out without a goodbye, every ten seconds.
@@ -58,7 +58,7 @@ impl Kind for Povs {
     const KIND: JobKind = JobKind::worker("chat.povs");
 }
 
-/// Queues the link previews again whose job was lost, every five minutes.
+/// Queues the link previews again whose job was given up on, every five minutes.
 struct Links;
 
 impl Kind for Links {
@@ -86,36 +86,28 @@ impl Chat {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let chat = self.clone();
-        self.core.jobs.handle(
-            JOB_LINK_PREVIEW,
-            JobOptions { concurrency: 8, lease: Duration::from_secs(60), max_deliver: 3 },
-            move |job: LinkPreviewJob| {
-                let chat = chat.clone();
-                async move { chat.resolve_link_preview(job.message_id).await }
-            },
-        );
+        // Again after success: the link was looked up.
+        let options = ServeOptions { concurrency: 8, time_limit: Duration::from_secs(120) };
+        self.core.jobs.serve(LinkPreview, options, move |job: LinkPreviewJob| {
+            let chat = chat.clone();
+            async move { chat.resolve_link_preview(job.message_id).await }
+        });
 
         let chat = self.clone();
-        self.core.jobs.handle(
-            JOB_BOT_REPLY,
-            // A retry does nothing once the message is claimed: only
-            // a failure before that is tried again.
-            JobOptions { concurrency: 8, lease: Duration::from_secs(120), max_deliver: 3 },
-            move |job: BotReplyJob| {
-                let chat = chat.clone();
-                async move { chat.answer_as_bot(job.message_id).await }
-            },
-        );
+        // Again after success, or twice at once: the message is claimed before
+        // the AI service is asked. Only a failure before that is tried again.
+        let options = ServeOptions { concurrency: 8, ..Default::default() };
+        self.core.jobs.serve(BotReply, options, move |job: BotReplyJob| {
+            let chat = chat.clone();
+            async move { chat.answer_as_bot(job.message_id).await }
+        });
 
         let chat = self.clone();
-        self.core.jobs.handle(
-            JOB_NOTICES,
-            JobOptions { concurrency: 4, lease: Duration::from_secs(120), max_deliver: 5 },
-            move |batch: NoticeBatch| {
-                let chat = chat.clone();
-                async move { chat.post_notice_batch(batch).await }
-            },
-        );
+        // Again after success: a conversation has a notice of the same key once.
+        self.core.jobs.serve(Notices, ServeOptions::default(), move |batch: NoticeBatch| {
+            let chat = chat.clone();
+            async move { chat.post_notice_batch(batch).await }
+        });
 
         let chat = self.clone();
         // Again after success: what is settled or erased is not due any more.

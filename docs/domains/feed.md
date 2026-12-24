@@ -218,7 +218,7 @@ Search: documents of kind `news`.
 
 ## Background work
 
-- `feed.news.fetch` — fetches one source; a per-source lock prevents
+- Job `feed.news.fetch` — queued as a source becomes due, is added or changed; fetches it; a per-source lock prevents
   concurrent fetches; failures are recorded, not retried by the queue.
 - Job `feed.news.schedule` (every 30 seconds) — claims due sources and queues
   their fetches. A worker creates the sources of `TOKULY_NEWS_FEEDS` when it starts.

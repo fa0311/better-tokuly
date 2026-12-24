@@ -4,7 +4,8 @@ use crate::common;
 
 use chrono::{Duration, Utc};
 use common::{server::*, *};
-use tokuly_feed::{FeedConfig, RefreshOutcome};
+use tokuly_core::jobs::Kind as _;
+use tokuly_feed::{FeedConfig, RefreshOutcome, events::FetchSource};
 use tokuly_media::link_preview::image_proxy::{Kind, proxy_url};
 use tokuly_proto::feed::*;
 use tokuly_testkit::{RpcError, TestUser};
@@ -855,6 +856,9 @@ async fn sources_are_seeded_from_configuration_and_fetched_on_schedule() {
     let claimed = ctx.managed_source(&admin, &source.id).await;
     let wait = (due_at(claimed) - Utc::now()).num_seconds();
     assert!((800..=900).contains(&wait), "next fetch one interval from now, got {wait}s");
+    for source in &seeded {
+        assert!(ctx.app.job_waits(FetchSource::KIND, &source.id).await, "its fetch is queued with the claim");
+    }
 
     // The job fetches the source. (No worker runs in tests: call it directly.)
     server.publish(

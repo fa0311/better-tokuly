@@ -16,8 +16,7 @@
 //! The table, its functions and the taking of jobs are the crate
 //! `graphile_worker`, which is named in this module and in [`crate::db`] only.
 //!
-//! Kinds that have not moved yet are on JetStream ([`JobOptions`],
-//! [`Jobs::handle`], [`Jobs::enqueue`]).
+//! What the releases before queued on JetStream is carried over ([`drain`]).
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
     future::Future,
@@ -269,7 +268,7 @@ pub struct Jobs {
 type Run = Arc<dyn Fn(Jobs, CancellationToken) -> BoxFuture<'static, ()> + Send + Sync>;
 type Work = Arc<dyn Fn() -> BoxFuture<'static, AppResult<()>> + Send + Sync>;
 
-/// A kind with what does it ([`Jobs::serve`], [`Jobs::handle`]).
+/// A kind with what does it ([`Jobs::serve`]).
 #[derive(Clone)]
 struct Declared {
     kind: JobKind,

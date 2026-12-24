@@ -3,8 +3,12 @@ use crate::common;
 
 use common::*;
 use futures::future::join_all;
-use tokuly_core::prelude::*;
-use tokuly_live::{clips, events::ArchiveJob, gifts, tiers};
+use tokuly_core::{jobs::Kind as _, prelude::*};
+use tokuly_live::{
+    clips,
+    events::{Archive, ArchiveJob, CutClip},
+    gifts, tiers,
+};
 use tokuly_proto::{
     common::{SubjectType, Visibility},
     live::{list_clips_request::Filter, overlay_settings::Widget, *},
@@ -666,6 +670,7 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
         ctx.call(CLIPS, "CreateClip", Some(&bob), &cut(public.id.to_string(), "  神回 ", 2.5, 6.0)).await.unwrap();
     let clip = created.clip.as_option().unwrap().clone();
     assert_eq!((clip.title.as_str(), clip.status), ("神回", ClipStatus::CLIP_STATUS_PROCESSING.into()));
+    assert!(ctx.app.job_waits(CutClip::KIND, &clip.id).await, "queued with the clip");
     assert_eq!(
         (clip.start_seconds, clip.duration_seconds, clip.video_id.as_str()),
         (2.5, 6.0, public.short_id.as_str())
@@ -1045,6 +1050,7 @@ async fn the_archive_of_a_stream_taken_down_goes_as_taken_down() {
 async fn recorded(ctx: &Ctx, owner: &TestUser, channel: &tokuly_proto::video::Channel) -> (Stream, Uuid) {
     let stream = ctx.on_air(owner, channel, "のこる配信").await;
     ctx.end(owner, &stream).await;
+    assert!(ctx.app.job_waits(Archive::KIND, sid(&stream)).await, "queued with the end of the stream");
     let asset = tokuly_media::testing::ready_video(&ctx.app.core, owner.id, AssetPurpose::ASSET_PURPOSE_LIVE_ARCHIVE)
         .await
         .unwrap();
@@ -1113,12 +1119,23 @@ async fn an_archive_and_its_stream_are_linked_in_one_step() {
             assert!(tokuly_media::assets::find(core, asset_id).await.unwrap().is_none(), "nor is its upload kept");
             continue;
         }
-        // The worker dies here; the lock it held on the job runs out.
+        // The worker dies here. Whoever has the job next waits until its claim has lapsed.
         attempt.abort();
         let _ = attempt.await;
         held.rollback().await.unwrap();
-        core.cache.del(&format!("live:archive:{stream_id}")).await.unwrap();
+        sqlx::query("DELETE FROM graphile_worker._private_jobs WHERE key = 'live.archive:' || $1")
+            .bind(stream_id.to_string())
+            .execute(&core.db)
+            .await
+            .unwrap();
+        ctx.live.archive(ArchiveJob { stream_id }).await.unwrap();
         assert!(archives_of(&ctx, &stream).await.is_empty());
+        assert!(ctx.app.job_waits(Archive::KIND, stream_id).await, "it comes back");
+        sqlx::query("UPDATE live_streams SET archive_changed_at = now() - interval '2 minutes' WHERE id = $1")
+            .bind(stream_id)
+            .execute(&core.db)
+            .await
+            .unwrap();
         for _ in 0..2 {
             ctx.live.archive(ArchiveJob { stream_id }).await.unwrap();
             let row = ctx.row(&stream).await;

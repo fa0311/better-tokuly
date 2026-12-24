@@ -86,6 +86,14 @@ pub async fn service_bot(core: &Core, handle: &str, display_name: &str, bio: &st
     }
 }
 
+/// The account [`service_bot`] made for `handle`, if it was asked for one yet.
+pub async fn find_service_bot(conn: &mut PgConnection, handle: &str) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT id FROM users WHERE handle = $1::citext AND bot AND bot_owner_id IS NULL")
+        .bind(handle)
+        .fetch_optional(conn)
+        .await?)
+}
+
 /// Hands a bot to `owner` (an accepted transfer), on the caller's
 /// transaction. `BOT_NOT_FOUND` when `bot_id` is not a live bot; a bot
 /// cannot own a bot (`OWNER_INVALID`).

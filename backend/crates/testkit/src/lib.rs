@@ -516,6 +516,17 @@ impl TestApp {
         }
     }
 
+    /// Whether a job of this kind waits under this key.
+    pub async fn job_waits(&self, kind: tokuly_core::jobs::JobKind, key: impl std::fmt::Display) -> bool {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE key = $1 AND locked_at IS NULL)",
+        )
+        .bind(format!("{}:{key}", kind.name()))
+        .fetch_one(&self.core.db)
+        .await
+        .expect("testkit: look for a job")
+    }
+
     /// Domain events currently in the outbox whose topic starts with
     /// `topic_prefix` (no relay runs in tests, so they stay there).
     pub async fn events(&self, topic_prefix: &str) -> Vec<Event> {

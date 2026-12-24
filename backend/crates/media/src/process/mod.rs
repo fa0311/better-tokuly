@@ -203,27 +203,41 @@ impl Drop for Heartbeat {
     }
 }
 
+/// What went wrong around an asset is tried again as often as the asset allows,
+/// whatever kind of error it is: the job must not end sooner.
+fn again(error: AppError) -> AppError {
+    if error.is_permanent() { AppError::internal(anyhow::anyhow!("{error}")) } else { error }
+}
+
 impl Media {
-    /// Handles one processing job. Returns `Err` only when the job should be
+    /// Handles one `media.process` job. Returns `Err` only when the job should be
     /// retried; every final outcome (READY, FAILED, nothing to do) is `Ok`.
     pub(crate) async fn run_job(&self, job: ProcessJob) -> AppResult<()> {
-        let Some(asset) = lifecycle::begin_attempt(&self.core, job.asset_id).await? else {
-            return Ok(()); // finished, failed or deleted in the meantime
-        };
-        self.work_on(asset).await
+        if self.process_unclaimed(job.asset_id).await? {
+            return Ok(());
+        }
+        lifecycle::come_back_for(&self.core, job.asset_id).await
+    }
+
+    /// Does the next step of an asset. `false` when there is nothing to do: it
+    /// is finished, failed, deleted, or another run has it.
+    pub(crate) async fn process_unclaimed(&self, asset_id: Uuid) -> AppResult<bool> {
+        let Some(asset) = lifecycle::begin_attempt(&self.core, asset_id).await? else { return Ok(false) };
+        self.work_on(asset).await.map(|()| true)
     }
 
     /// Handles one `media.transcode` job: a turn on the transcoder, spent on
     /// whichever video is fairest to transcode next
     /// ([`lifecycle::claim_next_transcode`]), not necessarily the one whose
     /// arrival queued the job. Returns the asset it worked on.
-    pub(crate) async fn run_transcode_turn(&self, _job: ProcessJob) -> AppResult<Option<Uuid>> {
+    pub(crate) async fn run_transcode_turn(&self) -> AppResult<Option<Uuid>> {
         let core = &self.core;
         let live = self.live();
         let next = lifecycle::claim_next_transcode(core, live.transcodes_per_account, live.long_transcodes).await?;
         let Some(asset) = next else {
             // Nothing may start now. A video held back by its owner's limit, or
             // by the long ones', gets the turn queued when a transcode ends.
+            lifecycle::queue_turns_for_claims(core).await?;
             return Ok(None);
         };
         let result = self.work_on(asset.clone()).await;
@@ -275,9 +289,9 @@ impl Media {
             }
             Err(ProcessError::Transient(error)) => {
                 self.discard_output(&asset).await;
-                // Free the claim so the redelivered job can take the asset.
+                // Free the claim so the retry can take the asset.
                 lifecycle::release(core, asset.id).await?;
-                Err(error)
+                Err(again(error))
             }
         }
     }
@@ -316,7 +330,7 @@ impl Media {
                 // Held or deleted meanwhile, nobody comes back for what this try wrote.
                 self.discard_output(&asset).await;
                 lifecycle::release(core, asset.id).await?;
-                Err(error)
+                Err(again(error))
             }
         }
     }
@@ -326,12 +340,7 @@ impl Media {
     /// given back meanwhile is done again from the start.
     async fn leave_rest(&self, asset: &AssetRow) -> AppResult<()> {
         self.discard_output(asset).await;
-        let now = crate::assets::load(&self.core, asset.id).await?;
-        if now.is_some_and(|row| row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.is_put_away()) {
-            lifecycle::release(&self.core, asset.id).await?;
-            lifecycle::enqueue_rest(&self.core, asset.id).await;
-        }
-        Ok(())
+        lifecycle::restart_rest(&self.core, asset.id).await
     }
 
     /// Removes whatever a job wrote for an asset that was deleted while it

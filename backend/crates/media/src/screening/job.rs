@@ -15,8 +15,9 @@ use bytes::Bytes;
 use image::{AnimationDecoder as _, DynamicImage, RgbImage, codecs::webp::WebPDecoder};
 use opentelemetry::metrics::Gauge;
 use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    jobs::{JobKind, JobOptions},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     prelude::*,
     storage::Bucket,
 };
@@ -32,10 +33,41 @@ use crate::{
 };
 
 /// Screens an upload somebody waits for.
-pub const JOB_SCREEN: JobKind = JobKind::models("media.screen");
+pub struct ScreenAsset;
+
+impl Kind for ScreenAsset {
+    type Payload = ScreenJob;
+    const KIND: JobKind = JobKind::models("media.screen");
+    const RETRIES: Retries = RETRIES;
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ScreenJob) -> Option<String> {
+        Some(job.asset_id.to_string())
+    }
+}
+
 /// Screens what was stored before screening was on (`tokuly screening
-/// backfill`), a batch per job and one job at a time, beside [`JOB_SCREEN`].
-pub const JOB_BACKFILL: JobKind = JobKind::models("media.screen_backfill");
+/// backfill`), a batch per job and one job at a time, beside [`ScreenAsset`].
+pub struct ScreenBackfill;
+
+impl Kind for ScreenBackfill {
+    type Payload = Backfill;
+    const KIND: JobKind = JobKind::models("media.screen_backfill");
+    const RETRIES: Retries = RETRIES;
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &Backfill) -> Option<String> {
+        Some(job.run.to_string())
+    }
+}
+
+/// More tries than readings ([`MOST_READS`]): an asset that ends the process
+/// each time is given up on before its job is.
+const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+/// Longest one asset may take: 120 frames on a slow CPU, beside others.
+const SCREEN_LIMIT: Duration = Duration::from_secs(3600);
+/// The same for a batch of a backfill.
+const BACKFILL_LIMIT: Duration = Duration::from_secs(24 * 3600);
 
 /// The smallest rendition that is enough: the classifier sees a square of 224.
 const ENOUGH_EDGE: i32 = 512;
@@ -51,7 +83,7 @@ const FRAMES_FOR_SECOND: usize = 10;
 /// (`compose.small.yaml`), since one asset is read at a time.
 const MAX_DECODED: u64 = 256 * 1024 * 1024;
 /// Readings of one asset that may end with the process before it is given up
-/// on. Fewer than the deliveries of a job.
+/// on. Fewer than the tries of a job.
 const MOST_READS: i32 = 3;
 /// The longest side a picture is hashed and scored at.
 const WORKING_EDGE: u32 = 1024;
@@ -75,6 +107,10 @@ pub struct Backfill {
     /// Also what was screened already (after loading another hash list, or
     /// with another model).
     pub again: bool,
+    /// Which backfill this is: its next batch takes the place of the one
+    /// before, and two that were ordered do not take each other's.
+    #[serde(default = "new_id")]
+    pub run: Uuid,
 }
 
 /// Whether there is a picture in the asset to look at. A dotLottie stamp is a
@@ -88,12 +124,30 @@ pub(crate) fn has_pictures(kind: AssetKind, content_type: &str) -> bool {
     }
 }
 
-pub(crate) async fn enqueue(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    core.jobs.enqueue_unique(JOB_SCREEN, &asset_id.to_string(), &ScreenJob { asset_id }).await?;
-    sqlx::query("UPDATE media_assets SET screening_queued_at = now() WHERE id = $1 AND screening_since IS NOT NULL")
+/// Has an asset wait for its screening, and queues that, in one transaction.
+pub(crate) async fn begin(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE media_assets SET screening_since = now(), screening_queued_at = now() WHERE id = $1")
         .bind(asset_id)
-        .execute(&core.db)
+        .execute(&mut **tx)
         .await?;
+    jobs::enqueue(tx, ScreenAsset, &ScreenJob { asset_id }, EnqueueOptions::default()).await
+}
+
+/// Queues an asset again that still waits. It is due since it began to wait:
+/// one that is only behind many others keeps its place.
+async fn enqueue_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
+    let mut tx = core.db.begin().await?;
+    let since: Option<Time> = sqlx::query_scalar(
+        "UPDATE media_assets SET screening_queued_at = now() WHERE id = $1 AND screening_since IS NOT NULL
+         RETURNING screening_since",
+    )
+    .bind(asset_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if since.is_some() {
+        jobs::enqueue(&mut tx, ScreenAsset, &ScreenJob { asset_id }, EnqueueOptions { run_at: since }).await?;
+        tx.commit().await?;
+    }
     Ok(())
 }
 
@@ -175,14 +229,18 @@ impl Media {
     }
 
     pub(crate) fn register_screening_jobs(&self) {
-        let options = |concurrency| JobOptions { concurrency, lease: Duration::from_secs(120), max_deliver: 5 };
         let media = self.clone();
-        self.core.jobs.handle(JOB_SCREEN, options(2), move |job: ScreenJob| {
+        // Again after success: it does not wait any more. A second screening
+        // at the same time finds the same.
+        let options = ServeOptions { concurrency: 2, time_limit: SCREEN_LIMIT };
+        self.core.jobs.serve(ScreenAsset, options, move |job: ScreenJob| {
             let media = media.clone();
             async move { media.screen_waiting(job.asset_id).await }
         });
         let media = self.clone();
-        self.core.jobs.handle(JOB_BACKFILL, options(1), move |job: Backfill| {
+        // Again after success: what was screened is passed over, or found the same.
+        let options = ServeOptions { concurrency: 1, time_limit: BACKFILL_LIMIT };
+        self.core.jobs.serve(ScreenBackfill, options, move |job: Backfill| {
             let media = media.clone();
             async move { media.backfill_batch(job).await }
         });
@@ -336,7 +394,15 @@ impl Media {
     /// Queues a backfill; nothing does it otherwise.
     pub async fn queue_backfill(&self, limit: Option<i64>, again: bool) -> AppResult<()> {
         ensure!(self.screening_on(), precondition, "SCREENING_OFF", "screening is off (TOKULY_MEDIA_SCREENING_DEVICE)");
-        self.core.jobs.enqueue(JOB_BACKFILL, &Backfill { before: None, remaining: limit, again }).await
+        self.enqueue_batch(&Backfill { before: None, remaining: limit, again, run: new_id() }).await
+    }
+
+    /// Where a backfill has got to is its waiting job.
+    async fn enqueue_batch(&self, batch: &Backfill) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        jobs::enqueue(&mut tx, ScreenBackfill, batch, EnqueueOptions::default()).await?;
+        tx.commit().await?;
+        Ok(())
     }
 
     /// One batch of a backfill, which queues the next. While the server cannot
@@ -381,13 +447,10 @@ impl Media {
                 screened => screened?,
             }
         }
-        let next = Backfill {
-            before: Some(last),
-            remaining: job.remaining.map(|left| left - rows.len() as i64),
-            again: job.again,
-        };
+        let next =
+            Backfill { before: Some(last), remaining: job.remaining.map(|left| left - rows.len() as i64), ..job };
         tracing::info!(looked_at = rows.len(), remaining = ?next.remaining, "screening backfill");
-        self.core.jobs.enqueue(JOB_BACKFILL, &next).await
+        self.enqueue_batch(&next).await
     }
 
     /// The housekeeping of screening, the job `media.screening` of every minute: queues again
@@ -428,7 +491,7 @@ impl Media {
         .fetch_all(&core.db)
         .await?;
         for asset_id in due {
-            enqueue(core, asset_id).await?;
+            enqueue_again(core, asset_id).await?;
         }
         Ok(())
     }

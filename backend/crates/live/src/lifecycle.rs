@@ -34,6 +34,7 @@ use chrono::Duration;
 use sqlx::PgExecutor;
 use tokuly_core::{
     events as core_events,
+    jobs::{self, EnqueueOptions},
     outbound::{self, ActivityAudience, ActivityEntry, Localized},
     prelude::*,
 };
@@ -45,7 +46,7 @@ use crate::{
     Live,
     access::{self, FRIENDS, PUBLIC},
     audience,
-    events::{STREAM_ENDED, STREAM_STARTED},
+    events::{Archive, ArchiveJob, STREAM_ENDED, STREAM_STARTED},
     media_server::MediaPath,
     polls, recordings, search,
     streams::{self, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, Tx, stream_columns},
@@ -273,7 +274,7 @@ impl Live {
     /// stream when this call ended it, `None` when it was over already.
     ///
     /// With `auto_archive`, a stream that was on air is marked for
-    /// archiving; the archive job starts from the `live.stream.ended` event.
+    /// archiving, and its archive job queued.
     /// `raid_target` is the stream the audience was sent to, if any.
     pub async fn finish_stream(
         &self,
@@ -323,6 +324,9 @@ impl Live {
             .bind(stream.id)
             .execute(&mut **tx)
             .await?;
+        if archive {
+            jobs::enqueue(tx, Archive, &ArchiveJob { stream_id: stream.id }, EnqueueOptions::default()).await?;
+        }
         let closed_polls = polls::close_open_in(tx, stream.id).await?;
         let ended = streams::lock(tx, stream_id).await?.ok_or_else(streams::not_found)?;
         core_events::emit(&mut **tx, STREAM_ENDED, Key::of("stream", ended.id), actor, &ended.event()).await?;

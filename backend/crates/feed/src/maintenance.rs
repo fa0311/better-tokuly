@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
+    jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -17,7 +17,7 @@ use tokuly_social::events::{BlockChanged, FriendRemoved};
 use crate::{
     Feed,
     events::{
-        ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FETCH_JOB, FRIEND_REMOVED, FetchSourceJob,
+        ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FetchSource, FetchSourceJob,
         NOTE_EDITED, NoteEdited, RECAP_DELETED, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED,
         consumed_topics,
     },
@@ -75,20 +75,16 @@ impl Feed {
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
         let feed = self.clone();
-        // A fetch is bounded by the fetch timeout; the lease only has to outlast it.
-        let options = JobOptions {
-            concurrency: 4,
-            lease: Duration::from_secs(feed.cfg.news_fetch_timeout_seconds + 60),
-            max_deliver: 3,
-        };
-        self.core.jobs.handle(FETCH_JOB, options, move |job: FetchSourceJob| {
+        // Again after success: what was stored is not stored twice. The limit
+        // is that of the lock which keeps a source to one fetch at a time.
+        let time_limit = Duration::from_secs(feed.cfg.news_fetch_timeout_seconds + 60);
+        self.core.jobs.serve(FetchSource, ServeOptions { concurrency: 4, time_limit }, move |job: FetchSourceJob| {
             let feed = feed.clone();
             async move { feed.refresh_source(job.source_id).await.map(|_| ()) }
         });
 
         let feed = self.clone();
-        // Again after success: a source that was claimed is not due. One whose
-        // run dies before its fetch is queued waits for its next interval.
+        // Again after success: a source that was claimed is not due.
         self.core.jobs.every(NewsSchedule, Schedule::EverySeconds(30), move || {
             let feed = feed.clone();
             async move { feed.enqueue_due_fetches().await.map(drop) }

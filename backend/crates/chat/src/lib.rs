@@ -78,14 +78,14 @@ mod state;
 mod subjects;
 mod workers;
 
-pub use assist::bot::{BOT_HANDLE, BotReplyJob, JOB_BOT_REPLY};
+pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};
 pub use assist::tools::{BotPlan, PersonalPlans};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
-pub use send::{JOB_LINK_PREVIEW, LinkPreviewJob};
+pub use send::{LinkPreview, LinkPreviewJob};
 pub use server_notices::{
-    JOB_NOTICES, NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, direct_conversations_of,
+    NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, Notices, direct_conversations_of,
 };
 pub use signals::PRESENCE_TTL_SECONDS;
 pub use subjects::hold_message_media;

@@ -31,7 +31,7 @@ use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
-    jobs::{self, EnqueueOptions, JobKind, JobOptions, Kind, Schedule, ServeOptions, Tick},
+    jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
     outbound,
     prelude::*,
     text::excerpt,
@@ -47,7 +47,7 @@ use crate::{
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CHANNEL_UNSUBSCRIBED, CLIP_DELETED, COMMENT_PUBLISHED, CONTENT_REMOVED, ChannelDeleted,
-        ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, CoverJob, FOLLOW_SETTINGS_CHANGED, JOB_COVER,
+        ChannelSubscribed, ClipDeleted, CommentPublished, ContentRemoved, Cover, CoverJob, FOLLOW_SETTINGS_CHANGED,
         REACTION_CHANGED, REINDEX_REQUESTED, REPORT_CREATED, ReactionChanged, Reindex, ReindexJob, ReindexRequested,
         ReportCreated, SHORT_PUBLISHED, ShortEvent, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
         UserBlocked, UserRef,
@@ -122,9 +122,10 @@ impl Shorts {
         });
 
         let shorts = self.clone();
-        // Cutting a frame downloads the upload and runs ffmpeg.
-        let options = JobOptions { concurrency: 2, lease: Duration::from_secs(300), max_deliver: 4 };
-        self.core.jobs.handle(JOB_COVER, options, move |job: CoverJob| {
+        // Cutting a frame downloads the upload and runs ffmpeg. Again after
+        // success, or twice at once: the short takes one frame.
+        let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
+        self.core.jobs.serve(Cover, options, move |job: CoverJob| {
             let shorts = shorts.clone();
             async move { shorts.cut_cover(job).await }
         });

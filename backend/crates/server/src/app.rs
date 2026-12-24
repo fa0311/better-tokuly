@@ -1037,16 +1037,7 @@ mod tests {
 
         // Chat's job worker, as worker processes run it.
         let stop = app.core.shutdown.child_token();
-        let (chat, jobs, cancel) = (domains.chat.clone(), app.core.jobs.clone(), stop.clone());
-        let worker = tokio::spawn(async move {
-            let options =
-                tokuly_core::jobs::JobOptions { concurrency: 1, lease: Duration::from_secs(30), max_deliver: 3 };
-            jobs.run(tokuly_chat::JOB_NOTICES, options, cancel, move |batch: tokuly_chat::NoticeBatch| {
-                let chat = chat.clone();
-                async move { chat.post_notice_batch(batch).await }
-            })
-            .await;
-        });
+        app.core.jobs.start_kind(<tokuly_chat::Notices as tokuly_core::jobs::Kind>::KIND, &stop);
         let notices = |conversation: uuid::Uuid| {
             let db = app.core.db.clone();
             async move {
@@ -1068,7 +1059,6 @@ mod tests {
         domains.dev.on_account_event(&event).await.expect("queued again");
         tokio::time::sleep(Duration::from_millis(500)).await;
         stop.cancel();
-        let _ = worker.await;
         assert_eq!(notices(direct).await, vec!["このボットの持ち主が変わったよ".to_owned()]);
         assert!(notices(group).await.is_empty(), "groups are not told");
     }

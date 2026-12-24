@@ -11,12 +11,16 @@
 //! and over (a bot handed back and forth) cannot fill a conversation.
 //!
 //! Many conversations at once go through [`Chat::queue_notices`]: batches of
-//! [`NOTICE_BATCH`] on the job [`JOB_NOTICES`], so the caller (an event
+//! [`NOTICE_BATCH`] on the job [`Notices`], so the caller (an event
 //! consumer) is not held up by thousands of posts.
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, outbound::Localized, prelude::*};
+use tokuly_core::{
+    jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
+    outbound::Localized,
+    prelude::*,
+};
 use tokuly_proto::chat as pb;
 
 use crate::{
@@ -28,10 +32,21 @@ use crate::{
 /// Notices one conversation takes per day; more are dropped.
 pub const NOTICES_PER_CONVERSATION_PER_DAY: u32 = 5;
 
-/// The job that posts one batch of a notice ([`NoticeBatch`]).
-pub const JOB_NOTICES: JobKind = JobKind::worker("chat.notices");
+/// Posts one batch of a notice ([`NoticeBatch`]).
+pub struct Notices;
 
-/// Conversations per job of [`JOB_NOTICES`].
+impl Kind for Notices {
+    type Payload = NoticeBatch;
+    const KIND: JobKind = JobKind::worker("chat.notices");
+    const RETRIES: Retries = Retries { tries: 5, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(batch: &NoticeBatch) -> Option<String> {
+        batch.conversation_ids.first().map(|first| format!("{}:{first}", batch.key))
+    }
+}
+
+/// Conversations per job of [`Notices`].
 pub const NOTICE_BATCH: usize = 50;
 
 /// Longest notice key.
@@ -40,7 +55,7 @@ const MAX_KEY_CHARS: usize = 100;
 /// Longest notice text, per language.
 const MAX_NOTICE_CHARS: usize = 300;
 
-/// Payload of [`JOB_NOTICES`]: one notice for some conversations.
+/// Payload of [`Notices`]: one notice for some conversations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NoticeBatch {
     pub conversation_ids: Vec<Uuid>,
@@ -130,17 +145,20 @@ impl Chat {
     /// [`NOTICE_BATCH`] conversations, and returns at once. Each is posted
     /// as [`Chat::post_notice`] does (once per `key`, so queueing the same
     /// notice again is harmless). Fails like `post_notice` on an invalid key
-    /// or text, before anything is queued.
+    /// or text, and queues all or none.
     pub async fn queue_notices(&self, conversation_ids: &[Uuid], key: &str, notice: &Localized) -> AppResult<()> {
         validate(key, notice)?;
-        for batch in conversation_ids.chunks(NOTICE_BATCH) {
-            let job = NoticeBatch { conversation_ids: batch.to_vec(), key: key.to_owned(), notice: notice.clone() };
-            self.core.jobs.enqueue(JOB_NOTICES, &job).await?;
-        }
+        let batches: Vec<NoticeBatch> = conversation_ids
+            .chunks(NOTICE_BATCH)
+            .map(|batch| NoticeBatch { conversation_ids: batch.to_vec(), key: key.to_owned(), notice: notice.clone() })
+            .collect();
+        let mut tx = self.core.db.begin().await?;
+        jobs::enqueue_all(&mut tx, Notices, &batches, EnqueueOptions::default()).await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    /// Body of [`JOB_NOTICES`]: posts the batch's notice in each of its
+    /// Body of [`Notices`]: posts the batch's notice in each of its
     /// conversations. A conversation that is gone is skipped; any other
     /// failure fails the job, whose next attempt posts only what is missing.
     pub async fn post_notice_batch(&self, batch: NoticeBatch) -> AppResult<()> {

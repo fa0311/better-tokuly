@@ -11,9 +11,11 @@
 //! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    jobs::{JobKind, Kind},
+    jobs::{JobKind, Kind, Retries},
     prelude::Time,
 };
 use uuid::Uuid;
@@ -204,9 +206,32 @@ impl Kind for Announce {
 }
 
 /// Turns the recording of an ended stream into a video.
-pub const JOB_ARCHIVE: JobKind = JobKind::media("live.archive");
+pub struct Archive;
+
+impl Kind for Archive {
+    type Payload = ArchiveJob;
+    const KIND: JobKind = JobKind::media("live.archive");
+    const RETRIES: Retries = Retries { tries: 4, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ArchiveJob) -> Option<String> {
+        Some(job.stream_id.to_string())
+    }
+}
+
 /// Cuts a clip.
-pub const JOB_CLIP: JobKind = JobKind::media("live.clip");
+pub struct CutClip;
+
+impl Kind for CutClip {
+    type Payload = ClipJob;
+    const KIND: JobKind = JobKind::media("live.clip");
+    const RETRIES: Retries = Retries { tries: 3, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
+    const WAS_ON_THE_BUS: bool = true;
+
+    fn key(job: &ClipJob) -> Option<String> {
+        Some(job.clip_id.to_string())
+    }
+}
 
 /// Whom a `live.announce` job is telling.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

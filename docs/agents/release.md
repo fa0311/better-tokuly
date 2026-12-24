@@ -59,7 +59,8 @@ what counts.
   `next_attempt_at` (a new migration), and this line. The same for deliveries to other servers
   (`2609_federation_delivery_batches.sql`: its trigger and function, `next_attempt_at` with its index, the alias
   `delivery_id` of `DeliverJob`; `batch` becomes `NOT NULL`), and for the pushes the release before had sent
-  (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey).
+  (`devices_done` in `backend/crates/notify/src/delivery.rs` stops reading Valkey). The live domain stops consuming
+  `live.stream.ended` (`on_stream_ended`), from which the release before started its archives.
 - `release.yml` makes the GitHub Release once the images are out, with the apps that were built. An app whose
   job failed is run again and its file added: `gh release upload <tag> <file>`, then `SHA256SUMS` again.
 

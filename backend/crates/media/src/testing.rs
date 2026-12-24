@@ -13,7 +13,6 @@ use tokuly_proto::{
 use crate::{
     Media,
     assets::{self, AssetRow},
-    lifecycle::ProcessJob,
     store,
 };
 
@@ -157,7 +156,7 @@ pub async fn set_video_step(core: &Core, asset_id: Uuid, status: AssetStatus) ->
 /// Runs the next step of an asset's processing, as one job would: of a short
 /// video the first makes it PLAYABLE, the second READY.
 pub async fn process_step(media: &Media, asset_id: Uuid) -> AppResult<()> {
-    media.run_job(ProcessJob { asset_id }).await
+    media.process_unclaimed(asset_id).await.map(drop)
 }
 
 /// Claims the next video the transcoder would take, the way a

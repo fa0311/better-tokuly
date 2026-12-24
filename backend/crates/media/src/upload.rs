@@ -376,9 +376,12 @@ impl Media {
         }
 
         let upload_key = row.original_key.clone();
-        let Some(row) =
-            lifecycle::mark_uploaded(core, row.id, kind, &sniffed.content_type, stored_key.as_deref()).await?
-        else {
+        // Files need no rendering, so they become READY right here. The
+        // exception is a large file whose checksum is still to be verified.
+        let quick = kind == AssetKind::ASSET_KIND_FILE && !checksum_deferred(&row);
+        let marked =
+            lifecycle::mark_uploaded(core, row.id, kind, &sniffed.content_type, stored_key.as_deref(), quick).await?;
+        let Some(row) = marked else {
             // A concurrent call completed (or deleted) the upload first; it
             // keeps its own copy, and a purge may have run before ours was made.
             if let Some(key) = &stored_key
@@ -395,16 +398,8 @@ impl Media {
             // The janitor removes it with whatever a late PUT stores there.
             tracing::debug!(asset_id = %row.id, error = %e, "upload object left for the janitor");
         }
-        // Files need no rendering, so they become READY right here. The
-        // exception is a large file whose checksum is still to be verified.
-        let quick = kind == AssetKind::ASSET_KIND_FILE && !checksum_deferred(&row);
-        if quick {
-            if let Err(e) = self.run_job(lifecycle::ProcessJob { asset_id: row.id }).await {
-                tracing::warn!(asset_id = %row.id, error = %e, "inline processing failed; queued instead");
-                lifecycle::enqueue(core, &row).await?;
-            }
-        } else {
-            lifecycle::enqueue(core, &row).await?;
+        if quick && let Err(e) = self.process_unclaimed(row.id).await {
+            tracing::warn!(asset_id = %row.id, error = %e, "inline processing failed; its job does it");
         }
         let asset = assets::find(core, row.id).await?.or_not_found("UPLOAD_NOT_FOUND", "upload not found")?;
         // A file rejected on the spot is reported like the checks above.
@@ -415,11 +410,10 @@ impl Media {
     }
 
     /// The idempotent answer for an upload that is already complete. Also
-    /// revives processing that lost its job (e.g. the queue was unreachable
-    /// right after the upload completed).
+    /// revives processing whose job was given up on.
     async fn completed_asset(&self, mut row: AssetRow) -> AppResult<AssetRow> {
         if row.has_status(AssetStatus::ASSET_STATUS_PROCESSING) && lifecycle::is_stalled(&self.core, row.id).await? {
-            lifecycle::enqueue(&self.core, &row).await?;
+            lifecycle::enqueue_again(&self.core, &row).await?;
         }
         row.sign_private_url(&self.core).await?;
         Ok(row)
