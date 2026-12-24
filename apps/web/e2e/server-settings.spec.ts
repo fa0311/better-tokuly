@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { adminAccount, expect, signInAs, test } from "./support";
+import { adminAccount, expect, rpc, signInAs, test } from "./support";
 
 // 「サーバー設定」 in the staff console: every backend setting with where its
 // value comes from. The deployment under test reads a tokuly.toml that sets
@@ -29,6 +29,14 @@ test("an admin sees where each value comes from, changes one and exports the res
   test.skip(testInfo.project.name !== "desktop", "the server settings are global");
   test.setTimeout(90_000);
   const admin = await adminAccount(request);
+  // A run that stopped halfway on this server left its values.
+  for (const key of ["max_video_hours", "image_concurrency"])
+    await rpc(
+      request,
+      "tokuly.admin.v1.ServerSettingsService/UpdateServerSetting",
+      { section: "media", key, reset: true },
+      admin,
+    );
   await signInAs(page, admin);
   await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { name: "サーバー設定" })).toBeVisible();
@@ -89,7 +97,10 @@ test("an admin sees where each value comes from, changes one and exports the res
   await dialog.getByLabel("新しい値").fill("6");
   await dialog.getByRole("button", { name: "保存" }).click();
   await expect(page.getByText("保存したよ！再起動で反映されるよ")).toBeVisible();
-  await expect(workers.getByText("再起動で反映されるよ（api / worker）")).toBeVisible();
+  // Every process that reads [media]: the models' reads it for the cut-out.
+  await expect(
+    workers.getByText("再起動で反映されるよ（api / worker / media / models）"),
+  ).toBeVisible();
   await workers.getByRole("button", { name: "media.image_concurrency の履歴" }).click();
   // Newest first; a server this test ran on before keeps the earlier rounds below.
   await expect(page.getByRole("dialog").getByRole("listitem").first()).toContainText("未設定 → 6");

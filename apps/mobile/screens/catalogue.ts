@@ -199,6 +199,10 @@ export const APP_SCREENS: Record<string, Entry> = {
       params: (w) => ({ userId: w.friend.userId }),
       moving: true,
     }),
+    "(app)/stories/story/[storyId].tsx": member("_app/stories.$storyId.tsx", {
+      params: (w) => ({ storyId: w.stories.friend }),
+      moving: STORY_MS,
+    }),
     "(app)/stories/new.tsx": member(undefined, { moving: true }),
     "(app)/stories/archive/index.tsx": owner("_app/stories.archive.tsx"),
     "(app)/stories/archive/[storyId].tsx": owner(undefined, {

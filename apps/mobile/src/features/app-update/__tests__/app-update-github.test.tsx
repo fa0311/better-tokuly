@@ -7,6 +7,7 @@ jest.mock("#/lib/config", () => ({ SERVER_URL: "https://tokuly.example" }));
 jest.mock("#/platform/device", () => ({ appVersion: "0.3.0", osKind: "android" }));
 jest.mock("#/platform/secure-storage", () => ({
   readSecure: async () => null,
+  readSecureNow: () => null,
   writeSecure: async () => undefined,
 }));
 // Installed from GitHub's APK: the update is downloaded and installed in the app.

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { create, live } from "@tokuly/api";
+import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
+import { UIManager } from "react-native";
 import { ChatLine } from "../chat-line";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
@@ -39,5 +40,22 @@ describe("ChatLine", () => {
       pathname: "/u/[handle]",
       params: { handle: "aoi" },
     });
+  });
+
+  it("plays a Lottie stamp, which has no picture, and says so when the stamp is gone", async () => {
+    const build = jest.spyOn(UIManager, "hasViewManagerConfig").mockReturnValue(true);
+    const line = (stamp?: common.StampRef) =>
+      create(live.ChatMessageSchema, { ...message, kind: live.ChatMessageKind.STAMP, stamp });
+    const stamp = create(common.StampRefSchema, {
+      id: "s1",
+      name: "おどるねこ",
+      format: common.StampFormat.LOTTIE,
+      animationUrl: "https://media.example/cat.lottie",
+    });
+    const shown = await render(<ChatLine message={line(stamp)} tiers={[]} />);
+    expect(screen.getByTestId("lottie-stamp")).toBeOnTheScreen();
+    await shown.rerender(<ChatLine message={line()} tiers={[]} />);
+    expect(screen.getByText("（削除されたスタンプ）")).toBeOnTheScreen();
+    build.mockRestore();
   });
 });

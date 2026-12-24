@@ -61,6 +61,10 @@ export function LottieStamp({
         progress={still ? 0.5 : 0}
         loop
         resizeMode="contain"
+        // It starts by itself once it is there, also when the screen went behind another meanwhile.
+        onAnimationLoaded={() => {
+          if (paused.current) player.current?.pause();
+        }}
         onAnimationFailure={onError}
         style={box}
       />

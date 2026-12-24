@@ -12,8 +12,7 @@
 # Linux (x86-64) and macOS (Apple silicon). Everything is downloaded into
 # $TOKULY_DEV_HOME/bin, at the versions below, except what has no build of its
 # own: PostgreSQL (with PostGIS) and Valkey come from the OS package manager
-# on Linux and from Homebrew on macOS (`install` runs `brew install`), and so
-# does LiveKit on macOS.
+# on Linux and from Homebrew on macOS (`install` runs `brew install`).
 # Ports can be overridden by exporting the P_* variables below or by putting
 # them in $TOKULY_DEV_HOME/ports.env.
 #
@@ -29,7 +28,8 @@
 # (about 400 MB, a minute): `world` to zoom 6 and `region` to zoom 15 for TOKULY_DEV_TILES_REGION
 # (min_lon,min_lat,max_lon,max_lat; default greater Tokyo); production's are made by
 # infra/tiles/entrypoint.sh. The TileJSON names its tiles under http://localhost:$P_WEB/tiles, where the
-# web app's server forwards /tiles to this port. The map's fonts and icons come from protomaps.github.io.
+# web app's server forwards /tiles to this port. It listens on this machine only: a phone or an
+# emulator gets the tiles from the web app too. The map's fonts and icons come from protomaps.github.io.
 #
 # The edge (Caddy with infra/caddy/Caddyfile, the one address the apps talk to:
 # /api, /rt/ws, /media, ...) also starts on request only, on port $P_EDGE:
@@ -90,7 +90,7 @@ RUSTFS_VERSION=1.0.6
 CLICKHOUSE_VERSION=26.9.33.10
 MAILPIT_VERSION=1.34.0
 MEDIAMTX_VERSION=1.21.4
-LIVEKIT_VERSION=1.13.11
+LIVEKIT_VERSION=1.14.0 # the image of compose.yaml
 PMTILES_VERSION=1.31.2
 CADDY_VERSION=2.11.9 # the edge image of compose.yaml
 ONNXRUNTIME_VERSION=1.32.0 # as infra/docker/backend.Dockerfile
@@ -112,7 +112,19 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 fetch() { # url dest
   echo "  downloading $(basename "$2")"
-  curl -fsSL --retry 3 -o "$2" "$1"
+  case "$1" in
+    # Homebrew's registry gives a public package to anyone who sends a token, whatever it says.
+    https://ghcr.io/*) curl -fsSL --retry 3 -H "Authorization: Bearer QQ==" -o "$2" "$1" ;;
+    *) curl -fsSL --retry 3 -o "$2" "$1" ;;
+  esac
+}
+
+# The checksum of a service's build for this machine, where one is written down: change it with the version.
+release_sha256() { # service
+  case "$1:$PLATFORM" in
+    livekit-server:linux-amd64) echo 9e1e8fccab70d0b5c0c9a507e94d0935fa8aead7aeef9bb4140a1127a1af793b ;;
+    livekit-server:darwin-arm64) echo 44ab7be959889f4d3ea1f273ac0b4c981be7d69eb1de9f558d348f9291e45216 ;;
+  esac
 }
 
 # Where each service's build for this machine is released.
@@ -131,6 +143,9 @@ release_url() { # service
     mediamtx:linux-amd64) echo "https://github.com/bluenviron/mediamtx/releases/download/v$MEDIAMTX_VERSION/mediamtx_v${MEDIAMTX_VERSION}_linux_amd64.tar.gz" ;;
     mediamtx:darwin-arm64) echo "https://github.com/bluenviron/mediamtx/releases/download/v$MEDIAMTX_VERSION/mediamtx_v${MEDIAMTX_VERSION}_darwin_arm64.tar.gz" ;;
     livekit-server:linux-amd64) echo "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz" ;;
+    # LiveKit releases nothing for macOS. This is Homebrew's own build of the version above, by its checksum
+    # (the one for macOS 15, which later versions run too), and not what `brew install` gives: that is the newest.
+    livekit-server:darwin-arm64) echo "https://ghcr.io/v2/homebrew/core/livekit/blobs/sha256:$(release_sha256 livekit-server)" ;;
     pmtiles:linux-amd64) echo "https://github.com/protomaps/go-pmtiles/releases/download/v$PMTILES_VERSION/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" ;;
     pmtiles:darwin-arm64) echo "https://github.com/protomaps/go-pmtiles/releases/download/v$PMTILES_VERSION/go-pmtiles-${PMTILES_VERSION}_Darwin_arm64.zip" ;;
     caddy:linux-amd64) echo "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VERSION/caddy_${CADDY_VERSION}_linux_amd64.tar.gz" ;;
@@ -139,37 +154,45 @@ release_url() { # service
   esac
 }
 
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
+
 # Downloads a service into $BIN, unless it is there: an archive (the binary is
 # the file at <path> inside it) or the binary itself.
 install_bin() { # name [path inside the archive, default: the name]
-  local name="$1" member="${2:-$1}" url dir file
+  local name="$1" member="${2:-$1}" url dir file sum
   [ -x "$BIN/$name" ] && return 0
   url="$(release_url "$name")"
   dir="$tmp/$name"; mkdir -p "$dir"
   file="$dir/$(basename "$url")"
   fetch "$url" "$file"
+  sum="$(release_sha256 "$name")"
+  if [ -n "$sum" ] && [ "$(sha256 "$file")" != "$sum" ]; then
+    echo "infra.sh: $url is not the build whose checksum is written down here" >&2; return 1
+  fi
   case "$file" in
-    *.tar.gz | *.tgz) tar -xzf "$file" -C "$dir" ;;
+    *.tar.gz | *.tgz | */sha256:*) tar -xzf "$file" -C "$dir" ;;
     *.zip) unzip -q -o "$file" -d "$dir" ;;
     *) mv "$file" "$dir/$member" ;;
   esac
   install -m 0755 "$(find "$dir" -type f -path "*/$member" | head -1)" "$BIN/$name"
 }
 
-# What has no build of its own for macOS, from Homebrew (LiveKit there is the
-# version pinned above: checked, not forced).
+# LiveKit of another version than the one above (an older pin, or Homebrew's, which this script used to link)
+# makes way for it. It keeps nothing on disk; the services that do are not changed under their data.
+install_livekit() {
+  if [ -x "$BIN/livekit-server" ] && ! "$BIN/livekit-server" --version | grep -qwF "$LIVEKIT_VERSION"; then
+    rm -f "$BIN/livekit-server"
+  fi
+  install_bin livekit-server
+}
+
+# What has no build of its own for macOS, from Homebrew.
 brew_install() {
   local wanted=(postgresql@18 postgis valkey) missing=() formula
-  [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ] && wanted+=(livekit)
   for formula in "${wanted[@]}"; do brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula"); done
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "  brew install ${missing[*]}"
     HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install --quiet "${missing[@]}"
-  fi
-  if [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ]; then
-    ln -sf "$BREW_PREFIX/bin/livekit-server" "$BIN/livekit-server"
-    "$BIN/livekit-server" --version | grep -q "$LIVEKIT_VERSION" \
-      || echo "  WARNING: Homebrew's LiveKit is not $LIVEKIT_VERSION: $("$BIN/livekit-server" --version)"
   fi
 }
 
@@ -185,7 +208,7 @@ install_bins() {
   if [ "$PLATFORM" = darwin-arm64 ]; then install_bin clickhouse; else install_bin clickhouse usr/bin/clickhouse; fi
   install_bin mailpit
   install_bin mediamtx
-  [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ] && install_bin livekit-server
+  [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ] && install_livekit
   install_bin pmtiles
   [ "${TOKULY_DEV_EDGE:-0}" = "1" ] && install_bin caddy
   install_onnxruntime
@@ -410,7 +433,7 @@ up() {
   fi
   if [ "${TOKULY_DEV_TILES:-0}" = "1" ]; then
     make_tiles
-    start tiles "$BIN/pmtiles" serve "$DATA/tiles" --port "$P_TILES" --cors '*' --public-url "http://localhost:$P_WEB/tiles"
+    start tiles "$BIN/pmtiles" serve "$DATA/tiles" --interface 127.0.0.1 --port "$P_TILES" --cors '*' --public-url "http://localhost:$P_WEB/tiles"
   fi
   if [ "${TOKULY_DEV_EDGE:-0}" = "1" ]; then
     # The Compose stack's edge, its services moved onto this machine.

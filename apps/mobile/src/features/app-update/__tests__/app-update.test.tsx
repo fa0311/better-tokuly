@@ -8,6 +8,7 @@ jest.mock("#/platform/device", () => ({ appVersion: "0.3.0-rc.6", osKind: "andro
 const mockStored = new Map<string, string>();
 jest.mock("#/platform/secure-storage", () => ({
   readSecure: async (key: string) => mockStored.get(key) ?? null,
+  readSecureNow: () => null,
   writeSecure: async (key: string, value: string) => void mockStored.set(key, value),
 }));
 

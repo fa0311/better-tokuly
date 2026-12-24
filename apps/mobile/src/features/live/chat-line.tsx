@@ -1,13 +1,12 @@
 import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { chatTextParts, mentionOf, tierByLevel } from "@tokuly/core/live";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { identityOf, profileHref, UserFace, UserName } from "#/components/identity";
-import { mediaUrl } from "#/lib/config";
+import { StampImage } from "#/features/stamps/stamp-image";
 
 const { ChatMessageKind, ChatRole } = live;
 
@@ -192,7 +191,6 @@ export function ChatLine({
     );
 
   const stamp = message.stamp;
-  const stampUrl = mediaUrl(stamp?.imageUrl);
   return (
     <Pressable
       testID="chat-line"
@@ -203,13 +201,8 @@ export function ChatLine({
       <View className="min-w-0 flex-1">
         <AuthorName message={message} onMention={onMention} />
         {message.kind === ChatMessageKind.STAMP ? (
-          stampUrl ? (
-            <Image
-              source={stampUrl}
-              accessibilityLabel={stamp?.name}
-              style={{ width: 72, height: 72 }}
-              contentFit="contain"
-            />
+          stamp && (stamp.imageUrl || stamp.animationUrl) ? (
+            <StampImage stamp={stamp} size={72} />
           ) : (
             <Text className="text-sm text-ink-faint">{t("chat.stampGone")}</Text>
           )

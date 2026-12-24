@@ -191,15 +191,17 @@ jest.mock("@rn-primitives/portal", () => ({
   PortalHost: () => null,
 }));
 
-// The Lottie player is a native view.
+// The Lottie player is a native view. What was asked of any of them: `playerPause` of the module.
 jest.mock("lottie-react-native", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  const playerPause = jest.fn();
   return {
     __esModule: true,
+    playerPause,
     default: class LottieView extends React.Component<object> {
       play = jest.fn();
-      pause = jest.fn();
+      pause = playerPause;
       resume = jest.fn();
       reset = jest.fn();
       override render() {
