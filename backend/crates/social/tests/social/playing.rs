@@ -65,6 +65,22 @@ async fn friends_who_share_it_are_heard_and_nobody_else() {
         .await
         .unwrap();
     assert_eq!(heard_by(&ctx, &me).await, vec![], "no longer friends");
+
+    let (blocked, blocking, suspended) =
+        (ctx.app.user("blocked").await, ctx.app.user("blocking").await, ctx.app.user("suspended").await);
+    for friend in [&blocked, &blocking, &suspended] {
+        ctx.befriend(&me, friend).await;
+        listens(&ctx, friend, "Song", true).await;
+    }
+    assert_eq!(heard_by(&ctx, &me).await.len(), 3);
+    ctx.block(&me, &blocked).await;
+    ctx.block(&blocking, &me).await;
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(suspended.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(heard_by(&ctx, &me).await, vec![], "a block either way, and a suspended account, end it");
     let refused = ctx
         .app
         .call::<_, ListFriendsPlayingResponse>(

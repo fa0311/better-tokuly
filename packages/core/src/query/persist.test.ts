@@ -1,6 +1,7 @@
 import { dehydrate, hydrate, QueryClient } from "@tanstack/query-core";
 import { chat, create, fromDate, toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { friendKeys } from "../friends/keys";
 import {
   decodeKept,
   encodeKept,
@@ -45,6 +46,8 @@ describe("what is kept", () => {
     expect(isKept(["notes", "timeline", "home"], viewer)).toBe(true);
     expect(isKept(["notify", "inbox", "all"], viewer)).toBe(true);
     expect(isKept(["social", "friends"], viewer)).toBe(true);
+    expect(isKept(friendKeys.list(""), viewer)).toBe(true);
+    expect(isKept(friendKeys.playing, viewer)).toBe(false);
     expect(isKept(["geo", "lastPins"], viewer)).toBe(true);
     expect(isKept(["geo", "ghost"], viewer)).toBe(false);
     expect(isKept(["identity", "settings"], viewer)).toBe(true);

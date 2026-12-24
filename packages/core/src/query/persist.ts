@@ -1,5 +1,6 @@
 import type { DehydratedState, Query, QueryKey } from "@tanstack/query-core";
 import { goneAt, heldWithout } from "../chat/expiry";
+import { friendKeys } from "../friends/keys";
 
 /**
  * What of the query cache is kept on the device, the same in every app: which
@@ -40,7 +41,7 @@ const isTimeline = (key: QueryKey) => startsWith(key, "chat", "timeline");
 
 /**
  * Whether a query is kept: the chat list and its conversations, their message
- * windows, the unread counts, the friends and their last pins, the home timeline, the
+ * windows, the unread counts, the friends (not what they listen to: that is about now) and their last pins, the home timeline, the
  * notification inbox, the viewer's own profile (`handle`), their settings (the
  * app starts in the look they chose), and what a new note asks for: the note rules with the
  * viewer's agreement, and their usual audience.
@@ -51,7 +52,7 @@ export function isKept(key: QueryKey, viewer: { handle: string }): boolean {
     startsWith(key, "chat", "conversation") ||
     isTimeline(key) ||
     startsWith(key, "chat", "unread") ||
-    startsWith(key, "social", "friends") ||
+    (startsWith(key, "social", "friends") && !startsWith(key, ...friendKeys.playing)) ||
     startsWith(key, "geo", "lastPins") ||
     (startsWith(key, "notes", "timeline", "home") && key.length === 3) ||
     startsWith(key, "notify", "inbox", "all") ||
