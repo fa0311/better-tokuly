@@ -47,6 +47,9 @@ beside rotating refresh tokens.
   takes effect with its commit. It is the one place an account is resolved to
   the person accountable for it; blocks go through it
   ([social](social.md#blocks-and-bots), [notify](notify.md)).
+- **Sessions** are read and written here only. A domain that keeps something per session (push registrations, the
+  devices of secret talks) joins the view `live_sessions (id)`, the sessions that are signed in; how recently
+  accounts were here is answered by `tokuly_identity::activity`.
 - **Minors** (under 18, in two bands: 13–15 and 16–17) start with defaults of
   their own, decided by the age on the day the birthdate is given and stored,
   never recomputed: notes for followers, nearby discovery off, the birthday's

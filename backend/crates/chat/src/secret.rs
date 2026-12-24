@@ -107,8 +107,7 @@ pub(crate) struct GroupDeviceRow {
 
 /// The SQL condition for a device whose session is still signed in (`d`
 /// for `chat_mls_devices`).
-const LIVE: &str =
-    "EXISTS (SELECT 1 FROM sessions s WHERE s.id = d.session_id AND s.revoked_at IS NULL AND s.expires_at > now())";
+const LIVE: &str = "EXISTS (SELECT 1 FROM live_sessions s WHERE s.id = d.session_id)";
 
 /// The group of a secret talk as the server knows it.
 #[derive(Debug, Clone)]

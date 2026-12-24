@@ -374,20 +374,12 @@ impl Admin {
         if row.notified_at.is_some() || !row.notify_users || !row.is_published(Utc::now()) {
             return Ok(Progress::Done);
         }
-        let recipients: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT u.id FROM users u
-             WHERE ($1::uuid IS NULL OR u.id > $1) AND u.deleted_at IS NULL AND u.banned_at IS NULL
-               AND EXISTS (
-                   SELECT 1 FROM sessions s
-                   WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()
-                     AND s.last_active_at > now() - make_interval(days => $2)
-               )
-             ORDER BY u.id LIMIT $3",
+        let recipients = tokuly_identity::activity::active_accounts(
+            &mut *tx,
+            self.cfg.announcement_notify_active_days,
+            row.broadcast_cursor,
+            self.cfg.announcement_notify_chunk,
         )
-        .bind(row.broadcast_cursor)
-        .bind(self.cfg.announcement_notify_active_days)
-        .bind(self.cfg.announcement_notify_chunk)
-        .fetch_all(&mut *tx)
         .await?;
         let Some(last) = recipients.last().copied() else {
             sqlx::query("UPDATE announcements SET notified_at = now() WHERE id = $1")

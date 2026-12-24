@@ -50,13 +50,9 @@ impl PushService for Notify {
                 "PUSH_CHANNEL_UNAVAILABLE",
                 "this server is not set up to deliver through that push channel"
             );
-            // The registration lives and dies with the session; an access
-            // token can outlast its session by a few minutes.
-            let session_device: Option<String> = sqlx::query_scalar("SELECT device_name FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()")
-                .bind(session_id)
-                .bind(user_id)
-                .fetch_optional(&self.core.db)
-                .await?;
+            // The registration lives and dies with the session.
+            let session_device =
+                tokuly_identity::sessions::live_session_device(&self.core, user_id, session_id).await?;
             let Some(session_device) = session_device else {
                 bail!(unauthenticated, "SESSION_REVOKED", "this session has ended");
             };
