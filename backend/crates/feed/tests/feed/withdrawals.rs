@@ -341,3 +341,33 @@ async fn an_edited_note_shows_its_new_words_and_a_followers_note_reaches_friends
     assert!(ctx.profile(None, author.id).await.unwrap().is_empty());
     assert_eq!(ids(&ctx.profile(Some(&friend), author.id).await.unwrap()), vec![id]);
 }
+
+/// Publishing a video and taking it back to draft say no time of their own:
+/// the one that committed last holds, whichever transaction began first.
+#[tokio::test]
+async fn the_change_of_a_video_that_committed_last_holds() {
+    let ctx = start().await;
+    let (owner, friend) = (ctx.app.user("owner").await, ctx.app.user("friend").await);
+    ctx.befriend(&owner, &friend).await;
+    let video = Uuid::now_v7();
+    let posted = entry(&owner, "video.published", ActivityAudience::Friends)
+        .subject(SubjectType::SUBJECT_TYPE_VIDEO, video)
+        .path(format!("/watch/{video}"));
+    let id = ctx.record(posted, 5).await.to_string();
+    let [published, draft] = ctx
+        .app
+        .crossing(
+            tokuly_core::events::Key::of("video", video),
+            ("video.video.published", serde_json::json!({ "video_id": video, "owner_id": owner.id, "visibility": 1 })),
+            ("video.video.unpublished", serde_json::json!({ "video_id": video, "owner_id": owner.id })),
+        )
+        .await;
+    assert_eq!(published.topic, "video.video.published");
+    ctx.feed.handle_event(published.clone()).await.unwrap();
+    assert_eq!(ids(&ctx.profile(Some(&friend), owner.id).await.unwrap()), vec![id]);
+    // The last time is the redrive of the older one.
+    for event in [draft, published] {
+        ctx.feed.handle_event(event).await.unwrap();
+        assert!(ctx.profile(Some(&friend), owner.id).await.unwrap().is_empty(), "a draft is the owner's own");
+    }
+}
