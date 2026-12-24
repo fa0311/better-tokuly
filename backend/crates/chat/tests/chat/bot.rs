@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, extract::State, routing::post};
 use common::*;
-use tokuly_chat::ChatConfig;
+use tokuly_chat::{BotLookup, ChatConfig, Found, Thing};
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -64,8 +64,8 @@ fn answer(content: serde_json::Value, stop_reason: &str) -> Json<serde_json::Val
 }
 
 /// Answers like the Messages API would, steered by marker words in the
-/// question. A question with PLANS asks for the `my_plans` tool when it is
-/// offered, and answers with what the tool returned.
+/// question. A question with LOOK asks for the first tool it is offered whose
+/// name it says, and answers with what the tool returned.
 async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>) -> Json<serde_json::Value> {
     stub.prompts.lock().unwrap().push(body.clone());
     let prompt = text_of(&body["messages"][0]["content"]);
@@ -80,14 +80,15 @@ async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>)
         .find(|block| block["type"] == "tool_result");
     if let Some(result) = tool_result {
         return answer(
-            serde_json::json!([{ "type": "text", "text": format!("予定だよ: {}", text_of(&result["content"])) }]),
+            serde_json::json!([{ "type": "text", "text": format!("見たよ: {}", text_of(&result["content"])) }]),
             "end_turn",
         );
     }
-    let offered = body["tools"].as_array().is_some_and(|tools| tools.iter().any(|tool| tool["name"] == "my_plans"));
-    if question.contains("PLANS") && offered {
+    let tools = body["tools"].as_array().cloned().unwrap_or_default();
+    let named = tools.iter().filter_map(|tool| tool["name"].as_str()).find(|name| question.contains(name));
+    if let Some(name) = named.filter(|_| question.contains("LOOK")) {
         return answer(
-            serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": "my_plans", "input": {} }]),
+            serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": name, "input": { "days": 2 } }]),
             "tool_use",
         );
     }
@@ -145,7 +146,7 @@ async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 1,
+        agreed_wording: 2,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -180,7 +181,7 @@ async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
             "Assist",
             "SetAiMessageConsent",
             user,
-            &SetAiMessageConsentRequest { allow, wording: 2, ..Default::default() },
+            &SetAiMessageConsentRequest { allow, wording: 3, ..Default::default() },
         )
         .await
         .unwrap();
@@ -597,7 +598,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 1,
+        agreed_wording: 2,
         ..Default::default()
     };
     for other in [
@@ -718,42 +719,57 @@ async fn a_block_silences_the_bot() {
     assert_eq!(add_members(&ctx, &hanako, &group.id, &[bot]).await.unwrap_err(), "BOT_BLOCKED");
 }
 
-/// The plans domain, as the bridge gives it: the same plans for whoever asks.
-struct FakePlans(Vec<tokuly_chat::BotPlan>);
+/// A tool as the bridge gives it: the same things for whoever asks.
+struct FakeLookup {
+    leave: BotTool,
+    name: &'static str,
+    list: &'static str,
+    things: Vec<Thing>,
+    asked_with: Mutex<Vec<serde_json::Value>>,
+}
 
-#[async_trait::async_trait]
-impl tokuly_chat::PersonalPlans for FakePlans {
-    async fn plans_for_assistant(&self, _user_id: Uuid) -> tokuly_core::prelude::AppResult<Vec<tokuly_chat::BotPlan>> {
-        Ok(self.0.clone())
+impl FakeLookup {
+    fn new(leave: BotTool, name: &'static str, list: &'static str, things: Vec<Thing>) -> Arc<Self> {
+        Arc::new(Self { leave, name, list, things, asked_with: Mutex::default() })
     }
 }
 
-/// A plan whose title and place `authors` wrote; `hosting`: the asker organizes it.
-fn plan(title: &str, place: &str, authors: &[&TestUser], hosting: bool) -> tokuly_chat::BotPlan {
-    plan_by(title, place, authors, authors, hosting)
+#[async_trait::async_trait]
+impl BotLookup for FakeLookup {
+    fn leave(&self) -> BotTool {
+        self.leave
+    }
+
+    fn name(&self) -> &'static str {
+        self.name
+    }
+
+    fn description(&self) -> &'static str {
+        "for a test"
+    }
+
+    async fn look_up(&self, _: Uuid, arguments: &serde_json::Value) -> tokuly_core::prelude::AppResult<Found> {
+        self.asked_with.lock().unwrap().push(arguments.clone());
+        Ok(Found { list: self.list, things: self.things.clone(), ..Found::default() })
+    }
+}
+
+fn ids(people: &[&TestUser]) -> Vec<Uuid> {
+    people.iter().map(|user| user.id).collect()
+}
+
+/// A plan whose title and place `authors` wrote.
+fn plan(title: &str, place: &str, authors: &[&TestUser]) -> Thing {
+    plan_by(title, place, authors, authors)
 }
 
 /// A plan whose title `title_authors` wrote and whose place `place_authors` did.
-fn plan_by(
-    title: &str,
-    place: &str,
-    title_authors: &[&TestUser],
-    place_authors: &[&TestUser],
-    hosting: bool,
-) -> tokuly_chat::BotPlan {
-    tokuly_chat::BotPlan {
-        title: title.into(),
-        emoji: "🎤".into(),
-        when: "2026-12-01 10:00 (Asia/Tokyo)".into(),
-        place: place.into(),
-        address: String::new(),
-        my_answer: if hosting { "going" } else { "maybe" },
-        hosting,
-        title_authors: title_authors.iter().map(|user| user.id).collect(),
-        place_authors: place_authors.iter().map(|user| user.id).collect(),
-        title_withheld: false,
-        place_withheld: false,
-    }
+fn plan_by(title: &str, place: &str, title_authors: &[&TestUser], place_authors: &[&TestUser]) -> Thing {
+    Thing::own()
+        .with("when", "2026-12-01 10:00 (Asia/Tokyo)")
+        .with("my_answer", "maybe")
+        .by(&ids(title_authors), [("title", title.into())])
+        .by(&ids(place_authors), [("place", place.into()), ("address", "".into())])
 }
 
 async fn set_tool(ctx: &Ctx, user: &TestUser, tool: BotTool, allowed: bool) -> AssistSettings {
@@ -781,22 +797,23 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     // A plan of a host who lets AI services read their words, one of a host who never answered, and the asker's own.
     let (hana, ken) = (ctx.app.user("hana").await, ctx.app.user("ken").await);
     consent(&ctx, &hana, true).await;
-    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![
-        plan("カラオケ", "渋谷駅 ハチ公前", &[&hana], false),
-        plan("ひみつの会", "ken の家", &[&ken], false),
-        plan("自分の勉強会", "図書館", &[&taro], true),
+    let plans = vec![
+        plan("カラオケ", "渋谷駅 ハチ公前", &[&hana]),
+        plan("ひみつの会", "ken の家", &[&ken]),
+        plan("自分の勉強会", "図書館", &[&taro]),
         // A co-host who does not consent keeps the title and the place back, whoever else organizes it.
-        plan("合同練習", "第二体育館", &[&hana, &ken], false),
-        plan("みんなの打ち上げ", "駅前の焼肉屋", &[&taro, &ken], true),
+        plan("合同練習", "第二体育館", &[&hana, &ken]),
+        plan("みんなの打ち上げ", "駅前の焼肉屋", &[&taro, &ken]),
         // Per field: hana wrote the title, ken (a former co-host, say) fixed the place.
-        plan_by("駅伝の応援", "ken が直した集合場所", &[&hana], &[&hana, &ken], false),
-    ])));
+        plan_by("駅伝の応援", "ken が直した集合場所", &[&hana], &[&hana, &ken]),
+    ];
+    ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_PLANS, "my_plans", "plans", plans));
     let bot = bot_id(&ctx, &taro).await;
     let direct = open_bot(&ctx, &taro).await;
     assert!(settings_of(&ctx, &taro).await.bot_tools_allowed.is_empty(), "nothing until the person allows it");
 
     // Not allowed: the model is offered no tool, and is not told it could look.
-    ask(&ctx, &taro, &direct.id, "PLANS 明日の集合どこだっけ？").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans 明日の集合どこだっけ？").await;
     assert_eq!(stub.count(), 1);
     assert!(!offered_tools(&stub));
     assert!(!stub.last_system().contains("my_plans"));
@@ -807,7 +824,7 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
         settings.bot_tools_allowed.iter().map(|tool| tool.as_known()).collect::<Vec<_>>(),
         [Some(BotTool::BOT_TOOL_PLANS)]
     );
-    ask(&ctx, &taro, &direct.id, "PLANS 明日の集合どこだっけ？").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans 明日の集合どこだっけ？").await;
     assert_eq!(stub.count(), 3, "the question, then the answer with the tool's result");
     assert!(offered_tools(&stub));
     assert!(stub.last_system().contains("my_plans"));
@@ -825,9 +842,14 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     for words in ["合同練習", "第二体育館", "みんなの打ち上げ", "駅前の焼肉屋"] {
         assert!(!sent.contains(words), "a co-host's consent is needed too: {words}");
     }
-    assert!(sent.contains("title_withheld") && sent.contains("maybe"), "the time and the asker's answer stay");
+    assert!(sent.contains("withheld") && sent.contains("maybe"), "the time and the asker's answer stay");
     assert!(sent.contains("駅伝の応援"), "a field everyone who wrote it allows goes");
-    assert!(!sent.contains("ken が直した集合場所") && sent.contains("place_withheld"), "the other is left out");
+    assert!(!sent.contains("ken が直した集合場所"), "the other is left out");
+    let told = replies.last().unwrap().text.split_once(": ").unwrap().1;
+    let told: serde_json::Value = serde_json::from_str(told).unwrap();
+    assert_eq!(told["plans"][5]["withheld"], serde_json::json!(["place"]), "it is said what is missing");
+    assert!(told["plans"][0].get("withheld").is_none(), "an empty field is not one held back");
+    assert!(told.get("some_left_out").is_none());
     assert!(sent.contains("自分の勉強会") && sent.contains("図書館"));
 
     // What the bot said about the plans repeats hana's words: it goes along with a later question
@@ -844,9 +866,10 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
     agree(&ctx, &owner).await;
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
     let before = stub.count();
-    ask(&ctx, &owner, &group.id, "@tokuly_bot PLANS 集合どこ？").await;
+    ask(&ctx, &owner, &group.id, "@tokuly_bot LOOK my_plans 集合どこ？").await;
     assert_eq!(stub.count(), before + 1);
     assert!(!offered_tools(&stub));
+    assert!(stub.last_system().contains("in your own conversation with the person who asks"));
 
     // Turned off again, and a tool the server does not know.
     assert!(set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, false).await.bot_tools_allowed.is_empty());
@@ -864,6 +887,85 @@ async fn the_bot_looks_at_the_askers_plans_once_allowed_and_only_in_its_direct_c
         .await,
         "BOT_TOOL_INVALID"
     );
+}
+
+/// What friends show the asker (their timetable, their place on the map) goes only with the
+/// friend's own yes, whole or not at all, and each switch opens its own tools only.
+#[tokio::test]
+async fn what_a_friend_shows_the_asker_goes_to_the_ai_with_the_friends_yes_only() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let (hana, ken) = (ctx.app.user("hana").await, ctx.app.user("ken").await);
+    consent(&ctx, &hana, true).await;
+    let friends = FakeLookup::new(
+        BotTool::BOT_TOOL_TIMETABLE,
+        "friend_timetables",
+        "friends",
+        vec![
+            Thing::about(hana.id).with("friend", "はな").with("first_class", "数学"),
+            Thing::about(ken.id).with("friend", "けん").with("first_class", "体育"),
+        ],
+    );
+    ctx.chat.add_bot_lookup(friends.clone());
+    ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_PLANS, "my_plans", "plans", Vec::new()));
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+
+    // Leave for the plans is none for the timetable.
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await;
+    ask(&ctx, &taro, &direct.id, "LOOK friend_timetables 1限なに？").await;
+    assert!(friends.asked_with.lock().unwrap().is_empty());
+    assert!(!stub.last_system().contains("friend_timetables"));
+
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
+    ask(&ctx, &taro, &direct.id, "LOOK friend_timetables 1限なに？").await;
+    assert_eq!(*friends.asked_with.lock().unwrap(), [serde_json::json!({ "days": 2 })]);
+    let sent = stub.last_body().to_string();
+    assert!(sent.contains("はな") && sent.contains("数学"));
+    assert!(
+        !sent.contains("けん") && !sent.contains("体育"),
+        "nothing of who said no yes, not even that they are there"
+    );
+    assert!(sent.contains("some_left_out"), "that something is missing, not whose");
+    for person in [&taro, &hana, &ken] {
+        assert!(!sent.contains(&person.id.to_string()) && !sent.contains(&person.handle), "no IDs or handles");
+    }
+
+    // The answer repeats hana's lessons, so it goes along later only while hana's yes stands.
+    ask(&ctx, &taro, &direct.id, "ありがとう").await;
+    assert!(stub.last_prompt().contains("数学"));
+    consent(&ctx, &hana, false).await;
+    ask(&ctx, &taro, &direct.id, "LOOK friend_timetables もういっかい").await;
+    let sent = stub.last_body().to_string();
+    assert!(!sent.contains("数学") && !sent.contains("はな"), "{sent}");
+    let last = answers(&ctx, &taro, &direct.id, bot).await;
+    assert!(last.last().unwrap().text.contains(r#""friends":[]"#));
+}
+
+/// A yes given before the question named what the bot looks up counts for nothing any more, and
+/// one to an older wording is refused.
+#[tokio::test]
+async fn a_yes_to_the_question_as_it_was_before_the_tools_is_asked_for_again() {
+    let (ctx, _stub) = start_with_stub(|_| {}).await;
+    let hana = ctx.app.user("hana").await;
+    consent(&ctx, &hana, true).await;
+    agree(&ctx, &hana).await;
+    for query in [
+        "UPDATE chat_ai_user_settings SET message_use_wording = 2 WHERE user_id = $1",
+        "UPDATE chat_bot_agreements SET wording = 1 WHERE user_id = $1",
+    ] {
+        sqlx::query(query).bind(hana.id).execute(&ctx.app.core.db).await.unwrap();
+    }
+    let settings = settings_of(&ctx, &hana).await;
+    assert!(!settings.allow_message_use && !settings.message_use_answered && !settings.bot_recipient_agreed);
+    let older = SetAiMessageConsentRequest { allow: true, wording: 2, ..Default::default() };
+    assert_eq!(ctx.reason("Assist", "SetAiMessageConsent", &hana, &older).await, "AI_QUESTION_OUTDATED");
+
+    // Who said no to less is not asked about more.
+    let no = SetAiMessageConsentRequest { allow: false, wording: 2, ..Default::default() };
+    let _: SetAiMessageConsentResponse = ctx.call("Assist", "SetAiMessageConsent", &hana, &no).await.unwrap();
+    let settings = settings_of(&ctx, &hana).await;
+    assert!(!settings.allow_message_use && settings.message_use_answered);
 }
 
 #[tokio::test]
@@ -1038,7 +1140,8 @@ async fn the_bot_leaves_out_who_was_found_too_young() {
     let bot = bot_id(&ctx, &owner).await;
     let direct = open_bot(&ctx, &owner).await;
     add_members(&ctx, &owner, &group.id, &[bot]).await.unwrap();
-    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[child], false)])));
+    let plans = vec![plan("カラオケ", "渋谷駅", &[child])];
+    ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_PLANS, "my_plans", "plans", plans));
     set_tool(&ctx, &owner, BotTool::BOT_TOOL_PLANS, true).await;
     consent(&ctx, child, true).await;
     consent(&ctx, friend, true).await;
@@ -1059,7 +1162,7 @@ async fn the_bot_leaves_out_who_was_found_too_young() {
     assert!(stub.last_prompt().contains("こどもの秘密"));
     forward(&direct.id).await;
     assert!(stub.last_prompt().contains("こどもの秘密"));
-    ask(&ctx, &owner, &direct.id, "PLANS 集合どこ？").await;
+    ask(&ctx, &owner, &direct.id, "LOOK my_plans 集合どこ？").await;
     assert!(stub.last_body().to_string().contains("カラオケ"));
 
     ctx.correct_age(child, 10).await;
@@ -1073,9 +1176,9 @@ async fn the_bot_leaves_out_who_was_found_too_young() {
     let before = stub.count();
     forward(&direct.id).await;
     assert_eq!(stub.count(), before, "the forward is not sent");
-    ask(&ctx, &owner, &direct.id, "PLANS 集合どこだっけ？").await;
+    ask(&ctx, &owner, &direct.id, "LOOK my_plans 集合どこだっけ？").await;
     let sent = stub.last_body().to_string();
-    assert!(sent.contains("title_withheld") && sent.contains("place_withheld"), "{sent}");
+    assert!(sent.contains(r#"\"withheld\":[\"title\",\"place\"]"#), "{sent}");
     for words in ["カラオケ", "渋谷駅", "こどもの秘密"] {
         assert!(!sent.contains(words), "{words}: {sent}");
     }
@@ -1126,10 +1229,11 @@ async fn the_bot_does_not_answer_who_was_shut_out_since_they_asked() {
 async fn an_agreement_to_the_bot_given_under_a_wrong_age_does_not_count_again() {
     let (ctx, stub) = start_with_stub(|_| {}).await;
     let taro = ctx.app.user("taro").await;
-    ctx.chat.set_personal_plans(Arc::new(FakePlans(vec![plan("カラオケ", "渋谷駅", &[&taro], true)])));
+    let plans = vec![plan("カラオケ", "渋谷駅", &[&taro])];
+    ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_PLANS, "my_plans", "plans", plans));
     let direct = open_bot(&ctx, &taro).await;
     set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await;
-    ask(&ctx, &taro, &direct.id, "PLANS 集合どこ？").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans 集合どこ？").await;
     let before = stub.count();
     assert!(stub.last_body().to_string().contains("カラオケ"));
 
@@ -1137,14 +1241,14 @@ async fn an_agreement_to_the_bot_given_under_a_wrong_age_does_not_count_again() 
     ctx.correct_age(&taro, 20).await;
     let settings = settings_of(&ctx, &taro).await;
     assert!(!settings.bot_recipient_agreed && settings.bot_tools_allowed.is_empty());
-    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans もう一回").await;
     assert_eq!(stub.count(), before);
 
     // Agreed anew, to the same recipient and tool as before: each counts, and each by itself.
     assert!(agree(&ctx, &taro).await.bot_tools_allowed.is_empty());
-    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans もう一回").await;
     assert!(!offered_tools(&stub));
     assert_eq!(set_tool(&ctx, &taro, BotTool::BOT_TOOL_PLANS, true).await.bot_tools_allowed.len(), 1);
-    ask(&ctx, &taro, &direct.id, "PLANS もう一回").await;
+    ask(&ctx, &taro, &direct.id, "LOOK my_plans もう一回").await;
     assert!(offered_tools(&stub));
 }

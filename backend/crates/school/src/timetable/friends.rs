@@ -31,7 +31,7 @@ fn not_shared() -> AppError {
 impl School {
     /// The current terms of `friends` that are shared with `viewer`, by
     /// owner, after `after`.
-    async fn shared_current_terms(
+    pub(crate) async fn shared_current_terms(
         &self,
         viewer: Uuid,
         friends: &[Uuid],

@@ -76,7 +76,9 @@ beforeEach(() => {
       setBotToolAllowed: change(
         "plans",
         ({ tool, allowed }: { tool: chat.BotTool; allowed: boolean }) => ({
-          botToolsAllowed: allowed ? [tool] : [],
+          botToolsAllowed: allowed
+            ? [...settings.botToolsAllowed, tool]
+            : settings.botToolsAllowed.filter((one) => one !== tool),
         }),
       ),
       setOwnApiKey: change(
@@ -144,7 +146,7 @@ it("keeps what was typed when the server refuses the key", async () => {
   expect(screen.getByTestId("own-key-OPENAI").props.value).toBe("sk-bad");
 });
 
-it("lets the bot look at plans and be talked to only while it is on", async () => {
+it("lets the bot look at plans and the timetable and be talked to only while it is on", async () => {
   await show();
   await screen.findByTestId("ai-bot");
   expect(screen.getByTestId("ai-bot-plans").props.disabled).toBe(true);
@@ -153,6 +155,11 @@ it("lets the bot look at plans and be talked to only while it is on", async () =
   await waitFor(() => expect(screen.getByTestId("ai-bot-plans").props.disabled).toBe(false));
   await flip("ai-bot-plans", true);
   await waitFor(() => expect(settings.botToolsAllowed).toEqual([chat.BotTool.PLANS]));
+  // Each thing is a leave of its own.
+  expect(screen.getByTestId("ai-bot-timetable").props.value).toBe(false);
+  await flip("ai-bot-timetable", true);
+  await flip("ai-bot-plans", false);
+  await waitFor(() => expect(settings.botToolsAllowed).toEqual([chat.BotTool.TIMETABLE]));
   await press("ai-bot-talk");
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "c-bot" } }),

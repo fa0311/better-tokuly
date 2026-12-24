@@ -1,4 +1,4 @@
-import type { chat } from "@tokuly/api";
+import { chat } from "@tokuly/api";
 import { isNotAgreed } from "./assist";
 
 /** Whether `text` mentions `@handle` as a word (not `@handle2`, not `mail@handle`). */
@@ -30,7 +30,7 @@ export function botHint(
  * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
  * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
  */
-const BOT_AGREEMENT_WORDING = 1;
+const BOT_AGREEMENT_WORDING = 2;
 
 /** How often one tap is tried while the recipient keeps changing. */
 const TRIES = 3;
@@ -78,6 +78,24 @@ export const botAgreementPoints = (recipient: chat.AssistRecipient) =>
   [
     "bot.consent.conversation",
     "bot.consent.plans",
+    "bot.consent.timetable",
+    "bot.consent.map",
     ...(recipient.ownKey ? (["assist.consent.ownKey"] as const) : []),
     "bot.consent.takeBack",
   ] as const;
+
+/**
+ * What the person can let the bot look at (`SetBotToolAllowed`), in the order of the settings: each
+ * a switch of its own, off until they turn it on, with its words (`chat:<label>`, `chat:<hint>`).
+ */
+export const BOT_TOOL_SWITCHES = [
+  { id: "plans", tool: chat.BotTool.PLANS, label: "bot.plansTool", hint: "bot.plansToolHint" },
+  {
+    id: "timetable",
+    tool: chat.BotTool.TIMETABLE,
+    label: "bot.timetableTool",
+    hint: "bot.timetableToolHint",
+  },
+] as const;
+
+export type BotToolSwitch = (typeof BOT_TOOL_SWITCHES)[number];

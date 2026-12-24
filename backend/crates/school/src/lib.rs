@@ -9,6 +9,7 @@
 //!   the study log, totals, streaks, the heatmap, who is studying, cheers.
 //! - [`rooms`]: study rooms, whose members are the study sessions inside them.
 //! - `exams`, `assignments`: exam periods and homework with reminders.
+//! - [`assistant`]: what a person's own assistant may be told of timetables.
 //! - `profile`, `hooks`: what the domain plugs into profiles, reports,
 //!   realtime topics and the data export; `cleanup` and `workers` react to
 //!   other domains and run the periodic sweep.
@@ -33,6 +34,7 @@ use tokuly_identity::Identity;
 use tokuly_proto::school::{SchoolEvent, school_event::Event as Push};
 
 mod assignments;
+pub mod assistant;
 mod cleanup;
 pub mod config;
 pub mod events;

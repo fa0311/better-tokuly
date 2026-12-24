@@ -99,7 +99,7 @@ test("an operator offers a local model, a person picks it, and other people's me
       friend,
     );
     // Nobody's messages are used before they said yes.
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 2 }, friend);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 3 }, friend);
     await page.goto("/settings/chat-ai");
     // The choice is saved first and shown once the server took it.
     const local = page.getByRole("radio", { name: "OpenAI互換（LM Studio など）" });
@@ -164,7 +164,7 @@ test("whether others may use one's messages is asked in the settings, and is a s
   await expect(question).toContainText("相手がえらんだAIサービス");
   expect(await stored()).toEqual([false, false]);
   await question.getByRole("button", { name: "いいよ" }).click();
-  const toggle = page.getByRole("switch", { name: "AI に自分のメッセージを使ってもいい" });
+  const toggle = page.getByRole("switch", { name: "AI に自分のメッセージなどを使ってもいい" });
   await expect(toggle).toBeChecked();
   expect(await stored()).toEqual([true, true]);
   await toggle.click();

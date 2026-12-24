@@ -34,7 +34,7 @@ use url::Url;
 use super::{
     MAX_ATTEMPTS, ai_refused, ai_unavailable,
     settings::{Route, ensure_agreed},
-    tools::PlansTool,
+    tools::BotTools,
 };
 use crate::Chat;
 
@@ -138,24 +138,6 @@ impl HttpClientExt for GuardedHttp {
     }
 }
 
-/// The tools a run may use: none unless the asker allowed them
-/// (`BotTool`, see [`super::tools`]).
-#[derive(Default)]
-pub(crate) struct BotTools {
-    pub plans: Option<PlansTool>,
-}
-
-impl BotTools {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.plans.is_none()
-    }
-
-    /// Everyone whose words the tools showed the model in this run.
-    pub(crate) fn sources(&self) -> Vec<Uuid> {
-        self.plans.as_ref().map(PlansTool::sources).unwrap_or_default()
-    }
-}
-
 /// Why a run gave no answer.
 #[derive(Debug)]
 pub(crate) enum Failure {
@@ -250,13 +232,11 @@ impl Connected {
         turns: usize,
     ) -> Result<String, Failure> {
         self.refused.store(false, Ordering::Relaxed);
-        let mut builder = AgentBuilder::new(self.model.clone())
+        let builder = AgentBuilder::new(self.model.clone())
             .preamble(system)
             .max_tokens(u64::from(MAX_TOKENS))
-            .additional_params(serde_json::Value::Object(merged(&self.extra, fields)));
-        if let Some(plans) = &tools.plans {
-            builder = builder.tool(plans.clone());
-        }
+            .additional_params(serde_json::Value::Object(merged(&self.extra, fields)))
+            .dynamic_tools(tools.all());
         let answered = builder.build().prompt(prompt).max_turns(turns).await;
         // A declined answer must never pass for one: rig reads a Chat Completions `refusal` as
         // text, so the transport's note decides, whatever the run returned.

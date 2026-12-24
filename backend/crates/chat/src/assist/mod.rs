@@ -45,9 +45,10 @@ pub(crate) mod settings;
 mod svc;
 pub(crate) mod tools;
 
-use agent::{BotTools, Connected, Failure};
+use agent::{Connected, Failure};
 use consent::Sorted;
 use settings::{NoRoute, Route};
+use tools::BotTools;
 
 /// Longest draft that can be rewritten, in characters.
 const MAX_DRAFT_CHARS: usize = 2000;

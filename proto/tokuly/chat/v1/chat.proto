@@ -1694,7 +1694,9 @@ service AssistService {
   rpc RemoveOwnApiKey(RemoveOwnApiKeyRequest) returns (RemoveOwnApiKeyResponse);
   // The caller's answer to whether other people's reply suggestions and
   // translations, and Tokuly Bot's answers to them, may send the caller's
-  // messages (and what they wrote into shared plans) to an AI service: the
+  // messages (what they wrote into shared plans and as instructions for the
+  // bot included), and what the caller shows those people in the app (their
+  // timetable, their place on the map, with their name) to an AI service: the
   // server's or one those people chose. One answer per person, whoever asks
   // and wherever it goes; kept with its time and the question's wording.
   // Errors: AI_QUESTION_OUTDATED (a yes to a `wording` that is not today's;
@@ -1735,7 +1737,7 @@ service AssistService {
   // nothing is changed: read the settings again and ask), AI_DISABLED,
   // AI_TURNED_OFF and AI_PROVIDER_UNAVAILABLE (nobody would receive it).
   rpc SetBotEnabled(SetBotEnabledRequest) returns (SetBotEnabledResponse);
-  // Lets Tokuly Bot use one of the caller's own things (a BotTool) when it
+  // Lets Tokuly Bot look at something the caller can see (a BotTool) when it
   // answers them, or stops it. Each is off until the caller turns it on, and
   // used only in the caller's direct conversation with the bot: in a group
   // the answer would show it to everyone there.
@@ -1743,12 +1745,17 @@ service AssistService {
   rpc SetBotToolAllowed(SetBotToolAllowedRequest) returns (SetBotToolAllowedResponse);
 }
 
-// What Tokuly Bot may look at for the person it answers, with their leave.
+// What Tokuly Bot may look at for the person it answers, with their leave:
+// never more than they could open themselves, and what is somebody else's
+// only with that person's yes (SetAiMessageConsent).
 enum BotTool {
   BOT_TOOL_UNSPECIFIED = 0;
   // Their plans from yesterday on: title, time, place, their answer (not
   // the other people in them, nor descriptions and comments).
   BOT_TOOL_PLANS = 1;
+  // Timetables: their own, and those friends show them (with the friend's
+  // name), a few days at a time.
+  BOT_TOOL_TIMETABLE = 2;
 }
 
 // The AI services the assistant can send text to.
@@ -1812,7 +1819,7 @@ message AssistSettings {
   bool off = 3;
   repeated OwnApiKey own_keys = 6;
   // The caller said yes to other people's AI requests using their messages
-  // (SetAiMessageConsent).
+  // and what they show those people (SetAiMessageConsent).
   bool allow_message_use = 7;
   // Tokuly Bot's account; unset when the bot does not work on this server
   // (no AI provider, or switched off by the operator).
@@ -1870,8 +1877,9 @@ message RemoveOwnApiKeyResponse {
 message SetAiMessageConsentRequest {
   bool allow = 1;
   // Which wording of the question the caller was shown, kept with the
-  // answer. Now 2 (1 was the switch from before answers were recorded). It is
-  // raised when the question comes to name something more.
+  // answer. Now 3 (1 was the switch from before answers were recorded, 2 named
+  // messages and plans only). It is raised when the question comes to name
+  // something more.
   int32 wording = 2;
 }
 
@@ -1900,7 +1908,7 @@ message SetBotEnabledRequest {
   // use, there. Unset: only the switch changes.
   AssistRecipient agreed_recipient = 2;
   // With `agreed_recipient`: which wording of the question the caller was
-  // shown, kept with the agreement. Now 1. It is raised when the bot comes to
+  // shown, kept with the agreement. Now 2. It is raised when the bot comes to
   // send something the question did not name; any other one, or none, is refused
   // (AI_RECIPIENT_NOT_AGREED).
   int32 agreed_wording = 3;

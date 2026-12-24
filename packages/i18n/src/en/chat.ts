@@ -649,7 +649,7 @@ export default {
     },
     consent: {
       title: "Before you use AI assist",
-      lead: "AI assist sends text to the AI service “{{recipient}}”. It is only sent when you use it, and never with names or IDs.",
+      lead: "AI assist sends text to the AI service “{{recipient}}”. It is only sent when you use it, and never with your name or ID.",
       rewrite: "Rewrite: the draft you are typing",
       suggest:
         "Reply ideas: the recent text of this chat (marked only as “me” and “other”; messages of people who didn’t allow it are left out)",
@@ -684,11 +684,11 @@ export default {
     saved: "Saved!",
   },
   aiConsent: {
-    label: "AI may use my messages",
+    label: "AI may use my messages and more",
     // What is asked. Naming something more that is sent: a new wording (`AI_MESSAGE_USE_WORDING`).
     question:
-      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages in those conversations, and what you wrote into plans you share? They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
-    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages in those conversations, and what you wrote into plans you share, are sent to it. They may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added.",
+      "When people you talk with use an AI (reply ideas, translations, Tokuly Bot), may it read your messages and bot instructions in those conversations, and what you wrote into plans you share? When a friend asks Tokuly Bot, the timetable you show them and where you are on the map (the area, the place, being at home or school, never coordinates) are sent too, with your name. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
+    hint: "When on, and people you talk with use an AI (reply ideas, translations, Tokuly Bot), your messages and bot instructions in those conversations, and what you wrote into plans you share, are sent to it. When a friend asks Tokuly Bot, the timetable you show them and where you are on the map (the area, the place, being at home or school, never coordinates) are sent too, with your name. All of it may go to an AI service those people chose. If someone forwards your message, the same goes for the people there. Your name and ID are never added to messages.",
     unanswered: "Nothing of yours is sent until you answer",
     leftOutShort: "An AI wasn't shown your messages",
     leftOut: "An AI was used in this chat. It was not shown your messages",
@@ -706,6 +706,9 @@ export default {
     plansTool: "Let it see my plans",
     plansToolHint:
       'When on, ask in your DM with Tokuly Bot things like "where are we meeting tomorrow?" and it looks at your plans (title, time, place, your answer) to reply. It never sees who else is going or the notes, and never uses them in groups.',
+    timetableTool: "Let it see timetables",
+    timetableToolHint:
+      'When on, ask in your DM with Tokuly Bot things like "what\'s my first class tomorrow?" or "who is free this afternoon?" and it looks at your timetable and the ones friends show you (only from those who allow AI use, with their names) to reply. It never uses them in groups.',
     leftOut:
       "It answered without the messages of people who didn't allow AI use (only you see this)",
     invite: "Invite Tokuly Bot",
@@ -727,8 +730,11 @@ export default {
       title: "Before you talk to Tokuly Bot",
       lead: "What you ask Tokuly Bot is sent to the AI service “{{recipient}}”, never with names or IDs.",
       conversation:
-        "Your message and the conversation before it (from other people, only those who allow it)",
+        "Your message, the conversation before it and the chat's instructions for the bot (from other people, only those who allow it)",
       plans: "Your plans, when you ask in your DM and “Let it see my plans” is on",
+      timetable:
+        "Timetables, when you ask in your DM and “Let it see timetables” is on: yours, and those of friends who allow it, with their names",
+      map: "Places on the map, when you ask in your DM and “Let it see the map” is on, and where friends who allow it are, with their names and never coordinates",
       takeBack: "Turning Tokuly Bot off takes this OK back",
       agree: "Got it, talk to it",
     },

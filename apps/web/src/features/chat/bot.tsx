@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { chat, type common } from "@tokuly/api";
-import { botAgreementPoints, botHint, enableBot } from "@tokuly/core/chat";
+import type { chat, common } from "@tokuly/api";
+import {
+  BOT_TOOL_SWITCHES,
+  type BotToolSwitch,
+  botAgreementPoints,
+  botHint,
+  enableBot,
+} from "@tokuly/core/chat";
 import { Bot, ChevronRight, MessageCircle } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -173,9 +179,6 @@ export function BotSettingsSection({
   const { talk, opening, question } = useTalkToBot(settings, onOpen);
   const on = useEnableBot();
   const off = useAssistSettingsChange(() => assistClient().setBotEnabled({ enabled: false }));
-  const changePlans = useAssistSettingsChange((allowed: boolean) =>
-    assistClient().setBotToolAllowed({ tool: chat.BotTool.PLANS, allowed }),
-  );
   if (!settings.bot) return null;
   return (
     <section className="rounded-card bg-surface p-4" data-testid="bot-settings">
@@ -200,14 +203,10 @@ export function BotSettingsSection({
             </Button>
           </div>
         )}
-        {/* What it may look at, the asker's own things, each with their leave (off until turned on). */}
-        <SwitchRow
-          label={t("bot.plansTool")}
-          hint={t("bot.plansToolHint")}
-          checked={settings.botToolsAllowed.includes(chat.BotTool.PLANS)}
-          disabled={!settings.botEnabled || changePlans.isPending}
-          onChange={(allowed) => changePlans.mutate(allowed)}
-        />
+        {/* What it may look at of what the asker can see, each with their leave (off until turned on). */}
+        {BOT_TOOL_SWITCHES.map((entry) => (
+          <ToolSwitch key={entry.id} settings={settings} entry={entry} />
+        ))}
       </div>
       <Button
         className="mt-2"
@@ -222,6 +221,22 @@ export function BotSettingsSection({
       {question}
       {on.question}
     </section>
+  );
+}
+
+function ToolSwitch({ settings, entry }: { settings: chat.AssistSettings; entry: BotToolSwitch }) {
+  const { t } = useTranslation("chat");
+  const change = useAssistSettingsChange((allowed: boolean) =>
+    assistClient().setBotToolAllowed({ tool: entry.tool, allowed }),
+  );
+  return (
+    <SwitchRow
+      label={t(entry.label)}
+      hint={t(entry.hint)}
+      checked={settings.botToolsAllowed.includes(entry.tool)}
+      disabled={!settings.botEnabled || change.isPending}
+      onChange={(allowed) => change.mutate(allowed)}
+    />
   );
 }
 

@@ -20,7 +20,7 @@ const useAnswer = () =>
   );
 
 /**
- * 「AI に自分のメッセージを使ってもいい」: whether the people one talks with may have an AI read
+ * 「AI に自分のメッセージなどを使ってもいい」: whether the people one talks with may have an AI read
  * one's messages. A question until it is answered, a switch from then on. In the AI settings and
  * the privacy settings; stored by the chat domain.
  */

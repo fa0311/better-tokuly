@@ -34,6 +34,7 @@ use tokuly_core::{
 };
 
 mod app;
+mod bot_lookups;
 mod bridges;
 #[cfg(test)]
 mod every_age;

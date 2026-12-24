@@ -1,13 +1,22 @@
 //! What Tokuly Bot may look at for the person it answers (`BotTool`), with
-//! their leave: a row per tool in `chat_bot_tool_consents`, none until they
+//! their leave: a row per switch in `chat_bot_tool_consents`, none until they
 //! turn one on. A tool runs only in the asker's own direct conversation with
 //! the bot ([`super::bot`]): in a group its answer would show everyone there
-//! what the asker holds.
+//! what the asker holds or may see.
 //!
 //! The things themselves live in other domains, which this one does not
-//! depend on: each is a small trait here (`PersonalPlans`) that
-//! `crates/server/src/bridges.rs` implements over the owner's documented
-//! read API (`tokuly_plans::Plans::plans_for_assistant`).
+//! depend on: each tool is a [`BotLookup`] that `crates/server/src/bridges.rs`
+//! implements over the owning domain's read API for assistants
+//! (`tokuly_plans::Plans::plans_for_assistant`), which answers with what the
+//! asker's own screens would show them and decides nothing anew. A lookup
+//! says who each part of its answer comes from ([`Thing`]); here, in the one
+//! place every answer passes ([`Looking::answer`]), a part goes to the AI
+//! service only when everyone it comes from, the asker aside, said yes
+//! ([`Chat::ai_message_use_allowed`]).
+//!
+//! What a tool is asked with is written by the model and what it answers was
+//! written by people: neither decides anything here. The arguments choose
+//! among what the asker may see, never whose eyes it is seen with.
 use std::{
     collections::HashSet,
     sync::{Arc, Mutex, PoisonError},
@@ -15,144 +24,195 @@ use std::{
 
 use async_trait::async_trait;
 use buffa::Enumeration as _;
-use rig_agent::tool::{Tool, ToolContext};
-use serde::Serialize;
+use rig_core::{
+    message::ToolName,
+    tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput},
+};
+use serde_json::{Map, Value, json};
 use tokuly_core::prelude::*;
 use tokuly_proto::chat::BotTool;
 
+use super::consent::MessageUse;
 use crate::Chat;
 
-/// One of the person's plans, as the plans domain lets their assistant be
-/// told: what, when, where, and their own part in it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct BotPlan {
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub title: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub emoji: String,
-    /// In the plan's own zone (`2026-12-01 10:00–12:00 (Asia/Tokyo)`), a day
-    /// (`2026-12-01`) or `undecided`.
-    pub when: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub place: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub address: String,
-    /// `invited` (no answer yet), `going`, `maybe` or `waitlisted`.
-    pub my_answer: &'static str,
-    /// The asker is its host or a co-host.
-    pub hosting: bool,
-    /// Everyone who ever wrote the title or the emoji: never sent, for their
-    /// consent.
-    #[serde(skip)]
-    pub title_authors: Vec<Uuid>,
-    /// Everyone who ever wrote the place's name or address: never sent, for
-    /// their consent.
-    #[serde(skip)]
-    pub place_authors: Vec<Uuid>,
-    /// The title and the emoji left out: someone who wrote them does not let
-    /// AI services read their words.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub title_withheld: bool,
-    /// The place left out, for the same reason.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub place_withheld: bool,
-}
-
-/// The person's plans, from the plans domain.
+/// One tool of the bot: something of the asker's it can look up.
 #[async_trait]
-pub trait PersonalPlans: Send + Sync + 'static {
-    /// `user_id`'s plans that are not over (or ended since yesterday),
-    /// soonest first.
-    async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<BotPlan>>;
+pub trait BotLookup: Send + Sync + 'static {
+    /// The switch the asker turns on for it. Several tools may share one.
+    fn leave(&self) -> BotTool;
+    /// What the model calls it.
+    fn name(&self) -> &'static str;
+    /// What it gives and when to use it, for the model.
+    fn description(&self) -> &'static str;
+    /// The JSON schema of its arguments.
+    fn parameters(&self) -> Value {
+        json!({ "type": "object", "properties": {} })
+    }
+    /// Looks it up as `asker` may see it. `arguments` come from the model: whatever they hold, the
+    /// answer is something `asker` could open themselves.
+    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found>;
 }
 
-/// The bot's look at the asker's plans (`BOT_TOOL_PLANS`). A plan's title
-/// and its place are the words of whoever wrote them (the plans domain keeps
-/// each field's authors, former organizers too): each goes to the AI service
-/// only when everyone who wrote it, the asker aside, said yes to it, the same
-/// consent as for their messages (`Chat::ai_message_use_allowed`); otherwise
-/// it is left out.
+/// What a lookup found, before consent.
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    /// What the list is called in the answer ("plans").
+    pub list: &'static str,
+    pub things: Vec<Thing>,
+    /// Facts beside the list, the asker's own ("today").
+    pub beside: Map<String, Value>,
+}
+
+/// One thing a lookup found: fields, each group of them with the people it
+/// comes from.
+#[derive(Debug, Clone, Default)]
+pub struct Thing {
+    /// Whom all of it is about, when that is not the asker: left out whole without their yes.
+    about: Vec<Uuid>,
+    parts: Vec<(Vec<Uuid>, Map<String, Value>)>,
+}
+
+impl Thing {
+    /// A thing of the asker's own.
+    pub fn own() -> Self {
+        Self::default()
+    }
+
+    /// A thing about somebody else, who shows it to the asker.
+    pub fn about(person: Uuid) -> Self {
+        Self { about: vec![person], parts: Vec::new() }
+    }
+
+    /// A field that repeats nobody else's words. Empty ones are left out.
+    pub fn with(self, name: &str, value: impl Into<Value>) -> Self {
+        self.by(&[], [(name, value.into())])
+    }
+
+    /// Fields that `authors` wrote, sent together or not at all.
+    pub fn by<'a>(mut self, authors: &[Uuid], fields: impl IntoIterator<Item = (&'a str, Value)>) -> Self {
+        let fields: Map<String, Value> = fields
+            .into_iter()
+            .filter(|(_, value)| !says_nothing(value))
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect();
+        if !fields.is_empty() {
+            self.parts.push((authors.to_vec(), fields));
+        }
+        self
+    }
+
+    fn people(&self) -> impl Iterator<Item = Uuid> {
+        self.about.iter().chain(self.parts.iter().flat_map(|(authors, _)| authors)).copied()
+    }
+
+    /// The thing as it may be sent, naming the fields held back (`withheld`), with whoever is in
+    /// it added to `shown`; `None`: none of it may be.
+    fn sent(self, allowed: &MessageUse, shown: &mut HashSet<Uuid>) -> Option<Value> {
+        if !allowed.may_send(&self.about) {
+            return None;
+        }
+        shown.extend(self.about);
+        let mut out = Map::new();
+        let mut withheld: Vec<String> = Vec::new();
+        for (authors, fields) in self.parts {
+            if allowed.may_send(&authors) {
+                shown.extend(authors);
+                out.extend(fields);
+            } else {
+                withheld.extend(fields.into_iter().map(|(name, _)| name));
+            }
+        }
+        if !withheld.is_empty() {
+            out.insert("withheld".to_owned(), withheld.into());
+        }
+        Some(Value::Object(out))
+    }
+}
+
+fn says_nothing(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+/// `found` as the model reads it: what may be sent of it, and whether whole things were left out
+/// (never whose or how many, as for messages).
+fn answer_of(found: Found, allowed: &MessageUse, shown: &mut HashSet<Uuid>) -> Value {
+    let Found { list, things, beside } = found;
+    let before = things.len();
+    let things: Vec<Value> = things.into_iter().filter_map(|thing| thing.sent(allowed, shown)).collect();
+    let mut answer = beside;
+    answer.insert("now".to_owned(), chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string().into());
+    if things.len() < before {
+        answer.insert("some_left_out".to_owned(), true.into());
+    }
+    answer.insert(list.to_owned(), things.into());
+    Value::Object(answer)
+}
+
+/// A lookup at work for one question.
 #[derive(Clone)]
-pub(crate) struct PlansTool {
-    plans: Arc<dyn PersonalPlans>,
+struct Looking {
+    lookup: Arc<dyn BotLookup>,
     chat: Chat,
     asker: Uuid,
-    /// Who wrote what the model was shown: the answer may repeat it, so it
-    /// goes along with a later question only while they still say yes
-    /// (`chat_bot_replies.source_user_ids`).
+    /// Whose words and things the model was shown: the answer may repeat them, so it goes along
+    /// with a later question only while they still say yes (`chat_bot_replies.source_user_ids`).
     shown: Arc<Mutex<HashSet<Uuid>>>,
 }
 
-impl PlansTool {
+impl Looking {
+    async fn answer(&self, arguments: &Value) -> AppResult<Value> {
+        let found = self.lookup.look_up(self.asker, arguments).await?;
+        let people: Vec<Uuid> = found.things.iter().flat_map(Thing::people).collect();
+        let allowed = self.chat.ai_message_use_allowed(self.asker, people).await?;
+        let mut shown = HashSet::new();
+        let answer = answer_of(found, &allowed, &mut shown);
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner).extend(shown);
+        Ok(answer)
+    }
+
+    fn tool(self) -> AppResult<DynamicTool> {
+        let name = ToolName::new(self.lookup.name()).map_err(|e| AppError::internal(anyhow::anyhow!("{e}")))?;
+        let (description, parameters) = (self.lookup.description(), self.lookup.parameters());
+        Ok(DynamicTool::new(name, description, parameters, move |arguments| {
+            let looking = self.clone();
+            Box::pin(async move {
+                match looking.answer(&arguments).await {
+                    Ok(answer) => Ok(ToolOutput::text(answer.to_string())),
+                    Err(e) => {
+                        tracing::warn!(tool = looking.lookup.name(), error = %e, "the bot could not look something up");
+                        // What the model is told, without details.
+                        Err(ToolExecutionError::new(ToolErrorKind::Other, "this could not be looked up right now"))
+                    }
+                }
+            })
+        }))
+    }
+}
+
+/// The tools of one run: none unless the asker allowed them.
+#[derive(Default)]
+pub(crate) struct BotTools {
+    tools: Vec<DynamicTool>,
+    shown: Arc<Mutex<HashSet<Uuid>>>,
+}
+
+impl BotTools {
+    pub(crate) fn all(&self) -> Vec<DynamicTool> {
+        self.tools.clone()
+    }
+
+    pub(crate) fn names(&self) -> Vec<String> {
+        self.tools.iter().map(|tool| tool.name().to_string()).collect()
+    }
+
+    /// Everyone whose words and things the tools showed the model in this run.
     pub(crate) fn sources(&self) -> Vec<Uuid> {
         self.shown.lock().unwrap_or_else(PoisonError::into_inner).iter().copied().collect()
-    }
-}
-
-/// Why a tool gave nothing: what the model is told, without details.
-#[derive(Debug)]
-pub(crate) struct ToolUnavailable;
-
-impl std::fmt::Display for ToolUnavailable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("this could not be looked up right now")
-    }
-}
-
-impl std::error::Error for ToolUnavailable {}
-
-impl Tool for PlansTool {
-    const NAME: &'static str = "my_plans";
-    type Args = serde_json::Value;
-    type Output = String;
-    type Error = ToolUnavailable;
-
-    fn description(&self) -> String {
-        "The asker's own plans (予定) that are not over yet, and those that ended since yesterday, soonest first: \
-         what, when (in the plan's time zone), where, the asker's answer and whether they host it. \
-         A plan marked title_withheld or place_withheld lacks that field: someone who wrote it keeps their words from AI services. Use it when the \
-         asker asks about their plans: when or where to meet, what is coming up. `now` is the current time in UTC."
-            .to_owned()
-    }
-
-    fn parameters(&self) -> serde_json::Value {
-        serde_json::json!({ "type": "object", "properties": {} })
-    }
-
-    async fn call(&self, _: &mut ToolContext, _: Self::Args) -> Result<String, ToolUnavailable> {
-        let unavailable = |e: AppError| {
-            tracing::warn!(error = %e, "the bot could not read the asker's plans");
-            ToolUnavailable
-        };
-        let mut plans = self.plans.plans_for_assistant(self.asker).await.map_err(unavailable)?;
-        let mut authors: Vec<Uuid> = Vec::new();
-        for plan in &plans {
-            authors.extend(plan.title_authors.iter().chain(&plan.place_authors));
-        }
-        let allowed = self.chat.ai_message_use_allowed(self.asker, authors).await.map_err(unavailable)?;
-        let mut shown: HashSet<Uuid> = HashSet::new();
-        for plan in &mut plans {
-            if allowed.may_send(&plan.title_authors) {
-                shown.extend(&plan.title_authors);
-            } else {
-                plan.title.clear();
-                plan.emoji.clear();
-                plan.title_withheld = true;
-            }
-            if allowed.may_send(&plan.place_authors) {
-                shown.extend(&plan.place_authors);
-            } else {
-                plan.place.clear();
-                plan.address.clear();
-                plan.place_withheld = true;
-            }
-        }
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner).extend(shown);
-        let answer = serde_json::json!({
-            "now": chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string(),
-            "plans": plans,
-        });
-        Ok(answer.to_string())
     }
 }
 
@@ -164,13 +224,9 @@ pub(crate) fn known_tool(tool: &buffa::EnumValue<BotTool>) -> AppResult<BotTool>
 }
 
 impl Chat {
-    /// Connects the plans domain (see the module).
-    pub fn set_personal_plans(&self, plans: Arc<dyn PersonalPlans>) {
-        *self.personal_plans.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(plans);
-    }
-
-    fn personal_plans(&self) -> Option<Arc<dyn PersonalPlans>> {
-        self.personal_plans.read().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    /// Gives the bot a tool (see the module). Called while the server is put together.
+    pub fn add_bot_lookup(&self, lookup: Arc<dyn BotLookup>) {
+        self.bot_lookups.write().unwrap_or_else(PoisonError::into_inner).push(lookup);
     }
 
     /// What `user_id` lets the bot use, in the order of `BotTool`. What they
@@ -205,14 +261,15 @@ impl Chat {
 
     /// The tools of a run answering `asker`: those they allowed that this
     /// server can serve.
-    pub(crate) async fn bot_tools_for(&self, asker: Uuid) -> AppResult<super::agent::BotTools> {
+    pub(crate) async fn bot_tools_for(&self, asker: Uuid) -> AppResult<BotTools> {
         let allowed = self.bot_tools_allowed(asker).await?;
-        let mut tools = super::agent::BotTools::default();
-        if allowed.contains(&BotTool::BOT_TOOL_PLANS)
-            && let Some(plans) = self.personal_plans()
-        {
-            tools.plans = Some(PlansTool { plans, chat: self.clone(), asker, shown: Arc::default() });
-        }
-        Ok(tools)
+        let lookups = self.bot_lookups.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let shown = Arc::default();
+        let tools = lookups
+            .into_iter()
+            .filter(|lookup| allowed.contains(&lookup.leave()))
+            .map(|lookup| Looking { lookup, chat: self.clone(), asker, shown: Arc::clone(&shown) }.tool())
+            .collect::<AppResult<Vec<_>>>()?;
+        Ok(BotTools { tools, shown })
     }
 }
