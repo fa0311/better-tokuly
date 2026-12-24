@@ -11,6 +11,7 @@
 //! addresses ([`copies`]), and only then what is at the old place is deleted.
 //! Interrupted anywhere, it goes on from there; the objects are complete at the
 //! place the row names all the time.
+use chrono::{DateTime, Utc};
 use futures::{TryStreamExt as _, stream};
 use sqlx::PgConnection;
 use tokuly_core::{events, prelude::*, storage::Bucket};
@@ -189,7 +190,10 @@ pub(crate) async fn place_now(core: &Core, asset_id: Uuid) -> AppResult<()> {
 async fn settle(core: &Core, asset_id: Uuid, wait: bool) -> AppResult<()> {
     loop {
         // Before the lock is taken, which holds a connection. What is told here is looked at again below.
-        let told = if has_strays(core, asset_id).await? { Some(copies::follow(core, asset_id).await?) } else { None };
+        let told = match strays_since(core, asset_id).await? {
+            Some(since) => Some(Told { since, place: copies::follow(core, asset_id).await? }),
+            None => None,
+        };
         let mut tx = core.db.begin().await?;
         if wait {
             lock(&mut tx, asset_id).await?;
@@ -203,7 +207,7 @@ async fn settle(core: &Core, asset_id: Uuid, wait: bool) -> AppResult<()> {
                 return Ok(());
             }
         }
-        if !place_tx(core, &mut tx, asset_id, told.as_deref()).await? {
+        if !place_tx(core, &mut tx, asset_id, told.as_ref()).await? {
             return Ok(());
         }
         tx.commit().await?;
@@ -211,9 +215,16 @@ async fn settle(core: &Core, asset_id: Uuid, wait: bool) -> AppResult<()> {
     }
 }
 
+/// What the copies of an asset's addresses were told before what is at old places is deleted.
+struct Told {
+    /// The mark (`strays_at`) as it was before.
+    since: DateTime<Utc>,
+    place: String,
+}
+
 /// The next step of a move, and whether there was one. The caller has the [`lock`], and has told the
-/// copies of its addresses the place `told`.
-async fn place_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid, told: Option<&str>) -> AppResult<bool> {
+/// copies of its addresses what `told` says.
+async fn place_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid, told: Option<&Told>) -> AppResult<bool> {
     let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STORED_COLUMNS} FROM media_assets WHERE id = $1 AND {}",
         out_of_place!()
@@ -245,16 +256,18 @@ async fn place_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid, told: Op
         return Ok(true);
     }
     // Something may still say an address that is about to end.
-    if told == Some(row.place.as_str()) {
+    if let Some(told) = told.filter(|told| told.place == row.place) {
         delete_strays(core, &row).await?;
         // A job that was writing at the old place stops within seconds and clears up itself, unless it dies.
+        // Whoever set the mark again meanwhile wrote something that was not there yet: then once more.
         sqlx::query(
             "UPDATE media_assets SET strays_at =
                  CASE WHEN heartbeat_at > now() - make_interval(secs => $2) THEN now() + make_interval(secs => 2 * $2) END
-             WHERE id = $1",
+             WHERE id = $1 AND strays_at = $3",
         )
         .bind(asset_id)
         .bind(lifecycle::CLAIM_SECONDS as f64)
+        .bind(told.since)
         .execute(&mut *conn)
         .await?;
         put_away(conn, asset_id).await?;
@@ -266,12 +279,13 @@ async fn put_away(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
     events::emit(conn, ASSET_PUT_AWAY, Key::of("asset", asset_id), None, &AssetRef { asset_id }).await
 }
 
-async fn has_strays(core: &Core, asset_id: Uuid) -> AppResult<bool> {
+/// The mark that something is to be deleted at an old place by now.
+async fn strays_since(core: &Core, asset_id: Uuid) -> AppResult<Option<DateTime<Utc>>> {
     Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND strays_at <= now() AND purged_at IS NULL)",
+        "SELECT strays_at FROM media_assets WHERE id = $1 AND strays_at <= now() AND purged_at IS NULL",
     )
     .bind(asset_id)
-    .fetch_one(&core.db)
+    .fetch_optional(&core.db)
     .await?)
 }
 
@@ -361,7 +375,8 @@ pub(crate) async fn leave_old_place(core: &Core, mine: &AssetRow) -> AppResult<(
             .bind(&mine.place)
             .execute(&core.db)
             .await?;
-    if left.rows_affected() == 0 { Ok(()) } else { place(core, mine.id).await }
+    // Another move may have looked at the old place before the last file was there: it is waited for.
+    if left.rows_affected() == 0 { Ok(()) } else { place_now(core, mine.id).await }
 }
 
 /// Assets whose objects are not where they belong (an interrupted move).

@@ -330,6 +330,34 @@ async fn whoever_wrote_an_address_down_has_the_new_one() {
     assert_eq!(read(late).await, right);
 }
 
+/// A job wrote one more file, or a domain an old address, while the old place was being cleared.
+#[tokio::test]
+async fn what_comes_to_the_old_place_while_it_is_cleared_goes_too() {
+    let s = Shelf::new().await;
+    let (holder, photo) = (note(), s.photo().await);
+    s.show(photo, &holder, OPEN).await;
+    let public = Narrowed::new(s.core(), &[photo]).await;
+    s.set(&holder, Shown::CHOSEN).await;
+    public.moved().await;
+
+    let storage = &s.core().storage;
+    let (early, late) = (format!("img/{photo}/early.webp"), format!("img/{photo}/late.webp"));
+    let put = async |key: &str| storage.put(Bucket::Media, key, "a file", "image/webp").await.unwrap();
+    put(&early).await;
+    s.sql("UPDATE media_assets SET strays_at = now() - interval '1 second' WHERE id = $1", photo).await;
+    let mut tx = s.core().db.begin().await.unwrap();
+    sqlx::query("UPDATE media_assets SET strays_at = now() WHERE id = $1").bind(photo).execute(&mut *tx).await.unwrap();
+    let meanwhile = async {
+        while s.stored(photo).await.contains(&early) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        put(&late).await;
+        tx.commit().await.unwrap();
+    };
+    tokio::join!(public.work(), meanwhile);
+    public.moved().await;
+}
+
 /// Its addresses are those of this instance, and name the same files.
 #[tokio::test]
 async fn an_upload_with_an_end_leaves_its_addresses_too() {
