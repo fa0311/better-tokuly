@@ -710,6 +710,27 @@ mod tests {
             assert_eq!(served.status(), StatusCode::OK);
             assert_eq!(served.headers()["tokuly-api-version"], own.to_string());
         }
+        // A page of the web from before pages named theirs.
+        let page = ask(Method::POST, OPEN, vec![json.clone(), ("x-tokuly-client", "web".to_owned())]).await;
+        assert_eq!(page.headers()["x-tokuly-error"], "CLIENT_OUTDATED");
+        // Who is no client of ours names none, and what answers is the way in itself: other servers, applications
+        // and mini apps, the media servers' callbacks, players, checks of our own.
+        for (method, path) in [
+            (Method::POST, "/ap/inbox"),
+            (Method::GET, "/.well-known/webfinger?resource=acct:a@b"),
+            (Method::GET, "/.well-known/nodeinfo"),
+            (Method::POST, "/oauth/token"),
+            (Method::GET, "/.well-known/oauth-authorization-server"),
+            (Method::POST, tokuly_spaces::WEBHOOK_PATH),
+            (Method::POST, "/hooks/live/auth"),
+            (Method::GET, "/live/hls/nothing/index.m3u8"),
+            (Method::GET, "/healthz"),
+            (Method::GET, "/readyz"),
+        ] {
+            let served = ask(method, path, vec![json.clone()]).await;
+            let reason = served.headers().get("x-tokuly-error").map(|reason| reason.to_str().unwrap().to_owned());
+            assert!(!matches!(reason.as_deref(), Some("CLIENT_OUTDATED" | "SERVER_OUTDATED")), "{path}");
+        }
         let preflight = vec![
             ("origin", app.core.cfg.public_url().to_owned()),
             ("access-control-request-method", "POST".to_owned()),

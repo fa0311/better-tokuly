@@ -10,7 +10,7 @@ use tokuly_core::{
     session_state::{AccountRecord, SessionRecord, SessionSource},
 };
 use tokuly_proto::{
-    common::LatLng,
+    common::{LatLng, Platform},
     geo::{FriendLocation, GeoEvent, geo_event::Event as GeoEventKind},
     realtime::{Hello, client_frame::Body as ClientBody, server_frame::Body},
 };
@@ -73,6 +73,11 @@ async fn a_client_of_another_version_is_refused_before_anything_else() {
         assert!(error.fatal);
         assert!(client.closed().await.is_some());
     }
+    // A page of Tokuly's web that names none is one from before pages did.
+    let mut client = harness.ws().await;
+    let page = Hello { platform: Platform::PLATFORM_WEB.into(), ..Default::default() };
+    assert_eq!(error_of(&client.request(ClientBody::Hello(Box::new(page))).await).message, "CLIENT_OUTDATED");
+
     let mut client = harness.ws().await;
     let welcomed = client.request(hello_of(&own.to_string(), "")).await;
     assert!(matches!(welcomed.body, Some(Body::Welcome(_))));

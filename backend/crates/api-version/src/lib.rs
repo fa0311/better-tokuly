@@ -58,12 +58,14 @@ impl ApiVersion {
         }
     }
 
-    /// [`Self::serves`] for the version as a client sends it. One that says
-    /// nothing (another server, a crawler, somebody's script) is no client
-    /// this rule is about; one that cannot be read is of no version known
-    /// here, which only an update of it mends.
-    pub fn serves_sent(self, client: Option<&str>) -> Result<(), Mismatch> {
+    /// [`Self::serves`] for the version as a client sends it. Who says none
+    /// (another server, a crawler, somebody's script) is no client this rule
+    /// is about, unless it says that it is `our_web`: then it is a page from
+    /// before pages named one. A version that cannot be read is none known
+    /// here, which only an update of the client mends.
+    pub fn serves_sent(self, client: Option<&str>, our_web: bool) -> Result<(), Mismatch> {
         match client {
+            None | Some("") if our_web => Err(Mismatch::ClientOutdated),
             None | Some("") => Ok(()),
             Some(sent) => self.serves(sent.parse().map_err(|Unreadable| Mismatch::ClientOutdated)?),
         }
@@ -136,16 +138,18 @@ mod tests {
             ("3.10", Err(Mismatch::ServerOutdated)),
             ("10.0", Err(Mismatch::ServerOutdated)),
         ] {
-            assert_eq!(SERVER.serves_sent(Some(client)), answer, "{client}");
+            assert_eq!(SERVER.serves_sent(Some(client), false), answer, "{client}");
         }
     }
 
     #[test]
     fn who_names_no_version_is_served_and_what_cannot_be_read_is_not() {
-        assert_eq!(SERVER.serves_sent(None), Ok(()));
-        assert_eq!(SERVER.serves_sent(Some("")), Ok(()));
+        for none in [None, Some("")] {
+            assert_eq!(SERVER.serves_sent(none, false), Ok(()));
+            assert_eq!(SERVER.serves_sent(none, true), Err(Mismatch::ClientOutdated));
+        }
         for client in ["3", "3.", ".4", "3.4.1", "v3.4", "+3.4", "3.-4", " 3.4", "3.99999999999"] {
-            assert_eq!(SERVER.serves_sent(Some(client)), Err(Mismatch::ClientOutdated), "{client}");
+            assert_eq!(SERVER.serves_sent(Some(client), false), Err(Mismatch::ClientOutdated), "{client}");
         }
     }
 

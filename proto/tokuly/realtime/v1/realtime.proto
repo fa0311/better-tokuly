@@ -95,7 +95,8 @@ message Hello {
   // the header `tokuly-api-version` of its calls, which a browser cannot set
   // here. Another version than the gateway serves is refused before the token
   // is read: `Error.fatal` with CLIENT_OUTDATED or SERVER_OUTDATED. Empty for
-  // what is not one of Tokuly's own clients.
+  // what is not one of Tokuly's own clients; a PLATFORM_WEB that leaves it
+  // empty is refused with CLIENT_OUTDATED.
   string api_version = 7;
 }
 

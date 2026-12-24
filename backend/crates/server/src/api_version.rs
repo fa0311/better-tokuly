@@ -1,9 +1,15 @@
 //! The one place that decides whether a client's version of the API is
 //! served (`docs/develop/proto.md#the-apis-version`): before anything else
 //! runs, on every route. (The realtime gateway asks the same of its `Hello`.)
-use axum::{body::Body, extract::Request, http::HeaderName, middleware::Next, response::Response};
+use axum::{
+    body::Body,
+    extract::Request,
+    http::{HeaderName, HeaderValue, header::CACHE_CONTROL},
+    middleware::Next,
+    response::Response,
+};
 use tokuly_api_version::{API_VERSION, HEADER, Mismatch};
-use tokuly_core::AppError;
+use tokuly_core::{AppError, auth::from_our_web};
 
 pub const HEADER_NAME: HeaderName = HeaderName::from_static(HEADER);
 
@@ -11,9 +17,14 @@ pub const HEADER_NAME: HeaderName = HeaderName::from_static(HEADER);
 pub async fn versioned(request: Request, next: Next) -> Response {
     // What is not even text is no version either.
     let sent = request.headers().get(HEADER_NAME).map(|value| value.to_str().unwrap_or("?"));
-    let mut response = match API_VERSION.serves_sent(sent) {
+    let mut response = match API_VERSION.serves_sent(sent, from_our_web(request.headers())) {
         Ok(()) => next.run(request).await,
-        Err(mismatch) => refusal(mismatch).into_http_response(request.headers()).map(Body::new),
+        Err(mismatch) => {
+            let mut refused = refusal(mismatch).into_http_response(request.headers()).map(Body::new);
+            // It is about who asked, not about what: never the answer to the next one who asks.
+            refused.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            refused
+        }
     };
     response.headers_mut().insert(HEADER_NAME, API_VERSION.to_string().parse().expect("digits and a dot"));
     response
@@ -62,9 +73,21 @@ mod tests {
             assert_eq!(reason, refused, "{sent:?}");
             let status = if refused.is_some() { StatusCode::BAD_REQUEST } else { StatusCode::OK };
             assert_eq!(response.status(), status, "{sent:?}");
+            let kept = response.headers().get(CACHE_CONTROL).map(|value| value.to_str().unwrap());
+            assert_eq!(kept, refused.map(|_| "no-store"), "{sent:?}");
         }
         let response = answer(Some(b"\xff"), "application/json").await;
         assert_eq!(response.headers()["x-tokuly-error"], "CLIENT_OUTDATED");
+    }
+
+    /// A page of Tokuly's web that names no version is one from before pages named theirs.
+    #[tokio::test]
+    async fn a_page_of_the_web_names_its_version() {
+        let app = Router::new().route("/call", post(|| async { "served" })).layer(from_fn(versioned));
+        let ask = |client: &str| Request::post("/call").header("x-tokuly-client", client).body(Body::empty()).unwrap();
+        let page = app.clone().oneshot(ask("web")).await.unwrap();
+        assert_eq!(page.headers()["x-tokuly-error"], "CLIENT_OUTDATED");
+        assert_eq!(app.oneshot(ask("my-app/1.0")).await.unwrap().status(), StatusCode::OK);
     }
 
     /// A stream and gRPC are refused as their protocols say: in a body or a status of their own.

@@ -80,6 +80,31 @@ describe("the version of the API", () => {
       .catch(() => {});
     expect(said).toEqual([API_VERSION, API_VERSION]);
   });
+
+  it("does not end the session of a client the server refuses for it", async () => {
+    const stored = { token: "refresh" as string | null };
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "android",
+      refreshTokenStore: {
+        get: async () => stored.token,
+        set: async (token) => {
+          stored.token = token;
+        },
+        clear: async () => {
+          stored.token = null;
+        },
+      },
+      fetch: async () =>
+        new Response(JSON.stringify({ code: "failed_precondition", message: "version" }), {
+          status: 400,
+          headers: { "content-type": "application/json", "x-tokuly-error": "CLIENT_OUTDATED" },
+        }),
+    });
+    expect(await api.session.restore()).toBe(false);
+    expect(api.session.state).toEqual({ status: "signedOut", resumable: true });
+    expect(stored.token).toBe("refresh");
+  });
 });
 
 describe("a call that needs a refresh nobody answers", () => {

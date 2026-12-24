@@ -27,7 +27,10 @@ use tokuly_core::{
     },
     time::{now, ts},
 };
-use tokuly_proto::realtime::{ClientFrame, Hello, Welcome, client_frame::Body};
+use tokuly_proto::{
+    common::Platform,
+    realtime::{ClientFrame, Hello, Welcome, client_frame::Body},
+};
 use uuid::Uuid;
 
 use crate::{
@@ -372,7 +375,8 @@ impl<'g> Session<'g> {
     // ── Hello ──
 
     async fn on_hello(&mut self, id: u64, hello: Hello) -> Option<CloseReason> {
-        if let Err(mismatch) = API_VERSION.serves_sent(Some(&hello.api_version)) {
+        let our_web = hello.platform.as_known() == Some(Platform::PLATFORM_WEB);
+        if let Err(mismatch) = API_VERSION.serves_sent(Some(&hello.api_version), our_web) {
             return Some(self.fatal(id, Rejection::new(Code::FailedPrecondition, mismatch.reason())));
         }
         let claimed = match self.authenticate(&hello.access_token).await {

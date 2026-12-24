@@ -2,6 +2,7 @@ import { type Client, Code, ConnectError, createClient, type Transport } from "@
 import { errorReason, isRateLimited, isUnauthenticated, retryAfterMs } from "./errors.js";
 import { type AuthResponse, AuthService, type Me } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { toMillis } from "./time.js";
+import { versionMismatch } from "./version.js";
 
 /**
  * Where the refresh token lives between app launches.
@@ -114,12 +115,14 @@ const ABOUT_THE_SESSION = new Set([
 
 /**
  * The refresh failed without a word about the session: no answer, a proxy's
- * page (the server gives a reason with every refusal), or a fault of the server.
+ * page (the server gives a reason with every refusal), a fault of the server, or
+ * a refusal of this client's version, which comes before the session is looked at.
  */
 function isUnanswered(error: unknown): error is ConnectError {
   if (!(error instanceof ConnectError)) return false;
   if (error.code === Code.Unauthenticated || error.code === Code.ResourceExhausted) return false;
-  return !errorReason(error) || !ABOUT_THE_SESSION.has(error.code);
+  const reason = errorReason(error);
+  return !reason || versionMismatch(reason) !== undefined || !ABOUT_THE_SESSION.has(error.code);
 }
 
 /**
