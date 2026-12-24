@@ -2,8 +2,8 @@ import { router } from "expo-router";
 import { TrendingUp } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { ListSkeleton } from "#/components/page";
-import { ShowTogether, useHold } from "#/components/show-together";
 import { useTheme } from "#/lib/theme";
 import { useTrendingHashtags, useTrendingNotes } from "./data";
 import { Timeline, type TimelineProps } from "./timeline";
@@ -11,14 +11,16 @@ import { Timeline, type TimelineProps } from "./timeline";
 /**
  * Everyone's notes with what people talk about right now above them, as on the web's phone layout:
  * the hashtags in a row that scrolls sideways, then the notes getting attention. Each is absent
- * when there is nothing; the page waits for both answers, so neither comes in later and moves the
- * notes.
+ * when there is nothing; the notes wait for both answers, so neither comes in later and moves
+ * them.
  */
 export function EveryonesTimeline(props: Pick<TimelineProps, "empty" | "testID">) {
   return (
-    <ShowTogether placeholder={<ListSkeleton />}>
-      <TrendsAndNotes {...props} />
-    </ShowTogether>
+    <HeldScope>
+      <HeldBack className="flex-1" placeholder={<ListSkeleton />}>
+        <TrendsAndNotes {...props} />
+      </HeldBack>
+    </HeldScope>
   );
 }
 
@@ -27,8 +29,8 @@ function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID">) {
   const { colors } = useTheme();
   const hashtags = useTrendingHashtags();
   const trending = useTrendingNotes();
-  useHold(hashtags);
-  useHold(trending);
+  useHeld(hashtags);
+  useHeld(trending);
   return (
     <Timeline
       {...props}

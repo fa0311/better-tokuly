@@ -2,8 +2,8 @@ import { router } from "expo-router";
 import { Mic } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
+import { useHeld } from "#/components/held";
 import { nameOf } from "#/components/identity";
-import { useHold } from "#/components/show-together";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFriendsInRooms } from "./data";
@@ -14,7 +14,7 @@ function InRoomNow({ user, isSelf, isFriend }: ProfileSectionProps) {
   // Only friends can be shown in a room; nobody else is asked about.
   const asked = !isSelf && isFriend;
   const inRooms = useFriendsInRooms(asked);
-  useHold(inRooms);
+  useHeld(inRooms);
   const friend = asked && inRooms.data?.find((entry) => entry.user?.id === user.id);
   if (!friend) return null;
   return (
