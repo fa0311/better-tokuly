@@ -27,13 +27,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
-import {
-  patchVideoEverywhere,
-  removeVideoEverywhere,
-  useVideo,
-  videoClient,
-  videoKeys,
-} from "../api";
+import { removeVideoEverywhere, storeVideo, useVideo, videoClient, videoKeys } from "../api";
 import { toLocalInput } from "../format";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
@@ -128,9 +122,7 @@ function Editor({
 
   const store = (updated: video.Video | undefined) => {
     if (!updated) return;
-    queryClient.setQueryData(videoKeys.video(videoKey), updated);
-    if (updated.summary)
-      patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
+    storeVideo(queryClient, videoKey, updated);
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
   };
 

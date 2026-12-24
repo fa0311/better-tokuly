@@ -13,7 +13,7 @@ import { uploadAndProcess } from "#/lib/upload";
 import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
-import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
+import { storeVideo, videoClient } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { imageUrl } from "../video-card";
 
@@ -88,11 +88,7 @@ export function ThumbnailField({
       ).video;
     },
     onSuccess: (updated, image) => {
-      if (updated) {
-        queryClient.setQueryData(videoKeys.video(videoKey), updated);
-        if (updated.summary)
-          patchVideoEverywhere(queryClient, updated.summary.id, () => updated.summary ?? null);
-      }
+      if (updated) storeVideo(queryClient, videoKey, updated);
       setPicking(false);
       toast.success(image ? t("studio.thumbnail.saved") : t("studio.thumbnail.reset"));
     },

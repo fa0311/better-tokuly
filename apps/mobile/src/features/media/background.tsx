@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { AFTER } from "@tokuly/core/actions";
 import { shortKeys } from "@tokuly/core/shorts";
 import { storyKeys } from "@tokuly/core/stories";
-import { videoKeys } from "@tokuly/core/video";
+import { storeVideo, videoKeys } from "@tokuly/core/video";
 import { addNetworkStateListener } from "expo-network";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -13,6 +13,7 @@ import { accountsOnDevice, currentAccount } from "#/features/session/account";
 import i18n from "#/lib/i18n";
 import {
   dismissPost,
+  followVideos,
   isWatched,
   type Post,
   resumeInterrupted,
@@ -151,6 +152,12 @@ export default function PostsBackground() {
       network.remove();
     };
   }, []);
+
+  // What a video became is what its pages know of it: the studio opens as it was published.
+  useEffect(
+    () => followVideos((item) => storeVideo(queryClient, item.summary?.shortId ?? "", item)),
+    [queryClient],
+  );
 
   useEffect(
     () =>

@@ -64,6 +64,23 @@ export function patchVideoEverywhere(
 }
 
 /**
+ * Keeps the server's answer to a change of a video as what is known of it (cached under `videoKey`,
+ * the UUID or the short ID): a form that opens next starts from it. A read of it that is on its way
+ * may have been answered before the change: landing later, it would put the video back as it was.
+ * It is dropped, and asked again.
+ */
+export function storeVideo(queryClient: QueryClient, videoKey: string, item: video.Video): void {
+  const { summary } = item;
+  if (!summary) return;
+  const only = { queryKey: videoKeys.video(videoKey), exact: true };
+  const reading = queryClient.isFetching(only) > 0;
+  if (reading) void queryClient.cancelQueries(only);
+  queryClient.setQueryData(only.queryKey, item);
+  patchVideoEverywhere(queryClient, summary.id, () => summary);
+  if (reading) void queryClient.invalidateQueries(only);
+}
+
+/**
  * What a video's realtime event changes: a creator's video changed state on
  * its own (processing finished or failed, a scheduled video went live). Its
  * cards follow; the full video, the studio lists and channels' videos (a

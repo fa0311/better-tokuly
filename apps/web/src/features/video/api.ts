@@ -6,7 +6,12 @@ import { useGuest } from "#/stores/session";
 
 /** Keys, cache edits and paging are `@tokuly/core/video`; this file wires them to the web's API client. */
 export { nextCursor } from "@tokuly/core/query";
-export { patchVideoEverywhere, removeVideoEverywhere, videoKeys } from "@tokuly/core/video";
+export {
+  patchVideoEverywhere,
+  removeVideoEverywhere,
+  storeVideo,
+  videoKeys,
+} from "@tokuly/core/video";
 
 export const channelClient = () => api().service(video.ChannelService);
 export const videoClient = () => api().service(video.VideoService);
