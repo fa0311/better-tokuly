@@ -292,7 +292,7 @@ export function MapScreen() {
   // With the phone half open like a laptop a card stays on the half that lies down.
   const underFold =
     fold?.runs === "across"
-      ? Math.max(MIN_SHEET, mapSize.height - fold.end - pinRoom.bottom)
+      ? Math.max(0, mapSize.height - fold.end - pinRoom.bottom)
       : Number.POSITIVE_INFINITY;
   const sheetMax = Math.min(
     aside ? asideMax : Math.min(480, mapSize.height * 0.52 || 400),
