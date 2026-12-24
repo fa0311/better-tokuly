@@ -499,7 +499,7 @@ impl PlaceService for Geo {
                    AND ($4 <> '' OR ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography, $8))
                  ORDER BY (p.owner_id = $1) DESC,
                           CASE WHEN $6::float8 IS NULL THEN 0 ELSE ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography) END,
-                          p.created_at, p.id
+                          p.visit_count DESC, p.created_at, p.id
                  LIMIT $9"
             )))
             .bind(viewer)
