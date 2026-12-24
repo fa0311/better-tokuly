@@ -35,6 +35,8 @@ export interface LayerScene {
   /** How lively motion may be; 0 draws only when something changed. */
   motion: number;
   focusedKey: string | null;
+  /** What is new to the viewer. */
+  unseen: ReadonlySet<string>;
   /** How long until a planned thing begins, as its flag says it. */
   until(thing: Happening): string | undefined;
 }
@@ -82,6 +84,7 @@ export class HappeningsCanvas {
     calm: false,
     motion: 0,
     focusedKey: null,
+    unseen: new Set(),
     until: () => undefined,
   };
   private drawn: readonly Drawn[] = [];
@@ -268,7 +271,7 @@ export class HappeningsCanvas {
   }
 
   private layOut(hosts: Map<string, PinHost>, now: number): void {
-    const { shown, sosIds, covered, calm } = this.scene;
+    const { shown, sosIds, covered, calm, unseen } = this.scene;
     this.laidOutAt = now;
     this.stale = false;
     this.drawn = layOut({
@@ -282,9 +285,12 @@ export class HappeningsCanvas {
       covered,
       calm,
       popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
+      unseen,
     });
     this.probe.drawn = this.drawn;
-    const keys = this.drawn.map(({ key, top, more, form }) => `${key} ${top.id} ${more} ${form}`);
+    const keys = this.drawn.map(
+      ({ key, top, more, form, unseen }) => `${key} ${top.id} ${more} ${form} ${unseen}`,
+    );
     // A map on the move changes this many times a second: it is told once it rests (`moveend`).
     if (keys.join() === this.keys || this.map.isMoving()) return;
     this.keys = keys.join();
@@ -385,10 +391,27 @@ export class HappeningsCanvas {
           ? this.sprites.stack(entry, this.scene.until(entry.top))
           : this.sprites.badge(entry);
     this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
+    if (entry.unseen) {
+      const badge = entry.form === "badge";
+      const reach = (badge ? BADGE_POINTS : BUBBLE_POINTS) / 2 - 2;
+      this.newMark(entry.x + (badge ? -reach : reach), entry.y - reach + bob, spring(age));
+    }
     if (age < POP_MS) this.sparks(entry.x, entry.y, age / POP_MS, motion);
     if (entry.key !== this.scene.focusedKey) return;
     const size = (entry.form === "badge" ? BADGE_POINTS : BUBBLE_POINTS) + 12;
     this.stroke(entry.x, entry.y, size, 20, this.look.brand, 4);
+  }
+
+  /** New to the viewer: a dot on the corner no other mark has, which on a badge is another one. */
+  private newMark(x: number, y: number, scale: number): void {
+    const { context, look } = this;
+    context.beginPath();
+    context.arc(x, y, 6 * scale, 0, Math.PI * 2);
+    context.fillStyle = look.danger;
+    context.fill();
+    context.strokeStyle = look.surface;
+    context.lineWidth = 2.5;
+    context.stroke();
   }
 
   /** The card of what was said, kept clear of the map's edges and buttons. */

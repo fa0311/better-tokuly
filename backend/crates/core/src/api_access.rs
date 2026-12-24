@@ -577,7 +577,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetActivityPreferences", Read, SignedIn),
         ("SetActivityKindVisibility", Write, SignedIn),
     ]),
-    ("tokuly.feed.v1.HappeningService", &[("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn)]),
+    ("tokuly.feed.v1.HappeningService", &[
+        ("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn),
+        ("LookAtMap", Write, SignedIn),
+    ]),
     ("tokuly.feed.v1.MapStoryService", &[
         ("ListMapStories", With(&["feed:read", "geo:read"]), SignedIn),
         ("GetMapStoryTray", With(&["feed:read", "geo:read"]), SignedIn),

@@ -144,6 +144,7 @@ export function samePlaced(one: Placed, other: Placed): boolean {
   return (
     a.key === b.key &&
     a.form === b.form &&
+    a.unseen === b.unseen &&
     a.top.kind === b.top.kind &&
     a.top.emoji === b.top.emoji &&
     a.top.picture === b.top.picture &&

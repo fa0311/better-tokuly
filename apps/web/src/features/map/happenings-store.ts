@@ -21,6 +21,10 @@ interface HappeningsStore {
   calm: boolean;
   /** The thing the keyboard is on. */
   focusedKey: string | null;
+  /** What is new to the viewer since they last looked at the map, and was not opened yet. */
+  unseen: ReadonlySet<string>;
+  /** What they opened since the page loaded: it is new no more. */
+  opened: ReadonlySet<string>;
   setCalm(calm: boolean): void;
 }
 
@@ -32,13 +36,30 @@ export const useHappenings = create<HappeningsStore>((set) => ({
     typeof window !== "undefined" &&
     (readStorage(() => window.localStorage, CALM_KEY, v.boolean()) ?? false),
   focusedKey: null,
+  unseen: new Set(),
+  opened: new Set(),
   setCalm: (calm) => {
     window.localStorage.setItem(CALM_KEY, JSON.stringify(calm));
     set({ calm });
   },
 }));
 
+/** These were opened. */
+export function markOpened(ids: readonly string[]): void {
+  useHappenings.setState(({ opened, unseen }) => ({
+    opened: new Set([...opened, ...ids]),
+    unseen: new Set([...unseen].filter((id) => !ids.includes(id))),
+  }));
+}
+
 /** Nothing of the account's friends stays in memory, and the next one starts lively. */
 export function clearHappenings(): void {
-  useHappenings.setState({ layer: NO_HAPPENINGS, playing: null, calm: false, focusedKey: null });
+  useHappenings.setState({
+    layer: NO_HAPPENINGS,
+    playing: null,
+    calm: false,
+    focusedKey: null,
+    unseen: new Set(),
+    opened: new Set(),
+  });
 }

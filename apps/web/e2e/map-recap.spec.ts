@@ -78,6 +78,8 @@ test("a friend's trip opens as its way with what they posted on it, and back lea
   await travel(request, aoi, "橋をわたった");
 
   await openMap(page);
+  // The map settles on the viewer, and the trip led out of what is in view there.
+  await page.getByRole("button", { name: "みんなを表示" }).click();
   const trip = page.getByTestId("happening").filter({ hasText: "おでかけ" });
   await expect(trip).toHaveCount(1, { timeout: 20_000 });
   await trip.press("Enter");

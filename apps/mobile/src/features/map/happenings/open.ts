@@ -5,6 +5,7 @@ import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
+import { markOpened } from "./store";
 
 /** What a happening opens over the map itself, which holds what is open. */
 export interface OpensOnMap {
@@ -31,6 +32,7 @@ export function useOpenHappening({
   const queryClient = useQueryClient();
   const viewerId = useMe()?.user?.id;
   return (thing) => {
+    markOpened([thing.id]);
     const { subjectId, user } = thing;
     const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray) ?? [];
     // A story still in the tray, watched or not.

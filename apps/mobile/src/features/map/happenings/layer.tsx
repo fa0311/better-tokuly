@@ -1,14 +1,17 @@
 import { GeoJSONSource, Layer, Marker } from "@maplibre/maplibre-react-native";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { feed } from "@tokuly/api";
 import {
   type Area,
   arrivals,
   type Drawn,
   layOut,
+  mapLookQuery,
   mayTakeOff,
   nextLayer,
   pinnedChanged,
   pinnedReader,
+  unseenOf,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
 import type { FeatureCollection } from "geojson";
@@ -35,6 +38,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { create } from "zustand";
 import { useMe } from "#/features/session/store";
+import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import type { Crowd } from "../crowds";
@@ -107,6 +111,23 @@ export function HappeningsSync({ area }: { area: Area | undefined }) {
       reader.stop();
     };
   }, [queryClient]);
+  return <UnseenSync viewerId={viewerId} />;
+}
+
+/** Keeps in step what is new to the viewer; the map being on screen is what counts as looking. */
+function UnseenSync({ viewerId }: { viewerId: string }) {
+  const layer = useHappenings((state) => state.layer);
+  const opened = useHappenings((state) => state.opened);
+  const enabled = useWatched();
+  const { data: since } = useQuery({
+    ...mapLookQuery(() => api().service(feed.HappeningService)),
+    enabled,
+  });
+  useLayoutEffect(() => {
+    useHappenings.setState(({ unseen }) => ({
+      unseen: unseenOf(layer.shown, viewerId, since, opened, unseen),
+    }));
+  }, [layer, viewerId, since, opened]);
   return null;
 }
 
@@ -127,7 +148,7 @@ function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground)
   lines: Line[];
 } {
   const viewerId = useMe()?.user?.id ?? "";
-  const { layer, calm, popping } = useHappenings();
+  const { layer, calm, popping, unseen } = useHappenings();
   const { data: sos } = useActiveSos();
   if (size.width === 0) return { things: [], lines: [] };
   const project = projector(view, size.width, size.height);
@@ -143,6 +164,7 @@ function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground)
     covered,
     calm,
     popping: new Set(popping),
+    unseen,
   });
   return {
     things: placed(drawn, hosts, project),
