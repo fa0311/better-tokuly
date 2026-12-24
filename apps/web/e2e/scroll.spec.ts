@@ -44,6 +44,24 @@ async function scrollDown(page: Page, by: number): Promise<number> {
   return last;
 }
 
+/**
+ * Clicks `target` and returns where the page was at that press: the place a person comes back to.
+ * Reading it before the click is too early, as rows are still being measured and the click brings
+ * its target into view itself.
+ */
+async function clickKeepingPlace(page: Page, target: Locator): Promise<number> {
+  const press = await scroller(page).evaluateHandle((element) => {
+    const place = { top: -1 };
+    addEventListener("pointerdown", () => (place.top = Math.round(element.scrollTop)), {
+      capture: true,
+      once: true,
+    });
+    return place;
+  });
+  await target.click();
+  return press.evaluate((place) => place.top);
+}
+
 /** A friend of `me` with a long profile: a dozen tall notes, the oldest one naming `me`. */
 async function longProfile(request: APIRequestContext, me: Account, run: string): Promise<Account> {
   const friend = await createAccount(request, "scroller");
@@ -77,13 +95,12 @@ test("back returns to where the page was; a new page starts at its top", async (
     .filter({ visible: true })
     .last()
     .getByText(/ノート \d+/);
-  // Clicking brings it into view first: the place to come back to is where it was clicked.
-  await opened.scrollIntoViewIfNeeded();
-  const position = await scrollTop(page);
-  expect(position).toBeGreaterThan(700);
   const text = (await opened.textContent()) ?? "";
-  await opened.click();
+  const position = await clickKeepingPlace(page, page.getByText(text, { exact: true }));
+  expect(position).toBeGreaterThan(700);
   await expect(page).toHaveURL(/\/notes\/[^/]+$/);
+  // The address changes before the page does.
+  await expect(page.getByTestId("reply-box")).toBeVisible();
   expect(await scrollTop(page)).toBe(0);
   await page.goBack();
   await expect(page).toHaveURL(new RegExp(`/u/${friend.handle}$`));
@@ -126,8 +143,11 @@ test("another tab starts at the top", async ({ page, me, request }) => {
   await page.goto("/notes?tab=home");
   await expect(page.getByTestId("note").filter({ hasText: `${run} ノート 11` })).toBeVisible();
   await scrollDown(page, 1400);
-  await page.getByRole("tab", { name: "みんな" }).click();
+  const everyone = page.getByRole("tab", { name: "みんな" });
+  await everyone.click();
   await expect(page).toHaveURL(/tab=global/);
+  // The address changes before the page does.
+  await expect(everyone).toHaveAttribute("aria-selected", "true");
   expect(await scrollTop(page)).toBe(0);
 });
 

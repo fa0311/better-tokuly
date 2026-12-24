@@ -646,63 +646,78 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
   if (!box) throw new Error("nothing to drag");
   distance ??= Math.min(box.height * 0.6 + 20, (page.viewportSize()?.height ?? 800) - box.y - 20);
   const { x, y: startY } = start(box);
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
-    cdp.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }],
-    });
-  await touch("touchStart", startY);
-  const steps = 12;
-  for (let step = 1; step <= steps; step++) {
-    await touch("touchMove", startY + (distance * step) / steps);
-    await page.waitForTimeout(16);
-  }
-  await touch("touchEnd", startY + distance);
-  await cdp.detach();
+  await pointerDrag(page, "finger", { x, y: startY }, { x: 0, y: distance });
 }
 
 /**
- * A swipe across the element, the way the device does it: a finger through the browser's touch
- * input where the page has a touch screen (the phone project), a mouse drag otherwise. From
- * `from` (a point on the page) by `by` pixels, in steps a frame apart.
+ * A finger, or a mouse with its button down, from `from` by `by` pixels in steps a frame apart.
+ *
+ * Every step is sent on its time and carries it, as a device sends what a hand does: a page that
+ * is busy hears of the steps late, but learns when they were made. Waiting for the page's answer
+ * to each step instead made the finger rest wherever the page was busy, and a swipe became a hold.
+ */
+async function pointerDrag(
+  page: Page,
+  pointer: "finger" | "mouse",
+  from: { x: number; y: number },
+  by: { x: number; y: number },
+): Promise<void> {
+  const steps = 12;
+  const cdp = await page.context().newCDPSession(page);
+  const start = Date.now();
+  const sent: Promise<unknown>[] = [];
+  const send = (phase: "down" | "move" | "up", step: number) => {
+    const point = {
+      x: Math.round(from.x + (by.x * step) / steps),
+      y: Math.round(from.y + (by.y * step) / steps),
+    };
+    const timestamp = (start + (step + (phase === "up" ? 1 : 0)) * FRAME_MS) / 1000;
+    sent.push(
+      pointer === "finger"
+        ? cdp.send("Input.dispatchTouchEvent", {
+            type: { down: "touchStart", move: "touchMove", up: "touchEnd" }[phase] as "touchStart",
+            touchPoints: phase === "up" ? [] : [{ ...point, id: 1 }],
+            timestamp,
+          })
+        : cdp.send("Input.dispatchMouseEvent", {
+            type: { down: "mousePressed", move: "mouseMoved", up: "mouseReleased" }[
+              phase
+            ] as "mousePressed",
+            ...point,
+            button: "left",
+            buttons: phase === "up" ? 0 : 1,
+            clickCount: 1,
+            timestamp,
+          }),
+    );
+  };
+  if (pointer === "mouse") await page.mouse.move(from.x, from.y);
+  send("down", 0);
+  for (let step = 1; step <= steps; step++) {
+    await page.waitForTimeout(FRAME_MS);
+    send("move", step);
+  }
+  await page.waitForTimeout(FRAME_MS);
+  send("up", steps);
+  await Promise.all(sent);
+  await cdp.detach();
+}
+
+/** One frame of a 60 Hz screen, in whole milliseconds. */
+const FRAME_MS = 16;
+
+/**
+ * A swipe the way the device does it: a finger through the browser's touch input where the page
+ * has a touch screen (the phone project), a mouse drag otherwise. From `from` (a point on the
+ * page) by `by` pixels.
  */
 async function swipe(
   page: Page,
   from: { x: number; y: number },
   by: { x: number; y: number },
 ): Promise<void> {
-  const steps = 10;
-  const at = (step: number) => ({
-    x: Math.round(from.x + (by.x * step) / steps),
-    y: Math.round(from.y + (by.y * step) / steps),
-  });
-  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) {
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (
-      type: "touchStart" | "touchMove" | "touchEnd",
-      point: { x: number; y: number },
-    ) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ ...point, id: 1 }],
-      });
-    await touch("touchStart", at(0));
-    for (let step = 1; step <= steps; step++) {
-      await touch("touchMove", at(step));
-      await page.waitForTimeout(16);
-    }
-    await touch("touchEnd", at(steps));
-    await cdp.detach();
-    return;
-  }
-  await page.mouse.move(at(0).x, at(0).y);
-  await page.mouse.down();
-  for (let step = 1; step <= steps; step++) {
-    await page.mouse.move(at(step).x, at(step).y);
-    await page.waitForTimeout(16);
-  }
-  await page.mouse.up();
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+  await pointerDrag(page, touch ? "finger" : "mouse", from, by);
 }
 
 /** A swipe sideways across the element by `distance` pixels (negative: to the left). */

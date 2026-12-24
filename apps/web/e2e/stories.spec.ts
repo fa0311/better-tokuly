@@ -310,6 +310,9 @@ test("the stage takes swipes: a short one comes back, sideways past the last per
   const friend = await createAccount(request, "friend");
   await befriend(request, me, friend);
   const story = await postStory(request, friend, `e2e スワイプ ${tag()}`);
+  // Without motion no story moves on by itself after its five seconds: what closes the viewer
+  // here is the swipe.
+  await page.emulateMedia({ reducedMotion: "reduce" });
 
   await page.goto(`/stories/${story.id}`);
   const viewer = page.getByTestId("story-viewer");
@@ -332,15 +335,15 @@ test("the stage takes swipes: a short one comes back, sideways past the last per
     await expect(viewer).toBeVisible();
   }
 
-  // Down far enough closes it (well before the photo's five seconds are over).
+  // Down far enough closes it.
   await swipeDown(page, stage, 220);
-  await expect(viewer).toHaveCount(0, { timeout: 2_500 });
+  await expect(viewer).toHaveCount(0);
 
   // Sideways goes to the next person; after the last one the viewer closes.
   await page.goto(`/stories/${story.id}`);
   await expect(viewer).toBeVisible();
   await swipeAcross(page, stage, -200);
-  await expect(viewer).toHaveCount(0, { timeout: 2_500 });
+  await expect(viewer).toHaveCount(0);
 });
 
 test("a highlight keeps a story on the profile, for friends too", async ({

@@ -1,5 +1,6 @@
 import { useDrag } from "@use-gesture/react";
-import { type PointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { PressHold } from "#/lib/press-hold";
 
 /** How long a press lasts before it is a hold, and how long a tap waits for a second one. */
 const HOLD_MS = 420;
@@ -20,47 +21,42 @@ export interface SurfaceGestures {
  * Tap, double tap and press-and-hold on the video, for touch and mouse
  * alike. A press that moves is a swipe and belongs to the scroller: it is
  * none of the three. `@use-gesture/react`'s drag tells the tap from the
- * press that travelled; the hold and the second tap are timers on top of it.
+ * press that travelled; the hold (`PressHold`) and the second tap are on top of it.
  */
 export function useSurfaceGestures(handlers: SurfaceGestures) {
   const latest = useRef(handlers);
   useEffect(() => {
     latest.current = handlers;
   });
-  const press = useRef<{ hold?: ReturnType<typeof setTimeout>; held: boolean }>({ held: false });
+  const [hold] = useState(
+    () =>
+      new PressHold({
+        ms: HOLD_MS,
+        slop: SLOP,
+        onHold: (holding) => (holding ? latest.current.onHoldStart() : latest.current.onHoldEnd()),
+      }),
+  );
   const lastTap = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: 0 });
 
-  /** The press is over, or became a swipe: whether it was a hold. */
-  const release = () => {
-    clearTimeout(press.current.hold);
-    if (!press.current.held) return false;
-    press.current.held = false;
-    latest.current.onHoldEnd();
-    return true;
-  };
   useEffect(
     () => () => {
-      clearTimeout(press.current.hold);
+      hold.stop();
       clearTimeout(lastTap.current.timer);
     },
-    [],
+    [hold],
   );
 
   const drag = useDrag(
-    ({ event, tap, last, down, intentional, xy, currentTarget }) => {
+    ({ event, tap, last, down, xy, currentTarget }) => {
+      const pointer = event as globalThis.PointerEvent;
       // The press itself. (The library's `first` and `last` are only for a press that travelled;
       // one that did not ends as a `tap`.)
       if (event.type === "pointerdown") {
-        clearTimeout(press.current.hold);
-        press.current.held = false;
-        press.current.hold = setTimeout(() => {
-          press.current.held = true;
-          latest.current.onHoldStart();
-        }, HOLD_MS);
+        hold.start(pointer);
         return;
       }
       if (tap) {
-        if (release()) return;
+        if (hold.end(pointer)) return;
         const now = event.timeStamp;
         if (now - lastTap.current.at < DOUBLE_TAP_MS) {
           clearTimeout(lastTap.current.timer);
@@ -76,11 +72,11 @@ export function useSurfaceGestures(handlers: SurfaceGestures) {
         return;
       }
       if (last || !down) {
-        release();
+        hold.end(pointer);
         return;
       }
       // A press that travels before it is a hold is a swipe; a hold may wander and stays one.
-      if (intentional && !press.current.held) clearTimeout(press.current.hold);
+      hold.move(pointer);
     },
     {
       // The handler hears the press itself (for the hold), not only what has travelled.
@@ -98,7 +94,7 @@ export function useSurfaceGestures(handlers: SurfaceGestures) {
     ...bound,
     onPointerCancel(event: PointerEvent<HTMLElement>) {
       bound.onPointerCancel?.(event);
-      release();
+      hold.stop();
     },
   };
 }

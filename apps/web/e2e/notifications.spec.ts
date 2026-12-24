@@ -1,5 +1,7 @@
 import { createECDH, randomBytes } from "node:crypto";
+import { fromBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { notify } from "@tokuly/api";
 import { postMoment, promptReached } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
 import {
@@ -350,24 +352,28 @@ test("a page of the inbox read before a notification does not take the count bac
   // Every page of the inbox reaches the server at once; its answer, with the unread count it
   // carries, is kept from the page until the test lets it through, the newest first.
   let holding = true;
-  const held: (() => Promise<void>)[] = [];
-  let answered = 0;
+  const held: { unread: number; letThrough(): Promise<void> }[] = [];
   await page.route(`**/api/${INBOX}/ListNotifications`, async (route) => {
-    if (!holding) return route.fallback();
     const response = await route.fetch();
-    answered++;
-    held.push(() => route.fulfill({ response }).catch(() => {}));
+    // An answer the page no longer waits for cannot be given to it.
+    const letThrough = () => route.fulfill({ response }).catch(() => {});
+    if (!holding) return letThrough();
+    const answer = fromBinary(notify.ListNotificationsResponseSchema, await response.body());
+    held.push({ unread: answer.unread?.total ?? 0, letThrough });
   });
   await page.goto("/notifications");
-  await expect.poll(() => answered).toBeGreaterThan(0);
+  await expect.poll(() => held.length).toBeGreaterThan(0);
   await live(page);
 
-  // The notification arrives: the count pushed with it shows.
+  // The notification arrives: the count pushed with it shows, and the page asks for the inbox
+  // again. That answer has it too; the ones before it are older than the notification.
   await friendRequestFrom(request, "haru", me);
   await expect(navBadge(page)).toHaveText("1");
+  await expect.poll(() => held.at(-1)?.unread).toBe(1);
+  expect(held[0]?.unread).toBe(0);
 
   holding = false;
-  for (const fulfill of held.splice(0).reverse()) await fulfill();
+  for (const { letThrough } of held.splice(0).reverse()) await letThrough();
   await expect(row(page, "haruさんからともだちリクエストが届いたよ")).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(navBadge(page)).toHaveText("1");
