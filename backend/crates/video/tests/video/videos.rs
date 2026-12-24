@@ -171,7 +171,7 @@ async fn editing_changes_only_what_is_named() {
             chapters: vec![chapter(6.0, "本編"), chapter(0.0, "OP")],
             ..Default::default()
         }),
-        age_restricted: Some(true),
+        adults_only: Some(true),
         comments_enabled: Some(false),
         notify_subscribers: Some(false),
         thumbnail_asset_id: Some(thumbnail.clone()),
@@ -182,7 +182,7 @@ async fn editing_changes_only_what_is_named() {
     assert_eq!((video.tags.clone(), video.game.as_str()), (vec!["game".to_owned(), "実況".to_owned()], "Minecraft"));
     assert_eq!(card(&video).category, VideoCategory::VIDEO_CATEGORY_GAMING);
     assert_eq!(video.chapters.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), vec!["OP", "本編"]);
-    assert!(card(&video).age_restricted && !video.comments_enabled);
+    assert!(card(&video).adults_only && !video.comments_enabled);
     let studio = video.studio.as_option().unwrap();
     assert!(studio.has_custom_thumbnail && !studio.notify_subscribers);
     assert_eq!(card(&video).thumbnail.as_option().unwrap().asset_id, thumbnail);
@@ -681,7 +681,7 @@ async fn ratings_count_once_per_user_and_dislikes_stay_with_the_owner() {
 }
 
 #[tokio::test]
-async fn age_restricted_videos_play_for_adults_only() {
+async fn a_video_for_adults_plays_from_18_on() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;
     let adult = ctx.app.user("adult").await;
@@ -696,31 +696,26 @@ async fn age_restricted_videos_play_for_adults_only() {
     sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(undated.id).execute(db).await.unwrap();
     let channel = ctx.channel(&alice, "ch").await;
     let video =
-        ctx.published_with(&alice, &channel, "R18", Visibility::VISIBILITY_PUBLIC, |r| r.age_restricted = true).await;
+        ctx.published_with(&alice, &channel, "R18", Visibility::VISIBILITY_PUBLIC, |r| r.adults_only = true).await;
     let video_id = card(&video).id.clone();
 
-    let cases: [(&str, Option<&TestUser>, PlaybackBlock); 5] = [
-        ("anonymous", None, PlaybackBlock::PLAYBACK_BLOCK_SIGN_IN_REQUIRED),
-        ("minor", Some(&minor), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
-        ("no birthdate", Some(&undated), PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED),
-        ("adult", Some(&adult), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
-        ("owner", Some(&alice), PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED),
+    let cases: [(&str, Option<&TestUser>, bool); 5] = [
+        ("anonymous", None, false),
+        ("minor", Some(&minor), false),
+        ("no birthdate", Some(&undated), false),
+        ("adult", Some(&adult), true),
+        ("owner", Some(&alice), true),
     ];
-    for (name, viewer, block) in cases {
-        let seen = ctx.get_video(viewer, &video_id).await.unwrap();
-        assert_eq!(seen.playback_block, block, "{name}");
-        assert_eq!(
-            seen.playback.as_option().is_some(),
-            block == PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED,
-            "{name}: streams only when playable"
-        );
-        assert!(card(&seen).age_restricted && !card(&seen).title.is_empty(), "{name}: the page itself is shown");
-        // Playback sessions follow the same rule.
+    for (name, viewer, shown) in cases {
         let request = StartPlaybackRequest { video_id: video_id.clone(), ..Default::default() };
         let started = ctx.call::<_, StartPlaybackResponse>(PLAYBACK, "StartPlayback", viewer, &request).await;
-        match block {
-            PlaybackBlock::PLAYBACK_BLOCK_UNSPECIFIED => assert!(started.is_ok(), "{name}"),
-            _ => assert_eq!(started.unwrap_err().reason, "PLAYBACK_BLOCKED", "{name}"),
+        let seen = ctx.get_video(viewer, &video_id).await;
+        if shown {
+            let seen = seen.unwrap();
+            assert!(seen.playback.is_set() && card(&seen).adults_only && started.is_ok(), "{name}");
+        } else {
+            assert_eq!(seen.unwrap_err().reason, "ADULTS_ONLY", "{name}");
+            assert_eq!(started.unwrap_err().reason, "ADULTS_ONLY", "{name}");
         }
     }
 }

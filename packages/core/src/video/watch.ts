@@ -3,7 +3,7 @@ import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 import { parseClock, parseTimeParam } from "./format";
 
-const { PlaybackBlock, ProcessingState, Rating, PlaylistKind } = video;
+const { ProcessingState, Rating, PlaylistKind } = video;
 
 /** Where playback begins: the link's `?t=`, else where the viewer left off (unless that is the very end). */
 export function startPosition(
@@ -74,11 +74,9 @@ export function audienceKey(visibility: common.Visibility, allowLink: boolean): 
 }
 
 /** Why the player is not there, as the `watch.blocked.<kind>Title` / `…Body` strings name it. */
-export type BlockKind = "age" | "signIn" | "failed" | "processing";
+export type BlockKind = "failed" | "processing";
 
-export function blockKind(item: Pick<video.Video, "playbackBlock" | "summary">): BlockKind {
-  if (item.playbackBlock === PlaybackBlock.AGE_RESTRICTED) return "age";
-  if (item.playbackBlock === PlaybackBlock.SIGN_IN_REQUIRED) return "signIn";
+export function blockKind(item: Pick<video.Video, "summary">): BlockKind {
   return item.summary?.processing === ProcessingState.FAILED ? "failed" : "processing";
 }
 

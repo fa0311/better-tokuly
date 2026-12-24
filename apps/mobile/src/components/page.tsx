@@ -8,7 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useOnline } from "#/components/offline-note";
-import { errorMessage, notThere } from "#/lib/errors";
+import { errorMessage, forAdults, notThere } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
@@ -192,6 +192,8 @@ export function LoadFailed({
     ? errorMessage(error, namespace ? { namespace } : undefined)
     : t("common:state.offline");
   const body = online ? undefined : t("common:state.offlineBody");
+  // For adults only: nothing went wrong, and trying again shows nothing else.
+  const refused = online && forAdults(error);
   if (compact)
     return (
       <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
@@ -215,17 +217,19 @@ export function LoadFailed({
     <View testID={testID}>
       <EmptyState
         alert
-        emoji={online ? "😵‍💫" : "📡"}
+        emoji={refused ? "🔞" : online ? "😵‍💫" : "📡"}
         title={message}
         body={body}
         action={
-          <Button
-            variant="secondary"
-            testID={testID ? `${testID}-retry` : undefined}
-            onPress={retry}
-          >
-            {t("common:actions.retry")}
-          </Button>
+          !refused && (
+            <Button
+              variant="secondary"
+              testID={testID ? `${testID}-retry` : undefined}
+              onPress={retry}
+            >
+              {t("common:actions.retry")}
+            </Button>
+          )
         }
       />
     </View>

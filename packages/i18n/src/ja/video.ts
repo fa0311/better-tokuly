@@ -166,10 +166,6 @@ export default {
       openStudio: "スタジオでひらく",
     },
     blocked: {
-      ageTitle: "18歳以上向けの動画だよ",
-      ageBody: "この動画は年齢制限があるため、再生できないよ。",
-      signInTitle: "ログインが必要だよ",
-      signInBody: "年齢制限のある動画は、ログインすると見られるよ。",
       processingTitle: "ただいま処理中…",
       processingBody: "もうすぐ再生できるようになるよ。少しだけ待っててね！",
       failedTitle: "動画の処理に失敗したよ",
@@ -584,8 +580,6 @@ export default {
       commentsHint: "オフにすると、この動画にはコメントできなくなるよ",
       notify: "公開したら登録者に知らせる",
       notifyHint: "チャンネルを登録している人に通知が届くよ",
-      ageRestricted: "18歳以上向けにする",
-      ageRestrictedHint: "18歳未満の人は再生できなくなるよ",
       unsaved: "保存していない変更があるよ",
       problem: {
         title: "タイトルを入力してね",

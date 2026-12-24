@@ -325,6 +325,7 @@ impl Notes {
             audience: requested_audience(content.visibility, &content.circle_id, &content.direct_user_ids)?,
             reply_to_id: parse_opt_id(&content.reply_to_id)?,
             quote_of_id: parse_opt_id(&content.quote_of_id)?,
+            adults_only: content.adults_only,
             content_warning: content.content_warning,
             content_warning_text: content.content_warning_text.clone(),
             attachment_details: content.attachment_details.clone(),

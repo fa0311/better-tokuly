@@ -49,10 +49,7 @@ impl VlogService for Moments {
         handle(async {
             let user_id = ctx.user_id()?;
             self.limit_vlog_reads(user_id).await?;
-            let vlog = self
-                .visible_vlog(user_id, parse_id(request.vlog_id)?)
-                .await?
-                .or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
+            let vlog = self.require_visible_vlog(user_id, parse_id(request.vlog_id)?).await?;
             let shown = self.render_vlogs(user_id, std::slice::from_ref(&vlog)).await?.pop();
             ok(GetVlogResponse { vlog: shown.into(), ..Default::default() })
         })

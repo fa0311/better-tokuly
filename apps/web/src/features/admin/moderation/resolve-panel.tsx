@@ -28,6 +28,7 @@ export interface Resolution {
 
 const ACTIONS = [
   admin.ModerationActionKind.DISMISS,
+  admin.ModerationActionKind.MARK_ADULTS_ONLY,
   admin.ModerationActionKind.REMOVE_CONTENT,
   admin.ModerationActionKind.WARN,
   admin.ModerationActionKind.SUSPEND,
@@ -39,6 +40,19 @@ const BIRTHDATE_ACTIONS = [
   admin.ModerationActionKind.CHANGE_BIRTHDATE,
   admin.ModerationActionKind.DISMISS,
 ] as const;
+
+/** What can be marked as for adults only: what people post, and the packs and videos they publish. */
+const MARKABLE: readonly common.SubjectType[] = [
+  common.SubjectType.VIDEO,
+  common.SubjectType.SHORT,
+  common.SubjectType.LIVE_STREAM,
+  common.SubjectType.CLIP,
+  common.SubjectType.NOTE,
+  common.SubjectType.STORY,
+  common.SubjectType.MOMENT,
+  common.SubjectType.VLOG,
+  common.SubjectType.STAMP_PACK,
+];
 
 type ResolveAction = (typeof ACTIONS)[number] | (typeof BIRTHDATE_ACTIONS)[number];
 
@@ -80,6 +94,13 @@ export function ResolvePanel({
   const aboutBirthdate = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
   const aboutAccount = moderationCase.subject?.type === common.SubjectType.USER;
   const ownerGone = !moderationCase.subjectOwner || moderationCase.subjectOwner.deleted;
+  const actions = aboutBirthdate
+    ? BIRTHDATE_ACTIONS
+    : ACTIONS.filter(
+        (candidate) =>
+          candidate !== admin.ModerationActionKind.MARK_ADULTS_ONLY ||
+          MARKABLE.includes(moderationCase.subject?.type ?? common.SubjectType.UNSPECIFIED),
+      );
   const unavailable = (candidate: ResolveAction): string | undefined => {
     if (candidate === admin.ModerationActionKind.REMOVE_CONTENT && aboutAccount)
       return t("moderation.resolve.accountNotRemovable");
@@ -125,7 +146,7 @@ export function ResolvePanel({
             onChange={(next) => form.setFieldValue("action", next)}
             className="flex flex-col gap-1.5"
           >
-            {(aboutBirthdate ? BIRTHDATE_ACTIONS : ACTIONS).map((candidate) => {
+            {actions.map((candidate) => {
               const blocked = unavailable(candidate);
               const selected = action === candidate;
               return (

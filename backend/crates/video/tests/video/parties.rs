@@ -208,11 +208,11 @@ async fn parties_need_a_video_the_host_can_play() {
     let video = ctx.public_video(&alice, &channel, "ok").await;
     let private = ctx.published(&alice, &channel, "private", Visibility::VISIBILITY_PRIVATE).await;
     let adult_only =
-        ctx.published_with(&alice, &channel, "R18", Visibility::VISIBILITY_PUBLIC, |r| r.age_restricted = true).await;
+        ctx.published_with(&alice, &channel, "R18", Visibility::VISIBILITY_PUBLIC, |r| r.adults_only = true).await;
 
     let request = |video: &Video| CreatePartyRequest { video_id: card(video).id.clone(), ..Default::default() };
     assert_eq!(ctx.reason(PARTIES, "CreateParty", Some(&minor), &request(&private)).await, "VIDEO_NOT_FOUND");
-    assert_eq!(ctx.reason(PARTIES, "CreateParty", Some(&minor), &request(&adult_only)).await, "PLAYBACK_BLOCKED");
+    assert_eq!(ctx.reason(PARTIES, "CreateParty", Some(&minor), &request(&adult_only)).await, "ADULTS_ONLY");
     assert_eq!(ctx.reason(PARTIES, "CreateParty", None, &request(&video)).await, "SIGN_IN_REQUIRED");
     let beyond = CreatePartyRequest { position_seconds: 500.0, ..request(&video) };
     assert_eq!(ctx.reason(PARTIES, "CreateParty", Some(&minor), &beyond).await, "PLAYBACK_INVALID");
@@ -235,8 +235,8 @@ async fn parties_need_a_video_the_host_can_play() {
     assert!(!response.session.party.allow_guests);
     // An adult-only video keeps minors and guests out of someone else's party as well.
     let session = create(&ctx, &alice, &adult_only).await;
-    assert_eq!(try_join(&ctx, Some(&minor), &session.party.code, "", "").await.unwrap_err().reason, "PLAYBACK_BLOCKED");
-    assert_eq!(try_join(&ctx, None, &session.party.code, "ゲスト", "").await.unwrap_err().reason, "PLAYBACK_BLOCKED");
+    assert_eq!(try_join(&ctx, Some(&minor), &session.party.code, "", "").await.unwrap_err().reason, "ADULTS_ONLY");
+    assert_eq!(try_join(&ctx, None, &session.party.code, "ゲスト", "").await.unwrap_err().reason, "ADULTS_ONLY");
 }
 
 #[tokio::test]

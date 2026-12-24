@@ -96,7 +96,7 @@ export interface DetailsDraft {
   /** For CIRCLE: one of the caller's circles. */
   circleId: string;
   allowLink: boolean;
-  ageRestricted: boolean;
+  adultsOnly: boolean;
   commentsEnabled: boolean;
   notifySubscribers: boolean;
 }
@@ -112,7 +112,7 @@ export function draftFrom(item: video.Video): DetailsDraft {
     visibility: item.summary?.visibility || Visibility.PRIVATE,
     circleId: item.studio?.circleId ?? "",
     allowLink: item.allowLink,
-    ageRestricted: item.summary?.ageRestricted ?? false,
+    adultsOnly: item.summary?.adultsOnly ?? false,
     commentsEnabled: item.commentsEnabled,
     notifySubscribers: item.studio?.notifySubscribers ?? true,
   };
@@ -145,7 +145,7 @@ export function draftToUpdate(draft: DetailsDraft) {
     game: draft.game.trim(),
     visibility: draft.visibility,
     circleId: draft.visibility === Visibility.CIRCLE ? draft.circleId : "",
-    ageRestricted: draft.ageRestricted,
+    adultsOnly: draft.adultsOnly,
     commentsEnabled: draft.commentsEnabled,
     notifySubscribers: draft.notifySubscribers,
     chapters: { chapters: toChapters(draft.chapters) },

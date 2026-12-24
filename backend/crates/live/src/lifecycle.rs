@@ -54,7 +54,7 @@ use crate::{
 /// Whether the row says that anyone may watch the stream right now; whether
 /// its owner locked their account since is not in it.
 fn open_on_air(stream: &StreamRow) -> bool {
-    stream.is_live() && access::open_to_everyone(stream.visibility, stream.owner_locked)
+    stream.is_live() && !stream.adults_only && access::open_to_everyone(stream.visibility, stream.owner_locked)
 }
 
 /// After this long without an answer from the media server its encoders
@@ -238,7 +238,21 @@ impl Live {
             // (Widening, or moving between the ones open to everyone, leaves nobody out.)
             self.core.rt.recheck_topic(&after.topic()).await;
         }
-        // Whoever may no longer watch is cut off now, not when their token runs out.
+        self.cut_viewers(after).await;
+        Ok(())
+    }
+
+    /// What follows a stream becoming for adults only (`subject.restricted`):
+    /// everybody else stops following and watching it.
+    pub(crate) async fn after_marked(&self, stream_id: Uuid) -> AppResult<()> {
+        let Some(stream) = streams::find_by_id(&self.core, stream_id).await? else { return Ok(()) };
+        self.core.rt.recheck_topic(&stream.topic()).await;
+        self.cut_viewers(&stream).await;
+        Ok(())
+    }
+
+    /// Whoever may no longer watch is cut off now, not when their token runs out.
+    async fn cut_viewers(&self, after: &StreamRow) {
         if after.is_live() || after.encoder_connected {
             let cut = async {
                 self.access_changed(&[after.owner_id]).await?;
@@ -248,7 +262,6 @@ impl Live {
                 tracing::warn!(stream_id = %after.id, %error, "could not cut viewers after a visibility change");
             }
         }
-        Ok(())
     }
 
     /// Ends a stream (or cancels one that never went on air). Returns the

@@ -140,6 +140,8 @@ message PackSummary {
   repeated tokuly.common.v1.StampRef previews = 18;
   // Unset for anonymous callers.
   PackViewerState viewer = 19;
+  // For adults only: shown to its creator and to accounts of 18 and over.
+  bool adults_only = 20;
 }
 
 // Review state of a pack. Only sent to people who may manage the pack and to moderators.
@@ -199,7 +201,7 @@ service StampStoreService {
   rpc ListCreatorPacks(ListCreatorPacksRequest) returns (ListCreatorPacksResponse);
   // A pack with its stamps. Published packs are public; other packs are
   // visible to people who manage, installed or bought them, and to
-  // moderators. Errors: PACK_NOT_FOUND.
+  // moderators. Errors: PACK_NOT_FOUND, ADULTS_ONLY.
   rpc GetPack(GetPackRequest) returns (GetPackResponse);
   // One stamp and the pack it belongs to — what a client shows when a
   // received stamp is tapped. Errors: STAMP_NOT_FOUND (also for stamps of
@@ -740,6 +742,8 @@ message CreatePackRequest {
   int32 price = 4;
   // Create an official pack (admins only).
   bool official = 5;
+  // For adults only: others find and use it from 18 on (docs/product.md).
+  bool adults_only = 6;
 }
 
 message CreatePackResponse {
@@ -755,6 +759,8 @@ message UpdatePackRequest {
   optional int32 price = 5;
   // A stamp of this pack to use as cover; empty string = the first stamp.
   optional string cover_stamp_id = 6;
+  // Refused (ADULTS_ONLY_BY_STAFF) for taking off a mark that a moderator set.
+  optional bool adults_only = 7;
 }
 
 message UpdatePackResponse {

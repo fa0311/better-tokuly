@@ -2,12 +2,12 @@
 //! All of them only ever return published packs.
 use serde::{Deserialize, Serialize};
 use sqlx::QueryBuilder;
-use tokuly_core::{db, page::encode_cursor, prelude::*};
+use tokuly_core::{adults_only_shown, db, page::encode_cursor, prelude::*};
 use tokuly_proto::{common::PageInfo, stamp as pb};
 
 use crate::{
     model::{PackRow, pack_columns},
-    packs::push_price_filter,
+    packs::{push_age_filter, push_price_filter},
     validate,
 };
 
@@ -58,6 +58,7 @@ impl ShelfCursor {
 /// One page of a shelf, optionally narrowed to a tag and a price class.
 pub async fn shelf(
     core: &Core,
+    viewer: Option<Uuid>,
     shelf: Shelf,
     tag: Option<&str>,
     price: pb::PriceFilter,
@@ -69,6 +70,7 @@ pub async fn shelf(
         query.push(" AND p.tags @> ARRAY[").push_bind(tag.to_owned()).push("]::text[]");
     }
     push_price_filter(&mut query, price);
+    push_age_filter(&mut query, viewer);
     match shelf {
         Shelf::Featured => {
             query.push(" AND p.featured_at IS NOT NULL");
@@ -107,6 +109,7 @@ pub async fn shelf(
 /// similarity does not), tags exactly, and names fuzzily.
 pub async fn search(
     core: &Core,
+    viewer: Option<Uuid>,
     query: &str,
     price: pb::PriceFilter,
     page: &Page,
@@ -132,6 +135,7 @@ pub async fn search(
     }
     sql.push(")");
     push_price_filter(&mut sql, price);
+    push_age_filter(&mut sql, viewer);
     sql.push(" ORDER BY (lower(p.name) = lower(").push_bind(text.to_owned()).push(")) DESC, (p.tags && ");
     sql.push_bind(tag).push(") DESC, (p.name ILIKE ").push_bind(starts_with);
     sql.push(") DESC, similarity(p.name, ").push_bind(text.to_owned());
@@ -145,43 +149,57 @@ pub async fn search(
     Ok((rows, PageInfo { next_cursor, has_more, ..Default::default() }))
 }
 
-/// The tags carried by the most published packs.
-pub async fn popular_tags(core: &Core, limit: i64) -> AppResult<Vec<pb::TagCount>> {
-    let rows: Vec<(String, i32)> = sqlx::query_as(
+/// The tags carried by the most published packs `viewer` may see.
+pub async fn popular_tags(core: &Core, viewer: Option<Uuid>, limit: i64) -> AppResult<Vec<pb::TagCount>> {
+    let rows: Vec<(String, i32)> = sqlx::query_as(concat!(
         "SELECT tag, count(*)::int AS pack_count
          FROM stamp_packs p CROSS JOIN LATERAL unnest(p.tags) AS tag
-         WHERE p.status = 3
-         GROUP BY tag
+         WHERE p.status = 3 AND ",
+        adults_only_shown!("p", "creator_id"),
+        " GROUP BY tag
          ORDER BY pack_count DESC, tag
-         LIMIT $1",
-    )
+         LIMIT $2"
+    ))
+    .bind(viewer)
     .bind(limit)
     .fetch_all(&core.db)
     .await?;
     Ok(rows.into_iter().map(|(tag, pack_count)| pb::TagCount { tag, pack_count, ..Default::default() }).collect())
 }
 
-/// How many packs of a creator are in the store: what [`by_creator`] pages through.
-pub async fn count_by_creator(core: &Core, creator_id: Uuid) -> AppResult<i64> {
-    Ok(sqlx::query_scalar("SELECT count(*) FROM stamp_packs WHERE creator_id = $1 AND status = 3")
-        .bind(creator_id)
-        .fetch_one(&core.db)
-        .await?)
+/// How many packs of a creator `viewer` finds in the store: what [`by_creator`] pages through.
+pub async fn count_by_creator(core: &Core, viewer: Option<Uuid>, creator_id: Uuid) -> AppResult<i64> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM stamp_packs p WHERE p.creator_id = $2 AND p.status = 3 AND ",
+        adults_only_shown!("p", "creator_id")
+    ))
+    .bind(viewer)
+    .bind(creator_id)
+    .fetch_one(&core.db)
+    .await?)
 }
 
-/// One page of a creator's published packs, most recently published first.
-pub async fn by_creator(core: &Core, creator_id: Uuid, page: &Page) -> AppResult<(Vec<PackRow>, PageInfo)> {
+/// One page of a creator's published packs `viewer` may see, most recently published first.
+pub async fn by_creator(
+    core: &Core,
+    viewer: Option<Uuid>,
+    creator_id: Uuid,
+    page: &Page,
+) -> AppResult<(Vec<PackRow>, PageInfo)> {
     let cursor: Option<(Time, Uuid)> = page.decode()?;
     let (after_at, after_id) = cursor.unzip();
     let mut rows: Vec<PackRow> = sqlx::query_as(concat!(
         "SELECT ",
         pack_columns!(),
         " FROM stamp_packs p
-          WHERE p.creator_id = $1 AND p.status = 3
-            AND ($2::timestamptz IS NULL OR (p.published_at, p.id) < ($2, $3))
-          ORDER BY p.published_at DESC, p.id DESC
-          LIMIT $4"
+          WHERE p.creator_id = $2 AND p.status = 3
+            AND ($3::timestamptz IS NULL OR (p.published_at, p.id) < ($3, $4))
+            AND ",
+        adults_only_shown!("p", "creator_id"),
+        " ORDER BY p.published_at DESC, p.id DESC
+          LIMIT $5"
     ))
+    .bind(viewer)
     .bind(creator_id)
     .bind(after_at)
     .bind(after_id)

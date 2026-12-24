@@ -139,6 +139,7 @@ impl Context<'_> {
                 .map(|user_id| pick(&self.users, *user_id))
                 .collect(),
             content_warning: row.content_warning,
+            adults_only: row.adults_only,
             reply_to: reply_to.into(),
             quote: quote.into(),
             hashtags: row.hashtags.clone(),
@@ -191,9 +192,13 @@ impl Notes {
     }
 
     /// The note, or `NOTE_NOT_FOUND` — also when the viewer may not see it,
-    /// so a hidden note cannot be told apart from a missing one.
+    /// so a hidden note cannot be told apart from a missing one. One that only
+    /// its mark keeps from them says so (`ADULTS_ONLY`).
     pub(crate) async fn require_note(&self, viewer: &Viewer, note_id: Uuid) -> AppResult<NoteRow> {
-        self.find_note(viewer, note_id).await?.or_not_found("NOTE_NOT_FOUND", "note not found")
+        match self.find_note(viewer, note_id).await? {
+            Some(note) => Ok(note),
+            None => Err(viewer.note_refused(&self.core, note_id).await?),
+        }
     }
 
     async fn context<'a>(&self, viewer: &'a Viewer, rows: &[&NoteRow], extra_users: &[Uuid]) -> AppResult<Context<'a>> {
@@ -244,14 +249,14 @@ impl Notes {
         emoji_names.dedup();
         let (users, stamps, channels, polls, emoji, muted_threads) = tokio::try_join!(
             tokuly_identity::summaries(core, &user_ids),
-            tokuly_stamp::stamp_refs(core, &stamp_ids),
+            tokuly_stamp::stamp_refs(core, viewer.id.as_slice(), &stamp_ids),
             channels::refs(core, &channel_ids),
             self.poll_views(viewer, &shown),
             async {
                 if emoji_names.is_empty() {
                     return Ok(HashMap::new());
                 }
-                tokuly_emoji::catalog::resolve(core, &emoji_names).await
+                tokuly_emoji::catalog::resolve(core, viewer.id, &emoji_names).await
             },
             self.muted_thread_roots(viewer, &shown),
         )?;

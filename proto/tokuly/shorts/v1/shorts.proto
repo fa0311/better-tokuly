@@ -270,8 +270,8 @@ message Short {
   tokuly.common.v1.Image cover = 7;
   CoverKind cover_kind = 8;
   // Streams and preview of the processed upload. Unset until PUBLISHED, and
-  // for an owner under 18 while the clip it was posted from is age-restricted
-  // (guests and other minors do not get such a short at all).
+  // for an owner under 18 while the clip it was posted from is for adults only
+  // (nobody else under 18 gets such a short at all).
   tokuly.media.v1.VideoInfo playback = 9;
   double duration_seconds = 10;
   // Pixel size of the video. Portrait and square videos fill the player;
@@ -314,6 +314,9 @@ message Short {
   string share_url = 31;
   // Public remixes and duets made of it, as far as the caller may see them.
   int64 remix_count = 32;
+  // For adults only: shown to nobody else but the owner. The address answers
+  // ADULTS_ONLY to whom only their age keeps out.
+  bool adults_only = 33;
 }
 
 // Which picture stands for a short in grids and before playback starts.
@@ -390,6 +393,8 @@ message CreateShortRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 14;
+  // For adults only (see `Short.adults_only`).
+  bool adults_only = 15;
 }
 
 message CreateShortResponse {
@@ -407,6 +412,8 @@ message UpdateShortRequest {
   CoverInput cover = 7;
   // With `visibility` = VISIBILITY_CIRCLE: one of the caller's circles.
   string circle_id = 8;
+  // Error: ADULTS_ONLY_BY_STAFF (taking off a moderator's mark).
+  optional bool adults_only = 9;
 }
 
 message UpdateShortResponse {

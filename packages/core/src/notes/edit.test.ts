@@ -12,7 +12,9 @@ const note = create(notes.NoteSchema, {
 
 describe("editing a note", () => {
   it("sends the new words with the attachments as they are", () => {
-    expect(editRequest(note, "こんにちは", "ネタバレ")).toEqual({
+    expect(
+      editRequest(note, { text: "こんにちは", warning: "ネタバレ", adultsOnly: false }),
+    ).toEqual({
       noteId: "n1",
       text: "こんにちは",
       contentWarning: true,
@@ -22,8 +24,15 @@ describe("editing a note", () => {
   });
 
   it("changes something only when the words or the warning do", () => {
-    expect(editChanges(note, "おはよう", "ネタバレ")).toBe(false);
-    expect(editChanges(note, "おはよう！", "ネタバレ")).toBe(true);
-    expect(editChanges(note, "おはよう", "")).toBe(true);
+    expect(editChanges(note, { text: "おはよう", warning: "ネタバレ", adultsOnly: false })).toBe(
+      false,
+    );
+    expect(editChanges(note, { text: "おはよう！", warning: "ネタバレ", adultsOnly: false })).toBe(
+      true,
+    );
+    expect(editChanges(note, { text: "おはよう", warning: "ネタバレ", adultsOnly: true })).toBe(
+      true,
+    );
+    expect(editChanges(note, { text: "おはよう", warning: "", adultsOnly: false })).toBe(true);
   });
 });

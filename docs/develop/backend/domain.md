@@ -71,7 +71,7 @@ something did not work, and two errors are not made alike to hide an ordinary st
 ## Authorization
 
 Authorization lives in the domain, never in clients. Check ownership on every mutation and visibility on
-every read. Product-wide rules (minors, third parties, bots) are in [`docs/product.md`](../../product.md#rules).
+every read. Product-wide rules (age, third parties, bots) are in [`docs/product.md`](../../product.md#rules).
 
 ## Rate limits
 

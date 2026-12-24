@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { Chip, Panel } from "#/components/card";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
@@ -27,9 +27,7 @@ export function AboutScreen({ appId }: { appId: string }) {
   const miniApp = query.data?.miniApp;
   return (
     <Page testID="mini-app-about" refresh={miniApp ? () => query.refetch() : undefined}>
-      {errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
-        <EmptyState emoji="🔞" title={errorMessage(query.error)} />
-      ) : notRead(query) || !miniApp ? (
+      {notRead(query) || !miniApp ? (
         <NotRead query={query} />
       ) : (
         <About

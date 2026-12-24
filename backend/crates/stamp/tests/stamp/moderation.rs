@@ -187,7 +187,7 @@ async fn a_takedown_removes_a_pack_for_everyone_until_it_is_approved_again() {
     ctx.stamp.handle_event(removal).await.unwrap(); // redelivery is harmless
 
     // Gone from messages, from pickers and from the store.
-    assert!(stamp_refs(core, &[stamp]).await.unwrap().is_empty());
+    assert!(stamp_refs(core, &[], &[stamp]).await.unwrap().is_empty());
     for user in [&fan, &creator] {
         assert_eq!(ensure_usable(core, user.id, stamp).await.unwrap_err().reason, "STAMP_NOT_USABLE");
     }
@@ -232,7 +232,7 @@ async fn a_takedown_removes_a_pack_for_everyone_until_it_is_approved_again() {
     let item = queue(&ctx, &moderator).await.items.into_iter().find(|item| item.pack.summary.id == id).unwrap();
     assert_eq!(item.history[0].decision, ReviewDecision::REVIEW_DECISION_REMOVED);
     ctx.approve(&id).await;
-    assert!(stamp_refs(core, &[stamp]).await.unwrap().contains_key(&stamp));
+    assert!(stamp_refs(core, &[], &[stamp]).await.unwrap().contains_key(&stamp));
     assert!(ensure_usable(core, fan.id, stamp).await.is_ok(), "the fan's install survived the takedown");
 
     // Events about other kinds of content, or unknown packs, are ignored.
@@ -258,7 +258,7 @@ async fn a_single_stamp_can_be_taken_down_with_every_saved_copy() {
     ctx.stamp.handle_event(content_removed(SubjectType::SUBJECT_TYPE_STAMP, &copy_id, &moderator)).await.unwrap();
     let ids: Vec<Uuid> =
         [&original.stamp_ref.id, &copy_id, &keeps.stamp_ref.id].iter().map(|id| id.parse().unwrap()).collect();
-    let left = stamp_refs(core, &ids).await.unwrap();
+    let left = stamp_refs(core, &[], &ids).await.unwrap();
     assert_eq!(left.keys().copied().collect::<Vec<_>>(), vec![ids[2]], "only the unrelated stamp is left");
     // The picture itself is deleted too: it must not stay online or become a stamp again.
     assert!(!ctx.upload_exists(asset_of(&original)).await);

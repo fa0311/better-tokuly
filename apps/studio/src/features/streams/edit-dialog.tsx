@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
+import { ADULTS_ONLY } from "@tokuly/core/actions";
 import {
   editedForm,
   editStage,
@@ -14,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
-import { TextBox, TextInput } from "#/components/fields";
+import { CheckRow, TextBox, TextInput } from "#/components/fields";
 import { useAccountTimeZone } from "#/lib/account";
 import { chatClient, streamClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -33,7 +34,7 @@ const { StreamStatus } = live;
  * tags and thumbnail, its delivery options, and while it has not started,
  * when and how it starts. What the server keeps fixed is not offered, as on
  * the web: the schedule and auto-start once on air, everything but
- * the words and the audience once over. Only what was changed is sent (`streamChanges`).
+ * the words and who sees it once over. Only what was changed is sent (`streamChanges`).
  */
 export function EditStreamDialog({
   stream,
@@ -97,6 +98,12 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
         onChange={(event) => change({ description: event.target.value })}
       />
       <AudienceFields form={form} onChange={change} />
+      <CheckRow
+        label={t(ADULTS_ONLY.label)}
+        hint={t(ADULTS_ONLY.hint)}
+        checked={form.adultsOnly}
+        onChange={(adultsOnly) => change({ adultsOnly })}
+      />
       {upcoming && <ScheduleFields form={form} onChange={change} zone={zone} />}
       {!ended && (
         <>

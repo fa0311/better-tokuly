@@ -158,6 +158,10 @@ enum ModerationActionKind {
   // Screening withheld an upload until a moderator decides its case. Taken by
   // no one, and no mark against the account.
   MODERATION_ACTION_KIND_HOLD = 8;
+  // The content was marked as for adults only: it stays, for its owner and for
+  // accounts of 18 and over. Its owner cannot take the mark off. An appeal
+  // that is won takes it off.
+  MODERATION_ACTION_KIND_MARK_ADULTS_ONLY = 9;
 }
 
 // Which assignments ListCases returns.

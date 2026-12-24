@@ -13,6 +13,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    adults_only,
     analytics::AnalyticsEvent,
     calendar::{end_of_day, start_of_day},
     events, outbound,
@@ -59,6 +60,7 @@ pub(crate) struct NewStory {
     /// A stored audience value ([`AUDIENCE_FRIENDS`] or [`AUDIENCE_CLOSE_FRIENDS`]).
     pub audience: i32,
     pub audience_user_ids: Vec<Uuid>,
+    pub adults_only: bool,
     /// Record where the owner is (`tokuly_core::wheres`).
     pub on_map: bool,
 }
@@ -93,6 +95,7 @@ fn story_proto(row: &StoryRow, owner: UserSummary, viewer: Option<Uuid>, extras:
         title: row.title.clone(),
         items: row.items(),
         audience: row.audience.into(),
+        adults_only: row.adults_only,
         created_at: ts(row.created_at),
         expires_at: ts(row.expires_at),
         expired: row.is_expired(),
@@ -190,10 +193,18 @@ impl Notes {
     }
 
     /// The story, or `STORY_NOT_FOUND` — also when the viewer may not see it.
+    /// One that only its mark keeps from them says so (`ADULTS_ONLY`).
     pub(crate) async fn require_story(&self, viewer: &Viewer, story_id: Uuid) -> AppResult<StoryRow> {
+        match self.find_story(viewer, story_id).await? {
+            Some(story) => Ok(story),
+            None => Err(viewer.story_refused(&self.core, story_id).await?),
+        }
+    }
+
+    /// The story, if it exists and the viewer may see it.
+    pub(crate) async fn find_story(&self, viewer: &Viewer, story_id: Uuid) -> AppResult<Option<StoryRow>> {
         let sql = format!("SELECT {STORY_COLUMNS} FROM stories s WHERE s.id = $7 AND {}", sees_story("s"));
-        let row: Option<StoryRow> = viewer.query_as(sql).bind(story_id).fetch_optional(&self.core.db).await?;
-        row.or_not_found("STORY_NOT_FOUND", "story not found")
+        Ok(viewer.query_as(sql).bind(story_id).fetch_optional(&self.core.db).await?)
     }
 
     /// One of `user_id`'s own stories, or `STORY_NOT_FOUND`: other people's
@@ -311,8 +322,8 @@ impl Notes {
         // The lifetime is counted from the database's `created_at`, so a
         // story lives for exactly the configured time.
         let sql = format!(
-            "INSERT INTO stories AS s (id, owner_id, title, items, asset_ids, audience, expires_at)
-             VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(hours => $7)) RETURNING {STORY_COLUMNS}"
+            "INSERT INTO stories AS s (id, owner_id, title, items, asset_ids, audience, expires_at, adults_only)
+             VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(hours => $7), $8) RETURNING {STORY_COLUMNS}"
         );
         let story: StoryRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(story_id)
@@ -322,6 +333,7 @@ impl Notes {
             .bind(&asset_ids)
             .bind(input.audience)
             .bind(self.cfg.story_ttl_hours.clamp(1, i64::from(i32::MAX)) as i32)
+            .bind(input.adults_only)
             .fetch_one(&mut *tx)
             .await?;
         for asset_id in &asset_ids {
@@ -355,7 +367,10 @@ impl Notes {
         // Everyone the story is shown to gets it as they will see it:
         // unwatched, without the owner's numbers.
         let summary = tokuly_identity::summary(core, owner).await?;
-        let recipients = if story.is_close_friends() { chosen } else { viewer.friends().to_vec() };
+        let mut recipients = if story.is_close_friends() { chosen } else { viewer.friends().to_vec() };
+        if story.adults_only {
+            recipients = adults_only::who_may_see(&core.db, &recipients).await?;
+        }
         let mut for_friends = [story_proto(&story, summary, None, &StoryExtras::default())];
         self.refresh_media(&mut for_friends).await?;
         let [for_friends] = for_friends;

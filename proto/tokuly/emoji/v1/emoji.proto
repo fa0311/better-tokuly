@@ -80,6 +80,8 @@ message CustomEmoji {
   bool local_only = 8;
   // When it joined the catalogue. Unset while it never has.
   google.protobuf.Timestamp added_at = 9;
+  // For adults only: in the catalogue of accounts of 18 and over.
+  bool adults_only = 10;
 }
 
 // What happened to an emoji, for moderators.
@@ -452,6 +454,8 @@ message SubmitEmojiRequest {
   // Licence and credits. At most 1024 characters.
   string license = 5;
   bool sensitive = 6;
+  // For adults only (see CustomEmoji).
+  bool adults_only = 7;
 }
 
 message SubmitEmojiResponse {
@@ -468,6 +472,8 @@ message UpdateSubmissionRequest {
   AliasList aliases = 5;
   optional string license = 6;
   optional bool sensitive = 7;
+  // For adults only (see CustomEmoji).
+  optional bool adults_only = 8;
 }
 
 message UpdateSubmissionResponse {
@@ -654,6 +660,8 @@ message AddEmojiRequest {
   bool local_only = 7;
   // The user to credit; empty for none.
   string author_id = 8;
+  // For adults only (see CustomEmoji).
+  bool adults_only = 9;
 }
 
 message AddEmojiResponse {
@@ -673,6 +681,8 @@ message UpdateEmojiRequest {
   optional bool local_only = 8;
   // The user to credit; the empty string removes the credit.
   optional string author_id = 9;
+  // For adults only (see CustomEmoji).
+  optional bool adults_only = 10;
 }
 
 message UpdateEmojiResponse {

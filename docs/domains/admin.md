@@ -16,7 +16,9 @@ role.
 **A report becomes an action.** `engagement.report.created` files into the subject's open case (one open case per
 subject, one row per report, idempotent on `report_id`). A moderator resolves it with `ResolveCase`: DISMISS,
 REMOVE_CONTENT (emits `admin.content.removed`, notifies the owner), WARN, SUSPEND or BAN (locks the account, signs
-it out, mails the owner). WARN, SUSPEND and BAN can take the content down in the same resolution.
+it out, mails the owner), or MARK_ADULTS_ONLY (the content stays,
+[for adults only](../develop/backend/cross-domain.md#content-for-adults-only); its owner cannot take that mark off).
+WARN, SUSPEND and BAN can take the content down in the same resolution.
 `TakedownContent` removes content by reference without a report and resolves an open case through the same path.
 Every reporter is told the outcome. Everything a resolution does commits in one transaction; the sign-out follows
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
@@ -24,7 +26,7 @@ notifications, so suspension and lift go by mail, in the account's
 locale: a [job](../develop/backend/jobs.md#mail) queued in the transaction of the decision.
 
 **Decisions and appeals** (`appeals.rs`, `appeals_svc.rs`). An entry of the moderation log against a person (a removal, a
-warning, a suspension, a ban, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of
+warning, a suspension, a ban, a mark for adults only, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of
 them (`DecisionService`: what, why, until when) and may appeal once, in their own words, for
 `moderation_actions.appeal_days` from the date of the decision. The days are written with the decision
 (`TOKULY_MODERATION_APPEAL_DAYS`, default 30), so a change of the setting does not touch those made before; decisions
@@ -57,6 +59,7 @@ there is one.
   |---|---|---|---|
   | removal | what was kept goes for good | a warning in its place, and the content is back | the content is back |
   | warning | stands | — | counts no more |
+  | mark for adults only | stands | — | taken off |
   | suspension, ban | stands | a warning, or a shorter suspension counted from the original start | lifted, and what it had replaced is in force again if it has not run out |
   | withheld upload | removed (a decision of its own, which can be appealed) and its case resolved | — | shown, and its case resolved |
 
@@ -323,6 +326,7 @@ Through `outbound::notify`, no actor, Japanese and English.
 |---|---|---|---|
 | `system.warning` | the warned account | inbox + push | WARN resolution, `UserAdminService.WarnUser` |
 | `system.content_removed` | the content owner | inbox + push | content taken down; path `/decisions/<id>` |
+| `system.marked_adults_only` | the content owner | inbox + push | MARK_ADULTS_ONLY resolution; path `/decisions/<id>` |
 | `system.content_held` | the upload's owner | inbox + push | screening withheld it (path `/decisions/<id>`), or it cannot be shown to everyone until it was reviewed; says only that it is being checked |
 | `system.content_released` | the upload's owner | inbox + push | a held upload is shown again, or one that was refused can be shown to everyone |
 | `system.appeal_answered` | who appealed | inbox + push, mail when suspended | an appeal was answered; path `/decisions/<id>` |

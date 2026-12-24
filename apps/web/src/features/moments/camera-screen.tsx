@@ -12,6 +12,7 @@ import {
 import { ImagePlus, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -98,6 +99,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const [front, setFront] = useState<Shot | null>(null);
   const [retakes, setRetakes] = useState(0);
   const [caption, setCaption] = useState("");
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const [audience, setAudience] = useState<Audience>(
     settings?.audience === moments.MomentAudience.CLOSE_FRIENDS ? "close" : "friends",
@@ -220,6 +222,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
         backAssetId: backAsset.id,
         frontAssetId: frontAsset.id,
         caption: cleaned ?? "",
+        adultsOnly,
         onMap: map.onMap,
         retakes,
         audience:
@@ -376,6 +379,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               ]}
             />
           </div>
+          <AdultsOnlySwitch checked={adultsOnly} onChange={setAdultsOnly} />
           <OnTheMapSwitch place={map} />
           <Button
             block

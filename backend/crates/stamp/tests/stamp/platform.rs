@@ -130,12 +130,12 @@ async fn other_domains_resolve_check_and_record_stamps() {
     }
 
     // stamp_refs: whoever sees the message sees the stamp, whatever its pack's state.
-    let refs = stamp_refs(core, &[free_stamp, paid_stamp, draft_stamp, personal_stamp, unknown]).await.unwrap();
+    let refs = stamp_refs(core, &[], &[free_stamp, paid_stamp, draft_stamp, personal_stamp, unknown]).await.unwrap();
     assert_eq!(refs.len(), 4);
     assert!(!refs.contains_key(&unknown));
     assert_eq!(refs[&personal_stamp].pack_id, "");
     assert_eq!(refs[&draft_stamp].name, "みかんせい1");
-    assert!(stamp_refs(core, &[]).await.unwrap().is_empty());
+    assert!(stamp_refs(core, &[], &[]).await.unwrap().is_empty());
 
     // record_send: the log, the counters and the day's numbers.
     record_send(core, user.id, free_stamp, SendContext::Chat).await.unwrap();
@@ -251,7 +251,7 @@ async fn deleting_an_account_erases_its_stamps_packs_and_library() {
     assert_eq!(ctx.get_pack(None, &id_of(&theirs)).await.unwrap_err().reason, "PACK_NOT_FOUND");
     assert_eq!(ctx.get_pack(Some(&leaver), &draft).await.unwrap_err().reason, "PACK_NOT_FOUND");
     let gone = [stamp_uuid(&theirs, 0), stamp_uuid(&theirs, 1), personal.stamp_ref.id.parse().unwrap()];
-    assert!(stamp_refs(core, &gone).await.unwrap().is_empty());
+    assert!(stamp_refs(core, &[], &gone).await.unwrap().is_empty());
     assert_eq!(ctx.search_changes(&id_of(&theirs)).await, vec![true, false]);
     for stamp in &theirs.stamps {
         assert!(ctx.holders(asset_of(stamp)).await.is_empty(), "nothing holds the upload of a deleted stamp");
@@ -276,7 +276,7 @@ async fn deleting_an_account_erases_its_stamps_packs_and_library() {
     assert_eq!(ctx.get_pack(None, &sold_id).await.unwrap_err().reason, "PACK_NOT_FOUND");
     assert_eq!(ctx.search_changes(&sold_id).await, vec![true, false]);
     assert_eq!(ctx.holders(asset_of(&sold.stamps[0])).await, vec![hold_of(&sold.stamps[0])]);
-    assert!(stamp_refs(core, &[unreviewed.stamp_ref.id.parse().unwrap()]).await.unwrap().is_empty());
+    assert!(stamp_refs(core, &[], &[unreviewed.stamp_ref.id.parse().unwrap()]).await.unwrap().is_empty());
     assert!(ctx.holders(asset_of(&unreviewed)).await.is_empty(), "the stamp only its creator could see went with them");
 
     // Nothing of their own library or history remains.

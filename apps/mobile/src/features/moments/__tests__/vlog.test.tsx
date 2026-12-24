@@ -436,6 +436,7 @@ describe("the 2-second vlog", () => {
         {
           assetId: "asset-1",
           caption: "いま 駅",
+          adultsOnly: false,
           onMap: false,
           audience: moments.VlogAudience.CLOSE_FRIENDS,
           circleId: "",

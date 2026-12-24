@@ -2,8 +2,11 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
-use tokuly_proto::live::{list_clips_request::Filter as RequestFilter, *};
+use tokuly_core::{adults_only, prelude::*};
+use tokuly_proto::{
+    common::SubjectType,
+    live::{list_clips_request::Filter as RequestFilter, *},
+};
 use tokuly_video::{
     channels,
     videos::{self, VideoRow},
@@ -15,6 +18,7 @@ use crate::{
     clips::{self, Filter, NewSource},
     search,
     streams::{self, Aftermath},
+    subjects::CLIP_MARKS,
 };
 
 /// `video`, if `viewer` may watch it right now.
@@ -68,7 +72,14 @@ impl ClipService for Live {
                 _ => bail!(invalid, "CLIP_SOURCE_REQUIRED", "name the stream or the video to cut from, not both"),
             };
             let clip = self
-                .start_clip(user_id, source, request.title, request.start_seconds, request.duration_seconds)
+                .start_clip(
+                    user_id,
+                    source,
+                    request.title,
+                    request.start_seconds,
+                    request.duration_seconds,
+                    request.adults_only,
+                )
                 .await?;
             ok(CreateClipResponse {
                 clip: Some(clips::to_proto(core, &viewer, &clip).await?).into(),
@@ -87,10 +98,13 @@ impl ClipService for Live {
             let core = &self.core;
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let clip = clips::find_ref(core, request.clip_id).await?.ok_or_else(clips::not_found)?;
-            ok(GetClipResponse {
-                clip: Some(clips::to_proto(core, &viewer, &clip).await?).into(),
-                ..Default::default()
-            })
+            let shown = match clips::to_proto(core, &viewer, &clip).await {
+                Err(error) if error.is_not_found() && clips::kept_by_age(core, &viewer, &clip).await? => {
+                    return Err(adults_only::refused());
+                }
+                shown => shown?,
+            };
+            ok(GetClipResponse { clip: Some(shown).into(), ..Default::default() })
         })
         .await
     }
@@ -109,8 +123,9 @@ impl ClipService for Live {
                 .ok_or_else(clips::not_found)?;
             let title = clips::validate_title(request.title)?;
             core.cache.rate_limit(&format!("live-clip-edit:{user_id}"), 60, Duration::from_secs(60)).await?;
-            let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
-            let renamed = clips::ClipRow { title, ..clip };
+            let viewer = Viewer::load(core, Some(user_id)).await?;
+            let renamed =
+                clips::ClipRow { title, adults_only: request.adults_only.unwrap_or(clip.adults_only), ..clip };
             // Read before the transaction, which then needs no second connection.
             let public =
                 clips::source_of(core, &Viewer::anonymous(), &renamed).await?.is_some_and(|source| source.public);
@@ -120,6 +135,8 @@ impl ClipService for Live {
                 .bind(&renamed.title)
                 .execute(&mut *tx)
                 .await?;
+            let kind = SubjectType::SUBJECT_TYPE_CLIP;
+            adults_only::mark_by_owner(&mut tx, CLIP_MARKS, kind, renamed.id, request.adults_only).await?;
             search::sync_clip(&mut tx, &renamed, public).await?;
             tx.commit().await?;
             ok(UpdateClipResponse {

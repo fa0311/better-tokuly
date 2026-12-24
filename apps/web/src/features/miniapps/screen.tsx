@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, errorReason } from "@tokuly/api";
+import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
@@ -104,8 +104,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   if (!miniApp) {
     const why = errorMessage(query.error, { namespace: NS });
     const back = search.c || search.draft ? wayBack(appId, search) : "/miniapps";
-    if (errorReason(query.error) === "MINI_APP_ADULTS_ONLY")
-      return <Problem title={why} back={back} />;
+    if (forAdults(query.error)) return <Problem title={why} back={back} />;
     return <Problem title={t("unavailable.title")} body={why} back={back} />;
   }
   return (

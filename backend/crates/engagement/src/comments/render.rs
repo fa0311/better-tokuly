@@ -106,7 +106,7 @@ impl Engagement {
         let channels = self.channel_summaries(&channel_ids).await?;
 
         let stamp_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.stamp_id).collect();
-        let stamps = tokuly_stamp::stamp_refs(core, &stamp_ids).await?;
+        let stamps = tokuly_stamp::stamp_refs(core, viewer.as_slice(), &stamp_ids).await?;
         let own_reactions: HashMap<Uuid, Reaction> = match viewer {
             Some(viewer) => reactions::of_user_on_comments(core, viewer, &comment_ids).await?,
             None => HashMap::new(),

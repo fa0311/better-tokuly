@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { live } from "@tokuly/api";
+import { ADULTS_ONLY } from "@tokuly/core/actions";
 import {
   createStage,
   editedForm,
@@ -17,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
-import { TextInput } from "#/components/fields";
+import { CheckRow, TextInput } from "#/components/fields";
 import { useAccountTimeZone, useMe } from "#/lib/account";
 import { streamClient } from "#/lib/api";
 import { copyStreamLink } from "#/lib/copy-link";
@@ -138,6 +139,12 @@ function CreateForm({
         onChange={(event) => change({ title: event.target.value })}
       />
       <AudienceFields form={form} onChange={change} />
+      <CheckRow
+        label={t(ADULTS_ONLY.label)}
+        hint={t(ADULTS_ONLY.hint)}
+        checked={form.adultsOnly}
+        onChange={(adultsOnly) => change({ adultsOnly })}
+      />
       <ScheduleFields form={form} onChange={change} zone={zone} />
       <AboutFields form={form} onChange={change} onUploading={setUploading} />
       <DeliveryFields form={form} onChange={change} giftsAgeRestricted={minor} />

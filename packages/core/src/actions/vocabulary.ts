@@ -102,3 +102,12 @@ export type ActionId = keyof typeof ACTIONS;
  * does not bring the pictures of the whole hub along.
  */
 export type ActionIconName = (typeof ACTIONS)[ActionId]["icon"];
+
+/**
+ * The one switch every composer has about who may see what is posted: it is for adults only, shown
+ * to nobody under 18 and to nobody without a birthdate (`docs/product.md`). The server decides.
+ */
+export const ADULTS_ONLY = {
+  label: "common:adultsOnly.label",
+  hint: "common:adultsOnly.hint",
+} as const;

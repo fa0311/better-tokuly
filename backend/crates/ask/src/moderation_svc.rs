@@ -172,7 +172,7 @@ impl AskModerationService for Ask {
             let answer = match row.answered_at {
                 Some(answered_at) => {
                     let stamp = match row.answer_stamp_id {
-                        Some(stamp_id) => tokuly_stamp::stamp_refs(&self.core, &[stamp_id]).await?.remove(&stamp_id),
+                        Some(stamp_id) => tokuly_stamp::stamp_refs(&self.core, &[staff], &[stamp_id]).await?.remove(&stamp_id),
                         None => None,
                     };
                     Some(Answer {

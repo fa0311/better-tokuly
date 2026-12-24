@@ -87,12 +87,15 @@ impl Chat {
         let (blind, sighted): (Vec<_>, Vec<_>) =
             members.into_iter().filter(|(user_id, _)| Some(*user_id) != asker).partition(|(_, floor)| hidden(*floor));
         if !sighted.is_empty() {
-            let message = self.render_message(row, &View::event()).await?;
-            self.push_to(sighted.into_iter().map(|(user_id, _)| user_id), wrap(message)).await;
+            let told: Vec<Uuid> = sighted.into_iter().map(|(user_id, _)| user_id).collect();
+            let message = self.render_message(row, &View::event(told.clone())).await?;
+            self.push_to(told, wrap(message)).await;
         }
         if !blind.is_empty() {
-            let message = self.render_message(row, &View::event().with_floor(row.conversation_id, i64::MAX)).await?;
-            self.push_to(blind.into_iter().map(|(user_id, _)| user_id), wrap(message)).await;
+            let told: Vec<Uuid> = blind.into_iter().map(|(user_id, _)| user_id).collect();
+            let view = View::event(told.clone()).with_floor(row.conversation_id, i64::MAX);
+            let message = self.render_message(row, &view).await?;
+            self.push_to(told, wrap(message)).await;
         }
         Ok(())
     }

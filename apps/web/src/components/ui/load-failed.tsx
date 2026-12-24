@@ -1,3 +1,5 @@
+import { forAdults } from "@tokuly/api";
+import { AdultsRating } from "#/components/adults-rating";
 import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -21,15 +23,20 @@ export function LoadFailed({
   "data-testid"?: string;
 }) {
   const { t } = useTranslation("common");
+  // For adults only: nothing went wrong, and trying again shows nothing else.
+  const refused = forAdults(error);
   return (
     <div role="alert" data-testid={testId}>
+      <AdultsRating on={refused} />
       <EmptyState
-        emoji="😵‍💫"
+        emoji={refused ? "🔞" : "😵‍💫"}
         title={errorMessage(error, namespace ? { namespace } : undefined)}
         action={
-          <Button variant="secondary" onClick={retry}>
-            {t("actions.retry")}
-          </Button>
+          !refused && (
+            <Button variant="secondary" onClick={retry}>
+              {t("actions.retry")}
+            </Button>
+          )
         }
       />
     </div>

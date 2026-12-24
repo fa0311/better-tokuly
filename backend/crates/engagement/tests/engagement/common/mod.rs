@@ -365,9 +365,10 @@ impl Ctx {
     /// catalogue is one for the whole database.
     pub async fn custom_emoji(&self, prefix: &str, sensitive: bool) -> (String, String) {
         let moderator = self.app.user_with_roles("emojimod", &["moderator"]).await;
-        let asset = tokuly_media::testing::ready_image(&self.app.core, moderator.id, AssetPurpose::ASSET_PURPOSE_STAMP)
-            .await
-            .unwrap();
+        let asset =
+            tokuly_media::testing::ready_image(&self.app.core, moderator.id, AssetPurpose::ASSET_PURPOSE_CUSTOM_EMOJI)
+                .await
+                .unwrap();
         let name = format!("{prefix}_{}", &Uuid::now_v7().simple().to_string()[20..]);
         let request = tokuly_proto::emoji::AddEmojiRequest {
             name: name.clone(),

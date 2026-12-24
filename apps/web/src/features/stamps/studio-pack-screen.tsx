@@ -414,6 +414,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
           description: pack.description,
           tags: summary.tags,
           price: summary.price,
+          adultsOnly: summary.adultsOnly,
         }}
         limits={profile.data}
         official={summary.official}

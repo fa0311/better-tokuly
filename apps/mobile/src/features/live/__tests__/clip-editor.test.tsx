@@ -112,7 +112,13 @@ describe("making a clip", () => {
     await fireEvent.press(screen.getByTestId("clip-publish"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/clip/abc"));
     expect(sent).toEqual([
-      { videoId: "v1", title: "サビ", startSeconds: 1200.5, durationSeconds: 11.8 },
+      {
+        videoId: "v1",
+        title: "サビ",
+        adultsOnly: false,
+        startSeconds: 1200.5,
+        durationSeconds: 11.8,
+      },
     ]);
   });
 
@@ -129,7 +135,13 @@ describe("making a clip", () => {
     await fireEvent.press(screen.getByTestId("clip-publish"));
     await waitFor(() =>
       expect(sent).toEqual([
-        { streamId: "s1", title: "歌枠", startSeconds: 469.5, durationSeconds: 30.5 },
+        {
+          streamId: "s1",
+          title: "歌枠",
+          adultsOnly: false,
+          startSeconds: 469.5,
+          durationSeconds: 30.5,
+        },
       ]),
     );
   });

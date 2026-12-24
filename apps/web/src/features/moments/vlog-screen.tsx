@@ -4,6 +4,7 @@ import { postSubject } from "@tokuly/core/engagement";
 import { whereQuery } from "@tokuly/core/map";
 import { vlogWhen } from "@tokuly/core/moments";
 import { Suspense } from "react";
+import { AdultsRating } from "#/components/adults-rating";
 import { nameOf, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -73,6 +74,7 @@ function Vlog({
   );
   return (
     <div className="flex flex-col gap-4" data-testid="vlog-detail">
+      <AdultsRating on={vlog.adultsOnly} />
       <div className="flex items-center gap-2.5">
         <Avatar user={author} size="md" />
         <div className="min-w-0 flex-1">

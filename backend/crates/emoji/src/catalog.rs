@@ -12,6 +12,9 @@
 //! - [`record_use`] — a user used these emoji (feeds "recently used" and
 //!   "popular").
 //!
+//! Those that show emoji take the viewer: an emoji for adults only
+//! (`tokuly_core::adults_only`) is not there for anybody else.
+//!
 //! Names are matched without regard to case, with or without colons.
 //!
 //! # Versions
@@ -25,6 +28,13 @@
 //! version counter is one row, whoever updates it holds it until commit, so
 //! versions are handed out in commit order and a reader never sees version
 //! N without everything that came before it.
+//!
+//! There are two catalogues: the one everybody gets, and the one with the
+//! emoji for adults only in it, for accounts of 18 and over. An emoji marked
+//! as such leaves the first one like one that was removed. The version a
+//! client is given says which of the two it holds ([`Snapshot::version`]), so
+//! somebody who turns 18, or signs in where someone else was, gets the other
+//! one whole.
 //!
 //! # Cache
 //!
@@ -50,7 +60,7 @@ use std::{
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only, prelude::*};
 use tokuly_proto::{
     common::Image,
     emoji::{CatalogChanged, Category, CustomEmoji, EmojiEvent},
@@ -81,8 +91,9 @@ pub async fn exists(core: &Core, name: &str) -> AppResult<bool> {
 
 /// The images of the approved emoji among `names`, keyed by the name as it
 /// was passed in. Names that are no emoji (or not approved) are absent.
-pub async fn resolve(core: &Core, names: &[String]) -> AppResult<HashMap<String, Image>> {
-    let snapshot = snapshot(core).await?;
+/// `viewer`: who the text is shown to (`None`: a visitor, or one copy for many).
+pub async fn resolve(core: &Core, viewer: Option<Uuid>, names: &[String]) -> AppResult<HashMap<String, Image>> {
+    let snapshot = snapshot_for(core, viewer).await?;
     Ok(names
         .iter()
         .filter_map(|name| {
@@ -93,8 +104,8 @@ pub async fn resolve(core: &Core, names: &[String]) -> AppResult<HashMap<String,
 }
 
 /// Like [`resolve`], with everything the catalogue knows about each emoji.
-pub async fn lookup(core: &Core, names: &[String]) -> AppResult<HashMap<String, CustomEmoji>> {
-    let snapshot = snapshot(core).await?;
+pub async fn lookup(core: &Core, viewer: Option<Uuid>, names: &[String]) -> AppResult<HashMap<String, CustomEmoji>> {
+    let snapshot = snapshot_for(core, viewer).await?;
     Ok(names.iter().filter_map(|name| Some((name.clone(), snapshot.get(name)?.clone()))).collect())
 }
 
@@ -104,7 +115,7 @@ pub async fn lookup(core: &Core, names: &[String]) -> AppResult<HashMap<String, 
 /// may hold Unicode emoji (remembered as recently used, not counted);
 /// anything else is ignored.
 pub async fn record_use(core: &Core, user_id: Uuid, names: &[String]) -> AppResult<()> {
-    let snapshot = snapshot(core).await?;
+    let snapshot = snapshot_for(core, Some(user_id)).await?;
     let items: Vec<Item> = names.iter().filter_map(|name| Item::parse(name)).collect();
     usage::record(core, &snapshot, user_id, &items).await
 }
@@ -120,7 +131,7 @@ struct StoredEntry {
 }
 
 /// The catalogue as it is serialized into Valkey.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Stored {
     version: i64,
     floor_version: i64,
@@ -153,9 +164,52 @@ pub struct Delta {
     pub removed_ids: Vec<String>,
 }
 
-/// The decoded catalogue at one version. Immutable; shared by every request
-/// of a process until the version moves.
+/// Both catalogues at one version of the database's. Immutable; shared by
+/// every request of a process until the version moves.
+struct Catalogues {
+    version: i64,
+    /// Without the emoji for adults only.
+    everyone: Arc<Snapshot>,
+    /// With them; `None` while there are none.
+    adults: Option<Arc<Snapshot>>,
+}
+
+impl Catalogues {
+    fn build(stored: Stored) -> Self {
+        let version = stored.version;
+        let marked: Vec<(Uuid, i64)> = stored
+            .entries
+            .iter()
+            .filter(|entry| entry.emoji.adults_only)
+            .map(|entry| (Uuid::parse_str(&entry.emoji.id).unwrap_or_default(), entry.version))
+            .collect();
+        if marked.is_empty() {
+            return Self { version, everyone: Arc::new(Snapshot::build(stored, false)), adults: None };
+        }
+        let mut everyone = stored.clone();
+        everyone.entries.retain(|entry| !entry.emoji.adults_only);
+        everyone.removals.extend(marked);
+        Self {
+            version,
+            everyone: Arc::new(Snapshot::build(everyone, false)),
+            adults: Some(Arc::new(Snapshot::build(stored, true))),
+        }
+    }
+
+    fn whole(&self) -> Arc<Snapshot> {
+        self.adults.as_ref().unwrap_or(&self.everyone).clone()
+    }
+}
+
+/// What a client is told for `version` of the database's catalogue: twice
+/// that, and one more for the catalogue with the emoji for adults only.
+fn client_version(version: i64, adults: bool) -> i64 {
+    version * 2 + i64::from(adults)
+}
+
+/// One decoded catalogue at one version.
 pub struct Snapshot {
+    /// As clients know it ([`client_version`]), like every version in here.
     pub version: i64,
     floor_version: i64,
     /// Ordered by name.
@@ -170,7 +224,7 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    fn build(stored: Stored) -> Self {
+    fn build(stored: Stored, adults: bool) -> Self {
         let mut counts: HashMap<&str, i32> = HashMap::new();
         for entry in &stored.entries {
             *counts.entry(entry.emoji.category.as_str()).or_default() += 1;
@@ -191,7 +245,7 @@ impl Snapshot {
             .into_iter()
             .map(|stored| Entry {
                 id: Uuid::parse_str(&stored.emoji.id).unwrap_or_default(),
-                version: stored.version,
+                version: client_version(stored.version, false),
                 added_at: stored.emoji.added_at.as_option().map(|at| from_ts(at).timestamp_micros()).unwrap_or(0),
                 aliases: stored.emoji.aliases.iter().map(|alias| validate::fold(alias)).collect(),
                 category: validate::fold(&stored.emoji.category),
@@ -203,15 +257,15 @@ impl Snapshot {
         let mut newest: Vec<usize> = (0..entries.len()).collect();
         newest.sort_by(|a, b| (entries[*b].added_at, entries[*b].id).cmp(&(entries[*a].added_at, entries[*a].id)));
         Self {
-            version: stored.version,
-            floor_version: stored.floor_version,
+            version: client_version(stored.version, adults),
+            floor_version: client_version(stored.floor_version, false),
             entries,
             by_name,
             by_id,
             newest,
             categories,
             uncategorized_count,
-            removals: stored.removals,
+            removals: stored.removals.into_iter().map(|(id, version)| (id, client_version(version, false))).collect(),
         }
     }
 
@@ -262,13 +316,14 @@ impl Snapshot {
 
     /// What changed after `since`. The whole catalogue when `since` is not a
     /// version this snapshot can compare with: zero (a client with no copy),
-    /// a version from the future (another database), or one from before the
-    /// oldest removal still remembered.
+    /// a version from the future (another database), one from before the
+    /// oldest removal still remembered, or one of the other catalogue.
     pub fn changes_since(&self, since: i64) -> Delta {
         if since == self.version {
             return Delta { version: self.version, ..Default::default() };
         }
-        if since <= 0 || since > self.version || since < self.floor_version {
+        let other = since % 2 != self.version % 2;
+        if since <= 0 || since > self.version || since < self.floor_version || other {
             return Delta { version: self.version, full: true, upserted: self.emojis(), removed_ids: Vec::new() };
         }
         Delta {
@@ -392,7 +447,7 @@ pub(crate) struct Keys {
 /// Epochs by database URL: read once per process and database.
 static EPOCHS: LazyLock<RwLock<HashMap<String, Keys>>> = LazyLock::new(Default::default);
 /// Decoded snapshots by epoch.
-static SNAPSHOTS: LazyLock<RwLock<HashMap<String, Arc<Snapshot>>>> = LazyLock::new(Default::default);
+static SNAPSHOTS: LazyLock<RwLock<HashMap<String, Arc<Catalogues>>>> = LazyLock::new(Default::default);
 /// Lets one request at a time reload the catalogue; the others wait for its result.
 static LOADING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
 /// Popularity numbers by epoch, with when they were read.
@@ -512,39 +567,52 @@ static ANNOUNCED: LazyLock<redis::Script> = LazyLock::new(|| {
     )
 });
 
-fn remembered(keys: &Keys, version: Option<i64>) -> Option<Arc<Snapshot>> {
+fn remembered(keys: &Keys, version: Option<i64>) -> Option<Arc<Catalogues>> {
     let version = version?;
-    SNAPSHOTS.read().get(&keys.epoch).filter(|snapshot| snapshot.version == version).cloned()
+    SNAPSHOTS.read().get(&keys.epoch).filter(|catalogues| catalogues.version == version).cloned()
 }
 
-fn remember(keys: &Keys, snapshot: Snapshot) -> Arc<Snapshot> {
-    let snapshot = Arc::new(snapshot);
-    SNAPSHOTS.write().insert(keys.epoch.clone(), snapshot.clone());
-    snapshot
+fn remember(keys: &Keys, stored: Stored) -> Arc<Catalogues> {
+    let catalogues = Arc::new(Catalogues::build(stored));
+    SNAPSHOTS.write().insert(keys.epoch.clone(), catalogues.clone());
+    catalogues
 }
 
 async fn cached_version(core: &Core, keys: &Keys) -> AppResult<Option<i64>> {
     Ok(redis::cmd("GET").arg(keys.version()).query_async(&mut core.cache.conn()).await?)
 }
 
-/// The catalogue at its current version.
+/// The whole catalogue at its current version, the emoji for adults only too.
 pub async fn snapshot(core: &Core) -> AppResult<Arc<Snapshot>> {
+    Ok(catalogues(core).await?.whole())
+}
+
+/// The catalogue as `viewer` gets it.
+pub async fn snapshot_for(core: &Core, viewer: Option<Uuid>) -> AppResult<Arc<Snapshot>> {
+    let catalogues = catalogues(core).await?;
+    match &catalogues.adults {
+        Some(adults) if adults_only::may_see(core, viewer).await? => Ok(adults.clone()),
+        _ => Ok(catalogues.everyone.clone()),
+    }
+}
+
+async fn catalogues(core: &Core) -> AppResult<Arc<Catalogues>> {
     let keys = Keys::of(core).await?;
-    if let Some(snapshot) = remembered(&keys, cached_version(core, &keys).await?) {
-        return Ok(snapshot);
+    if let Some(catalogues) = remembered(&keys, cached_version(core, &keys).await?) {
+        return Ok(catalogues);
     }
 
     let _loading = LOADING.lock().await;
     let version = cached_version(core, &keys).await?;
-    if let Some(snapshot) = remembered(&keys, version) {
-        return Ok(snapshot);
+    if let Some(catalogues) = remembered(&keys, version) {
+        return Ok(catalogues);
     }
     let mut conn = core.cache.conn();
     if let Some(version) = version {
         let data: Option<Vec<u8>> = redis::cmd("GET").arg(keys.data()).query_async(&mut conn).await?;
         let stored = data.and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok());
         if let Some(stored) = stored.filter(|stored| stored.version == version) {
-            return Ok(remember(&keys, Snapshot::build(stored)));
+            return Ok(remember(&keys, stored));
         }
     }
 
@@ -558,7 +626,7 @@ pub async fn snapshot(core: &Core) -> AppResult<Arc<Snapshot>> {
         .arg(DATA_TTL_SECONDS)
         .invoke_async::<i64>(&mut conn)
         .await?;
-    Ok(remember(&keys, Snapshot::build(stored)))
+    Ok(remember(&keys, stored))
 }
 
 /// Reads the catalogue from the database, as of one moment.
@@ -702,8 +770,8 @@ async fn claim_announcement(core: &Core, keys: &Keys) -> AppResult<i64> {
 
 /// Pushes a version to the topic and records that it is out.
 async fn push(core: &Core, keys: &Keys, version: i64) -> AppResult<()> {
-    let event =
-        EmojiEvent { event: Some(CatalogChanged { version, ..Default::default() }.into()), ..Default::default() };
+    let changed = CatalogChanged { version: client_version(version, false), ..Default::default() };
+    let event = EmojiEvent { event: Some(changed.into()), ..Default::default() };
     core.rt.to_topic(TOPIC, &event).await?;
     ANNOUNCED.key(keys.announced()).arg(version).invoke_async::<i64>(&mut core.cache.conn()).await?;
     Ok(())
@@ -813,19 +881,22 @@ mod tests {
     }
 
     fn sample() -> Snapshot {
-        Snapshot::build(Stored {
-            version: 9,
-            floor_version: 3,
-            entries: vec![
-                entry("blobcat", 2, "どうぶつ", &["cat", "ネコ"], 100),
-                entry("cat", 5, "どうぶつ", &["neko"], 300),
-                entry("catjam", 7, "", &["dance"], 200),
-                entry("copycat", 4, "Memes", &[], 50),
-                entry("doge", 9, "Memes", &["category"], 400),
-            ],
-            categories: vec!["Memes".into(), "どうぶつ".into(), "Empty".into()],
-            removals: vec![(Uuid::now_v7(), 4), (Uuid::now_v7(), 8)],
-        })
+        Snapshot::build(
+            Stored {
+                version: 9,
+                floor_version: 3,
+                entries: vec![
+                    entry("blobcat", 2, "どうぶつ", &["cat", "ネコ"], 100),
+                    entry("cat", 5, "どうぶつ", &["neko"], 300),
+                    entry("catjam", 7, "", &["dance"], 200),
+                    entry("copycat", 4, "Memes", &[], 50),
+                    entry("doge", 9, "Memes", &["category"], 400),
+                ],
+                categories: vec!["Memes".into(), "どうぶつ".into(), "Empty".into()],
+                removals: vec![(Uuid::now_v7(), 4), (Uuid::now_v7(), 8)],
+            },
+            true,
+        )
     }
 
     fn names(emojis: &[CustomEmoji]) -> Vec<&str> {
@@ -916,18 +987,21 @@ mod tests {
     fn changes_are_a_difference_or_the_whole_catalogue() {
         let snapshot = sample();
         // Up to date.
-        let same = snapshot.changes_since(9);
+        let same = snapshot.changes_since(client_version(9, true));
         assert!(!same.full && same.upserted.is_empty() && same.removed_ids.is_empty());
         // A difference: what changed and what left after version 4.
-        let delta = snapshot.changes_since(4);
+        let delta = snapshot.changes_since(client_version(4, true));
         assert!(!delta.full);
         assert_eq!(names(&delta.upserted), ["cat", "catjam", "doge"]);
         assert_eq!(delta.removed_ids.len(), 1);
-        assert_eq!(delta.version, 9);
+        assert_eq!(delta.version, client_version(9, true));
         // The floor itself can still be answered; below it cannot.
-        assert!(!snapshot.changes_since(3).full);
-        assert_eq!(snapshot.changes_since(3).removed_ids.len(), 2);
-        for unknown in [0, 2, 10, -1] {
+        let floor = snapshot.changes_since(client_version(3, true));
+        assert!(!floor.full);
+        assert_eq!(floor.removed_ids.len(), 2);
+        // Nor can a version of the catalogue without the emoji for adults.
+        let known = [client_version(2, true), client_version(10, true), client_version(4, false)];
+        for unknown in known.into_iter().chain([0, -1]) {
             let full = snapshot.changes_since(unknown);
             assert!(full.full && full.upserted.len() == 5 && full.removed_ids.is_empty(), "since {unknown}");
         }
@@ -945,7 +1019,7 @@ mod tests {
         let id = Uuid::parse_str(&stored.entries[0].emoji.id).unwrap();
         // A stale removal of an emoji that is in the catalogue again.
         stored.removals.push((id, 5));
-        let delta = Snapshot::build(stored).changes_since(4);
+        let delta = Snapshot::build(stored, true).changes_since(client_version(4, true));
         assert_eq!(names(&delta.upserted), ["cat"]);
         assert!(delta.removed_ids.is_empty());
     }

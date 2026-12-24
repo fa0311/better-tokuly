@@ -40,6 +40,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
@@ -294,6 +295,9 @@ function Composer({
   const [warningText, setWarningText] = useState(
     content?.contentWarningText ?? setBefore.contentWarningText ?? "",
   );
+  const [adultsOnly, setAdultsOnly] = useState(
+    content?.adultsOnly ?? setBefore.adultsOnly ?? false,
+  );
   const [poll, setPoll] = useState<PollDraft | undefined>(() =>
     content?.poll
       ? {
@@ -375,8 +379,9 @@ function Composer({
         audience: chosen,
         contentWarning: warning,
         contentWarningText: warningText,
+        adultsOnly,
       });
-  }, [touched, unsent, text, chosen, warning, warningText]);
+  }, [touched, unsent, text, chosen, warning, warningText, adultsOnly]);
 
   // What the note is shown as: the choice (or the account's default), never wider than the note answered.
   const answered = replyTo ? noteAudience(replyTo) : undefined;
@@ -420,6 +425,7 @@ function Composer({
     quoteOfId: quote?.id ?? content?.quoteOfId ?? "",
     contentWarning: warning,
     contentWarningText: warning ? warningText : "",
+    adultsOnly,
     poll: poll ? pollInput(poll) : undefined,
     place: placeTag(place, everyone !== undefined),
     channelId,
@@ -710,6 +716,13 @@ function Composer({
           )}
         </KeyboardAwareScrollView>
         <View className="border-t border-line bg-surface px-2 pt-2">
+          <AdultsOnlySwitch
+            value={adultsOnly}
+            onChange={(next) => {
+              setAdultsOnly(next);
+              setTouched(true);
+            }}
+          />
           <OnTheMapSwitch place={map} idle={scheduleAt !== undefined} />
         </View>
         {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}

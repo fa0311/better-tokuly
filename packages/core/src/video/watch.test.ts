@@ -72,11 +72,8 @@ describe("the watch page's rules", () => {
 
   it("says why there is no player", () => {
     const summary = create(video.VideoSummarySchema, { processing: video.ProcessingState.FAILED });
-    expect(blockKind({ playbackBlock: video.PlaybackBlock.AGE_RESTRICTED, summary })).toBe("age");
-    expect(blockKind({ playbackBlock: video.PlaybackBlock.NOT_READY, summary })).toBe("failed");
-    expect(blockKind({ playbackBlock: video.PlaybackBlock.NOT_READY, summary: undefined })).toBe(
-      "processing",
-    );
+    expect(blockKind({ summary })).toBe("failed");
+    expect(blockKind({ summary: undefined })).toBe("processing");
   });
 
   it("moves the like count with the thumb", () => {

@@ -326,6 +326,7 @@ export default {
       title: "Resolve this case",
       hints: {
         DISMISS: "Reviewed, nothing wrong. No action is taken.",
+        MARK_ADULTS_ONLY: "Shows it only to accounts of 18 and over, and tells its owner.",
         REMOVE_CONTENT: "Takes the content down and tells its owner.",
         WARN: "Sends the owner a warning.",
         SUSPEND: "Locks the owner's account for a while.",
@@ -437,6 +438,7 @@ export default {
       cannotChange: "There is nothing milder this could be changed to.",
       reversed: "The suspension is taken back, also from their record.",
       reversedWarning: "The warning is taken back, also from their record.",
+      reversedAdultsOnly: "The mark is taken off: everyone it was posted for sees it again.",
       reversedContent: "The removed content is shown again, and their record no longer has it.",
       reversedLost:
         "Their record no longer has it, but this content cannot be brought back. They are told so.",
@@ -1083,6 +1085,7 @@ export default {
     action: {
       UNSPECIFIED: "Unknown",
       DISMISS: "Dismiss (nothing wrong)",
+      MARK_ADULTS_ONLY: "Mark as for adults only",
       REMOVE_CONTENT: "Take content down",
       WARN: "Warn",
       SUSPEND: "Suspend",

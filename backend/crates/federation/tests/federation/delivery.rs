@@ -1,5 +1,7 @@
 //! From notes to the followers' servers: Create, Update, Delete, and the farewell.
 use serde_json::json;
+use tokuly_core::adults_only;
+use tokuly_proto::common::SubjectType;
 use tokuly_testkit::TestUser;
 
 use crate::common::*;
@@ -87,6 +89,38 @@ async fn edits_follow_and_withdrawals_delete() {
     assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status, 410);
     // What it said is gone from the delivery log too.
     assert_eq!(logged_text(&ctx, note).await, "");
+}
+
+/// Marked for adults only, by its author or by a moderator, a note is taken
+/// back from the other servers; without the mark it goes out again.
+#[tokio::test]
+async fn a_note_for_adults_is_on_no_other_server() {
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = followed(&ctx, &remote).await;
+    let note = ctx.post(&yui, "こんばんは", "VISIBILITY_PUBLIC").await;
+    ctx.fed.note_posted(note, yui.id).await.unwrap();
+    assert_eq!(ctx.deliver_all(&yui).await, ["create"]);
+
+    let subject = SubjectType::SUBJECT_TYPE_NOTE;
+    let marks = ctx.app.core.subjects.marks(subject).expect("notes can be marked");
+    let mut heard = Vec::new();
+    for (marked, sent) in [(true, "delete"), (false, "create"), (true, "delete")] {
+        let mut tx = ctx.app.core.db.begin().await.unwrap();
+        assert!(adults_only::mark_by_staff(&mut tx, marks, subject, note, marked).await.unwrap());
+        tx.commit().await.unwrap();
+        // Each event once, as the stream brings it: one told again would hide a change nobody told.
+        for topic in ["subject.restricted", "subject.unrestricted"] {
+            for event in ctx.app.events(topic).await {
+                if event.data["subject_id"] == json!(note) && !heard.contains(&event.id) {
+                    ctx.fed.on_note_event(&event).await.unwrap();
+                    heard.push(event.id);
+                }
+            }
+        }
+        assert_eq!(ctx.deliver_all(&yui).await, [sent], "marked: {marked}");
+        assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status == 410, marked);
+    }
 }
 
 /// What the delivery log still holds of a note's Creates and Updates.

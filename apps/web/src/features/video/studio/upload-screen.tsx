@@ -14,6 +14,7 @@ import {
 import { CircleCheck, FileVideo, Plus, RotateCw, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
@@ -352,6 +353,10 @@ function Upload({ job }: { job: UploadJob }) {
           maxLength={5000}
           placeholder={t("studio.editor.descriptionPlaceholder")}
           onChange={(event) => edit({ description: event.target.value })}
+        />
+        <AdultsOnlySwitch
+          checked={details.adultsOnly}
+          onChange={(adultsOnly) => edit({ adultsOnly })}
         />
       </FormSection>
 

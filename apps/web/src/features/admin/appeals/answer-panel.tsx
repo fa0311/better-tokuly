@@ -74,6 +74,7 @@ export function AnswerPanel({
       return t(content && !lost ? "appeals.effects.upheldContent" : "appeals.effects.upheld");
     if (content)
       return t(lost ? "appeals.effects.reversedLost" : "appeals.effects.reversedContent");
+    if (action.kind === Kind.MARK_ADULTS_ONLY) return t("appeals.effects.reversedAdultsOnly");
     return t(
       action.kind === Kind.WARN ? "appeals.effects.reversedWarning" : "appeals.effects.reversed",
     );

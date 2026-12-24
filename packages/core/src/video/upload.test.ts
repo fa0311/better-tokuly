@@ -59,7 +59,10 @@ describe("settleUpload", () => {
     await job().settle(client);
     // An audience nobody chose is not written down: a draft is private.
     expect(calls).toEqual([
-      ["create", { channelId: "c1", assetId: "asset-1", title: "", description: "" }],
+      [
+        "create",
+        { channelId: "c1", assetId: "asset-1", title: "", description: "", adultsOnly: false },
+      ],
     ]);
   });
 

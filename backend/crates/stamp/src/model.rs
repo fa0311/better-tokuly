@@ -26,7 +26,7 @@ pub mod status {
 /// Columns of [`PackRow`]; the table must be aliased `p`.
 macro_rules! pack_columns {
     () => {
-        "p.id, p.short_id, p.creator_id, p.official, p.name, p.description, p.tags, p.price, p.status, \
+        "p.id, p.short_id, p.creator_id, p.official, p.name, p.description, p.tags, p.price, p.adults_only, p.status, \
          p.needs_review, p.review_note, p.submitted_at, p.reviewed_at, p.published_at, p.featured_at, \
          p.cover_stamp_id, p.cover, p.stamp_count, p.approved_count, p.animated, p.install_count, \
          p.purchase_count, p.like_count, p.comment_count, p.send_count, p.popular_score, p.created_at, p.updated_at"
@@ -44,6 +44,7 @@ pub struct PackRow {
     pub description: String,
     pub tags: Vec<String>,
     pub price: i32,
+    pub adults_only: bool,
     pub status: i32,
     pub needs_review: bool,
     pub review_note: String,
@@ -68,7 +69,13 @@ pub struct PackRow {
 
 impl PackRow {
     pub fn facts(&self) -> PackFacts {
-        PackFacts { status: self.status, price: self.price, creator_id: self.creator_id, official: self.official }
+        PackFacts {
+            status: self.status,
+            price: self.price,
+            creator_id: self.creator_id,
+            official: self.official,
+            adults_only: self.adults_only,
+        }
     }
 
     pub fn is_published(&self) -> bool {
@@ -118,6 +125,7 @@ impl PackRow {
             creator: creator.into(),
             official: self.official,
             price: self.price,
+            adults_only: self.adults_only,
             stamp_count: self.visible_stamp_count(viewer),
             animated: self.animated,
             tags: self.tags.clone(),
@@ -155,7 +163,8 @@ macro_rules! stamp_view_columns {
         "s.id, s.pack_id, s.owner_id, s.name, s.emoji, s.keywords, s.format, s.image, s.image_url, \
          s.animation_url, s.width, s.height, s.position, s.approved_at, s.asset_id, s.send_count, s.created_at, \
          p.status AS pack_status, p.price AS pack_price, p.creator_id AS pack_creator_id, \
-         COALESCE(p.official, false) AS pack_official, \
+         COALESCE(p.official, false) AS pack_official, COALESCE(p.adults_only, false) AS pack_adults_only, \
+         is_adult($1) AS of_age, \
          EXISTS (SELECT 1 FROM stamp_pack_installs i WHERE i.pack_id = s.pack_id AND i.user_id = $1) AS installed, \
          EXISTS (SELECT 1 FROM stamp_pack_purchases o WHERE o.pack_id = s.pack_id AND o.user_id = $1) AS owned, \
          EXISTS (SELECT 1 FROM stamp_favorites f WHERE f.stamp_id = s.id AND f.user_id = $1) AS favorited"
@@ -207,6 +216,9 @@ pub struct StampView {
     pub pack_price: Option<i32>,
     pub pack_creator_id: Option<Uuid>,
     pub pack_official: bool,
+    pub pack_adults_only: bool,
+    /// The viewer is 18 or over.
+    pub of_age: bool,
     pub installed: bool,
     pub owned: bool,
     pub favorited: bool,
@@ -224,11 +236,12 @@ impl StampView {
             price: self.pack_price.unwrap_or(0),
             creator_id: self.pack_creator_id,
             official: self.pack_official,
+            adults_only: self.pack_adults_only,
         })
     }
 
     pub fn holding(&self) -> Holding {
-        Holding { installed: self.installed, owned: self.owned }
+        Holding { installed: self.installed, owned: self.owned, of_age: self.of_age }
     }
 
     /// The user who answers for the stamp: the owner of a personal stamp or
@@ -247,14 +260,25 @@ impl StampView {
 
     /// Whether the stamp exists as far as `viewer` is concerned. A stamp
     /// whose ID someone holds was sent to them, so pictures are not secret;
-    /// what is hidden is content that was taken down or never reviewed.
+    /// what is hidden is content that was taken down or never reviewed, and
+    /// what is for adults from everybody else ([`Self::kept_by_age`]).
     pub fn visible_to(&self, viewer: &Viewer) -> bool {
+        self.reaches(viewer) && !self.kept_by_age(viewer)
+    }
+
+    /// [`Self::visible_to`], whatever the mark of its pack says.
+    pub fn reaches(&self, viewer: &Viewer) -> bool {
         match self.pack() {
             Some(pack) => {
                 viewer.sees_unapproved(&pack) || (pack.status != status::REMOVED && self.approved_at.is_some())
             }
             None => true,
         }
+    }
+
+    /// Whether the mark of its pack as for adults keeps it from `viewer`.
+    pub fn kept_by_age(&self, viewer: &Viewer) -> bool {
+        self.pack().is_some_and(|pack| viewer.kept_by_age(&pack, self.holding()))
     }
 
     pub fn stamp_ref(&self) -> StampRef {
@@ -321,6 +345,8 @@ mod tests {
             pack_price: None,
             pack_creator_id: None,
             pack_official: false,
+            pack_adults_only: false,
+            of_age: false,
             installed: false,
             owned: false,
             favorited: false,

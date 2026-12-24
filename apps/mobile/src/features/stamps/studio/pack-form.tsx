@@ -21,6 +21,7 @@ import { formatCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
@@ -178,6 +179,11 @@ export function PackForm({
             )}
           </View>
         )}
+        <AdultsOnlySwitch
+          value={form.adultsOnly}
+          disabled={!editable}
+          onChange={(adultsOnly) => setForm((current) => ({ ...current, adultsOnly }))}
+        />
         <Button
           testID="pack-save"
           block

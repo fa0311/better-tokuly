@@ -44,7 +44,7 @@ that `live` and `shorts` build on.
     that their timings may no longer match; audience retention counts sessions since the switch only.
   - What a replacement cannot escape: a takedown deletes the video with every file it holds; a reported
     video's files are kept for the moderation case, the replaced one too, off its public address once the ten
-    minutes are over ([withdrawn](media.md#withdrawn-assets)); age restriction is the owner's flag on
+    minutes are over ([withdrawn](media.md#withdrawn-assets)); the mark [for adults only](../develop/backend/cross-domain.md#content-for-adults-only) is on
     the video and stays; publication, its announcement and quests happen once, never again for a new
     file.
   - Live archives cannot be replaced (`VIDEO_NOT_REPLACEABLE`): their chat replay and clips follow the
@@ -175,9 +175,6 @@ Emitted:
   domain may have told, or to nobody: too much is withdrawn, never too little.
   **Never forward to outside parties: `visible_to` is the owner's follower
   list.**
-- `video.video.restricted` — a published video became age-restricted. It keeps
-  its audience; what was made from it (a clip, a short from one) reaches adults
-  only from now on.
 - `video.owner.suspended` — the owner's account was suspended and their videos
   are withheld from everyone else since this transaction. What was made from
   them is withheld too; who follows that waits for this event, not for
@@ -196,6 +193,8 @@ Emitted:
 
 Consumed (durable consumer `video`, every handler idempotent):
 
+- `subject.restricted` — a video was marked for adults: the watch
+  parties playing it end, since not everybody in them may go on watching.
 - `media.asset.ready` — the video playing the asset becomes ready (duration
   and poster copied in, chapters past the end dropped, a pending
   publication goes live); the owner is notified and pushed `video_updated`.

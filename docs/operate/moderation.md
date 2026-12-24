@@ -96,7 +96,8 @@ waits; what is found is handled as if it were new, so expect cases. Try a `--lim
 
 ## Appeals
 
-Whoever is warned, suspended or loses content to a moderator, or has an upload withheld, can appeal once per decision:
+Whoever is warned, suspended, loses content to a moderator or has it marked for adults only, or has an upload withheld,
+can appeal once per decision:
 from the notice, from Settings, or, when suspended, at the login form. Appeals wait in the staff console under Appeals.
 
 - **Who answers**: another moderator than the one who decided. With a single moderator on the server, that one may

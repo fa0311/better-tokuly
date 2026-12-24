@@ -25,6 +25,7 @@ export interface NoteChoices {
   audience?: Audience;
   contentWarning?: boolean;
   contentWarningText?: string;
+  adultsOnly?: boolean;
 }
 
 interface Drafts {

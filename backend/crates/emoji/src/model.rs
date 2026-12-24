@@ -1,5 +1,5 @@
 //! Database rows and their API representations.
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only, prelude::*};
 use tokuly_media::assets::{self, AssetRow, Audience, Shown};
 use tokuly_proto::{
     common::Image,
@@ -51,7 +51,7 @@ const _: () = {
 /// The columns of [`EmojiRow`], for `SELECT` and `RETURNING`.
 macro_rules! emoji_columns {
     () => {
-        "e.id, e.name, e.state, e.asset_id, e.image, e.animated, e.category, e.aliases, e.license, e.sensitive, \
+        "e.id, e.name, e.state, e.asset_id, e.image, e.animated, e.category, e.aliases, e.license, e.sensitive, e.adults_only, \
          e.local_only, e.author_id, e.review_note, e.reviewed_at, e.approved_at, e.catalog_version, e.created_at, e.updated_at"
     };
 }
@@ -69,6 +69,8 @@ pub struct EmojiRow {
     pub aliases: Vec<String>,
     pub license: String,
     pub sensitive: bool,
+    /// For adults only (`tokuly_core::adults_only`).
+    pub adults_only: bool,
     pub local_only: bool,
     pub author_id: Option<Uuid>,
     pub review_note: String,
@@ -113,6 +115,7 @@ impl EmojiRow {
             category: self.category.clone().unwrap_or_default(),
             aliases: self.aliases.clone(),
             sensitive: self.sensitive,
+            adults_only: self.adults_only,
             local_only: self.local_only,
             added_at: opt_ts(self.approved_at),
             ..Default::default()
@@ -209,6 +212,15 @@ impl Viewer {
         emoji.is_approved() || self.moderator || self.is_author_of(emoji)
     }
 
+    /// Whether an emoji the viewer [can see](Self::can_see) is kept from them
+    /// by its mark as for adults only.
+    pub async fn kept_by_age(&self, core: &Core, emoji: &EmojiRow) -> AppResult<bool> {
+        Ok(emoji.adults_only
+            && !self.moderator
+            && !self.is_author_of(emoji)
+            && !adults_only::may_see(core, self.user_id).await?)
+    }
+
     /// Whether the moderators' notes on the emoji are shown.
     pub fn sees_review(&self, emoji: &EmojiRow) -> bool {
         self.moderator || self.is_author_of(emoji)
@@ -237,6 +249,7 @@ mod tests {
             aliases: vec!["cat".into()],
             license: String::new(),
             sensitive: false,
+            adults_only: false,
             local_only: false,
             author_id: author,
             review_note: String::new(),

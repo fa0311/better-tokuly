@@ -401,6 +401,7 @@ async fn the_catalogue_is_exported_as_a_pack_that_can_be_imported_again() {
     let request = AddEmojiRequest {
         category: category.clone(),
         local_only: true,
+        adults_only: true,
         asset_id: processed_picture(&ctx, &moderator, &gif(32), "moving.gif").await,
         ..ctx.add_request(&moderator, &moving).await
     };
@@ -473,6 +474,7 @@ async fn the_catalogue_is_exported_as_a_pack_that_can_be_imported_again() {
     }
     assert_eq!(records[1]["fileName"], format!("{moving}.webp"));
     assert_eq!(records[1]["emoji"]["localOnly"], true);
+    assert_eq!(records[1]["emoji"]["isSensitive"], true, "for adults only, in the one mark Misskey has");
     let animation = file_of(&mut archive, &format!("{moving}.webp"));
     assert!(animation.windows(4).any(|bytes| bytes == b"ANIM"), "the animation is kept");
     assert_eq!(records[2]["downloaded"], false);

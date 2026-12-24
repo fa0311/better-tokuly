@@ -18,6 +18,7 @@ import { Clock, Plus, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
@@ -176,13 +177,7 @@ export function DetailsForm({
           value={draft.notifySubscribers}
           onChange={(value) => set("notifySubscribers", value)}
         />
-        <SwitchRow
-          testID="editor-age"
-          label={t("studio.editor.ageRestricted")}
-          hint={t("studio.editor.ageRestrictedHint")}
-          value={draft.ageRestricted}
-          onChange={(value) => set("ageRestricted", value)}
-        />
+        <AdultsOnlySwitch value={draft.adultsOnly} onChange={(value) => set("adultsOnly", value)} />
       </Section>
     </View>
   );

@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{adults_only, analytics::AnalyticsEvent, prelude::*};
 use tokuly_proto::stamp::*;
 
 use crate::{
@@ -103,6 +103,7 @@ impl StampLibraryService for Stamp {
                 InstallCheck::PurchaseRequired => {
                     bail!(precondition, "PURCHASE_REQUIRED", "this pack costs {} coins; buy it first", pack.price)
                 }
+                InstallCheck::AdultsOnly => return Err(adults_only::refused()),
                 InstallCheck::Unavailable => bail!(not_found, "PACK_NOT_FOUND", "stamp pack not found"),
             }
             self.limit_library_changes(user_id).await?;

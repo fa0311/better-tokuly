@@ -15,11 +15,12 @@ use async_trait::async_trait;
 use buffa::Enumeration as _;
 use futures::{StreamExt as _, TryStreamExt as _};
 use parking_lot::RwLock;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
 use crate::{
+    adults_only::{self, Marks},
     api_tokens::Scopes,
     error::{AppError, AppResult},
     outbound::Localized,
@@ -124,7 +125,7 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// Of `ids`, the subjects that are open to everyone right now, for a page
     /// of a list shown to everyone: what a visitor without an account may open
     /// ([`Self::resolve`] with no viewer), an age limit left aside (that one is
-    /// the reader's: [`Self::withheld_by_source`]). Asks one by one unless the
+    /// the reader's: [`Subjects::withheld`]). Asks one by one unless the
     /// domain can answer for all at once.
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         let mut open = HashSet::new();
@@ -152,6 +153,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// its events carry.
     async fn withheld_by_source(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
+    }
+
+    /// Where the domain marks subjects of this type as for adults only
+    /// ([`crate::adults_only`]); `None` for a type that cannot be marked.
+    /// Everything that keeps a copy of a subject asks by this
+    /// ([`Subjects::withheld`]), and moderation marks by it.
+    fn marks(&self) -> Option<Marks> {
+        None
     }
 
     /// Of `ids`, what a map gives `viewer` right now of subjects that are on
@@ -267,8 +276,8 @@ pub struct SubjectWords {
     pub image_url: Option<String>,
 }
 
-#[derive(Default)]
 pub struct Subjects {
+    db: PgPool,
     resolvers: RwLock<HashMap<i32, Arc<dyn SubjectResolver>>>,
 }
 
@@ -288,6 +297,10 @@ impl SubjectState {
 }
 
 impl Subjects {
+    pub fn new(db: PgPool) -> Self {
+        Self { db, resolvers: RwLock::default() }
+    }
+
     pub fn register(&self, subject_type: SubjectType, resolver: Arc<dyn SubjectResolver>) {
         self.resolvers.write().insert(subject_type as i32, resolver);
     }
@@ -345,7 +358,21 @@ impl Subjects {
     }
 
     /// The subject types whose copies have to be asked about when they are
-    /// shown (see [`SubjectResolver::follows_a_source`]).
+    /// shown ([`Self::withheld`]): those that follow a source, and those that
+    /// can be for adults only.
+    pub fn asked_when_shown(&self) -> Vec<SubjectType> {
+        let resolvers = self.resolvers.read();
+        let asked = resolvers.iter().filter(|(_, it)| it.follows_a_source() || it.marks().is_some());
+        asked.filter_map(|(kind, _)| SubjectType::from_i32(*kind)).collect()
+    }
+
+    /// Where the domain of `subject_type` marks what is for adults only.
+    pub fn marks(&self, subject_type: SubjectType) -> Option<Marks> {
+        self.resolvers.read().get(&(subject_type as i32)).and_then(|resolver| resolver.marks())
+    }
+
+    /// The subject types made from something else (see
+    /// [`SubjectResolver::follows_a_source`]).
     pub fn following_a_source(&self) -> Vec<SubjectType> {
         let resolvers = self.resolvers.read();
         let following = resolvers.iter().filter(|(_, resolver)| resolver.follows_a_source());
@@ -353,10 +380,11 @@ impl Subjects {
     }
 
     /// Of `subjects` (type and ID, as stored), the IDs that must not be shown
-    /// to `viewer` right now because of what they were made from (see
-    /// [`SubjectResolver::withheld_by_source`]). Asks each domain once, and
-    /// only those whose subjects follow a source.
-    pub async fn withheld_by_source(
+    /// to `viewer` right now: they are for adults only
+    /// ([`crate::adults_only`]), or withheld because of what they were made
+    /// from ([`SubjectResolver::withheld_by_source`]). Asks once per type, and
+    /// only about the types of [`Self::asked_when_shown`].
+    pub async fn withheld(
         &self,
         subjects: impl IntoIterator<Item = (i32, Uuid)>,
         viewer: Option<Uuid>,
@@ -367,9 +395,13 @@ impl Subjects {
         }
         let mut withheld = HashSet::new();
         for (kind, ids) in asked {
-            let resolver = self.resolvers.read().get(&kind).filter(|resolver| resolver.follows_a_source()).cloned();
-            if let Some(resolver) = resolver {
-                withheld.extend(resolver.withheld_by_source(&Vec::from_iter(ids), viewer).await?);
+            let Some(resolver) = self.resolvers.read().get(&kind).cloned() else { continue };
+            let ids = Vec::from_iter(ids);
+            if let Some(marks) = resolver.marks() {
+                withheld.extend(adults_only::withheld(&self.db, marks, &ids, viewer).await?);
+            }
+            if resolver.follows_a_source() {
+                withheld.extend(resolver.withheld_by_source(&ids, viewer).await?);
             }
         }
         Ok(withheld)

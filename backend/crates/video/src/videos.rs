@@ -88,7 +88,7 @@ pub struct VideoRow {
     /// VISIBILITY_CIRCLE only: the owner's circle.
     pub circle_id: Option<Uuid>,
     pub allow_link: bool,
-    pub age_restricted: bool,
+    pub adults_only: bool,
     pub comments_enabled: bool,
     pub notify_subscribers: bool,
     pub status: i32,
@@ -124,7 +124,7 @@ pub struct VideoRow {
 macro_rules! video_columns {
     () => {
         "v.id, v.short_id, v.channel_id, v.owner_id, v.asset_id, v.origin, v.origin_id, v.title, v.description, v.tags, \
-         v.category, v.game, v.chapters, v.thumbnail, v.thumbnail_asset_id, v.visibility, v.circle_id, v.allow_link, v.age_restricted, \
+         v.category, v.game, v.chapters, v.thumbnail, v.thumbnail_asset_id, v.visibility, v.circle_id, v.allow_link, v.adults_only, \
          v.comments_enabled, v.notify_subscribers, v.status, v.processing, v.processing_error, v.scheduled_at, \
          v.published_at, v.announced_at, v.duration_seconds, v.view_count, v.like_count, v.dislike_count, \
          v.comment_count, v.trending_score, v.suspended, v.owner_locked, v.replacement_asset_id, v.replacement_processing, \
@@ -144,6 +144,7 @@ impl VideoRow {
             allow_link: self.allow_link,
             suspended: self.suspended,
             owner_locked: self.owner_locked,
+            adults_only: self.adults_only,
         }
     }
 
@@ -320,11 +321,11 @@ pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<VideoRow
     }
 }
 
-/// The video a client named, if `viewer` may watch it (`VIDEO_NOT_FOUND`
-/// otherwise, whatever the reason).
+/// The video a client named, if `viewer` may watch it
+/// ([`Viewer::ensure_watches`]).
 pub async fn find_watchable(core: &Core, viewer: &Viewer, reference: &str) -> AppResult<VideoRow> {
     let video = find_ref(core, reference).await?.ok_or_else(not_found)?;
-    ensure!(viewer.can_watch_now(core, &video.facts()).await?, not_found, "VIDEO_NOT_FOUND", "video not found");
+    viewer.ensure_watches(core, &video.facts()).await?;
     Ok(video)
 }
 
@@ -412,7 +413,7 @@ async fn summaries_of(
                 status: row.status.into(),
                 processing: row.processing.into(),
                 preview_url: playback.get(&row.asset_id).map(|info| info.preview_url.clone()).unwrap_or_default(),
-                age_restricted: row.age_restricted,
+                adults_only: row.adults_only,
                 origin: row.origin.into(),
                 category: row.category.into(),
                 resume_position_seconds: if completed { 0.0 } else { position },
@@ -433,11 +434,7 @@ pub async fn summary(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult<
 /// already have been allowed to see it.
 pub async fn to_proto(core: &Core, viewer: &Viewer, row: &VideoRow) -> AppResult<Video> {
     let is_owner = viewer.is(row.owner_id);
-    let block = if !row.is_ready() {
-        Some(PlaybackBlock::PLAYBACK_BLOCK_NOT_READY)
-    } else {
-        access::age_block(core, viewer, row.owner_id, row.age_restricted).await?
-    };
+    let block = (!row.is_ready()).then_some(PlaybackBlock::PLAYBACK_BLOCK_NOT_READY);
     let viewer_state = match viewer.user_id {
         None => None,
         Some(user_id) => {
@@ -533,7 +530,7 @@ pub struct NewVideo {
     /// For VISIBILITY_CIRCLE: one of the owner's circles.
     pub circle_id: Option<Uuid>,
     pub allow_link: bool,
-    pub age_restricted: bool,
+    pub adults_only: bool,
     pub comments_enabled: bool,
     pub notify_subscribers: bool,
     /// A READY image asset of the owner to use instead of the poster frame.
@@ -560,7 +557,7 @@ impl NewVideo {
             visibility: Visibility::VISIBILITY_PRIVATE,
             circle_id: None,
             allow_link: false,
-            age_restricted: false,
+            adults_only: false,
             comments_enabled: true,
             notify_subscribers: true,
             thumbnail_asset_id: None,
@@ -677,7 +674,7 @@ impl CheckedVideo {
         crate::replace::ensure_unused_in(tx, asset.id).await?;
         sqlx::query(
             "INSERT INTO videos (id, short_id, channel_id, owner_id, asset_id, origin, origin_id, title, description, tags, category,
-                                 game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, age_restricted,
+                                 game, chapters, thumbnail, thumbnail_asset_id, visibility, allow_link, adults_only,
                                  comments_enabled, notify_subscribers, processing, poster, duration_seconds, suspended,
                                  circle_id, owner_locked)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
@@ -700,7 +697,7 @@ impl CheckedVideo {
         .bind(new.thumbnail_asset_id)
         .bind(visibility)
         .bind(new.allow_link)
-        .bind(new.age_restricted)
+        .bind(new.adults_only)
         .bind(new.comments_enabled)
         .bind(new.notify_subscribers)
         .bind(if ready { READY } else { PROCESSING })

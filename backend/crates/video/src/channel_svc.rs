@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only_shown, prelude::*};
 use tokuly_proto::video::*;
 
 use crate::{
@@ -557,7 +557,7 @@ impl ChannelService for Video {
         handle(async {
             let viewer = Viewer::load(&self.core, ctx.maybe_user_id()?).await?;
             let limit = if request.limit <= 0 { 12 } else { request.limit.min(50) } as i64;
-            // Popular channels with something to watch, minus the viewer's own,
+            // Popular channels with something the viewer may watch, minus the viewer's own,
             // the ones they follow already and the ones they asked not to see. Read
             // with some to spare: channels whose owner locked their account since are
             // recommended to nobody.
@@ -566,7 +566,10 @@ impl ChannelService for Video {
                 channel_columns!(),
                 " FROM channels c
                   WHERE NOT c.suspended AND NOT (c.owner_id = ANY($2)) AND ($1::uuid IS NULL OR c.owner_id <> $1)
-                    AND EXISTS (SELECT 1 FROM videos v WHERE v.channel_id = c.id AND v.status = 3 AND v.visibility = 1 AND NOT v.owner_locked)
+                    AND EXISTS (SELECT 1 FROM videos v WHERE v.channel_id = c.id AND v.status = 3 AND v.visibility = 1 AND NOT v.owner_locked
+                                AND ",
+                adults_only_shown!("v", "owner_id"),
+                ")
                     AND NOT EXISTS (SELECT 1 FROM channel_subscriptions s WHERE s.channel_id = c.id AND s.user_id = $1)
                     AND NOT EXISTS (SELECT 1 FROM video_feed_hidden f WHERE f.channel_id = c.id AND f.user_id = $1)
                   ORDER BY c.subscriber_count DESC, c.id DESC

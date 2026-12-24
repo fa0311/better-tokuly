@@ -196,6 +196,7 @@ impl LiveStreamService for Live {
                 auto_archive: req.auto_archive,
                 auto_start: req.auto_start,
                 gifts_enabled: req.gifts_enabled,
+                adults_only: Some(req.adults_only),
                 chat: req.chat.into_option(),
                 on_map: req.on_map,
             };
@@ -252,6 +253,7 @@ impl LiveStreamService for Live {
                 auto_archive: req.auto_archive,
                 auto_start: req.auto_start,
                 gifts_enabled: req.gifts_enabled,
+                adults_only: req.adults_only,
                 chat: None,
                 on_map: false,
             };

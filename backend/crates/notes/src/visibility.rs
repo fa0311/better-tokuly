@@ -38,7 +38,7 @@ use sqlx::{
     postgres::{PgArguments, PgRow},
     query::{QueryAs, QueryScalar},
 };
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only, prelude::*};
 use tokuly_proto::{common::Visibility, notes::StoryAudience};
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
@@ -70,7 +70,15 @@ pub fn listed(n: &str) -> String {
     format!("{n}.listed")
 }
 
-/// SQL condition: the viewer may see the note in table alias `n`.
+/// SQL condition: the viewer may see the note in table alias `n`: it reaches
+/// them ([`reaches_note`]), and if it is marked for adults only
+/// (`tokuly_core::adults_only`) it is theirs or they are one.
+pub fn sees_note(n: &str) -> String {
+    format!("({} AND {})", reaches_note(n), adults_only::shown(n, "author_id"))
+}
+
+/// SQL condition: the viewer is in the audience of the note in table alias
+/// `n`.
 ///
 /// - the author always sees their own notes;
 /// - nobody sees notes across a block, or notes of a suspended account;
@@ -81,7 +89,7 @@ pub fn listed(n: &str) -> String {
 /// - a reply narrower than public (and not private) also reaches the author
 ///   of the note it answers;
 /// - direct notes reach the people they name; PRIVATE notes nobody else.
-pub fn sees_note(n: &str) -> String {
+fn reaches_note(n: &str) -> String {
     format!(
         "({n}.author_id = $1 OR ({n}.author_id <> ALL($3) AND {active} AND (\
             ({n}.visibility = {PUBLIC} AND ({n}.listed OR {n}.author_id = ANY($4))) \
@@ -95,14 +103,21 @@ pub fn sees_note(n: &str) -> String {
     )
 }
 
-/// SQL condition: the viewer may see the story in table alias `s`.
+/// SQL condition: the viewer may see the story in table alias `s`, as
+/// [`sees_note`] for a note.
+pub fn sees_story(s: &str) -> String {
+    format!("({} AND {})", reaches_story(s), adults_only::shown(s, "owner_id"))
+}
+
+/// SQL condition: the viewer is in the audience of the story in table alias
+/// `s`.
 ///
 /// - the owner always sees their own stories (the archive);
 /// - friends of the owner see a story while it is live, or for as long as
 ///   the owner keeps it in a highlight — and a close-friends story only if
 ///   the owner chose them for it;
 /// - nobody else does, and nobody across a block.
-pub fn sees_story(s: &str) -> String {
+fn reaches_story(s: &str) -> String {
     format!(
         "({s}.owner_id = $1 OR ({s}.owner_id = ANY($2) AND {s}.owner_id <> ALL($3) AND {active} \
            AND ({s}.expires_at > now() OR EXISTS (SELECT 1 FROM story_highlight_items hi_ WHERE hi_.story_id = {s}.id)) \
@@ -233,6 +248,32 @@ impl Viewer {
     pub async fn can_see_note<'e, E: PgExecutor<'e>>(&self, executor: E, note_id: Uuid) -> AppResult<bool> {
         let sql = format!("SELECT EXISTS (SELECT 1 FROM notes n WHERE n.id = $7 AND {})", sees_note("n"));
         Ok(self.query_scalar(sql).bind(note_id).fetch_one(executor).await?)
+    }
+
+    /// The answer at the address of a note that is not shown to the viewer:
+    /// that it is for adults when only that keeps them out, else that there
+    /// is none.
+    pub(crate) async fn note_refused(&self, core: &Core, note_id: Uuid) -> AppResult<AppError> {
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM notes n WHERE n.id = $7 AND n.adults_only AND {})",
+            reaches_note("n")
+        );
+        Ok(match self.query_scalar(sql).bind(note_id).fetch_one(&core.db).await? {
+            true => adults_only::refused(),
+            false => AppError::not_found("NOTE_NOT_FOUND", "note not found"),
+        })
+    }
+
+    /// [`Self::note_refused`] for a story.
+    pub(crate) async fn story_refused(&self, core: &Core, story_id: Uuid) -> AppResult<AppError> {
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM stories s WHERE s.id = $7 AND s.adults_only AND {})",
+            reaches_story("s")
+        );
+        Ok(match self.query_scalar(sql).bind(story_id).fetch_one(&core.db).await? {
+            true => adults_only::refused(),
+            false => AppError::not_found("STORY_NOT_FOUND", "story not found"),
+        })
     }
 
     /// Whether the viewer may see a story.

@@ -80,7 +80,7 @@ pub fn clip_path(clip_id: Uuid) -> String {
 /// Every column of `notes`, for queries that alias the table as `n`.
 pub const NOTE_COLUMNS: &str = "n.id, n.author_id, n.text, n.attachments, n.asset_ids, n.stamp_id, \
      n.place_name, n.place_lat, n.place_lng, n.place_id, n.visibility, n.circle_id, n.direct_user_ids, n.listed, \
-     n.content_warning, n.content_warning_text, n.attachment_details, n.body, n.language, \
+     n.adults_only, n.content_warning, n.content_warning_text, n.attachment_details, n.body, n.language, \
      n.channel_id, n.channel_removed_at, n.reply_to_id, n.reply_to_author_id, n.thread_root_id, n.quote_of_id, \
      n.hashtags, n.mentions, n.link_url, n.link_preview, \
      n.reply_count, n.renote_count, n.quote_count, n.like_count, n.view_count, n.clip_count, \
@@ -104,6 +104,7 @@ pub struct NoteRow {
     pub direct_user_ids: Vec<Uuid>,
     /// Everyone may see it: public, author not locked (see [`Self::is_listed`]).
     pub listed: bool,
+    pub adults_only: bool,
     pub content_warning: bool,
     pub content_warning_text: String,
     /// `AttachmentDetails[]` as proto JSON.
@@ -281,7 +282,7 @@ pub fn attachment_image(attachment: &Attachment) -> Option<Image> {
 }
 
 /// Every column of `stories`, for queries that alias the table as `s`.
-pub const STORY_COLUMNS: &str = "s.id, s.owner_id, s.title, s.items, s.asset_ids, s.audience, s.view_count, s.reaction_count, \
+pub const STORY_COLUMNS: &str = "s.id, s.owner_id, s.title, s.items, s.asset_ids, s.audience, s.adults_only, s.view_count, s.reaction_count, \
      s.expires_at, s.archived_at, s.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -292,6 +293,7 @@ pub struct StoryRow {
     pub items: serde_json::Value,
     pub asset_ids: Vec<Uuid>,
     pub audience: i32,
+    pub adults_only: bool,
     pub view_count: i32,
     pub reaction_count: i32,
     pub expires_at: DateTime<Utc>,

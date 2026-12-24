@@ -47,10 +47,13 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   somebody else's stream or video, so their domains are asked which of a
   page's hits a visitor may open right now (`SubjectResolver::open_among`,
   once per kind) and which are kept from the caller
-  (`SubjectResolver::withheld_by_source`: a short whose clip is
-  age-restricted, from a minor), and those are left out.
+  (`Subjects::withheld`: a short whose clip's source is closed to them), and
+  those are left out.
+- **For adults only.** A hit whose content is marked so
+  ([the rule](../develop/backend/cross-domain.md#content-for-adults-only)) is
+  left out for everybody else in the same way.
 - **No number tells of what is left out.** What no engine filter can express
-  (the clips and shorts above, accounts the reach policy does not let the
+  (the clips, shorts and marked content above, accounts the reach policy does not let the
   caller find) is asked about before the search (`Search::kept_from`): the
   first 200 matches of each such kind, and those kept from the caller join the
   filter by ID. So totals, tabs and pages are those of an index without them,

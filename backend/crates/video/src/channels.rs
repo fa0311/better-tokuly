@@ -13,7 +13,7 @@
 //!   (e.g. whom to tell that a stream went live).
 use std::collections::HashMap;
 
-use tokuly_core::{events as core_events, outbound, prelude::*};
+use tokuly_core::{adults_only_shown, events as core_events, outbound, prelude::*};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     common::{ChannelSummary, Image},
@@ -298,6 +298,9 @@ struct SubscriptionState {
 /// their followers or friends it looks like a channel without videos: no
 /// video count and no trailer. Its view count is the real one (a channel
 /// that shows 0 whatever happened would stand out as a locked one).
+///
+/// Videos for adults only are neither counted nor named as the trailer for
+/// whoever may not see them.
 pub async fn to_proto(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<Channel> {
     let mut page = page(core, viewer, channel).await?;
     if shut_for(core, viewer, channel.owner_id).await? {
@@ -315,18 +318,25 @@ pub async fn shut_for(core: &Core, viewer: &Viewer, owner_id: Uuid) -> AppResult
 }
 
 async fn page(core: &Core, viewer: &Viewer, channel: &ChannelRow) -> AppResult<Channel> {
-    let video_count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM videos WHERE channel_id = $1 AND status = 3 AND visibility IN (1, 2) AND NOT suspended",
-    )
+    let video_count: i64 = sqlx::query_scalar(concat!(
+        "SELECT count(*) FROM videos v
+         WHERE v.channel_id = $2 AND v.status = 3 AND v.visibility IN (1, 2) AND NOT v.suspended AND ",
+        adults_only_shown!("v", "owner_id"),
+    ))
+    .bind(viewer.user_id)
     .bind(channel.id)
     .fetch_one(&core.db)
     .await?;
     let trailer: Option<String> = match channel.trailer_video_id {
         Some(video_id) => {
-            sqlx::query_scalar("SELECT short_id FROM videos WHERE id = $1 AND status = 3 AND visibility = 1")
-                .bind(video_id)
-                .fetch_optional(&core.db)
-                .await?
+            sqlx::query_scalar(concat!(
+                "SELECT v.short_id FROM videos v WHERE v.id = $2 AND v.status = 3 AND v.visibility = 1 AND ",
+                adults_only_shown!("v", "owner_id"),
+            ))
+            .bind(viewer.user_id)
+            .bind(video_id)
+            .fetch_optional(&core.db)
+            .await?
         }
         None => None,
     };

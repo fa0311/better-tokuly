@@ -62,6 +62,7 @@ export function SubmitScreen() {
           aliases: draft.aliases,
           license: draft.license.trim(),
           sensitive: draft.sensitive,
+          adultsOnly: draft.adultsOnly,
         }),
       ),
     onSuccess: (answer) => {
@@ -165,6 +166,7 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
     aliases: [...current.aliases],
     license: detail.license,
     sensitive: current.sensitive,
+    adultsOnly: current.adultsOnly,
   }));
   const { draft, change, leave } = useDraft(initial);
 
@@ -179,6 +181,7 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
           aliases: { aliases: draft.aliases },
           license: draft.license.trim(),
           sensitive: draft.sensitive,
+          adultsOnly: draft.adultsOnly,
         }),
       ),
     onSuccess: (answer) => {

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only, adults_only_shown, prelude::*};
 use tokuly_proto::emoji::*;
 
 use crate::{
@@ -48,7 +48,7 @@ impl EmojiService for Emoji {
     ) -> ServiceResult<GetCatalogResponse> {
         handle(async {
             self.core.cache.rate_limit(&format!("emoji-catalog:{}", caller(&ctx)?), 60, MINUTE).await?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             ok(GetCatalogResponse {
                 version: snapshot.version,
                 emojis: snapshot.emojis(),
@@ -67,7 +67,7 @@ impl EmojiService for Emoji {
         handle(async {
             let since = request.since_version;
             self.core.cache.rate_limit(&format!("emoji-changes:{}", caller(&ctx)?), 240, MINUTE).await?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let delta = snapshot.changes_since(since);
             let categories = if delta.version == since { Vec::new() } else { snapshot.categories() };
             ok(GetCatalogChangesResponse {
@@ -90,7 +90,7 @@ impl EmojiService for Emoji {
         handle(async {
             let query = validate::query(request.query)?;
             self.core.cache.rate_limit(&format!("emoji-search:{}", caller(&ctx)?), 300, MINUTE).await?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let popularity = catalog::popularity(&self.core).await?;
             let emojis = snapshot.search(&query, request.category, list_limit(request.limit, 30, 100), &popularity);
             ok(SearchEmojiResponse { emojis, ..Default::default() })
@@ -100,11 +100,11 @@ impl EmojiService for Emoji {
 
     async fn list_popular_emoji(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, ListPopularEmojiRequest>,
     ) -> ServiceResult<ListPopularEmojiResponse> {
         handle(async {
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let popularity = catalog::popularity(&self.core).await?;
             let emojis = snapshot.popular(list_limit(request.limit, 30, 100), &popularity);
             ok(ListPopularEmojiResponse { emojis, ..Default::default() })
@@ -114,13 +114,13 @@ impl EmojiService for Emoji {
 
     async fn list_newest_emoji(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, ListNewestEmojiRequest>,
     ) -> ServiceResult<ListNewestEmojiResponse> {
         handle(async {
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<(i64, Uuid)> = page.decode()?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             let mut rows = snapshot.newest(after, page.fetch() as usize);
             let page = page.finish(&mut rows, |(key, _)| *key);
             ok(ListNewestEmojiResponse {
@@ -143,6 +143,9 @@ impl EmojiService for Emoji {
             let emoji = emojis::require(&self.core, request.emoji).await?;
             // An emoji the caller may not see does not exist for them.
             ensure!(viewer.can_see(&emoji), not_found, "EMOJI_NOT_FOUND", "emoji not found");
+            if viewer.kept_by_age(&self.core, &emoji).await? {
+                return Err(adults_only::refused());
+            }
             ok(GetEmojiResponse { emoji: self.detail(&emoji, viewer).await?.into(), ..Default::default() })
         })
         .await
@@ -150,11 +153,11 @@ impl EmojiService for Emoji {
 
     async fn list_categories(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         _request: ServiceRequest<'_, ListCategoriesRequest>,
     ) -> ServiceResult<ListCategoriesResponse> {
         handle(async {
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, ctx.maybe_user_id()?).await?;
             ok(ListCategoriesResponse {
                 categories: snapshot.categories(),
                 uncategorized_count: snapshot.uncategorized_count(),
@@ -179,11 +182,14 @@ impl EmojiService for Emoji {
                 "SELECT ",
                 emoji_columns!(),
                 " FROM emojis e
-                  WHERE e.author_id = $1 AND e.state = 2
-                    AND ($2::timestamptz IS NULL OR (e.approved_at, e.id) < ($2, $3))
-                  ORDER BY e.approved_at DESC, e.id DESC
-                  LIMIT $4"
+                  WHERE e.author_id = $2 AND e.state = 2
+                    AND ($3::timestamptz IS NULL OR (e.approved_at, e.id) < ($3, $4))
+                    AND ",
+                adults_only_shown!("e", "author_id"),
+                " ORDER BY e.approved_at DESC, e.id DESC
+                  LIMIT $5"
             ))
+            .bind(ctx.maybe_user_id()?)
             .bind(author_id)
             .bind(before_at)
             .bind(before_id)
@@ -210,7 +216,7 @@ impl EmojiService for Emoji {
             let saved = deck::load(&self.core, user_id).await?;
             let is_default = saved.is_none();
             let items = saved.unwrap_or_else(|| deck::default_items(&self.cfg));
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             ok(GetDeckResponse { items: deck::picker_items(&snapshot, &items), is_default, ..Default::default() })
         })
         .await
@@ -230,7 +236,7 @@ impl EmojiService for Emoji {
             // A custom emoji can be pinned when it is in the catalogue. One
             // that was pinned before stays, even if it has left since: the
             // deck must remain saveable, and the emoji may come back.
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             let pinned = deck::load(&self.core, user_id).await?.unwrap_or_default();
             let stored: Vec<String> = items.iter().map(Item::text).collect();
             for (item, text) in items.iter().zip(&stored) {
@@ -258,7 +264,7 @@ impl EmojiService for Emoji {
             let user_id = ctx.user_id()?;
             self.core.cache.rate_limit(&format!("emoji-deck:{user_id}"), 60, MINUTE).await?;
             deck::reset(&self.core, user_id).await?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             ok(ResetDeckResponse {
                 items: deck::picker_items(&snapshot, &deck::default_items(&self.cfg)),
                 ..Default::default()
@@ -277,7 +283,7 @@ impl EmojiService for Emoji {
             let request = request.to_owned_message();
             self.core.cache.rate_limit(&format!("emoji-use:{user_id}"), 120, MINUTE).await?;
             let items: Vec<Item> = request.emojis.iter().filter_map(|text| Item::parse(text)).collect();
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             usage::record(&self.core, &snapshot, user_id, &items).await?;
             ok(RecordUseResponse::default())
         })
@@ -293,7 +299,7 @@ impl EmojiService for Emoji {
             let user_id = ctx.user_id()?;
             let limit = list_limit(request.limit, RECENTS_KEPT as usize, RECENTS_KEPT as usize);
             let recent = usage::recent(&self.core, user_id, limit as i64).await?;
-            let snapshot = catalog::snapshot(&self.core).await?;
+            let snapshot = catalog::snapshot_for(&self.core, Some(user_id)).await?;
             ok(ListRecentEmojiResponse { items: deck::picker_items(&snapshot, &recent), ..Default::default() })
         })
         .await
