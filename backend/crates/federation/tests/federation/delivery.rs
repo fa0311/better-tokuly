@@ -104,19 +104,20 @@ async fn a_note_for_adults_is_on_no_other_server() {
 
     let subject = SubjectType::SUBJECT_TYPE_NOTE;
     let marks = ctx.app.core.subjects.marks(subject).expect("notes can be marked");
-    let heard = async || {
-        let id = json!(note);
-        for topic in ["subject.restricted", "subject.unrestricted"] {
-            for event in ctx.app.events(topic).await.into_iter().filter(|event| event.data["subject_id"] == id) {
-                ctx.fed.on_note_event(&event).await.unwrap();
-            }
-        }
-    };
+    let mut heard = Vec::new();
     for (marked, sent) in [(true, "delete"), (false, "create"), (true, "delete")] {
         let mut tx = ctx.app.core.db.begin().await.unwrap();
         assert!(adults_only::mark_by_staff(&mut tx, marks, subject, note, marked).await.unwrap());
         tx.commit().await.unwrap();
-        heard().await;
+        // Each event once, as the stream brings it: one told again would hide a change nobody told.
+        for topic in ["subject.restricted", "subject.unrestricted"] {
+            for event in ctx.app.events(topic).await {
+                if event.data["subject_id"] == json!(note) && !heard.contains(&event.id) {
+                    ctx.fed.on_note_event(&event).await.unwrap();
+                    heard.push(event.id);
+                }
+            }
+        }
         assert_eq!(ctx.deliver_all(&yui).await, [sent], "marked: {marked}");
         assert_eq!(ctx.get(&format!("/ap/notes/{note}")).await.status == 410, marked);
     }
