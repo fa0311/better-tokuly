@@ -24,3 +24,39 @@ export const SUBTITLE_FILE_MAX_BYTES = 1024 * 1024;
 export function subtitleLanguageName(tag: string): string {
   return SUBTITLE_LANGUAGES.find((entry) => entry.tag === tag)?.name ?? tag;
 }
+
+/** What BCP 47 tags are compared by: players write them in their own case and separator. */
+const comparable = (tag: string) => tag.toLowerCase().replaceAll("_", "-");
+
+/** The track in `language`: that very tag, else one of the same language (`en` for `en-US`). */
+export function subtitleTrackIn<T extends { language: string }>(
+  tracks: readonly T[],
+  language: string,
+): T | undefined {
+  const wanted = comparable(language);
+  const base = (tag: string) => tag.split("-")[0];
+  return (
+    tracks.find((track) => comparable(track.language) === wanted) ??
+    tracks.find((track) => base(comparable(track.language)) === base(wanted))
+  );
+}
+
+/**
+ * The track a player opens with: the one in the language the viewer last
+ * chose (`"off"`: none). Without such a choice, or without that language,
+ * a video that has a default track opens with the one in the viewer's own
+ * language if there is one, else with the default; one that has none opens
+ * without subtitles.
+ */
+export function initialSubtitleTrack(
+  tracks: readonly { id: string; language: string; isDefault: boolean }[],
+  chosen: string | null,
+  viewerLanguage: string,
+): string | null {
+  if (chosen === "off") return null;
+  const preferred = chosen ? tracks.find((track) => track.language === chosen) : undefined;
+  if (preferred) return preferred.id;
+  const standard = tracks.find((track) => track.isDefault);
+  if (!standard) return null;
+  return (subtitleTrackIn(tracks, viewerLanguage) ?? standard).id;
+}

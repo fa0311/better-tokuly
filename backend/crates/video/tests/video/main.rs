@@ -2,6 +2,7 @@
 //! streams, buckets, indexes), as if it were a binary of its own.
 mod analytics;
 mod audiences;
+mod captioned;
 mod channels;
 mod common;
 mod feeds;

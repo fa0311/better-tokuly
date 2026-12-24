@@ -503,6 +503,8 @@ pub fn api_router(core: Core, domains: &Domains, api: &ApiConfig) -> axum::Route
         .merge(domains.dev.http_routes())
         // The pictures of link previews, fetched on the viewers' behalf.
         .merge(domains.media.http_routes())
+        // The streams of videos with their subtitle tracks listed.
+        .merge(domains.video.http_routes())
         // An app opening the web signed in (a one-time code for a cookie).
         .merge(domains.identity.http_routes())
         // ActivityPub: WebFinger and `/ap/*`, for other servers (off unless federation is on).

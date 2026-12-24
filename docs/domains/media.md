@@ -541,8 +541,9 @@ A player that fetched the short list goes on playing its rung and finds the othe
   every object of an asset with `Cache-Tag` and `Surrogate-Key`
   `asset-<asset_id>`.
 
-Uploads [with an end](#uploads-with-an-end) are under `/api/media/until/`, `private`: no CDN may keep them, so a rule that
-caches by file extension or ignores `Cache-Control` has to leave `/api/` out.
+Uploads [with an end](#uploads-with-an-end) are under `/api/media/until/`, and playlists
+[with subtitles](video.md#subtitles-in-the-playlist) under `/api/video/captioned/`, both `private`: no CDN may keep them,
+so a rule that caches by file extension (`.m3u8`, `.vtt`) or ignores `Cache-Control` has to leave `/api/` out.
 
 A CDN that honours these headers needs nothing else. One that caches
 `/media/*` for longer, or pulls straight from the bucket, keeps serving

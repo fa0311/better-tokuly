@@ -10635,6 +10635,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
  "buffa",
  "chrono",
  "chrono-tz",
@@ -10643,6 +10644,8 @@ dependencies = [
  "connectrpc",
  "fasrt",
  "hex",
+ "m3u8-rs",
+ "moka",
  "parking_lot 0.13.0",
  "protovalidate-buffa",
  "reqwest 0.13.5",

@@ -31,15 +31,6 @@ export {
   withChapterAt,
 } from "./chapters";
 export {
-  type Cue,
-  type CueElement,
-  type CueNode,
-  cuePlainText,
-  cuesAt,
-  initialSubtitleTrack,
-  parseCues,
-} from "./cues";
-export {
   channelVideosQuery,
   type Dismissal,
   FEED_SOURCES,
@@ -127,10 +118,12 @@ export {
   VIDEO_VISIBILITIES,
 } from "./studio";
 export {
+  initialSubtitleTrack,
   SUBTITLE_FILE_MAX_BYTES,
   SUBTITLE_LANGUAGES,
   SUBTITLE_SAMPLE,
   subtitleLanguageName,
+  subtitleTrackIn,
 } from "./subtitles";
 export { UP_NEXT_SECONDS, UpNextCountdown, type UpNextState } from "./up-next";
 export {

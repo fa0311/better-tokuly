@@ -5,7 +5,8 @@
 //! as a clean WebVTT file: timings are validated, cues sorted, comments,
 //! style and region blocks dropped, cue settings normalized. That file is stored in the media bucket
 //! under a content-addressed key and served publicly like the video's
-//! streams (`<track src>` needs a plain URL).
+//! streams (`<track src>` needs a plain URL); [`crate::captioned`] lists it in
+//! an HLS playlist.
 use std::{cell::RefCell, time::Duration};
 
 use fasrt::{
@@ -331,13 +332,17 @@ async fn load(core: &Core, owner_id: Uuid, source: Source) -> AppResult<Parsed> 
 
 /// Tracks of a video: the default one first, then by language.
 pub async fn list(core: &Core, video_id: Uuid) -> AppResult<Vec<SubtitleTrack>> {
-    let rows: Vec<SubtitleRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    Ok(rows(core, video_id).await?.iter().map(|row| row.to_proto(core)).collect())
+}
+
+/// [`list`] as stored.
+pub(crate) async fn rows(core: &Core, video_id: Uuid) -> AppResult<Vec<SubtitleRow>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM video_subtitles s WHERE s.video_id = $1 ORDER BY s.is_default DESC, s.language, s.id"
     )))
     .bind(video_id)
     .fetch_all(&core.db)
-    .await?;
-    Ok(rows.iter().map(|row| row.to_proto(core)).collect())
+    .await?)
 }
 
 /// A track that belongs to a video of `owner_id`.

@@ -49,12 +49,20 @@ that `live` and `shorts` build on.
   position and `?t=` deep links come from the same playback session.
 - Subtitles are WebVTT or SRT per language with a default track. The upload
   is only a way to deliver the file: the track is stored as its own object and
-  the upload deleted. Cue rich text (`<b>`, `<i>`, `<u>`, `<ruby>`, class,
-  voice and language spans), read by the specification's cue text rules, is
-  drawn by the web player (the browser's parser) and the app's (the W3C
-  reference parser, `@tokuly/core/video` `parseCues`), both into the same
-  `CueNode` tree; any other tag is dropped and its text kept. Both start on
-  the language chosen last on the device or browser, else the default track.
+  the upload deleted. The app and the web start on the language chosen last on
+  the device or browser; without one, a video with a default track starts on
+  the track in the viewer's language, else on the default
+  (`initialSubtitleTrack` in `@tokuly/core/video`).
+  - **The app** leaves showing them to the platform's player, which finds them
+    in the HLS playlist ([below](#subtitles-in-the-playlist)): the same inline,
+    in fullscreen and in picture-in-picture, in the caption style of the
+    system's accessibility settings.
+  - **The web** draws them itself from `SubtitleTrack.url`, over `playback.hls_url`:
+    cue rich text (`<b>`, `<i>`, `<u>`, `<ruby>`, class, voice and language
+    spans), read by the browser's parser into a `CueNode` tree; any other tag is
+    dropped and its text kept. Its player, controls and captions are one element
+    in fullscreen, and a browser's own rendering would lose the look and the
+    place above the controls.
 - Playlists are public, unlisted, for followers or private. Their audience
   follows the rule of videos ([Audiences](#audiences)). A channel's page
   lists its public playlists, and those for followers to followers. Watch later, liked videos and
@@ -260,6 +268,25 @@ which are anyone's: its picture and their number are asked when a hit is shown
 (`PlaylistSubjects::shown_now`, the picture as the searcher gets it from
 `playlists::pictures`).
 
+## Subtitles in the playlist
+
+`Video.captioned_hls_url` is `playback.hls_url` with the subtitle tracks listed (`#EXT-X-MEDIA:TYPE=SUBTITLES`), for
+players that show only what a playlist names. It is empty for a video without subtitles
+(`crates/video/src/captioned.rs`).
+
+- **Nothing of it is stored.** The API answers each request from the upload's own master playlist, which is the media
+  domain's and changes while the upload is processed, and the tracks as they are then. So an added, edited or removed
+  track is there from the next request on, the video is not encoded again, and there is nothing to make for videos
+  that had subtitles before.
+- **The address is worth what the address of the streams is.** It is signed over the video and `hls_url`: whoever is
+  given the streams gets it, the video's ID alone opens nothing, and it ends when the streams are withdrawn or get
+  another address. A replaced file answers for the ten minutes it is kept.
+- **A track** is a playlist of WebVTT pieces of a minute or more, cut where no cue is on screen, so that every cue is in
+  one piece. A piece is named by its times and filled from the track as it is when it is asked for; of a removed track it is empty,
+  because a player gives up the whole video when a piece is missing.
+- **Caches**: everything here is `private, no-cache` and under `/api/`, which a CDN leaves alone
+  ([media](media.md#caches-and-cdns)). Pictures and sound still come from `/media/`, cached as ever.
+
 ## Background work
 
 - Job `video.announce` — one page of `video.published` notifications, which moves
@@ -289,6 +316,7 @@ which are anyone's: its picture and their number are asked when a hit is shown
 - Subtitle tracks are served from the media bucket under
   `subtitles/<video_id>/…`, revalidated so a removed track stops at once
   ([media](media.md#caches-and-cdns)).
+- HTTP route `/video/captioned/…` below the API's root: [subtitles in the playlist](#subtitles-in-the-playlist).
 - Analytics events (owner = the channel's owner, read by
   `StudioAnalyticsService`): `video.play`, `video.watch`, `video.view`,
   `video.like`, `video.dislike`, `channel.subscribe`, `channel.unsubscribe`.

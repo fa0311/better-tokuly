@@ -61,6 +61,24 @@ async fn upload(ctx: &Ctx, user: &TestUser, file_name: &str, bytes: Vec<u8>) -> 
     completed.asset.as_option().cloned().expect("the uploaded asset")
 }
 
+/// A public video of `owner` that went through the whole pipeline (two seconds, with sound); its ID.
+pub async fn processed_video(ctx: &Ctx, owner: &TestUser) -> String {
+    ctx.app.core.storage.ensure_buckets().await.unwrap();
+    let channel = ctx.channel(owner, "ch").await;
+    let dir = tempfile::tempdir().unwrap();
+    let asset = upload(ctx, owner, "video.mp4", tokio::fs::read(fixture(dir.path(), 2).await).await.unwrap()).await;
+    ctx.media.process_now(id(&asset.id)).await.unwrap();
+    let request = CreateVideoRequest {
+        channel_id: channel.summary.id.clone(),
+        asset_id: asset.id.clone(),
+        title: "video".into(),
+        visibility: Visibility::VISIBILITY_PUBLIC.into(),
+        ..Default::default()
+    };
+    let draft = ctx.create_video(owner, &request).await.unwrap();
+    card(&ctx.publish(owner, &card(&draft).id).await).id.clone()
+}
+
 /// Notifications requested for `user_id`, as `(kind, data)`.
 async fn notifications(ctx: &Ctx, user_id: uuid::Uuid) -> Vec<(String, serde_json::Value)> {
     ctx.app
