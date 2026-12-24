@@ -13,8 +13,8 @@ import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { currentAccount, isActive } from "#/features/session/account";
+import { StampImage } from "#/features/stamps/stamp-image";
 import { api } from "#/lib/api";
-import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -23,8 +23,6 @@ import { INK_ON_BRIGHT } from "#/lib/theme";
 export const showAskError = (error: unknown): void => {
   toast.error(errorMessage(error, { namespace: "ask" }));
 };
-
-const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
 /** A picture inside a question or an answer. */
 export function Picture({ image }: { image: common.Image | undefined }) {
@@ -42,20 +40,6 @@ export function Picture({ image }: { image: common.Image | undefined }) {
         backgroundColor: image.dominantColor || undefined,
       }}
       contentFit="cover"
-    />
-  );
-}
-
-/** A stamp on an answer. */
-function Stamp({ stamp }: { stamp: common.StampRef }) {
-  const uri = stamp.animationUrl || stamp.imageUrl;
-  if (!uri) return null;
-  return (
-    <Image
-      source={{ uri: absolute(uri) }}
-      accessibilityLabel={stamp.name}
-      style={{ width: 120, height: 120 }}
-      contentFit="contain"
     />
   );
 }
@@ -172,7 +156,7 @@ export function QaCard({
             ) : null}
             <TextLinkCard text={answer.text} />
             <Picture image={answer.image} />
-            {answer.stamp && <Stamp stamp={answer.stamp} />}
+            {answer.stamp && <StampImage stamp={answer.stamp} size={120} />}
             <View className="min-h-9 flex-row flex-wrap items-center gap-1">
               {hasEngagement(question) && (
                 <ContentActions>
