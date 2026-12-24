@@ -20,7 +20,7 @@ use std::{
 use chrono::{DateTime, Utc};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
-use tokuly_core::{AppResult, Core, cache::Cache};
+use tokuly_core::{AppResult, Core};
 use wtransport::{
     Identity,
     tls::self_signed::time::{Duration as CertDuration, OffsetDateTime},
@@ -177,7 +177,11 @@ impl Certificates {
         };
         tracing::info!("WebTransport certificate rotated");
         let mut conn = self.core.cache.conn();
-        redis::cmd("ZREM").arg(keys::CERT_HASHES).arg(hex::encode(retired)).query_async::<()>(&mut conn).await?;
+        redis::cmd("ZREM")
+            .arg(keys::cert_hashes(&self.core))
+            .arg(hex::encode(retired))
+            .query_async::<()>(&mut conn)
+            .await?;
         self.publish().await?;
         Ok(())
     }
@@ -193,26 +197,26 @@ impl Certificates {
         };
         let now = Utc::now().timestamp_millis();
         let mut pipe = redis::pipe();
-        pipe.cmd("ZREMRANGEBYSCORE").arg(keys::CERT_HASHES).arg("-inf").arg(now).ignore();
+        pipe.cmd("ZREMRANGEBYSCORE").arg(keys::cert_hashes(&self.core)).arg("-inf").arg(now).ignore();
         for (hash, not_after) in entries {
             // Never advertise a certificate beyond its own expiry.
             let until = (now + PUBLISH_TTL.as_millis() as i64).min(not_after.timestamp_millis());
-            pipe.cmd("ZADD").arg(keys::CERT_HASHES).arg(until).arg(hex::encode(hash)).ignore();
+            pipe.cmd("ZADD").arg(keys::cert_hashes(&self.core)).arg(until).arg(hex::encode(hash)).ignore();
         }
-        pipe.cmd("PEXPIRE").arg(keys::CERT_HASHES).arg(PUBLISH_TTL.as_millis() as i64).ignore();
+        pipe.cmd("PEXPIRE").arg(keys::cert_hashes(&self.core)).arg(PUBLISH_TTL.as_millis() as i64).ignore();
         pipe.query_async::<()>(&mut self.core.cache.conn()).await?;
         Ok(())
     }
 
     /// Hashes clients should currently pin: every gateway's current
     /// certificate plus those about to be switched to.
-    pub(crate) async fn published(cache: &Cache) -> AppResult<Vec<Vec<u8>>> {
+    pub(crate) async fn published(core: &Core) -> AppResult<Vec<Vec<u8>>> {
         let now = Utc::now().timestamp_millis();
         let hashes: Vec<String> = redis::cmd("ZRANGEBYSCORE")
-            .arg(keys::CERT_HASHES)
+            .arg(keys::cert_hashes(core))
             .arg(format!("({now}"))
             .arg("+inf")
-            .query_async(&mut cache.conn())
+            .query_async(&mut core.cache.conn())
             .await?;
         Ok(hashes.iter().filter_map(|hash| hex::decode(hash).ok()).filter(|hash| hash.len() == 32).collect())
     }
@@ -284,7 +288,9 @@ impl Certificates {
             _ => return,
         };
         let mut conn = self.core.cache.conn();
-        if let Err(error) = redis::cmd("ZREM").arg(keys::CERT_HASHES).arg(hashes).query_async::<()>(&mut conn).await {
+        if let Err(error) =
+            redis::cmd("ZREM").arg(keys::cert_hashes(&self.core)).arg(hashes).query_async::<()>(&mut conn).await
+        {
             tracing::warn!(%error, "certificate hashes could not be withdrawn");
         }
     }
