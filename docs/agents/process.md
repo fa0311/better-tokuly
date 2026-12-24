@@ -68,10 +68,10 @@ Run `tools/agent/watchdog.sh`, then act on what it shows (what it checks of the 
 One agent per area, with the issues of that area in sequence, in its own worktree and build directory. Small
 issues of one area share a pull request (a section and `Closes #n` for each), together with the other small
 flaws the agent sees while it is there; a change in a risky area ([below](#reviewing-and-merging)) is alone in
-its pull request, so it can be read and, if wrong, taken back by itself. The brief names the issues, the files
-to read, what the lead found in the code, the decisions already made, the checks and the report format; the
-standing part is
-[`delegate-brief.md`](delegate-brief.md). Agents run long commands in the foreground: a background command's
+its pull request, so it can be read and, if wrong, taken back by itself. The brief begins with the rules themselves, whole
+(`tools/agent/brief.sh`, [`rules.md`](rules.md#rules-are-kept)), and then names the issues, the files
+to read, what the lead found in the code, the libraries and standards the lead found for it, the decisions
+already made, the checks and the report format. Agents run long commands in the foreground: a background command's
 completion does not wake them.
 
 ## Reviewing and merging

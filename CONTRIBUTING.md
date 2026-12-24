@@ -15,7 +15,8 @@ feature follows: [`docs/product.md`](docs/product.md). The repository is public.
 
 ## Pull requests
 
-- Open it against `main`, one concern per PR. The description says `Fixes #n` (or `Part of #n`) and what you checked.
+- Open it against `main`, one concern per PR. The description says `Fixes #n` (or `Part of #n`) and fills the
+  template's sections: what changed, what you checked, the libraries and standards you looked at, the rules kept.
 - Review fixes go on the same PR as further commits.
 - Run what your change touches before pushing:
   - `pnpm lint`, `pnpm typecheck`, `pnpm test` for web, mobile and shared packages;

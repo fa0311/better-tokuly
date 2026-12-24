@@ -33,10 +33,15 @@ request only when your assignment says so: then commit the fixes onto its branch
 3. **The contract.** Every screen a product of this kind needs can be built from the API without N+1 calls;
    error reasons are specific; names and comments are accurate.
 4. **Boundaries.** Files outside the author's area, another domain's tables or internals, logic that already
-   exists in `tokuly-core` or another domain's public API, a hand-written version of what a library does.
-5. **Tests.** Behaviours where a bug would go unnoticed: an authorization rule without a negative test, a
+   exists in `tokuly-core` or another domain's public API, a hand-written version of what a library does or of
+   what an RFC or published standard already defines.
+5. **The rules, as the description says they were kept** ([`rules.md`](rules.md#rules-are-kept)): the sections
+   "Libraries and standards looked at" and "Rules kept" are true of the diff (the search was made and its
+   answer is the one a search gives; no workaround where the design should have been rebuilt; the other places
+   of the rule are covered). A section that is empty, or says what the diff does not do, is a finding.
+6. **Tests.** Behaviours where a bug would go unnoticed: an authorization rule without a negative test, a
    worker no test runs, a race never exercised.
-6. **Performance.** A query per row, a query without its index, unbounded results, request work that belongs in
+7. **Performance.** A query per row, a query without its index, unbounded results, request work that belongs in
    a job.
 
 Web and mobile changes also: anything against [`docs/develop/ui.md`](../develop/ui.md) (a name that does not

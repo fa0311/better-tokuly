@@ -247,6 +247,10 @@ A secret talk (シークレットトーク) is a conversation of its own kind be
 MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), so the product decisions still open
 (minors, reports, key backup) can be made before anyone uses it.
 
+End-to-end encryption stays with secret talks, which a person chooses. Ordinary direct and group conversations
+are not encrypted end to end and will not be: search, moderation of what is reported, the bot, previews and
+history on a new device all read them on the server.
+
 - **Shape.** One per pair, beside the direct conversation, never a switch on it: history is either all plaintext
   or all ciphertext. One friend starts it (`StartSecretTalk`, friends only, blocks as for direct conversations);
   the other gets it as a request (`chat.secret`) and accepts with `RespondToRequest`. Nothing is sent before.
