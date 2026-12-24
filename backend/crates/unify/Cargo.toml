@@ -25,7 +25,6 @@ bitflags = { version = "2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 buffa-descriptor = { version = "0.9", features = ["json"] }
 buffa-types = { version = "0.9", features = ["chrono", "json"] }
-bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "extern_crate_alloc"] }
 byteorder = { version = "1" }
 bytes = { version = "1", features = ["serde"] }
 chacha20 = { version = "0.10", default-features = false, features = ["rng", "xchacha"] }
@@ -148,7 +147,6 @@ bitflags = { version = "2", default-features = false, features = ["std"] }
 block-buffer = { version = "0.12", default-features = false, features = ["zeroize"] }
 buffa-descriptor = { version = "0.9", features = ["json"] }
 buffa-types = { version = "0.9", features = ["chrono", "json"] }
-bytemuck = { version = "1", default-features = false, features = ["aarch64_simd", "extern_crate_alloc"] }
 byteorder = { version = "1" }
 bytes = { version = "1", features = ["serde"] }
 chacha20 = { version = "0.10", default-features = false, features = ["rng", "xchacha"] }

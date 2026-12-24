@@ -86,10 +86,11 @@ jobs:
       - run: tools/ci/migration-numbers.sh
       - run: tools/ci/backend-image-files.py
 
-  # `Cargo.lock` is what the `Cargo.toml` files ask for (the images are built with `--locked`), and
-  # the Rust is as rustfmt writes it. `cargo update --workspace` and `cargo fmt` fix them.
+  # `Cargo.lock` is what the `Cargo.toml` files ask for (the images are built with `--locked`),
+  # crates/unify has the features they resolve to, and the Rust is as rustfmt writes it. `cargo update
+  # --workspace`, `cargo hakari generate` in crates/unify and `cargo fmt` fix them.
   backend-tree:
-    name: "Backend: lock file and format"
+    name: "Backend: lock file, unified features and format"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     defaults:
@@ -103,4 +104,5 @@ jobs:
         with:
           components: rustfmt
       - run: cargo update --workspace --locked
+      - run: ../tools/ci/unified-features.sh
       - run: cargo fmt --all --check

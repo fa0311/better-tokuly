@@ -10564,7 +10564,6 @@ dependencies = [
  "block-buffer 0.12.1",
  "buffa-descriptor",
  "buffa-types",
- "bytemuck",
  "byteorder",
  "bytes",
  "chacha20",
