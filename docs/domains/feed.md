@@ -219,7 +219,8 @@ Search: documents of kind `news`.
 ## Background work
 
 - Job `feed.news.fetch` — queued as a source becomes due, is added or changed; fetches it; a per-source lock prevents
-  concurrent fetches; failures are recorded, not retried by the queue.
+  concurrent fetches, and a job that finds it taken is tried again; failed fetches are recorded, not retried by the
+  queue.
 - Job `feed.news.schedule` (every 30 seconds) — claims due sources and queues
   their fetches. A worker creates the sources of `TOKULY_NEWS_FEEDS` when it starts.
 - Job `feed.retention` (hourly) — old activities, map-story seen marks, handled-event
