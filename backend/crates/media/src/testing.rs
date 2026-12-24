@@ -168,6 +168,11 @@ pub async fn process_step(media: &Media, asset_id: Uuid) -> AppResult<()> {
     media.process_unclaimed(asset_id).await.map(drop)
 }
 
+/// Does a `media.remote_picture` or `media.remote_video` job, which may put the file off.
+pub async fn remote_job(media: &Media, asset_id: Uuid) -> AppResult<()> {
+    media.run_remote_job(lifecycle::ProcessJob::of(asset_id)).await
+}
+
 /// Claims the next video the transcoder would take, the way a
 /// `media.transcode` job does, without transcoding it: the claim holds
 /// until [`release_claim`] (or until its heartbeat goes stale). Lets tests

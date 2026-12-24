@@ -8,15 +8,15 @@ use std::sync::{
 
 use image::{Rgb, RgbImage};
 use parking_lot::Mutex;
-use tokuly_core::{error::AppResult, events::Event, storage::Bucket};
+use tokuly_core::{error::AppResult, events::Event, jobs::JobKind, storage::Bucket};
 use tokuly_media::{
     MediaConfig,
     assets::{self, Audience, Shown},
     config::ScreeningDevice,
     events::{ASSET_FLAGGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
-    remote::{Kind, proxy_url},
+    remote::{self, Kind, proxy_url},
     screening::{self, Classifier, Scores, hashes},
-    testing::{claim_next_transcode, process_step, release_claim},
+    testing::{claim_next_transcode, process_step, release_claim, remote_job as remote_job_now},
 };
 use tokuly_proto::{common::SubjectType, media::*};
 use tokuly_testkit::TestUser;
@@ -1592,4 +1592,139 @@ async fn a_video_elsewhere_that_was_replaced_is_looked_at_again() {
     let second = e.look(Kind::Video, "swapped.mp4").await;
     assert_ne!(first.id, second.id);
     assert_eq!(e.get(Kind::Video, "swapped.mp4").await.status(), 200);
+}
+
+impl Elsewhere {
+    /// What deleting the post that showed these files does, up to the janitor.
+    async fn over(&self, files: &[(Kind, &str)]) {
+        let files: Vec<_> = files.iter().map(|(kind, name)| (*kind, format!("{}/{name}", self.site))).collect();
+        let mut tx = self.s.h.app.core.db.begin().await.unwrap();
+        remote::let_go(&mut tx, &files).await.unwrap();
+        tx.commit().await.unwrap();
+        self.s.h.media.sweep().await.unwrap();
+    }
+
+    async fn left_of(&self, asset: &Asset) -> Vec<String> {
+        let storage = &self.s.h.app.core.storage;
+        let mut left = Vec::new();
+        for prefix in [format!("img/{}/", asset.id), format!("video/{}/", asset.id)] {
+            left.extend(storage.list_prefix(Bucket::Media, &prefix).await.unwrap());
+            left.extend(storage.list_prefix(Bucket::Private, &format!("held/{prefix}")).await.unwrap());
+        }
+        left
+    }
+}
+
+#[tokio::test]
+async fn files_elsewhere_go_with_the_post_that_showed_them() {
+    let e = elsewhere().await;
+    let picture = e.look(Kind::Image, "shapes.png").await;
+    let clip = e.look(Kind::Video, "clip.mp4").await;
+    let other = e.look(Kind::Image, "shapes.png?other").await;
+    assert!(!e.left_of(&picture).await.is_empty() && !e.left_of(&clip).await.is_empty());
+    e.over(&[(Kind::Image, "shapes.png"), (Kind::Video, "clip.mp4"), (Kind::Image, "never.png")]).await;
+    assert!(e.left_of(&picture).await.is_empty() && e.left_of(&clip).await.is_empty(), "at once, not after a month");
+    assert!(!e.left_of(&other).await.is_empty(), "another post's stays");
+
+    // Something else that shows the address asks for it anew.
+    e.look(Kind::Image, "shapes.png").await;
+
+    // Withheld, a moderator still has it, and its address stays closed until they decided.
+    e.s.say(0.95, 0.0);
+    let odd = e.look(Kind::Image, "shapes.png?odd").await;
+    let bad = e.look(Kind::Image, "shapes.png?bad").await;
+    e.over(&[(Kind::Image, "shapes.png?odd"), (Kind::Image, "shapes.png?bad")]).await;
+    assert!(!e.left_of(&odd).await.is_empty() && !e.left_of(&bad).await.is_empty(), "evidence");
+    assert_eq!(e.stands(Kind::Image, "shapes.png?odd").await, 404);
+    e.s.decide(CONTENT_RELEASED, &odd).await;
+    e.s.h.media.sweep().await.unwrap();
+    assert!(e.left_of(&odd).await.is_empty());
+    assert_eq!(e.stands(Kind::Image, "shapes.png?odd").await, 503, "asked for anew");
+    e.s.decide(CONTENT_REMOVED, &bad).await;
+    e.over(&[(Kind::Image, "shapes.png?bad")]).await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?bad").await, 404, "a removal stands");
+}
+
+/// Assets of other servers, as many as a hostile one would like.
+async fn crowd(db: &sqlx::PgPool, count: i64, waiting: bool) {
+    let set = "INSERT INTO media_assets (id, purpose, kind, status, original_key, holder_count, screening_since, ready_at)
+               SELECT gen_random_uuid(), 29, 1, CASE WHEN $2 THEN 2 ELSE 3 END, '', 1, CASE WHEN $2 THEN now() END, now()
+               FROM generate_series(1, $1)";
+    sqlx::query(set).bind(count).bind(waiting).execute(db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO media_remote_files (key, asset_id, kind, url)
+         SELECT 'image/' || id, id, 'image', 'https://crowd.example/' || id FROM media_assets WHERE original_key = ''",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn files_elsewhere_do_not_crowd_the_screening() {
+    let e = elsewhere().await;
+    let core = &e.s.h.app.core;
+    let remote_job = JobKind::models("media.screen_remote");
+    let upload_job = JobKind::models("media.screen");
+    // They wait in a line of their own, apart from the uploads.
+    assert_eq!(e.stands(Kind::Image, "shapes.png").await, 503);
+    let id = e.asset("shapes.png").await;
+    e.s.h.media.process_now(id).await.unwrap();
+    assert!(e.s.h.app.job_waits(remote_job, id).await && !e.s.h.app.job_waits(upload_job, id).await);
+    let upload = e.s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 17.0).await;
+    assert!(e.s.h.app.job_waits(upload_job, &upload.id).await);
+
+    // While many wait, no more is fetched; that is not a try, however long it takes.
+    crowd(&core.db, 200, true).await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?late").await, 503);
+    let late = e.asset("shapes.png?late").await;
+    for _ in 0..6 {
+        remote_job_now(&e.s.h.media, late).await.unwrap();
+    }
+    assert!(e.s.h.app.job_waits(JobKind::media("media.remote_picture"), late).await);
+    let of_late = "SELECT attempts, processed_at IS NOT NULL FROM media_assets WHERE id = $1";
+    let (attempts, fetched): (i32, bool) = sqlx::query_as(of_late).bind(late).fetch_one(&core.db).await.unwrap();
+    assert_eq!((attempts, fetched), (0, false));
+    assert_eq!(e.stands(Kind::Image, "shapes.png?late").await, 503, "late, not gone");
+    sqlx::query("UPDATE media_assets SET screening_since = NULL WHERE original_key = ''")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    remote_job_now(&e.s.h.media, late).await.unwrap();
+    e.s.h.media.screen_waiting(late).await.unwrap();
+    assert_eq!(e.stands(Kind::Image, "shapes.png?late").await, 200);
+}
+
+#[tokio::test]
+async fn files_elsewhere_do_not_fill_the_disk() {
+    let e = elsewhere().await;
+    let core = &e.s.h.app.core;
+    // Of a video that is a case, the moderators have the file while there is room.
+    e.s.say(0.0, 0.95);
+    let first = e.look(Kind::Video, "clip.mp4?first").await;
+    assert!(e.original_exists(&first).await);
+    sqlx::query("UPDATE media_remote_files SET total_bytes = 10737418240 WHERE file_kept")
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let second = e.look(Kind::Video, "clip.mp4?second").await;
+    assert!(!e.original_exists(&second).await);
+    let case = "admin:case:remote-video";
+    assets::keep(&core.db, asset_id(&second), case).await.unwrap();
+    let seen = assets::view(core, &[case.to_owned()], asset_id(&second)).await.unwrap().unwrap();
+    assert_eq!(seen.url, "", "no address that does not work");
+    assert!(e.s.h.http.get(&seen.image().unwrap().url).send().await.unwrap().status().is_success());
+
+    // What is kept has an end: the oldest go before their day is over.
+    e.s.say(0.0, 0.0);
+    let old = e.look(Kind::Image, "shapes.png").await;
+    crowd(&core.db, 50_000, false).await;
+    e.s.h.media.sweep().await.unwrap();
+    assert!(e.left_of(&old).await.is_empty());
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM media_remote_files WHERE url LIKE 'https://crowd%'")
+        .fetch_one(&core.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 50_000);
+    assert_eq!(e.stands(Kind::Video, "clip.mp4?second").await, 404, "cases stay");
 }

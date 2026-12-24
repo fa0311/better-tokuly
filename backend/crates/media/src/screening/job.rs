@@ -46,6 +46,21 @@ impl Kind for ScreenAsset {
     }
 }
 
+/// Screens a file of another server (`crate::remote`), beside [`ScreenAsset`]
+/// and one at a time: how many there are is not up to the people here, so an
+/// upload waits behind one of them at most.
+pub struct ScreenRemote;
+
+impl Kind for ScreenRemote {
+    type Payload = ScreenJob;
+    const KIND: JobKind = JobKind::models("media.screen_remote");
+    const RETRIES: Retries = RETRIES;
+
+    fn key(job: &ScreenJob) -> Option<String> {
+        Some(job.asset_id.to_string())
+    }
+}
+
 /// Screens what was stored before screening was on (`tokuly screening
 /// backfill`), a batch per job and one job at a time, beside [`ScreenAsset`].
 pub struct ScreenBackfill;
@@ -126,26 +141,43 @@ pub(crate) fn has_pictures(kind: AssetKind, content_type: &str) -> bool {
 
 /// Has an asset wait for its screening, and queues that, in one transaction.
 pub(crate) async fn begin(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET screening_since = now(), screening_queued_at = now() WHERE id = $1")
-        .bind(asset_id)
-        .execute(&mut **tx)
-        .await?;
-    jobs::enqueue(tx, ScreenAsset, &ScreenJob { asset_id }, EnqueueOptions::default()).await
+    let remote: bool = sqlx::query_scalar(
+        "UPDATE media_assets SET screening_since = now(), screening_queued_at = now() WHERE id = $1
+         RETURNING owner_id IS NULL",
+    )
+    .bind(asset_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    enqueue(tx, asset_id, remote, EnqueueOptions::default()).await
+}
+
+async fn enqueue(
+    tx: &mut Transaction<'_, Postgres>,
+    asset_id: Uuid,
+    remote: bool,
+    options: EnqueueOptions,
+) -> AppResult<()> {
+    let job = ScreenJob { asset_id };
+    if remote {
+        jobs::enqueue(tx, ScreenRemote, &job, options).await
+    } else {
+        jobs::enqueue(tx, ScreenAsset, &job, options).await
+    }
 }
 
 /// Queues an asset again that still waits. It is due since it began to wait:
 /// one that is only behind many others keeps its place.
 async fn enqueue_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
-    let since: Option<Time> = sqlx::query_scalar(
+    let waits: Option<(Time, bool)> = sqlx::query_as(
         "UPDATE media_assets SET screening_queued_at = now() WHERE id = $1 AND screening_since IS NOT NULL
-         RETURNING screening_since",
+         RETURNING screening_since, owner_id IS NULL",
     )
     .bind(asset_id)
     .fetch_optional(&mut *tx)
     .await?;
-    if since.is_some() {
-        jobs::enqueue(&mut tx, ScreenAsset, &ScreenJob { asset_id }, EnqueueOptions { run_at: since }).await?;
+    if let Some((since, remote)) = waits {
+        enqueue(&mut tx, asset_id, remote, EnqueueOptions { run_at: Some(since) }).await?;
         tx.commit().await?;
     }
     Ok(())
@@ -234,6 +266,13 @@ impl Media {
         // at the same time finds the same.
         let options = ServeOptions { concurrency: 2, time_limit: SCREEN_LIMIT };
         self.core.jobs.serve(ScreenAsset, options, move |job: ScreenJob| {
+            let media = media.clone();
+            async move { media.screen_waiting(job.asset_id).await }
+        });
+        let media = self.clone();
+        // The same.
+        let options = ServeOptions { concurrency: 1, time_limit: SCREEN_LIMIT };
+        self.core.jobs.serve(ScreenRemote, options, move |job: ScreenJob| {
             let media = media.clone();
             async move { media.screen_waiting(job.asset_id).await }
         });
@@ -465,6 +504,7 @@ impl Media {
             .fetch_all(&core.db)
             .await?;
             for asset_id in waiting {
+                crate::remote::looked_at(core, asset_id).await?;
                 super::publish_now(core, asset_id, false).await?;
             }
         }

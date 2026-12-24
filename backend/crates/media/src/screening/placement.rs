@@ -419,9 +419,11 @@ pub(crate) async fn follow(conn: &mut PgConnection, asset_ids: &[Uuid]) -> AppRe
 pub(crate) async fn viewable(core: &Core, mut row: AssetRow) -> AppResult<AssetRow> {
     // Of a video of another server there are no renditions: its file is kept while a case is open (`crate::remote`).
     let remote_video = row.owner_id.is_none() && row.has_kind(AssetKind::ASSET_KIND_VIDEO);
+    // Without it, its pictures are what there is.
+    let has_file = !remote_video || crate::remote::file_kept(core, row.id).await?;
     if !row.is_put_away() {
         row.sign_private_url(core).await?;
-        if remote_video {
+        if remote_video && has_file {
             row.url = core.storage.presign_get(Bucket::Private, &row.original_key, PRIVATE_URL_TTL).await?;
         }
         return Ok(row);
@@ -433,7 +435,9 @@ pub(crate) async fn viewable(core: &Core, mut row: AssetRow) -> AppResult<AssetR
         return Ok(row);
     }
     let url = std::mem::take(&mut row.url);
-    row.url = if remote_video || url.ends_with(".m3u8") {
+    row.url = if !has_file {
+        String::new()
+    } else if remote_video || url.ends_with(".m3u8") {
         core.storage.presign_get(Bucket::Private, &row.original_key, PRIVATE_URL_TTL).await?
     } else {
         presigned(core, url).await?

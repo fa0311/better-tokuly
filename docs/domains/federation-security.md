@@ -107,8 +107,9 @@ bounded in size; they are not copied or transcoded, so nobody elsewhere can make
 this server transcode by posting. Pictures and videos are screened like uploads before
 anyone sees them, and withheld or removed like them
 ([media](media.md#pictures-and-videos-of-other-servers)). The original
-addresses stay in the rows of the post or actor and go with them; media forgets them
-by itself after a day (pictures) or 30 days (videos), unless a file was a case.
+addresses stay in the rows of the post or actor and go with them, and so do the files media made of them;
+media forgets them by itself after a day (pictures) or 30 days (videos), unless a file was a case.
+What a server can take up here by sending many is bounded there too.
 
 Posts are the notes domain's to keep (`tokuly_notes::remote`, handed over through
 a bridge in the same transaction), shown in the followers' following timelines

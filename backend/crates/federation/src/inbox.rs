@@ -341,6 +341,7 @@ impl Federation {
                 let mut tx = self.core.db.begin().await?;
                 self.timeline().forget_author(&mut tx, &signer.uri).await?;
                 self.forget_interactions(&mut tx, std::slice::from_ref(&signer.uri)).await?;
+                remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&signer.uri)).await?;
                 sqlx::query("DELETE FROM federation_remote_actors WHERE uri = $1")
                     .bind(&signer.uri)
                     .execute(&mut *tx)

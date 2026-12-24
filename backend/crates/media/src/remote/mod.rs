@@ -65,8 +65,8 @@ use crate::{
 mod files;
 
 use files::Known;
-pub use files::take;
-pub(crate) use files::{enqueue_in, expire, looked_at, url_of};
+pub(crate) use files::{enqueue_in, expire, file_kept, given_back, looked_at, url_of};
+pub use files::{let_go, take};
 
 /// Where the route is mounted, below the API's own root.
 pub const ROUTE: &str = "/media/remote";

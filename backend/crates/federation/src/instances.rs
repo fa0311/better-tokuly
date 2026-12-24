@@ -360,6 +360,7 @@ impl Federation {
         for actor_uri in &actors {
             self.timeline().forget_author(tx, actor_uri).await?;
         }
+        crate::remote::let_go_of_pictures(tx, &actors).await?;
         self.forget_interactions(tx, &actors).await?;
         // What was waiting to go there does not.
         sqlx::query(

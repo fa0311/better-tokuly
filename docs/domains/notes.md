@@ -54,7 +54,7 @@ Listed notes:
 - Posts from other servers arrive the other way through `tokuly_notes::remote` (a server bridge): kept apart from
   notes, shown read-only only in their readers' following timelines (the people who follow their authors there),
   with pictures, avatars and videos through media's `remote`, which screens them, never from the other server;
-  storing a post asks for its files. They go when nobody reads their author and after a retention period
+  storing a post asks for its files, and deleting it lets them go (`remote::let_go`). They go when nobody reads their author and after a retention period
   (a taken-down post stays, emptied, so it is never taken again). Likes, boosts and replies elsewhere are handed
   over as counts and added to the counters; the likers and renoters lists show people here only.
 

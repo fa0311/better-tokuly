@@ -484,7 +484,7 @@ client, per site and per process, and clients never load anything from the other
 
 **They are assets, and are [screened](#screening) as such.** An address stands for a `media_assets` row without an
 owner (`owner_id` is NULL, purpose `ASSET_PURPOSE_REMOTE`, which no client can upload for), linked by
-`media_remote_files` and held by `media:remote` with an open audience. So the hash list, the classifier and its
+`media_remote_files` and held by `media:remote:<asset>` with an open audience. So the hash list, the classifier and its
 thresholds, holding, the case and the removal are those of an upload for a public note. What differs is that nobody
 here is its owner: nobody is told, no domain gets an event about it, and the case names no account but shows the
 file's address (`CaseUpload.remote_url`).
@@ -496,7 +496,7 @@ file's address (`CaseUpload.remote_url`).
 - **A video** is not stored or transcoded. It is read once (at most 256 MB and 4 hours) for its poster and storyboard, which are
   what screening looks at, and is streamed from its server from then on, the viewer's byte range passed on, `nosniff`
   and a sandboxing CSP set, only while its first bytes are a video or audio container. Its file stays in the private
-  bucket while a case about it is open, for the moderators. A stream whose length is not that of the file looked at is
+  bucket while a case about it is open, for the moderators, as long as there is room (below). A stream whose length is not that of the file looked at is
   refused and the video looked at again; one replaced by another of the same length is not noticed.
 - **A recording** is streamed without a look: sound is not screened.
 
@@ -512,9 +512,24 @@ file's address (`CaseUpload.remote_url`).
 drawn. A picture may stay in a browser's cache for an hour after it was withheld, a video for a day.
 
 What came of an address is forgotten after a day (pictures, whose file goes too), 30 days (videos) or half an hour (failures),
-and asked for again at the next look. What there is or was a case about is not forgotten: a removed file stays away, and one given back is not
-judged twice, also when the same picture comes under another address. While `models` is down, new files of
+and asked for again at the next look. It goes at once with what showed it: `remote::let_go`, in the transaction that deletes a
+post or drops a file from it (its author, a moderator, the retention, nobody reading its author any more), that replaces an
+account's avatar or header, or that removes or suspends the account. A file that something else shows too is asked for again there. What there is or was a case about is not forgotten: a removed file stays away, and one given back is not
+judged twice, also when the same picture comes under another address, until what showed it is gone. A file whose case is still open
+when its post goes stays as evidence, and its address stays closed until the decision. While `models` is down, new files of
 other servers wait like public uploads; with screening off they are shown once fetched.
+
+**What another server can take up here** has an end that does not depend on it, and no person is refused anything over it:
+
+| | At most | Beyond it |
+|---|---|---|
+| Fetches from one site a minute | 120 pictures, 10 videos | later, without counting as a try |
+| Fetched files that wait for screening | 200 | no more is fetched until fewer wait |
+| Screening | one at a time, in a line of its own (`media.screen_remote`) | an upload waits behind one such file at most |
+| Files kept | 50,000 | the oldest go early (`media.janitor`) and are asked for again |
+| Videos kept for moderators | 10 GB | the case has the poster and the address, not the file |
+
+How many posts of an account are taken at all is [federation's](federation-security.md) to bound.
 
 Pictures of [link previews](#link-previews) do not go this way: they also stand in private chats, where a score opens no case.
 
@@ -592,20 +607,21 @@ None. The domains that own the content notify about it.
 
 ## Background work
 
-- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen` and
-  `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
+- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen`,
+  `media.screen_remote` and `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above; a short video takes two.
 - `media.remote_picture` (four at once) and `media.remote_video` (one at a time) — fetch a
   [file of another server](#pictures-and-videos-of-other-servers) and make what screening looks at; media role, apart
-  from the uploads so that neither holds up the other.
+  from the uploads so that neither holds up the other. One that cannot be fetched now comes back a minute later.
 - `media.process` and `media.transcode` are queued with the change that asks for them: the end of the upload, the end of the first step (or of its
   screening), a release. They claim the asset (`media_assets.heartbeat_at`), so a job too many does nothing; it comes
   back when the claim lapses (90 seconds without a sign of life), in case the process that has it died; one that is told to stop gives the claim back.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
-- `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_backfill` — a batch
+- `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_remote` — the same for a file of another
+  server, one at a time beside them; `media.screen_backfill` — a batch
   of older ones, which queues the next: its job says how far the backfill got.
 - `media.screening` (every minute, worker) — queues again what waited too long and moves objects a stopped process left in
   the wrong bucket or at an old place. Every worker also exports the age of the oldest waiting upload once a minute

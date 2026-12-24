@@ -15,6 +15,9 @@ CREATE TABLE media_remote_files (
     url         text        NOT NULL,
     -- The length of the video that was looked at: another one is another video.
     total_bytes bigint,
+    -- Whether the file of the video is in the private bucket, for the moderators.
+    file_kept   boolean     NOT NULL DEFAULT false,
     taken_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX media_remote_files_taken_at ON media_remote_files (taken_at);
+CREATE INDEX media_remote_files_kept ON media_remote_files (asset_id) WHERE file_kept;

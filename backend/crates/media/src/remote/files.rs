@@ -20,11 +20,18 @@
 //! - An address is asked for once, whoever looks. What came of it is forgotten
 //!   after a time ([`expire`]) and asked for again when somebody looks; not what
 //!   there is, or was, a case about, so that a decision stands.
+//! - It goes with what showed it ([`let_go`]): a post that was deleted, an
+//!   account that is gone.
+//!
+//! Other servers decide how much they send, so what it may take up here has an
+//! end that does not depend on them: [`WAITING_FOR_SCREENING`], [`FILES_KEPT`]
+//! and [`VIDEO_BYTES_KEPT`]. Nothing is refused over them; it takes longer, or is
+//! asked for again.
 use std::{path::Path, time::Duration};
 
 use futures::StreamExt as _;
 use sha2::{Digest as _, Sha256};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokio::io::AsyncWriteExt as _;
 use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind as Job, Retries, ServeOptions},
@@ -45,8 +52,13 @@ use crate::{
     store,
 };
 
-/// What holds these assets while their address is known here.
-const HOLDER: &str = "media:remote";
+/// What holds these assets while their address is known here, followed by the
+/// asset's ID: many are let go of at once.
+const HOLDER: &str = "media:remote:";
+
+fn holder(asset_id: Uuid) -> String {
+    format!("{HOLDER}{asset_id}")
+}
 
 /// How long a picture is kept, and how long it is remembered that a video was
 /// looked at (nothing of the video is kept), or that there was nothing.
@@ -57,6 +69,17 @@ const FAILURE_SECONDS: i64 = 30 * 60;
 /// Fetches towards one site per minute, whoever asked.
 const HOST_PICTURES_PER_MINUTE: u32 = 120;
 const HOST_VIDEOS_PER_MINUTE: u32 = 10;
+/// A fetch that cannot be done now is tried again after this long.
+const LATER_SECONDS: i64 = 60;
+
+/// No more is fetched while this many files of other servers wait for their
+/// screening: the rest waits where it costs nothing, as an address.
+const WAITING_FOR_SCREENING: i64 = 200;
+/// Files kept here at most. They are copies, so beyond it the oldest go early.
+const FILES_KEPT: i64 = 50_000;
+/// Bytes of videos kept for the moderators at most. Beyond it they have the
+/// pictures of a video that screening looked at, and its address.
+const VIDEO_BYTES_KEPT: i64 = 10 * 1024 * 1024 * 1024;
 
 /// Fetches and re-encodes a picture. A kind of its own, so that what others
 /// post elsewhere does not hold up the uploads here.
@@ -147,7 +170,7 @@ pub async fn take(tx: &mut Transaction<'_, Postgres>, files: &[(Kind, String)]) 
         .await?;
         sqlx::query("INSERT INTO media_asset_holders (asset_id, holder, open) VALUES ($1, $2, true)")
             .bind(asset_id)
-            .bind(HOLDER)
+            .bind(holder(asset_id))
             .execute(&mut **tx)
             .await?;
         sqlx::query("INSERT INTO media_remote_files (key, asset_id, kind, url) VALUES ($1, $2, $3, $4)")
@@ -227,12 +250,56 @@ pub(super) async fn known(core: &Core, kind: Kind, url: &str) -> AppResult<Known
     })
 }
 
+/// What showed these files is over: the post was deleted, the account is gone.
+/// In the transaction that deletes it. Their assets are withdrawn, like those of
+/// deleted content here, and deleted by the janitor; something else that shows
+/// the same address asks for it anew.
+///
+/// One that a moderator removed, or has yet to decide about, keeps its address,
+/// so that a removal stands ([`given_back`] ends the wait).
+pub async fn let_go(conn: &mut PgConnection, files: &[(Kind, String)]) -> AppResult<()> {
+    let keys: Vec<String> = files.iter().map(|(kind, url)| key_of(*kind, url)).collect();
+    if keys.is_empty() {
+        return Ok(());
+    }
+    // Locked in one order, so that two that let go of the same files do not wait for each other in a circle.
+    let over: Vec<(Uuid, bool)> = sqlx::query_as(
+        "SELECT f.asset_id,
+                a.deleted_at IS NOT NULL OR a.taken_down_by IS NOT NULL
+                OR EXISTS (SELECT 1 FROM media_screenings s
+                           WHERE s.asset_id = a.id AND s.case_opened_at IS NOT NULL AND s.decided_at IS NULL)
+         FROM media_remote_files f JOIN media_assets a ON a.id = f.asset_id
+         WHERE f.key = ANY($1) ORDER BY f.key FOR UPDATE OF f",
+    )
+    .bind(&keys)
+    .fetch_all(&mut *conn)
+    .await?;
+    let forgotten: Vec<Uuid> = over.iter().filter(|(_, decided_on)| !decided_on).map(|(id, _)| *id).collect();
+    sqlx::query("DELETE FROM media_remote_files WHERE asset_id = ANY($1)").bind(&forgotten).execute(&mut *conn).await?;
+    let holders: Vec<String> = over.iter().map(|(asset_id, _)| holder(*asset_id)).collect();
+    holders::detach_holders(conn, &holders).await?;
+    Ok(())
+}
+
+/// A moderator let the asset be. If what showed it is over by then
+/// ([`let_go`]), nothing is left to remember about its address.
+pub(crate) async fn given_back(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM media_remote_files f USING media_assets a
+         WHERE a.id = f.asset_id AND a.id = $1 AND a.withdrawn_at IS NOT NULL AND a.taken_down_by IS NULL",
+    )
+    .bind(asset_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Lets go of the asset of an address: the next look asks for it anew. A case
 /// about it keeps it as evidence.
 async fn forget(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     sqlx::query("DELETE FROM media_remote_files WHERE asset_id = $1").bind(asset_id).execute(&mut *tx).await?;
-    holders::detach(&mut tx, asset_id, HOLDER).await?;
+    holders::detach(&mut tx, asset_id, &holder(asset_id)).await?;
     tx.commit().await?;
     lifecycle::delete_if_over(core, asset_id).await?;
     Ok(())
@@ -246,12 +313,13 @@ pub(super) async fn changed(core: &Core, asset_id: Uuid) -> AppResult<()> {
 /// Forgets what was taken long enough ago, and removes the rows of what is
 /// gone: unlike uploads, nothing refers to them. Returns how many were
 /// forgotten. What there is or was a case about stays: removed, its address
-/// shows nothing for good; given back, nobody decides twice.
+/// shows nothing for good; given back, nobody decides twice. Beyond
+/// [`FILES_KEPT`] the oldest go before their time.
 pub(crate) async fn expire(core: &Core, limit: i64) -> AppResult<u64> {
     let old: Vec<Uuid> = sqlx::query_scalar(
         "SELECT f.asset_id FROM media_remote_files f JOIN media_assets a ON a.id = f.asset_id
-         WHERE f.taken_at < now() - make_interval(secs => $1)
-           AND f.taken_at < now() - make_interval(secs => CASE WHEN a.status = $4 THEN $1 WHEN f.kind = 'video' THEN $3 ELSE $2 END)
+         WHERE (f.taken_at < now() - make_interval(secs => CASE WHEN a.status = $4 THEN $1 WHEN f.kind = 'video' THEN $3 ELSE $2 END)
+                OR f.taken_at <= (SELECT taken_at FROM media_remote_files ORDER BY taken_at DESC OFFSET $7 LIMIT 1))
            AND a.status IN ($4, $5) AND a.deleted_at IS NULL AND a.taken_down_by IS NULL
            AND NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = a.id AND s.case_opened_at IS NOT NULL)
          ORDER BY f.taken_at LIMIT $6",
@@ -262,6 +330,7 @@ pub(crate) async fn expire(core: &Core, limit: i64) -> AppResult<u64> {
     .bind(AssetStatus::ASSET_STATUS_FAILED as i32)
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
     .bind(limit)
+    .bind(FILES_KEPT)
     .fetch_all(&core.db)
     .await?;
     for asset_id in &old {
@@ -293,12 +362,38 @@ pub(crate) async fn looked_at(core: &Core, asset_id: Uuid) -> AppResult<()> {
     .bind(AssetKind::ASSET_KIND_VIDEO as i32)
     .fetch_optional(&core.db)
     .await?;
-    if let Some(key) = over
-        && let Err(error) = core.storage.delete(Bucket::Private, &key).await
-    {
-        tracing::warn!(%asset_id, %error, "the file of a video of another server goes with its asset");
+    if let Some(key) = over {
+        if let Err(error) = core.storage.delete(Bucket::Private, &key).await {
+            tracing::warn!(%asset_id, %error, "the file of a video of another server goes with its asset");
+            return Ok(());
+        }
+        sqlx::query("UPDATE media_remote_files SET file_kept = false WHERE asset_id = $1 AND file_kept")
+            .bind(asset_id)
+            .execute(&core.db)
+            .await?;
     }
     Ok(())
+}
+
+/// Whether the file of a video of another server is here, for the moderators.
+pub(crate) async fn file_kept(core: &Core, asset_id: Uuid) -> AppResult<bool> {
+    let kept: Option<bool> = sqlx::query_scalar("SELECT file_kept FROM media_remote_files WHERE asset_id = $1")
+        .bind(asset_id)
+        .fetch_optional(&core.db)
+        .await?;
+    Ok(kept.unwrap_or(false))
+}
+
+/// Whether there is room for the file of one more video ([`VIDEO_BYTES_KEPT`]).
+async fn has_room(core: &Core, bytes: u64) -> AppResult<bool> {
+    let kept: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(f.total_bytes), 0)::bigint
+         FROM media_remote_files f JOIN media_assets a ON a.id = f.asset_id
+         WHERE f.file_kept AND a.purged_at IS NULL",
+    )
+    .fetch_one(&core.db)
+    .await?;
+    Ok(kept + bytes as i64 <= VIDEO_BYTES_KEPT)
 }
 
 /// It is not there, or not what it should be: remembered for a while.
@@ -313,15 +408,49 @@ impl Media {
         let options = ServeOptions { concurrency: AT_ONCE, ..Default::default() };
         self.core.jobs.serve(RemotePicture, options, move |job: ProcessJob| {
             let media = media.clone();
-            async move { media.run_job(job).await }
+            async move { media.run_remote_job(job).await }
         });
         let media = self.clone();
         // The same.
         let options = ServeOptions { concurrency: VIDEOS_AT_ONCE, time_limit: VIDEO_TIME_LIMIT };
         self.core.jobs.serve(RemoteVideo, options, move |job: ProcessJob| {
             let media = media.clone();
-            async move { media.run_job(job).await }
+            async move { media.run_remote_job(job).await }
         });
+    }
+
+    /// Fetches a file unless now is not the time; then the job comes back,
+    /// without having tried: a busy server's files are late, not given up on.
+    pub(crate) async fn run_remote_job(&self, job: ProcessJob) -> AppResult<()> {
+        let core = &self.core;
+        let Some((kind, url)) = source_of(&core.db, job.asset_id).await? else { return Ok(()) };
+        if self.may_fetch(kind, &url).await? {
+            return self.run_job(job).await;
+        }
+        let later = chrono::Utc::now() + chrono::Duration::seconds(LATER_SECONDS);
+        let mut tx = core.db.begin().await?;
+        enqueue(&mut tx, job.asset_id, kind, EnqueueOptions { run_at: Some(later) }).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Whether a file may be fetched now: screening keeps up, and its server was not asked too often.
+    async fn may_fetch(&self, kind: Kind, url: &str) -> AppResult<bool> {
+        let core = &self.core;
+        let waiting: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM media_assets
+             WHERE screening_since IS NOT NULL AND deleted_at IS NULL AND owner_id IS NULL",
+        )
+        .fetch_one(&core.db)
+        .await?;
+        if waiting >= WAITING_FOR_SCREENING {
+            return Ok(false);
+        }
+        // What is not an address is told by the attempt.
+        let Ok(url) = Url::parse(url) else { return Ok(true) };
+        let most = if kind == Kind::Video { HOST_VIDEOS_PER_MINUTE } else { HOST_PICTURES_PER_MINUTE };
+        let limit = format!("media:remote-{}-host:{}", kind.segment(), super::server_of(&url));
+        Ok(core.cache.rate_limit(&limit, most, Duration::from_secs(60)).await.is_ok())
     }
 
     /// Fetches the file an asset stands for and makes what is shown of it, and
@@ -333,10 +462,6 @@ impl Media {
         if !matches!(origin_of(core, &url), Origin::Elsewhere) {
             return Err(nothing("an address of this server"));
         }
-        let most = if kind == Kind::Video { HOST_VIDEOS_PER_MINUTE } else { HOST_PICTURES_PER_MINUTE };
-        let limit = format!("media:remote-{}-host:{}", kind.segment(), super::server_of(&url));
-        // Over it, the job comes back later.
-        core.cache.rate_limit(&limit, most, Duration::from_secs(60)).await?;
         if kind == Kind::Video {
             return self.process_remote_video(asset, &url, progress).await;
         }
@@ -374,8 +499,13 @@ impl Media {
             }
             frames => frames?,
         };
-        if self.screening_on() {
+        if self.screening_on() && has_room(&self.core, total).await? {
             self.originals.put_file(&self.core, &asset.original_key, &path, content_type).await?;
+            sqlx::query("UPDATE media_remote_files SET file_kept = true WHERE asset_id = $1")
+                .bind(asset.id)
+                .execute(&self.core.db)
+                .await
+                .map_err(AppError::from)?;
         }
         Ok(Processed { content_type: Some(content_type.to_owned()), ..frames })
     }

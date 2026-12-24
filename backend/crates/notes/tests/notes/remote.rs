@@ -360,3 +360,91 @@ async fn videos_and_recordings_reach_clients_only_through_this_server() {
         (&json!("波の音"), &json!(640), &json!(360))
     );
 }
+
+/// Which files of this post the media domain knows.
+async fn files_of(ctx: &Ctx, post: &RemotePost) -> Vec<String> {
+    let urls: Vec<String> =
+        post.images.iter().map(|image| &image.url).chain(post.media.iter().map(|item| &item.url)).cloned().collect();
+    sqlx::query_scalar("SELECT url FROM media_remote_files WHERE url = ANY($1) ORDER BY url")
+        .bind(urls)
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_post_takes_its_pictures_and_videos_along() {
+    let ctx = start().await;
+    let me = ctx.member("me").await;
+    let with_files = |name: &str| {
+        let mut post = post(name, "写真");
+        let at = |file: &str| format!("https://files.m.example/{}/{file}", Uuid::now_v7());
+        let image = |url| RemoteImage { url, alt: String::new(), width: 0, height: 0 };
+        post.images = vec![image(at("1.jpg")), image(at("2.jpg"))];
+        let video =
+            RemoteMedia { kind: RemoteMediaKind::Video, url: at("3.mp4"), alt: String::new(), width: 0, height: 0 };
+        post.media = vec![video];
+        post
+    };
+    let held = |post: &RemotePost| {
+        let urls = post.images.iter().map(|image| image.url.clone()).chain(post.media.iter().map(|i| i.url.clone()));
+        let mut urls: Vec<String> = urls.collect();
+        urls.sort();
+        urls
+    };
+    let (bob, carol, dave) = (unique("bob"), unique("carol"), unique("dave"));
+    for name in [&bob, &carol, &dave] {
+        reads(&ctx, &me, name).await;
+    }
+
+    // Edited: what the new version does not show goes.
+    let first = with_files(&bob);
+    assert!(store(&ctx, &first, false).await);
+    assert_eq!(files_of(&ctx, &first).await, held(&first));
+    let mut edited = first.clone();
+    edited.images.remove(0);
+    assert!(store(&ctx, &edited, true).await);
+    assert_eq!(files_of(&ctx, &first).await, held(&edited));
+
+    // Deleted by its author.
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    assert!(remote::delete(&mut tx, &first.author.actor_uri, &first.uri).await.unwrap());
+    tx.commit().await.unwrap();
+    assert!(files_of(&ctx, &first).await.is_empty());
+
+    // Taken down here.
+    let removed = with_files(&bob);
+    assert!(store(&ctx, &removed, false).await);
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM note_remote_notes WHERE uri = $1")
+        .bind(&removed.uri)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let removal = json!({ "subject_type": SubjectType::SUBJECT_TYPE_NOTE as i32, "subject_id": id, "reason": "spam" });
+    ctx.notes.handle_event(event("admin.content.removed", removal)).await.unwrap();
+    assert!(files_of(&ctx, &removed).await.is_empty());
+
+    // Too old.
+    let old = with_files(&bob);
+    assert!(store(&ctx, &old, false).await);
+    sqlx::query("UPDATE note_remote_notes SET created_at = now() - interval '91 days' WHERE uri = $1")
+        .bind(&old.uri)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.notes.purge_remote().await.unwrap();
+    assert!(files_of(&ctx, &old).await.is_empty());
+
+    // Its author's account is gone, or nobody reads them any more.
+    let (gone, unread) = (with_files(&carol), with_files(&dave));
+    assert!(store(&ctx, &gone, false).await && store(&ctx, &unread, false).await);
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    remote::forget_author(&mut tx, &gone.author.actor_uri).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(files_of(&ctx, &gone).await.is_empty());
+    assert_eq!(files_of(&ctx, &unread).await, held(&unread));
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    remote::remove_reader(&mut tx, me.id, Some(&unread.author.actor_uri)).await.unwrap();
+    tx.commit().await.unwrap();
+    assert!(files_of(&ctx, &unread).await.is_empty());
+}

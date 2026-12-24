@@ -245,15 +245,21 @@ pub(crate) async fn restart_rest(core: &Core, mine: &AssetRow) -> AppResult<()> 
 /// nothing to do if it was the former.
 pub(crate) async fn come_back_for(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
-    let lapses: Option<Time> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT COALESCE(heartbeat_at + make_interval(secs => $2), now()) FROM media_assets WHERE id = $1 AND {AWAITS_WORK}"
+    let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ASSET_COLUMNS} FROM media_assets WHERE id = $1 AND {AWAITS_WORK}"
     )))
     .bind(asset_id)
-    .bind(CLAIM_SECONDS as f64)
     .fetch_optional(&mut *tx)
     .await?;
-    if lapses.is_some() {
-        jobs::enqueue(&mut tx, ProcessAsset, &ProcessJob::of(asset_id), EnqueueOptions { run_at: lapses }).await?;
+    if let Some(row) = row {
+        let lapses: Time = sqlx::query_scalar(
+            "SELECT COALESCE(heartbeat_at + make_interval(secs => $2), now()) FROM media_assets WHERE id = $1",
+        )
+        .bind(asset_id)
+        .bind(CLAIM_SECONDS as f64)
+        .fetch_one(&mut *tx)
+        .await?;
+        enqueue_in(&mut tx, &row, Some(lapses)).await?;
         tx.commit().await?;
     }
     Ok(())

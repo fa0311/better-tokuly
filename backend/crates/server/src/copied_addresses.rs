@@ -70,6 +70,7 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "federation_remote_actors.header_url",
             "link_previews.preview",
             "link_previews.url",
+            "media_remote_files.url",
             "news_articles.image_url",
             "news_articles.url",
             "news_sources.favicon_url",
@@ -87,7 +88,7 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
     ),
     ("what everyone can find; the rest is not in the index", &["search_documents.doc"]),
     ("pictures of emojis and stamps, which are for everyone", &["notifications.data", "watch_party_messages.stamp"]),
-    ("no upload", &["activities.data", "announcements.image", "quest_badges.data"]),
+    ("no upload", &["activities.data", "announcements.image", "media_looks.look", "quest_badges.data"]),
     ("the record of what staff did", &["admin_audit_log.after", "admin_audit_log.before"]),
 ];
 

@@ -466,6 +466,7 @@ pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
         set_held(&mut tx, asset_id, false).await?;
     }
     crate::holders::detach(&mut tx, asset_id, REVIEW_HOLDER).await?;
+    crate::remote::given_back(&mut tx, asset_id).await?;
     tx.commit().await?;
     crate::remote::looked_at(core, asset_id).await?;
     // Back where its URLs point before anybody is told that it is ready.
