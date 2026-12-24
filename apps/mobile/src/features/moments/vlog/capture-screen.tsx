@@ -1,10 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { media, moments, social } from "@tokuly/api";
+import { AFTER, vlogThings } from "@tokuly/core/actions";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import {
   cleanVlogCaption,
+  VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
+  type VlogAudienceChoice,
+  vlogAudience,
   vlogsChanged,
 } from "@tokuly/core/moments";
 import { randomUUID } from "expo-crypto";
@@ -20,6 +24,7 @@ import { FullScreenModal } from "#/components/full-screen-modal";
 import { Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
@@ -29,14 +34,6 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { forgetFiles, keepFile } from "#/platform/transfer";
-
-type Audience = "friends" | "closeFriends" | "circle";
-
-const AUDIENCES: Record<Audience, moments.VlogAudience> = {
-  friends: moments.VlogAudience.FRIENDS,
-  closeFriends: moments.VlogAudience.CLOSE_FRIENDS,
-  circle: moments.VlogAudience.CIRCLE,
-};
 
 const circleClient = () => api().service(social.CircleService);
 
@@ -49,12 +46,13 @@ export function VlogCaptureScreen() {
   const { t } = useTranslation("moments");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const next = useNextStep(AFTER.vlogPosted);
   const [draftId] = useState(() => randomUUID());
   const [clip, setClip] = useState<{ media: LocalMedia; upload: UploadState }>();
   const [camera, setCamera] = useState(true);
   const [saving, setSaving] = useState(false);
   const [caption, setCaption] = useState("");
-  const [audience, setAudience] = useState<Audience>("friends");
+  const [audience, setAudience] = useState<VlogAudienceChoice>("friends");
   const [circleId, setCircleId] = useState("");
   const map = useOnTheMap();
   const [busy, setBusy] = useState(false);
@@ -130,15 +128,14 @@ export function VlogCaptureScreen() {
           assetId,
           caption: cleanVlogCaption(caption),
           onMap: map.onMap,
-          audience: AUDIENCES[audience],
-          circleId: audience === "circle" ? circleId : "",
+          ...vlogAudience(audience, circleId),
         },
         { signal: abort.signal },
       );
       ensureActive(account);
       posted.current = true;
       vlogsChanged(queryClient);
-      toast.success(t("vlog.review.posted"));
+      toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
       if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
       if (router.canGoBack()) router.back();
       else router.replace("/vlog");
@@ -176,16 +173,15 @@ export function VlogCaptureScreen() {
               editable={!busy}
               returnKeyType="done"
             />
-            <SelectField<Audience>
+            <SelectField<VlogAudienceChoice>
               testID="vlog-audience"
               label={t("vlog.review.audience")}
               value={audience}
               onChange={setAudience}
-              options={[
-                { value: "friends", label: t("vlog.review.audienceFriends") },
-                { value: "closeFriends", label: t("vlog.review.audienceCloseFriends") },
-                { value: "circle", label: t("vlog.review.audienceCircle") },
-              ]}
+              options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({
+                value,
+                label: t(label),
+              }))}
             />
             {audience === "circle" &&
               (circles.isPending ? (

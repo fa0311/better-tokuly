@@ -62,6 +62,7 @@ export default {
     circles: "Lists & close friends",
     plans: "Hang out",
     moments: "Moments",
+    vlog: "2-second vlog",
     quest: "Quests",
     ask: "Questions & praise polls",
     community: "Communities",

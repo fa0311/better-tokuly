@@ -205,8 +205,9 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/moments/$momentId` | `moments/friends/[momentId]` | unchecked |
 | `/moments/calendar` | `moments/calendar` | unchecked |
 | `/moments/year` | `moments/recap` | unchecked |
-| `/vlog/$vlogId` | `vlog/[id]` (the clip, its place, reactions, and the actions of a post) | same |
-| the vlogs' list and capture (no web screen yet: the app is first) | `vlog/index` (friends' clips by the hour, the caller's days, a day played through), `vlog/new` (film two seconds, a word, who sees it, the place) | `same` (nothing on the web to compare with: its screens are still to come) |
+| `/vlog` (friends' clips by the hour, the caller's days with their calendar, a day played through) | `vlog/index` | same |
+| `/vlog/new` (film two seconds, a word, who sees it, the place) | `vlog/new` | same |
+| `/vlog/$vlogId` | `vlog/[id]` (the clip, its place, reactions, and the actions of a post; its replies are a sheet, on the web they stand on the page) | same |
 
 ## Ask, school, plans, quests, communities
 

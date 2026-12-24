@@ -59,12 +59,12 @@ export function useAddMedia({
   const [sheet, setSheet] = useState(false);
   const [camera, setCamera] = useState(false);
   /** What waits for the editor, in order. */
-  const [editing, setEditing] = useState<File[] | null>(null);
+  const [editing, setEditing] = useState<{ files: File[]; rules: MediaRules } | null>(null);
   const library = useRef<HTMLInputElement>(null);
   const anyFile = useRef<HTMLInputElement>(null);
   const capture = useRef<HTMLInputElement>(null);
 
-  const add = (incoming: Iterable<File>) => {
+  const add = (incoming: Iterable<File>, given = rules) => {
     const picked = [...incoming];
     if (picked.length === 0) return;
     const usable = picked.filter((file) => admits(rules, file));
@@ -74,7 +74,8 @@ export function useAddMedia({
     if (usable.length > room) toast.error(t("add.tooMany", { count: room }));
     const kept = usable.slice(0, room);
     if (!isFilled(kept)) return;
-    if (kept.some((file) => toolsFor(rules, file).length > 0)) setEditing(kept);
+    if (kept.some((file) => toolsFor(given, file).length > 0))
+      setEditing({ files: kept, rules: given });
     else onAdd(kept);
   };
 
@@ -111,15 +112,15 @@ export function useAddMedia({
           open={camera}
           onOpenChange={setCamera}
           rules={rules}
-          onCaptured={(file) => add([file])}
+          onCaptured={(file) => add([file], { ...rules, tools: rules.takenTools ?? rules.tools })}
           onSystemCamera={pickSystemCamera}
           onLibrary={pickLibrary}
         />
       )}
       {editing && (
         <MediaEditor
-          files={editing}
-          rules={rules}
+          files={editing.files}
+          rules={editing.rules}
           onCancel={() => setEditing(null)}
           onDone={(files) => {
             setEditing(null);
@@ -162,7 +163,7 @@ export function useAddMedia({
   return {
     open: () => setSheet(true),
     openCamera: () => setCamera(true),
-    add,
+    add: (files) => add(files),
     node,
   };
 }

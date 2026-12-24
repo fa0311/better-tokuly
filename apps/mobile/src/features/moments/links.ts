@@ -14,6 +14,7 @@ export default [
   },
   // The 2-second vlog: its screen, and one vlog by its ID (what a reply's notification carries).
   { path: /^\/vlog\/?$/, screen: () => "/vlog" },
+  { path: /^\/vlog\/new\/?$/, screen: () => "/vlog/new" },
   {
     path: /^\/vlog\/([0-9a-f]{8}-[0-9a-f-]{27})\/?$/i,
     screen: (match) => `/vlog/${match[1]}`,

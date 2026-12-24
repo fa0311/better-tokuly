@@ -26,6 +26,13 @@ test("vlogs are grouped by the hour they were posted in, in the order given", ()
     ["2026-12-10", 13, ["c"]],
     ["2026-12-09", 13, ["d"]],
   ]);
+  // Authors in two time zones alternate: each hour still has one group.
+  const zones = vlogHours([
+    vlog("a", "2026-12-10", 9),
+    vlog("b", "2026-12-10", 1),
+    vlog("c", "2026-12-10", 9),
+  ]);
+  expect(zones.map(({ vlogs }) => vlogs.map(({ id }) => id))).toEqual([["a", "c"], ["b"]]);
   expect(vlogHours([])).toEqual([]);
 });
 

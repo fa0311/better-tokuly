@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { create, isNotFound, media, type moments } from "@tokuly/api";
+import { common, create, isNotFound, media, type moments } from "@tokuly/api";
 import { postSubject } from "@tokuly/core/engagement";
 import { whereQuery } from "@tokuly/core/map";
 import { vlogWhen } from "@tokuly/core/moments";
@@ -9,6 +9,7 @@ import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { CommentThread, commentsPart, showComments } from "#/features/comments";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles, ReactionBar } from "#/features/engagement";
 import { usePostActions } from "#/features/engagement/post-actions";
@@ -21,8 +22,8 @@ const StaticMapPreview = onDemand(
   "notice",
 );
 
-/** One 2-second vlog, as the caller may see it: the clip on a loop, its word, its place, its actions. */
-export function VlogScreen({ vlogId }: { vlogId: string }) {
+/** One 2-second vlog, as the caller may see it: the clip on a loop, its word, its place, its actions and the replies to it. */
+export function VlogScreen({ vlogId, commentId }: { vlogId: string; commentId?: string }) {
   const { t } = useTranslation("moments");
   const { data: vlog, isPending, error, refetch } = useVlog(vlogId);
   const name = nameOf({ user: vlog?.author });
@@ -33,11 +34,11 @@ export function VlogScreen({ vlogId }: { vlogId: string }) {
       : t("vlog.title");
 
   return (
-    <Page title={title} back={{ fallback: "/moments" }}>
+    <Page title={title} back={{ fallback: "/vlog" }}>
       {isPending ? (
         <Skeleton className="aspect-[3/4] w-full" />
       ) : vlog ? (
-        <Vlog vlog={vlog} title={title} />
+        <Vlog vlog={vlog} title={title} commentId={commentId} />
       ) : error && !isNotFound(error) ? (
         <LoadFailed error={error} retry={() => void refetch()} namespace="moments" />
       ) : (
@@ -49,7 +50,15 @@ export function VlogScreen({ vlogId }: { vlogId: string }) {
   );
 }
 
-function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
+function Vlog({
+  vlog,
+  title,
+  commentId,
+}: {
+  vlog: moments.Vlog;
+  title: string;
+  commentId?: string;
+}) {
   const { t, i18n } = useTranslation("moments");
   const { id, author, video, where } = vlog;
   const { offers, runs, dialogs } = usePostActions(
@@ -109,7 +118,14 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
       <div className="min-h-11">
         <ReactionBar subject={postSubject("vlog", id)} like={false} />
       </div>
-      <ActionTiles offers={offers} about={title} runs={runs} />
+      <ActionTiles offers={offers} about={title} runs={{ ...runs, comments: showComments }} />
+      <div {...commentsPart}>
+        <CommentThread
+          subject={postSubject("vlog", id)}
+          subjectAuthor={author && create(common.AuthorSchema, { user: author })}
+          focusCommentId={commentId}
+        />
+      </div>
       {dialogs}
     </div>
   );

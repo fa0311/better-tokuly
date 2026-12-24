@@ -27,14 +27,25 @@ export {
   reactionBlocker,
   realmojiGlyph,
 } from "./rules";
-export { countdownText, latenessText, momentDayLabel, vlogTime, vlogWhen } from "./text";
+export {
+  countdownText,
+  latenessText,
+  momentDayLabel,
+  vlogDayLabel,
+  vlogHourLabel,
+  vlogTime,
+  vlogWhen,
+} from "./text";
 export {
   applyVlogEvent,
   cleanVlogCaption,
   dropVlogPlaces,
+  VLOG_AUDIENCE_CHOICES,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
+  type VlogAudienceChoice,
   type VlogHour,
+  vlogAudience,
   vlogHours,
   vlogQueries,
   vlogsChanged,

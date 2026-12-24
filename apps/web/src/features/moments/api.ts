@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { moments } from "@tokuly/api";
+import type { Month } from "@tokuly/core/history";
 import { momentQueries, vlogQueries } from "@tokuly/core/moments";
 import { api } from "#/lib/api";
 
@@ -24,6 +25,19 @@ export function useMoment(momentId: string) {
 
 export function useVlog(vlogId: string) {
   return useQuery(vlogQueries.vlog(vlogClient, vlogId));
+}
+
+export function useFriendVlogs() {
+  return useInfiniteQuery(vlogQueries.friends(vlogClient));
+}
+
+/** The caller's own vlogs of one day (`YYYY-MM-DD`), oldest first. */
+export function useMyVlogs(date: string) {
+  return useQuery(vlogQueries.day(vlogClient, date));
+}
+
+export function useVlogCalendar({ year, month }: Month, enabled = true) {
+  return useQuery({ ...vlogQueries.calendar(vlogClient, year, month), enabled });
 }
 
 export function useMomentCalendar(year: number, month: number) {

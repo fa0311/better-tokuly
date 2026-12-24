@@ -35,6 +35,11 @@ export const momentThings = ({ id, where }: moments.Moment): Things => ({
   post: { kind: "moment", id, onMap: Boolean(where), placeId: where?.placeId },
 });
 
+/** A vlog just posted, as a moment. */
+export const vlogThings = ({ id, where }: moments.Vlog): Things => ({
+  post: { kind: "vlog", id, onMap: Boolean(where), placeId: where?.placeId },
+});
+
 /** The first of these that can be taken is the step; those after it are for a thing that lacks what it needs. */
 export type Steps = readonly Step[];
 
@@ -60,6 +65,7 @@ export const AFTER = {
   storyPosted: [{ subject: "post", action: "open" }],
   shortPosted: [{ subject: "post", action: "open" }],
   momentPosted: SEE_POST,
+  vlogPosted: SEE_POST,
   checkedIn: [
     { subject: "place", action: "showOnMap" },
     { subject: "point", action: "showOnMap" },

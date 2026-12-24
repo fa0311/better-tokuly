@@ -1,7 +1,7 @@
 import { fromDate, moments } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { testI18n } from "../testing/i18n";
-import { countdownText, latenessText, momentDayLabel, vlogWhen } from "./text";
+import { countdownText, latenessText, momentDayLabel, vlogHourLabel, vlogWhen } from "./text";
 
 describe("latenessText", () => {
   const ja = testI18n("ja");
@@ -44,5 +44,16 @@ describe("vlogWhen", () => {
     expect(vlogWhen(testI18n("ja"), { ...vlog, mine: true })).toBe(
       "2026年11月23日 14:05 · 親しいともだち",
     );
+  });
+});
+
+describe("vlogHourLabel", () => {
+  it("is the hour, with the day where several are listed", () => {
+    const ja = testI18n("ja");
+    const at = (date: string) => vlogHourLabel(ja, { date, hour: 14 }, "2026-12-10");
+    expect(vlogHourLabel(ja, { date: "2026-12-10", hour: 14 })).toBe("14時");
+    expect(at("2026-12-10")).toBe("きょう 14時");
+    expect(at("2026-12-09")).toBe("きのう 14時");
+    expect(at("2026-12-01")).toBe("2026年12月1日 14時");
   });
 });

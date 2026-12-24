@@ -137,7 +137,7 @@ describe("the actions of each subject", () => {
         "message call wayThere react bump buzz knock plan hangout reel showOnMap alert profile share ghost report",
       place: "happened checkIn note plan wayThere save share showOnMap",
       point: "note plan wayThere share addPlace showOnMap",
-      me: "note story short live moment checkIn plan hangout video",
+      me: "note story short live moment vlog checkIn plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
       start:
         "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",

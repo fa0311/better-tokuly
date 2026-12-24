@@ -398,6 +398,7 @@ const ME: readonly Action<"me">[] = [
   { id: "short", path: () => "/shorts/new" },
   { id: "live", path: () => "/studio/live/new" },
   { id: "moment", path: () => "/moments/camera", allowed: momentNow },
+  { id: "vlog", path: () => "/vlog/new" },
   // `PlaceService/CheckIn`, where the person is, whatever the map looks at.
   { id: "checkIn" },
   {

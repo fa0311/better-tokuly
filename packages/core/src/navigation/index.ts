@@ -459,6 +459,16 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
         en: ["moments", "camera", "daily photo"],
       },
     },
+    {
+      id: "vlog",
+      path: "/vlog",
+      label: "common:nav.vlog",
+      icon: "Film",
+      keywords: {
+        ja: ["Vlog", "ブイログ", "2秒", "Setlog", "動画", "1日のログ"],
+        en: ["vlog", "2 seconds", "setlog", "clips", "day log"],
+      },
+    },
   ],
   quest: [
     {

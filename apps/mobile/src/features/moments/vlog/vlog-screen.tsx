@@ -1,14 +1,21 @@
 import { FlashList } from "@shopify/flash-list";
 import type { moments } from "@tokuly/api";
-import { momentDayLabel, type VlogHour, vlogHours, vlogTime } from "@tokuly/core/moments";
+import { shiftDay } from "@tokuly/core/history";
+import {
+  type VlogHour,
+  vlogDayLabel,
+  vlogHourLabel,
+  vlogHours,
+  vlogTime,
+} from "@tokuly/core/moments";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Camera, ChevronLeft, ChevronRight, Play, X } from "lucide-react-native";
+import { CalendarDays, ChevronLeft, ChevronRight, Film, Play, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
@@ -18,17 +25,11 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
+import { useAccountToday } from "#/features/history/data";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
-import {
-  localDay,
-  shiftDay,
-  useFriendVlogs,
-  useMyVlogs,
-  useVlogCalendar,
-  vlogPoster,
-  vlogSource,
-} from "./data";
+import { VlogCalendarSheet } from "./calendar-sheet";
+import { useFriendVlogs, useMyVlogs, vlogPoster, vlogSource } from "./data";
 
 type Tab = "friends" | "mine";
 
@@ -62,7 +63,7 @@ export function VlogScreen() {
         <Button
           testID="vlog-capture"
           block
-          icon={<Camera size={18} color={colors["on-brand"]} />}
+          icon={<Film size={18} color={colors["on-brand"]} />}
           onPress={() => router.push("/vlog/new")}
         >
           {t("vlog.capture")}
@@ -107,23 +108,17 @@ function FriendVlogs() {
 function MyVlogs() {
   const { t, i18n } = useTranslation("moments");
   const { colors } = useTheme();
-  const today = localDay(new Date());
-  const [date, setDate] = useState(today);
+  const today = useAccountToday();
+  // Today until another day is chosen; it goes on to the next with the account's midnight.
+  const [chosen, setChosen] = useState<string>();
+  const date = chosen ?? today;
+  const setDate = (day: string) => setChosen(day === today ? undefined : day);
   const [playing, setPlaying] = useState(false);
-  const [year, month] = date.split("-").map(Number);
+  const [choosing, setChoosing] = useState(false);
   const day = useMyVlogs(date);
-  const calendar = useVlogCalendar({ year: year!, month: month! });
-  const refresh = usePullRefresh(() => Promise.all([day.refetch(), calendar.refetch()]));
+  const refresh = usePullRefresh(() => day.refetch());
   const vlogs = day.data ?? [];
   const hours = vlogHours(vlogs);
-  const days = (calendar.data ?? []).filter((entry) => entry.count > 0);
-
-  const label =
-    date === today
-      ? t("vlog.today")
-      : date === shiftDay(today, -1)
-        ? t("vlog.yesterday")
-        : momentDayLabel(date, i18n.language);
 
   return (
     <>
@@ -141,16 +136,27 @@ function MyVlogs() {
                 icon={<ChevronLeft size={22} color={colors.ink} />}
                 onPress={() => setDate(shiftDay(date, -1))}
               />
-              <View className="min-w-0 flex-1 items-center">
-                <Text testID="vlog-day" numberOfLines={1} className="text-base font-black text-ink">
-                  {label}
-                </Text>
-                {vlogs.length > 0 && (
-                  <Text className="text-xs text-ink-soft">
-                    {t("vlog.dayCount", { count: vlogs.length })}
+              <Pressable
+                testID="vlog-day-choose"
+                accessibilityRole="button"
+                onPress={() => setChoosing(true)}
+                className="min-w-0 flex-1 items-center rounded-control py-1 active:bg-surface-2"
+              >
+                <View className="flex-row items-center gap-1.5">
+                  <CalendarDays size={16} color={colors.ink} />
+                  <Text
+                    testID="vlog-day"
+                    numberOfLines={1}
+                    className="shrink text-base font-black text-ink"
+                  >
+                    {vlogDayLabel(i18n, date, today)}
                   </Text>
-                )}
-              </View>
+                </View>
+                {/* Its line is there while the day is still being read. */}
+                <Text className={`text-xs text-ink-soft ${day.data ? "" : "opacity-0"}`}>
+                  {t("vlog.dayCount", { count: vlogs.length })}
+                </Text>
+              </Pressable>
               <IconButton
                 testID="vlog-day-next"
                 label={t("vlog.nextDay")}
@@ -164,50 +170,16 @@ function MyVlogs() {
                 onPress={() => setDate(shiftDay(date, 1))}
               />
             </View>
-            {days.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2"
-              >
-                {days.map((entry) => {
-                  const chosen = entry.date === date;
-                  return (
-                    <Pressable
-                      key={entry.date}
-                      testID={`vlog-day-${entry.date}`}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: chosen }}
-                      accessibilityLabel={momentDayLabel(entry.date, i18n.language)}
-                      onPress={() => setDate(entry.date)}
-                      className={`min-w-12 items-center rounded-control px-3 py-2 ${
-                        chosen ? "bg-brand" : "bg-surface"
-                      }`}
-                    >
-                      <Text
-                        className={`text-base font-black ${chosen ? "text-on-brand" : "text-ink"}`}
-                      >
-                        {Number(entry.date.slice(8))}
-                      </Text>
-                      <Text className={`text-xs ${chosen ? "text-on-brand" : "text-ink-soft"}`}>
-                        {t("vlog.dayCount", { count: entry.count })}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            )}
-            {vlogs.length > 0 && (
-              <Button
-                testID="vlog-play-day"
-                variant="secondary"
-                block
-                icon={<Play size={16} color={colors.ink} />}
-                onPress={() => setPlaying(true)}
-              >
-                {t("vlog.playDay")}
-              </Button>
-            )}
+            <Button
+              testID="vlog-play-day"
+              variant="secondary"
+              block
+              disabled={vlogs.length === 0}
+              icon={<Play size={16} color={colors.ink} />}
+              onPress={() => setPlaying(true)}
+            >
+              {t("vlog.playDay")}
+            </Button>
           </View>
         }
         ListEmptyComponent={
@@ -227,6 +199,16 @@ function MyVlogs() {
         refreshing={refresh.refreshing}
         contentContainerClassName="gap-4 px-4 pt-2 pb-6"
       />
+      <VlogCalendarSheet
+        visible={choosing}
+        onClose={() => setChoosing(false)}
+        date={date}
+        today={today}
+        onChoose={(next) => {
+          setChoosing(false);
+          setDate(next);
+        }}
+      />
       {playing && vlogs.length > 0 && <DayPlayer vlogs={vlogs} onClose={() => setPlaying(false)} />}
     </>
   );
@@ -234,19 +216,12 @@ function MyVlogs() {
 
 /** One hour's clips under its heading; `dated` names the day too (friends' hours span two). */
 function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boolean }) {
-  const { t } = useTranslation("moments");
-  const today = localDay(new Date());
-  const day = !dated
-    ? ""
-    : hour.date === today
-      ? t("vlog.today")
-      : hour.date === shiftDay(today, -1)
-        ? t("vlog.yesterday")
-        : hour.date;
+  const { i18n } = useTranslation("moments");
+  const today = useAccountToday();
   return (
     <View className="gap-2">
       <Text accessibilityRole="header" className="text-sm font-black text-ink-soft">
-        {[day, t("vlog.hour", { hour: hour.hour })].filter(Boolean).join(" ")}
+        {vlogHourLabel(i18n, hour, dated ? today : undefined)}
       </Text>
       <View className="flex-row flex-wrap gap-2">
         {hour.vlogs.map((vlog) => (

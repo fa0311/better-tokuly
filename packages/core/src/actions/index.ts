@@ -20,6 +20,7 @@ export {
   type Step,
   type Steps,
   type Things,
+  vlogThings,
 } from "./next";
 export {
   callAgain,

@@ -791,6 +791,10 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   });
 
   // ── Spaces, school, quest ──────────────────────────────────────────────
+  await step("friend's vlogs", undefined, async () => {
+    for (const caption of ["おひるごはん🍜", "", "部活おわり！"])
+      await postVlog(request, browser, friends[0]!, { caption });
+  });
   const vlog = await step("vlog", "", () =>
     postVlog(request, browser, me, { caption: "今日の帰り道🚃" }),
   );

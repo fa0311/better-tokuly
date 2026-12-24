@@ -31,6 +31,7 @@ export const ACTIONS = {
   short: { label: "shorts:bar.post", icon: "Zap" },
   live: { label: "live:browse.goLive", icon: "Radio" },
   moment: { label: "moments:camera.title", icon: "Camera" },
+  vlog: { label: "moments:vlog.capture", icon: "Film" },
   plan: { label: "plans:plan.new", icon: "CalendarPlus" },
   hangout: { label: "spaces:hangouts.create", icon: "DoorOpen" },
   video: { label: "video:studio.upload.action", icon: "Clapperboard" },

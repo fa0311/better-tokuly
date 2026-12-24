@@ -1,8 +1,10 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import type { moments } from "@tokuly/api";
+import { moments } from "@tokuly/api";
 import { type ClientSource, forgetQueries, journal, nextCursor, pushToAll, reread } from "../query";
 import { vlogKeys } from "./keys";
 
+const { VlogAudience } = moments;
+type VlogAudience = moments.VlogAudience;
 type Vlogs = ClientSource<typeof moments.VlogService>;
 
 /** The longest vlog the server takes, in seconds. */
@@ -62,16 +64,41 @@ export interface VlogHour {
 /**
  * Vlogs grouped by the hour they were posted in, keeping the order given (a
  * day's log runs from the morning on; friends' vlogs from the newest back).
+ * An hour has one group, also when authors in different time zones alternate.
  */
 export function vlogHours(vlogs: readonly moments.Vlog[]): VlogHour[] {
-  const hours: VlogHour[] = [];
+  const hours = new Map<string, VlogHour>();
   for (const vlog of vlogs) {
-    const last = hours[hours.length - 1];
-    if (last && last.date === vlog.date && last.hour === vlog.hour) last.vlogs.push(vlog);
-    else hours.push({ date: vlog.date, hour: vlog.hour, vlogs: [vlog] });
+    const { date, hour } = vlog;
+    const key = `${date}-${hour}`;
+    const group = hours.get(key);
+    if (group) group.vlogs.push(vlog);
+    else hours.set(key, { date, hour, vlogs: [vlog] });
   }
-  return hours;
+  return [...hours.values()];
 }
+
+/** Who a vlog is for, as the capture screen offers it. */
+export type VlogAudienceChoice = "friends" | "closeFriends" | "circle";
+
+/** The choices in the order both apps list them, each with its words' key. */
+export const VLOG_AUDIENCE_CHOICES = [
+  { value: "friends", label: "moments:vlog.review.audienceFriends" },
+  { value: "closeFriends", label: "moments:vlog.review.audienceCloseFriends" },
+  { value: "circle", label: "moments:vlog.review.audienceCircle" },
+] as const satisfies readonly { value: VlogAudienceChoice; label: string }[];
+
+const AUDIENCES: Record<VlogAudienceChoice, VlogAudience> = {
+  friends: VlogAudience.FRIENDS,
+  closeFriends: VlogAudience.CLOSE_FRIENDS,
+  circle: VlogAudience.CIRCLE,
+};
+
+/** The audience of a `PostVlogRequest`; `circleId` counts only for a circle. */
+export const vlogAudience = (choice: VlogAudienceChoice, circleId: string) => ({
+  audience: AUDIENCES[choice],
+  circleId: choice === "circle" ? circleId : "",
+});
 
 /** Where these vlogs were filmed is not for the caller any more: they stay, off the map. */
 export function dropVlogPlaces(

@@ -1,6 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, fromDate, moments } from "@tokuly/api";
+import { zonedDate } from "@tokuly/core/format";
+import { shiftDay } from "@tokuly/core/history";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
@@ -8,7 +10,6 @@ import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { VlogCaptureScreen } from "../vlog/capture-screen";
-import { localDay, shiftDay } from "../vlog/data";
 import { VlogDetailScreen } from "../vlog/detail-screen";
 import { VlogScreen } from "../vlog/vlog-screen";
 
@@ -81,7 +82,7 @@ jest.mock("#/features/comments/sheet", () => {
   };
 });
 
-const today = localDay(new Date());
+const today = zonedDate(Date.now(), "Asia/Tokyo");
 
 function vlog(id: string, change: Partial<moments.Vlog> = {}) {
   return {
@@ -218,6 +219,13 @@ describe("the 2-second vlog", () => {
     expect(await screen.findByText("この日はまだ撮ってないよ")).toBeOnTheScreen();
     expect(screen.getByTestId("vlog-day")).toHaveTextContent("きのう");
     expect(calls).toContainEqual(["listMyVlogs", { date: shiftDay(today, -1) }]);
+    expect(screen.getByTestId("vlog-play-day")).toBeDisabled();
+
+    // The calendar leads back to a day with vlogs.
+    await fireEvent.press(screen.getByTestId("vlog-day-choose"));
+    await fireEvent.press(await screen.findByTestId(`vlog-calendar-${today}`));
+    expect(await screen.findByText("8時")).toBeOnTheScreen();
+    expect(screen.getByTestId("vlog-day")).toHaveTextContent("きょう");
   });
 
   const noEngagement = { batchGetEngagement: () => ({ engagements: [] }) };
