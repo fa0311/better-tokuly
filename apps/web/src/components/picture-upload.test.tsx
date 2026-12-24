@@ -100,6 +100,13 @@ it("says how far the picture is, that it is checked, and keeps the form until it
   expect(submit()?.disabled).toBe(false);
 });
 
+it("offers no picture of an animation, which no <img> can draw", async () => {
+  act(() => root.render(<Form />));
+  await act(async () => void one.send(new File(["x"], "x.lottie", { type: "application/zip" })));
+  expect(stage()).toBe("uploading");
+  expect(one.sending).toBeUndefined();
+});
+
 it("says why it failed and lets the form go", async () => {
   act(() => root.render(<Form />));
   let answer: Promise<unknown> = Promise.resolve();
