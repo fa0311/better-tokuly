@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
 import { MapPinOff, MoreVertical } from "lucide-react";
-import { useEffect } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -35,7 +35,7 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
   }, [gone, close]);
   return (
     <MapSheet title={t("happenings.title")} onClose={close} testId="happenings-panel">
-      <ul className="flex flex-col gap-1">
+      <Lines>
         {things.map((thing) => (
           <li key={thing.id} className="flex items-center">
             <button
@@ -81,8 +81,21 @@ export function HappeningsPanel({ ids }: { ids: readonly string[] }) {
             {mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
           </li>
         ))}
-      </ul>
+      </Lines>
     </MapSheet>
+  );
+}
+
+/** A line that leaves takes none of the height along: the sheet's title and its close button stay where they are. */
+function Lines({ children }: { children: ReactNode }) {
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    if (list.current) list.current.style.minHeight = `${list.current.offsetHeight}px`;
+  });
+  return (
+    <ul ref={list} className="flex flex-col gap-1">
+      {children}
+    </ul>
   );
 }
 

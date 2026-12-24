@@ -38,6 +38,8 @@ export function HappeningsPanel({
   const { shown, viewerId } = useHappenings((state) => state.layer);
   const { colors } = useTheme();
   const takeOff = useTakeOff();
+  // A line that leaves takes none of the sheet's height along.
+  const [height, setHeight] = useState(0);
   const [menuFor, setMenuFor] = useState<Happening>();
   const things = ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
   const empty = things.length === 0;
@@ -45,7 +47,14 @@ export function HappeningsPanel({
     if (empty) onEmpty();
   }, [empty, onEmpty]);
   return (
-    <View testID="happenings-panel" className="gap-1">
+    <View
+      testID="happenings-panel"
+      className="gap-1"
+      style={{ minHeight: height }}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setHeight((before) => Math.max(before, layout.height))
+      }
+    >
       {things.map((thing) => {
         const picture = mediaUrl(thing.picture);
         const what = thing.title || t(`happenings.kinds.${thing.kind}`);

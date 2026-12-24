@@ -247,8 +247,9 @@ the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing
 too; on `gone_user_id` everything of the person goes, and the lists are read again, since places they named may still be
 the viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
 ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
-list closes with its last line, a stack with one thing left is a bubble), and a reel while that entry plays; another
-entry leaves the reel and the one that plays goes on. The web's story row keeps its room when its last face leaves.
+list keeps its height and closes with its last line; a stack with one thing left is a bubble), and a reel while that
+entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read again if it is
+there, and keeps its room when its last face leaves.
 
 An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
 front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it

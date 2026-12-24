@@ -107,7 +107,7 @@ export const happeningQueries = {
 };
 
 /** What to read again after a gap: on every Welcome and when the app comes to the front. */
-export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.stories, momentKeys.map];
+export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.storyReels, momentKeys.map];
 
 const whereOf = (happening: feed.Happening) => happening.activity?.where?.id;
 
@@ -178,6 +178,16 @@ export function dropSubject(queryClient: QueryClient, subjectId: string): void {
 }
 
 /**
+ * The tray only counts what each reel holds, so it is asked who is left in it.
+ * One without anybody is left alone: it has nobody to lose, and a row that
+ * appears because something left would push down what is on the screen.
+ */
+async function rereadTray(queryClient: QueryClient): Promise<void> {
+  const tray = queryClient.getQueryData<feed.GetMapStoryTrayResponse>(mapKeys.storyTray);
+  if (tray?.entries.length) await reread(queryClient, [mapKeys.storyTray]);
+}
+
+/**
  * What a pushed `FeedEvent` changes on the map, for both apps. An ID nothing
  * here has is ignored. An event may be lost: the apps also read again when they
  * come to the front, on every Welcome, and when the people seen on the map
@@ -192,13 +202,13 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
     }
     case "goneWhereId":
       dropHappening(queryClient, event.value);
-      // The tray only counts what each reel holds, so it is asked.
-      void reread(queryClient, [mapKeys.storyTray]);
+      void rereadTray(queryClient);
       break;
     case "goneUserId":
       dropHappeningsOf(queryClient, event.value);
       // Some of it may still be theirs to see: a place the person named.
       void reread(queryClient, [...HAPPENING_KEYS, momentKeys.friends, momentKeys.moments]);
+      void rereadTray(queryClient);
       break;
     default:
       break;

@@ -168,6 +168,29 @@ describe("what an app holds", () => {
     off();
   });
 
+  it("asks who is left in the story tray, but not for a row that is not there", async () => {
+    const queryClient = new QueryClient();
+    let entries = [{ user: { id: "aoi" } }];
+    const read = vi.fn(async () =>
+      create(feed.GetMapStoryTrayResponseSchema, { entries } as object),
+    );
+    const off = new QueryObserver(queryClient, {
+      queryKey: mapKeys.storyTray,
+      queryFn: read,
+    }).subscribe(() => {});
+    const tray = () =>
+      queryClient.getQueryData<feed.GetMapStoryTrayResponse>(mapKeys.storyTray)?.entries.length;
+    await vi.waitFor(() => expect(tray()).toBe(1));
+    entries = [];
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "a" });
+    await vi.waitFor(() => expect(tray()).toBe(0));
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "b" });
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    await Promise.resolve();
+    expect(read).toHaveBeenCalledTimes(2);
+    off();
+  });
+
   it("a read of a reel that began before does not bring back what left", async () => {
     const queryClient = new QueryClient();
     let answer: (value: object) => void = () => {};

@@ -1051,6 +1051,6 @@ function PanelHost() {
     case "place":
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
     case "happenings":
-      return <HappeningsPanel ids={panel.ids} />;
+      return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
   }
 }

@@ -34,7 +34,7 @@ export function StoryTray() {
   return (
     <ul
       className={cn(
-        "scrollbar-none -mx-4 flex min-h-19 gap-2.5 overflow-x-auto px-4 py-1",
+        "scrollbar-none -mx-4 flex min-h-20 gap-2.5 overflow-x-auto px-4 py-1",
         some && "pointer-events-auto",
       )}
       data-testid="story-tray"
