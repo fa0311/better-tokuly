@@ -5,6 +5,7 @@ import {
   createApi,
   identity,
   type RefreshTokenStore,
+  VersionGate,
 } from "@tokuly/api";
 import { fetch as expoFetch } from "expo/fetch";
 import { activeTokenStore, parkedTokens } from "#/features/session/vault";
@@ -17,6 +18,9 @@ interface ActiveApi {
   api: Api;
   settle<T>(move: () => Promise<T>): Promise<T>;
 }
+
+/** Whether the server takes this app's version of the API: one answer for all of its accounts. */
+export const versionGate = new VersionGate();
 
 let active: ActiveApi | null = null;
 /** Goes up with every `resetApi()`: an API of an older generation belongs to an account that left. */
@@ -120,6 +124,7 @@ export function apiWith(store: RefreshTokenStore, fetch = withoutCookies): Api {
     fetch,
     language: () => i18n.language,
     answerLimitMs: ANSWER_LIMIT_MS,
+    versionGate,
   });
 }
 

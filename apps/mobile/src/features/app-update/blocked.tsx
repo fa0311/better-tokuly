@@ -1,0 +1,32 @@
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { LogoMark } from "#/components/logo";
+
+/** What the whole app shows when nothing in it can work: why, and what to do about it. */
+export function Blocked({
+  testID,
+  title,
+  body,
+  children,
+}: {
+  testID: string;
+  title: string;
+  body: string;
+  children?: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View
+      testID={testID}
+      accessibilityViewIsModal
+      style={{ flex: 1, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }}
+      className="items-center justify-center gap-4 bg-bg px-8"
+    >
+      <LogoMark size={72} />
+      <Text className="text-center text-2xl font-black text-ink">{title}</Text>
+      <Text className="text-center text-base text-ink-soft">{body}</Text>
+      {children}
+    </View>
+  );
+}

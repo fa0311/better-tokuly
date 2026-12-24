@@ -109,11 +109,6 @@ export default {
     body: "Update to Tokuly {{version}}! (You have {{installed}})",
     open: "Update",
     later: "Later",
-    requiredTitle: "Time to update!",
-    requiredBody:
-      "This version of Tokuly can't talk to the server anymore. Update to the new version and you're good to go!",
-    requiredBodyNoLink:
-      "This version of Tokuly can't talk to the server anymore. Update it from wherever you got the app!",
     download: "Download",
     notNow: "Wait for Wi-Fi",
     cellular: "This downloads {{size}} over mobile data. OK?",
@@ -132,7 +127,6 @@ export default {
       signer:
         "This Tokuly is signed with another key, so it can't be updated over. Uninstall it, then install the new version from the release page.",
     },
-    installed: "Your version: {{version}}",
   },
   totp: {
     step1: "1. Add the key to your authenticator app",

@@ -2,16 +2,22 @@ import { createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { errorReason } from "./errors.js";
 import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { API_VERSION, API_VERSION_HEADER, versionMismatch } from "./version.js";
+import {
+  API_VERSION,
+  API_VERSION_HEADER,
+  type VersionMismatch,
+  versionMismatch,
+} from "./version.js";
 
 /**
  * Whether `origin` is a Tokuly server, asked before an app saves it as the
  * server it talks to: the sign-in screen's own call (`GetAuthCapabilities`),
  * which needs no session and costs the server nothing. `unreachable` when no
  * answer came back (a wrong name, the server down, no network); `notTokuly`
- * when something answered, but not a Tokuly API.
+ * when something answered, but not a Tokuly API; a `VersionMismatch` when it is one of another
+ * version of the API than this build.
  */
-export type ServerCheck = "ok" | "unreachable" | "notTokuly";
+export type ServerCheck = "ok" | "unreachable" | "notTokuly" | VersionMismatch;
 
 export async function checkServer(
   origin: string,
@@ -37,12 +43,15 @@ export async function checkServer(
   try {
     await createClient(AuthService, transport).getAuthCapabilities(
       {},
-      { timeoutMs: options.timeoutMs ?? 10_000 },
+      {
+        timeoutMs: options.timeoutMs ?? 10_000,
+        headers: { [API_VERSION_HEADER]: API_VERSION },
+      },
     );
     return "ok";
   } catch (error) {
-    // Only a Tokuly server says that this app or itself has to be updated; the sign-in screen's calls say which.
-    if (versionMismatch(errorReason(error))) return "ok";
+    const mismatch = versionMismatch(errorReason(error));
+    if (mismatch) return mismatch;
     return answered ? "notTokuly" : "unreachable";
   }
 }

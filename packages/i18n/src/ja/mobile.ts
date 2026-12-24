@@ -108,11 +108,6 @@ export default {
     body: "Tokuly {{version}} にアップデートしよう！（いまは {{installed}}）",
     open: "アップデート",
     later: "あとで",
-    requiredTitle: "アップデートしてね！",
-    requiredBody:
-      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。新しいバージョンにすると、また使えるよ！",
-    requiredBodyNoLink:
-      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。アプリを入手したところから、新しいバージョンにしてね！",
     download: "ダウンロードする",
     notNow: "Wi-Fiのときにする",
     cellular: "モバイルデータで {{size}} ダウンロードするよ。いい？",
@@ -132,7 +127,6 @@ export default {
       signer:
         "このTokulyは別の鍵で署名されているから、上からアップデートできないんだ。いまのアプリを消してから、リリースのページの新しいバージョンを入れてね。",
     },
-    installed: "いまのバージョン: {{version}}",
   },
   totp: {
     step1: "1. 認証アプリにキーを追加する",

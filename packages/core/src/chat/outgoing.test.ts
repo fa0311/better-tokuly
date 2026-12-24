@@ -136,3 +136,11 @@ describe("a send that failed", () => {
     expect([1, 2, 3, 9].map(sendRetryDelay)).toEqual([2000, 4000, 8000, 60_000]);
   });
 });
+
+it("sends a message again that was refused for the version of the API", () => {
+  const refused = (reason: string) =>
+    new ConnectError("no", Code.FailedPrecondition, { "x-tokuly-error": reason });
+  expect(sendMayPass(refused("CLIENT_OUTDATED"))).toBe(true);
+  expect(sendMayPass(refused("SERVER_OUTDATED"))).toBe(true);
+  expect(sendMayPass(refused("BLOCKED"))).toBe(false);
+});

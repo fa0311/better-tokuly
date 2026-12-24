@@ -1,9 +1,26 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { Code, ConnectError } from "@tokuly/api";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { versionGate } from "#/lib/api";
 import { AppUpdate, appUpdateStore } from "../app-update";
 
-jest.mock("#/lib/config", () => ({ SERVER_URL: "https://tokuly.example" }));
+jest.mock("#/lib/api", () => {
+  const { VersionGate } = jest.requireActual("@tokuly/api");
+  return {
+    versionGate: new VersionGate(),
+    api: () => ({ session: { state: { status: "signedOut" } } }),
+  };
+});
+jest.mock("#/lib/realtime", () => ({ realtime: jest.fn() }));
+jest.mock("#/features/session/session", () => ({ switchServer: jest.fn() }));
+const mockCheck = jest.fn();
+jest.mock("@tokuly/api", () => ({
+  ...jest.requireActual("@tokuly/api"),
+  checkServer: () => mockCheck(),
+}));
+jest.mock("#/lib/config", () => ({ SERVER_URL: "https://xn--y8j6b9ett.example" }));
 jest.mock("#/platform/device", () => ({ appVersion: "0.3.0-rc.6", osKind: "android" }));
 const mockStored = new Map<string, string>();
 jest.mock("#/platform/secure-storage", () => ({
@@ -25,14 +42,19 @@ async function show() {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <AppUpdate />
+      <QueryClientProvider client={new QueryClient()}>
+        <AppUpdate />
+      </QueryClientProvider>
     </SafeAreaProvider>,
   );
 }
 
 const RELEASE = "https://github.com/fa0311/better-tokuly/releases/tag/v0.3.0-rc.8";
 
-beforeEach(() => mockStored.clear());
+beforeEach(() => {
+  mockStored.clear();
+  versionGate.open();
+});
 
 it("offers a newer version until it is told later, and again for the next one", async () => {
   serve({ android: RELEASE, ios: null, latest: "0.3.0-rc.8", minimum: null });
@@ -52,6 +74,41 @@ it("blocks a version older than the minimum", async () => {
   await show();
   expect(await screen.findByTestId("app-update-required")).toBeTruthy();
   expect(screen.queryByTestId("app-update-card")).toBeNull();
+});
+
+const refusedAs = (reason: string) =>
+  versionGate.notice(
+    new ConnectError("version", Code.FailedPrecondition, { "x-tokuly-error": reason }),
+  );
+
+it("blocks an app the server refuses, whatever the release file says", async () => {
+  serve({ android: RELEASE, ios: null, latest: "0.3.0-rc.6", minimum: null });
+  await show();
+  await act(async () => refusedAs("CLIENT_OUTDATED"));
+  expect(await screen.findByTestId("app-update-required")).toBeTruthy();
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  await fireEvent.press(await screen.findByTestId("app-update-open"));
+  expect(opened).toHaveBeenCalledWith(RELEASE);
+  await fireEvent.press(screen.getByTestId("other-server"));
+  expect(screen.getByTestId("server-screen")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("server-back"));
+  expect(screen.getByTestId("app-update-required")).toBeTruthy();
+});
+
+it("names the server that is older than the app, and goes on once it is updated", async () => {
+  serve({ android: null, ios: null, latest: null, minimum: null });
+  await show();
+  await act(async () => refusedAs("SERVER_OUTDATED"));
+  expect(screen.getByTestId("server-update-required")).toHaveTextContent(/とくりー\.example/);
+
+  mockCheck.mockResolvedValueOnce("SERVER_OUTDATED");
+  await fireEvent.press(screen.getByTestId("server-retry"));
+  expect(screen.getByTestId("server-update-required")).toBeTruthy();
+
+  mockCheck.mockResolvedValueOnce("ok");
+  await fireEvent.press(screen.getByTestId("server-retry"));
+  expect(screen.queryByTestId("server-update-required")).toBeNull();
+  expect(versionGate.mismatch).toBeUndefined();
 });
 
 it("says nothing when the server names no version", async () => {
