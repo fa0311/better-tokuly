@@ -33,11 +33,21 @@ const REACH_DAYS: i64 = 366;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssistantTimetable {
     pub owner: Uuid,
+    /// The terms the days are from.
+    pub terms: Vec<Uuid>,
     /// Dates and times are in it (IANA name).
     pub time_zone: String,
     /// The owner's date at the time of asking.
     pub today: NaiveDate,
     pub days: Vec<AssistantDay>,
+}
+
+/// A friend's timetable, as far as they share it.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SharedTimetable {
+    pub owner: Uuid,
+    /// Every term of theirs that is shared with the person: each has an audience of its own.
+    pub terms: Vec<Uuid>,
 }
 
 /// One date of a timetable.
@@ -96,7 +106,13 @@ impl Calendar {
                 }
             })
             .collect();
-        AssistantTimetable { owner: self.owner, time_zone: self.tz.name().to_owned(), today, days }
+        AssistantTimetable {
+            owner: self.owner,
+            terms: self.term_ids(),
+            time_zone: self.tz.name().to_owned(),
+            today,
+            days,
+        }
     }
 }
 
@@ -126,17 +142,17 @@ impl School {
         Ok(())
     }
 
-    /// The friends who share their timetable with `user_id`, all of them. `from` is the date their
-    /// timetables will be asked for ([`Self::friend_timetable_for_assistant`]), refused as for one's own.
+    /// The friends who share their current term with `user_id`, all of them, as the list of friends'
+    /// timetables has them. `from` is the date their timetables will be asked for
+    /// ([`Self::friend_timetable_for_assistant`]), refused as for one's own.
     pub async fn timetable_friends_for_assistant(
         &self,
         user_id: Uuid,
         from: Option<NaiveDate>,
-    ) -> AppResult<Vec<Uuid>> {
+    ) -> AppResult<Vec<SharedTimetable>> {
         self.ensure_in_reach(user_id, from).await?;
         let friends = graph::friend_ids(&self.core, user_id).await?;
-        let sharing = self.shared_current_terms(user_id, &friends, None, i64::MAX).await?;
-        Ok(sharing.into_iter().map(|term| term.user_id).collect())
+        self.shared_terms(user_id, &friends).await
     }
 
     /// The timetable `friend` shares with `user_id`, from `from` (the friend's today) on, for at

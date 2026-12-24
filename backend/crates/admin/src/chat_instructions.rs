@@ -48,19 +48,13 @@ pub(crate) async fn forget_user(conn: &mut PgConnection, user_id: Uuid) -> AppRe
 }
 
 impl Admin {
-    /// Those kept with a case, for `staff_id`; never for somebody who wrote them, who would learn from it
-    /// that a member of the chat reported a message.
-    pub(crate) async fn case_chat_instructions(
-        &self,
-        staff_id: Uuid,
-        case_id: Uuid,
-    ) -> AppResult<Option<CaseChatInstructions>> {
+    /// Those kept with a case, for whoever may open the case.
+    pub(crate) async fn case_chat_instructions(&self, case_id: Uuid) -> AppResult<Option<CaseChatInstructions>> {
         let kept: Option<(String, Option<Uuid>, Time)> = sqlx::query_as(
             "SELECT text, changed_by, changed_at FROM moderation_case_chat_instructions
-             WHERE case_id = $1 AND NOT author_ids @> ARRAY[$2]",
+             WHERE case_id = $1",
         )
         .bind(case_id)
-        .bind(staff_id)
         .fetch_optional(&self.core.db)
         .await?;
         let Some((text, changed_by, changed_at)) = kept else { return Ok(None) };

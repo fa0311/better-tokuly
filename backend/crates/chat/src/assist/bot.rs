@@ -412,7 +412,7 @@ impl Chat {
                 return Ok(bot_access.conv.is_direct().then(|| Fixed::ForwardWithheld.into()));
             }
         }
-        let BotPrompt { text: prompt, mut origin, left_out, instructed } =
+        let BotPrompt { text: prompt, origin: read, left_out, instructed } =
             self.bot_prompt(bot, asker, question, from_seq).await?;
         let typing = |typing| pb::TypingChanged {
             conversation_id: conversation_id.to_string(),
@@ -432,8 +432,10 @@ impl Chat {
             Ok(answered) => match answered.trim() {
                 "" => Fixed::Unavailable.into(),
                 text => {
-                    // The answer may repeat what a tool showed as well.
-                    origin.add(tools.origin());
+                    // The answer may repeat what a tool showed as well. The latest lookups come first
+                    // (`Chat::ai_message_use_allowed`).
+                    let mut origin = tools.origin();
+                    origin.add(read);
                     let answer = Answer::Text(text.chars().take(MAX_ANSWER_CHARS).collect());
                     Reply { answer, origin, left_out }
                 }

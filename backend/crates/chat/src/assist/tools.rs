@@ -145,9 +145,17 @@ pub struct Fits {
 const NOT_LISTED: &str = "a friend with this name who is not listed does not share this with the asker, or has not \
 allowed AI use; you cannot tell which";
 
+/// The rest of a thing ([`Thing::filled`]).
+#[derive(Debug, Clone, Default)]
+pub struct Rest {
+    pub fields: Map<String, Value>,
+    /// Which of what the thing was [`Thing::granted`] the fields are from.
+    pub from: Vec<String>,
+}
+
 /// Fields that are read only once the thing is known to be sent.
 #[derive(Clone)]
-struct Later(Arc<dyn Fn() -> BoxFuture<'static, AppResult<Option<Map<String, Value>>>> + Send + Sync>);
+struct Later(Arc<dyn Fn() -> BoxFuture<'static, AppResult<Option<Rest>>> + Send + Sync>);
 
 impl fmt::Debug for Later {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -164,6 +172,8 @@ pub struct Thing {
     group: &'static str,
     /// Whom all of it is about, when that is not the asker: left out whole without their yes.
     about: Option<Uuid>,
+    /// See [`Self::granted`].
+    granted: BTreeSet<String>,
     parts: Vec<(Vec<Uuid>, Map<String, Value>)>,
     later: Option<Later>,
 }
@@ -174,7 +184,7 @@ impl Thing {
         Self::default()
     }
 
-    /// A thing of the asker's that others wrote parts of ([`Self::by`]).
+    /// A thing the asker shares with others, who hold it or wrote parts of it ([`Self::by`]).
     pub fn shared(id: Uuid) -> Self {
         Self { id, ..Self::default() }
     }
@@ -187,6 +197,14 @@ impl Thing {
     /// The thing `id` of `person`, who shows it to the asker.
     pub fn of(id: Uuid, person: Uuid) -> Self {
         Self { id, about: Some(person), ..Self::default() }
+    }
+
+    /// What whoever it is about lets the asker see of it, by name, where they can take back a part and
+    /// leave the rest (the exact position, one term of a timetable). An answer made from a part goes
+    /// along only while that part is there; one that was not there before takes nothing away.
+    pub fn granted(mut self, parts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.granted.extend(parts.into_iter().map(Into::into));
+        self
     }
 
     /// Puts it into a group of the list, which [`Fits::most`] counts by itself.
@@ -217,7 +235,7 @@ impl Thing {
     /// most of it not go). `None` from `read`: it is not shown to the asker any more.
     pub fn filled<F>(mut self, read: impl Fn() -> F + Send + Sync + 'static) -> Self
     where
-        F: Future<Output = AppResult<Option<Map<String, Value>>>> + Send + 'static,
+        F: Future<Output = AppResult<Option<Rest>>> + Send + 'static,
     {
         self.later = Some(Later(Arc::new(move || Box::pin(read()))));
         self
@@ -227,10 +245,11 @@ impl Thing {
         self.about.iter().chain(self.parts.iter().flat_map(|(authors, _)| authors)).copied()
     }
 
-    /// The thing as it may be sent, naming the fields held back (`withheld`), with whoever is in
-    /// it; `None`: it is gone since it was listed. Whom it is about was asked before.
-    async fn sent(self, allowed: &MessageUse) -> AppResult<Option<(Value, Vec<Uuid>)>> {
-        let mut people: Vec<Uuid> = self.about.into_iter().collect();
+    /// The thing as it may be sent, naming the fields held back (`withheld`), with whoever else is in
+    /// it and what it is from; `None`: it is gone since it was listed. Whom it is about was asked before.
+    async fn sent(self, asker: Uuid, allowed: &MessageUse) -> AppResult<Option<(Value, ShownOf)>> {
+        let mut people: BTreeSet<Uuid> = self.about.into_iter().collect();
+        let mut granted = self.granted;
         let mut out = Map::new();
         let mut withheld: Vec<String> = Vec::new();
         for (authors, fields) in self.parts {
@@ -242,13 +261,15 @@ impl Thing {
             }
         }
         if let Some(Later(read)) = self.later {
-            let Some(fields) = read().await? else { return Ok(None) };
-            out.extend(fields);
+            let Some(rest) = read().await? else { return Ok(None) };
+            out.extend(rest.fields);
+            granted = rest.from.into_iter().collect();
         }
         if !withheld.is_empty() {
             out.insert("withheld".to_owned(), withheld.into());
         }
-        Ok(Some((Value::Object(out), people)))
+        people.remove(&asker);
+        Ok(Some((Value::Object(out), ShownOf { people, granted })))
     }
 }
 
@@ -261,8 +282,25 @@ fn says_nothing(value: &Value) -> bool {
     }
 }
 
-/// The things of others in an answer, each with those whose words or whereabouts went with it.
-type Shown = BTreeMap<Uuid, BTreeSet<Uuid>>;
+/// What went of one thing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct ShownOf {
+    /// The others whose words or whereabouts went with it.
+    people: BTreeSet<Uuid>,
+    /// What of it that was ([`Thing::granted`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    granted: BTreeSet<String>,
+}
+
+impl ShownOf {
+    fn add(&mut self, more: Self) {
+        self.people.extend(more.people);
+        self.granted.extend(more.granted);
+    }
+}
+
+/// The things in an answer that are not the asker's alone.
+type Shown = BTreeMap<Uuid, ShownOf>;
 
 /// A lookup an answer of the bot drew on, kept with the answer (`chat_bot_replies.looked_up`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -283,8 +321,8 @@ impl LookedUp {
         for one in more {
             match all.iter_mut().find(|known| known.same_call(&one)) {
                 Some(known) => {
-                    for (thing, people) in one.shown {
-                        known.shown.entry(thing).or_default().extend(people);
+                    for (thing, of) in one.shown {
+                        known.shown.entry(thing).or_default().add(of);
                     }
                 }
                 None => all.push(one),
@@ -312,15 +350,16 @@ impl LookedAgain {
 }
 
 impl Found {
-    /// Whether all that was `shown` is in it, with everyone who was in it.
+    /// Whether all that was `shown` is in it, with everyone who was in it and all it was from.
     fn still_has(&self, shown: &Shown) -> bool {
-        let mut there: HashMap<Uuid, HashSet<Uuid>> = HashMap::new();
+        let mut there = Shown::new();
         for thing in &self.things {
-            there.entry(thing.id).or_default().extend(thing.people());
+            let of = ShownOf { people: thing.people().collect(), granted: thing.granted.clone() };
+            there.entry(thing.id).or_default().add(of);
         }
-        shown
-            .iter()
-            .all(|(id, people)| there.get(id).is_some_and(|found| people.iter().all(|person| found.contains(person))))
+        shown.iter().all(|(id, of)| {
+            there.get(id).is_some_and(|now| of.people.is_subset(&now.people) && of.granted.is_subset(&now.granted))
+        })
     }
 
     /// It as the model reads it: what may be sent of it, whether whole things were left out for want
@@ -346,10 +385,9 @@ impl Found {
         let mut sent = Vec::with_capacity(may.len());
         for thing in may {
             let id = thing.id;
-            let Some((value, people)) = thing.sent(allowed).await? else { continue };
-            let others: BTreeSet<Uuid> = people.into_iter().filter(|person| *person != asker).collect();
-            if !others.is_empty() {
-                shown.entry(id).or_default().extend(others);
+            let Some((value, of)) = thing.sent(asker, allowed).await? else { continue };
+            if !id.is_nil() || !of.people.is_empty() {
+                shown.entry(id).or_default().add(of);
             }
             sent.push(value);
         }
@@ -419,7 +457,8 @@ impl BotTools {
     /// Where the answer of this run comes from as far as the tools go.
     pub(crate) fn origin(&self) -> Origin {
         let looked_up = self.looked_up.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        let people = looked_up.iter().flat_map(|one| one.shown.values().flatten()).copied().collect();
+        let people =
+            looked_up.iter().flat_map(|one| one.shown.values()).flat_map(|of| of.people.iter().copied()).collect();
         Origin { people, looked_up }
     }
 }

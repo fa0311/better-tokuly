@@ -155,7 +155,7 @@ impl ModerationService for Admin {
                 self.case_uploads(staff.id, &case).await?
             };
             ok(GetCaseResponse {
-                chat_instructions: self.case_chat_instructions(staff.id, case.id).await?.into(),
+                chat_instructions: self.case_chat_instructions(case.id).await?.into(),
                 moderation_case: moderation_case.into(),
                 reports,
                 notes: self.case_notes(case.id).await?,

@@ -193,7 +193,10 @@ writing assistant and Tokuly Bot.
     it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes. It
     keeps the lookups it was made from too (`looked_up`: the tool, its arguments, whose things it gave), and the same
     check asks them again: an answer goes along only while they still give all of that, so it ends when a friend stops
-    sharing, the friendship ends, or the asker turns the switch off. A lookup that fails, one of more than 16 behind
+    sharing, the friendship ends, or the asker turns the switch off. Where somebody can take back a part and leave the
+    rest, the part is kept with it (`Thing::granted`): an answer from an exact position ends when the friend shows a rough
+    area ([as what Tokuly recorded does](geo.md#where-things-happened)), one from a term of a timetable when that term is
+    no longer shared. A plan others are in ends for the bot when the asker is no longer in it. A lookup that fails, one of more than 16 behind
     the messages of one question, and an answer from before this was kept count as gone. That is the asker's own
     doing or nothing to tell: no message is said to be left out, and nobody is asked.
   - Whose answer counts today is identity's to say (`Identity::answers_of`, read by `message_use_answers`, the one

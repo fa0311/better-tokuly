@@ -189,8 +189,7 @@ still withholds the uploads, and deletes them once it is final. `ReportCreated.r
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
 caller). A report about a chat message brings what the members [ask of Tokuly Bot there](chat.md#behaviour) as well
 (`ReportCreated.chat_instructions`): the case keeps the text, who changed it last and when, from the latest report that
-carried it, for as long as `reported_content`. `GetCase` shows it to everybody on the case but those who wrote it, who
-would learn that somebody in the chat reported a message.
+carried it, for as long as `reported_content`, and `GetCase` shows it to the same people.
 
 **Reported content its owner hid** (a video made private, a comment hidden after the report) appears in `GetCase` as
 `ModerationCase.current_subject` (title and path, never an owner), resolved the way its reporters still see it. Not

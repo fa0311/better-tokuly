@@ -1028,6 +1028,66 @@ async fn an_earlier_answer_goes_along_only_while_its_lookup_still_gives_it() {
     assert_eq!(left, 0);
 }
 
+/// Who takes back a part of what they show ends the answers made from it, and no others.
+#[tokio::test]
+async fn an_earlier_answer_ends_with_the_part_it_was_made_from() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hana) = (ctx.app.user("taro").await, ctx.app.user("hana").await);
+    consent(&ctx, &hana, true).await;
+    let rough = Thing::about(hana.id).with("area", "渋谷区");
+    let exact = rough.clone().granted(["exact"]);
+    let friends = FakeLookup::new(BotTool::BOT_TOOL_MAP, "friends_on_map", "friends", vec![rough.clone()]);
+    ctx.chat.add_bot_lookup(friends.clone());
+    bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_MAP, true).await;
+    let again = async || {
+        ask(&ctx, &taro, &direct.id, "ありがとう").await;
+        stub.last_prompt().matches("渋谷区").count()
+    };
+
+    ask(&ctx, &taro, &direct.id, "LOOK friends_on_map どこ？").await;
+    friends.gives(Some(vec![exact.clone()]));
+    assert_eq!(again().await, 1, "more than before takes nothing back");
+    ask(&ctx, &taro, &direct.id, "LOOK friends_on_map いまは？").await;
+    assert_eq!(again().await, 2);
+    friends.gives(Some(vec![rough]));
+    assert_eq!(again().await, 1, "the answer from the exact position is gone, the rough one is not");
+    friends.gives(Some(vec![exact]));
+    assert_eq!(again().await, 2);
+}
+
+/// Answers build on answers, so the lookups behind them add up. The bot then lets go of the oldest,
+/// never of what it said last.
+#[tokio::test]
+async fn after_many_lookups_the_bot_still_knows_what_it_said_last() {
+    let (ctx, stub) = start_with_stub(|cfg| {
+        cfg.bot_hourly_limit = 100;
+        cfg.bot_conversation_hourly_limit = 100;
+    })
+    .await;
+    let (taro, hana) = (ctx.app.user("taro").await, ctx.app.user("hana").await);
+    consent(&ctx, &hana, true).await;
+    bot_id(&ctx, &taro).await;
+    // As many tools as it takes: each is a lookup of its own.
+    for n in 0..20 {
+        let name: &'static str = Box::leak(format!("look_{n:02}").into_boxed_str());
+        let said: &'static str = Box::leak(format!("こたえ{n:02}").into_boxed_str());
+        let things = vec![Thing::about(hana.id).with("at", said)];
+        ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_MAP, name, "friends", things));
+    }
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_MAP, true).await;
+    let mut forgotten = Vec::new();
+    for n in 0..20 {
+        ask(&ctx, &taro, &direct.id, &format!("LOOK look_{n:02} どこ？")).await;
+        if n > 0 && !stub.last_prompt().contains(&format!("こたえ{:02}", n - 1)) {
+            forgotten.push(n - 1);
+        }
+    }
+    assert_eq!(forgotten, [16], "once, when there are more behind it than are made again");
+}
+
 /// What does not fit is cut from what may be sent, and the model is told of both apart.
 #[tokio::test]
 async fn a_list_is_cut_after_consent() {

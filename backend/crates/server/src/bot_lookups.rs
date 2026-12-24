@@ -9,7 +9,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
-use tokuly_chat::{BotLookup, Fits, Found, NoArguments, Thing};
+use tokuly_chat::{BotLookup, Fits, Found, NoArguments, Rest, Thing};
 use tokuly_core::prelude::*;
 use tokuly_geo::assistant::{ASSISTANT_PLACES, ASSISTANT_RESULTS, ASSISTANT_RESULTS_READ, AssistantPlace};
 use tokuly_plans::assistant::{ASSISTANT_PLANS, ASSISTANT_PLANS_READ};
@@ -18,7 +18,7 @@ use tokuly_proto::{
     geo::{Activity, PlaceLabel},
     school::{ClassStatus, DayKind},
 };
-use tokuly_school::assistant::{ASSISTANT_FRIENDS, AssistantClass, AssistantDay, AssistantTimetable};
+use tokuly_school::assistant::{ASSISTANT_FRIENDS, AssistantClass, AssistantDay, AssistantTimetable, SharedTimetable};
 use tokuly_social::graph;
 
 use crate::app::Domains;
@@ -118,7 +118,11 @@ impl BotLookup for MyPlans {
                     PlanAnswer::Maybe => "maybe",
                     PlanAnswer::Waitlisted => "waitlisted",
                 };
-                Thing::shared(plan.id)
+                // One that others hold, or wrote in, is there for the asker only while they are in it.
+                let people = plan.organizer_ids.iter().chain(&plan.title_authors).chain(&plan.place_authors);
+                let shared = people.into_iter().any(|person| *person != asker);
+                let thing = if shared { Thing::shared(plan.id) } else { Thing::own() };
+                thing
                     .with("when", plan.when.describe())
                     .with("my_answer", answer)
                     .with("hosting", plan.hosting)
@@ -227,24 +231,26 @@ impl BotLookup for FriendTimetables {
     async fn look_up(&self, asker: Uuid, FriendDays { friend, from, days }: FriendDays) -> AppResult<Found> {
         let asked = Asked::about(&self.core, asker, friend).await?;
         let mut sharing = self.school.timetable_friends_for_assistant(asker, from).await?;
-        sharing.retain(|owner| asked.has(*owner));
-        let mut names = names_of(&self.core, &sharing).await?;
+        sharing.retain(|one| asked.has(one.owner));
+        let mut names = names_of(&self.core, &sharing.iter().map(|one| one.owner).collect::<Vec<_>>()).await?;
         let things = sharing
             .into_iter()
-            .filter_map(|owner| {
+            .filter_map(|SharedTimetable { owner, terms }| {
                 let name = names.remove(&owner)?;
                 let school = self.school.clone();
-                Some(Thing::about(owner).with("friend", name).filled(move || {
+                let thing = Thing::about(owner).with("friend", name).granted(terms);
+                Some(thing.filled(move || {
                     let school = school.clone();
                     async move {
                         let shared =
                             school.friend_timetable_for_assistant(asker, owner, from, days.unwrap_or(1)).await?;
-                        Ok(shared.map(|one| {
-                            Map::from_iter([
+                        Ok(shared.map(|one| Rest {
+                            fields: Map::from_iter([
                                 ("today".to_owned(), weekday(one.today).into()),
                                 ("time_zone".to_owned(), one.time_zone.into()),
                                 ("days".to_owned(), one.days.iter().map(day_of).collect::<Vec<_>>().into()),
-                            ])
+                            ]),
+                            from: one.terms.iter().map(Uuid::to_string).collect(),
                         }))
                     }
                 }))
@@ -298,7 +304,11 @@ impl BotLookup for FriendsOnMap {
             .into_iter()
             .filter_map(|one| {
                 let name = names.remove(&one.user_id)?;
+                // Who shows a rough area from now on takes the exact position back (docs/domains/geo.md),
+                // what is from before included.
+                let exact = (!one.approximate).then_some("exact");
                 let thing = Thing::about(one.user_id)
+                    .granted(exact)
                     .with("friend", name)
                     .with("area", one.area)
                     .with("at", badge_of(one.badge))

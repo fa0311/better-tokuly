@@ -77,8 +77,12 @@ async fn an_assistant_is_told_a_friends_timetable_only_while_the_friend_shares_i
         let sharing = ctx.school.timetable_friends_for_assistant(viewer.id, None).await.unwrap();
         let shown = ctx.school.friend_timetable_for_assistant(viewer.id, ren.id, None, 100).await.unwrap();
         // One's own is not a friend's.
-        assert_eq!(sharing == [ren.id], shown.is_some() && viewer.id != ren.id, "listed and shown alike");
-        shown.into_iter().filter(|one| sharing.contains(&one.owner)).collect::<Vec<_>>()
+        assert_eq!(
+            sharing.iter().any(|one| one.owner == ren.id),
+            shown.is_some() && viewer.id != ren.id,
+            "listed and shown alike"
+        );
+        shown.into_iter().filter(|one| sharing.iter().any(|friend| friend.owner == one.owner)).collect::<Vec<_>>()
     };
 
     assert!(seen(&aoi).await.is_empty(), "private until it is shared");

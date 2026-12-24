@@ -417,7 +417,7 @@ async fn moderation_log_is_filterable_history() {
 }
 
 /// What the members ask of the AI account is with the case of a message there: in the latest wording, for
-/// everybody on the case but its authors, until one of them is erased.
+/// whoever may open the case, until one of its authors is erased.
 #[tokio::test]
 async fn a_case_has_what_the_chat_asked_of_the_ai_account() {
     let (app, admin) = start().await;
@@ -427,6 +427,7 @@ async fn a_case_has_what_the_chat_asked_of_the_ai_account() {
     let message = (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Uuid::now_v7());
     let filed = |by: &tokuly_testkit::TestUser, text: Option<&str>| {
         let mut event = report_event(by.id, message, owner.id, "HARASSMENT", "");
+        event.data["reported_content"] = "ばか".into();
         if let Some(text) = text {
             event.data["chat_instructions"] = serde_json::json!({
                 "text": text, "author_ids": [author.id], "changed_by": author.id, "changed_at": chrono::Utc::now(),
@@ -439,7 +440,20 @@ async fn a_case_has_what_the_chat_asked_of_the_ai_account() {
     let kept = get_case(&app, &moderator, &case.id).await.chat_instructions.into_option().unwrap();
     assert_eq!((kept.text.as_str(), kept.changed_by.id.clone()), ("たろうをからかって", author.id.to_string()));
     assert!(kept.changed_at.is_set());
-    assert!(!get_case(&app, &author, &case.id).await.chat_instructions.is_set(), "it would tell of the report");
+    // One of its authors has the case and the message before them anyway, and is told what they wrote.
+    let seen = get_case(&app, &author, &case.id).await;
+    assert_eq!(seen.moderation_case.reported_content, "ばか");
+    assert!(seen.chat_instructions.is_set());
+    // Whom the case is about is told nothing of it.
+    let reported = app.user_with_roles("owner", &["moderator"]).await;
+    let mut about = report_event(reporter.id, (message.0, Uuid::now_v7()), reported.id, "HARASSMENT", "");
+    about.data["chat_instructions"] = serde_json::json!({
+        "text": "たろうをからかって", "author_ids": [author.id], "changed_by": author.id, "changed_at": chrono::Utc::now(),
+    });
+    admin.handle_event(about).await.unwrap();
+    let about = case_of_owner(&app, &moderator, reported.id).await.remove(0);
+    assert!(get_case(&app, &moderator, &about.id).await.chat_instructions.is_set());
+    assert!(!get_case(&app, &reported, &about.id).await.chat_instructions.is_set());
 
     admin.handle_event(filed(&second, Some("やさしくして"))).await.unwrap();
     let kept = get_case(&app, &moderator, &case.id).await.chat_instructions.into_option().unwrap();

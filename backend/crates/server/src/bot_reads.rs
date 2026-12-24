@@ -12,8 +12,8 @@ use tokuly_core::time::ts;
 use tokuly_proto::{
     chat::*,
     common::LatLng,
-    geo::{LocationSample, ReportLocationsRequest},
-    plans::{CreatePlanRequest, PlanPlace, PlanTime, plan_time},
+    geo::{GhostMode, LocationSample, ReportLocationsRequest, SetGhostModeRequest},
+    plans::{CreatePlanRequest, PlanPlace, PlanTime, RemovePlanParticipantRequest, plan_time},
     school::{CreateTermRequest, TimetableAudience, UpdateTermRequest},
     social::{RemoveFriendRequest, SendFriendRequestRequest, send_friend_request_request::Target},
 };
@@ -164,11 +164,16 @@ impl Bot {
 
     /// The timetable of `owner`, shown to their friends.
     async fn share_timetable(&self, owner: &TestUser) -> String {
+        self.share_term(owner, -30, 60).await
+    }
+
+    /// A term of `owner`'s between two days counted from today, shown to their friends.
+    async fn share_term(&self, owner: &TestUser, start: i64, end: i64) -> String {
         let today = Utc::now().date_naive();
         let request = CreateTermRequest {
             name: "1学期".into(),
-            start_date: (today - Duration::days(30)).to_string(),
-            end_date: (today + Duration::days(60)).to_string(),
+            start_date: (today + Duration::days(start)).to_string(),
+            end_date: (today + Duration::days(end)).to_string(),
             ..Default::default()
         };
         let term = self.call_as(owner, "school.v1.TimetableService/CreateTerm", &request).await;
@@ -180,6 +185,21 @@ impl Bot {
     async fn show_timetable(&self, owner: &TestUser, term_id: &str, audience: TimetableAudience) {
         let request = UpdateTermRequest { term_id: term_id.into(), audience: audience.into(), ..Default::default() };
         self.call_as(owner, "school.v1.TimetableService/UpdateTerm", &request).await;
+    }
+
+    /// `who` is seen on the map, by the rule `mode`.
+    async fn on_the_map(&self, who: &TestUser, mode: GhostMode) {
+        let rule = SetGhostModeRequest { mode: mode.into(), ..Default::default() };
+        self.call_as(who, "geo.v1.LocationService/SetGhostMode", &rule).await;
+        let sample = LocationSample {
+            position: LatLng { lat: 35.6581, lng: 139.7017, ..Default::default() }.into(),
+            accuracy_meters: 8.0,
+            recorded_at: ts(Utc::now()),
+            foreground: true,
+            ..Default::default()
+        };
+        let here = ReportLocationsRequest { samples: vec![sample], ..Default::default() };
+        self.call_as(who, "geo.v1.LocationService/ReportLocations", &here).await;
     }
 
     async fn unfriend(&self, friend: &TestUser) {
@@ -240,19 +260,93 @@ async fn an_earlier_answer_goes_along_only_while_the_asker_would_still_be_shown_
 
     // The map, the same.
     bot.befriend(&hana).await;
-    let sample = LocationSample {
-        position: LatLng { lat: 35.6581, lng: 139.7017, ..Default::default() }.into(),
-        accuracy_meters: 8.0,
-        recorded_at: ts(Utc::now()),
-        foreground: true,
-        ..Default::default()
-    };
-    let here = ReportLocationsRequest { samples: vec![sample], ..Default::default() };
-    bot.call_as(&hana, "geo.v1.LocationService/ReportLocations", &here).await;
+    bot.on_the_map(&hana, GhostMode::GHOST_MODE_PRECISE).await;
     assert_eq!(names(&bot.look("friends_on_map", json!({})).await), ["hanahana"]);
     assert!(again().await);
     bot.unfriend(&hana).await;
     assert!(!again().await);
+}
+
+/// A friend who shows less than before takes that back from the bot too, as from the asker's map: the
+/// exact position once they show a rough area, one term of a timetable while another is still shared.
+#[tokio::test]
+async fn an_earlier_answer_ends_when_the_friend_shows_less() {
+    let bot = Bot::start().await;
+    let hana = bot.friend("hanahana").await;
+    let again = async || bot.ask("ありがとう").await.contains("hanahana");
+
+    bot.on_the_map(&hana, GhostMode::GHOST_MODE_PRECISE).await;
+    let told = bot.look("friends_on_map", json!({})).await;
+    assert!(told["friends"][0].get("approximate").is_none(), "{told}");
+    assert!(again().await);
+    // Freezing reads like a phone that stopped reporting: the asker's map keeps the pin, and so does the bot.
+    bot.on_the_map(&hana, GhostMode::GHOST_MODE_FROZEN).await;
+    assert!(again().await);
+    bot.on_the_map(&hana, GhostMode::GHOST_MODE_BLURRED).await;
+    assert!(!again().await, "the exact position is taken back");
+    let told = bot.look("friends_on_map", json!({})).await;
+    assert_eq!(told["friends"][0]["approximate"], true);
+    assert!(again().await);
+    bot.on_the_map(&hana, GhostMode::GHOST_MODE_PRECISE).await;
+    assert!(again().await, "a rough area is no more than the asker sees now");
+    bot.allow(BotTool::BOT_TOOL_MAP, false).await;
+
+    bot.share_term(&hana, -30, 60).await;
+    let next = bot.share_term(&hana, 61, 120).await;
+    let from = (Utc::now().date_naive() + Duration::days(70)).to_string();
+    assert_eq!(names(&bot.look("friend_timetables", json!({ "from": from })).await), ["hanahana"]);
+    assert!(again().await);
+    bot.show_timetable(&hana, &next, TimetableAudience::TIMETABLE_AUDIENCE_NOBODY).await;
+    assert!(!again().await, "the term it was about is not shared any more");
+    // An answer about the other one stays.
+    assert_eq!(names(&bot.look("friend_timetables", json!({})).await), ["hanahana"]);
+    assert!(again().await);
+}
+
+/// What a lookup gave one member reaches no other through a group: neither the answer nor a copy of it
+/// goes into the request of whoever asks there.
+#[tokio::test]
+async fn in_a_group_nothing_a_lookup_gave_one_member_goes_along_with_anothers_question() {
+    let mut bot = Bot::start().await;
+    let hana = bot.friend("hanahana").await;
+    let ren = bot.friend("ren").await;
+    bot.share_timetable(&hana).await;
+    bot.look("friend_timetables", json!({})).await;
+    assert!(bot.ask("ありがとう").await.contains("hanahana"), "it goes along in the asker's own conversation");
+    let answer: String = sqlx::query_scalar(
+        "SELECT id::text FROM chat_messages WHERE conversation_id = $1::uuid AND text LIKE '%hanahana%'",
+    )
+    .bind(&bot.conversation_id)
+    .fetch_one(&bot.app.core.db)
+    .await
+    .unwrap();
+    let account: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE handle = 'tokuly_bot'")
+        .fetch_one(&bot.app.core.db)
+        .await
+        .unwrap();
+
+    let group = json!({ "name": "なかま", "memberIds": [ren.id.to_string()] });
+    let group = bot.call("chat.v1.ConversationService/CreateGroup", &group).await;
+    let group = group["conversation"]["id"].as_str().unwrap().to_owned();
+    let joins = json!({ "conversationId": group, "userIds": [account.to_string()] });
+    bot.call("chat.v1.ConversationService/AddMembers", &joins).await;
+    let yes = SetAiMessageConsentRequest { allow: true, wording: 4, ..Default::default() };
+    bot.call("chat.v1.AssistService/SetAiMessageConsent", &yes).await;
+    let copy = json!({ "messageIds": [answer], "conversationIds": [group], "clientId": Uuid::now_v7().to_string() });
+    let copied = bot.call("chat.v1.MessageService/ForwardMessages", &copy).await;
+    assert!(copied.to_string().contains("hanahana"), "the members read it: the asker sent it to them");
+
+    // The asker's own question there looks up nothing, and what they said there is theirs.
+    bot.conversation_id = group;
+    let asked = bot.ask("LOOK friend_timetables {} @tokuly_bot").await;
+    assert!(!asked.contains("hanahana") && !asked.contains("\"tools\""), "{asked}");
+    let settings = bot.call_as(&ren, "chat.v1.AssistService/GetAssistSettings", &json!({})).await;
+    let agreed = json!({ "enabled": true, "agreedRecipient": settings["settings"]["recipient"], "agreedWording": 3 });
+    bot.call_as(&ren, "chat.v1.AssistService/SetBotEnabled", &agreed).await;
+    bot.asker = ren;
+    let asked = bot.ask("@tokuly_bot なんて言ってた？").await;
+    assert!(asked.contains("asker: ") || asked.contains("member1: "), "the asker's own words go along: {asked}");
+    assert!(!asked.contains("hanahana"), "{asked}");
 }
 
 /// Friends who did not say yes take no room from those who did, whoever does not fit is told apart
@@ -380,4 +474,16 @@ async fn a_plan_names_nobody_and_goes_without_the_words_of_who_did_not_say_yes()
     assert_eq!(keys(&told), ["hosting", "my_answer", "when", "withheld"]);
     assert_eq!(told["plans"][0]["my_answer"], "invited");
     assert!(!bot.ask("ありがとう").await.contains("カラオケ"));
+
+    // The answer with the time alone ends as well once the asker is not in the plan.
+    let last = async || bot.ask("ありがとう").await.contains("my_answer");
+    assert!(last().await);
+    let id: String = sqlx::query_scalar("SELECT id::text FROM plans WHERE host_id = $1")
+        .bind(mika.id)
+        .fetch_one(&bot.app.core.db)
+        .await
+        .unwrap();
+    let out = RemovePlanParticipantRequest { plan_id: id, user_id: bot.asker.id.to_string(), ..Default::default() };
+    bot.call_as(&mika, "plans.v1.PlanService/RemovePlanParticipant", &out).await;
+    assert!(!last().await);
 }

@@ -681,8 +681,8 @@ message GetCaseResponse {
   repeated CaseUpload uploads = 6;
   // For a chat message: what the members of its chat asked of Tokuly Bot there,
   // as it stood at the latest report that carried it. Unset when there was
-  // nothing, once one of its authors erased their account, and for a caller who
-  // is one of them.
+  // nothing, once one of its authors erased their account, and in a case about
+  // the caller.
   CaseChatInstructions chat_instructions = 7;
 }
 

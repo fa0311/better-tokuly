@@ -1,6 +1,6 @@
 -- An earlier answer of Tokuly Bot goes along with a later question only while the asker would still be shown what it
 -- was made from (#92). So the lookups an answer drew on are kept with it: which tool, asked with what, and whose things
--- it gave, as [{"tool", "arguments", "shown": {<thing>: [<person>]}}].
+-- it gave, as [{"tool", "arguments", "shown": {<thing>: {"people": [<person>], "granted": [<part>]}}}].
 --
 -- NULL: not known, and the answer is not read again. That is so for the answers in the bot's direct conversations until
 -- now, which may hold what a tool gave. The answers themselves stay as they are.

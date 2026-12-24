@@ -17,9 +17,9 @@ use super::{
     calendar::Calendar,
     grid,
     resolve::{self, EVERY},
-    terms::{self, AUDIENCE_CHOSEN, AUDIENCE_FRIENDS, TermRow},
+    terms::{self, TermRow},
 };
-use crate::{School, local, subjects, text};
+use crate::{School, assistant::SharedTimetable, local, subjects, text};
 
 const MAX_COMPARED: usize = 50;
 const MAX_FREE_DAYS: i32 = 7;
@@ -41,18 +41,33 @@ impl School {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM school_terms t
              WHERE t.user_id = ANY($1) AND t.is_current
-               AND (t.audience = {AUDIENCE_FRIENDS}
-                    OR (t.audience = {AUDIENCE_CHOSEN} AND EXISTS (SELECT 1 FROM school_term_shares s WHERE s.term_id = t.id AND s.user_id = $2)))
+               AND {}
                AND ($3::uuid IS NULL OR t.user_id > $3)
                AND {}
              ORDER BY t.user_id LIMIT $4",
             terms::COLUMNS,
+            terms::shared_with("$2"),
             crate::account_is_active("t.user_id")
         )))
         .bind(friends)
         .bind(viewer)
         .bind(after)
         .bind(limit)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    /// Of `friends`, those whose current term is shared with `viewer`, each with all their terms that are.
+    pub(crate) async fn shared_terms(&self, viewer: Uuid, friends: &[Uuid]) -> AppResult<Vec<SharedTimetable>> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT t.user_id AS owner, array_agg(t.id) AS terms FROM school_terms t
+             WHERE t.user_id = ANY($1) AND {} AND {}
+             GROUP BY t.user_id HAVING bool_or(t.is_current) ORDER BY t.user_id",
+            terms::shared_with("$2"),
+            crate::account_is_active("t.user_id")
+        )))
+        .bind(friends)
+        .bind(viewer)
         .fetch_all(&self.core.db)
         .await?)
     }
