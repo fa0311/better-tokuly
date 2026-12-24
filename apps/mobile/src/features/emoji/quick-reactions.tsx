@@ -1,3 +1,4 @@
+import { QUICK_COUNT, quickEmoji } from "@tokuly/core/emoji";
 import { SmilePlus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -7,35 +8,24 @@ import { NS, useDeck, useRecentEmoji } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { choiceOf, type EmojiOffer, offers } from "./picker";
 
-/** How many emoji the row offers in one tap, beside "more". */
-export const QUICK_COUNT = 6;
-
 /**
- * The emoji a reaction row offers in one tap: the ones the viewer already
- * gave first (so they can be taken back), then their deck, then what they
- * used last, only what `offer` takes.
+ * The emoji a reaction row offers in one tap (`quickEmoji`), only what `offer` takes; `undefined`
+ * until the deck is read.
  */
-export function useQuickEmoji(
-  offer: EmojiOffer,
-  selected: readonly string[] = [],
-  count = QUICK_COUNT,
-): string[] {
+function useQuickEmoji(offer: EmojiOffer, selected: readonly string[]): string[] | undefined {
   const catalog = useCatalog();
   const deck = useDeck();
   const recent = useRecentEmoji();
-  const source = [
-    ...selected,
-    ...(deck.data?.items ?? []).map((item) => item.emoji),
-    ...(recent.data ?? []).map((item) => item.emoji),
-  ];
-  const quick: string[] = [];
-  for (const emoji of source) {
-    if (quick.length >= count) break;
-    if (quick.includes(emoji)) continue;
-    const choice = choiceOf(catalog, undefined, emoji);
-    if (choice && offers(offer, choice)) quick.push(emoji);
-  }
-  return quick;
+  if (deck.isPending || recent.isPending) return undefined;
+  return quickEmoji({
+    selected,
+    deck: deck.data?.items,
+    recent: recent.data,
+    takes: (emoji) => {
+      const choice = choiceOf(catalog, undefined, emoji);
+      return choice !== undefined && offers(offer, choice);
+    },
+  });
 }
 
 /**
@@ -74,7 +64,12 @@ export function QuickReactions({
     } ${disabled ? "opacity-50" : "active:opacity-70"}`;
   return (
     <View testID="quick-reactions" className="flex-row justify-around px-2 pb-2">
-      {quick.map((emoji) => {
+      {/* The row keeps its places while the deck is read. */}
+      {!quick &&
+        Array.from({ length: QUICK_COUNT }, (_, index) => (
+          <View key={index} className={cell(false)} />
+        ))}
+      {quick?.map((emoji) => {
         const on = selected.includes(emoji);
         const custom = emoji.startsWith(":") ? choiceOf(catalog, undefined, emoji) : undefined;
         return (

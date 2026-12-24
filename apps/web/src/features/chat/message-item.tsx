@@ -29,7 +29,6 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { TranslationBlock, useIsTranslated, useToggleTranslation } from "./assist";
 import { useConversationContext } from "./conversation-context";
-import { QUICK_REACTIONS } from "./emoji";
 import { errorMessage } from "./errors";
 import { useLive } from "./live";
 import { isVisual } from "./media-parts";
@@ -224,7 +223,7 @@ function BubbleRow({
     ? {
         label: t("message.react"),
         items: [
-          ...QUICK_REACTIONS.map((emoji) => ({
+          ...context.quickReactions.map((emoji) => ({
             key: emoji,
             label: t("message.reactWith", { emoji }),
             content: emoji as ReactNode,
@@ -310,7 +309,7 @@ function BubbleRow({
               )}
             >
               {canReact &&
-                QUICK_REACTIONS.slice(0, 3).map((emoji) => (
+                context.quickReactions.slice(0, 3).map((emoji) => (
                   <button
                     key={emoji}
                     type="button"

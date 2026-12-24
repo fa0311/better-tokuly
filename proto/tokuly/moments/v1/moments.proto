@@ -26,8 +26,9 @@ syntax = "proto3";
 // - Reactions are **RealMoji** (a selfie making one of six faces, kept in
 //   the reactor's library) or stamps. One per person and moment.
 // - The **location** a moment was taken at is shown to a viewer only
-//   while that viewer sees the poster's precise live location on the map
-//   (ghost mode, see tokuly.geo.v1); everyone else gets none.
+//   if they saw the poster's precise location on the map then and the poster
+//   does not hide it from them now (ghost mode, see tokuly.geo.v1); everyone
+//   else gets none.
 // - Past days stay in the owner's calendar; friends see only the current
 //   day.
 //
@@ -146,8 +147,8 @@ service MomentAdminService {
 //   owner's friend and in its audience (friends, close friends, or one of
 //   the owner's circles): never across a block either way, never of a
 //   suspended or deleted account. Otherwise it is VLOG_NOT_FOUND.
-// - The location follows the rule of a moment's: shown to a viewer only
-//   while they see the owner's precise live position.
+// - The location follows the rule of a moment's: shown only to a
+//   viewer who saw the owner's precise position then and may see it now.
 // - Replies are comments on the subject SUBJECT_TYPE_VLOG
 //   (tokuly.engagement.v1); a vlog is reported the same way.
 service VlogService {
@@ -241,8 +242,9 @@ message Moment {
   bool mine = 15;
   // Only on the owner's own moments.
   MomentAudience audience = 16;
-  // Where it was taken, only for viewers who see the owner's precise
-  // location right now (and never while locked).
+  // Where it was taken, only for viewers who saw the owner's precise
+  // location then and whom the owner does not hide from now (and never while
+  // locked).
   tokuly.common.v1.Where where = 17;
 }
 

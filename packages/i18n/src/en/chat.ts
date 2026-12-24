@@ -438,7 +438,7 @@ export default {
     title: "Send to a friend",
     search: "Search chats and friends",
     friends: "Friends",
-    note: "Add a note (optional)",
+    note: "Add a message (optional)",
     send: "Send ({{count}})",
     done_one: "Sent to {{count}} chat!",
     done_other: "Sent to {{count}} chats!",

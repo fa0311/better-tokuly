@@ -240,6 +240,10 @@ viewer's own, asks each domain at most once, and costs nothing for types that fo
 A domain whose content is made from another's says so in its `SubjectResolver`: `follows_a_source` returns true and
 `withheld_by_source` answers. Events still carry the rest: what the content's own owner changed, and deletion.
 
+Whoever has shown such a copy and must take it back when the source closes follows the source's events and asks
+`core.subjects.made_from(source_type, source_id)` what was made from it (`SubjectResolver::made_from`; the source is a
+video, a stream, or an account for all its footage).
+
 ## Events
 
 Events go through a transactional outbox into the `EVENTS` JetStream stream (`tokuly_core::events`), so an
@@ -323,12 +327,14 @@ is an entity the transaction creates.
 | `engagement.reaction.changed`, `engagement.share.recorded` | `subject` | the statistics row of the subject |
 | `engagement.report.created` | `report` | new |
 | `federation.interaction.edited`, `federation.interaction.withdrawn` | `interaction` | the interaction when withdrawn; nothing when edited |
-| `geo.recap.deleted` | `user` | the traveller's recap and its trip |
+| `feed.activity.kind_hidden` | `user` | a lock per user |
+| `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted or changed (a recap with its trip) |
 | `identity.export.ready` | `export` | the export |
 | `identity.profile.updated` | `user` | the account's `profile_extras` |
 | `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
+| `live.owner.suspended` | `user` | the streams of the account |
 | `live.stream.archived`, `live.stream.deleted`, `live.stream.ended`, `live.stream.started`, `live.stream.visibility_changed` | `stream` | the stream |
 | `live.stream.viewed` | `none` | — |
 | `media.asset.deleted`, `media.asset.failed`, `media.asset.flagged`, `media.asset.hold_changed`, `media.asset.playable`, `media.asset.ready` | `asset` | the asset |
@@ -360,8 +366,9 @@ is an entity the transaction creates.
 | `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
 | `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
+| `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
-| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.restricted`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
 
 <!-- event-keys:end -->

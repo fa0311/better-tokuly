@@ -13,6 +13,7 @@ use tokuly_social::graph;
 use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
+    fanout::{Cause, PinNews, Recipients},
     footprints::FootprintSnapshot,
     state::Pin,
     visibility::{self, Sight},
@@ -34,8 +35,8 @@ fn frozen_copy(ctx: &OwnerCtx, viewer: Option<Uuid>, pin: Option<&Pin>, now: Dat
         // Already frozen (by this rule or, for an override, by the default):
         // the viewer keeps the pin they have. Freezing again must not refresh it.
         Some(rule) if rule.mode == FROZEN => rule.frozen.clone(),
-        Some(rule) if rule.mode == BLURRED => pin.map(|pin| FrozenPin { pin: pin.clone(), base: BLURRED }),
-        _ => pin.map(|pin| FrozenPin { pin: pin.clone(), base: PRECISE }),
+        Some(rule) if rule.mode == BLURRED => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
+        _ => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
     }
 }
 
@@ -96,8 +97,7 @@ impl Geo {
         self.unlock_user(lock).await;
         let lifted = lifted?;
         if lifted {
-            self.sight_changed(owner).await?;
-            self.refresh_friends(owner).await?;
+            self.sight_changed(owner, PinNews::Shown(Recipients::Friends, Cause::Refresh)).await?;
         }
         Ok(())
     }
@@ -133,13 +133,11 @@ impl Geo {
         hidden?;
         removed?;
         // Friends who are under that default now lose the pin they have.
-        self.sight_changed(owner).await?;
         let ctx = self.ctx_of(owner).await?;
         let now = Utc::now();
         let mut friends = graph::friend_ids(&self.core, owner).await?;
         friends.retain(|friend| matches!(visibility::sight(&ctx, *friend, now), Sight::Frozen(None)));
-        self.push_removed(&friends, owner).await;
-        Ok(())
+        self.sight_changed(owner, PinNews::Removed(&friends)).await
     }
 
     async fn forget_positions_before(&self, owner: Uuid, at: DateTime<Utc>) -> AppResult<()> {
@@ -303,7 +301,7 @@ impl Geo {
         .filter(|(before, _)| before.mode != PRECISE && !rule.fresh);
         let frozen = match (rule.mode == FROZEN, rule.fresh) {
             (false, _) => None,
-            (true, true) => pin.map(|pin| FrozenPin { pin: pin.clone(), base: PRECISE }),
+            (true, true) => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
             (true, false) => frozen_copy(ctx, rule.viewer, pin, now),
         };
         let frozen = frozen.and_then(|frozen| serde_json::to_value(frozen).ok());
@@ -449,19 +447,14 @@ impl Geo {
         self.unlock_user(lock).await;
         stored?;
 
-        // Who sees the owner precisely changed: what they share with people
-        // who no longer do ends now, whatever the owner does next.
-        self.sight_changed(owner).await?;
         // Show the people affected their new view at once — except when
         // freezing: a frozen pin must not so much as twitch.
-        if mode != FROZEN {
-            if viewers.is_empty() {
-                self.refresh_friends(owner).await?;
-            } else {
-                self.refresh_viewers(owner, &viewers).await?;
-            }
-        }
-        Ok(())
+        let pin = match (mode, viewers.as_slice()) {
+            (FROZEN, _) => PinNews::Still,
+            (_, []) => PinNews::Shown(Recipients::Friends, Cause::Refresh),
+            (_, some) => PinNews::Shown(Recipients::Only(some), Cause::Refresh),
+        };
+        self.sight_changed(owner, pin).await
     }
 
     /// An SOS ended. The people it alerted saw the owner's live pin until
@@ -542,7 +535,7 @@ impl Geo {
                         let frozen = match (default.mode == FROZEN, &expired.frozen) {
                             (false, _) => None,
                             (true, Some(copy)) if expired.mode == FROZEN => Some(copy.clone()),
-                            (true, _) => pin.map(|pin| FrozenPin { pin: pin.clone(), base: BLURRED }),
+                            (true, _) => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
                         };
                         ended += sqlx::query(
                             "UPDATE geo_ghost_rules SET mode = $3, since = $4, until = $5, frozen = $6 WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
@@ -605,11 +598,9 @@ impl Geo {
         self.unlock_user(lock).await;
         let ended = stored?;
 
-        self.sight_changed(owner).await?;
-        let refreshed =
-            if default_ended { self.refresh_friends(owner).await } else { self.refresh_viewers(owner, viewers).await };
-        if let Err(e) = refreshed {
-            tracing::warn!(%owner, error = %e, "could not refresh pins after a ghost rule ended");
+        let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
+        if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
+            tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
         }
         Ok(ended)
     }
@@ -647,7 +638,7 @@ mod tests {
         let now = Utc::now();
         let live = pin(35.0);
         let copy = frozen_copy(&ctx(GhostConfig::default()), None, Some(&live), now).unwrap();
-        assert_eq!((copy.pin.lat, copy.base), (35.0, PRECISE));
+        assert_eq!((copy.pin.unwrap().lat, copy.base), (35.0, PRECISE));
         let blurred = ctx(GhostConfig { everyone: Some(rule(BLURRED, None)), ..Default::default() });
         assert_eq!(frozen_copy(&blurred, None, Some(&live), now).unwrap().base, BLURRED);
         // A friend with their own override is frozen from what the override showed.
@@ -660,7 +651,7 @@ mod tests {
     #[test]
     fn freezing_again_keeps_the_first_copy() {
         let now = Utc::now();
-        let original = FrozenPin { pin: pin(35.0), base: PRECISE };
+        let original = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
         let frozen = ctx(GhostConfig { everyone: Some(rule(FROZEN, Some(original.clone()))), ..Default::default() });
         let moved = pin(36.0);
         assert_eq!(frozen_copy(&frozen, None, Some(&moved), now), Some(original.clone()));
@@ -669,14 +660,15 @@ mod tests {
     }
 
     #[test]
-    fn freezing_without_a_position_keeps_nothing() {
-        assert_eq!(frozen_copy(&ctx(GhostConfig::default()), None, None, Utc::now()), None);
+    fn freezing_without_a_position_keeps_how_the_owner_was_seen() {
+        let copy = frozen_copy(&ctx(GhostConfig::default()), None, None, Utc::now());
+        assert_eq!(copy, Some(FrozenPin { pin: None, base: PRECISE }));
     }
 
     #[test]
     fn an_expired_frozen_rule_does_not_carry_over() {
         let now = Utc::now();
-        let stale = FrozenPin { pin: pin(35.0), base: PRECISE };
+        let stale = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
         let expired = GhostRule {
             mode: FROZEN,
             since_ms: 0,
@@ -686,6 +678,6 @@ mod tests {
         };
         let config = ctx(GhostConfig { everyone: Some(expired), ..Default::default() });
         let fresh = frozen_copy(&config, None, Some(&pin(36.0)), now).unwrap();
-        assert_eq!(fresh.pin.lat, 36.0);
+        assert_eq!(fresh.pin.unwrap().lat, 36.0);
     }
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { isNotFound, type notes, toMillis } from "@tokuly/api";
-import { listKeys } from "@tokuly/core/notes";
+import { ANTENNAS_MAX, antennaSourceKey, antennaWords, listKeys } from "@tokuly/core/notes";
 import { MoreHorizontal, Pencil, Plus, Radio, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,8 +12,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { ANTENNAS_MAX } from "./antenna-rules";
-import { AntennaEditor, sourceKey } from "./antennas-editor";
+import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
 import { ComposeButton, NotesPage } from "./shell";
@@ -24,13 +23,12 @@ import { Timeline, type TimelineHandle } from "./timeline";
 function useAntennaSummary() {
   const { t, i18n } = useTranslation("notelists");
   return (antenna: notes.Antenna) => {
-    const words = antenna.keywords.map((group) => group.words.join(" + ")).join(" / ");
     const caught = antenna.lastMatchedAt
       ? t("antennas.lastMatched", { time: noteAge(toMillis(antenna.lastMatchedAt), i18n.language) })
       : t("antennas.never");
     return {
-      words: words || t("antennas.noKeywords"),
-      details: [t(`antennas.source.${sourceKey(antenna.source)}`), caught].join(" · "),
+      words: antennaWords(antenna) || t("antennas.noKeywords"),
+      details: [t(`antennas.source.${antennaSourceKey(antenna.source)}`), caught].join(" · "),
     };
   };
 }

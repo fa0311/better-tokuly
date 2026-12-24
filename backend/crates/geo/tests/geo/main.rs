@@ -8,6 +8,7 @@ mod footprints;
 mod gatherings;
 mod ghost;
 mod ghost_property;
+mod gone;
 mod happenings;
 mod history;
 mod hooks;

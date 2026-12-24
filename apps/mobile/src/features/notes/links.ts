@@ -3,8 +3,7 @@ import type { LinkTarget } from "#/seams/links";
 
 /**
  * The server's notes paths: what the phone has opens here; the rest of
- * `/notes` (editing antennas) stays the web's,
- * signed in, in the web view.
+ * `/notes` stays the web's, signed in, in the web view.
  */
 export default [
   { path: /^\/notes$/, screen: () => "/notes" },
@@ -23,6 +22,7 @@ export default [
   { path: /^\/notes\/channels\/([^/]+)$/, screen: (match) => `/notes/channels/${match[1]}` },
   { path: /^\/notes\/lists$/, screen: () => "/notes/lists" },
   { path: /^\/notes\/lists\/([^/]+)$/, screen: (match) => `/notes/lists/${match[1]}` },
+  { path: /^\/notes\/antennas$/, screen: () => "/notes/antennas" },
   { path: /^\/notes\/antennas\/([^/]+)$/, screen: (match) => `/notes/antenna/${match[1]}` },
   {
     path: /^\/notes\/(?!channels$|lists$|antennas$)([^/]+)$/,

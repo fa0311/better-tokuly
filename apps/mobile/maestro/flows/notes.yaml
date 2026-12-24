@@ -107,6 +107,8 @@ env:
     visible: ${output.mine}
     timeout: 15000
 - assertVisible: { id: "note-poll" }
+# On top, under the stories: the list has not moved past them.
+- assertVisible: { id: "story-tray" }
 
 # A note for later: it goes to the drafts with its time instead of the timeline.
 - tapOn: { id: "notes-compose" }

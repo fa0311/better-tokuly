@@ -11,8 +11,6 @@ import * as v from "valibot";
  * notes' rules.
  */
 
-/** Antennas one person may have (`MAX_ANTENNAS`). */
-export const ANTENNAS_MAX = 5;
 export const ANTENNA_NAME_MAX = 30;
 /** Keyword groups an antenna may have (`AntennaInput.keywords`). */
 export const KEYWORD_GROUPS_MAX = protoMaxItems(notes.AntennaInputSchema, "keywords");

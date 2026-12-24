@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, notes } from "@tokuly/api";
-import { charCount, listKeys, notesKeys } from "@tokuly/core/notes";
+import { ANTENNA_SOURCES, charCount, listKeys, notesKeys } from "@tokuly/core/notes";
 import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -31,17 +31,6 @@ import {
 } from "./antenna-rules";
 import { antennaClient, useLists, useUserSearch } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
-
-export const SOURCES = [
-  { value: notes.AntennaSource.EVERYONE, key: "everyone" },
-  { value: notes.AntennaSource.FOLLOWING, key: "following" },
-  { value: notes.AntennaSource.LIST, key: "list" },
-  { value: notes.AntennaSource.USERS, key: "users" },
-] as const;
-
-export function sourceKey(source: notes.AntennaSource): (typeof SOURCES)[number]["key"] {
-  return SOURCES.find((item) => item.value === source)?.key ?? "everyone";
-}
 
 /** Creating an antenna (`antenna` absent) or changing one. */
 export function AntennaEditor({
@@ -148,7 +137,7 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
                 {t("antennaEditor.source")}
               </legend>
               <div className="grid grid-cols-2 gap-2">
-                {SOURCES.map((item) => (
+                {ANTENNA_SOURCES.map((item) => (
                   <label
                     key={item.key}
                     className={cn(

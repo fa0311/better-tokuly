@@ -527,11 +527,13 @@ async fn other_domains_events_are_followed() {
         row.suspended && row.is_ended(),
         "a late `unbanned` does not reinstate a banned account, and its stream is off air"
     );
+    assert_eq!(ctx.app.events("live.owner.suspended").await.len(), 1);
     assert_eq!(ctx.get_stream(Some(&bob), &card(&pictured).id).await.unwrap_err().reason, "STREAM_NOT_FOUND");
     assert_eq!(ctx.search_docs(&card(&pictured).id).await.pop().unwrap(), None);
     sqlx::query("UPDATE users SET banned_at = NULL WHERE id = $1").bind(alice.id).execute(db).await.unwrap();
     ctx.deliver_event("identity.user.banned", None, serde_json::json!({ "user_id": alice.id })).await;
     assert!(!ctx.row(&pictured).await.suspended);
+    assert_eq!(ctx.app.events("live.owner.suspended").await.len(), 1, "a late `banned` withholds nothing");
     assert!(ctx.search_docs(&card(&pictured).id).await.pop().unwrap().is_some());
 
     // A deleted channel takes its streams, widgets and chat rules along.

@@ -26,8 +26,8 @@ use crate::{
     channels::{self, ChannelRow, channel_columns},
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, CONTENT_REMOVED, ContentRemoved,
-        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED,
-        UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
+        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, OWNER_SUSPENDED, OwnerSuspended, USER_BANNED, USER_BLOCKED,
+        USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
     feeds, party, playlists, replace, search,
     videos::{self, VideoRow, video_columns},
@@ -358,11 +358,18 @@ impl Video {
             .bind(suspended)
             .execute(&mut *tx)
             .await?;
-        sqlx::query("UPDATE videos SET suspended = $2 WHERE owner_id = $1")
+        let videos = sqlx::query("UPDATE videos SET suspended = $2 WHERE owner_id = $1")
             .bind(user_id)
             .bind(suspended)
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
+        // Said from here, not left to `identity.user.banned`: a reader of that
+        // event may come before this transaction and find the videos open.
+        if suspended && videos > 0 {
+            let withheld = OwnerSuspended { user_id };
+            core_events::emit(&mut *tx, OWNER_SUSPENDED, Key::of("user", user_id), None, &withheld).await?;
+        }
         let owned: Vec<ChannelRow> =
             sqlx::query_as(concat!("SELECT ", channel_columns!(), " FROM channels c WHERE c.owner_id = $1"))
                 .bind(user_id)

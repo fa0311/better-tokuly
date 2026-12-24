@@ -87,10 +87,14 @@ impl StatusLite {
     }
 }
 
-/// A FROZEN rule's copy of the pin, and how it was shown when it froze.
+/// What the viewer of a FROZEN rule was left with: the copy of the pin, and
+/// how it was shown when it froze. A rule without it leaves nothing at all
+/// (the default a minor starts with).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FrozenPin {
-    pub pin: Pin,
+    /// `None`: no position was known then.
+    #[serde(default)]
+    pub pin: Option<Pin>,
     /// `GhostMode` the viewer saw before freezing: 1 precise or 2 blurred.
     pub base: i32,
 }
@@ -344,8 +348,7 @@ impl OwnerCtx {
             .chain(&ghost.age_default)
             .chain(ghost.overrides.values())
             .chain(ghost.lapsed.values())
-            .filter_map(|rule| rule.frozen.as_ref())
-            .map(|frozen| &frozen.pin)
+            .filter_map(|rule| rule.frozen.as_ref()?.pin.as_ref())
     }
 
     /// The user's own place with a label (home, work, school).

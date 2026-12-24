@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, notes } from "@tokuly/api";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -25,6 +26,31 @@ const entry = (id: string, text: string) =>
   });
 
 describe("Timeline", () => {
+  it("has its header from the start: while the notes are read, and when they could not be", async () => {
+    let refuse: (error: Error) => void = () => {};
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getHomeTimeline: () => new Promise((_, reject) => (refuse = reject)),
+      }),
+    } as never);
+    await render(
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <Timeline
+          source={{ kind: "home" }}
+          header={<Text>記憶の列</Text>}
+          empty={{ emoji: "📝", title: "まだないよ" }}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("timeline-loading")).toBeOnTheScreen();
+    expect(screen.getByText("記憶の列")).toBeOnTheScreen();
+    await act(async () => refuse(new Error("down")));
+    await waitFor(() => expect(screen.queryByTestId("timeline-loading")).toBeNull());
+    expect(screen.getByText("記憶の列")).toBeOnTheScreen();
+  });
+
   it("keeps what is on screen until asked, then puts the new notes on top", async () => {
     let home = [entry("a", "さいしょのノート")];
     let reads = 0;

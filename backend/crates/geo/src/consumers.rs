@@ -9,7 +9,7 @@ use tokuly_social::events::{BlockChanged, BumpCreated, FriendAccepted, FriendRem
 
 use crate::{
     Geo,
-    fanout::Recipients,
+    fanout::{PinNews, Recipients},
     geocode::Gazetteer,
     places::{PLACE_COLUMNS, StoredPlace},
 };
@@ -152,9 +152,8 @@ impl Geo {
     /// each other's maps, and nothing they had set up about each other stays.
     async fn stopped_being_friends(&self, a: Uuid, b: Uuid) -> AppResult<()> {
         self.drop_between(a, b).await?;
-        self.push_removed(&[a], b).await;
-        self.push_removed(&[b], a).await;
-        Ok(())
+        self.update_maps(b, PinNews::Removed(&[a])).await?;
+        self.update_maps(a, PinNews::Removed(&[b])).await
     }
 
     /// Drops everything the two had set up about each other.
@@ -193,8 +192,12 @@ impl Geo {
     /// A banned account disappears from its friends' maps.
     async fn hide_user(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
+        // The event came late: the account is back, and so is what it shows.
+        if self.ctx_of(user_id).await?.active {
+            return Ok(());
+        }
         let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
-        self.push_removed(&friends, user_id).await;
+        self.update_maps(user_id, PinNews::Removed(&friends)).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.leave_gathering(user_id).await
     }
@@ -388,13 +391,13 @@ impl Geo {
             .fetch_all(&mut *tx)
             .await?;
         self.forget_recaps(&mut tx, &towards).await?;
+        self.forget_all_wheres(&mut tx, user_id).await?;
         // Each statement removes the rows in which the user is either party.
         const DELETES: &[&str] = &[
             "DELETE FROM geo_ghost_rules WHERE owner_id = $1 OR viewer_id = $1",
             "DELETE FROM geo_saved_places WHERE user_id = $1",
             "DELETE FROM geo_nights WHERE user_id = $1",
             "DELETE FROM geo_visits WHERE user_id = $1",
-            "DELETE FROM geo_wheres WHERE owner_id = $1",
             "DELETE FROM geo_activity_hours WHERE user_id = $1",
             "DELETE FROM geo_day_memos WHERE user_id = $1",
             "DELETE FROM geo_cells WHERE user_id = $1",
@@ -415,6 +418,7 @@ impl Geo {
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
+        self.forget_holding(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
         affected.push(user_id);

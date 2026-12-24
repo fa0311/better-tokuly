@@ -171,6 +171,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/notes/lists/[id].tsx": owner("_app/notes.lists.$listId.tsx", {
       params: (w) => ({ id: w.notes.list }),
     }),
+    "(app)/notes/antennas/index.tsx": owner("_app/notes.antennas.index.tsx"),
     "(app)/notes/antenna/[id].tsx": owner("_app/notes.antennas.$antennaId.tsx", {
       params: (w) => ({ id: w.notes.antenna }),
     }),

@@ -25,7 +25,7 @@ export default {
   },
 
   columns: {
-    "notes-home": "ホーム",
+    "notes-home": "ともだち",
     "notes-following": "フォロー中",
     "notes-global": "みんなのノート",
     "notes-mentions": "メンション",

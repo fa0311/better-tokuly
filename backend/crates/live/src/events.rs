@@ -7,6 +7,7 @@
 //! | `live.stream.deleted` | [`StreamEvent`] | a stream is gone |
 //! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
 //! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
+//! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
 //! | `live.gift.sent` | [`GiftSent`] | coins moved from a viewer to a streamer |
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
@@ -22,6 +23,7 @@ pub const STREAM_ENDED: &str = "live.stream.ended";
 pub const STREAM_DELETED: &str = "live.stream.deleted";
 pub const STREAM_VIEWED: &str = "live.stream.viewed";
 pub const STREAM_ARCHIVED: &str = "live.stream.archived";
+pub const OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const GIFT_SENT: &str = "live.gift.sent";
 pub const CLIP_READY: &str = "live.clip.ready";
 pub const CLIP_DELETED: &str = "live.clip.deleted";
@@ -172,6 +174,12 @@ pub struct FriendRemoved {
 pub struct ContentRemoved {
     pub subject_type: i32,
     pub subject_id: Uuid,
+}
+
+/// Payload of `live.owner.suspended`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OwnerSuspended {
+    pub user_id: Uuid,
 }
 
 /// Payload of the `identity.user.*` events consumed here.

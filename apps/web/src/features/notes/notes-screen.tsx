@@ -1,49 +1,31 @@
+import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
 import { type ReactNode, useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { openCompose } from "./compose-store";
-import { useHomeFeed } from "./feed/api";
-import { HomeFeed, hasMoreThanNotes } from "./feed/home-feed";
-import type { NotesTab } from "./notes-search";
 import { ComposeButton, NotesPage } from "./shell";
-import { Timeline, type TimelineHandle, TimelineSkeleton } from "./timeline";
+import { Timeline, type TimelineHandle } from "./timeline";
 import { TrendingHashtags, TrendingNotes } from "./trending";
 
 /**
- * The notes home: the mixed feed of what friends posted and did (when there
- * is more to it than notes), the friends timeline, everyone's public notes
- * and the notes that mention the viewer, with trends beside them.
+ * The notes home, as the app's: the friends' timeline with their stories above
+ * it, who the viewer follows, everyone's public notes and the notes that
+ * mention the viewer, with trends beside them.
  */
 export function NotesScreen({
-  tab: chosen,
+  tab = "home",
   onTabChange,
   top,
 }: {
   tab?: NotesTab;
-  onTabChange(
-    tab: NotesTab,
-  ): void /** Shown above the list on the feed and friends tabs: the story tray. */;
+  onTabChange(tab: NotesTab): void;
+  /** Shown above the friends' timeline: the story tray. */
   top?: ReactNode;
 }) {
   const { t } = useTranslation("notes");
   const timeline = useRef<TimelineHandle>(null);
-  const feed = useHomeFeed();
-  const mixed = hasMoreThanNotes(feed.data?.pages[0]?.cards ?? []);
-  // The feed tab exists only when the feed has more than notes; until that is known, nothing is picked for the viewer.
-  const tab: NotesTab | undefined =
-    chosen === "feed" && !mixed && !feed.isPending
-      ? "home"
-      : (chosen ?? (feed.isPending ? undefined : mixed ? "feed" : "home"));
-
-  const items = [
-    ...(mixed || chosen === "feed" ? [{ value: "feed" as const, label: t("tabs.feed") }] : []),
-    { value: "home" as const, label: t("tabs.home") },
-    { value: "following" as const, label: t("tabs.following") },
-    { value: "global" as const, label: t("tabs.global") },
-    { value: "mentions" as const, label: t("tabs.mentions") },
-  ];
   const writeFirst = (
     <Button variant="lime" onClick={() => openCompose()}>
       {t("empty.write")}
@@ -52,16 +34,13 @@ export function NotesScreen({
 
   return (
     <NotesPage
-      waitFor={[feed]}
       title={t("title")}
       section="notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       toolbar={
-        // Which tabs there are is known with the feed: until then the rail keeps its line.
         <Tabs<NotesTab>
-          className={feed.isLoading ? "invisible" : undefined}
-          items={items}
-          value={tab ?? "home"}
+          items={NOTES_TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
+          value={tab}
           onChange={onTabChange}
         />
       }
@@ -71,27 +50,13 @@ export function NotesScreen({
         </div>
       }
     >
-      {(tab === "feed" || tab === "home") && top}
+      {tab === "home" && top}
       {tab === "global" && (
         <div className="lg:hidden">
           <TrendingHashtags layout="strip" />
         </div>
       )}
       {tab === "global" && <TrendingNotes />}
-      {tab === undefined && <TimelineSkeleton />}
-      {tab === "feed" && (
-        <HomeFeed
-          ref={timeline}
-          empty={
-            <EmptyState
-              emoji="🫧"
-              title={t("empty.feed")}
-              body={t("empty.feedBody")}
-              action={writeFirst}
-            />
-          }
-        />
-      )}
       {tab === "home" && (
         <Timeline
           key="home"

@@ -16,7 +16,8 @@
 //! - **The person's own position** ([`Wheres::here`]): taken by the server
 //!   from what their phone last reported, never from the request. It is
 //!   recorded only while they show what they post on the map, and reaches a
-//!   viewer only while that viewer sees their precise, live position.
+//!   viewer only if that viewer saw their precise position then and they do
+//!   not hide from them now.
 //! - **A place the person named** ([`Wheres::named`]): a venue they typed or
 //!   picked. It says nothing about where they were, so it follows the
 //!   audience of the thing it belongs to.

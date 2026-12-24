@@ -4,6 +4,7 @@ import { bumpCounter, mapNotes, withConfirmed, withToggle } from "./cache";
 import {
   countNewEntries,
   entryKey,
+  ownNoteOnTop,
   type TimelineData,
   type TimelinePage,
   withFreshEntries,
@@ -129,5 +130,29 @@ describe("withConfirmed", () => {
       liked: true,
       renoted: true,
     });
+  });
+});
+
+describe("the viewer's own new note", () => {
+  const by = (id: string, author: string) =>
+    create(notes.TimelineEntrySchema, { note: note(id, { author: { id: author } }) });
+  const keys = (...entries: notes.TimelineEntry[]) => entries.map(entryKey);
+
+  it("is seen when it comes on top", () => {
+    const old = by("old", "friend");
+    expect(ownNoteOnTop(keys(old), [by("new", "me"), old], "me")).toBe(true);
+    expect(ownNoteOnTop([], [by("new", "me")], "me")).toBe(true);
+  });
+
+  it("is not a friend's note, nor what the first page brought", () => {
+    const old = by("old", "me");
+    expect(ownNoteOnTop(keys(old), [by("new", "friend"), old], "me")).toBe(false);
+    expect(ownNoteOnTop(undefined, [old], "me")).toBe(false);
+    expect(ownNoteOnTop(keys(old), [old], "me")).toBe(false);
+  });
+
+  it("is not an older one that is first because the one above it was deleted", () => {
+    const old = by("old", "me");
+    expect(ownNoteOnTop(keys(by("gone", "friend"), old), [old], "me")).toBe(false);
   });
 });

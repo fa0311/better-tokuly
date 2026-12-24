@@ -26,6 +26,7 @@ export { useCurrentCall } from "./calls/current";
 export { useCallPerson } from "./calls/person";
 export { FriendPicker } from "./friend-picker";
 export { openDirectChat } from "./navigation";
+export { sendDirect } from "./open-direct";
 /** Choosing the one chat something goes on in (what another app shared with the installed app). */
 export { PickChat } from "./pick-chat";
 export { ShareToChat, type ShareToChatProps, shareInto } from "./share-to-chat";

@@ -192,3 +192,29 @@ export function withFreshEntries(
     }),
   };
 }
+
+/**
+ * Whether the viewer's own note just came on top of a timeline that was on
+ * screen: then the list goes to its top to show it. `before` holds the keys of
+ * the entries as they were drawn last (`undefined`: not drawn yet). An older
+ * note of the viewer's that is first because the one above it was deleted is
+ * not a new one.
+ */
+export function ownNoteOnTop(
+  before: readonly string[] | undefined,
+  entries: readonly notes.TimelineEntry[],
+  myId: string | undefined,
+): boolean {
+  const top = entries[0];
+  return (
+    before !== undefined &&
+    top !== undefined &&
+    Boolean(myId) &&
+    top.note?.author?.id === myId &&
+    !before.includes(entryKey(top))
+  );
+}
+
+/** The timelines of the notes home, in the order both clients show them; it opens on the first. */
+export const NOTES_TABS = ["home", "following", "global", "mentions"] as const;
+export type NotesTab = (typeof NOTES_TABS)[number];

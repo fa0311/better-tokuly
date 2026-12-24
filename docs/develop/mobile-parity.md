@@ -84,7 +84,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/notes` (home, following, global, mentions) | `(tabs)/notes`; no ホーム with the friends' log and the stories (#2163, #2164) | partial |
+| `/notes` (friends with their stories, following, everyone, mentions) | `(tabs)/notes`; no trending notes and hashtags on みんな | partial |
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
@@ -93,7 +93,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |
 | profile: add to list, public lists | `notes/lists/profile-lists` | same |
-| `/notes/antennas`, `/notes/antennas/$antennaId` | `notes/antenna/[id]` | partial |
+| `/notes/antennas`, `/notes/antennas/$antennaId` | `notes/antennas/index`, `notes/antenna/[id]`; making and changing one opens the web's page | partial |
 | `/notes/channels` | `notes/channels/index` | same |
 | `/notes/channels/$channelId` | `notes/channels/[id]` | partial |
 | `/notes/clips` | `notes/clips/index` | partial |
@@ -184,7 +184,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
 | `/stories/$storyId` | `stories/story/[storyId]` | same |
-| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights); the web has no reply in words and other quick reactions (#2164) | partial |
+| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights) | same |
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |

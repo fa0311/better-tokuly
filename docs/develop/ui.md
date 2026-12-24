@@ -91,6 +91,12 @@ channel and a community.
 - **The primary items are the same in both apps**, in the same order, with the same names and icons. On a
   phone they are one icon-only pill at the bottom, in both apps and on every tab (each icon carries its name
   for a screen reader); the app floats it over the map and docks it under the other tabs.
+- **ノート is the home of notes and of stories**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
+  みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). The friends' stories are the
+  row above ともだち and nowhere else: a story is a post of a friend, seen where their other posts are, and answered in
+  words it becomes a message in their chat. What friends did besides posting is ログ's ともだち tab and the map, not a
+  tab of the notes. A note one has just posted is on top of every tab that holds one's own (ともだち, フォロー中, and
+  みんな when it is public), and the list goes there to show it.
 - **An area that belongs to a primary item is a sub-page of it**, reached through that item's section switcher
   (as みる switches between 動画, ショート and ライブ) or its header, and is not an entry of the hub.
 - **The hub holds at most twelve entries**, grouped in titled sections. A new area joins an existing entry as a

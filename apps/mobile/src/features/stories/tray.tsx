@@ -4,6 +4,7 @@ import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { nameOf, UserFace, UserName } from "#/components/identity";
+import { Skeleton } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useStoryTray } from "./data";
@@ -57,7 +58,8 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
 export function StoryTray() {
   const { t } = useTranslation("stories");
   const me = useMe();
-  const reels = useStoryTray().data ?? [];
+  const tray = useStoryTray();
+  const reels = tray.data ?? [];
   const myId = me?.user?.id;
   const own = reels.find((reel) => reel.user?.id === myId);
   const others = reels.filter((reel) => reel.user?.id !== myId);
@@ -102,9 +104,21 @@ export function StoryTray() {
           <Plus color="white" size={16} strokeWidth={3} />
         </Pressable>
       </View>
+      {tray.isPending &&
+        [0, 1, 2].map((index) => (
+          <View key={index} className="w-[72px] items-center gap-1">
+            <Skeleton className="size-[70px] rounded-[22px]" />
+            <Skeleton className="h-3 w-12 rounded-full" />
+          </View>
+        ))}
       {others.map((reel) => (
         <Ring key={reel.user?.id} reel={reel} mine={false} />
       ))}
+      {tray.data && others.length === 0 && (
+        <Text className="self-center px-2 pb-4 text-sm font-bold text-ink-faint">
+          {t("tray.empty")}
+        </Text>
+      )}
     </ScrollView>
   );
 }
