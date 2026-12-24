@@ -29,7 +29,10 @@ env:
 - extendedWaitUntil:
     visible: { id: "${'mission-claimed-' + output.mission}" }
     timeout: 15000
-- assertVisible: { id: "quest-coins" }
+# At the top, above the missions; how far down the finished one stands differs by the day.
+- scrollUntilVisible:
+    element: { id: "quest-coins" }
+    direction: UP
 - takeScreenshot: 41-quest-claimed
 
 # The collection, and one badge with the friends who have it.

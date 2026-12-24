@@ -481,6 +481,38 @@ async fn deleting_an_asset_stops_its_transcode() {
     assert_eq!(h.get_asset(&alice, &uploaded.id).await.unwrap_err().reason, "ASSET_NOT_FOUND");
 }
 
+/// A busy phone or browser records a few frames and then only the sound.
+#[tokio::test]
+async fn a_video_whose_picture_ends_early_is_kept_with_a_poster() {
+    let h = start().await;
+    let alice = h.app.user("alice").await;
+    let dir = fixture_dir();
+    let path = dir.path().join("mostly-sound.mp4");
+    ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc2=size=320x180:rate=15:duration=0.1",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=3",
+        "-pix_fmt",
+        "yuv420p",
+        &path.to_string_lossy(),
+    ])
+    .await;
+    // One is made from the source, before the renditions; the other from a rendition.
+    for purpose in [AssetPurpose::ASSET_PURPOSE_VLOG, AssetPurpose::ASSET_PURPOSE_VIDEO] {
+        let uploaded = upload_video(&h, &alice, purpose, &path).await;
+        h.media.process_now(asset_id(&uploaded)).await.unwrap();
+        let asset = h.get_asset(&alice, &uploaded.id).await.unwrap();
+        assert_eq!(asset.status, AssetStatus::ASSET_STATUS_READY, "{purpose:?}: {}", asset.error);
+        let poster = asset.video.as_option().unwrap().poster.as_option().unwrap();
+        assert!(h.media_object(&poster.url).await.is_some());
+    }
+}
+
 #[tokio::test]
 async fn hdr_video_is_tone_mapped_to_sdr() {
     let encoders =

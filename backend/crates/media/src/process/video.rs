@@ -85,16 +85,23 @@ mod stage {
     pub const EXTRAS: i32 = 90;
 }
 
+/// The filters that skip to where the poster is taken, a tenth into the video. A picture that ends
+/// before that (a recording whose sound goes on without it) is held on its last frame until there:
+/// with no frame left, ffmpeg writes no file and calls it a success.
+fn poster_position(duration: f64) -> String {
+    let at = (duration * 0.1).min(10.0);
+    format!("tpad=stop_mode=clone:stop_duration={at:.3},trim=start={at:.3}")
+}
+
 /// A representative frame from early in the video, taken from the top rung.
 /// (Seeking in arbitrary uploads is unreliable; our own renditions are not.)
 fn poster_args(rendition: &Path, duration: f64, out: &Path) -> Args {
-    let at = (duration * 0.1).min(10.0);
     Args::new()
         .input_playlist(rendition)
         .args(["-an", "-vf"])
         // `thumbnail` picks the most typical of the next 24 frames, which
         // avoids black frames and mid-transition blurs.
-        .arg(format!("trim=start={at:.3},thumbnail=24,setsar=1"))
+        .arg(format!("{},thumbnail=24,setsar=1", poster_position(duration)))
         .args(["-frames:v", "1"])
         .strip_metadata()
         .arg(out)
@@ -104,14 +111,14 @@ fn poster_args(rendition: &Path, duration: f64, out: &Path) -> Args {
 /// the frame goes through what the encoder's frames go through. Filtered to the
 /// position as well, not sought.
 fn source_poster_args(source: &Source<'_>, rung: &Rung, duration: f64, out: &Path) -> Args {
-    let at = (duration * 0.1).min(10.0);
     Args::new()
         .input_up_to(source.path, source.limit)
         .arg("-map")
         .arg(format!("0:{}", source.video.index))
         .arg("-vf")
         .arg(format!(
-            "trim=start={at:.3},{}thumbnail=24,scale={}:{}:flags=lanczos,setsar=1",
+            "{},{}thumbnail=24,scale={}:{}:flags=lanczos,setsar=1",
+            poster_position(duration),
             source.frame_filters(),
             rung.width,
             rung.height

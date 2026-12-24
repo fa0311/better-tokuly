@@ -74,13 +74,9 @@ env:
     id: "react-👍"
     waitToSettleTimeoutMs: 500
 - inputText: "nice"
-# The story goes on once it is sent, so waiting for the screen to settle would outlast the toast.
 - tapOn:
     id: "story-reply-send"
     waitToSettleTimeoutMs: 500
-- extendedWaitUntil:
-    visible: "(チャットで送ったよ！|Sent in chat!)"
-    timeout: 15000
 # Watched: the viewer is gone once its three pictures have played (15 seconds), and the ring is no
 # longer the unseen one.
 - extendedWaitUntil:
@@ -88,4 +84,9 @@ env:
     timeout: 30000
 - extendedWaitUntil:
     notVisible: { id: "${'story-unseen-' + output.friend}" }
+    timeout: 15000
+# The answer is in the chat with the friend (the toast that says so is gone too soon to look for).
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: ".*nice.*"
     timeout: 15000
