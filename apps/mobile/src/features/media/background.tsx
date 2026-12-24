@@ -130,7 +130,7 @@ export default function PostsBackground() {
     const resume = () => {
       announceDone(next.current);
       void accountsOnDevice()
-        .then(resumePosts)
+        .then((held) => held && resumePosts(held))
         .catch(() => {});
     };
     resume();

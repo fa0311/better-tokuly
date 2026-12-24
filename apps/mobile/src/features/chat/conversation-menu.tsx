@@ -1,5 +1,5 @@
 import { chat } from "@tokuly/api";
-import { isGroup, isMuted, isUnread } from "@tokuly/core/chat";
+import { isGroup, isMuted, isUnread, peerOf } from "@tokuly/core/chat";
 import {
   Archive,
   ArchiveRestore,
@@ -10,16 +10,19 @@ import {
   Check,
   CheckCheck,
   EyeOff,
+  Lock,
   LogOut,
   MessageSquareDot,
   X,
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import type { SheetAction } from "#/components/action-sheet";
+import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import type { ConversationDialog } from "./conversation-dialogs";
-import { useUnreadOf } from "./data";
+import { useCapabilities, useUnreadOf } from "./data";
+import { useStartSecretTalk } from "./secret/start";
 
 /**
  * The actions on a whole conversation as `ActionSheet` entries, as the web's
@@ -35,6 +38,9 @@ export function useConversationMenu(
   const { colors } = useTheme();
   const actions = useConversationActions();
   const unread = useUnreadOf(conversation);
+  const { secretTalkEnabled } = useCapabilities();
+  const startSecretTalk = useStartSecretTalk();
+  const myId = useMe()?.user?.id ?? "";
   const viewer = conversation?.viewer;
   if (!conversation || !viewer) return [];
   const icon = (Icon: typeof Archive, danger = false) => (
@@ -119,6 +125,21 @@ export function useConversationMenu(
       onPress: () => onDialog({ type: "hide", conversation }),
     },
   );
+  // From a direct conversation, the secret talk with the same person (friends only; the server checks).
+  const peer = peerOf(conversation, myId);
+  if (
+    secretTalkEnabled &&
+    conversation.kind === chat.ConversationKind.DIRECT &&
+    peer &&
+    !peer.deleted &&
+    !conversation.readOnly
+  )
+    entries.unshift({
+      key: "secret",
+      label: t("secret.start"),
+      icon: icon(Lock),
+      onPress: () => void startSecretTalk(peer.id),
+    });
   if (isGroup(conversation))
     entries.push({
       key: "leave",

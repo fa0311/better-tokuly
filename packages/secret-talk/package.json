@@ -13,7 +13,8 @@
     "./talks": "./src/talks.ts",
     "./state": "./src/state.ts",
     "./view": "./src/view.ts",
-    "./idb": "./src/idb.ts"
+    "./idb": "./src/idb.ts",
+    "./sql": "./src/sql.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

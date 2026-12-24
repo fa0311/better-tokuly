@@ -273,10 +273,6 @@ export default {
       left: "A device of {{name}}'s was removed",
       leftYou: "A device of yours was removed",
     },
-    mobileDevices: "See signed-in devices",
-    mobileTitle: "Open secret talks on the web!",
-    mobileBody:
-      "The app doesn't support secret talks yet. Read and send them in Tokuly in your browser.",
   },
   gone: {
     title: "This chat can't be opened",

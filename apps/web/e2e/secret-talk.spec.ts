@@ -66,10 +66,10 @@ async function browserOf(browser: Browser, account: Account, at?: number): Promi
 
 async function openTalk(page: Page, conversationId: string) {
   await page.goto(`/chat/${conversationId}`);
-  // Its keys are ready: the banner is back to its standing line.
-  await expect(page.getByTestId("secret-banner")).toContainText(
-    "つながる前のメッセージは読めないよ",
-  );
+  // This browser is in the group. The banner's words are the same before its keys start to load.
+  const banner = page.getByTestId("secret-banner");
+  await expect(banner).toHaveAttribute("data-status", "ready");
+  await expect(banner).toContainText("つながる前のメッセージは読めないよ");
 }
 
 async function openActions(page: Page, text: string) {

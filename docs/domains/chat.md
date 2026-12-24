@@ -281,12 +281,11 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   from the group's own state and not from the server's list: one's own by the name of their session, each with a
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
   person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
-  on every device that was in the talk, kept there. The app, which does not read secret talks yet, leads to the
-  signed-in devices in the settings.
+  on every device that was in the talk, kept there.
 - **No safety numbers.** Comparing keys out of band finds a server that lies about them. The web gets its code from
   that same server, which could as well send code that shows matching numbers, so they would promise more than they
-  hold; the list and the lines above show a stolen sign-in, the case that happens. To be decided again when the app
-  reads secret talks, since its code does not come from the server.
+  hold; the list and the lines above show a stolen sign-in, the case that happens. The app's code does not come
+  from the server, so between two phones the numbers would hold: whether they get them is still open.
 - **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
   storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
   expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices
@@ -334,14 +333,28 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the report dialog says so; the server cannot check it against the ciphertext.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
-  its storage (`SecretStore`) and its screens (the web: `apps/web/src/features/chat/secret/`). In a browser an
+  its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
   account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
   sign-out. A device reads the messages in order, applying the commits between them, and keeps what each said (MLS
   spends a key on reading; a device cannot read its own messages, so it keeps what it sent). A commit is stored in a
   small envelope that names who made it and the devices the group then holds: a device without state waits for a
   welcome, or starts the group over (a new group with every live device, joined from welcomes) when none of the
-  group's devices is left to add it. Messages already read stay readable. The app lists secret talks and asks to open
-  them on the web.
+  group's devices is left to add it. Messages already read stay readable.
+  A connection that comes back (a phone's app returning from the background) syncs the talks opened before: what came
+  meanwhile was announced to nobody.
+- **On the phone.** Hermes has no WebCrypto: OpenSSL answers in its place (`react-native-quick-crypto`), set up with
+  the engine, so an app that opens no secret talk loads neither. The device's signing key, and the random key of the
+  database, are in the phone's secure storage (Keystore, Keychain, by `expo-secure-store`); group states, KeyPackages'
+  private parts and what was read are in that database, which SQLCipher encrypts as a whole (`expo-sqlite` is built with
+  it; an app whose SQLite cannot encrypt opens no secret talk). A database without its key, as from a backup restored
+  on another iPhone (Android backs up neither), is thrown away.
+  Each session on the phone has a store and keys of its own, named by its server and its ID. They go when the phone no
+  longer holds the session: it signed out, the server ended it, or the account was taken off the phone's list (and at
+  the next start, once the server said whose session it is, what was left behind). An account set aside for another one keeps them, as a browser does until the
+  sign-out: there is no backup of the keys, so a switch would lose what was said, and the other person would see a
+  device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
+  the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in
+  memory: they are lost on a switch and when the app is closed, never written down in the clear.
 - **Later phases.** Groups, media and mini-app cards; MLS groups take more members without a new design.
 
 ## For other domains

@@ -46,12 +46,20 @@ function write(): void {
   if (timer) clearTimeout(timer);
   timer = undefined;
   if (!keptFor) return;
-  const { texts, choices } = useDrafts.getState();
+  const { texts: all, choices } = useDrafts.getState();
+  const texts = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(SECRET)));
   writeKeptDrafts(
     keptFor,
     Object.keys(texts).length > 0 ? toKeptText({ version: 1, texts, choices }) : null,
   );
 }
+
+/**
+ * The key of a secret talk's draft: it is kept while the app runs, never written to the device,
+ * where it would lie in the clear next to talks that are encrypted.
+ */
+export const secretDraft = (conversationId: string) => `${SECRET}${conversationId}`;
+const SECRET = "secret:";
 
 /** The draft of a conversation; empty when there is none. */
 export function loadDraft(conversationId: string): string {

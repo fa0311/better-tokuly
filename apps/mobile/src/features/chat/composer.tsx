@@ -46,7 +46,7 @@ import { useTheme } from "#/lib/theme";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities } from "./data";
-import { loadDraft, saveDraft, useDrafts } from "./drafts";
+import { loadDraft, saveDraft, secretDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { useNamedLink } from "./named-link";
 import { type OutgoingFile, send } from "./outbox";
@@ -98,6 +98,7 @@ export function Composer({
   onDone,
   requestLeft,
   group,
+  secret,
   onRequestPov,
   mayShowOnce,
   adds,
@@ -110,6 +111,8 @@ export function Composer({
   onDone(): void;
   /** The viewer's own message request, not accepted yet: how many more texts or stamps may go; -1 otherwise. */
   requestLeft: number;
+  /** A secret talk: it carries text and stamps only, nothing goes to the AI, and its draft stays in memory. */
+  secret: boolean;
   /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
   /** Whether these files can go out to be opened once. */
@@ -125,9 +128,11 @@ export function Composer({
   const { colors } = useTheme();
   const icon = (Icon: typeof Camera) => <Icon size={20} color={colors.ink} />;
   const queryClient = useQueryClient();
-  const { maxTextLength, maxAttachments, assistEnabled } = useCapabilities();
-  const textOnly = requestLeft >= 0;
-  const [text, setText] = useState(() => loadDraft(conversationId));
+  const { maxTextLength, maxAttachments, ...capabilities } = useCapabilities();
+  const assistEnabled = capabilities.assistEnabled && !secret;
+  const textOnly = requestLeft >= 0 || secret;
+  const draftKey = secret ? secretDraft(conversationId) : conversationId;
+  const [text, setText] = useState(() => loadDraft(draftKey));
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [onceChosen, setOnceChosen] = useState(false);
   const [place, setPlace] = useState(false);
@@ -154,7 +159,7 @@ export function Composer({
   const draftsReady = useDrafts((state) => state.ready);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, when the kept drafts are in.
   useEffect(() => {
-    if (draftsReady && !editing) setText((current) => current || loadDraft(conversationId));
+    if (draftsReady && !editing) setText((current) => current || loadDraft(draftKey));
   }, [draftsReady]);
 
   // What the share chooser handed to this conversation: the text and the files are here to be
@@ -187,7 +192,7 @@ export function Composer({
   useEffect(() => {
     if (wasEditing.current === editingId) return;
     wasEditing.current = editingId;
-    setText(editing ? editing.text : loadDraft(conversationId));
+    setText(editing ? editing.text : loadDraft(draftKey));
     if (editing) input.current?.focus();
   }, [editingId]);
   useEffect(() => {
@@ -205,7 +210,7 @@ export function Composer({
   const change = (value: string) => {
     setText(value);
     if (editing) return;
-    saveDraft(conversationId, value);
+    saveDraft(draftKey, value);
     if (!value.trim()) stopTyping();
     else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
       typedAt.current = Date.now();
@@ -300,7 +305,7 @@ export function Composer({
     });
     setOnceChosen(false);
     typedAt.current = 0;
-    saveDraft(conversationId, "");
+    saveDraft(draftKey, "");
     setText("");
     setFiles([]);
     onDone();
@@ -365,7 +370,7 @@ export function Composer({
     onDone();
   });
 
-  const aboutLink = useNamedLink((editing ?? replyTo)?.text);
+  const aboutLink = useNamedLink(secret ? undefined : (editing ?? replyTo)?.text);
   const banner = editing
     ? { title: t("composer.editing"), body: contentText(editing, myId, aboutLink) }
     : replyTo

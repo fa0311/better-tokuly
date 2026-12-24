@@ -41,6 +41,12 @@ is its own duty:
 - **Nothing stays in memory.** A store outside the signed-in tree (friends' positions, who is
   typing) is emptied in `forget()` of `lifecycle.ts`, which runs after every leave, before the
   next account's screens mount.
+- **Kept on the device for an account** (its files, a secret talk's keys): under a name that carries the server and the
+  session, and opened only while that account is in use. It stays while the account is set aside, and goes when the
+  session leaves the device: `sweepAccounts` (`features/session/sweep.ts`) runs at each start (one the server does
+  not answer waits until it said whose session it is), on a sign-out, when the
+  server ended the session and when the account is taken off the list, and tells each feature which sessions are left
+  (`keepOnly(sessionIds)` of `lifecycle.ts`).
 - **Everything belongs to the account that started it.** An upload, a post in progress, a
   playback or view report is only ever sent as that account, stops when another takes over, and
   is thrown away when the account leaves the device.

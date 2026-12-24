@@ -1,7 +1,13 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, common } from "@tokuly/api";
-import { applyChatEvent, participantState, resynchronize } from "@tokuly/core/chat";
+import {
+  applyChatEvent,
+  participantState,
+  readConversation,
+  resynchronize,
+} from "@tokuly/core/chat";
 import { watchDisappearing } from "@tokuly/core/chat/disappeared";
+import { membersOf } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
@@ -12,6 +18,26 @@ import { callEnded } from "./calls/session";
 import { callClient, chatSync, useConversationList } from "./data";
 import { useLive } from "./live";
 import { clearOutbox, settle } from "./outbox";
+import { secretTalks } from "./secret/talk";
+
+/**
+ * What an event says of a secret talk: a message to read, one that was unsent (what it said leaves
+ * the phone, the talk opened or not), and a group that changed (a device came or went, it was
+ * accepted), which the account's devices bring their keys up to. Only talks this phone knows; the
+ * cryptography loads for them.
+ */
+function noteSecret(queryClient: QueryClient, event: chat.ChatEvent["event"], myId: string): void {
+  if (event.case === "messageCreated" || event.case === "messageUpdated") {
+    const message = event.value.message;
+    // An unsent one comes back as a tombstone, without its ciphertext.
+    if (message && (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED))
+      secretTalks.messageChanged(message, myId);
+  } else if (event.case === "secretTalk") {
+    const conversation = readConversation(queryClient, event.value.conversationId);
+    if (conversation?.viewer?.requestState === chat.RequestState.ACCEPTED)
+      secretTalks.sync(conversation.id, membersOf(conversation), myId);
+  }
+}
 
 /** What an event says that no query holds: typing, who is there, read cursors, calls, a POV request, the message this phone was sending. */
 function noteLive(event: chat.ChatEvent["event"], myId: string): void {
@@ -19,7 +45,8 @@ function noteLive(event: chat.ChatEvent["event"], myId: string): void {
   switch (event.case) {
     case "messageCreated": {
       const message = event.value.message;
-      if (message?.clientId && message.sender?.id === myId)
+      // One of a secret talk goes when it was read here, right after: its bubble stays meanwhile.
+      if (message?.clientId && message.sender?.id === myId && !message.encrypted)
         settle(message.conversationId, message.clientId);
       if (message?.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
@@ -76,12 +103,15 @@ export function useChatSync(): void {
     const client = realtime();
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
-      if (frame.body.case === "welcome") resynchronize(queryClient, chatSync);
-      else if (frame.body.case === "presence")
+      if (frame.body.case === "welcome") {
+        resynchronize(queryClient, chatSync);
+        secretTalks.resynchronize();
+      } else if (frame.body.case === "presence")
         useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
         noteLive(event, myId);
+        noteSecret(queryClient, event, myId);
         applyChatEvent(queryClient, event, { myId }, chatSync);
       }
     });

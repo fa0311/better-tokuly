@@ -9,7 +9,7 @@ the pnpm workspace (`"@tokuly/core": "workspace:*"`).
 | `@tokuly/realtime` | the realtime connection (WebTransport, WebSocket fallback) and its frames |
 | `@tokuly/webrtc` | WebRTC against the media server (WHIP, WHEP) and the capture a broadcast starts from; apps that run in a browser engine (web, studio) |
 | `@tokuly/cutout` | the canvas of the cut-out editor (cutting a picture out of its background): runs in a browser engine, on the web and in the page the phone app keeps in a web view (`/page`, driven by `/protocol`); the controls are each app's |
-| `@tokuly/secret-talk` | secret talks: the end-to-end encryption (MLS), what a device keeps of it (`/idb`: a browser's store) and what the messages say (`/view`); apps import `/client`, which loads the cryptography (`/talks`) when a secret talk is opened. The screens are each app's |
+| `@tokuly/secret-talk` | secret talks: the end-to-end encryption (MLS), what a device keeps of it (`/idb`: a browser's store; `/sql`: a phone's, on SQLite) and what the messages say (`/view`); apps import `/client`, which loads the cryptography (`/talks`) when a secret talk is opened. The screens are each app's |
 | `@tokuly/i18n` | the strings of the areas every app has (ja first, en), the language rules |
 | `@tokuly/core` | app logic without UI or platform: one entry point per area |
 | `@tokuly/miniapp` | the mini-app bridge: its messages (`/protocol`) and the SDK mini apps run ([`docs/develop/miniapps.md`](../docs/develop/miniapps.md)) |

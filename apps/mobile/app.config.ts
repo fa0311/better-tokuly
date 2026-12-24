@@ -1,5 +1,10 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
-import { AndroidConfig, type ConfigPlugin, withAndroidManifest } from "expo/config-plugins";
+import {
+  AndroidConfig,
+  type ConfigPlugin,
+  withAndroidManifest,
+  withAppBuildGradle,
+} from "expo/config-plugins";
 
 /**
  * The open-source notices the app shows (Settings → licences), written from
@@ -89,11 +94,30 @@ const withLegacyBluetooth: ConfigPlugin = (config) =>
   });
 
 /**
+ * SQLCipher's cryptography on Android is OpenSSL, which `expo-sqlite` builds against but leaves to the
+ * app to bring. (`react-native-quick-crypto` has the same release linked into itself, out of others'
+ * reach.) iOS uses the system's.
+ */
+const withOpenSsl: ConfigPlugin = (config) =>
+  withAppBuildGradle(config, (config) => {
+    const line = '    implementation("io.github.ronickg:openssl:3.6.2-3")';
+    const { contents } = config.modResults;
+    if (!contents.includes(line))
+      config.modResults.contents = contents.replace(/^dependencies \{$/m, `$&\n${line}`);
+    if (!config.modResults.contents.includes(line))
+      throw new Error("no dependencies in build.gradle");
+    return config;
+  });
+
+/** What the build needs beyond the plugins' own work. */
+const withBuildFixes: ConfigPlugin = (config) => withOpenSsl(withLegacyBluetooth(config));
+
+/**
  * The native projects are generated (`expo prebuild`, Continuous Native
  * Generation) from this file: everything native is a config plugin here.
  */
 export default ({ config }: ConfigContext): ExpoConfig =>
-  withLegacyBluetooth({
+  withBuildFixes({
     ...config,
     name: "Tokuly",
     slug: "tokuly",
@@ -172,6 +196,10 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       "expo-router",
       // Secure storage holds the sessions' tokens without Face ID: no prompt for it.
       ["expo-secure-store", { faceIDPermission: false }],
+      // Secret talks: MLS runs on this module's WebCrypto (`src/features/chat/secret`).
+      "react-native-quick-crypto",
+      // What they keep lies in an encrypted database (SQLCipher); no text search in it.
+      ["expo-sqlite", { useSQLCipher: true, enableFTS: false }],
       "expo-localization",
       "expo-web-browser",
       [

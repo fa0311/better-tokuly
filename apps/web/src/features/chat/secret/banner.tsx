@@ -34,6 +34,7 @@ export function SecretBanner() {
     <div
       className="flex items-start gap-2.5 border-b-2 border-line bg-surface-2 px-4 py-2 text-xs text-ink-soft"
       data-testid="secret-banner"
+      data-status={status}
     >
       <Lock className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
       <div className="min-w-0 flex-1">

@@ -113,6 +113,7 @@ async function openComposer(props: Partial<Parameters<typeof Composer>[0]> = {})
           editing={null}
           onDone={() => {}}
           requestLeft={-1}
+          secret={false}
           group={false}
           adds={[]}
           {...with_}

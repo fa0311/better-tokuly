@@ -7,17 +7,18 @@ import { DEVICE_ID_KEY } from "#/platform/device";
 import { forgetPreviousInstall } from "#/platform/install";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 import {
-  FEATURE_SECURE_KEYS,
+  featureSecureKeys,
   runBeforeEnd,
   runBeforeLeave,
   runForget,
   runWhileNobodyIn,
 } from "#/seams/lifecycle";
-import { type Account, accountsOnDevice, currentAccount } from "./account";
-import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
+import { type Account, currentAccount } from "./account";
+import { rememberedAccount, rememberSession } from "./kept";
 import { unlessGone, withParkedTokens } from "./parked";
 import { usePendingLink } from "./routing";
 import { useSessionStore } from "./store";
+import { sweepAccounts } from "./sweep";
 import {
   activeTokenStore,
   addDeparted,
@@ -36,6 +37,12 @@ import {
 
 let unbind: (() => void) | null = null;
 
+/**
+ * The app started as the account it remembers, and the server has not said yet whose session it is.
+ * What is kept of other accounts is not swept on that memory alone: secret talks do not come back.
+ */
+let remembered = false;
+
 /** The store follows the active API's session; `nextGeneration`: it is another account's tree now. */
 function bindStore(nextGeneration = false): void {
   unbind?.();
@@ -44,6 +51,12 @@ function bindStore(nextGeneration = false): void {
     const leaving = currentAccount();
     rememberSession(state);
     useSessionStore.setState({ state });
+    if (state.status === "signedIn" && remembered) {
+      remembered = false;
+      void sweepAccounts();
+    }
+    // Ended by the server, or here: `signOut` waits for its own.
+    if (state.status === "signedOut" && !state.setAside) void sweepAccounts();
     if (state.status === "signedOut" && state.setAside)
       // At a start nobody was in use yet, and an earlier launch may have left something to take back.
       void parkSetAside(leaving ?? { sessionId: state.setAside, userId: "", api: api() });
@@ -67,7 +80,7 @@ export async function startSession(): Promise<void> {
     // First, so that a reinstall departs them with the rest of their server's accounts.
     await adoptUnscopedVault();
     await forgetPreviousInstall(
-      [...(await previousInstallKeys()), DEVICE_ID_KEY, ...FEATURE_SECURE_KEYS],
+      [...(await previousInstallKeys()), DEVICE_ID_KEY, ...(await featureSecureKeys())],
       departPreviousInstall,
     );
     if (!SERVER_URL) {
@@ -80,9 +93,12 @@ export async function startSession(): Promise<void> {
     await prepareRealtime();
     bindStore();
     // Without the network the app starts as the account it remembers, with what it kept of it.
-    if (await activeTokenStore.get()) await api().session.restore(await rememberedAccount());
-    else api().session.assumeSignedOut();
-    void sweepKeptFiles();
+    remembered = false;
+    if (await activeTokenStore.get()) {
+      const answered = await api().session.restore(await rememberedAccount());
+      remembered = !answered && api().session.state.status === "signedIn";
+    } else api().session.assumeSignedOut();
+    if (!remembered) void sweepAccounts();
     void settleDeparted();
     if (api().session.state.status === "signedOut") void runWhileNobodyIn();
   } catch (error) {
@@ -90,15 +106,6 @@ export async function startSession(): Promise<void> {
     console.warn("Could not resume the session; starting signed out.", error);
     if (!unbind) bindStore();
     api().session.assumeSignedOut();
-  }
-}
-
-/** What the device kept of accounts that are no longer on it goes (`./kept`). */
-async function sweepKeptFiles(): Promise<void> {
-  try {
-    sweepKept(await accountsOnDevice());
-  } catch {
-    // The next start sweeps.
   }
 }
 
@@ -224,13 +231,14 @@ async function switchTo(
   return "switched";
 }
 
-/** Signs a parked account out of this device; the others stay. */
-export function removeParkedAccount(sessionId: string): Promise<void> {
-  return withParkedTokens(async () => {
+/** Signs a parked account out of this device, with what is kept of it here; the others stay. */
+export async function removeParkedAccount(sessionId: string): Promise<void> {
+  await withParkedTokens(async () => {
     const token = (await parkedTokens())[sessionId];
     if (token) await authClient().removeDeviceAccount({ refreshToken: token }).catch(unlessGone);
     await forgetParked(sessionId);
   });
+  await sweepAccounts();
 }
 
 /**
@@ -255,6 +263,7 @@ export async function signOut(allSessions = false): Promise<{ everywherePending:
     if (activeSessionId() === sessionId) await signOutActive(sessionId, allSessions);
     else await departParked(sessionId, allSessions);
   });
+  await sweepAccounts();
   await settleDeparted();
   const pending = (await departedTokens())[sessionId];
   return { everywherePending: Boolean(allSessions && pending) };
@@ -272,6 +281,7 @@ export async function signOutDevice(): Promise<void> {
     const current = activeSessionId();
     if (current) await signOutActive(current, false);
   });
+  await sweepAccounts();
   await settleDeparted();
 }
 
@@ -302,7 +312,6 @@ async function departParked(sessionId: string, allSessions: boolean): Promise<vo
   const token = (await parkedTokens())[sessionId];
   if (token) await addDeparted(sessionId, { token, allSessions });
   await forgetParked(sessionId);
-  forgetKept(sessionId);
 }
 
 /**

@@ -19,11 +19,13 @@ import {
   noting,
   opened,
   putAnswer,
+  readConversation,
   readTimeline,
   markRead as sharedMarkRead,
   setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
   storeAnswer,
+  storeCreated,
   type UnreadIn,
   type UnreadTotals,
   unreadOf,
@@ -32,10 +34,14 @@ import {
 } from "@tokuly/core/chat";
 import { messagesExpired } from "@tokuly/core/chat/disappeared";
 import { journal } from "@tokuly/core/query";
+import type { Payload } from "@tokuly/secret-talk/payload";
+import { randomUUID } from "expo-crypto";
 import { useEffect, useRef } from "react";
+import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { notThere } from "#/lib/errors";
 import { useLive } from "./live";
+import { secretTalks } from "./secret/talk";
 
 export const conversationClient = () => api().service(chat.ConversationService);
 export const inviteClient = () => api().service(groupInvites.GroupInviteService);
@@ -203,15 +209,39 @@ export const markRead = (queryClient: QueryClient, conversationId: string, messa
 export const markUnread = (queryClient: QueryClient, conversationId: string) =>
   sharedSetMarkedUnread(queryClient, conversationClient, conversationId, true);
 
+/**
+ * Changes a secret talk's message: the change is a message of its own, sent encrypted, which the
+ * devices fold into the one it changes.
+ */
+async function changeSecret(
+  queryClient: QueryClient,
+  message: chat.Message,
+  payload: Payload,
+): Promise<void> {
+  const conversation = readConversation(queryClient, message.conversationId);
+  const myId = currentAccount()?.userId;
+  if (!conversation || !myId) throw new Error("the conversation is not loaded");
+  storeCreated(queryClient, await secretTalks.send(conversation, myId, randomUUID(), payload));
+}
+
 /** Adds or removes the viewer's reaction, showing it at once and settling on the server's answer. */
 export const toggleReaction = (queryClient: QueryClient, message: chat.Message, emoji: string) =>
-  sharedToggleReaction(queryClient, messageClient, message, emoji);
+  message.encrypted
+    ? changeSecret(queryClient, message, {
+        t: "react",
+        target: message.id,
+        emoji,
+        add: !message.reactions.some((r) => r.emoji === emoji && r.reactedByMe),
+      })
+    : sharedToggleReaction(queryClient, messageClient, message, emoji);
 
 export async function editMessage(
   queryClient: QueryClient,
   message: chat.Message,
   text: string,
 ): Promise<void> {
+  if (message.encrypted)
+    return changeSecret(queryClient, message, { t: "edit", target: message.id, text });
   await storeAnswer(queryClient, message.conversationId, () =>
     messageClient().editMessage({ messageId: message.id, text }),
   );
@@ -221,9 +251,11 @@ export async function deleteMessage(
   queryClient: QueryClient,
   message: chat.Message,
 ): Promise<void> {
+  const myId = currentAccount()?.userId;
   await storeAnswer(queryClient, message.conversationId, () =>
     messageClient().deleteMessage({ messageId: message.id }),
   );
+  if (message.encrypted && myId) secretTalks.messageChanged({ ...message, deleted: true }, myId);
 }
 
 /** Pins, mutes or archives a conversation for the viewer; the lists re-sort on the answer. */

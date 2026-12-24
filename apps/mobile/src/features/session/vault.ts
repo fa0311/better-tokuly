@@ -82,11 +82,20 @@ export async function forgetParked(sessionId: string): Promise<void> {
   await writeJson(PARKED_KEY, rest);
 }
 
-/** Keeps only the parked accounts the server still knows (`ListDeviceAccounts` leaves the others out). */
-export async function keepParked(sessionIds: ReadonlySet<string>): Promise<void> {
-  const tokens = await parkedTokens();
-  const kept = Object.fromEntries(Object.entries(tokens).filter(([id]) => sessionIds.has(id)));
-  if (Object.keys(kept).length !== Object.keys(tokens).length) await writeJson(PARKED_KEY, kept);
+/**
+ * Forgets the accounts of `asked` that the server no longer knows (`ListDeviceAccounts` leaves them
+ * out of `known`), and says whether there were any. One parked, or given another token, since the
+ * server was asked is not one of them.
+ */
+export async function forgetEnded(
+  asked: ParkedTokens,
+  known: ReadonlySet<string>,
+): Promise<boolean> {
+  const tokens = Object.entries(await parkedTokens());
+  const kept = tokens.filter(([id, token]) => known.has(id) || asked[id] !== token);
+  if (kept.length === tokens.length) return false;
+  await writeJson(PARKED_KEY, Object.fromEntries(kept));
+  return true;
 }
 
 /** A session that left this device: its refresh token, and whether all of its account's sessions were to end. */
@@ -119,10 +128,15 @@ export async function forgetDeparted(sessionId: string): Promise<void> {
  * account left, and is not resumed at the next start.
  */
 export async function dropDepartedActive(): Promise<void> {
+  if ((await activeTokenStore.get()) && !(await activeLeft())) await activeTokenStore.clear();
+}
+
+/** Whether the active store holds the token of an account that has not signed out here. */
+export async function activeLeft(): Promise<boolean> {
   const active = await activeTokenStore.get();
-  if (!active) return;
+  if (!active) return false;
   const departed = Object.values(await departedTokens());
-  if (departed.some(({ token }) => token === active)) await activeTokenStore.clear();
+  return !departed.some(({ token }) => token === active);
 }
 
 const SERVERS_KEY = "tokuly.servers";

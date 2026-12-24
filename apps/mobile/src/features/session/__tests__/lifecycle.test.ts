@@ -1,17 +1,27 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
 import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
 import { LEAVE_TIMEOUT_MS } from "#/seams/lifecycle";
 import type { Account } from "../account";
-import { enterAccount, settleDeparted, signOut } from "../session";
+import {
+  enterAccount,
+  removeParkedAccount,
+  settleDeparted,
+  signOut,
+  signOutDevice,
+  startSession,
+} from "../session";
 import { useSessionStore } from "../store";
+import { sweepAccounts } from "../sweep";
 import { departedTokens, parkedTokens } from "../vault";
 
 /** Two features' hooks (`lifecycle.ts`), as the registry lists them. */
 const mockBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
 const mockBeforeEnd = jest.fn<Promise<unknown>, []>();
+const mockKeepOnly = jest.fn<void, [string[]]>();
 const mockOtherBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
 jest.mock("#/generated/seams/lifecycle", () => ({
   __esModule: true,
@@ -19,6 +29,7 @@ jest.mock("#/generated/seams/lifecycle", () => ({
     {
       beforeLeave: (account: Account) => mockBeforeLeave(account),
       beforeEnd: () => mockBeforeEnd(),
+      keepOnly: (held: ReadonlySet<string>) => mockKeepOnly([...held].sort()),
     },
     { beforeLeave: (account: Account) => mockOtherBeforeLeave(account) },
   ],
@@ -68,6 +79,7 @@ beforeEach(async () => {
   ended.clear();
   mockBeforeLeave.mockReset();
   mockOtherBeforeLeave.mockReset();
+  mockKeepOnly.mockReset();
   mockBeforeEnd.mockReset().mockResolvedValue(undefined);
   const { writeJson } = jest.requireActual("#/platform/secure-storage");
   await writeJson(VAULT.parked, {});
@@ -169,5 +181,63 @@ describe("a feature's beforeEnd", () => {
     await settleDeparted();
     expect(calls).toEqual(["RemoveDeviceAccount as main"]);
     expect(await departedTokens()).toEqual({});
+  });
+});
+
+describe("a feature's keepOnly", () => {
+  /** `alt` in use, `main` set aside. */
+  async function two() {
+    await startSession();
+    await enterAccount(answer("alt", "rt-alt"));
+    await waitFor(() => expect(mockKeepOnly).toHaveBeenCalled());
+    mockKeepOnly.mockClear();
+  }
+
+  it("names every session the device holds at a start, the set-aside ones too", async () => {
+    const { writeJson } = jest.requireActual("#/platform/secure-storage");
+    await writeJson(VAULT.parked, { "s-alt": "rt-alt" });
+    await startSession();
+    await waitFor(() => expect(mockKeepOnly.mock.calls).toEqual([[["s-alt", "s-main"]]]));
+  });
+
+  it("is not asked when another account is added: the one in use before is only set aside", async () => {
+    await two();
+    expect(await parkedTokens()).toEqual({ "s-main": "rt-main-1" });
+    expect(mockKeepOnly).not.toHaveBeenCalled();
+  });
+
+  it("names the others when the account in use signed out", async () => {
+    await two();
+    await signOut();
+    expect(mockKeepOnly).toHaveBeenLastCalledWith(["s-main"]);
+  });
+
+  it("names nobody when every account signed out", async () => {
+    await two();
+    await signOutDevice();
+    expect(mockKeepOnly).toHaveBeenLastCalledWith([]);
+  });
+
+  it("names the others when a set-aside account is taken off the device", async () => {
+    await two();
+    await removeParkedAccount("s-main");
+    expect(mockKeepOnly.mock.calls).toEqual([[["s-alt"]]]);
+  });
+
+  it("names the others when the server ended the session in use", async () => {
+    await two();
+    ended.add("alt");
+    await api().session.refresh();
+    expect(useSessionStore.getState().state.status).toBe("signedOut");
+    await waitFor(() => expect(mockKeepOnly.mock.calls).toEqual([[["s-main"]]]));
+  });
+
+  it("is not asked while a token waits for the next start: it does not say whose it is", async () => {
+    await startSession();
+    await waitFor(() => expect(mockKeepOnly).toHaveBeenCalled());
+    mockKeepOnly.mockClear();
+    useSessionStore.setState({ state: { status: "signedOut", resumable: true } });
+    await sweepAccounts();
+    expect(mockKeepOnly).not.toHaveBeenCalled();
   });
 });
