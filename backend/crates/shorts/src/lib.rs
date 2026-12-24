@@ -96,11 +96,10 @@ pub trait ClipDirectory: Send + Sync + 'static {
     async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
 
     /// Of `clip_ids`, the clips whose source does not reach `viewer` right
-    /// now: made private or narrowed since, its owner closed (locked, or may
-    /// not post publicly), suspended or in a block with them. A short that
+    /// now: made private or narrowed since, its owner locked, suspended or in a block with them. A short that
     /// plays such a clip's media does not exist for them, card included;
     /// whoever cut the clip keeps it. Of a clip the channel's owner cut from
-    /// their own channel only whether they are closed counts: they choose the
+    /// their own channel only whether they are locked counts: they choose the
     /// audience of what they post.
     async fn closed_to(&self, viewer: &access::Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>>;
 

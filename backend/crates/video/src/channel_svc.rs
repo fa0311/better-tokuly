@@ -111,7 +111,7 @@ impl Video {
             query.bind(after.and_then(|cursor| cursor.at))
         };
         let mut rows = query.bind(after.map(|cursor| cursor.id)).bind(limit).fetch_all(&self.core.db).await?;
-        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        viewer.drop_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
         Ok(rows)
     }
 
@@ -297,7 +297,7 @@ impl ChannelService for Video {
             let core = &self.core;
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let channel = channels::find_visible(core, &viewer, request.channel_id).await?;
-            // A closed owner's page has no sections for a stranger, playlists included.
+            // A locked owner's page has no sections for a stranger, playlists included.
             if channels::shut_for(core, &viewer, channel.owner_id).await? {
                 return ok(GetChannelPageResponse {
                     channel: channels::to_proto(core, &viewer, &channel).await?.into(),
@@ -559,7 +559,7 @@ impl ChannelService for Video {
             let limit = if request.limit <= 0 { 12 } else { request.limit.min(50) } as i64;
             // Popular channels with something to watch, minus the viewer's own,
             // the ones they follow already and the ones they asked not to see. Read
-            // with some to spare: channels whose owner may not post publicly are
+            // with some to spare: channels whose owner locked their account since are
             // recommended to nobody.
             let mut rows: Vec<ChannelRow> = sqlx::query_as(concat!(
                 "SELECT ",

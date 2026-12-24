@@ -11,9 +11,9 @@
 //!
 //! | visibility | may watch it (given the link) |
 //! |---|---|
-//! | PUBLIC, NO_FEED, UNLISTED | everyone — but a **closed** owner's only their followers and friends |
+//! | PUBLIC, NO_FEED, UNLISTED | everyone — but a **locked** owner's only their followers and friends |
 //! | FOLLOWERS (6) | the owner's followers and friends |
-//! | FRIENDS (4) | the owner's friends; with `allow_link` also anyone with the link (a closed owner's: followers) |
+//! | FRIENDS (4) | the owner's friends; with `allow_link` also anyone with the link (a locked owner's: followers) |
 //! | CLOSE_FRIENDS (7) | members of the owner's close-friends circle who are still a friend or follower |
 //! | CIRCLE (8) | members of that custom circle of the owner (same); to anyone but the owner the video reads as FOLLOWERS |
 //! | PRIVATE | nobody else |
@@ -22,25 +22,17 @@
 //!   videos plus those of the audiences above the viewer is in; the
 //!   subscriptions feed PUBLIC ones plus the same audiences; directories
 //!   for everyone (trending, search, related, hashtag-like lists) only
-//!   PUBLIC videos of owners who are not closed.
+//!   PUBLIC videos of owners who are not locked.
 //!
-//! Closed owners ([`graph::closed_among`]): an owner is closed while their
-//! account is locked, and while they may not post publicly (under 16, or no
-//! birthdate). The two are known in different ways:
-//!
-//! - whether an owner is **locked** is the social domain's. This domain
-//!   copies it onto its rows (`owner_locked` on videos and playlists, kept
-//!   by [`crate::Video::sync_owner_lock`] on
-//!   `social.follow.settings_changed`) so SQL can decide. Between a lock and
-//!   its event the copy is behind;
-//! - whether an owner may post **publicly** changes with a birthday, which
-//!   nobody announces, so it is stored nowhere. What they opened before the
-//!   rule stays as it was stored and is open again from 16.
-//!
-//! Both are therefore asked at read time, about exactly the rows that reach
-//! the viewer only as anyone would ([`Viewer::reaches_as_anyone`]):
+//! Whether an owner is **locked** is the social domain's
+//! ([`graph::locked_among`]). This domain copies it onto its rows
+//! (`owner_locked` on videos and playlists, kept by
+//! [`crate::Video::sync_owner_lock`] on `social.follow.settings_changed`) so
+//! SQL can decide. Between a lock and its event the copy is behind, so it is
+//! asked again at read time, about exactly the rows that reach the viewer
+//! only as anyone would ([`Viewer::reaches_as_anyone`]):
 //! [`Viewer::can_watch_now`] and [`Viewer::reaches_now`] for one,
-//! [`Viewer::drop_closed`] for many, [`keep_for_everyone`] for the listings
+//! [`Viewer::drop_locked`] for many, [`keep_for_everyone`] for the listings
 //! for everyone. [`Viewer::can_watch`] and the SQL alone never answer a read.
 //!
 //! The rules exist twice: as methods of [`Viewer`] for single rows, and as
@@ -71,7 +63,7 @@ use sqlx::{
     query::{Query, QueryAs, QueryScalar},
 };
 use tokuly_core::prelude::*;
-use tokuly_identity::age::{self, Everyone};
+use tokuly_identity::age;
 use tokuly_proto::{common::Visibility, video::PlaybackBlock};
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
@@ -189,23 +181,6 @@ macro_rules! public_video {
     };
 }
 
-/// SQL expression for the statement that publishes a row (columns `owner_id`,
-/// `visibility`): its visibility settled as [`settled_visibility`] does, at
-/// the moment of publishing. Content that waited (scheduled, processing) was
-/// settled when it was made, and may be from before the rule. `$proof` is
-/// bound to the user of the owner's `Everyone` ([`publishing_proof`]), `NULL`
-/// without one.
-#[macro_export]
-macro_rules! visibility_at_publishing {
-    ($proof:literal) => {
-        concat!(
-            "CASE WHEN visibility IN (1, 2, 3) AND owner_id IS DISTINCT FROM ",
-            $proof,
-            " THEN 6 ELSE visibility END"
-        )
-    };
-}
-
 pub(crate) use {in_feed, listed, public_video, watchable};
 
 /// Whether a visibility is open to everyone who has the link.
@@ -223,34 +198,6 @@ pub fn audience_of(visibility: i32, circle_id: Option<Uuid>) -> ContentAudience 
 /// reads as FOLLOWERS (members never learn about the circle).
 pub fn shown_visibility(visibility: i32, is_owner: bool) -> i32 {
     if visibility == CIRCLE && !is_owner { FOLLOWERS } else { visibility }
-}
-
-/// The visibility content of `owner_id` is stored with when they ask for
-/// `visibility`. Under 16 (the reach policy, `tokuly_social::reach::may_post_publicly`)
-/// nothing they post is open to everyone: PUBLIC, NO_FEED and UNLISTED
-/// become FOLLOWERS, so it is never listed in directories, search, trends or
-/// recommendations. Silently, as notes do, so that older app builds keep
-/// posting. Shorts and lives use it too.
-pub async fn settled_visibility(core: &Core, owner_id: Uuid, visibility: i32) -> AppResult<i32> {
-    if is_open(visibility) && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
-        return Ok(FOLLOWERS);
-    }
-    Ok(visibility)
-}
-
-/// A switch of `owner_id`'s that opens something to everyone who has a link,
-/// when they ask for it: `allow_link` of a FRIENDS video, the guests of a
-/// watch party. It follows the rule of [`settled_visibility`]: under 16 it is
-/// stored off.
-pub async fn settled_open(core: &Core, owner_id: Uuid, wanted: bool) -> AppResult<bool> {
-    Ok(wanted && tokuly_social::reach::may_post_publicly(core, owner_id).await?)
-}
-
-/// The proof publishing content of `owner_id` takes
-/// ([`visibility_at_publishing!`]): read it right before the transaction that
-/// publishes (it reads through the pool).
-pub async fn publishing_proof(core: &Core, owner_id: Uuid) -> AppResult<Option<Everyone>> {
-    tokuly_social::reach::everyone(core, owner_id).await
 }
 
 /// The circle stored with an audience a creator chose: for
@@ -271,30 +218,22 @@ pub async fn chosen_circle(
 }
 
 /// Whether the account is locked right now, as the social domain says: what
-/// the copy `owner_locked` is written from. A read asks [`is_closed_now`].
+/// the copy `owner_locked` is written from, and what a read asks.
 pub async fn is_locked_now(core: &Core, owner_id: Uuid) -> AppResult<bool> {
     Ok(graph::locked_among(core, &[owner_id]).await?.contains(&owner_id))
 }
 
-/// Whether content the account opened to everyone reaches only its followers
-/// and friends right now: it is locked, or may not post publicly
-/// ([`graph::closed_among`]). For answering a read; what is stored
-/// (`owner_locked`) follows [`is_locked_now`] alone.
-pub async fn is_closed_now(core: &Core, owner_id: Uuid) -> AppResult<bool> {
-    Ok(graph::closed_among(core, &[owner_id]).await?.contains(&owner_id))
-}
-
-/// Of `owners`, those closed right now ([`graph::closed_among`]). Asks the
+/// Of `owners`, those locked right now ([`graph::locked_among`]). Asks the
 /// social domain once, and only when there is someone to ask about.
-pub async fn closed_among(core: &Core, owners: impl IntoIterator<Item = Uuid>) -> AppResult<HashSet<Uuid>> {
+pub async fn locked_among(core: &Core, owners: impl IntoIterator<Item = Uuid>) -> AppResult<HashSet<Uuid>> {
     let mut owners: Vec<Uuid> = owners.into_iter().collect();
     owners.sort_unstable();
     owners.dedup();
-    graph::closed_among(core, &owners).await
+    graph::locked_among(core, &owners).await
 }
 
 /// Leaves out of `rows` what is there only because it is open to everyone,
-/// of owners who are closed right now ([`graph::closed_among`], asked once
+/// of owners who are locked right now ([`graph::locked_among`], asked once
 /// for all rows). `owner` answers `None` for a row the viewer gets for
 /// another reason. A listing that shows everyone what they did not ask for
 /// (trending, recommendations, related videos, a hashtag's page) names every
@@ -302,9 +241,9 @@ pub async fn closed_among(core: &Core, owners: impl IntoIterator<Item = Uuid>) -
 /// as its SQL does for the locked ones. Cut the page before calling this: a
 /// dropped row must not read as the end of the listing.
 pub async fn keep_for_everyone<R>(core: &Core, rows: &mut Vec<R>, owner: impl Fn(&R) -> Option<Uuid>) -> AppResult<()> {
-    let closed = closed_among(core, rows.iter().filter_map(&owner)).await?;
-    if !closed.is_empty() {
-        rows.retain(|row| owner(row).is_none_or(|owner| !closed.contains(&owner)));
+    let locked = locked_among(core, rows.iter().filter_map(&owner)).await?;
+    if !locked.is_empty() {
+        rows.retain(|row| owner(row).is_none_or(|owner| !locked.contains(&owner)));
     }
     Ok(())
 }
@@ -435,17 +374,17 @@ impl Viewer {
     /// Whether the viewer reaches content of `owner_id` only as anyone
     /// would: content open to everyone (`open`), of an owner this domain's
     /// copy calls unlocked, shown to someone who is neither the owner nor
-    /// tied to them. Only such content is lost when the owner is closed
-    /// ([`graph::closed_among`]), so only for it is there something to ask.
+    /// tied to them. Only such content is lost when the owner is locked
+    /// ([`graph::locked_among`]), so only for it is there something to ask.
     pub fn reaches_as_anyone(&self, owner_id: Uuid, open: bool, owner_locked: bool) -> bool {
         open && !owner_locked && !self.is(owner_id) && !self.is_tied_to(owner_id)
     }
 
     /// Whether content of `owner_id` that the viewer reaches by this domain's
     /// rows ([`Self::reaches`]) reaches them right now: it does not when they
-    /// reach it only as anyone would and the owner is closed.
+    /// reach it only as anyone would and the owner is locked.
     pub async fn reaches_now(&self, core: &Core, owner_id: Uuid, open: bool, owner_locked: bool) -> AppResult<bool> {
-        Ok(!self.reaches_as_anyone(owner_id, open, owner_locked) || !is_closed_now(core, owner_id).await?)
+        Ok(!self.reaches_as_anyone(owner_id, open, owner_locked) || !is_locked_now(core, owner_id).await?)
     }
 
     /// Whether the viewer may watch the video right now: [`Self::can_watch`]
@@ -456,10 +395,10 @@ impl Viewer {
     }
 
     /// Drops the rows of `rows` that the viewer reaches only as anyone would
-    /// and whose owner is closed right now ([`Self::reaches_now`] for many
+    /// and whose owner is locked right now ([`Self::reaches_now`] for many
     /// rows, asked once). `facts` gives a row's owner, whether the row is
     /// shown as open to everyone, and the copy of the owner's lock.
-    pub async fn drop_closed<R>(
+    pub async fn drop_locked<R>(
         &self,
         core: &Core,
         rows: &mut Vec<R>,

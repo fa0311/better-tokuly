@@ -119,6 +119,13 @@ impl ClipRow {
         self.creator_id == self.owner_id
     }
 
+    /// Whether `viewer` is told who cut the clip: everyone is, except that
+    /// one the channel's owner cut from their own channel
+    /// ([`Self::is_channel_clip`]) speaks as the channel.
+    pub fn names_creator_to(&self, viewer: &Viewer) -> bool {
+        !self.is_channel_clip() || viewer.is(self.creator_id)
+    }
+
     /// Path of the clip page in the web app.
     pub fn path(&self) -> String {
         format!("/clip/{}", self.short_id)
@@ -264,8 +271,8 @@ impl Source {
 pub struct Sources {
     videos: HashMap<Uuid, Option<VideoRow>>,
     streams: HashMap<Uuid, Option<StreamRow>>,
-    /// Whether an owner is closed right now (`tokuly_video::access::closed_among`).
-    closed: HashMap<Uuid, bool>,
+    /// Whether an owner is locked right now (`tokuly_video::access::locked_among`).
+    locked: HashMap<Uuid, bool>,
     /// Why the viewer may not play an age-restricted source of someone
     /// else: that depends on the viewer alone, so it is asked once.
     restricted: Option<Option<PlaybackBlock>>,
@@ -286,11 +293,11 @@ impl Sources {
             .filter(|(owner, open, locked)| viewer.reaches_as_anyone(*owner, *open, *locked))
             .map(|(owner, ..)| owner)
             .collect();
-        let closed = tokuly_video::access::closed_among(core, asked.iter().copied()).await?;
+        let locked = tokuly_video::access::locked_among(core, asked.iter().copied()).await?;
         Ok(Self {
             videos: video_ids.into_iter().map(|id| (id, videos.remove(&id))).collect(),
             streams: stream_ids.into_iter().map(|id| (id, streams.remove(&id))).collect(),
-            closed: asked.into_iter().map(|owner| (owner, closed.contains(&owner))).collect(),
+            locked: asked.into_iter().map(|owner| (owner, locked.contains(&owner))).collect(),
             restricted: None,
         })
     }
@@ -305,12 +312,12 @@ impl Sources {
         if !viewer.reaches_as_anyone(owner, open, locked) {
             return Ok(true);
         }
-        Ok(!match self.closed.get(&owner) {
-            Some(closed) => *closed,
+        Ok(!match self.locked.get(&owner) {
+            Some(locked) => *locked,
             None => {
-                let closed = tokuly_video::access::is_closed_now(core, owner).await?;
-                self.closed.insert(owner, closed);
-                closed
+                let locked = tokuly_video::access::is_locked_now(core, owner).await?;
+                self.locked.insert(owner, locked);
+                locked
             }
         })
     }
@@ -398,37 +405,6 @@ fn visible(viewer: &Viewer, clip: &ClipRow, source: &Source) -> bool {
     viewer.is(clip.creator_id) || viewer.is(clip.owner_id) || (source.watchable && !viewer.hides(clip.creator_id))
 }
 
-/// Of `rows`, the clips that do not name to `viewer` who cut them:
-///
-/// - one the channel's owner cut from their own channel
-///   ([`ClipRow::is_channel_clip`]) speaks as the channel;
-/// - one cut by an account that may not post publicly (under 16, or no
-///   birthdate): a clip is open to whoever may watch its source, who would
-///   otherwise learn who they are. Their friends and the channel's owner,
-///   whose upload it is, are still told.
-///
-/// Read today, so it covers the clips from before the rule.
-pub(crate) async fn unnamed(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<HashSet<Uuid>> {
-    let mut unnamed: HashSet<Uuid> = HashSet::new();
-    let mut asked: Vec<&ClipRow> = Vec::new();
-    for row in rows.iter().filter(|row| !viewer.is(row.creator_id)) {
-        if row.is_channel_clip() {
-            unnamed.insert(row.id);
-        } else if !viewer.is(row.owner_id) && !viewer.is_friend_of(row.creator_id) {
-            asked.push(row);
-        }
-    }
-    if asked.is_empty() {
-        return Ok(unnamed);
-    }
-    let mut creators: Vec<Uuid> = asked.iter().map(|row| row.creator_id).collect();
-    creators.sort_unstable();
-    creators.dedup();
-    let posters = tokuly_social::reach::public_posters_among(core, &creators).await?;
-    unnamed.extend(asked.iter().filter(|row| !posters.contains(&row.creator_id)).map(|row| row.id));
-    Ok(unnamed)
-}
-
 async fn find_many(core: &Core, clip_ids: &[Uuid]) -> AppResult<Vec<ClipRow>> {
     Ok(sqlx::query_as(concat!("SELECT ", clip_columns!(), " FROM live_clips c WHERE c.id = ANY($1)"))
         .bind(clip_ids)
@@ -465,7 +441,6 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
         let block = sources.playback_block(core, viewer, &source).await?;
         shown.push((row, source, block));
     }
-    let unnamed = unnamed(core, viewer, rows).await?;
     let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.creator_id).collect();
     creator_ids.sort_unstable();
     creator_ids.dedup();
@@ -486,7 +461,8 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             id: row.id.to_string(),
             short_id: row.short_id.clone(),
             title: row.title.clone(),
-            creator: (!unnamed.contains(&row.id))
+            creator: row
+                .names_creator_to(viewer)
                 .then(|| tokuly_identity::users::pick(&creators, row.creator_id))
                 .into(),
             channel: channels.get(&row.channel_id).cloned().into(),
@@ -551,15 +527,15 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
 
 /// Of `clip_ids`, the clips something posted from them must not show to
 /// `viewer` right now, because the clip's source does not reach them: it was
-/// made private or narrowed since, its owner is closed
-/// (`tokuly_video::access::is_closed_now`: locked, or may not post publicly),
+/// made private or narrowed since, its owner is locked
+/// (`tokuly_video::access::is_locked_now`),
 /// suspended or in a block with the viewer, or it is gone. `viewer` is loaded
 /// (`Viewer::load`). Whoever cut the clip keeps it, as they keep the clip
 /// itself ([`visible`]).
 ///
 /// What the channel's owner posts from their own channel's clip
 /// ([`ClipRow::is_channel_clip`]) has the audience they gave it, whatever the
-/// source's is: it is their footage. It follows whether they are closed.
+/// source's is: it is their footage. It follows whether they are locked.
 pub async fn closed_to(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
     let mut rows = find_many(core, clip_ids).await?;
     rows.retain(|row| !viewer.is(row.creator_id));
@@ -604,7 +580,7 @@ pub struct ClipReach {
 
 /// [`closed_to`] and [`withheld_media`] the other way round, for telling
 /// people about something posted from a clip: the source's audience (while its
-/// owner is closed, at most whoever is tied to them), its owner and whoever
+/// owner is locked, at most whoever is tied to them), its owner and whoever
 /// cut the clip; adults while the source is age-restricted; nobody once it is
 /// gone.
 pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
@@ -613,7 +589,7 @@ pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
     let owner = Viewer { user_id: Some(clip.owner_id), ..Default::default() };
     let Some(source) = source_of(core, &owner, &clip).await? else { return Ok(nobody) };
     let audience = match if clip.is_channel_clip() { ContentAudience::Public } else { source.audience } {
-        ContentAudience::Public if tokuly_video::access::is_closed_now(core, clip.owner_id).await? => {
+        ContentAudience::Public if tokuly_video::access::is_locked_now(core, clip.owner_id).await? => {
             ContentAudience::Followers
         }
         audience => audience,
@@ -758,14 +734,14 @@ impl Live {
         // A clip is a copy that outlives the moment: only what anyone with
         // the link may watch can be clipped. Friends-only and private
         // streams and videos stay with their audience, and so do those of
-        // an owner who is closed right now (locked, or may not post publicly).
+        // an owner who is locked right now.
         let (source_visibility, source_owner) = match &source {
             NewSource::Stream(stream) => (stream.visibility, stream.owner_id),
             NewSource::Video { video, .. } => (video.visibility, video.owner_id),
         };
-        let source_closed = tokuly_video::access::is_closed_now(core, source_owner).await?;
+        let source_locked = tokuly_video::access::is_locked_now(core, source_owner).await?;
         ensure!(
-            access::open_to_everyone(source_visibility, source_closed),
+            access::open_to_everyone(source_visibility, source_locked),
             precondition,
             "CLIP_SOURCE_NOT_PUBLIC",
             "friends-only and private streams and videos cannot be clipped"

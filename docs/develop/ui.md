@@ -340,7 +340,7 @@ an icon, a description or a third choice.
   gives up after a time. Nothing spins without an end. A composer opens without what it would like to know first:
   the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
-  server's. A choice that is missing says why (who gets into a community).
+  server's. A choice that is missing says why.
 - **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
   header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
   moves nothing when it comes and goes.

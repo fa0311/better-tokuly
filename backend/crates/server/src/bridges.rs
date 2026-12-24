@@ -15,7 +15,7 @@ use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
 use tokuly_chat::{BotPlan, Chat, PersonalPlans};
 use tokuly_community::Community;
 use tokuly_core::{outbound::Localized, prelude::*, subject::SubjectInfo};
-use tokuly_dev::{ConversationNotices, ImageStore, PublicWorks, SocialGraph};
+use tokuly_dev::{ConversationNotices, ImageStore, SocialGraph};
 use tokuly_engagement::{ChannelDirectory, Engagement};
 use tokuly_federation::{PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline};
 use tokuly_media::{
@@ -43,7 +43,6 @@ pub fn connect(core: &Core, domains: &Domains) {
     domains.dev.set_images(Arc::new(ImagesForDevelopers { core: core.clone() }));
     domains.dev.set_conversation_notices(Arc::new(NoticesForBots { core: core.clone(), chat: domains.chat.clone() }));
     domains.dev.set_social_graph(Arc::new(SocialGraphForDevelopers { core: core.clone() }));
-    domains.dev.set_public_works(Arc::new(WorksOfBots));
     domains
         .admin
         .set_hidden_owners(Arc::new(AnonymousAuthors { core: core.clone(), community: domains.community.clone() }));
@@ -317,18 +316,6 @@ impl SocialGraph for SocialGraphForDevelopers {
 
     async fn bot_owner_changed(&self, bot_id: Uuid, owners: &[Uuid]) -> AppResult<()> {
         tokuly_social::graph::bot_owner_changed(&self.core, bot_id, owners).await
-    }
-}
-
-/// What a bot has in public under its name: the developer platform asks
-/// before the bot is handed over, the stamp and emoji domains know.
-struct WorksOfBots;
-
-#[async_trait]
-impl PublicWorks for WorksOfBots {
-    async fn has_published(&self, conn: &mut PgConnection, account: Uuid) -> AppResult<bool> {
-        Ok(tokuly_stamp::packs::has_published(&mut *conn, account).await?
-            || tokuly_emoji::emojis::approved_count(&mut *conn, account).await? > 0)
     }
 }
 
@@ -624,7 +611,7 @@ impl tokuly_identity::ProfileExtension for AudienceForProfiles {
                 member_of.push(*circle);
             }
         }
-        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles: member_of, ..Default::default() }))
+        Ok(Some(AudienceTie { tier, owner_locked, close_friend, circles: member_of }))
     }
 
     async fn locked_among(&self, owners: &[Uuid]) -> AppResult<std::collections::HashSet<Uuid>> {

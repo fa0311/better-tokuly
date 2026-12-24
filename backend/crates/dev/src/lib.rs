@@ -30,8 +30,7 @@
 //! [`Dev::http_routes`] merged into the HTTP router (inside the auth
 //! middleware), [`Dev::spawn_workers`], [`Dev::set_images`] bridged to
 //! the media domain, [`Dev::set_conversation_notices`] bridged to the
-//! chat domain, [`Dev::set_social_graph`] bridged to the social domain and
-//! [`Dev::set_public_works`] bridged to the stamp and emoji domains. See
+//! chat domain and [`Dev::set_social_graph`] bridged to the social domain. See
 //! `docs/domains/dev.md`.
 use std::{
     ops::Deref,
@@ -57,7 +56,6 @@ mod oauth;
 mod oauth_edge;
 mod oauth_http;
 pub mod oauth_store;
-mod public_works;
 pub mod reference;
 pub mod scopes;
 pub mod secrets;
@@ -73,7 +71,6 @@ mod workers;
 pub use config::DevConfig;
 pub use images::ImageStore;
 pub use notices::ConversationNotices;
-pub use public_works::PublicWorks;
 pub use social_graph::SocialGraph;
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
@@ -95,8 +92,6 @@ pub struct DevInner {
     notices: RwLock<Option<Arc<dyn ConversationNotices>>>,
     /// Friends and blocks of the social domain (see [`Dev::set_social_graph`]).
     social_graph: RwLock<Option<Arc<dyn SocialGraph>>>,
-    /// What bots published in other domains (see [`Dev::set_public_works`]).
-    public_works: RwLock<Option<Arc<dyn PublicWorks>>>,
     /// The API as its descriptor set describes it.
     reference: reference::Reference,
     /// Sends webhook deliveries; never follows redirects, never connects
@@ -133,7 +128,6 @@ impl Dev {
             images: RwLock::new(None),
             notices: RwLock::new(None),
             social_graph: RwLock::new(None),
-            public_works: RwLock::new(None),
             subscribed: fanout::SubscribedTypes::default(),
             oauth: OnceLock::new(),
             core,
@@ -171,13 +165,6 @@ impl Dev {
     /// those caches expire on their own.
     pub fn set_social_graph(&self, graph: Arc<dyn SocialGraph>) {
         *self.social_graph.write() = Some(graph);
-    }
-
-    /// Connects what bots published in the stamp and emoji domains, asked when
-    /// one is handed over. Until this is called a bot counts as having
-    /// published something.
-    pub fn set_public_works(&self, works: Arc<dyn PublicWorks>) {
-        *self.public_works.write() = Some(works);
     }
 
     /// Tells the social graph that `bot_id` was made for, or handed between,

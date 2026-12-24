@@ -23,11 +23,7 @@ Vertical videos on the channels of [video](video.md).
   it is published, public, not suspended and its owner not locked. Only
   listed shorts are on hashtag and sound pages, remix lists, among for-you
   candidates and in search, and only they count (`use_count`, `remix_count`).
-  Under 16 (and without a birthdate) an open audience is stored as followers', when the short is made or edited and
-  again when its upload is ready and it goes out; hashtag and sound pages, remix lists and for-you candidates leave
-  out what such an owner posted publicly before, and it reaches their followers and friends only: the owner is
-  **closed**, as a locked one ([video](video.md#audiences)).
-  A lock applies at the next read. The channel of a closed owner looks like
+  A lock applies at the next read. The channel of a locked owner looks like
   one without shorts to everyone but the owner's followers and friends.
   Mentioned accounts are told only while they are in the short's audience.
 - A clip cut from someone else's stream or video is offered as a short source
@@ -39,9 +35,9 @@ Vertical videos on the channels of [video](video.md).
   (left out of every feed, grid and list and as a remix's original, `SHORT_NOT_FOUND` by link), and its owner, if one
   of them, keeps it without `playback` and `studio.asset_id`. The short also reaches no further than the clip's source
   does today: not whoever the source was made private or narrowed for since, not who is in a block with its owner, and
-  while that owner is **closed** (a locked adult too) only whoever is tied to them; whoever cut the clip keeps it. What
+  while that owner is locked only whoever is tied to them; whoever cut the clip keeps it. What
   the channel's owner posts from a clip of their own channel has the audience they chose, and follows only whether they
-  are closed.
+  are locked.
   A short withheld for either reason is gone everywhere, whoever shares it: its page and lists, the card of a link in a
   chat, its comments and likes, search, entries in feeds, on profiles and on the map, the origin of its sound,
   notifications and pushes, the saved and liked shorts of an export. (An age-restricted *video* keeps its card, which
@@ -119,7 +115,7 @@ short from a clip" accepts only media the caller owns.
 `ClipDirectory::withheld(viewer, [(clip, media)])` answers with the media the viewer may not play today
 (`tokuly_live::clips::withheld_media`: the clip's `Source::playback_block`, or the clip is gone).
 `ClipDirectory::closed_to(&viewer, [clip])` answers with the clips whose source does not reach the viewer today: its
-audience, its owner closed, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
+audience, its owner locked, a block (`tokuly_live::clips::closed_to`). `ClipDirectory::reach_now(clip)` answers both the other way round, for telling people
 (`tokuly_live::clips::reach_now`): a mention and the announcement to subscribers go only to whom the clip reaches (adults
 when its source is age-restricted), and while that is not everyone the short's activity entry is the owner's alone.
 

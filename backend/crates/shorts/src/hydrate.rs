@@ -110,7 +110,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
         .into_iter()
         .filter(|original| access::can_watch(viewer, &original.facts()))
         .collect();
-    viewer.drop_closed(core, &mut originals, ShortRow::lock_facts).await?;
+    viewer.drop_locked(core, &mut originals, ShortRow::lock_facts).await?;
     let clips = domain.clip_directory();
     let kept_from_viewer = withheld_by_clip(clips.as_deref(), viewer, rows.iter().chain(&originals)).await?;
     originals.retain(|original| !kept_from_viewer.contains(&original.id));

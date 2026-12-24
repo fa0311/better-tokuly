@@ -206,7 +206,7 @@ pub async fn home_page(core: &Core, viewer: &Viewer, page: &Page) -> AppResult<(
         .bind(slice)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_locked(core, &mut rows, VideoRow::lock_facts).await?;
     rows.sort_by_key(|row| slice.iter().position(|id| *id == row.id).unwrap_or(usize::MAX));
     let next = (end < ids.len()).then(|| tokuly_core::page::encode_cursor(&HomeCursor { token, offset: end }));
     Ok((rows, next))
@@ -238,7 +238,7 @@ pub async fn subscriptions_page(
         .bind(limit)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_locked(core, &mut rows, VideoRow::lock_facts).await?;
     Ok(rows)
 }
 
@@ -339,7 +339,7 @@ pub async fn watchable_in_order(core: &Core, viewer: &Viewer, ids: &[Uuid]) -> A
         .bind(ids)
         .fetch_all(&core.db)
         .await?;
-    viewer.drop_closed(core, &mut rows, VideoRow::lock_facts).await?;
+    viewer.drop_locked(core, &mut rows, VideoRow::lock_facts).await?;
     rows.sort_by_key(|row| ids.iter().position(|id| *id == row.id).unwrap_or(usize::MAX));
     Ok(rows)
 }

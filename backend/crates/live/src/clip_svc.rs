@@ -188,8 +188,7 @@ impl ClipService for Live {
             let info = page.finish(&mut rows, |row| row.id);
             if by_person {
                 // Listing a clip by person names them as much as the clip would.
-                let unnamed = clips::unnamed(core, &viewer, &rows).await?;
-                rows.retain(|row| !unnamed.contains(&row.id));
+                rows.retain(|row| row.names_creator_to(&viewer));
             }
             // What the caller may not see (or what is not ready yet) is
             // dropped after paging, so a page can come back short.

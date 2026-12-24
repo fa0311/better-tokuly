@@ -62,7 +62,7 @@ pub(crate) use playlist_columns;
 
 /// SQL predicate: playlist `p` is listed on its channel's page. `$tied` is
 /// bound to whether the viewer is the owner, a follower or a friend, who also
-/// see the ones for followers. It does not know whether the owner is closed:
+/// see the ones for followers. It does not know whether the owner is locked:
 /// ask [`crate::channels::shut_for`] first.
 macro_rules! listed_playlist {
     ($tied:literal) => {
@@ -95,7 +95,7 @@ impl PlaylistRow {
     /// Whether `viewer` may open the playlist: the owner always; everyone
     /// else when its owner is not hidden from them and they are in its
     /// audience, as for a video ([`Viewer::reaches`]): everyone for a public
-    /// or unlisted one (a closed owner's: followers and friends), followers
+    /// or unlisted one (a locked owner's: followers and friends), followers
     /// and friends for one for followers.
     pub fn visible_to(&self, viewer: &Viewer) -> bool {
         viewer.is(self.owner_id)
@@ -321,11 +321,11 @@ struct ThumbnailRow {
 /// The picture of each of `playlist_ids` as `viewer` gets it right now: the
 /// thumbnail of the first video in it that they may watch. The one place a
 /// playlist's picture is chosen, asked at every read and never stored: whether
-/// a video's owner is closed changes without an event
-/// ([`access::closed_among`]). A playlist without such a video has no entry.
+/// a video's owner is locked is asked, not copied
+/// ([`access::locked_among`]). A playlist without such a video has no entry.
 pub async fn pictures(core: &Core, viewer: &Viewer, playlist_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Image>> {
     // Owners of videos the viewer reaches only as anyone would are asked
-    // about, and those who are closed passed over ($8).
+    // about, and those who are locked passed over ($8).
     let mut passed_over: Vec<Uuid> = Vec::new();
     let found = loop {
         let found: Vec<ThumbnailRow> = viewer
@@ -350,11 +350,11 @@ pub async fn pictures(core: &Core, viewer: &Viewer, playlist_ids: &[Uuid]) -> Ap
                 .reaches_as_anyone(owner, row.open.unwrap_or(false), row.owner_locked.unwrap_or(false))
                 .then_some(owner)
         });
-        let closed = access::closed_among(core, doubtful).await?;
-        if closed.is_empty() {
+        let locked = access::locked_among(core, doubtful).await?;
+        if locked.is_empty() {
             break found;
         }
-        passed_over.extend(closed);
+        passed_over.extend(locked);
     };
     Ok(found
         .into_iter()

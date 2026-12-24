@@ -530,30 +530,11 @@ impl Notes {
             Some(parent) => narrow_reply(wanted, parent, author),
             None => wanted,
         };
-        // Under 16 a note reaches followers at most (the reach policy): a
-        // public one is posted for followers, so it is never listed.
-        if applied.visibility == visibility::PUBLIC && !reach::may_post_publicly(&self.core, author).await? {
-            applied = Audience::of(visibility::FOLLOWERS);
-        }
         if applied.visibility == visibility::PRIVATE {
             let inherited: Vec<Uuid> = applied.direct.iter().copied().filter(|id| !named.contains(id)).collect();
             applied.direct = self.resolve_recipients(viewer, &named, &inherited).await?;
         }
         Ok(applied)
-    }
-
-    /// Under 18 (the reach policy) a note everyone may see carries no place:
-    /// one with a place is refused rather than posted without it, so nothing
-    /// the author chose is dropped unseen. Notes for followers, friends and
-    /// narrower keep it.
-    async fn ensure_place_fits(&self, author: Uuid, audience: &Audience) -> AppResult<()> {
-        ensure!(
-            audience.visibility != visibility::PUBLIC || reach::may_tag_place_publicly(&self.core, author).await?,
-            precondition,
-            "PLACE_NOT_PUBLIC",
-            "under 18 a note everyone may see carries no place"
-        );
-        Ok(())
     }
 
     /// What stands between a user and the post button: the rules must be
@@ -679,9 +660,6 @@ impl Notes {
         let wanted = if channel_id.is_some() { Some(Audience::of(visibility::PUBLIC)) } else { input.audience };
         // A reply is never shown more widely than the note it answers.
         let shared = self.settle_audience(&viewer, author, wanted, parent.as_ref()).await?;
-        if place.is_some() {
-            self.ensure_place_fits(author, &shared).await?;
-        }
         // Whether the author's account is locked, as the social domain says now.
         let locked_now = self.is_locked_now(author).await?;
 
@@ -1081,9 +1059,6 @@ impl Notes {
             None => None,
         };
         let applied = self.settle_audience(&author, user_id, Some(wanted), parent.as_ref()).await?;
-        if note.place_name.is_some() {
-            self.ensure_place_fits(user_id, &applied).await?;
-        }
         let members = self.audience_members(&author, &note, &applied).await?;
         let readers = assets::Audience::with_visibility(applied.visibility);
         let shown = assets::admit_held_by(&self.core, &note_holder(note.id), &[], readers).await?;

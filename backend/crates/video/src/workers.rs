@@ -172,11 +172,6 @@ impl Video {
             return Ok(());
         }
         tracing::debug!(?sweep, "watch party sweep");
-        for party_id in sweep.closed_to_guests {
-            if let Err(error) = self.push_party_updated(party_id).await {
-                tracing::warn!(%party_id, %error, "could not tell a watch party that guests cannot join");
-            }
-        }
         Ok(())
     }
 
@@ -306,9 +301,6 @@ impl Video {
             tx.commit().await?;
             party::announce_departure(core, &departure, tokuly_proto::video::PartyLeaveReason::PARTY_LEAVE_REASON_LEFT)
                 .await;
-            if departure.closed_to_guests {
-                self.push_party_updated(party_id).await?;
-            }
         }
 
         let mut tx = core.db.begin().await?;
@@ -509,7 +501,7 @@ impl Video {
     /// Who hears what: level ALL gets inbox and push; PERSONALIZED gets the
     /// inbox entry, and the push only if they watched the channel recently;
     /// NONE gets nothing. A video shared with an audience (friends,
-    /// followers, close friends, a circle — or a public video of a closed
+    /// followers, close friends, a circle — or a public video of a locked
     /// owner, which reaches followers) is announced to the subscribers in
     /// that audience only.
     ///
@@ -551,8 +543,8 @@ impl Video {
 
         let hidden = graph::blocked_ids_either(core, video.owner_id).await?;
         // Whom a video open to everyone reaches right now, not by the copy.
-        let closed = access::is_closed_now(core, video.owner_id).await?;
-        let audience = VideoRow { owner_locked: closed, ..video.clone() }.effective_audience();
+        let locked = access::is_locked_now(core, video.owner_id).await?;
+        let audience = VideoRow { owner_locked: locked, ..video.clone() }.effective_audience();
         let members: Option<std::collections::HashSet<Uuid>> = match audience {
             graph::ContentAudience::Public => None,
             audience => Some(graph::audience_member_ids(core, video.owner_id, audience).await?.into_iter().collect()),

@@ -168,7 +168,7 @@ impl SubjectResolver for VideoSubjects {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows = videos::find_refs(&self.core, &Refs::parse(ids)).await?;
         rows.retain(|row| viewer.can_watch(&row.facts()));
-        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        viewer.drop_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
         let card = |row: &VideoRow| (Self::info(row), SubjectState::Timeless);
         Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
@@ -177,7 +177,7 @@ impl SubjectResolver for VideoSubjects {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows: Vec<VideoRow> = videos::find_many(&self.core, ids).await?.into_values().collect();
         rows.retain(|row| viewer.sees_listed(&row.facts()));
-        viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+        viewer.drop_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
         Ok(rows.iter().map(|row| row.id).collect())
     }
 

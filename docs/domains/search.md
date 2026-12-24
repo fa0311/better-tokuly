@@ -43,22 +43,7 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   applied as an engine filter so counts and pages are right, and again on the
   hits), and documents of suspended or deleted owners (kept out of the index
   by the indexer, filtered on the hits for the moments before it catches up).
-- **Never indexed**: a document whose owner may not open things to everyone
-  today (under 16, or no birthdate: `tokuly_identity::age::Everyone`),
-  whichever domain published it and whether or not that domain asked the
-  rule. A `place` tells where its owner goes, so it is left out until its
-  owner is 18 (`tokuly_social::reach::may_tag_place_publicly_as`). The
-  indexer decides it for every kind but the account's own document
-  (`user`: who finds a person is the reach policy's, at search time; its
-  long bio and tags are left out under the same rule), and
-  `identity.user.birthdate_given` writes the documents of the owner and of
-  their bots (a bot goes by its owner's age) again, as `dev.bot.transferred`
-  does for a bot handed over. The hits are filtered by the same rule, for the
-  moments before the indexer catches up. A 16th birthday writes nothing, nor does an 18th
-  for places: a document left out returns when it changes or its kind is
-  reindexed. A document published without an owner (`emoji`, `hashtag`, an
-  anonymous `thread`) is not covered: its domain asks the rule.
-  A `clip` or `short` belongs to whoever cut or posted it but may show
+- **Made from somebody else's.** A `clip` or `short` belongs to whoever cut or posted it but may show
   somebody else's stream or video, so their domains are asked which of a
   page's hits a visitor may open right now (`SubjectResolver::open_among`,
   once per kind) and which are kept from the caller

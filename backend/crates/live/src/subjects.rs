@@ -86,7 +86,7 @@ impl SubjectResolver for StreamSubjects {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows = streams::find_refs(&self.core, &Refs::parse(ids)).await?;
         rows.retain(|row| !row.is_deleted() && access::can_watch(&viewer, &row.facts()));
-        viewer.drop_closed(&self.core, &mut rows, StreamRow::lock_facts).await?;
+        viewer.drop_locked(&self.core, &mut rows, StreamRow::lock_facts).await?;
         let card = |row: &StreamRow| (Self::info(row), Self::state_of(row));
         Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
@@ -95,7 +95,7 @@ impl SubjectResolver for StreamSubjects {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows: Vec<StreamRow> = streams::find_many(&self.core, ids).await?.into_values().collect();
         rows.retain(|row| access::can_watch(&viewer, &row.facts()) && access::sees_listed(&viewer, &row.facts()));
-        viewer.drop_closed(&self.core, &mut rows, StreamRow::lock_facts).await?;
+        viewer.drop_locked(&self.core, &mut rows, StreamRow::lock_facts).await?;
         Ok(rows.iter().map(|row| row.id).collect())
     }
 

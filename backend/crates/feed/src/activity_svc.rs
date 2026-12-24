@@ -6,7 +6,7 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{events, prelude::*};
 use tokuly_proto::{Timestamp, feed::*};
-use tokuly_social::{graph, reach};
+use tokuly_social::graph;
 
 use crate::{
     Feed,
@@ -233,12 +233,6 @@ impl ActivityService for Feed {
             } else {
                 AUDIENCE_PUBLIC
             };
-
-            // What an account that may not post publicly (under 16, or no
-            // birthdate) did is for its friends, whatever the entries say.
-            if least_audience == AUDIENCE_PUBLIC && !reach::may_post_publicly(&self.core, owner_id).await? {
-                return ok(ListUserActivityResponse::default());
-            }
 
             // (Signed out, somebody sees no friend.)
             let authors: &[Uuid] = if friends { &[owner_id] } else { &[] };

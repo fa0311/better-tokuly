@@ -70,13 +70,6 @@ impl Stamp {
         let pack = packs::find(&self.core, pack_ref).await?.or_not_found("PACK_NOT_FOUND", "stamp pack not found")?;
         let mut tx = self.core.db.begin().await?;
         let pack = packs::lock(&mut tx, pack.id).await?;
-        // Approving is what opens the pack to everyone: the creator's age counts today, not
-        // on the day they submitted.
-        if rejection.is_none()
-            && let Some(creator_id) = pack.creator_id
-        {
-            tokuly_identity::age::require_everyone_in(&mut tx, creator_id).await?;
-        }
         ensure!(
             pack.status == status::IN_REVIEW,
             precondition,

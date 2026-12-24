@@ -14,8 +14,8 @@ use tokuly_social::events::BlockChanged;
 use crate::{
     Notes,
     events::{
-        ASSET_DELETED, AssetDeleted, BIRTHDATE_GIVEN, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED,
-        StoryExpired, USER_BLOCKED, USER_DELETED,
+        ASSET_DELETED, AssetDeleted, CONTENT_REMOVED, FOLLOW_SETTINGS_CHANGED, STORY_EXPIRED, StoryExpired,
+        USER_BLOCKED, USER_DELETED,
     },
     posting::{AntennaMatch, AntennaMatchJob, LinkPreview, LinkPreviewJob, PostNotify, PostNotifyJob},
 };
@@ -138,15 +138,7 @@ impl Notes {
             events::consume(
                 notes.core.bus.clone(),
                 "notes",
-                &[
-                    USER_DELETED,
-                    USER_BLOCKED,
-                    FOLLOW_SETTINGS_CHANGED,
-                    BIRTHDATE_GIVEN,
-                    ASSET_DELETED,
-                    CONTENT_REMOVED,
-                    RESTORED_TOPIC,
-                ],
+                &[USER_DELETED, USER_BLOCKED, FOLLOW_SETTINGS_CHANGED, ASSET_DELETED, CONTENT_REMOVED, RESTORED_TOPIC],
                 // Erasing a prolific account takes a while.
                 ConsumeOptions { time_limit: Duration::from_secs(15 * 60), ..Default::default() },
                 notes.core.shutdown.clone(),
@@ -170,10 +162,7 @@ impl Notes {
             }
             // Which way the setting went is read again from the social
             // domain: events may arrive late or twice.
-            // A birthdate given lists again what an unlock left unlisted.
-            FOLLOW_SETTINGS_CHANGED | BIRTHDATE_GIVEN => {
-                self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ())
-            }
+            FOLLOW_SETTINGS_CHANGED => self.sync_author(event.data::<UserRef>()?.user_id).await.map(|_| ()),
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,

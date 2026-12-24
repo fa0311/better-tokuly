@@ -439,7 +439,7 @@ impl Shorts {
             .into_iter()
             .filter(|report| report.short.is_published() && access::can_watch(viewer, &report.short.facts()))
             .collect();
-        viewer.drop_closed(core, &mut reports, |report| report.short.lock_facts()).await?;
+        viewer.drop_locked(core, &mut reports, |report| report.short.lock_facts()).await?;
         let clips = self.clip_directory();
         let withheld =
             hydrate::withheld_by_clip(clips.as_deref(), viewer, reports.iter().map(|report| &report.short)).await?;

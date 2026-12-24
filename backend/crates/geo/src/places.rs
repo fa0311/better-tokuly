@@ -2,20 +2,7 @@
 //! ones. Rows, visibility, matching a stay to a place, and what changes when
 //! a place is created, edited or removed.
 //!
-//! # Stored and shown
-//!
-//! A public place tells where its owner goes. While the owner is under 18 or
-//! has no birthdate (`tokuly_social::reach`, as for a note's place tag) it is
-//! shown as a place for friends; what is stored stays, so it is public again
-//! once they are 18. The decision has two forms, both here:
-//!
-//! - [`PublicOwners`] for rows: a query gives [`StoredPlace`]s, and only it
-//!   turns them into the [`PlaceRow`]s that readers and messages take.
-//! - [`known_to_sql`] for queries that page or take the nearest place.
-use std::{
-    collections::{HashMap, HashSet},
-    ops::Deref,
-};
+use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{
@@ -28,7 +15,7 @@ use tokuly_proto::{
     geo::{Place, PlaceLabel},
     media::AssetPurpose,
 };
-use tokuly_social::{graph, reach};
+use tokuly_social::graph;
 
 use crate::{
     Geo,
@@ -59,7 +46,7 @@ pub(crate) const PLACE_COLUMNS: &str = "id, owner_id, name, emoji, label, lat, l
 /// Whether anyone else may see it, and what a message says about it, is
 /// decided on the [`PlaceRow`] made of it.
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub(crate) struct StoredPlace {
+pub(crate) struct PlaceRow {
     pub id: Uuid,
     pub owner_id: Uuid,
     pub name: String,
@@ -79,7 +66,7 @@ pub(crate) struct StoredPlace {
     pub created_at: DateTime<Utc>,
 }
 
-impl StoredPlace {
+impl PlaceRow {
     pub fn center(&self) -> Point {
         (self.lat, self.lng)
     }
@@ -97,83 +84,12 @@ impl StoredPlace {
             visibility: self.visibility as i32,
         }
     }
-
-    /// The place right after its visibility was settled and stored.
-    pub fn settled(self, visibility: Settled) -> PlaceRow {
-        PlaceRow { visibility: visibility.0, stored: self }
-    }
 }
 
-/// A visibility the owner may give a place today
-/// ([`Geo::settled_place_visibility`]).
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Settled(i16);
-
-impl Settled {
-    pub fn get(self) -> i16 {
-        self.0
-    }
-}
-
-/// A place as it is shown today: `visibility` is the audience it has, for its
-/// owner too. Made by [`PublicOwners::show`] only (or right after settling).
-#[derive(Debug, Clone)]
-pub(crate) struct PlaceRow {
-    stored: StoredPlace,
-    /// Public, friends or private, as shown (`stored` has what was chosen).
-    pub visibility: i16,
-}
-
-impl Deref for PlaceRow {
-    type Target = StoredPlace;
-
-    fn deref(&self) -> &StoredPlace {
-        &self.stored
-    }
-}
-
-/// Those of some place owners whose public places everyone may see today,
-/// as the reach policy answered ([`Geo::public_owners`]). An owner it was not
-/// asked about counts as not among them.
-#[derive(Debug, Clone, Default)]
-pub struct PublicOwners(HashSet<Uuid>);
-
-impl PublicOwners {
-    /// The `Visibility` number a place of `owner` stored with `visibility` is
-    /// shown with.
-    pub fn shown_visibility(&self, owner: Uuid, visibility: i16) -> i16 {
-        if visibility == PUBLIC && !self.0.contains(&owner) { FRIENDS } else { visibility }
-    }
-
-    pub(crate) fn show(&self, stored: StoredPlace) -> PlaceRow {
-        PlaceRow { visibility: self.shown_visibility(stored.owner_id, stored.visibility), stored }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn of(owners: &[Uuid]) -> Self {
-        Self(owners.iter().copied().collect())
-    }
-}
-
-/// SQL: everyone sees the public places of the owner of `p` (a row of
-/// `geo_places`). `born_by` is the placeholder bound to
-/// `reach::public_places_of_born_by()`. A bot goes by its owner's birthdate.
-fn owner_is_public_sql(born_by: &str) -> String {
-    format!(
-        "EXISTS (SELECT 1 FROM users u LEFT JOIN users o ON o.id = u.bot_owner_id
-                 WHERE u.id = p.owner_id AND CASE WHEN u.bot THEN o.birthdate ELSE u.birthdate END <= {born_by})"
-    )
-}
-
-/// SQL: the place `p` (a row of `geo_places`) is shown to everyone, or to
-/// friends and its owner is among `friends`. `friends` is the placeholder of an
-/// array of accounts, `born_by` the one bound to
-/// `reach::public_places_of_born_by()`.
-pub(crate) fn known_to_sql(friends: &str, born_by: &str) -> String {
-    format!(
-        "((p.visibility IN ({PUBLIC}, {FRIENDS}) AND p.owner_id = ANY({friends})) OR (p.visibility = {PUBLIC} AND {}))",
-        owner_is_public_sql(born_by)
-    )
+/// SQL: the place `p` (a row of `geo_places`) is public, or for friends with
+/// its owner among `friends` (the placeholder of an array of accounts).
+pub(crate) fn known_to_sql(friends: &str) -> String {
+    format!("(p.visibility = {PUBLIC} OR (p.visibility = {FRIENDS} AND p.owner_id = ANY({friends})))")
 }
 
 impl PlaceRow {
@@ -320,39 +236,7 @@ pub(crate) fn match_own_place(owner: Uuid, ctx: &OwnerCtx, at: Point) -> Option<
 }
 
 impl Geo {
-    /// The visibility a place of `owner` is stored with: for everyone only
-    /// from 18, otherwise for friends (see the module documentation). Asked on
-    /// every edit, so a public place from before settles the next time it is
-    /// saved. Ask before a transaction.
-    pub(crate) async fn settled_place_visibility(&self, owner: Uuid, visibility: i16) -> AppResult<Settled> {
-        let owners = if visibility == PUBLIC { self.public_owners([owner]).await? } else { PublicOwners::default() };
-        Ok(Settled(owners.shown_visibility(owner, visibility)))
-    }
-
-    /// Those of `owners` whose public places everyone may see today. Reads
-    /// through the pool: ask before a transaction.
-    pub(crate) async fn public_owners(&self, owners: impl IntoIterator<Item = Uuid>) -> AppResult<PublicOwners> {
-        let owners: Vec<Uuid> = owners.into_iter().collect::<HashSet<_>>().into_iter().collect();
-        if owners.is_empty() {
-            return Ok(PublicOwners::default());
-        }
-        Ok(PublicOwners(reach::public_place_taggers_among(&self.core, &owners).await?))
-    }
-
-    /// Stored places as they are shown today.
-    pub(crate) async fn shown_places(&self, stored: Vec<StoredPlace>) -> AppResult<Vec<PlaceRow>> {
-        let public = stored.iter().filter(|place| place.visibility == PUBLIC).map(|place| place.owner_id);
-        let owners = self.public_owners(public).await?;
-        Ok(stored.into_iter().map(|place| owners.show(place)).collect())
-    }
-
-    /// A place as it is shown today.
     pub(crate) async fn place_row(&self, place_id: Uuid) -> AppResult<Option<PlaceRow>> {
-        let stored = self.stored_place(place_id).await?.into_iter().collect();
-        Ok(self.shown_places(stored).await?.pop())
-    }
-
-    pub(crate) async fn stored_place(&self, place_id: Uuid) -> AppResult<Option<StoredPlace>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = $1")))
             .bind(place_id)
             .fetch_optional(&self.core.db)
@@ -386,12 +270,11 @@ impl Geo {
 
     /// [`Self::visible_places`], for a visitor too (`None`): [`Self::can_see_place`] for many.
     pub(crate) async fn places_seen_by(&self, viewer: Option<Uuid>, ids: &[Uuid]) -> AppResult<Vec<PlaceRow>> {
-        let stored: Vec<StoredPlace> =
+        let mut places: Vec<PlaceRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = ANY($1)")))
                 .bind(ids)
                 .fetch_all(&self.core.db)
                 .await?;
-        let mut places = self.shown_places(stored).await?;
         let Some(viewer) = viewer else {
             places.retain(|place| place.visibility == PUBLIC);
             return Ok(places);
@@ -412,11 +295,8 @@ impl Geo {
     }
 
     /// A place by ID that `owner` owns, as stored, or `PLACE_NOT_FOUND`.
-    pub(crate) async fn own_place(&self, owner: Uuid, place_id: &str) -> AppResult<StoredPlace> {
-        self.stored_place(parse_id(place_id)?)
-            .await?
-            .filter(|place| place.owner_id == owner)
-            .ok_or_else(place_not_found)
+    pub(crate) async fn own_place(&self, owner: Uuid, place_id: &str) -> AppResult<PlaceRow> {
+        self.place_row(parse_id(place_id)?).await?.filter(|place| place.owner_id == owner).ok_or_else(place_not_found)
     }
 
     /// Places as messages for `viewer`, with their own visit statistics and
@@ -466,7 +346,7 @@ impl Geo {
         }
         let friends = graph::friend_ids(&self.core, user_id).await?;
         let hidden = graph::blocked_ids_either(&self.core, user_id).await?;
-        let nearest: Option<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let nearest: Option<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {PLACE_COLUMNS} FROM geo_places p
              WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, $3)
                AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + $4
@@ -475,7 +355,7 @@ impl Geo {
                AND NOT (p.owner_id = ANY($7))
              ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m
              LIMIT 1",
-            known_to_sql("$6", "$8")
+            known_to_sql("$6")
         )))
         .bind(at.0)
         .bind(at.1)
@@ -484,7 +364,6 @@ impl Geo {
         .bind(user_id)
         .bind(&friends)
         .bind(&hidden)
-        .bind(reach::public_places_of_born_by())
         .fetch_optional(&self.core.db)
         .await?;
         Ok(nearest.map(|place| place.stay_place()))
@@ -503,14 +382,13 @@ impl Geo {
                AND {}
              ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m
              LIMIT 1",
-            known_to_sql("$5", "$6")
+            known_to_sql("$5")
         )))
         .bind(at.0)
         .bind(at.1)
         .bind(MAX_RADIUS_M + MATCH_ALLOWANCE_M)
         .bind(MATCH_ALLOWANCE_M)
         .bind(&friends)
-        .bind(reach::public_places_of_born_by())
         .fetch_optional(&self.core.db)
         .await?)
     }
@@ -557,30 +435,21 @@ impl Geo {
         let mut published = 0;
         let mut after = Uuid::nil();
         loop {
-            // The age rule is asked before the transaction holds a connection.
-            let page: Vec<(Uuid, Uuid)> = sqlx::query_as(
-                "SELECT id, owner_id FROM geo_places WHERE visibility = $1 AND id > $2 ORDER BY id LIMIT $3",
-            )
-            .bind(PUBLIC)
-            .bind(after)
-            .bind(REINDEX_PAGE)
-            .fetch_all(&self.core.db)
-            .await?;
-            let Some((last, _)) = page.last() else { break };
-            after = *last;
-            let owners = self.public_owners(page.iter().map(|(_, owner)| *owner)).await?;
-            let ids: Vec<Uuid> = page.iter().map(|(id, _)| *id).collect();
             // Read and publish under a row lock: a place that stops being
             // public meanwhile is unpublished after this, not before.
             let mut tx = self.core.db.begin().await?;
-            let places: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = ANY($1) ORDER BY id FOR SHARE"
+            let places: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT {PLACE_COLUMNS} FROM geo_places WHERE visibility = $1 AND id > $2 ORDER BY id LIMIT $3 FOR SHARE"
             )))
-            .bind(&ids)
+            .bind(PUBLIC)
+            .bind(after)
+            .bind(REINDEX_PAGE)
             .fetch_all(&mut *tx)
             .await?;
-            for place in places.into_iter().map(|place| owners.show(place)).filter(|place| place.visibility == PUBLIC) {
-                outbound::index(&mut *tx, search_doc(&place)).await?;
+            let Some(last) = places.last() else { break };
+            after = last.id;
+            for place in &places {
+                outbound::index(&mut *tx, search_doc(place)).await?;
                 published += 1;
             }
             tx.commit().await?;
@@ -596,19 +465,15 @@ impl Geo {
         let mut changed = 0;
         let mut after = Uuid::nil();
         loop {
-            let page: Vec<(Uuid, Uuid)> =
-                sqlx::query_as("SELECT id, owner_id FROM geo_places WHERE id > $1 ORDER BY id LIMIT $2")
-                    .bind(after)
-                    .bind(REINDEX_PAGE)
-                    .fetch_all(&self.core.db)
-                    .await?;
-            let Some((last, _)) = page.last() else { break };
+            let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_places WHERE id > $1 ORDER BY id LIMIT $2")
+                .bind(after)
+                .bind(REINDEX_PAGE)
+                .fetch_all(&self.core.db)
+                .await?;
+            let Some(last) = ids.last() else { break };
             after = *last;
-            // Asked before the transaction holds a connection.
-            let owners = self.public_owners(page.iter().map(|(_, owner)| *owner)).await?;
-            let ids: Vec<Uuid> = page.iter().map(|(id, _)| *id).collect();
             let mut tx = self.core.db.begin().await?;
-            let places: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            let places: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "UPDATE geo_places SET visit_count = counted.visits
                  FROM (SELECT p.id AS place, count(v.id) AS visits
                        FROM geo_places p
@@ -624,8 +489,8 @@ impl Geo {
             .fetch_all(&mut *tx)
             .await?;
             changed += places.len() as u64;
-            for place in places.into_iter().map(|place| owners.show(place)).filter(|place| place.visibility == PUBLIC) {
-                outbound::index(&mut *tx, search_doc(&place)).await?;
+            for place in places.iter().filter(|place| place.visibility == PUBLIC) {
+                outbound::index(&mut *tx, search_doc(place)).await?;
             }
             tx.commit().await?;
         }
@@ -638,7 +503,7 @@ impl Geo {
     pub(crate) async fn adopt_visits(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-        place: &StoredPlace,
+        place: &PlaceRow,
     ) -> AppResult<()> {
         let adopted = sqlx::query(
             "UPDATE geo_visits v SET place_id = $1, place_name = $2
@@ -705,7 +570,7 @@ impl Geo {
     pub(crate) async fn remove_place(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-        place: &StoredPlace,
+        place: &PlaceRow,
     ) -> AppResult<()> {
         assets::detach_holder(tx, &photo_holder(place.id)).await?;
         sqlx::query("DELETE FROM geo_places WHERE id = $1").bind(place.id).execute(&mut **tx).await?;
@@ -755,19 +620,6 @@ mod tests {
         );
         // Home is private whatever was asked.
         assert_eq!(clean_visibility(Visibility::VISIBILITY_PUBLIC.into(), LABEL_HOME as i16).unwrap(), PRIVATE);
-    }
-
-    #[test]
-    fn a_public_place_is_shown_to_friends_unless_its_owner_may_show_it_to_everyone() {
-        let (adult, minor) = (Uuid::now_v7(), Uuid::now_v7());
-        let owners = PublicOwners::of(&[adult]);
-        for (stored, to_adults, to_minors) in
-            [(PUBLIC, PUBLIC, FRIENDS), (FRIENDS, FRIENDS, FRIENDS), (PRIVATE, PRIVATE, PRIVATE)]
-        {
-            assert_eq!(owners.shown_visibility(adult, stored), to_adults);
-            assert_eq!(owners.shown_visibility(minor, stored), to_minors);
-        }
-        assert_eq!(PublicOwners::default().shown_visibility(adult, PUBLIC), FRIENDS, "who was not asked about");
     }
 
     #[test]

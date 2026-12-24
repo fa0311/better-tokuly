@@ -9,7 +9,7 @@
 //!   suspended account, or whose owner is in a block relation with them;
 //! - the audiences are the video domain's (`tokuly_video::access`, the
 //!   social graph's): PUBLIC, NO_FEED and UNLISTED shorts can be *watched*
-//!   by anyone who has the link — a **closed** owner's only by their
+//!   by anyone who has the link — a **locked** owner's only by their
 //!   followers and friends; FOLLOWERS shorts by followers and friends;
 //!   FRIENDS by friends; CLOSE_FRIENDS by the owner's close friends; CIRCLE
 //!   by the members of that circle (shown to them as FOLLOWERS); PRIVATE by
@@ -21,11 +21,9 @@
 //! - hashtag pages, sound pages, remix lists and search carry `listed`
 //!   shorts only: PUBLIC, not suspended, owner not locked.
 //!
-//! Closed owners (locked, or may not post publicly today:
-//! `tokuly_social::graph::closed_among`): `shorts.owner_locked` is this domain's copy of the
-//! social domain's setting, kept by `Shorts::sync_owner_lock`, of the
-//! lock alone. Every read asks about the rows a viewer reaches only as
-//! anyone would (`Viewer::drop_closed`, `shorts::can_watch_now`). A short
+//! Locked owners (`tokuly_social::graph::locked_among`): `shorts.owner_locked` is this domain's copy of the
+//! social domain's setting, kept by `Shorts::sync_owner_lock`. Every read asks about the rows a viewer reaches only as
+//! anyone would (`Viewer::drop_locked`, `shorts::can_watch_now`). A short
 //! posted from a clip is also held to whom the clip's source reaches today
 //! ([`crate::ClipDirectory::closed_to`]).
 //!
@@ -131,7 +129,7 @@ impl ShortFacts {
     }
 
     /// The owner, whether the short is open to everyone with the link, and
-    /// the copy of the owner's lock (for `Viewer::drop_closed`).
+    /// the copy of the owner's lock (for `Viewer::drop_locked`).
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
         (self.owner_id, is_open(self.visibility), self.owner_locked)
     }

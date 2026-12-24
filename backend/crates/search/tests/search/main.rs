@@ -1,8 +1,8 @@
 //! Integration tests of the search domain against the development
 //! infrastructure (PostgreSQL, Valkey and a real Meilisearch).
 mod admin;
-mod age_migration;
 mod common;
+mod every_age_migration;
 mod history;
 mod indexing;
 mod pipeline;

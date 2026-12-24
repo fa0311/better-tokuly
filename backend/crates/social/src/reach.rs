@@ -25,10 +25,7 @@
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
-use tokuly_identity::{
-    age::{self, AgeBand},
-    settings, users,
-};
+use tokuly_identity::{settings, users};
 use tokuly_proto::identity::{Audience, PrivacySettings};
 
 use crate::graph;
@@ -406,97 +403,6 @@ pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members
     }))
 }
 
-/// Whether someone of `band` today may post content for everyone (public,
-/// listed in timelines, search, trends and recommendations). 13–15, and an
-/// account without a birthdate, post for their followers at most; 16 and
-/// over may post publicly (a public note opens no direct message: that
-/// follows the table; for its place tag see [`may_tag_place_publicly_as`]).
-pub const fn may_post_publicly_as(band: AgeBand) -> bool {
-    band.may_post_publicly()
-}
-
-/// Whether something of someone in `band` that everyone may see may tell a
-/// place (a note's place tag, a place of their own on the map): only from 18. A minor's footprints reach
-/// friends only ([`Action::SeeFootprints`]), so a place they tag stays with
-/// followers and friends too; an account without a birthdate counts as a
-/// minor.
-pub const fn may_tag_place_publicly_as(band: AgeBand) -> bool {
-    matches!(band, AgeBand::Adult)
-}
-
-/// [`may_tag_place_publicly_as`] for `author` today.
-pub async fn may_tag_place_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
-    Ok(may_tag_place_publicly_as(age::band(core, author).await?))
-}
-
-/// Those of `authors` whose place tag everyone may see today
-/// ([`may_tag_place_publicly_as`]). What is shown follows the author's age
-/// on the day it is read: a place tagged on a public note before the rule,
-/// or by someone whose birthdate changed since, stays stored and is
-/// withheld from everyone but the author until they are 18. A public place of
-/// their own on the map is read as one for friends the same way.
-pub async fn public_place_taggers_among(core: &Core, authors: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let bands = age::bands_among(core, authors).await?;
-    Ok(bands.into_iter().filter(|(_, band)| may_tag_place_publicly_as(*band)).map(|(id, _)| id).collect())
-}
-
-/// [`may_post_publicly_as`] for `author` today.
-pub async fn may_post_publicly(core: &Core, author: Uuid) -> AppResult<bool> {
-    Ok(everyone(core, author).await?.is_some())
-}
-
-/// Those of `authors` who may open something to everyone today
-/// ([`may_post_publicly_as`]), for a reader that filters many owners at
-/// once (search results).
-pub async fn public_posters_among(core: &Core, authors: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let bands = age::bands_among(core, authors).await?;
-    Ok(bands.into_iter().filter(|(_, band)| may_post_publicly_as(*band)).map(|(id, _)| id).collect())
-}
-
-/// Leaves out of a listing for everyone what is there because it is open to
-/// everyone, of owners who may not open anything today
-/// ([`public_posters_among`], asked once for all rows): what an account
-/// under 16 opened before the rule keeps its audience and is not listed.
-/// `owner` answers `None` for a row the viewer gets for another reason
-/// (their own, a friend's). Cut the page before calling this: a dropped row
-/// must not read as the end of the listing.
-pub async fn retain_public_posters<R>(
-    core: &Core,
-    rows: &mut Vec<R>,
-    owner: impl Fn(&R) -> Option<Uuid>,
-) -> AppResult<()> {
-    let mut owners: Vec<Uuid> = rows.iter().filter_map(&owner).collect();
-    owners.sort_unstable();
-    owners.dedup();
-    if owners.is_empty() {
-        return Ok(());
-    }
-    let posters = public_posters_among(core, &owners).await?;
-    rows.retain(|row| owner(row).is_none_or(|owner| posters.contains(&owner)));
-    Ok(())
-}
-
-/// The proof that `author` may open something to everyone today
-/// ([`may_post_publicly_as`]): what a domain needs to store anything as
-/// public, listed or readable by guests (`tokuly_identity::age::Everyone`).
-pub async fn everyone(core: &Core, author: Uuid) -> AppResult<Option<age::Everyone>> {
-    age::everyone(core, author).await
-}
-
-/// [`everyone`] on the caller's transaction.
-pub async fn everyone_in(conn: &mut sqlx::PgConnection, author: Uuid) -> AppResult<Option<age::Everyone>> {
-    age::everyone_in(conn, author).await
-}
-
-/// [`public_place_taggers_among`] for SQL that picks places page by page or
-/// takes the nearest, where filtering afterwards would give short pages or
-/// the wrong one: everyone sees the public places of accounts born on this day
-/// or before. Use as `birthdate <= $n`, with a bot's owner's birthdate for a
-/// bot (no birthdate is never shown to everyone).
-pub fn public_places_of_born_by() -> chrono::NaiveDate {
-    age::adult_if_born_by(chrono::Utc::now().date_naive())
-}
-
 /// How an actor is tied to a target, before the table names it.
 #[derive(Debug, Clone, Copy, Default)]
 struct Tie {
@@ -587,25 +493,6 @@ mod tests {
             assert!(!admits(cell(rel), rel, &privacy), "{rel:?}");
         }
         assert!(admits(cell(Relationship::FriendOfFriend), Relationship::FriendOfFriend, &privacy));
-    }
-
-    #[test]
-    fn from_sixteen_a_minor_may_post_publicly() {
-        assert!(!may_post_publicly_as(AgeBand::Child13To15));
-        assert!(!may_post_publicly_as(AgeBand::Unknown));
-        assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
-    }
-
-    #[test]
-    fn only_an_adult_tags_a_place_for_everyone() {
-        for band in AgeBand::ALL {
-            assert_eq!(may_tag_place_publicly_as(band), band == AgeBand::Adult, "{band:?}");
-        }
-        // The form for SQL says the same, to the day.
-        let (today, limit) = (chrono::Utc::now().date_naive(), public_places_of_born_by());
-        for born in [limit, limit.succ_opt().unwrap(), limit.pred_opt().unwrap()] {
-            assert_eq!(born <= limit, may_tag_place_publicly_as(AgeBand::on(Some(born), today)), "{born}");
-        }
     }
 
     #[test]

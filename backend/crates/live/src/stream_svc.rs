@@ -355,7 +355,7 @@ impl LiveStreamService for Live {
                     .await?
             };
             let info = page.finish(&mut rows, |row| row.id);
-            viewer.drop_closed(core, &mut rows, StreamRow::lock_facts).await?;
+            viewer.drop_locked(core, &mut rows, StreamRow::lock_facts).await?;
             ok(ListChannelStreamsResponse {
                 streams: streams::summaries(core, &rows).await?,
                 page: info.into(),
@@ -463,7 +463,7 @@ impl LiveStreamService for Live {
                 .bind(SUBSCRIBED_CANDIDATES)
                 .fetch_all(&core.db)
                 .await?;
-            viewer.drop_closed(core, &mut candidates, StreamRow::lock_facts).await?;
+            viewer.drop_locked(core, &mut candidates, StreamRow::lock_facts).await?;
             let mut subscribed: HashMap<Uuid, bool> = HashMap::new();
             let mut kept = Vec::new();
             for stream in candidates {

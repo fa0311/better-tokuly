@@ -17,7 +17,6 @@ use crate::{
     ctx::OwnerCtx,
     geocode::Gazetteer,
     math::Point,
-    places::{PUBLIC, PublicOwners},
     state::{Area, Pin, StayPlace},
     visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer},
     wheres::postable,
@@ -108,24 +107,13 @@ pub(crate) struct VisitNews {
 
 impl Geo {
     /// The surroundings the visibility functions need.
-    pub(crate) fn view_env<'a>(&'a self, now: DateTime<Utc>, public_owners: &'a PublicOwners) -> ViewEnv<'a> {
-        ViewEnv { now, mac: &*self.blur_mac, area_at: &AREA_LOOKUP, public_owners }
+    pub(crate) fn view_env<'a>(&'a self, now: DateTime<Utc>) -> ViewEnv<'a> {
+        ViewEnv { now, mac: &*self.blur_mac, area_at: &AREA_LOOKUP }
     }
 
     pub(crate) fn make_blur_mac(core: &Core) -> Box<dyn Fn(&[u8]) -> [u8; 32] + Send + Sync> {
         let core = core.clone();
         Box::new(move |data| core.keys.mac(BLUR_KEY, data))
-    }
-
-    /// Of the owners of the public places in these pins, those whose public
-    /// places everyone may see today. Asked each time pins are shown: a stay
-    /// or a frozen copy keeps its place for long. No public place, no query.
-    pub(crate) async fn public_owners_in(&self, pins: impl Iterator<Item = &Pin>) -> AppResult<PublicOwners> {
-        self.public_owners_of(pins.filter_map(|pin| pin.place.as_ref())).await
-    }
-
-    async fn public_owners_of(&self, places: impl Iterator<Item = &StayPlace>) -> AppResult<PublicOwners> {
-        self.public_owners(places.filter(|place| place.visibility == PUBLIC as i32).map(|place| place.owner_id)).await
     }
 
     /// Marks `viewer` as watching friends' pins: they loaded the snapshot
@@ -303,9 +291,8 @@ impl Geo {
         let online = presence::is_online(&self.core.cache, owner).await.unwrap_or(false);
         let weather = self.weather_at(&[pin.map(Pin::position)]).await.pop().flatten();
         let languages = self.languages(&friends).await?;
-        let public_owners = self.public_owners_in(pin.into_iter().chain(ctx.frozen_pins())).await?;
         let now = Utc::now();
-        let env = self.view_env(now, &public_owners);
+        let env = self.view_env(now);
         let subject = Subject { id: owner, pin, ctx, online, weather: weather.as_ref() };
         // What viewers who do not see the precise pin were last sent: they
         // get a push when what THEY see changes, not whenever the owner
@@ -402,12 +389,7 @@ impl Geo {
             return;
         }
         let subject = Subject { id: owner, pin: Some(pin), ctx, online: false, weather: None };
-        // Not known: the place is not named.
-        let public_owners = self.public_owners_in([pin].into_iter()).await.unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "geo: whose places are public is not known");
-            PublicOwners::default()
-        });
-        let Some(view) = visibility::share_view(&self.view_env(now, &public_owners), &subject, ctx.ja) else { return };
+        let Some(view) = visibility::share_view(&self.view_env(now), &subject, ctx.ja) else { return };
         for token in live {
             self.core
                 .rt
@@ -442,13 +424,10 @@ impl Geo {
         if with_place.is_empty() || !ctx.active {
             return Ok(());
         }
-        let public_owners = self.public_owners_of(with_place.iter().map(|(_, place)| *place)).await?;
         for &viewer in viewers {
             let share_labels = ctx.privacy.share_place_labels || ctx.sos_for(viewer);
             for (item, place) in &with_place {
-                let Some(shown) =
-                    visibility::shown_place(owner, place, &public_owners, share_labels, Some(viewer), true)
-                else {
+                let Some(shown) = visibility::shown_place(owner, place, share_labels, Some(viewer), true) else {
                     continue;
                 };
                 let event = VisitEvent {
@@ -477,11 +456,8 @@ impl Geo {
         let positions: Vec<Option<Point>> =
             states.iter().map(|state| state.as_ref().filter(|s| s.located()).map(|s| s.pin.position())).collect();
         let weather = self.weather_at(&positions).await;
-        let live = states.iter().flatten().map(|state| &state.pin);
-        let frozen = contexts.values().flat_map(OwnerCtx::frozen_pins);
-        let public_owners = self.public_owners_in(live.chain(frozen)).await?;
         let now = Utc::now();
-        let env = self.view_env(now, &public_owners);
+        let env = self.view_env(now);
         let viewer = Viewer { id: viewer, ja: self.speaks_japanese(viewer).await? };
         let mut out = Vec::new();
         for ((friend, state), weather) in friends.iter().zip(&states).zip(&weather) {
@@ -505,8 +481,7 @@ impl Geo {
         let now = Utc::now();
         let subject = Subject { id: owner, pin, ctx: &ctx, online, weather: weather.as_ref() };
         let viewer = Viewer { id: viewer, ja: self.speaks_japanese(viewer).await? };
-        let public_owners = self.public_owners_in(pin.into_iter().chain(ctx.frozen_pins())).await?;
-        Ok(visibility::friend_view(&self.view_env(now, &public_owners), &subject, viewer))
+        Ok(visibility::friend_view(&self.view_env(now), &subject, viewer))
     }
 
     /// The owner's own pin, with nothing withheld, and whether what they post now gets its place.
@@ -518,8 +493,6 @@ impl Geo {
         let weather = self.weather_at(&[pin.map(Pin::position)]).await.pop().flatten();
         let subject = Subject { id: owner, pin, ctx: &ctx, online, weather: weather.as_ref() };
         let sharing = pin.is_some_and(|pin| pin.sharing);
-        // Every place is named to oneself: nobody's age matters.
-        let public_owners = PublicOwners::default();
         let now = Utc::now();
         let posted_place = match postable(state.as_ref(), &ctx, now) {
             Ok(_) if visibility::hides_from_everybody(&ctx, now) => PostedPlace::POSTED_PLACE_STARTS_OFF,
@@ -527,7 +500,7 @@ impl Geo {
             Err(why) => why,
         };
         Ok(GetMyLocationResponse {
-            location: visibility::own_view(&self.view_env(now, &public_owners), &subject).into(),
+            location: visibility::own_view(&self.view_env(now), &subject).into(),
             sharing,
             posted_place: posted_place.into(),
             ..Default::default()
@@ -542,8 +515,7 @@ impl Geo {
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let subject = Subject { id: owner, pin, ctx: &ctx, online: false, weather: None };
         // A position only, no place.
-        let public_owners = PublicOwners::default();
-        Ok(visibility::seen_pin(&self.view_env(Utc::now(), &public_owners), &subject, viewer))
+        Ok(visibility::seen_pin(&self.view_env(Utc::now()), &subject, viewer))
     }
 
     /// The friends of `owner` who see their precise, live position right

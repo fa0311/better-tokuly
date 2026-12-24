@@ -60,7 +60,7 @@ impl PlaylistService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let title = validate::playlist_title(request.title)?;
             let description = validate::playlist_description(request.description)?;
-            let visibility = access::settled_visibility(core, user_id, validate::playlist_visibility(request.visibility)?).await?;
+            let visibility = validate::playlist_visibility(request.visibility)?;
             let channel_id = self.playlist_channel(user_id, request.channel_id).await?;
             let first_video = match request.video_id.trim() {
                 "" => None,
@@ -133,12 +133,7 @@ impl PlaylistService for Video {
                 Some(value) if value.as_known() == Some(tokuly_proto::common::Visibility::VISIBILITY_UNSPECIFIED) => {
                     return Err(validate::playlist_visibility_invalid());
                 }
-                // As with videos: a playlist keeps the audience it has (edits
-                // resend it); only a change is settled for the owner's age.
-                Some(value) => match validate::playlist_visibility(value)? {
-                    same if same == playlist.visibility => Some(same),
-                    asked => Some(access::settled_visibility(core, user_id, asked).await?),
-                },
+                Some(value) => Some(validate::playlist_visibility(value)?),
                 None => None,
             };
             // `Some(None)`: make it a personal playlist.
@@ -318,7 +313,7 @@ impl PlaylistService for Video {
                 .fetch_all(&core.db)
                 .await?;
             let info = page.finish(&mut rows, |row| (row.position, row.video.id));
-            viewer.drop_closed(core, &mut rows, |row| row.video.lock_facts()).await?;
+            viewer.drop_locked(core, &mut rows, |row| row.video.lock_facts()).await?;
             let videos: Vec<VideoRow> = rows.iter().map(|row| row.video.clone()).collect();
             let summaries = videos::summaries(core, &viewer, &videos).await?;
             let items = rows

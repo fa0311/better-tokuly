@@ -73,14 +73,6 @@ impl AgeBand {
         self != Self::Adult
     }
 
-    /// May post content for everyone (`tokuly_social::reach::may_post_publicly`
-    /// decides with it; here so that `Me` can tell the composers): 16 and
-    /// over. 13–15, and an account without a birthdate, post for followers
-    /// at most.
-    pub const fn may_post_publicly(self) -> bool {
-        matches!(self, Self::Teen16To17 | Self::Adult)
-    }
-
     /// The name used in docs and the console.
     pub fn label(self) -> &'static str {
         match self {
@@ -89,99 +81,6 @@ impl AgeBand {
             Self::Adult => "18+",
             Self::Unknown => "unknown",
         }
-    }
-}
-
-/// Proof that an account may open something to everyone today: the only
-/// way to hold one is to have asked the minors' rule ([`AgeBand::may_post_publicly`],
-/// the reach policy's `tokuly_social::reach::everyone`) for that account.
-///
-/// Whatever a domain stores as seen by everyone (a public audience, a
-/// listed flag, a thing guests read, a search document) takes this instead
-/// of deciding by itself, so a new public thing cannot be written without
-/// the rule: a writer asks for an `Everyone` of the owner, or stores an
-/// [`Open`] settled with one. What the rule misses in a writer the search
-/// index still withholds (`tokuly_search`'s indexer leaves out documents
-/// whose owner has no `Everyone` today).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Everyone {
-    user: Uuid,
-}
-
-impl Everyone {
-    /// The proof for `user` in `band`, when the rule gives it. Private: a
-    /// caller that names the band itself has asked nothing ([`everyone`]).
-    const fn granted(user: Uuid, band: AgeBand) -> Option<Self> {
-        if band.may_post_publicly() { Some(Self { user }) } else { None }
-    }
-
-    /// The account this proof is for.
-    pub const fn user(&self) -> Uuid {
-        self.user
-    }
-}
-
-/// The [`Everyone`] of `user_id` today, when the rule gives it.
-pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>> {
-    Ok(Everyone::granted(user_id, band(core, user_id).await?))
-}
-
-/// [`everyone`] on the caller's transaction, for a decision made under its
-/// locks (who takes a thing over is known only then).
-pub async fn everyone_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Everyone>> {
-    let band = bands_on(conn, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown);
-    Ok(Everyone::granted(user_id, band))
-}
-
-/// [`require_everyone`] on the transaction that publishes, with the account
-/// held until it ends: a bot goes by its owner's age, and is not handed to
-/// someone else between the answer and the commit (`bots::set_bot_owner`
-/// waits, and its caller then finds what was published).
-pub async fn require_everyone_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Everyone> {
-    // Its own statement: the owner is read by the next one, as of the lock.
-    sqlx::query("SELECT 1 FROM users WHERE id = $1 FOR SHARE").bind(user_id).execute(&mut *conn).await?;
-    everyone_in(conn, user_id).await?.ok_or_else(publishing_not_allowed)
-}
-
-/// Those of `user_ids` without an [`Everyone`] today: what they share as
-/// public is read as shared with their followers.
-pub async fn limited_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let bands = bands_among(core, user_ids).await?;
-    Ok(bands.into_iter().filter(|(_, band)| !band.may_post_publicly()).map(|(id, _)| id).collect())
-}
-
-/// The [`Everyone`] of `user_id`, or `PUBLISHING_NOT_ALLOWED`: for what is
-/// offered to everyone by its nature and has no narrower form to fall back
-/// to (a stamp pack in the store, a custom emoji, a mini app), each with
-/// its maker named. Under 16, and without a birthdate, there is none.
-pub async fn require_everyone(core: &Core, user_id: Uuid) -> AppResult<Everyone> {
-    everyone(core, user_id).await?.ok_or_else(publishing_not_allowed)
-}
-
-/// The refusal of [`require_everyone`], for a caller that reads the proof
-/// before its transaction and learns only under the lock that it needs one.
-pub fn publishing_not_allowed() -> AppError {
-    AppError::denied("PUBLISHING_NOT_ALLOWED", "this account cannot publish to everyone")
-}
-
-/// A yes or no "everyone may see this" as it is stored: yes only with the
-/// owner's [`Everyone`]. Domains whose public state is a flag store this
-/// instead of the `bool` a request carried.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Open(bool);
-
-impl Open {
-    /// Seen by its owner's own audience only.
-    pub const NO: Self = Self(false);
-
-    /// What `owner` asked for, kept only with their own proof: without it
-    /// (or with someone else's) the thing is stored closed.
-    pub fn settle(owner: Uuid, wanted: bool, proof: Option<Everyone>) -> Self {
-        Self(wanted && proof.is_some_and(|proof| proof.user == owner))
-    }
-
-    pub const fn get(self) -> bool {
-        self.0
     }
 }
 

@@ -16,8 +16,7 @@
 //!   caption and cover, and its source closes or becomes age-restricted
 //!   without an event ([`Feed::learn_withheld`]);
 //! - where it happened: the geo domain's answer for this reader at this
-//!   moment (`tokuly_geo::wheres`); a place named on an entry everyone may
-//!   see only while its author may tag one publicly, from 18;
+//!   moment (`tokuly_geo::wheres`);
 //! - an entry that itself says where its author was (`needs_where`: a
 //!   check-in, a trip's recap): only while the reader may have that
 //!   ([`push_place_known`]). For anybody else it does not exist. The people
@@ -44,12 +43,9 @@ use tokuly_proto::{
     common::{SubjectRef, SubjectType, UserSummary},
     feed::{Activity, ActivityAudience},
 };
-use tokuly_social::reach;
 
 use crate::{
-    Feed,
-    happenings::shown_on,
-    kinds,
+    Feed, kinds,
     withdrawals::{self, Change},
 };
 
@@ -610,22 +606,7 @@ impl Feed {
     pub(crate) async fn context_of(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<Context> {
         let mut context = self.shown_in(reader, rows.iter().copied()).await?;
         let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
-        let mut wheres = self.geo.seen_wheres(reader.viewer, &ids).await?;
-        let open: Vec<Uuid> = rows
-            .iter()
-            .filter(|row| row.audience == AUDIENCE_PUBLIC && row.where_id.is_some())
-            .map(|row| row.user_id)
-            .collect();
-        let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
-        let viewer = reader.viewer.unwrap_or_default();
-        for row in rows {
-            if let Some(id) = row.where_id
-                && wheres.get(&id).is_some_and(|place| !shown_on(row, place, viewer, &taggers))
-            {
-                wheres.remove(&id);
-            }
-        }
-        context.wheres = wheres;
+        context.wheres = self.geo.seen_wheres(reader.viewer, &ids).await?;
         Ok(context)
     }
 

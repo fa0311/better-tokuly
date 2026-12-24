@@ -777,19 +777,6 @@ async fn places_are_subjects_and_can_be_taken_down() {
     ] {
         assert_eq!(named(viewer).await, seen);
     }
-    // Under 18 it is a place for friends, a link to it included.
-    let born = async |years: i32| {
-        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-            .bind(aoi.id)
-            .bind(years)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    };
-    born(17).await;
-    assert_eq!(named(Some(&ren)).await, (true, true));
-    assert_eq!((named(Some(&stranger)).await, named(None).await), ((false, false), (false, false)));
-    born(25).await;
 
     // The photo is deleted by the media domain (a takedown): the place loses it.
     ctx.deliver("media.asset.deleted", aoi.id, serde_json::json!({ "asset_id": photo.id, "owner_id": aoi.id, "purpose": AssetPurpose::ASSET_PURPOSE_PLACE_PHOTO as i32, "kind": 1 })).await;
@@ -804,36 +791,4 @@ async fn places_are_subjects_and_can_be_taken_down() {
     ctx.deliver("admin.content.removed", Uuid::now_v7(), removed).await;
     ctx.deliver("admin.content.removed", Uuid::now_v7(), serde_json::json!({ "subject_type": SubjectType::SUBJECT_TYPE_NOTE as i32, "subject_id": shared.id, "reason": "", "moderator_id": Uuid::now_v7() })).await;
     assert!(card(&ctx, &aoi, &shared.id).await.is_ok());
-}
-
-#[tokio::test]
-async fn under_eighteen_a_place_for_everyone_is_stored_for_friends() {
-    let ctx = start().await;
-    let teen = ctx.app.user("teen").await;
-    let spot = somewhere();
-    // Made public while old enough, as places from before the rule were.
-    let before = create(&ctx, &teen, new_place("たまり場", spot, Visibility::VISIBILITY_PUBLIC)).await;
-    assert_eq!(before.visibility, Visibility::VISIBILITY_PUBLIC);
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '17 years' WHERE id = $1")
-        .bind(teen.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let place = create(&ctx, &teen, new_place("カラオケ", spot, Visibility::VISIBILITY_PUBLIC)).await;
-    assert_eq!(place.visibility, Visibility::VISIBILITY_FRIENDS);
-    // Asking again in an edit settles the same way, and so does any edit of
-    // the place that was public before.
-    let widen = UpdatePlaceRequest {
-        place_id: place.id.clone(),
-        visibility: Some(Visibility::VISIBILITY_PUBLIC.into()),
-        ..Default::default()
-    };
-    let widened: UpdatePlaceResponse = ctx.places("UpdatePlace", &teen, &widen).await.unwrap();
-    assert_eq!(widened.place.as_option().unwrap().visibility, Visibility::VISIBILITY_FRIENDS);
-    let rename =
-        UpdatePlaceRequest {
-            place_id: before.id.clone(), name: Some("もとのたまり場".into()), ..Default::default()
-        };
-    let renamed: UpdatePlaceResponse = ctx.places("UpdatePlace", &teen, &rename).await.unwrap();
-    assert_eq!(renamed.place.as_option().unwrap().visibility, Visibility::VISIBILITY_FRIENDS);
 }

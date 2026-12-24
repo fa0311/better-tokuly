@@ -313,33 +313,22 @@ async fn stand_in_media_server(paths: Arc<Mutex<BTreeMap<String, Vec<String>>>>)
     address
 }
 
-/// No event tells that an owner may no longer post publicly (a birthdate was
-/// corrected): the regular pass cuts the guests of their running open stream,
+/// The event that tells of a lock may be late: the regular pass cuts the guests of their running open stream,
 /// from the picture and from the chat, and nobody else.
 #[tokio::test]
-async fn the_regular_pass_cuts_the_guests_of_an_owner_who_became_closed() {
+async fn the_regular_pass_cuts_the_guests_of_an_owner_who_locked_their_account() {
     let _turn = TURN.lock().await;
     let paths = Arc::new(Mutex::new(BTreeMap::new()));
     let ctx =
         start_with(LiveConfig { mediamtx_api_url: stand_in_media_server(paths.clone()).await, ..with_media_server() })
             .await;
     let gateway = TestGateway::start(&ctx.app.core).await;
-    let (young, adult) = (ctx.app.user("young").await, ctx.app.user("adult").await);
+    let (owner, other) = (ctx.app.user("owner").await, ctx.app.user("other").await);
     let (follower, friend) = (ctx.app.user("follower").await, ctx.app.user("friend").await);
-    let aged = async |user: &TestUser, years: i32| {
-        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
-            .bind(user.id)
-            .bind(years)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    };
-    aged(&young, 30).await;
-    aged(&adult, 30).await;
-    ctx.follow(&follower, &young).await;
-    ctx.befriend(&young, &friend).await;
+    ctx.follow(&follower, &owner).await;
+    ctx.befriend(&owner, &friend).await;
     let mut streams = Vec::new();
-    for owner in [&young, &adult] {
+    for owner in [&owner, &other] {
         let channel = ctx.channel(owner, "公開ch").await;
         let stream = ctx.on_air(owner, &channel, "公開").await;
         paths.lock().unwrap().insert(format!("live/{}", card(&stream).short_id), Vec::new());
@@ -369,8 +358,8 @@ async fn the_regular_pass_cuts_the_guests_of_an_owner_who_became_closed() {
         }
     };
     watch(&streams[0], None, "guest").await;
-    watch(&streams[0], Some(&young), "owner").await;
-    watch(&streams[1], None, "guest-of-adult").await;
+    watch(&streams[0], Some(&owner), "owner").await;
+    watch(&streams[1], None, "guest-of-other").await;
     let topic = streams[0].realtime_topic.clone();
     let mut guest = gateway.client(None).await;
     let mut follows = gateway.client(Some(&follower.token)).await;
@@ -379,17 +368,17 @@ async fn the_regular_pass_cuts_the_guests_of_an_owner_who_became_closed() {
     pass().await;
     assert_eq!(readers(&streams[0]), ["guest", "owner"], "open to everyone: nobody is cut");
 
-    aged(&young, 15).await;
+    ctx.set_locked(&owner, true).await;
     watch(&streams[0], Some(&follower), "follower").await;
     watch(&streams[0], Some(&friend), "friend").await;
     pass().await;
     assert_eq!(readers(&streams[0]), ["owner", "follower", "friend"]);
-    assert_eq!(readers(&streams[1]), ["guest-of-adult"], "an unlocked adult's guests stay");
+    assert_eq!(readers(&streams[1]), ["guest-of-other"], "the guests of an owner who is not locked stay");
     assert_eq!(guest.unsubscribed(&topic, Duration::from_secs(2)).await.as_deref(), Some("TOPIC_FORBIDDEN"));
     ctx.app.core.rt.to_topic(&topic, &LiveEvent::default()).await.unwrap();
     assert!(follows.next_event_on::<LiveEvent>(&topic, Duration::from_secs(2)).await.is_some());
     pass().await;
     assert_eq!(readers(&streams[0]), ["owner", "follower", "friend"], "and they stay");
-    ctx.end(&young, &streams[0]).await;
-    ctx.end(&adult, &streams[1]).await;
+    ctx.end(&owner, &streams[0]).await;
+    ctx.end(&other, &streams[1]).await;
 }

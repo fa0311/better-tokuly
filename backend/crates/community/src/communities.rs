@@ -17,7 +17,7 @@ use crate::{
     Community,
     access::{Access, permission_denied},
     events::{self, CommunityChanged},
-    model::{CommunityRow, community_columns, to_json, visibility},
+    model::{CommunityRow, community_columns, to_json},
     modlog::{self, LogEntry},
     notices::{self, MembershipNotice},
     permissions::Role,
@@ -68,17 +68,6 @@ fn handle_taken(error: sqlx::Error) -> AppError {
 fn has_school(category: i32) -> bool {
     category == CommunityCategory::COMMUNITY_CATEGORY_SCHOOL as i32
         || category == CommunityCategory::COMMUNITY_CATEGORY_CLUB as i32
-}
-
-/// The visibility a community of `owner_id` is stored with. Under 16 (the
-/// reach policy, `tokuly_social::reach::may_post_publicly`) nothing a person
-/// posts is listed: a public or restricted community (both listed) is stored
-/// hidden, for its members, silently, as notes are.
-async fn settled_visibility(core: &Core, owner_id: Uuid, value: i32) -> AppResult<i32> {
-    if value != visibility::HIDDEN && !tokuly_social::reach::may_post_publicly(core, owner_id).await? {
-        return Ok(visibility::HIDDEN);
-    }
-    Ok(value)
 }
 
 /// The search document of a community. Hidden and closed communities are
@@ -169,7 +158,7 @@ impl Community {
         let handle = validate::unheld_handle(core, &req.handle).await?;
         let description = validate::description(&req.description, validate::MAX_DESCRIPTION_CHARS)?;
         let category = validate::category(req.category)?;
-        let visibility = settled_visibility(core, user_id, validate::visibility(req.visibility)?).await?;
+        let visibility = validate::visibility(req.visibility)?;
         let tags = validate::tags(&req.tags, validate::MAX_TAGS)?;
         let rules = validate::rules(req.rules)?;
         let join_questions = validate::join_questions(&req.join_questions)?;
@@ -305,16 +294,6 @@ impl Community {
         let current = &access.community;
         let actor = access.user_id.ok_or_else(permission_denied)?;
 
-        let mut edit = edit;
-        // Settled on every edit, also one that names no visibility: a
-        // community opened to everyone before its owner's limit is hidden by
-        // the next change to anything. An edit that names none and has
-        // nothing to settle leaves the stored value alone.
-        let asked = edit.visibility.unwrap_or(current.visibility);
-        let settled = settled_visibility(core, current.owner_id, asked).await?;
-        if edit.visibility.is_some() || settled != current.visibility {
-            edit.visibility = Some(settled);
-        }
         let category = edit.category.unwrap_or(current.category);
         let school_name = match edit.school_name {
             _ if !has_school(category) => String::new(),
@@ -364,11 +343,8 @@ impl Community {
         let visibility_changed = edit.visibility.is_some_and(|v| v != current.visibility);
         let rules = edit.rules.as_ref().map(to_json).transpose()?;
         self.limit("community-edit", actor, 30, Duration::from_secs(3600)).await?;
-        if visibility_changed && settled == asked {
+        if visibility_changed {
             // Every change walks all the threads of the community (search).
-            // One the owner's limit makes is not counted: it happens once (the
-            // community cannot be opened again), and a refusal would keep the
-            // community listed and block the edit of something else.
             self.limit("visibility", current.id, 4, Duration::from_secs(24 * 3600)).await?;
         }
 
@@ -549,25 +525,13 @@ impl Community {
         Ok(())
     }
 
-    /// Whether `user_id` may own a community that is listed (public or
-    /// restricted), the rule of [`settled_visibility`]. It does not look at
-    /// a community: whether one is listed is only certain under its lock.
-    pub(crate) async fn may_own_listed(&self, user_id: Uuid) -> AppResult<bool> {
-        Ok(settled_visibility(&self.core, user_id, visibility::PUBLIC).await? == visibility::PUBLIC)
-    }
-
     /// Makes `new_owner` the owner inside `tx`; the previous owner (when
-    /// still a member) stays as an admin. `may_be_listed` is
-    /// [`Self::may_own_listed`] of the new owner, asked before the
-    /// transaction: without it the community becomes hidden, as one they
-    /// created would be. Call [`Self::after_visibility_change`] once the
-    /// transaction committed.
+    /// still a member) stays as an admin.
     pub(crate) async fn set_owner(
         &self,
         tx: &mut Transaction<'_, Postgres>,
         community: &CommunityRow,
         new_owner: Uuid,
-        may_be_listed: bool,
     ) -> AppResult<CommunityRow> {
         sqlx::query("UPDATE community_members SET role = $3 WHERE community_id = $1 AND user_id = $2 AND role = $4")
             .bind(community.id)
@@ -583,14 +547,11 @@ impl Community {
             .execute(&mut **tx)
             .await?;
         let updated: CommunityRow = sqlx::query_as(concat!(
-            "UPDATE communities AS c SET owner_id = $2, visibility = CASE WHEN $3 THEN c.visibility ELSE $4 END
-             WHERE c.id = $1 RETURNING ",
+            "UPDATE communities AS c SET owner_id = $2 WHERE c.id = $1 RETURNING ",
             community_columns!()
         ))
         .bind(community.id)
         .bind(new_owner)
-        .bind(may_be_listed)
-        .bind(visibility::HIDDEN)
         .fetch_one(&mut **tx)
         .await?;
         core_events::emit(
@@ -601,9 +562,8 @@ impl Community {
             &changed(&updated),
         )
         .await?;
-        // Names the new owner; one that is hidden leaves the index.
+        // Names the new owner.
         outbound::index(&mut **tx, search_doc(&updated)).await?;
-        self.sweep_after_visibility_change(tx, community, &updated).await?;
         Ok(updated)
     }
 
@@ -614,8 +574,6 @@ impl Community {
         let actor = access.user_id.ok_or_else(permission_denied)?;
         ensure!(new_owner != actor, invalid, "CANNOT_TARGET_SELF", "you already own this community");
         self.limit("transfer", actor, 10, Duration::from_secs(24 * 3600)).await?;
-        // Asked before the transaction, told only about a member.
-        let may_be_listed = self.may_own_listed(new_owner).await?;
 
         let mut tx = self.core.db.begin().await?;
         lock(&mut tx, &format!("community:user:{new_owner}")).await?;
@@ -633,27 +591,14 @@ impl Community {
             "COMMUNITY_LIMIT_REACHED",
             "the new owner already owns as many communities as one account may"
         );
-        // The owner and the visibility on file decide, not the ones this
-        // request started with.
-        let on_file: Option<(Uuid, i32)> = sqlx::query_as(
-            "SELECT owner_id, visibility FROM communities WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
-        )
-        .bind(community.id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let visibility = match on_file {
-            Some((owner, visibility)) if owner == actor => visibility,
-            _ => bail!(denied, "PERMISSION_DENIED", "only the owner hands a community over"),
-        };
-        // Handing it over is not a way to make it hidden, nor to give
-        // someone under 16 a community everyone can find.
-        ensure!(
-            may_be_listed || visibility == visibility::HIDDEN,
-            denied,
-            "NEW_OWNER_NOT_ALLOWED",
-            "this member cannot own a community that is open to everyone"
-        );
-        let updated = self.set_owner(&mut tx, community, new_owner, may_be_listed).await?;
+        // The owner on file decides, not the one this request started with.
+        let on_file: Option<Uuid> =
+            sqlx::query_scalar("SELECT owner_id FROM communities WHERE id = $1 AND deleted_at IS NULL FOR UPDATE")
+                .bind(community.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        ensure!(on_file == Some(actor), denied, "PERMISSION_DENIED", "only the owner hands a community over");
+        let updated = self.set_owner(&mut tx, community, new_owner).await?;
         let entry = LogEntry::new(community.id, ModerationAction::MODERATION_ACTION_OWNERSHIP_TRANSFERRED)
             .by(actor)
             .target(new_owner);

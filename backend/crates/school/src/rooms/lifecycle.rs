@@ -48,19 +48,6 @@ fn check_audience(audience: RoomAudience) -> AppResult<i16> {
     }
 }
 
-/// The audience a host's room is stored with. Under 16 (the reach policy,
-/// `tokuly_social::reach::may_post_publicly`) nothing they host is open to
-/// everyone or listed: a public room is stored for friends, silently, as
-/// notes are.
-async fn settled_audience(core: &Core, host_id: Uuid, audience: i16) -> AppResult<i16> {
-    if audience == RoomAudience::ROOM_AUDIENCE_PUBLIC as i16
-        && !tokuly_social::reach::may_post_publicly(core, host_id).await?
-    {
-        return Ok(AUDIENCE_FRIENDS);
-    }
-    Ok(audience)
-}
-
 fn check_cap(cap: i32) -> AppResult<i32> {
     ensure!(
         (2..=MAX_MEMBER_CAP).contains(&cap),
@@ -344,7 +331,7 @@ impl School {
         let title = text::name(&request.title, text::MAX_NAME, "ROOM_TITLE_INVALID", "room title")?;
         let audience = match request.audience.as_known() {
             Some(RoomAudience::ROOM_AUDIENCE_UNSPECIFIED) => AUDIENCE_FRIENDS,
-            Some(audience) => settled_audience(core, user_id, check_audience(audience)?).await?,
+            Some(audience) => check_audience(audience)?,
             None => return Err(AppError::invalid("AUDIENCE_INVALID", "unknown audience")),
         };
         let mode = match request.mode.as_known() {
@@ -477,7 +464,7 @@ impl School {
             .transpose()?;
         let audience = match request.audience.as_known() {
             Some(RoomAudience::ROOM_AUDIENCE_UNSPECIFIED) => None,
-            Some(audience) => Some(settled_audience(core, user_id, check_audience(audience)?).await?),
+            Some(audience) => Some(check_audience(audience)?),
             None => return Err(AppError::invalid("AUDIENCE_INVALID", "unknown audience")),
         };
         let member_cap = request.member_cap.map(check_cap).transpose()?;
@@ -935,10 +922,6 @@ impl School {
             }
         };
         let info = page.finish(&mut rooms, |room| (room.member_count, room.id));
-        if scope == RoomScope::ROOM_SCOPE_PUBLIC {
-            // A room a host under 16 opened to everyone before the rule is listed for nobody.
-            tokuly_social::reach::retain_public_posters(core, &mut rooms, |room| Some(room.host_id)).await?;
-        }
         Ok((self.room_protos(&rooms, viewer, at, Some(MEMBER_PREVIEW)).await?, info))
     }
 }

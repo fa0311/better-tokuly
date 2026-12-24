@@ -35,9 +35,7 @@ their ghost rule.
 - A user who switched off `record_history` still shares live (pin, time on the spot, place badge) but gets no visits,
   nights, distance, footprints or raw points. Raw points older than `location_history_days` are deleted daily.
 - Stays become visits matched to places (home, work and school are detected and shown as a badge to friends, never as
-  a name). A custom place is public, for friends or private; under 18, and without a birthdate, a public one is
-  stored for friends on creation and on every edit (`settled_place_visibility`, `reach::may_tag_place_publicly`),
-  as a note's place tag is. Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
+  a name). A custom place is public, for friends or private. Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
   and prefecture.
 - On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
   (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
@@ -149,7 +147,7 @@ is decided on every read:
 
 | What | Recorded | Who gets it |
 |---|---|---|
-| a **place named** on something (a venue, a place tag) | whatever the setting: it is not the author's position | whoever may see the thing; one everyone could see is withheld while the author is under 18 |
+| a **place named** on something (a venue, a place tag) | whatever the setting: it is not the author's position | whoever may see the thing |
 | the author's **own position** on something they posted | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map` and the position is live | the author's friends who may see the thing |
 | what Tokuly **recorded by itself** (`geo_wheres.automatic`): a trip's recap, a region entered for the first time | without being asked | friends who see the person's precise position *now* (`visibility::sees_precisely`), all of it, also what is from before; a recap only those the trip was shared with |
 
@@ -330,16 +328,11 @@ are the engine's.
 
 ### Places: who may know one
 
-A place is public, for friends or private (home, work and school always private). A public place tells where its owner
-goes, so **while the owner is under 18 or has no birthdate it is shown as a place for friends**, to the owner as well
-(`Place.visibility` is the audience it has). It is decided each time it is read; what is stored stays, so the place is
-public again from 18. Under 18 a new place, and any place saved again, is stored for friends.
+A place is public, for friends or private (home, work and school always private). `known_to_sql`
+(`places.rs`) is the rule inside queries that page or take the nearest place.
 
-- The age is the reach policy's (`tokuly_social::reach`, the rule of a note's place tag). `places.rs` holds the two
-  forms of the decision: `PublicOwners` for rows (queries give `StoredPlace`; only it makes the `PlaceRow` that
-  readers and messages take) and `known_to_sql` inside queries that page or take the nearest place.
-- A pin keeps the place as stored, since a stay or a frozen copy can last: whether it is named is decided when the pin
-  is shown (`visibility::shown_place` with `ViewEnv::public_owners`), for friends and for a share link's guests.
+- A pin keeps the place as stored; whether it is named to a friend or to a share link's guests is
+  `visibility::shown_place`.
 - Someone else's place for friends is not passed on: a check-in there names it only to its owner (to others, and in the
   story, the area), a trip there shows others the area, neither the spot nor any name the request carried, and a
   bump is named after a place of one of the two only when they are friends.
@@ -403,7 +396,7 @@ Consumed by durable consumer `geo` (`Geo::handle_event`), every handler idempote
 - `admin.content.restored` — where the content happened is back with it, unless its owner deleted that part of their
   history meanwhile (`takedown::forget_copies`).
 - `media.asset.deleted` — removes the reference from the place photo or day memo that used it.
-- `search.reindex.requested` — `kind = "place"`: republishes the search document of every place shown to everyone (not a minor's).
+- `search.reindex.requested` — `kind = "place"`: republishes the search document of every public place.
 
 Samples arrive on `loc.sample.<user>` (JetStream `LOCATIONS`, durable consumer `geo-pipeline`, shared by worker
 processes, spread over lanes by user so one user's samples stay in order). Two samples of one user can reach different
@@ -464,8 +457,7 @@ only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](
 whose footprints are visible to nobody; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
-Search documents: kind `place` for places shown to everyone; for one whose owner is under 18 see
-[search.md](search.md).
+Search documents: kind `place` for public places.
 
 ## Background work
 

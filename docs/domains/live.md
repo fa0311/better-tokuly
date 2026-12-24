@@ -19,13 +19,13 @@ becomes a video.
   moderators, and raids to another stream at the end.
 - Clips: short ranges of a live archive or video. Overlay widgets (chat, alerts, goals) for OBS with style presets and
   custom CSS.
-- Audiences follow videos' ([video.md](video.md)); CIRCLE is shown to everyone but the owner as FOLLOWERS. A closed
-  owner's (locked, or may not post publicly today: [video.md](video.md#audiences)) open streams leave "live now",
+- Audiences follow videos' ([video.md](video.md)); CIRCLE is shown to everyone but the owner as FOLLOWERS. A locked
+  owner's ([video.md](video.md#audiences)) open streams leave "live now",
   upcoming and search, need a playback token like FRIENDS streams and reach only followers and friends; both apply at
   the next read. Who may follow a stream's topic or keep a media session
   is re-checked when a follow ends, a circle loses members or is deleted, a friendship ends, a block is made, the
-  audience narrows or the owner locks the account; nothing tells of a changed birthdate, so the reconciler's regular
-  pass (every tenth look) ends the media sessions and chat subscriptions it closed. A session opened without a token
+  audience narrows or the owner locks the account; the reconciler's regular pass (every tenth look) ends the media
+  sessions and chat subscriptions a missed event left. A session opened without a token
   while the stream was open to everyone is nobody's and is cut whoever watches; the player of a follower or friend
   comes back with the token it is then given.
 - Deleting: a chat message deleted by its author, a moderator or a ban leaves the chat but its row stays, so it can be
@@ -40,20 +40,14 @@ becomes a video.
   streamer: they cannot delete the streamer's messages (`CANNOT_MODERATE_STREAMER`), cannot change chat-wide settings
   (`NOT_THE_STREAMER`) and cannot restrict the streamer or each other; a restriction is checked under the same lock as
   a message, so a message sent at the moment of a ban does not get through.
-- Clips can be cut only from a source that is PUBLIC, NO_FEED or UNLISTED, with its owner not closed
+- Clips can be cut only from a source that is PUBLIC, NO_FEED or UNLISTED, with its owner not locked
   (`CLIP_SOURCE_NOT_PUBLIC`), because a clip is made to be passed on. The upload is owned by the owner of the channel
   it was cut from and held by `live:clip:<clip_id>`; its ID (`Clip.asset_id`) is given to the clip's creator once it is
   READY, for `CreateShort` (which checks through the clip), and empty for everyone else. A clip the owner cut from
   their own channel is the channel's: `Clip.creator` is empty for everyone else and search leaves the hit's owner out
-  (`extra.channel_clip`). A source that becomes restricted, or whose owner is closed, hides the clip from everyone it
+  (`extra.channel_clip`). A source that becomes restricted, or whose owner is locked, hides the clip from everyone it
   does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_now` is the same
   rule as a list of people, for telling them).
-- `Clip.creator` is empty as well while the creator is under 16 or without a birthdate, for everyone but the creator,
-  their friends and the owner of the channel (`clips::unnamed`), and `ListClips` by that creator then lists nothing.
-- The audience of a stream is settled when it is made, when it is edited and again when it goes on air (`go_live`), by
-  the rule of videos ([video.md](video.md#audiences)); a change at that moment is announced like any other
-  (`live.stream.visibility_changed`). The live and upcoming directories leave out streams of an owner who may not
-  post publicly.
 - A clip plays for whoever may play its source: a clip of an age-restricted video has no `Clip.playback` for a guest or
   an account under 18 (`Clip.playback_block`, the reason `tokuly_video::access::age_block` gives for the video), its
   creator included, in `GetClip`, `ListClips` and every card; the video's owner always plays it. Such a video cannot
@@ -74,7 +68,7 @@ its control API:
 | `action` | Allowed when |
 |---|---|
 | `publish` | the path is a stream that is not over, deleted or suspended, and the credential (`token`, or `password` for SRT) is its stream key |
-| `read` | the stream is on air and open to everyone (and its owner not closed); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now |
+| `read` | the stream is on air and open to everyone (and its owner not locked); otherwise a valid playback token (`?t=` or bearer) of a viewer who may watch now |
 | `playback` | as `read`, with DVR on, and `start` after `started_at` and within the DVR window |
 | `api`, `metrics`, `pprof` | user `tokuly` with `TOKULY_MEDIAMTX_API_SECRET` (the worker) |
 
