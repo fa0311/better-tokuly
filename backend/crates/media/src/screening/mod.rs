@@ -202,7 +202,7 @@ pub(crate) async fn settle(
     let (used, open, unnamed): (bool, bool, bool) = sqlx::query_as(
         "SELECT COALESCE(bool_or(NOT keeps), false), COALESCE(bool_or(open), false),
                 COALESCE(bool_or(unnamed), false)
-         FROM media_asset_holders WHERE asset_id = $1",
+         FROM media_asset_holders WHERE asset_id = $1 AND taken_down_by IS NULL",
     )
     .bind(asset_id)
     .fetch_one(&mut *conn)

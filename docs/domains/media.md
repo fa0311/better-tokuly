@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0421_media_looks.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0422_media_taken_down_holders.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -204,6 +204,12 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   `attach`, so no domain asks for itself. What held it before keeps it. `keep` is for what shows it to nobody
   (evidence, a file that was replaced) and takes withheld ones too.
 
+**Where its files are** follows from the row of the asset alone, whatever put them away or gave them back (a hold, a
+takedown, a deletion, an end, a narrowing): in the private bucket while it is held, withdrawn or
+[timed](#uploads-with-an-end), otherwise in the public one, and at its [place](#narrowed-assets)
+(`put_away!` in `crates/media/src/screening/placement.rs`). The holders decide whether it is timed and at which place,
+through a trigger. So whatever gives an upload back changes these and calls no move of its own.
+
 ### Withdrawn assets
 
 What a public URL serves is served to whoever has it. **What a person deleted is not to be fetched by somebody who kept
@@ -377,7 +383,12 @@ sent anywhere.
   objects back, and everything shows it again; removing it is `assets::delete`, the ordinary takedown.
   **The uploads of content that was taken down** are held the same way (`takedown.rs`, `taken_down_by`) as long as the
   takedown can be [appealed](admin.md#behaviour), unless something else still shows them, and are absent for
-  their owner too. Reversed, each is as visible as it was: one that waited for a moderator goes on waiting. Until it is decided a
+  their owner too. The holders of that content stay on record, marked with the takedown
+  (`media_asset_holders.taken_down_by`), and only keep the files; what their domain lets go of when it deletes the
+  content are not these. Reversed, they show the upload as they did: to the same people, until the same end, at
+  addresses with an end if that was all they gave out. One that waited for a moderator goes on waiting. An upload that was
+  itself taken down stays away when a note that shows it comes back, and is deleted once that is final, whatever becomes
+  of the note. Content that ended meanwhile (an unsent message) does not show it again. Until it is decided a
   held picture appears as one that does not load. One withheld before it was let out (a match, a
   short or a video) stays `PROCESSING`; one the gate withheld stays `READY`.
 - **What the owner is told** of a withheld upload: that it is being checked, then that it is shown again or was

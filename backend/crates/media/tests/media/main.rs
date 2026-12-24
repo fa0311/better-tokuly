@@ -13,6 +13,7 @@ mod remake;
 mod remote_av;
 mod screening;
 mod support;
+mod taken_down_migration;
 mod takeover;
 mod timed;
 mod uploads;

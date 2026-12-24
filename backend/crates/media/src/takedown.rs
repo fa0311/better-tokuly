@@ -1,15 +1,24 @@
 //! The uploads of content a moderator took down, while the takedown can still
 //! be reversed (`tokuly_core::takedown`).
 //!
-//! Before any domain lets go of them, each is kept under a holder of the
-//! takedown's own, so that neither the domain nor the janitor deletes it, and
-//! withheld (`crate::screening::placement`) once nothing else shows it. A
-//! domain that deletes one by force takes it away from everyone all the same:
-//! it is withheld then, too ([`crate::lifecycle::delete`]).
+//! Nothing about who shows an upload is copied for that: the holders of the
+//! content stay where they are, marked with the takedown
+//! (`media_asset_holders.taken_down_by`), and only keep the files. Their domain
+//! deletes the content and lets go of them as always, which leaves the marked
+//! ones alone (`crate::holders`). A holder of the takedown's own keeps the files
+//! as well; it has the mark where the upload itself was taken down, or was
+//! deleted by force by the domain of the content ([`crate::lifecycle::delete`]).
 //!
-//! The takedown ends in one of two ways: reversed, the assets are shown again
-//! by whatever showed them ([`put_back`]); past appeal, they are deleted
-//! ([`expunge`]).
+//! Whether a takedown withholds an upload follows from these rows alone
+//! ([`withholder`]), and is looked at again whenever one begins or ends
+//! ([`settle`]). A takedown ends in one of two ways: reversed, the marked holders
+//! show the upload again, to whom, until when and how they did ([`put_back`]);
+//! past appeal, they are gone and what it withheld is deleted ([`expunge`]).
+//! Where the files are then is not decided here but from the row of the upload
+//! (`crate::screening::placement`), as after every other change.
+//!
+//! What let go of an upload while the upload itself was taken down (a message
+//! that was unsent) has no holder any more, and gets none back.
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
 
@@ -38,64 +47,44 @@ pub async fn keep(conn: &mut PgConnection, action_id: Uuid, used_by: &[String], 
     .fetch_all(&mut *conn)
     .await?;
     sqlx::query(
-        "INSERT INTO media_takedown_holders (action_id, asset_id, holder, open, unnamed, ends_at)
-         SELECT $1, asset_id, holder, open, unnamed, ends_at FROM media_asset_holders
-         WHERE asset_id = ANY($2) AND (holder = ANY($3) OR asset_id = $4) AND NOT keeps
-         ON CONFLICT DO NOTHING",
+        "UPDATE media_asset_holders SET keeps = true, taken_down_by = $1
+         WHERE asset_id = ANY($2) AND holder = ANY($3) AND NOT keeps",
     )
     .bind(action_id)
     .bind(&assets)
     .bind(used_by)
-    .bind(upload)
     .execute(&mut *conn)
     .await?;
     for asset_id in assets {
         holders::keep(&mut *conn, asset_id, &holder(action_id)).await?;
-        let shown_elsewhere: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM media_asset_holders h
-                            WHERE h.asset_id = $2 AND NOT h.keeps
-                              AND NOT EXISTS (SELECT 1 FROM media_takedown_holders t
-                                              WHERE t.action_id = $1 AND t.asset_id = $2 AND t.holder = h.holder))",
-        )
-        .bind(action_id)
-        .bind(asset_id)
-        .fetch_one(&mut *conn)
-        .await?;
-        if !shown_elsewhere {
-            withhold(&mut *conn, asset_id, action_id).await?;
+        if upload == Some(asset_id) {
+            mark_itself(&mut *conn, asset_id, action_id).await?;
         }
+        settle(&mut *conn, asset_id).await?;
     }
     Ok(())
 }
 
-/// Withholds the asset for the takedown, unless another one does already.
-async fn withhold(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> AppResult<()> {
-    sqlx::query(
-        "UPDATE media_assets SET taken_down_by = $2, held_before_takedown = held_at IS NOT NULL
-         WHERE id = $1 AND taken_down_by IS NULL",
-    )
-    .bind(asset_id)
-    .bind(action_id)
-    .execute(&mut *conn)
-    .await?;
-    screening::set_held(conn, asset_id, true).await
+/// The takedown is about the upload itself, whatever shows it.
+async fn mark_itself(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE media_asset_holders SET taken_down_by = $2 WHERE asset_id = $1 AND holder = $3")
+        .bind(asset_id)
+        .bind(action_id)
+        .bind(holder(action_id))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
-/// Withholds the asset where a takedown keeps it. `false` when none does, and
-/// then whoever deletes it by force goes on.
-pub(crate) async fn withhold_kept(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<bool> {
-    let Some(action_id) = keeper(conn, asset_id).await? else { return Ok(false) };
-    withhold(conn, asset_id, action_id).await?;
-    Ok(true)
-}
-
-/// A takedown that keeps the asset.
-async fn keeper(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<Uuid>> {
+/// The takedown that withholds the asset, by who holds it now: one of the upload
+/// itself does; one of content that showed it does while nothing else shows it.
+async fn withholder(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<Uuid>> {
     Ok(sqlx::query_scalar(
-        "SELECT substr(h.holder, length($2) + 1)::uuid
-         FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
-         WHERE a.id = $1 AND a.deleted_at IS NULL AND h.holder LIKE $2 || '%'
-         ORDER BY h.holder LIMIT 1 FOR UPDATE OF a",
+        "SELECT substr(h.holder, length($2) + 1)::uuid FROM media_asset_holders h
+         WHERE h.asset_id = $1 AND h.holder LIKE $2 || '%'
+           AND (h.taken_down_by IS NOT NULL
+                OR NOT EXISTS (SELECT 1 FROM media_asset_holders s WHERE s.asset_id = $1 AND NOT s.keeps))
+         ORDER BY h.taken_down_by IS NULL, h.holder LIMIT 1",
     )
     .bind(asset_id)
     .bind(PREFIX)
@@ -103,24 +92,64 @@ async fn keeper(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<Uui
     .await?)
 }
 
-/// Whether the takedown is the one that withholds the asset.
-async fn withholds(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_assets WHERE id = $1 AND taken_down_by = $2)")
-        .bind(asset_id)
-        .bind(action_id)
-        .fetch_one(conn)
-        .await?)
+/// Has the asset withheld by the takedown that [`withholder`] names, or by none.
+/// Returns whether it is given back. The caller has it locked.
+async fn settle(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<bool> {
+    let before = withheld_by(&mut *conn, asset_id).await?;
+    let now = withholder(&mut *conn, asset_id).await?;
+    if before == now {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE media_assets SET taken_down_by = $2,
+             held_before_takedown = CASE WHEN taken_down_by IS NULL THEN held_at IS NOT NULL ELSE held_before_takedown END
+         WHERE id = $1",
+    )
+    .bind(asset_id)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    if now.is_some() {
+        if before.is_none() {
+            screening::set_held(&mut *conn, asset_id, true).await?;
+        }
+        return Ok(false);
+    }
+    if waits_for_decision(&mut *conn, asset_id).await? {
+        return Ok(false);
+    }
+    screening::set_held(&mut *conn, asset_id, false).await?;
+    // What was found in it meanwhile counts now.
+    screening::settle(conn, asset_id, None).await?;
+    Ok(true)
 }
 
-/// The takedown that withholds the asset is over: `next` does from now on, or
-/// none.
-async fn pass_on(conn: &mut PgConnection, asset_id: Uuid, next: Option<Uuid>) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET taken_down_by = $2 WHERE id = $1")
+/// Withholds the asset, which its domain deletes by force, where a takedown
+/// keeps it. `false` when none does, and then whoever deletes it goes on.
+pub(crate) async fn withhold_kept(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<bool> {
+    let keeper: Option<Uuid> = sqlx::query_scalar(
+        "SELECT substr(h.holder, length($2) + 1)::uuid
+         FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
+         WHERE a.id = $1 AND a.deleted_at IS NULL AND h.holder LIKE $2 || '%'
+         ORDER BY h.taken_down_by IS NULL, h.holder LIMIT 1 FOR UPDATE OF a",
+    )
+    .bind(asset_id)
+    .bind(PREFIX)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(action_id) = keeper else { return Ok(false) };
+    mark_itself(&mut *conn, asset_id, action_id).await?;
+    settle(conn, asset_id).await?;
+    Ok(true)
+}
+
+/// The takedown that withholds the asset, as its row says.
+async fn withheld_by(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar("SELECT taken_down_by FROM media_assets WHERE id = $1 FOR UPDATE")
         .bind(asset_id)
-        .bind(next)
-        .execute(conn)
-        .await?;
-    Ok(())
+        .fetch_optional(conn)
+        .await?
+        .flatten())
 }
 
 async fn kept_by(core: &Core, action_id: Uuid) -> AppResult<Vec<Uuid>> {
@@ -130,9 +159,9 @@ async fn kept_by(core: &Core, action_id: Uuid) -> AppResult<Vec<Uuid>> {
         .await?)
 }
 
-/// `admin.content.restored`: whatever used the assets uses them again, and
-/// they are shown where nothing else withholds them, until the same end as
-/// before; what was over meanwhile stays over.
+/// `admin.content.restored`: whatever used the assets uses them again as
+/// before, and they are shown where nothing else withholds them; what was over
+/// meanwhile stays over.
 ///
 /// `upload` is the asset that was itself taken down: that decided what
 /// screening asked about it.
@@ -141,13 +170,12 @@ pub(crate) async fn put_back(core: &Core, action_id: Uuid, upload: Option<Uuid>)
         let mut tx = core.db.begin().await?;
         sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *tx).await?;
         sqlx::query(
-            "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, ends_at)
-             SELECT asset_id, holder, open, unnamed, ends_at FROM media_takedown_holders
-             WHERE action_id = $1 AND asset_id = $2 AND (ends_at IS NULL OR ends_at > now())
-             ON CONFLICT DO NOTHING",
+            "UPDATE media_asset_holders SET keeps = false, taken_down_by = NULL
+             WHERE asset_id = $1 AND taken_down_by = $2 AND holder <> $3 AND (ends_at IS NULL OR ends_at > now())",
         )
-        .bind(action_id)
         .bind(asset_id)
+        .bind(action_id)
+        .bind(holder(action_id))
         .execute(&mut *tx)
         .await?;
         // The rows its domain puts back may be older than its addresses.
@@ -155,21 +183,10 @@ pub(crate) async fn put_back(core: &Core, action_id: Uuid, upload: Option<Uuid>)
             .bind(asset_id)
             .execute(&mut *tx)
             .await?;
-        forget_holder(&mut tx, asset_id, action_id).await?;
-        // The domain let go of it when the content was removed.
+        forget(&mut tx, asset_id, action_id).await?;
+        // Something else that showed it may have let go of it meanwhile.
         holders::end_withdrawal(&mut tx, &[asset_id]).await?;
-        let mut back = false;
-        if withholds(&mut tx, asset_id, action_id).await? {
-            // Another takedown keeps it, and nothing shows it but what that one took down.
-            let next = if is_shown(&mut tx, asset_id).await? { None } else { keeper(&mut tx, asset_id).await? };
-            pass_on(&mut tx, asset_id, next).await?;
-            back = next.is_none() && !waits_for_decision(&mut tx, asset_id).await?;
-        }
-        if back {
-            screening::set_held(&mut tx, asset_id, false).await?;
-            // What was found in it meanwhile counts now.
-            screening::settle(&mut tx, asset_id, None).await?;
-        }
+        let back = settle(&mut tx, asset_id).await?;
         tx.commit().await?;
         // Back where its URLs point; the event does it again if this fails.
         screening::placement::place(core, asset_id).await?;
@@ -179,13 +196,6 @@ pub(crate) async fn put_back(core: &Core, action_id: Uuid, upload: Option<Uuid>)
         Some(asset_id) => screening::release(core, asset_id).await,
         None => Ok(()),
     }
-}
-
-async fn is_shown(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<bool> {
-    Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_asset_holders WHERE asset_id = $1 AND NOT keeps)")
-        .bind(asset_id)
-        .fetch_one(conn)
-        .await?)
 }
 
 /// Whether the asset was withheld before the takedown already, until a
@@ -203,58 +213,88 @@ async fn waits_for_decision(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
 
 /// `admin.content.expunged`: what the takedown withheld is deleted, whatever
 /// still refers to it, and the rest is let go of.
-pub(crate) async fn expunge(core: &Core, action_id: Uuid) -> AppResult<()> {
+///
+/// `upload` is the asset that was itself taken down: it goes for good, also
+/// while the takedown of content that showed it can still be reversed.
+pub(crate) async fn expunge(core: &Core, action_id: Uuid, upload: Option<Uuid>) -> AppResult<()> {
     for asset_id in kept_by(core, action_id).await? {
         let mut tx = core.db.begin().await?;
-        forget_holder(&mut tx, asset_id, action_id).await?;
-        let withheld = withholds(&mut tx, asset_id, action_id).await?;
-        // Not deleted while another takedown of the same upload can be reversed.
-        let next = if withheld { keeper(&mut tx, asset_id).await? } else { None };
-        if withheld {
-            pass_on(&mut tx, asset_id, next).await?;
+        let withheld = withheld_by(&mut tx, asset_id).await? == Some(action_id);
+        let over = if upload == Some(asset_id) {
+            forget_every(&mut tx, asset_id).await?;
+            true
+        } else {
+            forget(&mut tx, asset_id, action_id).await?;
+            // Not deleted while another takedown that it was in can be reversed.
+            withheld && withholder(&mut tx, asset_id).await?.is_none()
+        };
+        if over {
+            // It stays withheld until it is gone, a line further down.
+            sqlx::query("UPDATE media_assets SET taken_down_by = NULL WHERE id = $1")
+                .bind(asset_id)
+                .execute(&mut *tx)
+                .await?;
+        } else {
+            settle(&mut tx, asset_id).await?;
         }
         tx.commit().await?;
-        if withheld && next.is_none() {
+        if over {
             lifecycle::delete(core, asset_id, None).await?;
         }
     }
     Ok(())
 }
 
-async fn forget_holder(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> AppResult<()> {
-    sqlx::query("DELETE FROM media_takedown_holders WHERE action_id = $1 AND asset_id = $2")
+/// Drops what the takedown still has of the asset: the holders it marked, and its own.
+async fn forget(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM media_asset_holders WHERE asset_id = $1 AND (taken_down_by = $2 OR holder = $3)")
+        .bind(asset_id)
         .bind(action_id)
-        .bind(asset_id)
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query("DELETE FROM media_asset_holders WHERE asset_id = $1 AND holder = $2")
-        .bind(asset_id)
         .bind(holder(action_id))
         .execute(&mut *conn)
         .await?;
+    recount(conn, asset_id).await
+}
+
+/// Drops what every takedown still has of the asset.
+async fn forget_every(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM media_asset_holders WHERE asset_id = $1 AND (taken_down_by IS NOT NULL OR holder LIKE $2 || '%')",
+    )
+    .bind(asset_id)
+    .bind(PREFIX)
+    .execute(&mut *conn)
+    .await?;
+    recount(conn, asset_id).await
+}
+
+async fn recount(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE media_assets a SET holder_count = c.count, detached_at = CASE WHEN c.count = 0 THEN now() END
          FROM (SELECT count(*)::int AS count FROM media_asset_holders WHERE asset_id = $1) c WHERE a.id = $1",
     )
     .bind(asset_id)
-    .execute(&mut *conn)
+    .execute(conn)
     .await?;
     Ok(())
 }
 
 /// Lets go of the assets of an erased account: nobody appeals for them any more.
+/// They stay withheld until they go.
 pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
-    let kept: Vec<(Uuid, String)> = sqlx::query_as(
-        "SELECT a.id, h.holder FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
-         WHERE a.owner_id = $1 AND h.holder LIKE $2 || '%'",
+    let kept: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT DISTINCT a.id FROM media_assets a JOIN media_asset_holders h ON h.asset_id = a.id
+         WHERE a.owner_id = $1 AND h.holder LIKE $2 || '%' ORDER BY a.id",
     )
     .bind(owner_id)
     .bind(PREFIX)
     .fetch_all(&core.db)
     .await?;
-    for (asset_id, holder) in kept {
-        sqlx::query("DELETE FROM media_takedown_holders WHERE asset_id = $1").bind(asset_id).execute(&core.db).await?;
-        holders::detach(&mut *core.db.acquire().await?, asset_id, &holder).await?;
+    for asset_id in kept {
+        let mut tx = core.db.begin().await?;
+        sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *tx).await?;
+        forget_every(&mut tx, asset_id).await?;
+        tx.commit().await?;
     }
     Ok(())
 }

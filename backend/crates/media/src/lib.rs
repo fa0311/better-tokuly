@@ -348,7 +348,7 @@ impl Media {
             return if event.topic == tokuly_core::takedown::RESTORED_TOPIC {
                 takedown::put_back(&self.core, ended.action_id, upload).await
             } else {
-                takedown::expunge(&self.core, ended.action_id).await
+                takedown::expunge(&self.core, ended.action_id, upload).await
             };
         }
         let decided: events::Decided = event.data()?;
