@@ -21,5 +21,6 @@ export const mapKeys = {
   /** What happened where, every part of it that was read (`@tokuly/core/happenings`). */
   happenings: ["feed", "happenings"] as const,
   happeningsIn: (where: string) => ["feed", "happenings", where] as const,
+  storyReels: ["feed", "mapStories", "reel"] as const,
   storyReel: (userId: string) => ["feed", "mapStories", "reel", userId] as const,
 };

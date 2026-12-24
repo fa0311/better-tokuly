@@ -373,6 +373,13 @@ export default {
     firedLeft: "{{name}} left {{place}}!",
   },
   subject: { gone: "You can't see that on the map right now" },
+  // A place or a point of the map, and what is known of it.
+  spot: {
+    title: "This spot",
+    page: "See the place's page",
+    quiet: "Nothing has happened here yet",
+    quietBody: "What you and your friends do here shows up for a month",
+  },
   sos: {
     failedTitle: "The SOS was not sent",
     failedBody: "Nobody has been alerted yet. Send it again.",

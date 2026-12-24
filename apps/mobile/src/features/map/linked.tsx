@@ -9,8 +9,9 @@ import { Pressable, Text, View } from "react-native";
 import { nameOf, UserFace } from "#/components/identity";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
+import { LAYERS } from "./happenings/geometry";
 
-/** What a link to the map can lead to besides a friend: a gathering, a place, a point. */
+/** What the map can be about besides a friend: a gathering, a place, a point. */
 
 /** Who is in a gathering and for how long; each leads to their card. */
 export function GatheringPanel({
@@ -56,12 +57,17 @@ export function GatheringPanel({
   );
 }
 
-/** Where the place, or the bare point, a link led to is. */
+/** Where the place or the point is whose sheet is open. */
 export function LinkedPoint({ at, place }: { at: MapPoint | undefined; place?: geo.Place }) {
   const { colors } = useTheme();
   if (!at) return null;
   return (
-    <Marker id="linked-point" lngLat={[at.lng, at.lat]} anchor="bottom">
+    <Marker
+      id="linked-point"
+      lngLat={[at.lng, at.lat]}
+      anchor="bottom"
+      style={{ zIndex: LAYERS.pin }}
+    >
       <View
         testID="linked-point"
         className="size-11 items-center justify-center rounded-full bg-surface"

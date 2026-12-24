@@ -28,6 +28,8 @@ export interface SheetProps {
    * back and dragging leave it open. The code still closes it.
    */
   dismissible?: boolean;
+  /** The address it is found at again (`useBackToClose`), for a sheet that has one. */
+  address?: string;
   /**
    * False keeps what is behind usable (the map under its sheet): no backdrop and no focus trap.
    * What counts as a tap outside is then the feature's to say (a drag on the map is not one):
@@ -78,6 +80,7 @@ export function Sheet({
   title,
   children,
   dismissible = true,
+  address,
   modal = true,
   snapPoints,
   snapPoint,
@@ -95,7 +98,7 @@ export function Sheet({
 }: SheetProps) {
   const standing = useStandsOnBottom(popupRef);
   const sheet = fullScreen ? (element: HTMLDivElement) => setRef(popupRef, element) : standing;
-  useBackToClose(open, () => onOpenChange(false, "back"), { dismissible });
+  useBackToClose(open, () => onOpenChange(false, "back"), { dismissible, address });
   const snapProps =
     snapPoints === undefined
       ? {}

@@ -134,8 +134,10 @@ export function applyPlansEvent(queryClient: QueryClient, event: plans.PlansEven
     case "freeStatusChanged": {
       const { userId, status } = event.value;
       patchFreeStatuses(queryClient, (statuses, pageIndex) => {
-        const others = statuses.filter((existing) => existing.user?.id !== userId);
-        return status && pageIndex === 0 ? [status, ...others] : others;
+        const held = statuses.find((existing) => existing.user?.id === userId);
+        const others = statuses.filter((existing) => existing !== held);
+        // The frame goes to many people, so it cannot say what the friend takes from this one.
+        return status && pageIndex === 0 ? [{ ...status, reach: held?.reach }, ...others] : others;
       });
       // The server's order (running first, then by start) comes with the next read, and so does a
       // status where none was held.

@@ -50,7 +50,9 @@ function server(options: { switchOnWrite?: boolean; refuse?: boolean } = {}) {
   const service = {
     listConversations: async () => ({ conversations: [group, direct], page: { nextCursor: "" } }),
     // Aoi has a conversation already; Ren is a friend nobody has written to yet.
-    listFriends: async () => ({ friends: [{ user: aoi }, { user: ren }] }),
+    listFriends: async () => ({
+      friends: [aoi, ren].map((user) => ({ user, reach: { messages: true, calls: true } })),
+    }),
     openDirect: async (request: { userId: string }) => {
       sent.push(`open ${request.userId}`);
       return {

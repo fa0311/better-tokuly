@@ -49,6 +49,8 @@ their ghost rule.
   `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
+  On the web a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
+  comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
   still count cells, with no regions or percentages.
@@ -222,12 +224,12 @@ nothing: the list refuses all the same, and an app that was away reads before it
 - **The read is the truth.** An event may be lost (delivery is at most once, and what is remembered may be too):
   `ListHappenings` refuses what is withdrawn whatever was said. Clients read again on every `Welcome` (which is how the
   stream says that events may have been missed, [client contract](realtime.md#client-contract)) and when the map comes
-  back into focus. On `gone_where_id` they drop that item, `along` a recap too; on `gone_user_id` they drop everything
-  of that person and read again. Both go through the read journal, and an ID they do not know is ignored.
+  back into focus. What they do on the two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale or is frozen (nothing leaves the map then).
 
-Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened.
+Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened; the two events
+take entries out of a reel that is open.
 
 ### The happenings layer: what friends do, on the live map
 
@@ -240,10 +242,20 @@ gifts and bumps come from their own domains.
 
 **Who may see where something happened is the server's word, both ways.** A thing it gives is drawn at once, and stays
 until the server takes it back, it is over, or the friendship ends. No pin is asked: a phone that fell silent and a
-pin that is frozen look the same and take nothing away. The lists are read again when the app comes back to the front,
-on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it (`pinnedReader`), since
-nothing says that something is there again. `applyFeedEvent` in `listing.ts` is the one place where an event that takes something
-away calls `dropHappening` and `dropHappeningsOf`.
+pin that is frozen look the same and take nothing away.
+
+**What the server takes back leaves the screen at once** (`applyFeedEvent` in `listing.ts`, the one place that handles
+the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing goes, `along` a recap and in a reel
+too; on `gone_user_id` everything of the person goes, and the lists are read again, since places they named may still be
+the viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
+ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
+list keeps its height and closes with its last line; a stack with one thing left is a bubble), its line in what
+happened at a place or a point (that sheet is about the spot and stays), and a reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read again if it is
+there, and keeps its room when its last face leaves.
+
+An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
+front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
+(`pinnedReader`), which is also how something that is there again is found: nothing says so.
 
 What no server vouches for, that somebody is in a call or room with the viewer, goes by the pin: it appears once a pin
 recorded at or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so
@@ -265,6 +277,17 @@ It starts on and is absent while the setting `share_posts_on_map` is off, which 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
 waits for no pin; who comes and where they are is not on it.
+
+**A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own
+and saved ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
+anywhere else, by the address, and by every line that names a place (`PlaceLink`). It shows the actions of
+`@tokuly/core/actions` (`place`, `point`), one line with the area and the walk there, and what happened here. A press or a
+tap never moves the map; only an address does. The sheet has one height whatever is in it.
+
+**What happened here is `ListHappenings` and nothing else** (`happenedQuery`, `happenedAt` of `@tokuly/core/happenings`):
+the box around the spot, a month back, newest first. Around a point that is what stands within 150 m; at a place what
+names it, and what names no place within its radius (150 m at least); what names another place is that place's. No
+number and no face stands there that the list does not give.
 
 What goes between two people plays once and is not kept (`takeOff`). A gift the viewer gave or got is theirs to know:
 it flies between the two pins, or from and to the edge of the map when the other is not seen precisely. A bump of two

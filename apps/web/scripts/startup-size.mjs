@@ -90,6 +90,11 @@
  * "take off the map" and its icon), all of it needed at the first look; the AI consent switch left the
  * chat's `index.ts`, all of which the map's chunk carried (3.3 kB). The map is at 1080.3 kB (1082.9
  * before) and its budget is the next 5 kB: 1085 kB.
+ * One home for notes and stories (#2163) took main to 1086.5 kB for the map and 269.0 kB for the
+ * root. The sheet of a place or a point (#2224) and the places' pins load with the first look at them;
+ * what the map needs before that is 0.9 kB (hearing a press, opening either panel), and the root
+ * 0.4 kB (an overlay's address, the way from a place's name to the map). They are at 1087.8 and
+ * 269.4 kB; the budgets are the next 5 kB: 1090 and 270 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

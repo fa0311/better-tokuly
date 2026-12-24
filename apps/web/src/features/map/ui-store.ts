@@ -13,24 +13,22 @@ export type Panel =
   | { kind: "safety" }
   | { kind: "shares" }
   | { kind: "story"; userId: string }
-  /** A place a link led to, as the server showed it then. */
+  /** A place, as the server showed it when it was opened. */
   | { kind: "place"; place: geo.Place }
+  /** A point of the map somebody pressed, or a link led to. */
+  | { kind: "point"; point: MapPoint }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */
   stack: Panel[];
-  /** The bare point a link led to; marked until something is opened or the map is tapped. */
-  point: MapPoint | null;
   /** Pixels of the map covered by floating chrome, per reporting element. */
   insets: Record<string, { side: "top" | "bottom" | "left"; size: number }>;
   /** Replaces whatever is open. */
   open(panel: Panel): void;
   /** Opens on top of the current panel, so "back" returns to it. */
   push(panel: Panel): void;
-  /** Marks a point, with nothing open over the map. */
-  showPoint(point: MapPoint): void;
   back(): void;
   close(): void;
   setInset(id: string, side: "top" | "bottom" | "left", size: number | null): void;
@@ -38,13 +36,11 @@ interface MapUiStore {
 
 export const useMapUi = create<MapUiStore>((set) => ({
   stack: [],
-  point: null,
   insets: {},
-  open: (panel) => set({ stack: [panel], point: null }),
-  push: (panel) => set((state) => ({ stack: [...state.stack, panel], point: null })),
-  showPoint: (point) => set({ stack: [], point }),
+  open: (panel) => set({ stack: [panel] }),
+  push: (panel) => set((state) => ({ stack: [...state.stack, panel] })),
   back: () => set((state) => ({ stack: state.stack.slice(0, -1) })),
-  close: () => set({ stack: [], point: null }),
+  close: () => set({ stack: [] }),
   setInset: (id, side, size) =>
     set((state) => {
       const current = state.insets[id];

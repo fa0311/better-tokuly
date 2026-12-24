@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type feed, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
+import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
@@ -25,10 +26,17 @@ export function StoryTray() {
   const { t } = useTranslation("map");
   const { data } = useStoryTray();
   const open = useMapUi((state) => state.open);
-  if (!data?.entries.length) return null;
+  const [shown, setShown] = useState(false);
+  const some = Boolean(data?.entries.length);
+  if (some && !shown) setShown(true);
+  // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
+  if (!data || !shown) return null;
   return (
     <ul
-      className="scrollbar-none pointer-events-auto -mx-4 flex gap-2.5 overflow-x-auto px-4 py-1"
+      className={cn(
+        "scrollbar-none -mx-4 flex min-h-20 gap-2.5 overflow-x-auto px-4 py-1",
+        some && "pointer-events-auto",
+      )}
       data-testid="story-tray"
       aria-label={t("stories.title")}
     >
@@ -70,24 +78,13 @@ export function StoryTray() {
 export function StoryPanel({ userId }: { userId: string }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const myId = useMe()?.user?.id;
+  const myId = useMe()?.user?.id ?? "";
   const flyTo = useFlyTo();
   const openPath = useOpenPath();
   const { stack, back, close, open } = useMapUi();
   const tray = useStoryTray();
-  const { data: reel, isPending } = useQuery({
-    queryKey: mapKeys.storyReel(userId),
-    queryFn: async () => {
-      const response = await mapStoryClient().listMapStories({ userId });
-      return (
-        (userId === myId
-          ? response.myReel
-          : response.reels.find((entry) => entry.user?.id === userId)) ?? null
-      );
-    },
-    staleTime: 30_000,
-  });
-  const [index, setIndex] = useState<number | null>(null);
+  const { data: reel, isPending } = useQuery(reelQuery(mapStoryClient, userId, myId));
+  const [playing, setPlaying] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const seen = useRef(new Set<string>());
 
@@ -100,14 +97,16 @@ export function StoryPanel({ userId }: { userId: string }) {
   }, [there, userId, myId, close]);
 
   const items = reel?.items ?? [];
-  // Start at the first item not watched yet.
-  const start = Math.max(
-    0,
-    items.findIndex((item) => !item.seen),
-  );
-  const current = Math.min(index ?? start, Math.max(0, items.length - 1));
-  const item: feed.MapStoryItem | undefined = items[current];
-  const activity = item?.activity;
+  const at = reelAt(items, playing);
+  const current = at ?? 0;
+  const activity = at === undefined ? undefined : items[at]?.activity;
+  if (playing === null && activity) setPlaying(activity.id);
+
+  // What plays left the map: its reel leaves with it, before the next frame, and what was below is back.
+  const gone = at === undefined;
+  useLayoutEffect(() => {
+    if (gone) back();
+  }, [gone, back]);
 
   const leave = () => {
     void queryClient.invalidateQueries({ queryKey: mapKeys.storyTray });
@@ -123,8 +122,12 @@ export function StoryPanel({ userId }: { userId: string }) {
     const target = current + step;
     if (target < 0) return;
     if (target >= items.length) leave();
-    else setIndex(target);
+    else setPlaying(items[target]?.activity?.id ?? null);
   };
+  const latest = useRef(go);
+  useLayoutEffect(() => {
+    latest.current = go;
+  });
 
   // Each item: move the map there and remember that it was watched.
   const activityId = activity?.id;
@@ -142,9 +145,9 @@ export function StoryPanel({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (paused || !activityId) return;
-    const timer = setTimeout(() => go(1), ITEM_MS);
+    const timer = setTimeout(() => latest.current(1), ITEM_MS);
     return () => clearTimeout(timer);
-  }, [activityId, paused, current]);
+  }, [activityId, paused]);
 
   const user = reel?.user;
   // The happenings layer stands them where the item that plays happened.
@@ -155,6 +158,7 @@ export function StoryPanel({ userId }: { userId: string }) {
     return () => useHappenings.setState({ playing: null });
   }, [user, lat, lng, label]);
 
+  if (gone) return null;
   return (
     <MapSheet
       testId="story-panel"
@@ -177,7 +181,7 @@ export function StoryPanel({ userId }: { userId: string }) {
                 className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3"
               >
                 <span
-                  key={`${position}-${current}-${paused}`}
+                  key={`${activityId}-${paused}`}
                   className={cn(
                     "block h-full rounded-full bg-brand",
                     position < current && "w-full",

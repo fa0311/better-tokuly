@@ -10214,6 +10214,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "buffa",
  "chrono",
  "clap",
  "connectrpc",
@@ -10434,6 +10435,8 @@ dependencies = [
  "tokuly-identity",
  "tokuly-proto",
  "tower",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
 ]
 

@@ -1,3 +1,4 @@
+import { type common, identity } from "@tokuly/api";
 import {
   type Action,
   type Client,
@@ -22,12 +23,18 @@ export type Surface =
   | "postRow"
   /** One line of a list. */
   | "row"
+  /** Beside a person named inside something else: a member, a streak, who is free. */
+  | "aside"
+  /** A call that is over, in the history and in its conversation: the way to call again. */
+  | "callAgain"
   /** The sheet of the create button: a list, so all of them. */
   | "createSheet";
 
 interface SurfaceRule {
   /** How many stand in front; the rest are behind "more". */
   front: number;
+  /** All there is room for; everything, when missing. */
+  only?: readonly ActionId[];
   /** What the surface has a control of its own for: they come back as `own`, not as buttons. */
   own?: readonly ActionId[];
   /** What would lead to where the person already is. */
@@ -52,6 +59,8 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   page: { front: 3, own: ["join", "joinCommunity"], here: ["open", "message"] },
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
+  aside: { front: 1, only: ["message"] },
+  callAgain: { front: 1, only: ["call"] },
   createSheet: { front: Number.POSITIVE_INFINITY },
 };
 
@@ -65,6 +74,8 @@ export interface Slot {
   path?: string;
   /** Why it is refused right now. */
   dimmed?: Reason;
+  /** It is done already, and another press takes it back (a saved place); unset for one that is no switch. */
+  on?: boolean;
 }
 
 export interface Offers {
@@ -103,13 +114,19 @@ export function offers<K extends SubjectKind>(
   said: Said[K],
   { surface, client }: { surface: Surface; client: Client },
 ): Offers {
-  const { front, own = [], here = [], menu } = SURFACES[surface];
+  const { front, only, own = [], here = [], menu } = SURFACES[surface];
   const slots = SUBJECT_ACTIONS[kind].flatMap((action): Slot[] => {
-    if (here.includes(action.id)) return [];
+    if (here.includes(action.id) || only?.includes(action.id) === false) return [];
     const slot = slotOf(action, subject, client);
     const answer = action.allowed?.(said, subject) ?? true;
     if (!slot || answer === "never") return [];
-    return [answer === true ? slot : { ...slot, dimmed: answer }];
+    return [
+      {
+        ...slot,
+        ...(answer !== true && { dimmed: answer }),
+        ...(action.on && { on: action.on(said) }),
+      },
+    ];
   });
   const buttons = slots.filter((slot) => !own.includes(slot.id));
   const inMenu = menu && buttons.findIndex((slot) => menu.includes(slot.id));
@@ -124,4 +141,39 @@ export function offers<K extends SubjectKind>(
     more: buttons.slice(shown),
     own: slots.filter((slot) => own.includes(slot.id)),
   };
+}
+
+/**
+ * Writing to a person who is named inside something else (`aside`), by their `reach` alone, which
+ * the answer that names them carries. Nothing when they cannot be written to, or it does not say.
+ */
+export function messageTo(
+  person: Pick<common.UserSummary, "id" | "handle"> | undefined,
+  reach: Said["friend"]["reach"],
+  client: Client,
+): Slot | undefined {
+  if (!person) return undefined;
+  const said: Said["friend"] = {
+    relationship: identity.Relationship.UNSPECIFIED,
+    reach,
+    location: undefined,
+    own: null,
+    ghost: undefined,
+    reel: "unknown",
+    now: 0,
+  };
+  return offers("friend", person, said, { surface: "aside", client }).front[0];
+}
+
+/**
+ * Calling again where a call is over (`callAgain`). `may`: the server lets the viewer start one
+ * there (`Call.can_call_again`; inside the conversation, what its own call button goes by).
+ */
+export function callAgain(
+  conversationId: string,
+  { may, inCall }: { may: boolean; inCall: boolean },
+  client: Client,
+): Slot | undefined {
+  const said: Said["group"] = { open: may, calls: true, full: false, inCall };
+  return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
 }

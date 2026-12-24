@@ -609,6 +609,9 @@ message Streak {
   google.protobuf.Timestamp lost_at = 10;
   // Until when it can be restored.
   google.protobuf.Timestamp restorable_until = 11;
+
+  // Whether the player this is told to may message and call the friend.
+  tokuly.common.v1.PersonReach reach = 12;
 }
 
 // What restoring a streak costs the caller, and whether they may.

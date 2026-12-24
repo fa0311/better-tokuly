@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   followKeys,
   friendKeys,
@@ -49,18 +50,21 @@ export async function messageFriend(userId: string) {
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a
  * `RelationButton` (the web's `FriendButton`). Asking sends a request (or
  * accepts theirs); a request on its way can be withdrawn, asked first; a
- * friend's button opens メッセージ and ともだちから削除. Where the server takes no
+ * friend's button opens メッセージ (where they take messages) and ともだちから削除. Where the server takes no
  * request, the tap leads to what works instead. Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
   relationship,
+  reach,
   source = social.FriendSource.PROFILE,
   size = "md",
   block,
 }: {
   user: common.UserSummary;
   relationship: identity.Relationship;
+  /** What they take from the viewer, where the answer that shows them says it (`FriendAbout.reach`). */
+  reach?: common.PersonReach;
   /** Where the request was made, for the server's statistics. */
   source?: social.FriendSource;
   size?: "sm" | "md";
@@ -76,6 +80,7 @@ export function FriendButton({
   const current = override?.from === relationship ? override.to : relationship;
   const [busy, setBusy] = useState(false);
   const menu = useFriendMenu(user, current, {
+    reach,
     onChange: (to) => setOverride({ from: relationship, to }),
   });
   const reread = () =>
@@ -157,14 +162,17 @@ export function FriendButton({
 
 /**
  * What one can do about a person beyond the main button, for a more sheet:
- * メッセージ and ともだちから削除 for a friend (`message`, `remove`), ブロック for
+ * メッセージ (where `reach` says they take one) and ともだちから削除 for a friend (`message`, `remove`), ブロック for
  * anyone else but the viewer (`block`); each is empty when it does not apply,
  * and each danger is asked first with `confirm`.
  */
 export function useFriendMenu(
   user: common.UserSummary,
   relationship: identity.Relationship,
-  { onChange }: { onChange?(next: identity.Relationship): void } = {},
+  {
+    reach,
+    onChange,
+  }: { reach?: common.PersonReach; onChange?(next: identity.Relationship): void } = {},
 ): { message: SheetAction[]; remove: SheetAction[]; block: SheetAction[] } {
   const { t } = useTranslation("friends");
   const { t: tp } = useTranslation("profile");
@@ -209,15 +217,16 @@ export function useFriendMenu(
     });
 
   return {
-    message: isFriend
-      ? [
-          {
-            key: "message",
-            label: tp("actions.message"),
-            onPress: () => void messageFriend(user.id),
-          },
-        ]
-      : [],
+    message:
+      isFriend && messageTo(user, reach, "app")
+        ? [
+            {
+              key: "message",
+              label: tp("actions.message"),
+              onPress: () => void messageFriend(user.id),
+            },
+          ]
+        : [],
     remove: isFriend
       ? [{ key: "remove", label: t("actions.remove"), destructive: true, onPress: remove }]
       : [],

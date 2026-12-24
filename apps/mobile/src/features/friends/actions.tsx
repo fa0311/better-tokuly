@@ -98,7 +98,12 @@ export function useFriendActions(
     },
     sheets: (
       <>
-        <TripSheet visible={asked === "wayThere"} onClose={close} user={user} name={name} />
+        <TripSheet
+          visible={asked === "wayThere"}
+          onClose={close}
+          to={{ case: "userId", value: user.id }}
+          name={name}
+        />
         <HangoutForm visible={asked === "hangout"} onClose={close} invited={[user]} />
         <TitledSheet visible={asked === "react"} onClose={close} title="reactions.title">
           <ReactionBar userId={user.id} />

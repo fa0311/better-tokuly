@@ -48,7 +48,7 @@ import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { openInMaps } from "#/lib/maps";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { asAccount, NS, placeClient, usePlace, usePlaceVisits } from "./data";
+import { asAccount, NS, placeClient, usePlace, usePlaceVisits, useSavePlace } from "./data";
 import { PlaceBubble } from "./parts";
 
 const KNOWN_BADGES = ["GOOD_FOR_GROUPS", "BEST_FRIENDS_HANG_HERE", "LOYAL_REGULARS"];
@@ -67,25 +67,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const mine = Boolean(place && place.ownerId === me?.user?.id);
   const visits = usePlaceVisits(placeId, Boolean(place));
 
-  const setSaved = useMutation({
-    mutationFn: (saved: boolean) =>
-      asAccount(async () => {
-        await (saved
-          ? placeClient().savePlace({ placeId })
-          : placeClient().unsavePlace({ placeId }));
-        return true;
-      }),
-    onSuccess: (answer, saved) => {
-      if (!answer) return;
-      queryClient.setQueryData(
-        placeKeys.place(placeId),
-        (current: geo.GetPlaceResponse | undefined) =>
-          current?.place ? { ...current, place: { ...current.place, saved } } : current,
-      );
-      void queryClient.invalidateQueries({ queryKey: placeKeys.saved });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
+  const setSaved = useSavePlace(placeId);
   // A deletion is sent once: the row and its question can be tapped again while it is on its way.
   const deleting = useRef(false);
   const remove = useMutation({

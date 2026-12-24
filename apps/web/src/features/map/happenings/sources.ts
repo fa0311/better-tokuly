@@ -81,7 +81,8 @@ export function useHappeningSources(viewerId: string): Sources {
   const here = useQuery(happeningQueries.within(happeningClient, useArea()));
   const streams = useFriendStreams();
   const stories = useQuery(storyQueries.tray(storyClient));
-  const todays = useQuery(momentQueries.map(momentClient));
+  // Read whenever a map opens, as the listings are.
+  const todays = useQuery({ ...momentQueries.map(momentClient), refetchOnMount: "always" });
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
   const events = useInfiniteQuery(communityQueries.myEvents(eventClient));

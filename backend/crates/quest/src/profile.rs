@@ -156,7 +156,7 @@ impl Quest {
         let own = viewer == Some(owner);
         let streak = match viewer {
             Some(viewer) if !own && graph::are_friends(&self.core, viewer, owner).await? => {
-                Some(self.streak_between(viewer, owner).await?)
+                Some(self.streak_for(viewer, owner).await?)
             }
             _ => None,
         };

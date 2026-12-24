@@ -161,7 +161,7 @@ impl CallService for Chat {
         handle(async {
             let page = page_of(request.page.as_option(), 30, 100);
             let (calls, page) = Chat::list_calls(self, ctx.user_id()?, request.missed_only, &page).await?;
-            ok(ListCallsResponse { calls: self.calls_to_proto(&calls).await?, page: page.into(), ..Default::default() })
+            ok(ListCallsResponse { calls, page: page.into(), ..Default::default() })
         })
         .await
     }

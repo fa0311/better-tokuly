@@ -2,11 +2,22 @@
  * Map logic every app shares: query keys, the rules of a friend's pin (live,
  * stale, moving, blurred, ghost mode), screen clustering and fanning,
  * polylines and distances, the edits that keep live locations current, the
- * rules of reporting the device's own fixes, SOS, what a link to the map is about and the map style. The map view,
+ * rules of reporting the device's own fixes, SOS, what a link to the map is about, travel times and the map style. The map view,
  * the camera and reading the device's position stay in each app.
  */
 
-export { type MapPoint, type MapSubject, mapSubject, NO_SUBJECT } from "./address";
+export {
+  type MapPoint,
+  type MapSubject,
+  mapSubject,
+  NO_SUBJECT,
+  pointOf,
+  pressedPoint,
+  type Whereabouts,
+  wherePath,
+  wherePoint,
+  whereQuery,
+} from "./address";
 export {
   askForBump,
   type ClaimProblem,
@@ -95,3 +106,4 @@ export {
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
 export { type FoundSubject, findSubject, type SubjectClients } from "./subject";
+export { travelTime } from "./travel";

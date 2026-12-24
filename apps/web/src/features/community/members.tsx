@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { community, fromDate } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   BAN_DEFAULT,
   BAN_LENGTHS,
@@ -122,7 +123,6 @@ function MemberRow({
   const queryClient = useQueryClient();
   const user = member.user;
   const userId = user?.id ?? "";
-  const isSelf = me?.user?.id === userId;
   const [dialog, setDialog] = useState<"remove" | "ban" | "timeout" | "transfer" | null>(null);
   const [seconds, setSeconds] = useState<number>(TIMEOUT_DEFAULT);
   const timeoutMs = memberTimeoutMs(member, Date.now());
@@ -215,7 +215,7 @@ function MemberRow({
       onSelect: () => user && void navigate({ to: "/u/$handle", params: { handle: user.handle } }),
     },
   ];
-  if (!isSelf)
+  if (messageTo(user, member.reach, "web"))
     actions.push({
       label: t("members.message"),
       icon: <MessageCircle />,

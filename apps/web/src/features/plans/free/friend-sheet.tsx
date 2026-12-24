@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
 import { BellRing, CalendarPlus, MapPin, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
@@ -53,6 +55,7 @@ export function FreeFriendSheet({
   if (!shown || !user) return null;
 
   const answered = shown.answeredByMe;
+  const canMessage = messageTo(user, shown.reach, "web") !== undefined;
   const alertOn = alerts.users.some((other) => other.id === user.id);
   const send = () =>
     answer.mutate(
@@ -127,17 +130,19 @@ export function FreeFriendSheet({
           <p className="-mt-2 px-1 text-sm font-bold text-success">✓ {t("free.friend.answered")}</p>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <Button
-            variant="secondary"
-            icon={<MessageCircle className="size-4" />}
-            onClick={() => {
-              onOpenChange(false);
-              void openDirectChat(user.id);
-            }}
-          >
-            {t("free.friend.chat")}
-          </Button>
+        <div className={cn("grid gap-2.5", canMessage && "grid-cols-2")}>
+          {canMessage && (
+            <Button
+              variant="secondary"
+              icon={<MessageCircle className="size-4" />}
+              onClick={() => {
+                onOpenChange(false);
+                void openDirectChat(user.id);
+              }}
+            >
+              {t("free.friend.chat")}
+            </Button>
+          )}
           <Button variant="primary" icon={<CalendarPlus className="size-4" />} onClick={startPlan}>
             {t("free.friend.plan")}
           </Button>

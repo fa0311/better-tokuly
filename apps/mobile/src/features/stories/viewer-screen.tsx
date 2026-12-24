@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, media, type notes, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import {
   reelStart,
@@ -29,6 +30,7 @@ import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useFriendsById } from "#/features/map/data";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
@@ -256,6 +258,7 @@ function Player({
   const segments = storySegments(reel.stories).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
+  const owner = useFriendsById()[reel.user?.id ?? ""];
   const words = reply.storyId === segment?.story.id ? reply.text : "";
   const paused = holding || typing || words !== "" || sheet !== null || !inFront || !ready;
 
@@ -557,32 +560,37 @@ function Player({
                   }}
                   onMore={() => setSheet("emoji")}
                 />
-                <View className="flex-row items-center gap-2">
-                  <TextInput
-                    testID="story-reply-input"
-                    value={words}
-                    maxLength={STORY_REPLY_MAX}
-                    onChangeText={(text) => setReply({ storyId: story.id, text })}
-                    onFocus={() => setTyping(true)}
-                    onBlur={() => setTyping(false)}
-                    placeholder={t("viewer.replyPlaceholder", {
-                      name: nameOf({ user: reel.user }),
-                    })}
-                    placeholderTextColor="rgba(255,255,255,0.6)"
-                    className="flex-1 rounded-full border border-white/50 px-4 py-2.5 text-base text-white"
-                    returnKeyType="send"
-                    onSubmitEditing={() => void sendReply()}
-                  />
-                  <Pressable
-                    testID="story-reply-send"
-                    accessibilityRole="button"
-                    accessibilityLabel={t("viewer.replySend")}
-                    disabled={!words.trim()}
-                    onPress={() => void sendReply()}
-                    className={CONTROL}
-                  >
-                    <Send color="white" size={24} />
-                  </Pressable>
+                {/* A reply is a message: its room stays where the owner takes none. */}
+                <View className="min-h-11 flex-row items-center gap-2">
+                  {messageTo(reel.user, owner?.reach, "app") && (
+                    <>
+                      <TextInput
+                        testID="story-reply-input"
+                        value={words}
+                        maxLength={STORY_REPLY_MAX}
+                        onChangeText={(text) => setReply({ storyId: story.id, text })}
+                        onFocus={() => setTyping(true)}
+                        onBlur={() => setTyping(false)}
+                        placeholder={t("viewer.replyPlaceholder", {
+                          name: nameOf({ user: reel.user }),
+                        })}
+                        placeholderTextColor="rgba(255,255,255,0.6)"
+                        className="flex-1 rounded-full border border-white/50 px-4 py-2.5 text-base text-white"
+                        returnKeyType="send"
+                        onSubmitEditing={() => void sendReply()}
+                      />
+                      <Pressable
+                        testID="story-reply-send"
+                        accessibilityRole="button"
+                        accessibilityLabel={t("viewer.replySend")}
+                        disabled={!words.trim()}
+                        onPress={() => void sendReply()}
+                        className={CONTROL}
+                      >
+                        <Send color="white" size={24} />
+                      </Pressable>
+                    </>
+                  )}
                 </View>
               </>
             )}

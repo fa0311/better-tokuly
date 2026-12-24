@@ -111,9 +111,20 @@ export interface LayerState {
   pinned: Readonly<Record<string, number>>;
   /** Everything on the layer now, in a stable order. */
   shown: readonly Happening[];
+  /**
+   * What was on the layer and is still young enough to pop, and when it began:
+   * the server may take all of a person's things away and give some again.
+   */
+  known: Readonly<Record<string, number>>;
 }
 
-export const NO_HAPPENINGS: LayerState = { viewerId: "", people: {}, pinned: {}, shown: [] };
+export const NO_HAPPENINGS: LayerState = {
+  viewerId: "",
+  people: {},
+  pinned: {},
+  shown: [],
+  known: {},
+};
 
 export interface LayerInput {
   viewerId: string;
@@ -194,7 +205,17 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
     people[id] = { recordedAt: sight.seenAt, seenAt, things: vouched };
     shown.push(...vouched);
   }
-  return { viewerId, people, pinned, shown: shown.sort(byUrgency) };
+  const before = previous.viewerId === viewerId ? Object.entries(previous.known) : [];
+  const young = [...before, ...shown.map(({ id, startedAt }) => [id, startedAt] as const)].filter(
+    ([, startedAt]) => now - startedAt < FRESH_MS,
+  );
+  return {
+    viewerId,
+    people,
+    pinned,
+    shown: shown.sort(byUrgency),
+    known: Object.fromEntries(young),
+  };
 }
 
 /**
@@ -242,6 +263,7 @@ export function arrivals(previous: LayerState, next: LayerState, now: number): H
   return next.shown.filter(
     ({ id, user, where, startedAt }) =>
       !before.has(id) &&
+      previous.known[id] !== startedAt &&
       now - startedAt < FRESH_MS &&
       (!user ||
         user.id === next.viewerId ||

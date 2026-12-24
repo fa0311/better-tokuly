@@ -1,14 +1,40 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { geo, social } from "@tokuly/api";
-import type { LatLng } from "@tokuly/core/places";
+import { type LatLng, placeKeys } from "@tokuly/core/places";
+import { toast } from "sonner";
 import { askPermission } from "#/components/permission";
 import { accountTimeZone, zonedDate } from "#/lib/account-time";
 import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { currentPosition as devicePosition } from "#/lib/permissions";
+import { useTranslation } from "#/lib/use-translation";
 
 export { DEFAULT_CENTER, type LatLng, placeKeys, toLatLng } from "@tokuly/core/places";
 
 export const placeClient = () => api().service(geo.PlaceService);
 export const locationClient = () => api().service(geo.LocationService);
+
+/** Keeps a place among the viewer's saved ones, or takes it out; it shows at once and says so once it is. */
+export function useSavePlace(placeId: string) {
+  const { t } = useTranslation("places");
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (saved: boolean) => {
+      await (saved ? placeClient().savePlace({ placeId }) : placeClient().unsavePlace({ placeId }));
+    },
+    onMutate: (saved) => {
+      // The button flips at once; the server's answer settles it.
+      queryClient.setQueryData(
+        placeKeys.place(placeId),
+        (current: geo.GetPlaceResponse | undefined) =>
+          current?.place ? { ...current, place: { ...current.place, saved } } : current,
+      );
+    },
+    onSuccess: (_, saved) => toast.success(saved ? t("place.savedToast") : t("place.unsavedToast")),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: placeKeys.all }),
+  });
+}
 
 /**
  * The device's position, from a tap: our explanation first where it has not been allowed yet.

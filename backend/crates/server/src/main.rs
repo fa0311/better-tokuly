@@ -35,8 +35,13 @@ use tokuly_core::{
 
 mod app;
 mod bridges;
+mod health;
 mod healthcheck;
+#[cfg(test)]
+mod person_reach;
 mod settings;
+#[cfg(test)]
+mod testing;
 
 #[derive(Parser)]
 #[command(name = "tokuly", version, about = "Tokuly backend")]
@@ -534,11 +539,11 @@ async fn main() -> anyhow::Result<()> {
         Command::Realtime => domains.gateway.run().await?,
         Command::Worker => {
             app::spawn_roles(&core, &domains, &[Process::Worker]);
-            app::serve_health(core, cli.worker, app::worker_health_router()).await?;
+            app::serve_health(core, cli.worker, health::worker_router()).await?;
         }
         Command::Media => {
             app::spawn_roles(&core, &domains, &[Process::Media]);
-            app::serve_health(core.clone(), cli.worker, app::jobs_health_router(core)).await?;
+            app::serve_health(core.clone(), cli.worker, health::jobs_router(core)).await?;
         }
         Command::Models => {
             app::spawn_roles(&core, &domains, &[Process::Models]);

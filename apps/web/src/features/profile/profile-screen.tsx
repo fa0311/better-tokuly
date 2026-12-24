@@ -139,7 +139,7 @@ function PersonProfile({
   ) : blocked ? null : isFriend ? (
     first && <ActionMain slot={first} runs={runs} />
   ) : (
-    <FriendButton user={user} relationship={profile.relationship} />
+    <FriendButton user={user} relationship={profile.relationship} reach={profile.reach} />
   );
   const secondary =
     isSelf || blocked ? null : <ProfileFollowButton profile={profile} user={user} />;

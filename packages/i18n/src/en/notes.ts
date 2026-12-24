@@ -178,6 +178,8 @@ export default {
     placeHint: "Give the spot you're at a name of your choosing and tag it.",
     placeSave: "Tag",
     placeWhy: "To tag the note with where you are now.",
+    pickPlace: "Pick from the map's places",
+    placeWithheld: "Notes everyone can see carry no place. {{place}} is left off this one",
     placeNoLocation: "Couldn't get your location… check your settings",
     sensitive: "Hide as sensitive content",
     draftSaved: "Saved as a draft",

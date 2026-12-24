@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { chat, common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   canSearchAll,
   conversationHits,
@@ -51,8 +52,8 @@ export function ListSearch({
   const { t } = useTranslation("chat");
   const typed = query.trim();
   const friends = useFriends(typed.replace(/^@/, ""));
-  const matches = (friends.data?.friends ?? []).flatMap(({ user }) =>
-    user && !shownIds.includes(user.id) ? [user] : [],
+  const matches = (friends.data?.friends ?? []).flatMap(({ user, reach }) =>
+    user && !shownIds.includes(user.id) && messageTo(user, reach, "web") ? [user] : [],
   );
   // The request follows the typing a moment later.
   const [asked] = useDebounce(typed, 300);

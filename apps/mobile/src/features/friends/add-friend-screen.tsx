@@ -77,7 +77,7 @@ function Found({ typed, onInvite }: { typed: string; onInvite(): void }) {
   return (
     <View testID="add-friend-found" className="rounded-card bg-surface py-1">
       {data.results.map(
-        ({ user, relationship, mutualFriendCount }) =>
+        ({ user, relationship, mutualFriendCount, reach }) =>
           user && (
             <UserRow
               key={user.id}
@@ -92,6 +92,7 @@ function Found({ typed, onInvite }: { typed: string; onInvite(): void }) {
               <FriendButton
                 user={user}
                 relationship={relationship}
+                reach={reach}
                 source={social.FriendSource.HANDLE}
                 size="sm"
               />

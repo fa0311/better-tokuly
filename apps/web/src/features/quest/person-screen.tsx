@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
 import { EyeOff, MessageCircle } from "lucide-react";
@@ -137,13 +138,15 @@ export function PersonScreen({ handle }: { handle: string }) {
               })}
             </p>
           </div>
-          <Button
-            size="sm"
-            icon={<MessageCircle className="size-4" />}
-            onClick={() => void openDirectChat(user.id)}
-          >
-            {t("streaks.message")}
-          </Button>
+          {messageTo(user, streak.reach, "web") && (
+            <Button
+              size="sm"
+              icon={<MessageCircle className="size-4" />}
+              onClick={() => void openDirectChat(user.id)}
+            >
+              {t("streaks.message")}
+            </Button>
+          )}
         </section>
       )}
 

@@ -134,8 +134,15 @@ export const WEB_SCREENS: Record<string, Entry> = {
 
   ...area("map", {
     "_app/map.tsx": member({
-      variants: ["first-visit", "sharing", "friend"],
-      search: (w, variant) => (variant === "friend" ? `friend=${w.friend.userId}` : undefined),
+      variants: ["first-visit", "sharing", "friend", "place", "point"],
+      search: (w, variant) =>
+        variant === "friend"
+          ? `friend=${w.friend.userId}`
+          : variant === "place"
+            ? `place=${w.place}`
+            : variant === "point"
+              ? "at=35.66123,139.70093"
+              : undefined,
       act: async (page, variant) => {
         if (variant !== "sharing") return;
         await page

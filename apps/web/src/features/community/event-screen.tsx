@@ -202,6 +202,7 @@ function EventBody({ event }: { event: community.CalendarEvent }) {
                   <>
                     <PlaceLink
                       placeId={event.place?.placeId}
+                      location={location}
                       className="block break-words font-bold"
                     >
                       <EmojiText text={event.place?.name ?? ""} />

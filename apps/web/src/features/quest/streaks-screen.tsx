@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, type quest, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import {
   formatDay,
   milestoneProgress,
@@ -287,18 +288,21 @@ function StreakRow({
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-3">
+      {/* The button's height, with it or without. */}
+      <div className="mt-3 flex min-h-9 items-center justify-between gap-3">
         <span className={cn("text-xs font-bold", !expiring && "text-ink-faint")}>
           {t("streaks.best", { count: streak.bestDays })}
         </span>
-        <Button
-          size="sm"
-          variant={myMove ? "primary" : "secondary"}
-          icon={<MessageCircle className="size-4" />}
-          onClick={() => void openDirectChat(friend.id)}
-        >
-          {myMove ? t("streaks.keepGoing") : t("streaks.message")}
-        </Button>
+        {messageTo(friend, streak.reach, "web") && (
+          <Button
+            size="sm"
+            variant={myMove ? "primary" : "secondary"}
+            icon={<MessageCircle className="size-4" />}
+            onClick={() => void openDirectChat(friend.id)}
+          >
+            {myMove ? t("streaks.keepGoing") : t("streaks.message")}
+          </Button>
+        )}
       </div>
     </li>
   );

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, messageTo } from "@tokuly/core/actions";
 import { friendKeys, friendRequestRefused } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
@@ -24,13 +24,14 @@ const friendClient = () => api().service(social.FriendService);
 /**
  * ともだちになる / 承認する / 申請中 / ともだち for one person, as a
  * `RelationButton`. Asking sends a request (or accepts theirs); a request on
- * its way can be withdrawn; a friend's button opens メッセージ and
- * ともだちから削除. Where the server takes no request, the tap leads to what works
+ * its way can be withdrawn; a friend's button opens メッセージ (where they take
+ * messages) and ともだちから削除. Where the server takes no request, the tap leads to what works
  * instead. Renders nothing for the viewer and across a block.
  */
 export function FriendButton({
   user,
   relationship,
+  reach,
   source = social.FriendSource.PROFILE,
   size = "md",
   block,
@@ -39,6 +40,8 @@ export function FriendButton({
 }: {
   user: common.UserSummary;
   relationship: identity.Relationship;
+  /** What they take from the viewer, where the answer that shows them says it (`FriendAbout.reach`). */
+  reach?: common.PersonReach;
   /** Where the request was made, for the server's statistics. */
   source?: social.FriendSource;
   size?: "sm" | "md";
@@ -55,6 +58,7 @@ export function FriendButton({
   const [withdrawing, setWithdrawing] = useState(false);
   const [otherWays, setOtherWays] = useState(false);
   const menu = useFriendMenu(user, current, {
+    reach,
     onChange: (next) => {
       setCurrent(next);
       onChange?.(next);
@@ -152,14 +156,17 @@ export function FriendButton({
 
 /**
  * What one can do about a person beyond the main button, for a more menu:
- * メッセージ and ともだちから削除 for a friend (`message`, `remove`), ブロック
+ * メッセージ (where `reach` says they take one) and ともだちから削除 for a friend (`message`, `remove`), ブロック
  * for anyone else but the viewer (`block`); each is empty when it does not apply. Each asks first with
  * `ConfirmDialog`; render `dialogs` once next to the menu.
  */
 export function useFriendMenu(
   user: common.UserSummary,
   relationship: identity.Relationship,
-  { onChange }: { onChange?(next: identity.Relationship): void } = {},
+  {
+    reach,
+    onChange,
+  }: { reach?: common.PersonReach; onChange?(next: identity.Relationship): void } = {},
 ): {
   message: MenuAction[];
   remove: MenuAction[];
@@ -202,15 +209,16 @@ export function useFriendMenu(
   const name = nameOf({ user });
   const kind = asking ?? "remove";
   return {
-    message: isFriend
-      ? [
-          {
-            label: tp("actions.message"),
-            icon: <MessageCircle />,
-            onSelect: () => void navigate({ to: "/chat", search: { user: user.id } }),
-          },
-        ]
-      : [],
+    message:
+      isFriend && messageTo(user, reach, "web")
+        ? [
+            {
+              label: tp("actions.message"),
+              icon: <MessageCircle />,
+              onSelect: () => void navigate({ to: "/chat", search: { user: user.id } }),
+            },
+          ]
+        : [],
     remove: isFriend
       ? [
           {

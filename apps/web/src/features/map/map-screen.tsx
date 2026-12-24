@@ -83,6 +83,7 @@ import {
   GatheringMarker,
   useMapValue,
 } from "./pins";
+import { PressedPoint } from "./pressed-point";
 import { SafetyPanel, SosBanners } from "./safety";
 import { SharesPanel } from "./shares";
 import { useCoveredInset, useIsWide } from "./sheet";
@@ -101,12 +102,18 @@ const HappeningsPanel = onDemand(
   "nothing",
 );
 
-// Only a link to a place opens it, with the places feature behind it.
+// A place or a point of the map, with the places feature behind them: with the first one opened.
 const PlaceSheet = onDemand(
-  () => import("./place-sheet").then((module) => module.PlaceSheet),
+  () => import("./spot").then((module) => module.PlaceSheet),
   "toast",
   "nothing",
 );
+const PointSheet = onDemand(
+  () => import("./spot").then((module) => module.PointSheet),
+  "toast",
+  "nothing",
+);
+const PlacesLayer = onDemand(() => import("./spot").then((module) => module.PlacesLayer));
 
 /** A stack drawn on the map, and the zoom at which its pins part (`Infinity`: not by zooming). */
 interface Stack {
@@ -190,6 +197,10 @@ export function MapScreen({
           <TripLayer />
           <OwnMarker />
           <LinkedPointMarker />
+          <PressedPoint />
+          <Suspense>
+            <PlacesLayer />
+          </Suspense>
           <Suspense>
             <HappeningsLayer />
           </Suspense>
@@ -218,6 +229,7 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
   const wide = useIsWide();
   const hasOwn = useLocations((state) => state.own !== null);
   const steering = useRef(centerOnFirstFix);
+  const busy = useMapUi((state) => state.stack.length > 0);
   const first = useRef(true);
 
   const max = (side: "top" | "bottom" | "left") =>
@@ -240,6 +252,11 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
       map.off("movestart", stop);
     };
   }, [map]);
+
+  // Someone who has opened something is looking at where it is: the map stays there.
+  useEffect(() => {
+    if (busy) steering.current = false;
+  }, [busy]);
 
   useEffect(() => {
     // Never squeeze the visible part to nothing on a short screen.
@@ -1050,7 +1067,9 @@ function PanelHost() {
       return <StoryPanel key={panel.userId} userId={panel.userId} />;
     case "place":
       return <PlaceSheet key={panel.place.id} place={panel.place} />;
+    case "point":
+      return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
     case "happenings":
-      return <HappeningsPanel ids={panel.ids} />;
+      return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
   }
 }

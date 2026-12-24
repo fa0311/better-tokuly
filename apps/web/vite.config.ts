@@ -87,6 +87,10 @@ function watchWorkspacePackages() {
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  // Its package has no `exports`, so Node loads the UMD file and finds no named exports; the
+  // development server then fails every page that reaches `@tokuly/core`'s polyline helper.
+  // Bundled, Vite reads the package's ES module, as the production build does.
+  ssr: { noExternal: ["@googlemaps/polyline-codec"] },
   // Module workers (the map's tile worker).
   worker: { format: "es" },
   // Fonts stay files: inlined into the stylesheet, every page would download
