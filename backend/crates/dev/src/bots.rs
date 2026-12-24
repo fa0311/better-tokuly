@@ -27,7 +27,7 @@ use std::time::Duration;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{events, prelude::*};
-use tokuly_identity::users;
+use tokuly_identity::{bots::BotProfileChange, users};
 use tokuly_proto::dev::*;
 
 use crate::{
@@ -179,11 +179,7 @@ impl Dev {
             .bind(bot_id)
             .execute(&mut *tx)
             .await?;
-        // Due at once: identity's next purge anonymizes the row and announces the deletion.
-        sqlx::query("UPDATE users SET deletion_scheduled_at = now() WHERE id = $1 AND deleted_at IS NULL")
-            .bind(bot_id)
-            .execute(&mut *tx)
-            .await?;
+        tokuly_identity::bots::delete_bot_account(&mut tx, bot_id).await?;
         events::emit(&mut *tx, "dev.bot.deleted", Key::of("bot", bot_id), actor, &BotEvent { bot_id, owner_id })
             .await?;
         tx.commit().await?;
@@ -305,37 +301,27 @@ impl BotService for Dev {
             // Each change is announced to every domain that keeps a copy of profiles.
             self.core.cache.rate_limit(&format!("dev-bot-update:{owner}"), 30, Duration::from_secs(3600)).await?;
             if handle.is_some() {
-                self.core.cache.rate_limit(&format!("dev-bot-handle:{}", bot.user_id), 5, Duration::from_secs(7 * 24 * 3600)).await?;
+                self.core
+                    .cache
+                    .rate_limit(&format!("dev-bot-handle:{}", bot.user_id), 5, Duration::from_secs(7 * 24 * 3600))
+                    .await?;
             }
             // Looked up before the transaction: it reads through the pool.
             let avatar = ImageChange::resolve(self, owner, request.avatar_asset_id).await?;
             let mut tx = self.core.db.begin().await?;
             lock_owned_bot(&mut tx, bot.user_id, owner).await?;
-            if let Some(handle) = &handle {
-                let taken: bool =
-                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext AND id <> $2)").bind(handle).bind(bot.user_id).fetch_one(&mut *tx).await?;
-                ensure!(!taken, already_exists, "HANDLE_TAKEN", "this handle is already in use");
-            }
             // `Some(None)` removes the avatar, `Some(Some(image))` replaces it.
             let avatar = avatar.apply(self, &mut tx, &bot_avatar_holder(bot.user_id)).await?;
-            sqlx::query(
-                "UPDATE users SET display_name = COALESCE($2, display_name), handle = COALESCE($3::citext, handle), bio = COALESCE($4, bio),
-                        avatar = CASE WHEN $5 THEN $6 ELSE avatar END
-                 WHERE id = $1",
+            let change = BotProfileChange { display_name, handle, bio, avatar };
+            tokuly_identity::bots::change_bot_profile(&mut tx, bot.user_id, change).await?;
+            events::emit(
+                &mut *tx,
+                "dev.bot.updated",
+                Key::of("bot", bot.user_id),
+                Some(owner),
+                &BotEvent { bot_id: bot.user_id, owner_id: owner },
             )
-            .bind(bot.user_id)
-            .bind(display_name)
-            .bind(handle)
-            .bind(bio)
-            .bind(avatar.is_some())
-            .bind(avatar.flatten())
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| {
-                let e = AppError::from(e);
-                if e.is_already_exists() { AppError::already_exists("HANDLE_TAKEN", "this handle is already in use") } else { e }
-            })?;
-            events::emit(&mut *tx, "dev.bot.updated", Key::of("bot", bot.user_id), Some(owner), &BotEvent { bot_id: bot.user_id, owner_id: owner }).await?;
+            .await?;
             tx.commit().await?;
             ok(UpdateBotResponse { bot: self.bot_proto(bot.user_id, owner).await?.into(), ..Default::default() })
         })

@@ -31,11 +31,7 @@ pub async fn create_bot_account(
     display_name: &str,
     bio: &str,
 ) -> AppResult<Uuid> {
-    let taken: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext)")
-        .bind(handle)
-        .fetch_one(&mut *tx)
-        .await?;
-    ensure!(!taken, already_exists, "HANDLE_TAKEN", "this handle is already in use");
+    ensure_handle_free(tx, handle, None).await?;
     sqlx::query_scalar(
         "INSERT INTO users (handle, display_name, bio, locale, time_zone, bot, bot_owner_id)
          SELECT $2::citext, $3, $4, o.locale, o.time_zone, true, o.id FROM users o
@@ -48,15 +44,87 @@ pub async fn create_bot_account(
     .bind(bio)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(|e| {
-        let e = AppError::from(e);
-        if e.is_already_exists() {
-            AppError::already_exists("HANDLE_TAKEN", "this handle is already in use")
-        } else {
-            e
-        }
-    })?
+    .map_err(handle_taken)?
     .or_not_found("USER_NOT_FOUND", "the owner's account does not exist")
+}
+
+fn handle_in_use() -> AppError {
+    AppError::already_exists("HANDLE_TAKEN", "this handle is already in use")
+}
+
+/// Refuses a handle another account has, before the write that would fail on it and take the transaction along.
+async fn ensure_handle_free(tx: &mut PgConnection, handle: &str, of: Option<Uuid>) -> AppResult<()> {
+    let taken: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE handle = $1::citext AND id IS DISTINCT FROM $2)")
+            .bind(handle)
+            .bind(of)
+            .fetch_one(tx)
+            .await?;
+    if taken { Err(handle_in_use()) } else { Ok(()) }
+}
+
+/// The write lost a race for the handle that [`ensure_handle_free`] found free.
+fn handle_taken(error: sqlx::Error) -> AppError {
+    let error = AppError::from(error);
+    if error.is_already_exists() { handle_in_use() } else { error }
+}
+
+/// What changes on a bot's profile; `None` leaves a field as it is.
+#[derive(Debug, Default)]
+pub struct BotProfileChange {
+    pub display_name: Option<String>,
+    /// Has passed [`crate::users::validate_unheld_handle`].
+    pub handle: Option<String>,
+    pub bio: Option<String>,
+    /// The stored image; `Some(None)` removes the picture.
+    pub avatar: Option<Option<serde_json::Value>>,
+}
+
+/// Changes a bot's profile on the caller's transaction. `HANDLE_TAKEN` when
+/// someone else has the handle, `BOT_NOT_FOUND` when `bot_id` is not a live bot.
+pub async fn change_bot_profile(tx: &mut PgConnection, bot_id: Uuid, change: BotProfileChange) -> AppResult<()> {
+    if let Some(handle) = &change.handle {
+        ensure_handle_free(tx, handle, Some(bot_id)).await?;
+    }
+    let done = sqlx::query(
+        "UPDATE users SET display_name = COALESCE($2, display_name), handle = COALESCE($3::citext, handle),
+                bio = COALESCE($4, bio), avatar = CASE WHEN $5 THEN $6 ELSE avatar END
+         WHERE id = $1 AND bot AND deleted_at IS NULL",
+    )
+    .bind(bot_id)
+    .bind(change.display_name)
+    .bind(change.handle)
+    .bind(change.bio)
+    .bind(change.avatar.is_some())
+    .bind(change.avatar.flatten())
+    .execute(tx)
+    .await
+    .map_err(handle_taken)?;
+    ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
+    Ok(())
+}
+
+/// Takes an upload that is gone off the bots that show it, on the caller's
+/// transaction. A bot's picture was uploaded by its owner, so the upload does
+/// not name the bot. Returns the bots it was taken off, with their owners.
+pub async fn drop_bot_avatar(tx: &mut PgConnection, asset_id: Uuid) -> AppResult<Vec<(Uuid, Uuid)>> {
+    Ok(sqlx::query_as(
+        "UPDATE users SET avatar = NULL
+         WHERE bot AND bot_owner_id IS NOT NULL AND avatar->>'assetId' = $1::text RETURNING id, bot_owner_id",
+    )
+    .bind(asset_id)
+    .fetch_all(tx)
+    .await?)
+}
+
+/// Makes a bot's account due for deletion at once, on the caller's
+/// transaction: the next purge anonymizes it and announces the deletion.
+pub async fn delete_bot_account(tx: &mut PgConnection, bot_id: Uuid) -> AppResult<()> {
+    sqlx::query("UPDATE users SET deletion_scheduled_at = now() WHERE id = $1 AND bot AND deleted_at IS NULL")
+        .bind(bot_id)
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 
 /// The account of a bot the server runs itself (Tokuly Bot): no owner, no
