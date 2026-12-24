@@ -165,7 +165,6 @@ export default {
   ANSWER_EMPTY: "Add some text, a picture or a stamp",
   ANSWER_TEXT_INVALID: "An answer can be up to 1000 characters",
   AUDIENCE_INVALID: "That audience can't be chosen",
-  AUDIENCE_TOO_SMALL: "While they have few friends, only signed questions can be sent",
   BLOCK_NOT_FOUND: "That block was already lifted",
   BLOCK_TARGET_NOT_FOUND: "Couldn't block: it is no longer there",
   BLOCK_TARGET_REQUIRED: "Choose what to block",

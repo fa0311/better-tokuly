@@ -8,9 +8,9 @@
 //!
 //! Responses follow the same anonymity rules as questions (see
 //! `senders.rs`): the responder's ID is selected only for signed responses,
-//! a blocked responder's response is stored and dropped, and the responder
-//! sees nothing of what became of it except whether it is on the page —
-//! which they could read there anyway.
+//! a blocked responder's response is not stored, and the responder sees
+//! nothing of what became of it except whether it is on the page — which
+//! they could read there anyway.
 use chrono::{DateTime, Duration, Utc};
 use tokuly_core::{events, prelude::*};
 use tokuly_media::assets::{self, image_from_json};
@@ -54,12 +54,12 @@ pub(crate) fn prompt_path(prompt_id: Uuid) -> String {
 }
 
 /// SQL condition for "this response is in the owner's view": not deleted or
-/// taken down, not dropped, and not a signed response of a suspended
-/// account (an anonymous one stays whatever becomes of its sender's account).
+/// taken down, and not a signed response of a suspended account
+/// (an anonymous one stays whatever becomes of its sender's account).
 macro_rules! response_in_box {
     () => {
         concat!(
-            "r.delivered_at IS NOT NULL AND r.removed_at IS NULL AND NOT r.dropped AND NOT ",
+            "r.delivered_at IS NOT NULL AND r.removed_at IS NULL AND NOT ",
             $crate::senders::signed_by_suspended!("r")
         )
     };
@@ -96,7 +96,7 @@ macro_rules! prompt_columns {
 macro_rules! response_columns {
     () => {
         "r.id, r.prompt_id, r.owner_id, CASE WHEN r.signed THEN r.sender_id END AS responder_id, r.signed, r.text, \
-         r.image, r.held, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL AND NOT r.dropped) AS live, \
+         r.image, r.held, r.seen_at, r.published_at, r.created_at, (r.removed_at IS NULL) AS live, \
          COALESCE(r.sender_id = $1, false) AS sent_by_viewer"
     };
 }
@@ -125,8 +125,6 @@ pub(crate) struct PromptRow {
 pub(crate) struct Access {
     /// The viewer is a friend of the owner: they may respond.
     pub friend: bool,
-    /// The owner has enough friends for a response to stay anonymous.
-    pub crowd: bool,
 }
 
 impl PromptRow {
@@ -149,7 +147,6 @@ impl PromptRow {
             responded: !is_owner && self.responded,
             can_respond,
             path: prompt_path(self.id),
-            anonymous_available: can_respond && access.crowd,
             ..Default::default()
         }
     }
@@ -169,7 +166,7 @@ pub(crate) struct ResponseRow {
     pub seen_at: Option<DateTime<Utc>>,
     pub published_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
-    /// In the owner's view: not removed and not dropped.
+    /// In the owner's view: not removed.
     pub live: bool,
     pub sent_by_viewer: bool,
 }
@@ -343,8 +340,7 @@ impl Ask {
             "PROMPT_NOT_FOUND",
             "prompt not found"
         );
-        let crowd = self.has_anonymity_set(prompt.owner_id).await?;
-        Ok((prompt, Access { friend: true, crowd }))
+        Ok((prompt, Access { friend: true }))
     }
 
     /// Closes a prompt early.
@@ -423,8 +419,7 @@ impl Ask {
     }
 
     /// Stores `sender`'s response to a friend's open prompt and queues its
-    /// delivery. As with questions, a blocked sender and a muted word change
-    /// two column values and nothing else.
+    /// delivery; one from somebody the owner blocked as a sender is not stored.
     pub(crate) async fn respond(
         &self,
         sender: Uuid,
@@ -432,47 +427,39 @@ impl Ask {
         text: &str,
         signed: bool,
         image_asset_id: &str,
-    ) -> AppResult<ResponseRow> {
+    ) -> AppResult<()> {
         let (prompt, access) = self.visible_prompt(sender, prompt_id).await?;
         ensure!(prompt.owner_id != sender, invalid, "CANNOT_RESPOND_TO_OWN", "you cannot respond to your own prompt");
         debug_assert!(access.friend);
         ensure!(prompt.open, precondition, "PROMPT_CLOSED", "this prompt is closed");
         ensure!(!prompt.responded, already_exists, "ALREADY_RESPONDED", "you already responded to this prompt");
-        // Only the owner's friends can respond: with too few of them a
-        // response could not stay anonymous. (How many friends someone has
-        // is on their profile.)
-        ensure!(
-            signed || access.crowd,
-            precondition,
-            "AUDIENCE_TOO_SMALL",
-            "too few people can respond here for a response to stay anonymous; sign it instead"
-        );
         let text = text::required(text, text::RESPONSE_MAX, "RESPONSE_TEXT_INVALID", "the response")?;
         let owner_settings = crate::settings::load(&self.core.db, prompt.owner_id).await?;
         let image = self.sender_image(sender, image_asset_id, owner_settings.allow_images).await?;
         self.limit_sends(sender, prompt.owner_id).await?;
-        let intake = self.intake(sender, prompt.owner_id, &text, &owner_settings.muted_words).await?;
+        if self.is_sender_blocked(prompt.owner_id, sender).await? {
+            return Ok(());
+        }
+        let held = self.is_held(&text, &owner_settings.muted_words);
 
         let mut tx = self.core.db.begin().await?;
-        let stored: Result<ResponseRow, sqlx::Error> = sqlx::query_as(concat!(
-            "INSERT INTO ask_prompt_responses AS r (sender_id, prompt_id, owner_id, signed, text, held, dropped, image, image_asset_id)
-             SELECT $1, p.id, p.owner_id, $3, $4, $5, $6, $7, $8 FROM ask_prompts p
+        let stored: Result<Uuid, sqlx::Error> = sqlx::query_scalar(
+            "INSERT INTO ask_prompt_responses AS r (sender_id, prompt_id, owner_id, signed, text, held, image, image_asset_id)
+             SELECT $1, p.id, p.owner_id, $3, $4, $5, $6, $7 FROM ask_prompts p
              WHERE p.id = $2 AND p.removed_at IS NULL AND p.closed_at IS NULL AND p.closes_at > now()
-             RETURNING ",
-            response_columns!()
-        ))
+             RETURNING id",
+        )
         .bind(sender)
         .bind(prompt_id)
         .bind(signed)
         .bind(&text)
-        .bind(intake.held)
-        .bind(intake.dropped)
+        .bind(held)
         .bind(image.as_ref().map(|(_, image)| image))
         .bind(image.as_ref().map(|(asset_id, _)| *asset_id))
         .fetch_one(&mut *tx)
         .await;
-        let response = match stored {
-            Ok(response) => response,
+        let response_id = match stored {
+            Ok(id) => id,
             // A second request of the same person won the race.
             Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
                 bail!(already_exists, "ALREADY_RESPONDED", "you already responded to this prompt")
@@ -485,7 +472,7 @@ impl Ask {
             assets::attach(
                 &mut *tx,
                 *asset_id,
-                &response_holder(response.id),
+                &response_holder(response_id),
                 assets::Shown::chosen_unnamed_if(!signed),
             )
             .await?;
@@ -493,13 +480,13 @@ impl Ask {
         events::emit(
             &mut *tx,
             RESPONSE_STORED,
-            Key::of("prompt_response", response.id),
+            Key::of("prompt_response", response_id),
             None,
-            &Stored { id: response.id },
+            &Stored { id: response_id },
         )
         .await?;
         tx.commit().await?;
-        Ok(response)
+        Ok(())
     }
 
     /// The viewer's own response to a prompt, if they sent one.
@@ -693,7 +680,7 @@ mod tests {
     use super::*;
 
     /// A friend of an owner who has friends enough.
-    const FRIEND: Access = Access { friend: true, crowd: true };
+    const FRIEND: Access = Access { friend: true };
 
     fn prompt(owner: Uuid) -> PromptRow {
         PromptRow {
@@ -767,22 +754,9 @@ mod tests {
     }
 
     #[test]
-    fn an_anonymous_response_needs_an_owner_with_friends_enough() {
-        let (owner, friend) = (new_id(), new_id());
-        let row = prompt(owner);
-        let lonely = row.to_proto(Some(friend), UserSummary::default(), Access { friend: true, crowd: false });
-        assert!(lonely.can_respond && !lonely.anonymous_available, "a signed response is still possible");
-        assert!(row.to_proto(Some(friend), UserSummary::default(), FRIEND).anonymous_available);
-        assert!(
-            !row.to_proto(Some(owner), UserSummary::default(), FRIEND).anonymous_available,
-            "the owner does not respond"
-        );
-    }
-
-    #[test]
     fn the_responder_never_learns_what_became_of_a_response() {
         let (owner, responder) = (new_id(), new_id());
-        // Held, seen, dropped or deleted: the responder's copy looks the same.
+        // Held, seen or deleted: the responder's copy looks the same.
         for (held, seen, live) in [(true, false, true), (false, true, true), (false, false, false), (true, true, false)]
         {
             let mut row = response(owner);

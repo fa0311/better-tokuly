@@ -36,7 +36,7 @@ use crate::{
     answers::{SEARCH_KIND, answer_holder, question_holder, search_doc},
     events::ContentRemoved,
     prompts::response_holder,
-    questions::{QuestionRow, REMOVED_BY_MODERATION, in_box, question_columns},
+    questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
 };
 
 /// Rows removed per statement by the purge.
@@ -152,7 +152,7 @@ impl Ask {
             let hidden: Vec<Uuid> = sqlx::query_scalar(
                 "SELECT id FROM ask_questions
                  WHERE (owner_id = $1 OR (signed AND sender_id = $1))
-                   AND folder = 2 AND answer_audience = 1 AND removed_at IS NULL AND NOT dropped",
+                   AND folder = 2 AND answer_audience = 1 AND removed_at IS NULL",
             )
             .bind(user_id)
             .fetch_all(&mut *tx)
@@ -193,21 +193,23 @@ impl Ask {
     pub(crate) async fn on_user_blocked(&self, event: BlockChanged) -> AppResult<()> {
         let (a, b) = (event.user_id, event.blocked_id);
         sqlx::query(
-            "UPDATE ask_questions SET dropped = true
-             WHERE signed AND NOT dropped AND folder <> 2 AND removed_at IS NULL
+            "UPDATE ask_questions SET removed_at = now(), removed_by = $3
+             WHERE signed AND folder <> 2 AND removed_at IS NULL
                AND ((owner_id = $1 AND sender_id = $2) OR (owner_id = $2 AND sender_id = $1))",
         )
         .bind(a)
         .bind(b)
+        .bind(REMOVED_BY_OWNER)
         .execute(&self.core.db)
         .await?;
         sqlx::query(
-            "UPDATE ask_prompt_responses SET dropped = true, published_at = NULL
-             WHERE signed AND NOT dropped AND removed_at IS NULL
+            "UPDATE ask_prompt_responses SET removed_at = now(), removed_by = $3, published_at = NULL
+             WHERE signed AND removed_at IS NULL
                AND ((owner_id = $1 AND sender_id = $2) OR (owner_id = $2 AND sender_id = $1))",
         )
         .bind(a)
         .bind(b)
+        .bind(REMOVED_BY_OWNER)
         .execute(&self.core.db)
         .await?;
         self.forget_pair(a, b).await
@@ -306,15 +308,14 @@ impl Ask {
     }
 
     /// The periodic purge: erases what was only kept for moderators
-    /// (deleted, withdrawn, taken-down and dropped questions and prompt
-    /// responses; deleted prompts) once the retention has passed, and old
+    /// (deleted, withdrawn and taken-down questions and prompt responses;
+    /// deleted prompts) once the retention has passed, and old
     /// rounds. Returns how many rows went. Only here is `subject.deleted`
     /// emitted: until then the rows answer reports.
     ///
     /// The retention counts from the day something was removed, not the
     /// day it was written: a question taken down after a year is kept for
-    /// moderators as long as one taken down the day it arrived. (A dropped
-    /// item was never in anyone's box and counts from its creation.)
+    /// moderators as long as one taken down the day it arrived.
     pub async fn purge(&self) -> AppResult<u64> {
         let retention = self.retention_days();
         let mut purged = 0;
@@ -323,9 +324,8 @@ impl Ask {
             let gone: Vec<(Uuid, bool, bool)> = sqlx::query_as(
                 "DELETE FROM ask_questions WHERE id IN (
                      SELECT id FROM ask_questions
-                     WHERE (removed_at IS NOT NULL OR dropped)
-                       AND COALESCE(removed_at, created_at) < now() - make_interval(days => $1)
-                     ORDER BY COALESCE(removed_at, created_at) LIMIT $2 FOR UPDATE SKIP LOCKED)
+                     WHERE removed_at < now() - make_interval(days => $1)
+                     ORDER BY removed_at LIMIT $2 FOR UPDATE SKIP LOCKED)
                  RETURNING id, image_asset_id IS NOT NULL, answer_image_asset_id IS NOT NULL",
             )
             .bind(retention)
@@ -348,15 +348,14 @@ impl Ask {
                 break;
             }
         }
-        // Responses: the ones removed or dropped themselves, and the ones
+        // Responses: the ones removed themselves, and the ones
         // of prompts that were deleted long enough ago.
         loop {
             let mut tx = self.core.db.begin().await?;
             let gone: Vec<(Uuid, bool)> = sqlx::query_as(
                 "DELETE FROM ask_prompt_responses WHERE id IN (
                      SELECT r.id FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id
-                     WHERE ((r.removed_at IS NOT NULL OR r.dropped)
-                            AND COALESCE(r.removed_at, r.created_at) < now() - make_interval(days => $1))
+                     WHERE r.removed_at < now() - make_interval(days => $1)
                         OR p.removed_at < now() - make_interval(days => $1)
                      LIMIT $2 FOR UPDATE OF r SKIP LOCKED)
                  RETURNING id, image_asset_id IS NOT NULL",

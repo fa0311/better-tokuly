@@ -11,25 +11,21 @@
 //!   recipient's queries use select the sender's ID only for signed items
 //!   and compare it with the viewer inside the database;
 //! - the recipient can **block "whoever sent this"** without learning who it
-//!   is. From then on that sender's submissions are accepted exactly like
-//!   anyone's and dropped: same limits, same row, same event, same response
-//!   (`senders.rs`);
+//!   is. From then on nothing that sender submits is stored; they read "sent"
+//!   and are not told of the block (`senders.rs`);
 //! - the sender sees of what they sent only "waiting" or "answered";
 //! - what a recipient has does **not follow the sender's account**. An
 //!   anonymous item that vanished when someone was suspended, or a flame
 //!   whose hints changed when someone switched them off, would point at
 //!   that person. Items become visible when the delivery worker lets them
 //!   through and stay as they were from then on (`delivery.rs`,
-//!   `cleanup.rs`); hints are fixed when the vote is cast (`polls/hints.rs`);
-//! - anonymity needs a **crowd**: where only friends can send, the
-//!   recipient needs three of them before anything anonymous is accepted
-//!   (`senders.rs`).
+//!   `cleanup.rs`); hints are fixed when the vote is cast (`polls/hints.rs`).
 //!
 //! # Map of the crate
 //!
 //! | module | what lives there |
 //! |---|---|
-//! | [`senders`] | the rules every submission passes (limits, word filter, drop) and sender blocks |
+//! | [`senders`] | the rules every submission passes (limits, word filter) and sender blocks |
 //! | [`questions`], [`answers`] | the question box: rows, who sees what, lists; writing answers and what a publication sets off |
 //! | [`prompts`] | prompts and their responses |
 //! | [`polls`] | compliment polls: bank, fair draw, rounds, flames, hints |

@@ -322,8 +322,9 @@ async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
         posted.push(("stream", stream_id));
 
         let question = json!({ "user": world.author.id, "text": "好きな食べ物は？", "signed": true });
-        let question = world.call(&world.near, "ask.v1.QuestionBoxService/AskQuestion", question).await;
-        let question_id = text(&question["question"]["id"]);
+        world.call(&world.near, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let asked = world.call(&world.near, "ask.v1.QuestionBoxService/ListAskedQuestions", json!({})).await;
+        let question_id = text(&asked["questions"][0]["id"]);
         for event in world.app.events("ask.question.stored").await {
             if event.data["id"] != question_id.as_str() {
                 continue;
@@ -461,8 +462,9 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
         withdraw.push(("stream", stream_id, "live.v1.LiveStreamService/UpdateStream", private));
 
         let question = json!({ "user": world.author.id, "text": "好きな場所は？", "signed": true });
-        let question = world.call(&world.far, "ask.v1.QuestionBoxService/AskQuestion", question).await;
-        let question_id = text(&question["question"]["id"]);
+        world.call(&world.far, "ask.v1.QuestionBoxService/AskQuestion", question).await;
+        let asked = world.call(&world.far, "ask.v1.QuestionBoxService/ListAskedQuestions", json!({})).await;
+        let question_id = text(&asked["questions"][0]["id"]);
         for event in world.app.events("ask.question.stored").await {
             if event.data["id"] == question_id.as_str() {
                 world.ask.handle_event(event).await.expect("the question arrives");

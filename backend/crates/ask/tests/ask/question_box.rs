@@ -155,11 +155,10 @@ async fn a_box_is_public_and_says_whether_the_caller_can_ask() {
     assert!(!get_box(&ctx, Some(&owner), &owner.handle).await.unwrap().can_ask, "nobody asks themselves");
     assert!(!get_box(&ctx, None, &owner.handle).await.unwrap().can_ask, "guests have to sign in");
 
-    // Open for everyone who is signed in: anyone could have asked, so an
-    // anonymous question needs no minimum of friends.
+    // Open for everyone who is signed in.
     ctx.open_box(&owner, true).await;
     let for_stranger = get_box(&ctx, Some(&stranger), &owner.handle).await.unwrap();
-    assert!(for_stranger.can_ask && for_stranger.anonymous_available);
+    assert!(for_stranger.can_ask);
 
     // Unknown users and blocks: there is no box.
     for unknown in ["nobody_here_at_all", &Uuid::now_v7().to_string(), ""] {
@@ -185,25 +184,8 @@ async fn asking_is_refused_with_a_reason() {
     assert_eq!((not_friend.code.as_str(), not_friend.reason.as_str()), ("permission_denied", "FRIENDS_ONLY"));
     assert_eq!(ctx.try_ask(&owner, &owner, "自分に", false).await.unwrap_err().reason, "CANNOT_ASK_SELF");
 
-    // A friends-only box whose owner has one friend: an anonymous question
-    // could only be from that friend. Refused with a reason of its own,
-    // which the box already announced; a signed one is fine.
-    let for_friend = get_box(&ctx, Some(&friend), &owner.handle).await.unwrap();
-    assert!(for_friend.can_ask && !for_friend.anonymous_available);
-    let alone = ctx.try_ask(&friend, &owner, "だれでしょう", false).await.unwrap_err();
-    assert_eq!((alone.code.as_str(), alone.reason.as_str()), ("failed_precondition", "AUDIENCE_TOO_SMALL"));
-    assert!(!ctx.try_ask(&friend, &owner, "名前つきなら", true).await.unwrap().anonymous);
-    ctx.lone_friends_of(&owner, 1).await;
-    assert_eq!(ctx.try_ask(&friend, &owner, "まだふたり", false).await.unwrap_err().reason, "AUDIENCE_TOO_SMALL");
-    ctx.lone_friends_of(&owner, 1).await;
-    assert!(
-        get_box(&ctx, Some(&friend), &owner.handle).await.unwrap().anonymous_available,
-        "three friends are a crowd"
-    );
-    assert!(
-        !get_box(&ctx, Some(&stranger), &owner.handle).await.unwrap().anonymous_available,
-        "not for those who cannot ask"
-    );
+    // An only friend can still ask anonymously.
+    assert!(ctx.try_ask(&friend, &owner, "だれでしょう", false).await.unwrap().anonymous);
 
     for bad in ["", "   \n ", &"あ".repeat(301)] {
         assert_eq!(ctx.try_ask(&friend, &owner, bad, false).await.unwrap_err().reason, "QUESTION_TEXT_INVALID");
@@ -234,8 +216,8 @@ async fn asking_is_refused_with_a_reason() {
     let longest = "あ".repeat(300);
     let request =
         AskQuestionRequest { user: owner.handle.clone(), text: format!("  {longest}  "), ..Default::default() };
-    let sent: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &friend, &request).await.unwrap();
-    let sent = sent.question.as_option().unwrap();
+    let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &friend, &request).await.unwrap();
+    let sent = ctx.asked(&friend).await.remove(0);
     assert_eq!(sent.text, longest);
     assert!(sent.anonymous && sent.sent_by_me && sent.asker.is_unset());
     assert_eq!(sent.sent_state, SentState::SENT_STATE_WAITING);

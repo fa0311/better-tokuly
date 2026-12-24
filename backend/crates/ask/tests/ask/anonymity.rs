@@ -13,12 +13,10 @@
 use crate::common;
 
 use common::*;
-use tokuly_core::events::Event;
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
 };
-use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
 /// A name no response can contain by accident.
@@ -26,26 +24,6 @@ const SENDER: &str = "Zebedee Quillfeather";
 
 fn question_id(id: &str) -> GetQuestionRequest {
     GetQuestionRequest { question_id: id.to_owned(), ..Default::default() }
-}
-
-/// What a sender is told about a question they sent, without the parts that
-/// differ between any two questions.
-fn told(mut question: serde_json::Value) -> serde_json::Value {
-    for key in ["id", "createdAt", "path"] {
-        question.as_object_mut().expect("a question").remove(key);
-    }
-    question
-}
-
-/// The events one request wrote, as far as their shape goes: topic, actor
-/// and the names of the payload's fields.
-fn shape(events: &[Event]) -> Vec<(String, Option<Uuid>, Vec<String>)> {
-    events
-        .iter()
-        .map(|e| {
-            (e.topic.clone(), e.actor_id, e.data.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default())
-        })
-        .collect()
 }
 
 #[tokio::test]
@@ -228,82 +206,31 @@ async fn a_signed_question_names_its_asker_because_the_asker_chose_to() {
 }
 
 #[tokio::test]
-async fn a_blocked_sender_is_told_exactly_what_anyone_is_told() {
+async fn nothing_is_kept_of_what_a_blocked_sender_asks_and_nobody_is_told() {
     let ctx = start().await;
     let (owner, blocked, other) = (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Other").await);
     ctx.open_box(&owner, true).await;
     let first = ctx.ask(&blocked, &owner, "一つ目").await;
-    ctx.ask(&other, &owner, "一つ目").await;
     ctx.block_sender_of_question(&owner, &first.id).await;
     let mut pushes = ctx.app.listen_user(owner.id).await;
     ctx.new_events().await;
 
-    // The same request from both: one is dropped, one arrives.
-    let request =
-        |text: &str| AskQuestionRequest { user: owner.id.to_string(), text: text.to_owned(), ..Default::default() };
-    let dropped = ctx.json(BOX, "AskQuestion", &blocked, &request("二つ目")).await;
-    let dropped_events = ctx.new_events().await;
-    let arrived = ctx.json(BOX, "AskQuestion", &other, &request("二つ目")).await;
-    let arrived_events = ctx.new_events().await;
-    assert_eq!(
-        told(dropped["question"].clone()),
-        told(arrived["question"].clone()),
-        "the response does not depend on the block"
-    );
-    assert_eq!(dropped["question"]["sentState"], serde_json::json!("SENT_STATE_WAITING"));
-    assert_eq!(shape(&dropped_events), shape(&arrived_events), "the request writes the same events either way");
-    assert_eq!(dropped_events.len(), 1);
-    assert_eq!((dropped_events[0].topic.as_str(), dropped_events[0].actor_id), ("ask.question.stored", None));
-    ctx.handle(&dropped_events).await;
-    ctx.handle(&arrived_events).await;
+    // The answer to the request is the one everybody gets.
+    let request = AskQuestionRequest { user: owner.id.to_string(), text: "二つ目".into(), ..Default::default() };
+    let refused = ctx.json(BOX, "AskQuestion", &blocked, &request).await;
+    assert!(ctx.new_events().await.is_empty(), "a question that is not kept announces nothing");
+    let arrived = ctx.json(BOX, "AskQuestion", &other, &request).await;
+    assert_eq!(refused, arrived, "the sender is not told about the block");
+    ctx.deliver().await;
 
-    // What each of them can look at afterwards.
-    let dropped_id = dropped["question"]["id"].as_str().unwrap().to_owned();
-    let arrived_id = arrived["question"]["id"].as_str().unwrap().to_owned();
-    let listed = |questions: Vec<Question>| {
-        questions
-            .into_iter()
-            .map(|q| (q.text, q.sent_state.as_known(), q.sent_by_me, q.answer.is_set()))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        listed(ctx.asked(&blocked).await),
-        listed(ctx.asked(&other).await),
-        "both lists show two waiting questions"
-    );
-    assert_eq!(ctx.asked(&blocked).await.len(), 2);
-    let by_id_dropped = ctx.json(BOX, "GetQuestion", &blocked, &question_id(&dropped_id)).await;
-    let by_id_arrived = ctx.json(BOX, "GetQuestion", &other, &question_id(&arrived_id)).await;
-    assert_eq!(told(by_id_dropped["question"].clone()), told(by_id_arrived["question"].clone()));
-
-    // Only one of the two reached the owner, who was told about one.
-    let inbox = ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await;
-    let ids: Vec<&str> = inbox.iter().map(|q| q.id.as_str()).collect();
-    assert!(ids.contains(&arrived_id.as_str()) && !ids.contains(&dropped_id.as_str()));
-    assert_eq!(ctx.counts(&owner).await.inbox, 3, "the two first questions and the one that arrived");
-    match next_push(&mut pushes).await.expect("the question that arrived is pushed") {
-        Push::QuestionReceived(received) => assert_eq!(received.question.as_option().unwrap().id, arrived_id),
-        other => panic!("unexpected push {other:?}"),
-    }
-    assert!(stays_quiet(&mut pushes).await, "nothing is pushed for the dropped question");
-    let owner_view =
-        ctx.call::<_, GetQuestionResponse>(BOX, "GetQuestion", &owner, &question_id(&dropped_id)).await.unwrap_err();
-    assert_eq!(owner_view.reason, "QUESTION_NOT_FOUND", "the owner cannot open a dropped question even by ID");
-
-    // Taking a question back works the same for both.
-    for (who, id) in [(&blocked, &dropped_id), (&other, &arrived_id)] {
-        let _: WithdrawQuestionResponse = ctx
-            .call(
-                BOX,
-                "WithdrawQuestion",
-                who,
-                &WithdrawQuestionRequest { question_id: id.clone(), ..Default::default() },
-            )
-            .await
-            .unwrap();
-    }
-    assert_eq!(listed(ctx.asked(&blocked).await), listed(ctx.asked(&other).await));
-    assert_eq!(ctx.asked(&blocked).await.len(), 1);
+    // Only what is there is listed, for the sender and for the owner.
+    let texts = |questions: Vec<Question>| questions.into_iter().map(|q| q.text).collect::<Vec<_>>();
+    assert_eq!(texts(ctx.asked(&blocked).await), ["一つ目"]);
+    assert_eq!(texts(ctx.asked(&other).await), ["二つ目"]);
+    assert_eq!(texts(ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await), ["二つ目", "一つ目"]);
+    assert_eq!(ctx.counts(&owner).await.inbox, 2);
+    assert!(matches!(next_push(&mut pushes).await, Some(Push::QuestionReceived(_))));
+    assert!(stays_quiet(&mut pushes).await, "one question arrived");
 }
 
 #[tokio::test]
@@ -332,10 +259,8 @@ async fn limits_count_a_blocked_senders_questions_like_everyone_elses() {
             sender.handle
         );
     }
-    // Per box: the dropped questions took their place in the owner's hour,
-    // so a second account cannot measure whether they "arrived". Six
-    // questions were accepted so far (three of them dropped); the limit of
-    // seven leaves room for one more.
+    // Per box: six questions were sent so far, and the limit of seven leaves
+    // room for one more.
     ctx.try_ask(&third, &owner, "7", false).await.unwrap();
     let busy = ctx.try_ask(&third, &owner, "8", false).await.unwrap_err();
     assert_eq!((busy.code.as_str(), busy.reason.as_str()), ("resource_exhausted", "BOX_BUSY"));
@@ -445,7 +370,7 @@ async fn moderators_see_who_sent_a_question_and_nobody_else_does() {
     let record = seen.record.as_option().unwrap();
     assert_eq!(record.sender.as_option().expect("moderators see the sender").id, sender.id.to_string());
     assert_eq!(record.recipient.as_option().unwrap().id, owner.id.to_string());
-    assert!(!record.signed && !record.dropped && !record.sender_banned);
+    assert!(!record.signed && !record.sender_banned);
     assert_eq!(seen.text, "いやなことを書いた質問");
 
     // Everyone else is refused, the owner included.
@@ -631,11 +556,13 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
         "its sender has nothing to look at"
     );
 
-    // So does blocking: the next question from that sender is dropped.
+    // So does blocking: the next question from that sender is not kept.
     let block = ctx.block_sender_of_question(&owner, &abuse.id).await;
     assert_eq!(block.preview, "ひどいことを書いて、すぐ消す");
     assert_no_trace_of(&sender, SENDER, &block, "the block");
-    ctx.ask(&sender, &owner, "もう一回").await;
+    let again = AskQuestionRequest { user: owner.id.to_string(), text: "もう一回".into(), ..Default::default() };
+    let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &sender, &again).await.unwrap();
+    ctx.deliver().await;
     assert_eq!(ctx.counts(&owner).await.inbox, 0, "withdrawing did not keep the sender unblockable");
 
     // The same after the owner deleted a question themselves.
@@ -646,11 +573,11 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
     assert!(subjects.resolve(question_type, &deleted.id, Some(owner.id)).await.unwrap().owner_id.is_nil());
     ctx.block_sender_of_question(&owner, &deleted.id).await;
 
-    // What never reached the owner cannot be blocked or reported: a guessed
-    // ID must not confirm that a dropped question exists.
-    let dropped = ctx.ask(&sender, &owner, "届かない").await;
+    // What did not reach the owner yet cannot be blocked or reported.
+    let third = ctx.user("Third").await;
+    let on_its_way = ctx.try_ask(&third, &owner, "まだ途中", false).await.unwrap();
     let request = BlockSenderRequest {
-        target: Some(block_sender_request::Target::QuestionId(dropped.id.clone())),
+        target: Some(block_sender_request::Target::QuestionId(on_its_way.id.clone())),
         ..Default::default()
     };
     assert_eq!(
@@ -658,7 +585,7 @@ async fn a_withdrawn_question_can_still_be_blocked_and_reported() {
         "BLOCK_TARGET_NOT_FOUND"
     );
     assert_eq!(
-        subjects.resolve(question_type, &dropped.id, Some(owner.id)).await.unwrap_err().reason,
+        subjects.resolve(question_type, &on_its_way.id, Some(owner.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND"
     );
 }
@@ -692,46 +619,39 @@ async fn a_question_is_not_in_the_box_before_it_is_delivered() {
 #[tokio::test]
 async fn an_old_unanswered_question_leaves_the_senders_list_whatever_became_of_it() {
     let ctx = start().await;
-    let (owner, blocked, other): (TestUser, TestUser, TestUser) =
-        (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Other").await);
+    let (owner, sender) = (ctx.user("Owner").await, ctx.user(SENDER).await);
     ctx.open_box(&owner, true).await;
-    let first = ctx.ask(&blocked, &owner, "ブロックのきっかけ").await;
-    ctx.block_sender_of_question(&owner, &first.id).await;
-    let dropped = ctx.ask(&blocked, &owner, "届かない").await;
-    let ignored = ctx.ask(&other, &owner, "届くけど放置").await;
-    let answered = ctx.ask(&other, &owner, "答えてもらえる").await;
+    let deleted = ctx.ask(&sender, &owner, "消された質問").await;
+    let ignored = ctx.ask(&sender, &owner, "届くけど放置").await;
+    let answered = ctx.ask(&sender, &owner, "答えてもらえる").await;
     ctx.answer(&owner, &answered.id, "こたえ", AnswerAudience::ANSWER_AUDIENCE_PUBLIC).await;
+    let delete = DeleteQuestionRequest { question_id: deleted.id.clone(), ..Default::default() };
+    let _: DeleteQuestionResponse = ctx.call(BOX, "DeleteQuestion", &owner, &delete).await.unwrap();
+    assert_eq!(ctx.asked(&sender).await.len(), 3, "the sender does not see that one was deleted");
 
-    // Half a year later (the retention): the erasure of the dropped
-    // question must look to its sender like what happens to any old
-    // unanswered question.
-    sqlx::query("UPDATE ask_questions SET created_at = created_at - interval '181 days' WHERE owner_id = $1")
-        .bind(owner.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert!(ctx.asked(&blocked).await.is_empty());
-    let left: Vec<String> = ctx.asked(&other).await.into_iter().map(|q| q.text).collect();
-    assert_eq!(left, vec!["答えてもらえる"], "answered questions stay; the ignored one aged out like the dropped one");
-    for (who, id) in [(&blocked, &dropped.id), (&other, &ignored.id)] {
-        let gone = ctx.call::<_, GetQuestionResponse>(BOX, "GetQuestion", who, &question_id(id)).await.unwrap_err();
+    // Half a year later (the retention).
+    sqlx::query(
+        "UPDATE ask_questions SET created_at = created_at - interval '181 days',
+                removed_at = removed_at - interval '181 days' WHERE owner_id = $1",
+    )
+    .bind(owner.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let left: Vec<String> = ctx.asked(&sender).await.into_iter().map(|q| q.text).collect();
+    assert_eq!(left, ["答えてもらえる"], "answered questions stay; the others aged out alike");
+    for id in [&deleted.id, &ignored.id] {
+        let gone = ctx.call::<_, GetQuestionResponse>(BOX, "GetQuestion", &sender, &question_id(id)).await.unwrap_err();
         assert_eq!(gone.reason, "QUESTION_NOT_FOUND", "by ID neither is found, though one of them is still in the box");
     }
-    assert_eq!(ctx.counts(&owner).await.inbox, 2, "the owner still has what reached them");
+    assert_eq!(ctx.counts(&owner).await.inbox, 1, "the owner still has what reached them");
 
     // The purge erases what was only kept for moderators.
-    let erased: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_questions WHERE id = $1")
-        .bind(Uuid::parse_str(&dropped.id).unwrap())
-        .fetch_one(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert_eq!(erased, 1);
     ctx.ask.purge().await.unwrap();
-    let erased: i64 = sqlx::query_scalar("SELECT count(*) FROM ask_questions WHERE id = $1")
-        .bind(Uuid::parse_str(&dropped.id).unwrap())
-        .fetch_one(&ctx.app.core.db)
+    let kept: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM ask_questions WHERE owner_id = $1 ORDER BY id")
+        .bind(owner.id)
+        .fetch_all(&ctx.app.core.db)
         .await
         .unwrap();
-    assert_eq!(erased, 0);
-    assert_eq!(ctx.counts(&owner).await.inbox, 2);
+    assert_eq!(kept.iter().map(Uuid::to_string).collect::<Vec<_>>(), [ignored.id, answered.id]);
 }

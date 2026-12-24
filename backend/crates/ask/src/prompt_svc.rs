@@ -28,7 +28,7 @@ impl Ask {
         // Every list of other people's prompts is a list of friends' prompts.
         let mut access = HashMap::new();
         for owner in owner_ids.into_iter().filter(|owner| *owner != viewer) {
-            access.insert(owner, Access { friend: true, crowd: self.has_anonymity_set(owner).await? });
+            access.insert(owner, Access { friend: true });
         }
         Ok(rows
             .iter()
@@ -207,13 +207,9 @@ impl PromptService for Ask {
     ) -> ServiceResult<RespondToPromptResponse> {
         handle(async {
             let sender = ctx.user_id()?;
-            let response = self
-                .respond(sender, parse_id(request.prompt_id)?, request.text, request.signed, request.image_asset_id)
+            self.respond(sender, parse_id(request.prompt_id)?, request.text, request.signed, request.image_asset_id)
                 .await?;
-            ok(RespondToPromptResponse {
-                response: self.render_response(&response, sender).await?.into(),
-                ..Default::default()
-            })
+            ok(RespondToPromptResponse::default())
         })
         .await
     }

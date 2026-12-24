@@ -41,6 +41,7 @@ export default {
     audienceFriendsHint: "Only your friends' questions arrive",
     audienceSignedIn: "Everyone on Tokuly",
     audienceSignedInHint: "Anyone who is signed in can ask",
+    fewFriends: "With few friends, it is easy to guess who asked, even when they are anonymous",
     allowSigned: "Allow signed questions",
     allowSignedHint: "Askers can choose to show their name",
     allowImages: "Allow pictures",
@@ -113,9 +114,6 @@ export default {
     anonymousNote: "🙈 They can't see who sent this: only what you wrote and when it was sent.",
     anonymousNote2: "If it gets reported, the Tokuly team may check who sent it.",
     signedNote: "🙋 {{name}} and anyone who reads the answer will see your name.",
-    signedOnly:
-      "While {{name}} has fewer than three friends, an anonymous question could give you away, so only signed ones can be sent.",
-    unavailable: "Once {{name}} has three friends or more, you can ask anonymously.",
     addImage: "Add a picture",
     removeImage: "Remove picture",
     imageNote: "The picture is sent along. Make sure what's in it doesn't give you away",
@@ -336,8 +334,7 @@ export default {
     start: "Start",
     seeFlames: "See my flames",
     notEnough: "You need a few more friends",
-    notEnoughBody:
-      "A poll needs four friends who take part in compliment polls (each with at least three friends of their own)",
+    notEnoughBody: "A poll needs four friends who take part in compliment polls",
     unavailable: "Polls are taking a break",
     unavailableBody: "Come back a little later",
   },

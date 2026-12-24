@@ -13,8 +13,8 @@ syntax = "proto3";
 //   below carries the sender or anything derived from them, unless the sender
 //   chose to sign.
 // - The receiver can block "whoever sent this" without learning who it is.
-//   From then on that sender's questions, responses and votes are accepted as
-//   usual and silently dropped: the sender cannot tell.
+//   From then on that sender's questions and responses are not kept, and the
+//   receiver is not among the choices of their polls. The sender is not told.
 // - What the sender sees of something they sent is only "waiting" or
 //   "answered". Whether the receiver read, archived, filtered or deleted it,
 //   or blocked them, is never visible.
@@ -22,10 +22,6 @@ syntax = "proto3";
 //   sender's account does (suspended, deleted, settings changed): only signed
 //   items follow their sender's account, and what a vote sells as hints is
 //   decided when the vote is cast.
-// - An anonymous item needs a crowd to hide in. Where only friends can send (a
-//   friends-only box, a prompt, a compliment poll), the receiver must have at
-//   least three friends; otherwise only signed items are accepted and the
-//   receiver is not offered in polls.
 // - Reports go through tokuly.engagement.v1.ReportService against
 //   SUBJECT_TYPE_QUESTION with the ID of a question, a prompt or a prompt
 //   response.
@@ -55,16 +51,14 @@ service QuestionBoxService {
   // Errors: BOX_NOT_FOUND (no such user, or a block between the two).
   rpc GetBox(GetBoxRequest) returns (GetBoxResponse);
   // Sends a question to a box. Anonymous unless `signed` is set. The
-  // response is the same whether the question reached the inbox, was held by
-  // the owner's word filter or was dropped because the owner blocked the
-  // sender.
+  // response is empty: whether the word filter held the question, or the owner
+  // blocked the sender (nothing is stored then), is not said. What was stored
+  // is in ListAskedQuestions.
   //
   // An image has to be a fresh upload, signed or not: the same upload on
   // two questions would show that one person sent both.
   // Errors: BOX_NOT_FOUND, BOX_CLOSED, CANNOT_ASK_SELF, FRIENDS_ONLY,
-  // SIGNED_NOT_ALLOWED, AUDIENCE_TOO_SMALL (an anonymous question to a box
-  // with fewer than three possible askers, as `anonymous_available` says; a
-  // signed one is accepted), IMAGES_NOT_ALLOWED, IMAGE_ALREADY_USED, QUESTION_TEXT_INVALID
+  // SIGNED_NOT_ALLOWED, IMAGES_NOT_ALLOWED, IMAGE_ALREADY_USED, QUESTION_TEXT_INVALID
   // (empty or over 300 characters), ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE,
   // ASSET_NOT_IMAGE, ASSET_NOT_READY, RATE_LIMITED (the sender asks too
   // much), BOX_BUSY (the box is receiving too many questions).
@@ -209,13 +203,6 @@ message QuestionBox {
   string share_url = 8;
   // Answers the caller can see on the Q&A page.
   int32 answer_count = 9;
-  // Whether an anonymous question would be accepted from the caller: false
-  // when they cannot ask at all, when the box is for friends only and its
-  // owner has fewer than three of them, and when fewer than three accounts
-  // could ask a box open to everyone (a minor's: friends, friends of friends
-  // and other minors). A signed question is still possible then, if the box
-  // allows signatures.
-  bool anonymous_available = 10;
 }
 
 message GetBoxRequest {
@@ -253,7 +240,7 @@ enum AnswerAudience {
 // What the sender sees of something they sent.
 enum SentState {
   SENT_STATE_UNSPECIFIED = 0;
-  // Not answered (yet). Also what a deleted, archived, filtered or dropped
+  // Not answered (yet). Also what a deleted, archived or filtered
   // question looks like.
   SENT_STATE_WAITING = 1;
   SENT_STATE_ANSWERED = 2;
@@ -312,9 +299,7 @@ message AskQuestionRequest {
   string image_asset_id = 4;
 }
 
-message AskQuestionResponse {
-  Question question = 1;
-}
+message AskQuestionResponse {}
 
 message ListAskedQuestionsRequest {
   tokuly.common.v1.PageRequest page = 1;
@@ -521,12 +506,11 @@ service PromptService {
   rpc ListFriendPrompts(ListFriendPromptsRequest) returns (ListFriendPromptsResponse);
 
   // Responds to a friend's open prompt, once. Anonymous unless `signed`.
-  // The response is the same whether it was delivered, held by the owner's
-  // word filter or dropped because the owner blocked the sender. An image
+  // As with AskQuestion, the response is empty and nothing is stored for a
+  // sender the owner blocked. An image
   // follows the rules of AskQuestion.
   // Errors: PROMPT_NOT_FOUND, PROMPT_CLOSED, CANNOT_RESPOND_TO_OWN,
-  // ALREADY_RESPONDED, AUDIENCE_TOO_SMALL (an anonymous response to someone
-  // with fewer than three friends; a signed one is accepted),
+  // ALREADY_RESPONDED,
   // RESPONSE_TEXT_INVALID (empty or over 300 characters), IMAGES_NOT_ALLOWED,
   // IMAGE_ALREADY_USED, ASSET_NOT_FOUND, ASSET_WRONG_PURPOSE, ASSET_NOT_IMAGE,
   // ASSET_NOT_READY, RATE_LIMITED, BOX_BUSY.
@@ -577,10 +561,6 @@ message Prompt {
   bool can_respond = 13;
   // Path of the prompt's page in the web app.
   string path = 14;
-  // Whether an anonymous response would be accepted from the caller: false
-  // when they cannot respond at all, and when the owner has fewer than
-  // three friends (a signed response is still possible then).
-  bool anonymous_available = 15;
 }
 
 message PromptResponse {
@@ -675,9 +655,7 @@ message RespondToPromptRequest {
   string image_asset_id = 4;
 }
 
-message RespondToPromptResponse {
-  PromptResponse response = 1;
-}
+message RespondToPromptResponse {}
 
 // Which responses of a prompt its owner wants to list.
 enum ResponseFilter {
@@ -741,9 +719,8 @@ message DeleteResponseResponse {}
 service ComplimentService {
   // The caller's current round: the poll to answer next, or when the next
   // round opens. Starts a round when one is due.
-  // Errors: NOT_ENOUGH_FRIENDS (a poll needs four friends who take part and
-  // have at least three friends of their own, so that a flame does not point
-  // at its sender), POLLS_UNAVAILABLE (every question of the bank is
+  // Errors: NOT_ENOUGH_FRIENDS (a poll needs four friends who take
+  // part), POLLS_UNAVAILABLE (every question of the bank is
   // switched off), RATE_LIMITED.
   rpc GetRound(GetRoundRequest) returns (GetRoundResponse);
   // Picks one of the four friends shown: sends them a flame and moves on.
@@ -1006,11 +983,9 @@ message SenderRecord {
   tokuly.common.v1.UserSummary recipient = 2;
   // Whether the sender signed it.
   bool signed = 3;
-  // Whether it was dropped because the recipient had blocked the sender.
-  bool dropped = 4;
   // Whether the sender's account is banned (what they sent is hidden then).
-  bool sender_banned = 5;
-  google.protobuf.Timestamp created_at = 6;
+  bool sender_banned = 4;
+  google.protobuf.Timestamp created_at = 5;
 }
 
 message InspectQuestionRequest {
