@@ -1,6 +1,6 @@
 # notify — 通知
 
-Crate `tokuly-notify`, migrations `1200_notify.sql` to `1207_notify_push_preview_not_by_age.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
+Crate `tokuly-notify`, migrations `1200_notify.sql` to `1208_notify_shown.sql`, API `tokuly.notify.v1` (`InboxService`, `PreferencesService`,
 `PushService`), realtime `NotifyEvent`. Depends on `identity`.
 
 The one place every notification passes through: other domains request one (`notify.requested`), notify stores an
