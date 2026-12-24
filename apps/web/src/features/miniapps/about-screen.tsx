@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, isNotFound } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { Flag, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -167,7 +168,8 @@ function About({
         <h3 className="font-black">{t("about.developer")}</h3>
         <UserRow user={miniApp.developer} />
         <p className="text-sm text-ink-soft">
-          {t("about.site")}: <span className="font-mono text-xs break-all">{miniApp.origin}</span>
+          {t("about.site")}:{" "}
+          <span className="font-mono text-xs break-all">{shownAddress(miniApp.origin)}</span>
         </p>
       </Card>
       <Button

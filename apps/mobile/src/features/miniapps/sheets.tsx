@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import type { Card } from "@tokuly/miniapp/protocol";
 import { Check } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
@@ -66,7 +67,8 @@ function Asker({ miniApp }: { miniApp: dev.MiniApp }) {
           {miniApp.name}
         </Text>
         <Text numberOfLines={1} className="text-sm text-ink-soft">
-          {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })} · {miniApp.origin}
+          {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })} ·{" "}
+          {shownAddress(miniApp.origin)}
         </Text>
       </View>
     </View>

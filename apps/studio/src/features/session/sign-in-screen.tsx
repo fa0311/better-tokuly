@@ -1,4 +1,5 @@
 import { common } from "@tokuly/api";
+import { ownName } from "@tokuly/core/hosts";
 import { Copy, ExternalLink, LogIn, Radio, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -100,7 +101,7 @@ export function SignInScreen({ onChangeServer }: { onChangeServer(): void }) {
               onClick={onChangeServer}
               data-testid="change-server"
             >
-              {t("server.change")} · {new URL(SERVER_URL).host}
+              {t("server.change")} · {ownName(new URL(SERVER_URL).host)}
             </Button>
           </>
         )}

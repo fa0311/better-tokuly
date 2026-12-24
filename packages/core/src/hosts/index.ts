@@ -63,3 +63,21 @@ export function ownAddress(url: string): string {
   const host = hostOf(url);
   return host ? url.replace(host, ownName(host)) : url;
 }
+
+/**
+ * An account elsewhere (`@name@host`) or someone's email address, its host as
+ * `shownName` has it. What stands before the last `@` is theirs and is left alone.
+ */
+export function shownAccount(address: string): string {
+  return onHostOf(address, shownName);
+}
+
+/** `shownAccount` for the reader's own address: its host as `ownName` has it. */
+export function ownAccount(address: string): string {
+  return onHostOf(address, ownName);
+}
+
+function onHostOf(address: string, show: (host: string) => string): string {
+  const at = address.lastIndexOf("@") + 1;
+  return at ? address.slice(0, at) + show(address.slice(at)) : address;
+}

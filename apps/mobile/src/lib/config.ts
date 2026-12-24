@@ -1,6 +1,6 @@
 import { base64urlnopad } from "@scure/base";
 import type { TileConfig } from "@tokuly/core/map";
-import { keptServer } from "@tokuly/core/server";
+import { builtServer, keptServer } from "@tokuly/core/server";
 import { readSecureNow } from "#/platform/secure-storage";
 
 /**
@@ -17,13 +17,13 @@ import { readSecureNow } from "#/platform/secure-storage";
  */
 export const CHOSEN_SERVER_KEY = "tokuly.server";
 
-const BUILD_SERVER = process.env.EXPO_PUBLIC_TOKULY_URL?.replace(/\/+$/, "");
+const BUILD_SERVER = builtServer(process.env.EXPO_PUBLIC_TOKULY_URL);
 
 /** Plain http is taken for this machine and private networks in development and test builds only. */
-export const ALLOW_LOCAL_HTTP = __DEV__ || Boolean(BUILD_SERVER?.startsWith("http://"));
+export const ALLOW_LOCAL_HTTP = __DEV__ || BUILD_SERVER.startsWith("http://");
 
 /** The address the server screen offers before anything is typed. */
-export const OFFERED_SERVER = BUILD_SERVER ?? (__DEV__ ? "http://localhost:3000" : "");
+export const OFFERED_SERVER = BUILD_SERVER || (__DEV__ ? "http://localhost:3000" : "");
 
 function chosenServer(): string | null {
   try {

@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { identity, maxItems } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import { audiencesOf } from "@tokuly/core/profile";
 import { LINK_TITLE_MAX, linkTitleRule, linkUrlRule } from "@tokuly/core/profile/rules";
 import { BadgeCheck, Plus, RefreshCw, Trash2 } from "lucide-react-native";
@@ -79,7 +80,7 @@ export function LinksPart({ extras }: PartProps) {
   return (
     <Section
       title={t("links.title")}
-      lead={t("links.lead", { url: `${SERVER_URL}/u/${me?.user?.handle ?? ""}` })}
+      lead={t("links.lead", { url: ownAddress(`${SERVER_URL}/u/${me?.user?.handle ?? ""}`) })}
     >
       {draft.links.map((link, index) => {
         const change = (patch: Partial<typeof link>) =>

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { admin, type common, wallet } from "@tokuly/api";
+import { shownAccount } from "@tokuly/core/hosts";
 import { formatCoins, parseCoins, uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { ADJUSTMENT_REASON_MAX, adjustmentReasonRule } from "@tokuly/core/wallet/rules";
 import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
@@ -99,7 +100,7 @@ export function UserWallets({
                     </span>
                     <span className="block truncate text-xs text-ink-soft">
                       {handleOf({ user: found.user })}
-                      {found.email ? ` · ${found.email}` : ""}
+                      {found.email ? ` · ${shownAccount(found.email)}` : ""}
                     </span>
                   </span>
                 </button>

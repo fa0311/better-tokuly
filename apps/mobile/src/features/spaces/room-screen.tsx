@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { answerSpace, isModerator, onStage, patchSpace, sortStage } from "@tokuly/core/spaces";
 import { router, Stack } from "expo-router";
 import {
@@ -113,7 +114,7 @@ function RoomHeader({ space }: { space: spaces.Space }) {
             {pin.text ? <Text className="text-sm font-bold text-ink">{pin.text}</Text> : null}
             {pin.url ? (
               <Text numberOfLines={1} className="text-xs font-bold text-brand">
-                {pin.url}
+                {shownAddress(pin.url)}
               </Text>
             ) : null}
           </View>

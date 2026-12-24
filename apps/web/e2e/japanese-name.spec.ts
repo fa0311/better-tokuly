@@ -136,3 +136,20 @@ test("someone follows an invitation, signs up and opens the mail's link", async 
   await page.goto(`/chat/${conversation.id}`);
   await expect(page.getByTestId("message-list")).toContainText("招待リンクで参加したよ");
 });
+
+test("a person reads the server's name as it is written, and an account elsewhere too", async ({
+  page,
+  me,
+}) => {
+  await page.goto("/friends?tab=invite");
+  await expect(page.getByText(`${TYPED}/`).first()).toBeVisible();
+  await expect(page.getByText("xn--")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("invite.png") });
+  await page.goto("/settings/profile");
+  await expect(page.getByText(`${TYPED}/u/${me.handle}`)).toBeVisible();
+  // An account elsewhere, typed in Japanese, is asked for by its `xn--` name.
+  await page.goto(`/search?q=${encodeURIComponent("@yuki@ゆき.example")}`);
+  const elsewhere = page.getByTestId("remote-address-link");
+  await expect(elsewhere).toContainText("@yuki@ゆき.example");
+  await expect(elsewhere).toHaveAttribute("href", /xn--w8j2f\.example/);
+});

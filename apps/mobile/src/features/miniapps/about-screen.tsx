@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { Flag, Send, Trash2 } from "lucide-react-native";
@@ -130,7 +131,7 @@ function About({
         </Text>
         <UserRow user={miniApp.developer} />
         <Text className="text-sm text-ink-soft">
-          {t("miniApps.about.site")}: {miniApp.origin}
+          {t("miniApps.about.site")}: {shownAddress(miniApp.origin)}
         </Text>
       </Panel>
       <View className="flex-row justify-between">

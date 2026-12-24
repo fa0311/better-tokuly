@@ -1,6 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
+import { shownAccount } from "@tokuly/core/hosts";
 import { Search } from "lucide-react";
 import { useRef, useState } from "react";
 import { useDebounce } from "use-debounce";
@@ -157,7 +158,7 @@ export function UserPicker({
                           </span>
                           <span className="block truncate text-xs text-ink-soft">
                             {handleOf({ user: account.user })}
-                            {account.email && ` · ${account.email}`}
+                            {account.email && ` · ${shownAccount(account.email)}`}
                           </span>
                         </span>
                       </Autocomplete.Item>

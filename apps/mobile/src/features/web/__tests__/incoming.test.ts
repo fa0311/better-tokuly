@@ -27,6 +27,14 @@ describe("a link that opens the app from outside", () => {
     expect(incomingRoute("https://tokuly.example/chat/abc", "")).toBe("/");
   });
 
+  it("knows a server under a Japanese name by either spelling", () => {
+    const server = "https://xn--y8j6b9ett.xn--w8j2f.example";
+    for (const link of [`${server}/chat/abc`, "https://とくりー.ゆき.example/chat/abc"]) {
+      expect(incomingRoute(link, server)).toBe("/chat/abc");
+    }
+    expect(incomingRoute("https://ゆき.example/chat/abc", server)).toBe("/");
+  });
+
   // Tests, the debug tools and the web's 「アプリで開く」 name the app's routes (and pages of the
   // web, which `+not-found` reads): the router has them as they came.
   it("leaves the app's own addresses, and what is no link, to the router", () => {

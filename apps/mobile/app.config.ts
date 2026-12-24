@@ -38,11 +38,12 @@ const plainHttpBuild = process.env.EXPO_PUBLIC_TOKULY_URL?.startsWith("http://")
  * web's 「アプリで開く」 (`tokuly://…`) is the way in.
  */
 const appPaths = require("../../packages/core/src/links/app-paths.json") as string[];
+// `URL` gives a name in another alphabet as `xn--…`, the one spelling Android and Apple verify.
 const linkHost = (() => {
   const server = process.env.EXPO_PUBLIC_TOKULY_URL;
   if (!server?.startsWith("https://")) return null;
   try {
-    return new URL(server).host;
+    return new URL(server).host.replace(/\.$/, "");
   } catch {
     return null;
   }

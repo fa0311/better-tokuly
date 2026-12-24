@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { maxItems, video } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import { Check, Copy, Send } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -105,7 +106,7 @@ export function InviteDialog({
               className="rounded-2xl bg-surface-2 px-3 py-2 text-sm font-bold break-all"
               data-testid="party-link"
             >
-              {link}
+              {ownAddress(link)}
             </p>
             <Button
               variant="secondary"

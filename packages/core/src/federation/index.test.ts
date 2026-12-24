@@ -29,6 +29,18 @@ describe("addresses of the fediverse", () => {
     expect(normalizeAddress(" bob@m.example ")).toBe("@bob@m.example");
     expect(normalizeAddress("@bob@m.example")).toBe("@bob@m.example");
   });
+
+  it("may be on a server under a Japanese name, and are sent as the wire has it", () => {
+    for (const typed of [
+      "yuki@とくりー.ゆき.example",
+      "@yuki@とくりー。ゆき。example",
+      "@yuki@XN--Y8J6B9ETT.xn--w8j2f.example.",
+    ]) {
+      expect(isRemoteAddress(typed)).toBe(true);
+      expect(normalizeAddress(typed)).toBe("@yuki@xn--y8j6b9ett.xn--w8j2f.example");
+    }
+    expect(isRemoteAddress("@yuki@ゆき.example/users/yuki")).toBe(false);
+  });
 });
 
 describe("the follow button", () => {

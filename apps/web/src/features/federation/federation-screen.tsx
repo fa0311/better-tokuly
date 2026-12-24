@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { type federation, toDate } from "@tokuly/api";
 import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
+import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Check, Copy, Globe, KeyRound, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -87,7 +88,7 @@ export function FederationScreen() {
               unavailable
                 ? t(unavailable)
                 : enabled
-                  ? t("onHint", { address: current?.address })
+                  ? t("onHint", { address: ownAccount(current?.address ?? "") })
                   : t("offHint")
             }
             checked={enabled}
@@ -157,7 +158,9 @@ function AddressRow({ address }: { address: string }) {
   };
   return (
     <div className="flex items-center gap-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-[15px] font-bold">{address}</code>
+      <code className="min-w-0 flex-1 truncate font-mono text-[15px] font-bold">
+        {ownAccount(address)}
+      </code>
       <Button
         variant="secondary"
         size="sm"
@@ -262,7 +265,7 @@ function HiddenServers() {
   const unhide = useMutation({
     mutationFn: (host: string) => federationClient().unhideRemoteServer({ host }),
     onSuccess: (_, host) => {
-      toast.success(t("servers.shown", { host }));
+      toast.success(t("servers.shown", { host: shownName(host) }));
       return queryClient.invalidateQueries({ queryKey: federationKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "federation" })),
@@ -282,7 +285,7 @@ function HiddenServers() {
               className="flex items-center gap-3 rounded-2xl px-3 py-2"
               data-testid="hidden-server"
             >
-              <span className="min-w-0 flex-1 truncate font-mono font-bold">{host}</span>
+              <span className="min-w-0 flex-1 truncate font-mono font-bold">{shownName(host)}</span>
               <Button
                 variant="ghost"
                 size="sm"
@@ -336,9 +339,11 @@ function Followers() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-bold">
                   {/* biome-ignore lint/plugin: a remote account is no Tokuly person; it has no marks or profile here. */}
-                  {follower.displayName || follower.address}
+                  {follower.displayName || shownAccount(follower.address)}
                 </span>
-                <span className="block truncate text-sm text-ink-soft">{follower.address}</span>
+                <span className="block truncate text-sm text-ink-soft">
+                  {shownAccount(follower.address)}
+                </span>
               </span>
               <Button
                 variant="ghost"
@@ -364,8 +369,8 @@ function Followers() {
         onOpenChange={(open) => !open && setRemoval(undefined)}
         title={
           removal?.block
-            ? t("followers.blockTitle", { address: removal.follower.address })
-            : t("followers.removeTitle", { address: removal?.follower.address })
+            ? t("followers.blockTitle", { address: shownAccount(removal.follower.address) })
+            : t("followers.removeTitle", { address: shownAccount(removal?.follower.address ?? "") })
         }
         description={removal?.block ? t("followers.blockBody") : t("followers.removeBody")}
         confirmLabel={removal?.block ? t("followers.block") : t("followers.remove")}
