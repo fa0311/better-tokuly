@@ -437,15 +437,16 @@ pub async fn open_among(
         .collect())
 }
 
-/// Of `short_ids`, those `viewer` may watch right now: [`can_watch_now`] for
-/// a page of a list, asked once.
-pub(crate) async fn watchable_among(
+/// Of `short_ids`, those a list may show `viewer` (an unlisted one is only
+/// opened by its link) and they may watch right now, asked once for a page.
+pub(crate) async fn listed_among(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
     viewer: &Viewer,
     short_ids: &[Uuid],
 ) -> AppResult<HashSet<Uuid>> {
-    let rows = find_many(core, short_ids).await?;
+    let mut rows: Vec<ShortRow> = find_many(core, short_ids).await?;
+    rows.retain(|row| access::sees_listed(viewer, &row.facts()));
     Ok(watchable_of(core, clips, viewer, rows).await?.iter().map(|row| row.id).collect())
 }
 

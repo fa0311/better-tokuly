@@ -108,11 +108,6 @@ pub struct GhostRule {
     pub until_ms: Option<i64>,
     /// Set for FROZEN rules made while a position was known.
     pub frozen: Option<FrozenPin>,
-    /// Since when the viewers of this rule have not seen the owner precisely
-    /// (earlier than `since_ms` when it replaced another non-precise rule).
-    /// What the owner did after this moment is not shown to them.
-    #[serde(default)]
-    pub hidden_since_ms: i64,
 }
 
 impl GhostRule {
@@ -135,7 +130,7 @@ pub struct GhostConfig {
     pub overrides: HashMap<Uuid, GhostRule>,
     /// What a timed, non-precise override turns into when it ends while the
     /// default is not precise either (see [`GhostConfig::lapse`]): the
-    /// default's mode, but the override's copy of the pin and its watermark.
+    /// default's mode, but the override's copy of the pin.
     #[serde(default)]
     pub lapsed: HashMap<Uuid, GhostRule>,
 }
@@ -145,14 +140,19 @@ impl GhostConfig {
     /// default. Rules past their end no longer apply even if the sweeper has
     /// not removed them yet.
     pub fn rule_for(&self, viewer: Uuid, now_ms: i64) -> Option<&GhostRule> {
-        self.applied(viewer, now_ms).map(|(rule, _)| rule)
+        self.overrides
+            .get(&viewer)
+            .filter(|rule| rule.active(now_ms))
+            // An override that ran out under a default that hides the owner as well.
+            .or_else(|| self.lapsed.get(&viewer).filter(|rule| rule.active(now_ms)))
+            .or_else(|| self.default_rule(now_ms))
     }
 
     /// Works out, for every timed override that hides the owner, what
     /// applies to that friend from the moment it ends, if the default hides
     /// the owner too. The friend goes on under the default's mode, but must
-    /// not be handed the default's (newer) copy of the pin or its (later)
-    /// watermark: both are from a time the friend was already shut out.
+    /// not be handed the default's (newer) copy of the pin: it is from a time
+    /// the friend was already shut out.
     /// The sweeper stores the same thing when it gets to the expired row;
     /// this makes it true from the first millisecond.
     pub fn lapse(&mut self) {
@@ -166,13 +166,7 @@ impl GhostConfig {
             let frozen = if default.mode == FROZEN && rule.mode == FROZEN { rule.frozen.clone() } else { None };
             self.lapsed.insert(
                 *viewer,
-                GhostRule {
-                    mode: default.mode,
-                    since_ms: until_ms,
-                    until_ms: default.until_ms,
-                    frozen,
-                    hidden_since_ms: rule.hidden_since_ms,
-                },
+                GhostRule { mode: default.mode, since_ms: until_ms, until_ms: default.until_ms, frozen },
             );
         }
     }
@@ -189,41 +183,22 @@ impl GhostConfig {
         self.age_default.is_some() && !self.everyone.as_ref().is_some_and(|rule| rule.active(now_ms))
     }
 
-    /// Of the rules hiding the owner from someone right now, the one that
-    /// has been doing so the longest, with the `viewer_id` of its row. Its
-    /// watermark is the last moment every friend saw the owner precisely.
-    pub fn longest_hidden(&self, now_ms: i64) -> Option<(&GhostRule, Uuid)> {
-        let default = self.default_rule(now_ms).map(|rule| (rule, Uuid::nil()));
-        let overrides = self.overrides.keys().filter_map(|viewer| self.applied(*viewer, now_ms));
-        default
-            .into_iter()
-            .chain(overrides)
-            .filter(|(rule, _)| rule.mode != PRECISE)
-            .min_by_key(|(rule, _)| rule.hidden_since_ms)
-    }
-
-    /// The rule that applies to `viewer` and the `viewer_id` of its row (the
-    /// nil UUID for the default).
-    pub fn applied(&self, viewer: Uuid, now_ms: i64) -> Option<(&GhostRule, Uuid)> {
-        if let Some(rule) = self.overrides.get(&viewer).filter(|rule| rule.active(now_ms)) {
-            return Some((rule, viewer));
-        }
-        // An override that ran out under a default that hides the owner as well.
-        if let Some(rule) = self.lapsed.get(&viewer).filter(|rule| rule.active(now_ms)) {
-            return Some((rule, viewer));
-        }
-        self.default_rule(now_ms).map(|rule| (rule, Uuid::nil()))
+    /// Whether a rule hides the owner from everybody, or from some friend, now.
+    pub fn hides_from_anyone(&self, now_ms: i64) -> bool {
+        self.overrides
+            .keys()
+            .filter_map(|viewer| self.rule_for(*viewer, now_ms))
+            .chain(self.default_rule(now_ms))
+            .any(|rule| rule.mode != PRECISE)
     }
 }
 
 const PRECISE: i32 = tokuly_proto::geo::GhostMode::GHOST_MODE_PRECISE as i32;
 const FROZEN: i32 = tokuly_proto::geo::GhostMode::GHOST_MODE_FROZEN as i32;
 
-/// The default a minor starts with: nothing is shown, and what they did since
-/// `hidden_since` is not either.
-fn age_default(hidden_since: DateTime<Utc>) -> GhostRule {
-    let since_ms = millis(hidden_since);
-    GhostRule { mode: FROZEN, since_ms, until_ms: None, frozen: None, hidden_since_ms: since_ms }
+/// The default a minor starts with: nothing is shown.
+fn age_default(since: DateTime<Utc>) -> GhostRule {
+    GhostRule { mode: FROZEN, since_ms: millis(since), until_ms: None, frozen: None }
 }
 
 /// One of the user's own places, for matching stays.
@@ -395,7 +370,6 @@ struct GhostRow {
     since: DateTime<Utc>,
     until: Option<DateTime<Utc>>,
     frozen: Option<serde_json::Value>,
-    hidden_since: DateTime<Utc>,
     by_default: bool,
 }
 
@@ -579,7 +553,7 @@ impl Geo {
         }
 
         let rules: Vec<GhostRow> = sqlx::query_as(
-            "SELECT owner_id, viewer_id, mode, since, until, frozen, hidden_since, by_default FROM geo_ghost_rules WHERE owner_id = ANY($1)",
+            "SELECT owner_id, viewer_id, mode, since, until, frozen, by_default FROM geo_ghost_rules WHERE owner_id = ANY($1)",
         )
         .bind(user_ids)
         .fetch_all(db)
@@ -591,12 +565,11 @@ impl Geo {
                 since_ms: millis(row.since),
                 until_ms: row.until.map(millis),
                 frozen: row.frozen.and_then(|value| serde_json::from_value(value).ok()),
-                hidden_since_ms: millis(row.hidden_since),
             };
             if row.viewer_id.is_nil() {
                 unsettled.remove(&row.owner_id);
                 // A timed rule chosen over the default a minor starts with ends back in it.
-                ctx.ghost.age_default = row.by_default.then(|| age_default(row.hidden_since));
+                ctx.ghost.age_default = row.by_default.then(|| age_default(row.since));
                 ctx.ghost.everyone = (!row.by_default || rule.until_ms.is_some()).then_some(rule);
             } else {
                 ctx.ghost.overrides.insert(row.viewer_id, rule);
@@ -718,7 +691,7 @@ mod tests {
     use super::*;
 
     fn rule(mode: i32, until_ms: Option<i64>) -> GhostRule {
-        GhostRule { mode, since_ms: 0, until_ms, frozen: None, hidden_since_ms: 0 }
+        GhostRule { mode, since_ms: 0, until_ms, frozen: None }
     }
 
     #[test]

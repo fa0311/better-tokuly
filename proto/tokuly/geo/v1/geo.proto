@@ -273,8 +273,8 @@ enum PostedPlace {
   POSTED_PLACE_READY = 1;
   // No fresh position of theirs has arrived (or they stopped sharing).
   POSTED_PLACE_NO_POSITION = 2;
-  // Ghost mode hides them from every friend.
-  POSTED_PLACE_SEEN_BY_NOBODY = 3;
+  // It would, but they hide their position from everybody: the switch starts off, and they may turn it on.
+  POSTED_PLACE_STARTS_OFF = 3;
   // `share_posts_on_map` is off.
   POSTED_PLACE_OFF = 4;
 }
@@ -442,8 +442,8 @@ service PlaceService {
   // Errors: PLACE_NOT_FOUND.
   rpc DeletePlace(DeletePlaceRequest) returns (DeletePlaceResponse);
   // Place card: details, the caller's visit stats, regulars and friends who
-  // have been. Made of the caller's own visits and those visits of friends
-  // during which the friend let the caller see their precise location; the
+  // have been. Made of the caller's own visits, those of friends whose
+  // precise location the caller sees now, and friends' check-ins; the
   // owner of a place learns nothing about anyone else's visits.
   // Errors: PLACE_NOT_FOUND (also for places the caller may not see).
   rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
@@ -469,9 +469,9 @@ service PlaceService {
   // The address of a point.
   // Errors: INVALID_LOCATION, RATE_LIMITED.
   rpc ReverseGeocode(ReverseGeocodeRequest) returns (ReverseGeocodeResponse);
-  // Manual "I'm here" with optional friend tags; notifies the friends who
-  // see the caller's precise location (tagged or not), and becomes a story
-  // in friends' feeds only if that is every friend.
+  // Manual "I'm here" with optional friend tags; notifies the caller's
+  // friends (tagged or not) and becomes a story in their feeds, whatever
+  // ghost mode says.
   // Errors: MISSING_TARGET, PLACE_NOT_FOUND, INVALID_LOCATION,
   // MESSAGE_TOO_LONG, TOO_MANY_USERS, NOT_FRIENDS (a tagged user is not a
   // friend), RATE_LIMITED.
@@ -932,10 +932,9 @@ message DeleteHistoryResponse {}
 // The scratch map: every hexagon (H3 cell) a user has ever been in.
 service FootprintService {
   // Uncovered cells inside a viewport, for drawing fog of war.
-  // A caller who does not see the owner precisely gets the map as it was
-  // when that ended.
   // Errors: INVALID_BOUNDS, USER_NOT_FOUND, FOOTPRINTS_PRIVATE (the owner
-  // does not show their scratch map to the caller).
+  // does not show their scratch map to the caller, or hides their precise
+  // location from them).
   rpc GetCells(GetCellsRequest) returns (GetCellsResponse);
   // Percent explored per region (country / prefecture). City-level regions
   // are not bundled with the server, so REGION_KIND_CITY yields nothing.
@@ -944,8 +943,8 @@ service FootprintService {
   rpc GetStats(GetFootprintStatsRequest) returns (GetFootprintStatsResponse);
   // Ranks the caller's friends, or everyone who shows their scratch map
   // publicly, by explored share of a region. Friends the caller does not see
-  // precisely rank with the totals they had when that ended; in the global
-  // ranking people whose default ghost mode is not precise are left out.
+  // precisely are left out, and in the global ranking whoever else hides from
+  // anyone.
   // Errors: REGION_NOT_FOUND.
   rpc GetLeaderboard(GetLeaderboardRequest) returns (GetLeaderboardResponse);
   // What was newly uncovered since the caller last looked.

@@ -55,9 +55,9 @@ message BoundingBox {
 enum WhereSource {
   WHERE_SOURCE_UNSPECIFIED = 0;
   // The person's own position at that time, taken by the server from what
-  // their phone last reported. Someone else gets it only if they saw that
-  // person's precise position then, and the person does not hide it from
-  // them now (tokuly.geo.v1, ghost mode).
+  // their phone last reported. On something they posted it goes to those of
+  // their friends who may see the thing; on what Tokuly recorded by itself (a
+  // trip's recap) to friends who see their precise position now.
   WHERE_SOURCE_OWN_POSITION = 1;
   // A place the person named (a venue, a place tag). It is not their
   // position: whoever may see the thing gets it.

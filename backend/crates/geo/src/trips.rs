@@ -298,8 +298,8 @@ impl Geo {
         let mut announcement = None;
         let before = self.trip_row(trip_id).await?.filter(|row| row.status == ACTIVE);
         let recap = match &before {
-            Some(before) if completed => self.recap_audience(before).await?,
-            _ => None,
+            Some(before) if completed => self.wants_recap(before.user_id).await?,
+            _ => false,
         };
         if status == ARRIVED
             && let Some(before) = before.filter(|row| row.notify_on_arrival)
@@ -491,7 +491,7 @@ impl TripService for Geo {
             .fetch_optional(&mut *tx)
             .await?;
             if let Some(replaced) = &replaced {
-                self.close_trail(&mut tx, replaced, None).await?;
+                self.close_trail(&mut tx, replaced, false).await?;
             }
             let row: TripRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO geo_trips
