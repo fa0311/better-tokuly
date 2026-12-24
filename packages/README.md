@@ -30,7 +30,8 @@ Logic only:
   validation, limits;
 - formatting (dates, distances, counts, relative times) and error reason → message;
 - the rules of the fields of a form, as valibot schemas (`@tokuly/core/<area>/rules`) that mirror what the server
-  checks and whose messages are its reasons;
+  checks and whose messages are its reasons, and which field a reason of the server is about; what a form does whatever
+  draws it (`@tokuly/core/form`: when an error shows, one submit per press, how long a refusal stays);
 - strings (`@tokuly/i18n`);
 - cache edits for what the user does and what realtime events report (functions of a
   `QueryClient` from `@tanstack/query-core`, or pure functions of the cached data);

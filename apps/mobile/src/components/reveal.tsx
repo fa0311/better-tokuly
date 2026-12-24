@@ -1,0 +1,50 @@
+import {
+  type ComponentProps,
+  type ComponentRef,
+  createContext,
+  type RefObject,
+  useRef,
+} from "react";
+import { ScrollView, type View } from "react-native";
+
+/** A part of a scrolling form: a field with its label and what is said under it. */
+export type Part = ComponentRef<typeof View>;
+
+/**
+ * Brings a part of the form into view, clear of what stands over the edges: given by whatever
+ * scrolls the form (`Page`, `KeyboardAwareScrollView`, `FormScrollView`). A form that does not
+ * scroll is all in view.
+ */
+export const Reveal = createContext<(part: Part) => void>(() => {});
+
+/** Between the part and the edge it is scrolled to. */
+const CLEAR = 16;
+
+/**
+ * How `scroller` brings a part into view: it stays where it is when the part is all to be seen, and
+ * goes at once, not gliding, when it is not: the keyboard's own scrolling follows from there.
+ */
+export function useReveal(scroller: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const reveal = (part: Part) => {
+    const content = scroller.current?.getInnerViewRef();
+    const window = scroller.current?.getNativeScrollRef();
+    if (!content || !window) return;
+    const seen = window.getBoundingClientRect();
+    const place = part.getBoundingClientRect();
+    if (place.top >= seen.top && place.bottom <= seen.bottom) return;
+    const y = place.top - content.getBoundingClientRect().top;
+    scroller.current?.scrollTo({ y: Math.max(0, y - CLEAR), animated: false });
+  };
+  return reveal;
+}
+
+/** The scrolling part of a form in a sheet (which itself makes room for the keyboard). */
+export function FormScrollView(props: ComponentProps<typeof ScrollView>) {
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reveal = useReveal(scroller);
+  return (
+    <Reveal value={reveal}>
+      <ScrollView ref={scroller} keyboardShouldPersistTaps="handled" {...props} />
+    </Reveal>
+  );
+}

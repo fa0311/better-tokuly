@@ -4,7 +4,13 @@ import { Link } from "@tanstack/react-router";
 import type { identity } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
-import { BIO_MAX, bioRule, displayNameRule, schoolNameRule } from "@tokuly/core/profile/rules";
+import {
+  BIO_MAX,
+  bioRule,
+  displayNameRule,
+  PROFILE_FIELD_OF_REASON,
+  schoolNameRule,
+} from "@tokuly/core/profile/rules";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
@@ -14,16 +20,6 @@ import { accountClient, profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe, keys } from "../data";
 import { Group } from "../shell/settings-page";
-
-/** Which form field an API reason belongs under. */
-const FIELD_OF_REASON = {
-  DISPLAY_NAME_INVALID: "displayName",
-  HANDLE_INVALID: "handle",
-  HANDLE_RESERVED: "handle",
-  HANDLE_TAKEN: "handle",
-  BIO_TOO_LONG: "bio",
-  SCHOOL_NAME_INVALID: "schoolName",
-} as const;
 
 /** Name, handle, bio and school: the text on the profile. */
 export function ProfileForm({ me }: { me: identity.Me }) {
@@ -85,7 +81,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
       try {
         await save.mutateAsync(changesOf(value, me, savedSchool, schoolEdited));
       } catch (error) {
-        const text = refuseFields(form, error, FIELD_OF_REASON, "settings");
+        const text = refuseFields(form, error, PROFILE_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);
       }
     },

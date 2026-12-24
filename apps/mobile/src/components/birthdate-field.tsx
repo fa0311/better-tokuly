@@ -1,10 +1,11 @@
 import { todayYmd, ymd } from "@tokuly/core/plans";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarDays } from "lucide-react-native";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 import { PickerSheet } from "#/components/picker-sheet";
+import type { Part } from "#/components/reveal";
 import { Field } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
@@ -24,8 +25,9 @@ export function BirthdateField(given: {
   value: string;
   onChange(value: string): void;
   testID: string;
+  frame?: Ref<Part>;
 }) {
-  const { label, hint, error, value, onChange, testID } = given;
+  const { label, hint, error, value, onChange, testID, frame } = given;
   const { t, i18n } = useTranslation(["auth", "common"]);
   const { colors } = useTheme();
   const [picking, setPicking] = useState(false);
@@ -39,12 +41,13 @@ export function BirthdateField(given: {
       })
     : t("auth:signUp.birthdateChoose");
   return (
-    <Field label={label} hint={hint} {...("error" in given && { error })}>
+    <Field label={label} hint={hint} frame={frame} {...("error" in given && { error })}>
       <Pressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={label}
         accessibilityValue={{ text }}
+        accessibilityHint={error}
         onPress={() => setPicking(true)}
         className={`min-h-12 flex-row items-center gap-3 rounded-control border-2 bg-surface px-4 active:bg-surface-2 ${error ? "border-danger" : "border-line"}`}
       >

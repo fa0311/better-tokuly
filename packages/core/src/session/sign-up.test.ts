@@ -1,38 +1,35 @@
+import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { signUpProblems } from "./sign-up";
+import { SIGN_UP_FIELD_OF_REASON, signUpRules } from "./sign-up";
 
-const TODAY = "2026-12-23";
-const good = {
-  displayName: "はる",
-  handle: "haru",
-  email: "haru@example.com",
-  password: "correct horse battery",
-  birthdate: "2009-04-01",
-  acceptTerms: true,
-};
+const rules = signUpRules("2026-12-23");
+type Field = keyof typeof rules;
+const refusal = (field: Field, value: unknown) =>
+  v.safeParse(rules[field], value).issues?.[0]?.message;
 
-describe("signUpProblems", () => {
-  it("lets a filled-in form through, whatever the age: that is the server's answer", () => {
-    expect(signUpProblems(good, TODAY)).toEqual({});
-    expect(signUpProblems({ ...good, birthdate: "2020-01-01" }, TODAY)).toEqual({});
+describe("signUpRules", () => {
+  it("let a filled-in form through, whatever the age: that is the server's answer", () => {
+    for (const [field, value] of Object.entries({
+      displayName: "はる",
+      handle: "haru",
+      email: "haru@example.com",
+      password: "correct horse battery",
+      birthdate: "2020-01-01",
+      acceptTerms: true,
+    }))
+      expect(refusal(field as Field, value)).toBeUndefined();
   });
 
-  it("names every field of an empty form at once", () => {
+  it("refuse every field left empty with a reason that stands under that field", () => {
     const empty = { displayName: "", handle: "", email: "", password: "", birthdate: "" };
-    expect(signUpProblems({ ...empty, acceptTerms: false }, TODAY)).toEqual({
-      displayName: "DISPLAY_NAME_INVALID",
-      handle: "HANDLE_INVALID",
-      email: "EMAIL_INVALID",
-      password: "PASSWORD_TOO_SHORT",
-      birthdate: "BIRTHDATE_INVALID",
-      acceptTerms: "TERMS_REQUIRED",
-    });
+    for (const [field, value] of Object.entries({ ...empty, acceptTerms: false })) {
+      const reason = refusal(field as Field, value);
+      expect(SIGN_UP_FIELD_OF_REASON).toHaveProperty(String(reason), field);
+    }
   });
 
-  it("refuses a birthday that is no date, or not yet", () => {
+  it("refuse a birthday that is no date, or not yet", () => {
     for (const birthdate of ["20000402", "2000/4/2", "2026-12-24", "1899-12-31"])
-      expect(signUpProblems({ ...good, birthdate }, TODAY)).toEqual({
-        birthdate: "BIRTHDATE_INVALID",
-      });
+      expect(refusal("birthdate", birthdate)).toBe("BIRTHDATE_INVALID");
   });
 });

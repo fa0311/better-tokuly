@@ -83,10 +83,13 @@ describe("profile settings", () => {
   });
 
   it("say a handle is taken, and keep it from being saved", async () => {
-    await open();
+    const main = await open();
     await fireEvent.changeText(screen.getByTestId("profile-handle"), "Taken!");
     await act(() => jest.advanceTimersByTimeAsync(400));
     expect(await screen.findByText("このハンドルはもう使われているよ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("profile-save"));
+    await act(() => jest.advanceTimersByTimeAsync(400));
     expect(screen.getByTestId("profile-save")).toBeDisabled();
+    expect(main.updates).toEqual([]);
   });
 });

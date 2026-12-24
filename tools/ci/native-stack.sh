@@ -33,6 +33,7 @@ export TOKULY_CONFIG="$PWD/config/tokuly.toml"
 export TOKULY_SECRET
 export TOKULY_PUBLIC_URL="http://localhost:$P_EDGE"
 export TOKULY_RATE_LIMITS=false
+export TOKULY_QUEST_CLOCK_BADGES=false
 export TOKULY_API_LISTEN="127.0.0.1:$P_API"
 export TOKULY_RT_WS_LISTEN="127.0.0.1:$P_RT_WS"
 # What the apps are handed, as in compose.yaml: this machine by name.

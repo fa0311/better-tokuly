@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { identity } from "@tokuly/api";
 import { displayNameRule } from "@tokuly/core/profile/rules";
 import {
@@ -7,14 +8,14 @@ import {
   firstRunSchema,
   nextFirstRunStep,
 } from "@tokuly/core/session";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import * as v from "valibot";
 import { create } from "zustand";
 import { Button } from "#/components/button";
+import { showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
-import { TextField } from "#/components/text-field";
 import { ContactsCard } from "#/features/friends/contacts-card";
 import { FollowSuggestions } from "#/features/friends/follow-suggestions";
 import { InviteCard } from "#/features/friends/invite-card";
@@ -22,7 +23,6 @@ import { SharingCard } from "#/features/map/sharing-card";
 import { PushCard } from "#/features/notifications/push-card";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
 import { readJson, writeJson, writeSecure } from "#/platform/secure-storage";
 import { ProfileImages } from "./profile-edit-screen";
 
@@ -71,51 +71,37 @@ export function FirstRunGate({ children }: { children: ReactNode }) {
 }
 
 function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
-  const { t } = useTranslation(["settings", "errors"]);
+  const { t } = useTranslation("settings");
   const me = useMe();
   const savedName = me?.user?.displayName ?? "";
-  // Untouched, the name is the one sign-up saved.
-  const [name, setName] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const last = nextFirstRunStep(step) === null;
   const index = FIRST_RUN_STEPS.indexOf(step);
   const next = () => moveTo(userId, nextFirstRunStep(step));
 
-  /** The name, when it was changed: false when it cannot be saved (the error is shown). */
-  const saveName = async (): Promise<boolean> => {
-    const trimmed = (name ?? savedName).trim();
-    if (trimmed === savedName) return true;
-    if (!v.safeParse(displayNameRule, trimmed).success) {
-      setNameError(t("errors:DISPLAY_NAME_INVALID"));
-      return false;
-    }
-    try {
-      // As the account whose first run this is; an answer for one that left is dropped.
-      const response = await asAccount(async (account) => {
-        const answer = await account.api
-          .service(identity.AccountService)
-          .updateProfile({ displayName: trimmed });
-        if (answer.me) account.api.session.updateMe(answer.me);
-        return answer;
-      });
-      if (!response) return false;
-      return true;
-    } catch (e) {
-      setNameError(errorMessage(e, { namespace: "settings" }));
-      return false;
-    }
-  };
-
-  const goOn = async () => {
-    if (step === "profile") {
-      setBusy(true);
-      const saved = await saveName();
-      setBusy(false);
-      if (!saved) return;
-    }
-    next();
-  };
+  // The name starts as the one sign-up saved, and is sent when it was changed.
+  const form = useAppForm({
+    defaultValues: { displayName: savedName },
+    onSubmit: async ({ value, formApi }) => {
+      const displayName = value.displayName.trim();
+      try {
+        // As the account whose first run this is; an answer for one that left is dropped.
+        const saved =
+          displayName === savedName ||
+          (await asAccount(async (account) => {
+            const answer = await account.api
+              .service(identity.AccountService)
+              .updateProfile({ displayName });
+            if (answer.me) account.api.session.updateMe(answer.me);
+            return true;
+          }));
+        if (saved) next();
+      } catch (error) {
+        showRefusal(formApi, error, { DISPLAY_NAME_INVALID: "displayName" }, "settings");
+      }
+    },
+  });
+  const busy = useStore(form.store, (state) => state.isSubmitting);
+  const goOn = last ? t("firstRun.finish") : t("firstRun.next");
 
   return (
     <Page testID={`first-run-${step}`}>
@@ -142,18 +128,16 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
       {step === "profile" && me && (
         <>
           <ProfileImages me={me} />
-          <TextField
-            testID="first-run-name"
-            label={t("firstRun.nameLabel")}
-            hint={t("firstRun.nameHint")}
-            value={name ?? savedName}
-            error={nameError}
-            onChangeText={(text) => {
-              setName(text);
-              setNameError(undefined);
-            }}
-            autoComplete="nickname"
-          />
+          <form.AppField name="displayName" validators={{ onChange: displayNameRule }}>
+            {(field) => (
+              <field.TextField
+                testID="first-run-name"
+                label={t("firstRun.nameLabel")}
+                hint={t("firstRun.nameHint")}
+                autoComplete="nickname"
+              />
+            )}
+          </form.AppField>
         </>
       )}
       {step === "location" && <SharingCard />}
@@ -171,9 +155,17 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
       )}
 
       <Text className="text-center text-xs text-ink-soft">{t(`firstRun.steps.${step}.later`)}</Text>
-      <Button testID="first-run-next" block size="lg" loading={busy} onPress={() => void goOn()}>
-        {last ? t("firstRun.finish") : t("firstRun.next")}
-      </Button>
+      {step === "profile" ? (
+        <form.AppForm>
+          <form.SubmitButton testID="first-run-next" block size="lg">
+            {goOn}
+          </form.SubmitButton>
+        </form.AppForm>
+      ) : (
+        <Button testID="first-run-next" block size="lg" onPress={next}>
+          {goOn}
+        </Button>
+      )}
       <View className="flex-row gap-2">
         {!last && (
           <View className="flex-1">
