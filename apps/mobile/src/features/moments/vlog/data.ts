@@ -11,6 +11,15 @@ export function useFriendVlogs() {
   return useInfiniteQuery(vlogQueries.friends(vlogClient));
 }
 
+/** The caller's group chats, with how many vlogs each has. */
+export function useVlogGroups(enabled = true) {
+  return useQuery({ ...vlogQueries.groups(vlogClient), enabled });
+}
+
+export function useGroupVlogs(conversationId: string) {
+  return useInfiniteQuery(vlogQueries.group(vlogClient, conversationId));
+}
+
 export function useMyVlogs(date: string) {
   return useQuery(vlogQueries.day(vlogClient, date));
 }

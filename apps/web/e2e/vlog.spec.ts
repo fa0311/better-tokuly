@@ -1,5 +1,6 @@
+import type { APIRequestContext } from "@playwright/test";
 import { postVlog } from "./moments";
-import { befriend, createAccount, expect, rpc, test } from "./support";
+import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 // A vlog is an upload the server processes before it is posted.
 test.describe.configure({ timeout: 150_000 });
@@ -93,6 +94,55 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   await expect(page.locator("#comments").getByText("おいしそう！")).toBeVisible();
 });
 
+test("a group chat's vlogs stack by the hour, are filmed for it, and play in order", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  await page.goto("/vlog");
+  await page.getByRole("tab", { name: "グループ" }).click();
+  await expect(page.getByTestId("nothing-vlogGroups")).toBeVisible();
+
+  // Mei is Aoi's friend, not mine.
+  const [aoi, mei] = [await createAccount(request, "Aoi"), await createAccount(request, "Mei")];
+  await befriend(request, me, aoi);
+  await befriend(request, aoi, mei);
+  const group = await createGroup(request, aoi, "放課後", [me, mei]);
+  await postVlog(request, browser, mei, { caption: "部活", group });
+
+  await page.goto("/vlog?tab=groups");
+  await expect(page).toHaveURL(new RegExp(`group=${group}$`));
+  const list = page.getByTestId("group-vlogs");
+  await expect(list.getByRole("combobox", { name: "グループチャット" })).toContainText("放課後");
+  await expect(list.getByTestId("vlog-tile")).toHaveText(/Mei.*部活/);
+
+  await page.getByTestId("vlog-capture").click();
+  const camera = page.getByTestId("general-camera");
+  const record = camera.getByRole("button", { name: "録画する" });
+  await expect(record).toBeEnabled({ timeout: 20_000 });
+  await record.click();
+  await expect(camera).toBeHidden({ timeout: 10_000 });
+  await expect(page.getByRole("combobox", { name: "グループチャット" })).toContainText("放課後");
+  await page.getByRole("textbox", { name: "ひとこと" }).fill("帰り道");
+  await page.getByRole("button", { name: "のせる", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`tab=groups&group=${group}$`), { timeout: 90_000 });
+  await expect(list.getByTestId("vlog-tile")).toHaveCount(2);
+  await expect(list.getByTestId("vlog-tile").first()).toContainText("帰り道");
+
+  // From the first one on, each with who filmed it.
+  await list.getByRole("button", { name: "みんなのをつづけて再生" }).click();
+  const player = page.getByTestId("vlog-player");
+  await expect(player).toContainText("Mei");
+  await expect(player.getByTestId("vlog-player-place")).toContainText("1 / 2");
+  await expect(player.getByTestId("vlog-player-place")).toContainText("2 / 2", { timeout: 15_000 });
+  await expect(player).toBeHidden({ timeout: 15_000 });
+
+  // A vlog that comes in while the page is open joins the list.
+  await postVlog(request, browser, aoi, { caption: "おやつ", group });
+  await expect(list.getByTestId("vlog-tile")).toHaveCount(3);
+});
+
 test("the calendar leads to a day of one's own, and back", async ({
   page,
   me,
@@ -133,6 +183,22 @@ test("without a camera the page says so and offers the library", async ({ page, 
   await expect(camera.getByRole("button", { name: "端末のカメラで撮る" })).toBeVisible();
   await expect(camera.getByRole("button", { name: "録画する" })).toHaveCount(0);
 });
+
+/** A group chat of `owner`'s with these people in it. */
+async function createGroup(
+  request: APIRequestContext,
+  owner: Account,
+  name: string,
+  members: Account[],
+): Promise<string> {
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name, memberIds: members.map(({ userId }) => userId) },
+    owner,
+  );
+  return conversation.id;
+}
 
 /** Today where the test accounts live. */
 function todayInTokyo() {

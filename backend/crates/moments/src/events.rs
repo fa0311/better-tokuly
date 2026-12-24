@@ -82,7 +82,21 @@ pub struct VlogExpired {
     pub owner_id: Uuid,
 }
 
+pub const VLOGS_HIDDEN: &str = "moments.vlogs.hidden";
+
+/// `moments.vlogs.hidden`: `user_id` may not see every vlog of `owner_ids` any
+/// more that they could (they are not in a group the vlogs were shared with).
+/// May come more than once. No actor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VlogsHidden {
+    pub user_id: Uuid,
+    pub owner_ids: Vec<Uuid>,
+}
+
 // ── consumed ──
+
+pub const GROUP_LEFT: &str = "chat.member.left";
+pub use tokuly_chat::events::MemberLeft;
 
 pub const USER_DELETED: &str = "identity.user.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";

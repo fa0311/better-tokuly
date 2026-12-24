@@ -8,6 +8,7 @@ import {
   cleanVlogCaption,
   forgetUserVlogs,
   VLOG_CAPTION_MAX,
+  vlogAudience,
   vlogHours,
   vlogQueries,
 } from "./vlog";
@@ -82,9 +83,33 @@ test("a screen that shows a vlog that went asks the server, others only forget i
   await vi.waitFor(() => expect(observer.getCurrentResult().isError).toBe(true));
   expect(observer.getCurrentResult().data).toBeUndefined();
 
+  // Out of a group chat: others' vlogs of it go, one's own and other groups' stay.
+  const ofGroup = (id: string, conversationId: string, mine = false) =>
+    queryClient.setQueryData(vlogKeys.vlog(id), { ...placed(id, "x"), conversationId, mine });
+  ofGroup("theirs", "g1");
+  ofGroup("own", "g1", true);
+  ofGroup("elsewhere", "g2");
+  queryClient.setQueryData(vlogKeys.group("g1"), { pages: [], pageParams: [] });
+  applyVlogEvent(queryClient, {
+    case: "vlogGroupLeft",
+    value: { conversationId: "g1" } as moments.VlogGroupLeft,
+  });
+  expect(queryClient.getQueryData(vlogKeys.group("g1"))).toBeUndefined();
+  const kept = ["theirs", "own", "elsewhere"].map((id) =>
+    Boolean(queryClient.getQueryData(vlogKeys.vlog(id))),
+  );
+  expect(kept).toEqual([false, true, true]);
+
   forgetUserVlogs(queryClient, "mei");
   expect(queryClient.getQueryData(vlogKeys.vlog("b"))).toBeDefined();
   forgetUserVlogs(queryClient, "aoi");
   expect(queryClient.getQueryData(vlogKeys.vlog("b"))).toBeUndefined();
   off();
+});
+
+test("only the ID of the chosen audience is sent", () => {
+  const ids = { circleId: "c", conversationId: "g" };
+  expect(vlogAudience("friends", ids)).toMatchObject({ circleId: "", conversationId: "" });
+  expect(vlogAudience("circle", ids)).toMatchObject({ circleId: "c", conversationId: "" });
+  expect(vlogAudience("group", ids)).toMatchObject({ circleId: "", conversationId: "g" });
 });

@@ -51,7 +51,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | spaces | 2200 | social |
 | community | 2300 | social, media, stamp |
 | dev | 2400 | identity |
-| moments | 2500 | social, media, stamp |
+| moments | 2500 | social, media, stamp, chat |
 | federation | 2600 | media |
 | monetization | 2700 | wallet |
 | realtime | — | — |

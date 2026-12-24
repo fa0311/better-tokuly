@@ -7,6 +7,7 @@ use std::{collections::HashSet, sync::Arc};
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
+use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::{
     api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
     jobs::Kind,
@@ -24,7 +25,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{FrameListener, TestApp, TestUser};
 use uuid::Uuid;
 
-const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1300", "1400", "2500"];
+const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1300", "1400", "2500"];
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
 const MOMENT: SubjectType = SubjectType::SUBJECT_TYPE_MOMENT;
 const VLOG: SubjectType = SubjectType::SUBJECT_TYPE_VLOG;
@@ -56,8 +57,9 @@ impl World {
             let geo = Geo::new(c(), i(), GeoConfig::default(), &social).expect("geo");
             let feed = Feed::new(c(), i(), geo.clone(), FeedConfig::default()).expect("feed");
             let moments = Moments::new(c(), i(), MomentsConfig::default()).expect("moments");
+            let chat = Chat::new(c(), i(), &social, ChatConfig::default()).expect("chat");
             let router = geo.register(social.register(identity.register(router)));
-            let router = moments.register(feed.register(router));
+            let router = chat.register(moments.register(feed.register(router)));
             domains = Some((geo, feed, moments));
             router
         })
@@ -223,6 +225,7 @@ impl World {
                 return;
             }
             for event in events {
+                self.moments.handle_event(&event).await.expect("moments takes it");
                 self.geo.handle_event(&event).await.expect("geo takes it");
                 self.feed.handle_event(event).await.expect("the feed takes it");
             }
@@ -545,6 +548,38 @@ async fn a_vlog_for_a_circle_is_listed_to_the_friends_in_it() {
     assert!(!world.sees(&world.far, &ours).await);
     world.relay().await;
     assert_eq!(told(&mut fars).await.1.len(), 1, "taken off the open map");
+}
+
+/// A group chat's vlog is on the maps of the author's friends in the group;
+/// a member who is no friend of theirs sees it in the group, not on the map.
+#[tokio::test]
+async fn a_vlog_for_a_group_chat_is_listed_to_the_friends_in_it() {
+    let world = World::start().await;
+    for (from, to) in [(&world.friend, &world.stranger), (&world.stranger, &world.friend)] {
+        world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+    }
+    let group = json!({ "name": "放課後", "memberIds": [world.friend.id, world.far.id] });
+    let group = world.call(&world.author, "chat.v1.ConversationService/CreateGroup", group).await;
+    let group = text(&group["conversation"]["id"]);
+    let added = json!({ "conversationId": group, "userIds": [world.stranger.id] });
+    world.call(&world.friend, "chat.v1.ConversationService/AddMembers", added).await;
+    let ours = json!({ "audience": "VLOG_AUDIENCE_GROUP", "conversationId": group });
+    let ours = world.film(&world.author, ours).await;
+    for (viewer, sees) in [(&world.friend, true), (&world.far, true), (&world.close, false), (&world.stranger, false)] {
+        assert_eq!(world.sees(viewer, &ours).await, sees, "{}", viewer.handle);
+    }
+
+    let mut app = world.open_app(&world.friend).await;
+    let mut others = world.open_app(&world.far).await;
+    world.relay().await;
+    told(&mut app).await;
+    told(&mut others).await;
+    let left = json!({ "conversationId": group });
+    world.call(&world.friend, "chat.v1.ConversationService/LeaveConversation", left).await;
+    assert!(!world.sees(&world.friend, &ours).await && world.sees(&world.far, &ours).await);
+    world.relay().await;
+    assert!(!told(&mut app).await.1.is_empty(), "taken off the open map");
+    assert!(told(&mut others).await.1.is_empty());
 }
 
 #[tokio::test]

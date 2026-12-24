@@ -32,6 +32,7 @@ pub const VIDEO_OWNER_SUSPENDED: &str = "video.owner.suspended";
 pub const LIVE_OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const MOMENT_DELETED: &str = "moments.moment.deleted";
 pub const VLOG_EXPIRED: &str = "moments.vlog.expired";
+pub const VLOGS_HIDDEN: &str = "moments.vlogs.hidden";
 /// Emitted and followed here: someone hides a kind of entry from others.
 pub const KIND_HIDDEN: &str = "feed.activity.kind_hidden";
 
@@ -51,6 +52,7 @@ pub const TOPICS: &[&str] = &[
     CIRCLE_DELETED,
     MOMENT_DELETED,
     VLOG_EXPIRED,
+    VLOGS_HIDDEN,
 ];
 
 /// People looked at at the same time.
@@ -81,6 +83,13 @@ pub(crate) struct MomentEvent {
 pub(crate) struct VlogEvent {
     pub vlog_id: Uuid,
     pub owner_id: Uuid,
+}
+
+/// `moments.vlogs.hidden`, mirrored from the moments domain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct VlogsHidden {
+    user_id: Uuid,
+    owner_ids: Vec<Uuid>,
 }
 
 /// `video.video.restricted`, mirrored from the video domain.
@@ -141,6 +150,14 @@ impl Feed {
                 let expired: VlogEvent = event.data()?;
                 let place = self.place_of(expired.owner_id, SubjectType::SUBJECT_TYPE_VLOG, expired.vlog_id).await?;
                 self.recheck(expired.owner_id, place.as_slice(), None).await
+            }
+            // As with a circle: the owner's things are read again.
+            VLOGS_HIDDEN => {
+                let hidden: VlogsHidden = event.data()?;
+                for owner in hidden.owner_ids {
+                    self.drop_all_of(owner, Some(&[hidden.user_id])).await?;
+                }
+                Ok(())
             }
             _ => {
                 let Some(change) = withdrawals::subject_change(event) else { return Ok(()) };

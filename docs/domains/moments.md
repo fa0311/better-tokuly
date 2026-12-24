@@ -104,7 +104,14 @@ owner's date and hour when it was posted, so several of one hour stack.
 |---|---|
 | the owner | every own vlog, day by day (`ListMyVlogs`, `GetVlogCalendar`), with the location, the audience and the circle |
 | a friend in the vlog's audience (friends, close friends, or the members of one circle of the owner who are friends) | the vlog for 24 hours after it was posted; never across a block, never of a suspended or deleted account; the location by the same rule as a moment's; never which circle |
+| a member of the group chat it was shared with, friend or not | the vlog for the same 24 hours, when it was posted after they joined; never across a block; the location when they are friends |
 | anyone else | nothing (`VLOG_NOT_FOUND`) |
+
+**A group chat** (`VLOG_AUDIENCE_GROUP`, `conversation_id`): its owner has to be in it to share with it. The
+vlogs of a group are listed together (`ListGroupVlogs`), the caller's own among them, and `ListVlogGroups` names
+the caller's groups with how many each has. Who leaves sees no more of it; what they shared stays with the group for
+its 24 hours. Who is in a group is chat's to say
+([`groups_of`](chat.md#for-other-domains)).
 
 Replies are the shared comments on `SUBJECT_TYPE_VLOG`. A vlog shown to someone
 other than its owner is recorded (`moment_vlog_deliveries`), so they can report
@@ -116,7 +123,8 @@ one vlog (`UNIQUE (asset_id)`).
 
 Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
 `apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the あそぶ section
-(`/vlog`), with friends' clips by the hour and the caller's days, their calendar and
+(`/vlog`), with friends' clips by the hour, a group chat's the same way and played
+through, and the caller's days, their calendar and
 a day played through; the capture (`/vlog/new`), also in the create sheet; one vlog
 with its reactions and replies (`/vlog/<id>`). The web films with the browser's
 camera; where there is none, the camera says so and offers the device's own camera
@@ -152,6 +160,9 @@ Emitted:
 - `moments.vlog.posted` — a vlog was posted (`date`, `audience`); actor the
   owner.
 - `moments.vlog.deleted` — with the reasons of `moments.moment.deleted`.
+- `moments.vlogs.hidden` — `user_id` may not see every vlog of `owner_ids` any more:
+  they left a group chat (the feed reads those people's things again on an open
+  map). No actor.
 - `moments.vlog.expired` — a vlog's 24 hours are over: it is its owner's alone
   from here on (the feed takes it off open maps). Who sees a vlog goes by the
   clock and never waits for this. No actor.
@@ -169,6 +180,8 @@ asks the social graph and the account's state):
 - `admin.content.removed` — `SUBJECT_TYPE_MOMENT`: deleted (`moderation`),
   kept for reports like an owner's deletion; `SUBJECT_TYPE_MOMENT_REACTION`:
   taken down; `SUBJECT_TYPE_VLOG`: deleted (`moderation`).
+- `chat.member.left` — someone is not in a group chat any more: if others shared
+  vlogs with it, `moments.vlogs.hidden` and the push `vlog_group_left`.
 - `media.asset.deleted` — a moment showing the upload is deleted
   (`media_deleted`), so is a vlog; a reaction is taken down, a library entry
   removed.
@@ -185,6 +198,7 @@ asks the social graph and the account's state):
 | `reactions_changed` | the owner (the count the owner sees) |
 | `vlog_posted` (`VlogRef`) | the vlog's audience; clients fetch it |
 | `vlog_deleted` (`VlogRef`) | the audience while it could still see it, and the owner |
+| `vlog_group_left` (`VlogGroupLeft`) | who is not in a group chat any more that had vlogs of others |
 
 ## Notifications
 

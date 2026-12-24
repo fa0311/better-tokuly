@@ -20,6 +20,11 @@ export const vlogKeys = {
   all: ["vlogs"] as const,
   /** Friends' vlogs of the last 24 hours (infinite). */
   friends: ["vlogs", "friends"] as const,
+  /** The caller's group chats, with how many vlogs each has. */
+  groups: ["vlogs", "groups"] as const,
+  /** The vlogs of the last 24 hours shared with one group chat (infinite). */
+  group: (conversationId: string) => ["vlogs", "group", conversationId] as const,
+  groupLists: ["vlogs", "group"] as const,
   /** The caller's own vlogs of one day (`YYYY-MM-DD`). */
   day: (date: string) => ["vlogs", "day", date] as const,
   days: ["vlogs", "day"] as const,

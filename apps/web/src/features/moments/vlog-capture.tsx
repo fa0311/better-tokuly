@@ -27,7 +27,7 @@ import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
-import { vlogClient } from "./api";
+import { useVlogGroups, vlogClient } from "./api";
 
 /** Width by height of a vlog, as every list and player frames it. */
 const ASPECT = 3 / 4;
@@ -36,8 +36,9 @@ const ASPECT = 3 / 4;
  * Films two seconds and posts them: the camera first, then the clip on a loop with a word, who
  * sees it and whether the place goes with it. Where the browser has no camera to give, the camera
  * says so and offers the device's own and the library.
+ * `group`: the group chat it is filmed for.
  */
-export function VlogCaptureScreen() {
+export function VlogCaptureScreen({ group }: { group: string | undefined }) {
   const { t } = useTranslation("moments");
   const [clip, setClip] = useState<File>();
   useHideTabBar();
@@ -59,7 +60,7 @@ export function VlogCaptureScreen() {
   return (
     <Page title={clip ? t("vlog.review.title") : t("vlog.capture")} back={{ fallback: "/vlog" }}>
       {clip ? (
-        <Review clip={clip} onRetake={camera.openCamera} />
+        <Review clip={clip} group={group} onRetake={camera.openCamera} />
       ) : (
         <div className="mx-auto grid aspect-[3/4] w-full max-w-sm place-items-center rounded-card bg-surface-2">
           <Button size="lg" icon={<Film className="size-5" />} onClick={camera.openCamera}>
@@ -72,7 +73,15 @@ export function VlogCaptureScreen() {
   );
 }
 
-function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
+function Review({
+  clip,
+  group,
+  onRetake,
+}: {
+  clip: File;
+  group: string | undefined;
+  onRetake(): void;
+}) {
   const { t } = useTranslation("moments");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -83,8 +92,9 @@ function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
     return () => URL.revokeObjectURL(made);
   }, [clip]);
   const [caption, setCaption] = useState("");
-  const [audience, setAudience] = useState<VlogAudienceChoice>("friends");
+  const [audience, setAudience] = useState<VlogAudienceChoice>(group ? "group" : "friends");
   const [circleId, setCircleId] = useState("");
+  const [conversationId, setConversationId] = useState(group ?? "");
   const [progress, setProgress] = useState(0);
   /** The clip once it is up: a post that failed is tried again without sending it again. */
   const uploaded = useRef<{ clip: File; assetId: string }>(undefined);
@@ -98,6 +108,9 @@ function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
   });
   const own = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
   const circle = own.find(({ id }) => id === circleId);
+
+  const groups = useVlogGroups(audience === "group");
+  const chat = groups.data?.find((one) => one.conversationId === conversationId);
 
   const post = useMutation({
     mutationFn: async () => {
@@ -113,14 +126,18 @@ function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
         assetId: uploaded.current.assetId,
         caption: cleanVlogCaption(caption),
         onMap: map.onMap,
-        ...vlogAudience(audience, circleId),
+        ...vlogAudience(audience, { circleId, conversationId }),
       });
     },
     onSuccess: ({ vlog }) => {
       vlogsChanged(queryClient);
       toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
       if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
-      void navigate({ to: "/vlog", search: { tab: "mine" }, replace: true });
+      const search =
+        audience === "group"
+          ? { tab: "groups" as const, group: conversationId }
+          : { tab: "mine" as const };
+      void navigate({ to: "/vlog", search, replace: true });
     },
     onError: (error) =>
       toast.error(t("vlog.review.failed"), {
@@ -135,6 +152,7 @@ function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (audience === "circle" && !circle) toast.error(t("vlog.review.circleMissing"));
+        else if (audience === "group" && !chat) toast.error(t("vlog.review.groupMissing"));
         else if (!post.isPending) post.mutate();
       }}
     >
@@ -174,6 +192,23 @@ function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
             onChange={setCircleId}
             disabled={post.isPending || !circles.data}
             options={own.map(({ id, emoji, name }) => ({ value: id, label: `${emoji} ${name}` }))}
+          />
+        ))}
+      {audience === "group" &&
+        (groups.data?.length === 0 ? (
+          <p className="px-1 text-sm text-ink-soft">{t("vlog.review.groupNone")}</p>
+        ) : groups.isLoadingError ? (
+          <p className="px-1 text-sm text-ink-soft">{errorMessage(groups.error)}</p>
+        ) : (
+          <SelectField
+            label={t("vlog.review.group")}
+            value={chat?.conversationId ?? ""}
+            onChange={setConversationId}
+            disabled={post.isPending || !groups.data}
+            options={(groups.data ?? []).map((one) => ({
+              value: one.conversationId,
+              label: one.name,
+            }))}
           />
         ))}
       <OnTheMapSwitch place={map} />

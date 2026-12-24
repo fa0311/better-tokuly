@@ -2,6 +2,7 @@ import type { moments } from "@tokuly/api";
 import { vlogTime } from "@tokuly/core/moments";
 import { X } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { nameOf } from "#/components/identity";
 import { Sheet } from "#/components/ui/sheet";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -58,6 +59,11 @@ function Playing({ vlogs, onClose }: { vlogs: readonly moments.Vlog[]; onClose()
             {"  "}
             {t("vlog.playing", { current: index + 1, total: vlogs.length })}
           </p>
+          {!current.mine && (
+            <p className="truncate text-sm font-bold">
+              {nameOf({ user: current.author }) || t("vlog.someone")}
+            </p>
+          )}
           {current.caption && (
             <p className="line-clamp-2">
               <EmojiText text={current.caption} />

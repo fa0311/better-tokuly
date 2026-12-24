@@ -9,13 +9,14 @@ import {
   vlogTime,
 } from "@tokuly/core/moments";
 import { CalendarDays, ChevronLeft, ChevronRight, Film, Play } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button, buttonLook } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
@@ -23,24 +24,29 @@ import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
-import { useFriendVlogs, useMyVlogs } from "./api";
+import { useFriendVlogs, useGroupVlogs, useMyVlogs, useVlogGroups } from "./api";
 import { VlogCalendarDialog } from "./vlog-calendar";
 import { VlogPlayer } from "./vlog-player";
 
-export type VlogTab = "friends" | "mine";
+export type VlogTab = "friends" | "groups" | "mine";
 
 /**
- * The 2-second vlog: friends' clips of the last 24 hours by the hour, the caller's own days as a
- * log that plays through, and the way to film one.
+ * The 2-second vlog: friends' clips of the last 24 hours by the hour, a group chat's the same way,
+ * the caller's own days as a log that plays through, and the way to film one.
  */
 export function VlogsScreen({
   tab,
   onTabChange,
+  group,
+  onGroupChange,
   day,
   onDayChange,
 }: {
   tab: VlogTab;
   onTabChange(tab: VlogTab): void;
+  /** The group chat shown; `undefined`: the one with the latest vlog. */
+  group: string | undefined;
+  onGroupChange(group: string): void;
   day: string | undefined;
   /** `undefined`: today. */
   onDayChange(day: string | undefined): void;
@@ -50,6 +56,7 @@ export function VlogsScreen({
     <Page title={t("common:nav.plans")} section="plans">
       <Link
         to="/vlog/new"
+        search={tab === "groups" && group ? { group } : {}}
         className={cn(buttonLook({ variant: "lime", size: "lg", block: true }), "mb-4")}
         data-testid="vlog-capture"
       >
@@ -62,10 +69,17 @@ export function VlogsScreen({
         onChange={onTabChange}
         items={[
           { value: "friends", label: t("vlog.tabs.friends") },
+          { value: "groups", label: t("vlog.tabs.groups") },
           { value: "mine", label: t("vlog.tabs.mine") },
         ]}
       />
-      {tab === "friends" ? <FriendVlogs /> : <MyVlogs day={day} onDayChange={onDayChange} />}
+      {tab === "friends" ? (
+        <FriendVlogs />
+      ) : tab === "groups" ? (
+        <GroupVlogs group={group} onGroupChange={onGroupChange} />
+      ) : (
+        <MyVlogs day={day} onDayChange={onDayChange} />
+      )}
     </Page>
   );
 }
@@ -87,6 +101,80 @@ function FriendVlogs() {
       ))}
       <LoadMore query={friends} />
     </div>
+  );
+}
+
+function GroupVlogs({
+  group,
+  onGroupChange,
+}: {
+  group: string | undefined;
+  onGroupChange(group: string): void;
+}) {
+  const { t } = useTranslation("moments");
+  const groups = useVlogGroups();
+  const chosen = groups.data?.find(({ conversationId }) => conversationId === group);
+  // The first is chosen once, in the address: a vlog that comes in does not change the group shown.
+  const first = groups.data?.[0]?.conversationId;
+  const choose = useEffectEvent(onGroupChange);
+  useEffect(() => {
+    if (!chosen && first) choose(first);
+  }, [chosen, first]);
+  if (groups.isLoadingError)
+    return (
+      <LoadFailed error={groups.error} retry={() => void groups.refetch()} namespace="moments" />
+    );
+  if (groups.data?.length === 0) return <Nothing of="vlogGroups" />;
+  if (!groups.data || !chosen) return <HoursSkeleton />;
+  return (
+    <div className="flex flex-col gap-4" data-testid="group-vlogs">
+      <SelectField
+        label={t("vlog.group")}
+        value={chosen.conversationId}
+        onChange={onGroupChange}
+        options={groups.data.map(({ conversationId, name, count }) => ({
+          value: conversationId,
+          label: count ? t("vlog.groupCount", { name, count }) : name,
+        }))}
+      />
+      <GroupHours key={chosen.conversationId} conversationId={chosen.conversationId} />
+    </div>
+  );
+}
+
+function GroupHours({ conversationId }: { conversationId: string }) {
+  const { t } = useTranslation("moments");
+  const today = useAccountToday();
+  const group = useGroupVlogs(conversationId);
+  const [playing, setPlaying] = useState<moments.Vlog[]>();
+  const vlogs = group.data?.pages.flatMap((page) => page.vlogs) ?? [];
+  return (
+    <>
+      <Button
+        variant="secondary"
+        block
+        icon={<Play className="size-4" />}
+        disabled={vlogs.length === 0}
+        onClick={() => setPlaying(vlogs.toReversed())}
+      >
+        {t("vlog.playGroup")}
+      </Button>
+      {group.isPending ? (
+        <HoursSkeleton />
+      ) : group.isLoadingError ? (
+        <LoadFailed error={group.error} retry={() => void group.refetch()} namespace="moments" />
+      ) : vlogs.length === 0 ? (
+        <EmptyState emoji="🎞️" title={t("vlog.groupEmpty")} body={t("vlog.groupEmptyBody")} />
+      ) : (
+        <div className="flex flex-col gap-5">
+          {vlogHours(vlogs).map((hour) => (
+            <Hour key={`${hour.date}-${hour.hour}`} hour={hour} today={today} />
+          ))}
+          <LoadMore query={group} />
+        </div>
+      )}
+      <VlogPlayer vlogs={playing} onClose={() => setPlaying(undefined)} />
+    </>
   );
 }
 
@@ -181,7 +269,7 @@ function MyVlogs({
   );
 }
 
-/** One hour's clips under its heading; with `today` the heading names the day too (friends' hours span two). */
+/** One hour's clips under its heading; with `today` the heading names the day too (others' hours span two). */
 function Hour({ hour, today }: { hour: VlogHour; today?: string }) {
   const { i18n } = useTranslation("moments");
   return (

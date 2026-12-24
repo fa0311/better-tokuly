@@ -11,6 +11,7 @@
 use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
+use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::events::Event;
 use tokuly_geo::{Geo, GeoConfig};
 use tokuly_media::testing::{ready_image, ready_video};
@@ -32,7 +33,7 @@ use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1400", "2500"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "0600", "1400", "2500"];
 
 /// How long to wait for a realtime frame that should arrive.
 pub const SOON: Duration = Duration::from_secs(5);
@@ -54,9 +55,12 @@ pub async fn start_with(cfg: MomentsConfig) -> Ctx {
         // Social is here for its RPCs: tests make friends and block people
         // the way clients do.
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
+        // Chat for its groups.
+        let chat = Chat::new(core.clone(), identity.clone(), &social, ChatConfig::default()).expect("chat domain");
         let geo = Geo::new(core.clone(), identity.clone(), GeoConfig::default(), &social).expect("geo domain");
         let moments = Moments::new(core.clone(), identity.clone(), cfg).expect("moments domain");
-        let router = moments.register(geo.register(social.register(identity.register(router))));
+        let router = chat.register(geo.register(social.register(identity.register(router))));
+        let router = moments.register(router);
         domain = Some(moments);
         router
     })
@@ -290,6 +294,28 @@ impl Ctx {
             self.befriend(&users[0], other).await;
         }
         users
+    }
+
+    /// Calls a method of chat's `ConversationService`.
+    pub async fn chat(&self, method: &str, user: &TestUser, request: serde_json::Value) -> serde_json::Value {
+        let path = format!("tokuly.chat.v1.ConversationService/{method}");
+        self.app.call(&path, Some(user), &request).await.unwrap_or_else(|error| panic!("{method}: {error}"))
+    }
+
+    /// A group chat of `owner`'s with these friends of theirs; its ID.
+    pub async fn group(&self, owner: &TestUser, name: &str, members: &[&TestUser]) -> String {
+        let ids: Vec<Uuid> = members.iter().map(|member| member.id).collect();
+        let created = self.chat("CreateGroup", owner, serde_json::json!({ "name": name, "memberIds": ids })).await;
+        created["conversation"]["id"].as_str().expect("a group").to_owned()
+    }
+
+    /// `member` adds a friend of theirs to a group.
+    pub async fn add_to_group(&self, group: &str, member: &TestUser, added: &TestUser) {
+        self.chat("AddMembers", member, serde_json::json!({ "conversationId": group, "userIds": [added.id] })).await;
+    }
+
+    pub async fn leave_group(&self, group: &str, user: &TestUser) {
+        self.chat("LeaveConversation", user, serde_json::json!({ "conversationId": group })).await;
     }
 
     pub async fn block(&self, blocker: &TestUser, blocked: &TestUser) {

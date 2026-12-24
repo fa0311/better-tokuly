@@ -11,6 +11,8 @@
 //! - [`Chat::post_notice`] — post a notice from the server into a
 //!   conversation (no sender; see [`server_notices`]), and
 //!   [`direct_conversations_of`] a user.
+//! - [`groups_of`] a user, [`group_member_ids`], [`group_names`] — for what is
+//!   shared with a group outside its messages.
 //! - [`events`] — the payloads of the `chat.*` domain events.
 //!
 //! # Map of the crate
@@ -23,6 +25,7 @@
 //! | [`send`] | the message pipeline every new message goes through |
 //! | [`render`] | stored messages → API messages, per viewer |
 //! | [`conversations`], [`members`], [`state`] | conversations, group membership, each member's private state |
+//! | [`groups`] | what other domains may ask about groups |
 //! | [`invites`] | joining a group by an invite link or QR code, with a manager's approval where the group asks |
 //! | [`messages`], [`reactions`], [`links`] | editing, deleting, paging, forwards; reactions and pins; link previews |
 //! | [`search`] | finding messages by their text, in one conversation and in all |
@@ -55,6 +58,7 @@ mod conversation_svc;
 mod conversations;
 mod disappearing;
 mod extra_svc;
+mod groups;
 mod invites;
 mod invites_svc;
 mod links;
@@ -84,6 +88,7 @@ pub use assist::tools::{BotLookup, Found, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
+pub use groups::{GroupMembership, GroupName, group_member_ids, group_membership, group_names, groups_of};
 pub use send::{LinkPreview, LinkPreviewJob};
 pub use server_notices::{
     NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, Notices, direct_conversations_of,
