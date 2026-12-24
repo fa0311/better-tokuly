@@ -243,14 +243,16 @@ nobody can see is not worth work.
   stays level with it. `TextField` (and the web's `TextArea`) does it by itself on both clients, and a row is a
   `FieldRow` (`#/components/ui/field`, in the app `#/components/text-field`). A control drawn by the feature has
   `field.Errors` on the web and stands in a `Field` in the app, where a field is one that can be wrong when it is given
-  `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`. In the app a row of
-  controls that have no label (a chapter's time and name) gives its `FieldRow` the `error`, and a `SelectField`
-  whose choice can be gone says so in the choice's place.
+  `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`. A row of
+  controls that have no label (a chapter's time and name) gives its `FieldRow` the `error` in the app, and its `TextField`s
+  on the web. A `SelectField` whose choice can be gone says so in the choice's place in the app, and under it, by its
+  `error`, on the web.
 - **An error that belongs to no field has its room over the button from the start**: a refusal of the server that is
   about no field, a rule between fields (an end before its start). In the app it is a `FormError`
   (`#/components/text-field`), which is always rendered, with nothing in it while nothing is wrong, and never put
   there by a condition: two lines of a phone, the third written into the space before the next thing (`gap-3` or
-  more). On the web it is `form.Error` (`FormError` of `#/components/ui/form`). What stands in the place of
+  more). On the web it is `FormError` of `#/components/ui/form`, by the same rule, and its alert
+  is there before its words, so that a screen reader says them. What stands in the place of
   content that could not be shown is an `ErrorNote`, and is no part of a form.
 - **A form says what is wrong once a field has been left or the submit was pressed**, not while it is typed the first
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it

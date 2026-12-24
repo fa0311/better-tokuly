@@ -17,7 +17,7 @@ import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { FieldRow } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { type FormTextField, reasonOf, withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -331,32 +331,26 @@ function ChaptersField({
       <ol className="flex flex-col gap-2">
         {chapters.map((chapter, index) => {
           const error = errors[index];
+          const words = error && t(`studio.chapters.errors.${error}`);
           return (
             <li key={chapter.key} data-testid="chapter-row">
-              <div className="flex items-center gap-2">
-                <input
+              <FieldRow className="flex items-center gap-2">
+                <TextField
+                  className="w-20 shrink-0"
                   value={chapter.time}
                   aria-label={t("studio.chapters.time", { index: index + 1 })}
-                  aria-invalid={
-                    error === "time" ||
-                    error === "first" ||
-                    error === "order" ||
-                    error === "gap" ||
-                    error === "end" ||
-                    undefined
-                  }
+                  error={error && error !== "title" ? words : undefined}
                   inputMode="numeric"
                   placeholder="0:00"
-                  className="h-11 w-20 shrink-0 rounded-control border-2 border-line bg-surface px-2 text-center font-bold tabular-nums outline-none focus:border-brand aria-invalid:border-danger"
                   onChange={(event) => patch(chapter.key, { time: event.target.value })}
                 />
-                <input
+                <TextField
+                  className="min-w-0 flex-1"
                   value={chapter.title}
                   aria-label={t("studio.chapters.name", { index: index + 1 })}
-                  aria-invalid={error === "title" || undefined}
+                  error={error === "title" ? words : undefined}
                   maxLength={100}
                   placeholder={t("studio.chapters.namePlaceholder")}
-                  className="h-11 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-3 outline-none focus:border-brand aria-invalid:border-danger"
                   onChange={(event) => patch(chapter.key, { title: event.target.value })}
                 />
                 <Button
@@ -369,12 +363,7 @@ function ChaptersField({
                 >
                   <X className="size-4" />
                 </Button>
-              </div>
-              {error && (
-                <p role="alert" className="mt-1 px-1 text-sm font-normal text-danger">
-                  {t(`studio.chapters.errors.${error}`)}
-                </p>
-              )}
+              </FieldRow>
             </li>
           );
         })}

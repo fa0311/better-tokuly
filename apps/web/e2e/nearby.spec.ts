@@ -3,9 +3,11 @@ import {
   type Account,
   befriend,
   createAccount,
+  createSharingAccount,
   expect,
   OF_THE_WEB,
   PASSWORD,
+  pressInToast,
   rpc,
   test,
 } from "./support";
@@ -84,6 +86,18 @@ async function openNearby(page: Page) {
   await start.click();
 }
 
+/** An account that strangers nearby may find, which nobody is until they turn it on. */
+async function findableAccount(request: APIRequestContext, name: string): Promise<Account> {
+  const account = await createAccount(request, name);
+  await rpc(
+    request,
+    "tokuly.identity.v1.AccountService/UpdateSettings",
+    { privacyChange: { nearbyDiscoverable: true } },
+    account,
+  );
+  return account;
+}
+
 async function report(request: APIRequestContext, who: Account, sample: Record<string, unknown>) {
   await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples: [sample] }, who);
 }
@@ -94,7 +108,7 @@ test("two people with the add-friend screen open find each other", async ({
   request,
 }) => {
   const spot = somewhere();
-  const [aoi, ren] = [await createAccount(request, "Aoi"), await createAccount(request, "Ren")];
+  const [aoi, ren] = [await findableAccount(request, "Aoi"), await findableAccount(request, "Ren")];
   const aoiPage = await pageAt(browser, baseURL, aoi, spot);
   const renPage = await pageAt(browser, baseURL, ren, { lat: spot.lat + 0.00005, lng: spot.lng });
   await Promise.all([shareHere(aoiPage), shareHere(renPage)]);
@@ -117,7 +131,7 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   request,
 }) => {
   const spot = somewhere();
-  const yui = await createAccount(request, "Yui");
+  const yui = await findableAccount(request, "Yui");
   const page = await pageAt(browser, baseURL, yui, spot);
   await shareHere(page);
   await findTab(page);
@@ -137,7 +151,9 @@ test("a position the server cannot confirm is explained, and retrying with a fre
     mocked: true,
   });
   await page.getByRole("button", { name: "近くの人をさがす" }).click();
-  const notice = page.getByTestId("nearby-unverified");
+  const notice = page
+    .locator("[data-sonner-toast]")
+    .filter({ hasText: "今いる場所を確認できなかったよ" });
   await expect(notice).toContainText("今いる場所を確認できなかったよ！位置情報をオンにしてね");
 
   // The device has a fix again (it moved a step): the retry sends it first and the search starts.
@@ -147,7 +163,7 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   await page
     .context()
     .setGeolocation({ latitude: spot.lat + 0.00002, longitude: spot.lng, accuracy: 10 });
-  await notice.getByRole("button", { name: "もう一度" }).click();
+  await pressInToast(notice.getByRole("button", { name: "もう一度" }));
   await expect(page.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toBeVisible();
   await expect(notice).toHaveCount(0);
   await page.context().close();
@@ -159,7 +175,10 @@ test("a bump from a friend's sheet sends a fresh fix and bumps a friend shaking 
   request,
 }) => {
   const spot = somewhere();
-  const [me, aoi] = [await createAccount(request, "Me"), await createAccount(request, "Aoi")];
+  const [me, aoi] = [
+    await createSharingAccount(request, "Me"),
+    await createSharingAccount(request, "Aoi"),
+  ];
   await befriend(request, me, aoi);
   await report(request, aoi, {
     position: spot,
@@ -199,7 +218,7 @@ test("approximate location is called out before asking the server", async ({
   const page = await pageAt(browser, baseURL, mio, spot, 1500);
   await shareHere(page);
   await openNearby(page);
-  const notice = page.getByTestId("nearby-unverified");
+  const notice = page.locator("[data-sonner-toast]").filter({ hasText: "正確な位置情報" });
   await expect(notice).toContainText("正確な位置情報をオンにしてね！");
   await expect(notice.getByRole("button", { name: "もう一度" })).toBeVisible();
   await page.context().close();

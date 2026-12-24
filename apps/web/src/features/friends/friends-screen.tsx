@@ -369,19 +369,16 @@ function Nearby() {
   const own = useLocations((s) => s.own);
   const [active, setActive] = useState(false);
   const [starting, setStarting] = useState(false);
-  /** The server could not confirm we are where we said: shown with a retry. */
-  const [unverified, setUnverified] = useState<ClaimProblem | null>(null);
   const [users, setUsers] = useState<social.NearbyUser[]>([]);
 
   // A session opens only where our own latest fix puts us: send a fresh one first.
   const start = async () => {
     setStarting(true);
-    setUnverified(null);
     try {
       const fix = await reportFreshFix();
       // Approximate location (an OS setting) is refused anyway: say so without asking.
       if (fix && fix.accuracyMeters > PRECISE_ENOUGH_METERS) {
-        setUnverified("LOCATION_TOO_COARSE");
+        unverified("LOCATION_TOO_COARSE");
         return;
       }
     } finally {
@@ -389,6 +386,13 @@ function Nearby() {
     }
     setActive(true);
   };
+
+  /** The server could not confirm we are where we said: said with another try. */
+  const unverified = (problem: ClaimProblem) =>
+    toast.error(te(problem), {
+      id: "nearby",
+      action: { label: tc("actions.retry"), onClick: () => void start() },
+    });
 
   const lat = own?.lat;
   const lng = own?.lng;
@@ -408,7 +412,7 @@ function Nearby() {
         const problem = claimProblem(errorReason(error));
         if (problem) {
           setActive(false);
-          setUnverified(problem);
+          unverified(problem);
         } else toast.error(errorMessage(error));
       }
     })();
@@ -447,18 +451,6 @@ function Nearby() {
           {active ? t("nearby.stop") : t("nearby.start")}
         </Button>
       </div>
-      {unverified && !active && (
-        <div
-          role="alert"
-          className="mt-3 flex items-center gap-2 border-t-2 border-line pt-2 text-sm"
-          data-testid="nearby-unverified"
-        >
-          <p className="min-w-0 flex-1">{te(unverified)}</p>
-          <Button size="sm" variant="secondary" disabled={starting} onClick={() => void start()}>
-            {tc("actions.retry")}
-          </Button>
-        </div>
-      )}
       {active && users.length > 0 && (
         <div className="mt-3 border-t-2 border-line pt-2">
           {users.map(

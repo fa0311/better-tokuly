@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -324,7 +324,7 @@ function DecideDialog({
           )}
         </form.AppField>
 
-        {suspending && <p className="text-sm font-bold text-danger">{t("staff.suspendConfirm")}</p>}
+        <FormError error={suspending ? t("staff.suspendConfirm") : undefined} />
       </FormDialog>
     </form.AppForm>
   );

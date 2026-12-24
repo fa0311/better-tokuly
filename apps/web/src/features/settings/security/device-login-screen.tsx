@@ -5,7 +5,7 @@ import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { useAppForm } from "#/components/ui/form";
+import { FormError, useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -198,15 +198,14 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
         </p>
       )}
 
-      {respond.isError && (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
-        >
-          {errorMessage(respond.error, { namespace: "settings" })}
-        </p>
-      )}
-      <div className="mt-6 grid grid-cols-2 gap-3">
+      <div className="mt-3">
+        <FormError
+          error={
+            respond.isError ? errorMessage(respond.error, { namespace: "settings" }) : undefined
+          }
+        />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3">
         <Button
           variant="secondary"
           disabled={respond.isPending}

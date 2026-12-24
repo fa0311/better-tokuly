@@ -20,7 +20,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
-import { useAppForm } from "#/components/ui/form";
+import { FormError, useAppForm } from "#/components/ui/form";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -216,14 +216,6 @@ export function GiftDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {confirming && unanswered && repeatsGift(last, asked) && !send.isPending && (
-            <p
-              className="rounded-2xl bg-sun px-4 py-3 text-sm font-bold text-[#17122b]"
-              role="alert"
-            >
-              {t("gift.retryHint")}
-            </p>
-          )}
           {!confirming && (
             <form.Form id={formId} className="flex flex-col gap-4">
               <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5">
@@ -310,6 +302,13 @@ export function GiftDialog({
               )}
             </div>
           )}
+          <FormError
+            error={
+              confirming && unanswered && repeatsGift(last, asked) && !send.isPending
+                ? t("gift.retryHint")
+                : undefined
+            }
+          />
         </div>
       </Dialog>
     </form.AppForm>

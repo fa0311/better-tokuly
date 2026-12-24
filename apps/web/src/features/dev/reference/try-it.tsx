@@ -4,10 +4,10 @@ import { type FormEvent, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { FormError } from "#/components/ui/form";
 import { NeedsScript } from "#/components/ui/needs-script";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { Notice } from "../parts";
 import { CodeBlock } from "./code-block";
 import { methodUrl } from "./data";
 
@@ -135,7 +135,7 @@ export function TryIt({ path, initialBody }: { path: string; initialBody: string
             className="w-full resize-y rounded-control border-2 border-line bg-surface px-3 py-2.5 font-mono text-[12.5px] leading-relaxed focus:border-brand focus:outline-none"
           />
         </label>
-        {problem && <Notice tone="danger">{problem}</Notice>}
+        <FormError error={problem} />
         <Button type="submit" loading={busy} icon={<Play className="size-4" />}>
           {t("reference.tryIt.send")}
         </Button>

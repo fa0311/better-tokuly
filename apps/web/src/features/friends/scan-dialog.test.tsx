@@ -69,7 +69,7 @@ describe("the friend scanner", () => {
     expect(navigate).toHaveBeenCalledTimes(1);
     expect(navigate).toHaveBeenCalledWith({ href: "/invite/abc123" });
     expect(read).toHaveBeenCalledTimes(1);
-    expect(refused()).toBeNull();
+    expect(refused()?.textContent).toBe("");
   });
 
   it("opens a profile from the app's own address", async () => {
@@ -86,12 +86,12 @@ describe("the friend scanner", () => {
   it("refuses a code that is no address", async () => {
     await scan(["not a url %%"]);
     expect(navigate).not.toHaveBeenCalled();
-    expect(refused()).not.toBeNull();
+    expect(refused()?.textContent).not.toBe("");
   });
 
   it("keeps reading while no code is in the frame", async () => {
     await scan([]);
     expect(navigate).not.toHaveBeenCalled();
-    expect(refused()).toBeNull();
+    expect(refused()?.textContent).toBe("");
   });
 });

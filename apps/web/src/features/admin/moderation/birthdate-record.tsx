@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { admin } from "@tokuly/api";
 import { Cake } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -20,6 +21,7 @@ export function BirthdateRecord({ caseId }: { caseId: string }) {
   const { t } = useTranslation("admin");
   const look = useMutation({
     mutationFn: () => moderationClient().getCaseBirthdate({ caseId }),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   const changes = look.data?.changes;
   return (
@@ -46,11 +48,6 @@ export function BirthdateRecord({ caseId }: { caseId: string }) {
           >
             {t("moderation.birthdate.open")}
           </Button>
-          {look.error && (
-            <p role="alert" className="text-sm font-bold text-danger">
-              {errorMessage(look.error, { namespace: "admin" })}
-            </p>
-          )}
         </div>
       )}
     </Section>

@@ -5,6 +5,7 @@ import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
 import { ChoiceSheet, sheetChoiceClass } from "./choice-sheet";
+import { FieldMessage } from "./field";
 
 export interface SelectOption<T extends string> {
   value: T;
@@ -16,6 +17,11 @@ export interface SelectOption<T extends string> {
 interface SelectFieldProps<T extends string> {
   label?: ReactNode;
   hint?: ReactNode;
+  /**
+   * What is wrong with the choice (what was chosen is gone). A field given it, `undefined` while
+   * nothing is wrong, keeps a line for it from the start, as a `TextField` does.
+   */
+  error?: ReactNode;
   value: T;
   onChange(value: T): void;
   options: SelectOption<T>[];
@@ -24,7 +30,7 @@ interface SelectFieldProps<T extends string> {
 }
 
 const TRIGGER =
-  "flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand data-[disabled]:opacity-50";
+  "flex h-12 w-full items-center gap-2 rounded-2xl border-2 border-line bg-surface px-4 text-start font-bold outline-none transition-colors hover:border-ink-faint focus-visible:border-brand data-[popup-open]:border-brand data-[disabled]:opacity-50 aria-invalid:border-danger";
 
 /**
  * A labelled single choice for settings with more than a few options: a list
@@ -33,10 +39,12 @@ const TRIGGER =
 export function SelectField<T extends string>(props: SelectFieldProps<T>) {
   const [open, setOpen] = useState(false);
   const Form = useWideWhileOpen(open) ? SelectList : SelectSheet;
-  return <Form {...props} open={open} setOpen={setOpen} />;
+  return <Form {...props} open={open} setOpen={setOpen} fallible={"error" in props} />;
 }
 
 type FormProps<T extends string> = SelectFieldProps<T> & {
+  /** Whether it was given an `error`, set or not. */
+  fallible: boolean;
   open: boolean;
   setOpen(open: boolean): void;
 };
@@ -44,6 +52,8 @@ type FormProps<T extends string> = SelectFieldProps<T> & {
 function SelectSheet<T extends string>({
   label,
   hint,
+  error,
+  fallible,
   value,
   onChange,
   options,
@@ -53,6 +63,7 @@ function SelectSheet<T extends string>({
   setOpen,
 }: FormProps<T>) {
   const labelId = useId();
+  const id = useId();
   const chosen = options.find((option) => option.value === value)?.label ?? "";
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -73,6 +84,8 @@ function SelectSheet<T extends string>({
             aria-haspopup="listbox"
             aria-expanded={open}
             aria-labelledby={label ? labelId : undefined}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${id}-error` : undefined}
             disabled={disabled}
             data-disabled={disabled ? "" : undefined}
             className={TRIGGER}
@@ -108,7 +121,11 @@ function SelectSheet<T extends string>({
           </button>
         ))}
       </ChoiceSheet>
-      {hint && <p className="px-1 text-sm text-ink-soft">{hint}</p>}
+      {fallible ? (
+        <FieldMessage id={id} hint={hint} error={error} />
+      ) : (
+        hint && <p className="px-1 text-sm text-ink-soft">{hint}</p>
+      )}
     </div>
   );
 }
@@ -116,6 +133,8 @@ function SelectSheet<T extends string>({
 function SelectList<T extends string>({
   label,
   hint,
+  error,
+  fallible,
   value,
   onChange,
   options,
@@ -124,6 +143,7 @@ function SelectList<T extends string>({
   open,
   setOpen,
 }: FormProps<T>) {
+  const id = useId();
   const items = options.map((option) => ({ value: option.value, label: option.label }));
   useBackToClose(open, () => setOpen(false));
   return (
@@ -137,7 +157,11 @@ function SelectList<T extends string>({
         disabled={disabled}
       >
         {label && <BaseSelect.Label className="px-1 text-sm font-bold">{label}</BaseSelect.Label>}
-        <BaseSelect.Trigger className={TRIGGER}>
+        <BaseSelect.Trigger
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          className={TRIGGER}
+        >
           <BaseSelect.Value dir="auto" className="min-w-0 flex-1 truncate" />
           <BaseSelect.Icon>
             <ChevronDown className="size-5 text-ink-soft" />
@@ -173,7 +197,11 @@ function SelectList<T extends string>({
           </BaseSelect.Positioner>
         </BaseSelect.Portal>
       </BaseSelect.Root>
-      {hint && <p className="px-1 text-sm text-ink-soft">{hint}</p>}
+      {fallible ? (
+        <FieldMessage id={id} hint={hint} error={error} />
+      ) : (
+        hint && <p className="px-1 text-sm text-ink-soft">{hint}</p>
+      )}
     </div>
   );
 }

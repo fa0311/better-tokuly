@@ -20,6 +20,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { FormError } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
@@ -188,19 +189,24 @@ export function StreaksScreen() {
             <dd>{balance.coins === undefined ? "…" : <Coins amount={balance.coins} />}</dd>
           </div>
         </dl>
-        {confirm === "short" && (
-          <p className="mt-3 text-sm font-bold text-danger">
-            {t("streaks.restoreConfirm.short")}{" "}
-            <Link to="/wallet/buy" className="underline">
-              {t("streaks.buyCoins")}
-            </Link>
-          </p>
-        )}
-        {(confirm === "used" || confirm === "over") && (
-          <p className="mt-3 text-sm font-bold text-danger">
-            {t(confirm === "used" ? "errors:RESTORE_ALREADY_USED" : "errors:RESTORE_WINDOW_OVER")}
-          </p>
-        )}
+        <div className="mt-3">
+          <FormError
+            error={
+              confirm === "short" ? (
+                <>
+                  {t("streaks.restoreConfirm.short")}{" "}
+                  <Link to="/wallet/buy" className="underline">
+                    {t("streaks.buyCoins")}
+                  </Link>
+                </>
+              ) : confirm === "used" ? (
+                t("errors:RESTORE_ALREADY_USED")
+              ) : confirm === "over" ? (
+                t("errors:RESTORE_WINDOW_OVER")
+              ) : undefined
+            }
+          />
+        </div>
       </ConfirmDialog>
     </Page>
   );

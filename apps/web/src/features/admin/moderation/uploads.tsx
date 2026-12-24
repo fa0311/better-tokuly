@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import type { admin } from "@tokuly/api";
 import { ExternalLink, Eye } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -66,6 +67,7 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
   // at, and who looked is written to the audit log.
   const look = useMutation({
     mutationFn: () => moderationClient().viewCaseUpload({ caseId, assetId: upload.assetId }),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
   });
   const { image, videoUrl } = look.data ?? {};
   return (
@@ -111,11 +113,6 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
         </Button>
       ) : (
         <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
-      )}
-      {look.error && (
-        <p role="alert" className="text-sm font-bold text-danger">
-          {errorMessage(look.error, { namespace: "admin" })}
-        </p>
       )}
       {upload.shownIn.length > 0 && (
         <div className="flex flex-col items-start gap-1 text-sm">
