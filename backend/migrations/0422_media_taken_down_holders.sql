@@ -45,14 +45,15 @@ WHERE h.asset_id = a.id AND h.holder LIKE 'admin:takedown:%' AND h.taken_down_by
 
 -- 4. Holders that came back with the reversed takedown of an upload although their content had let go of it: whatever
 -- still showed it had never been let go of. They are those made as the takedown was reversed, for content that is older
--- than the takedown. (Reversed takedowns are remembered for seven days; what names an account and no content, a
--- picture in a profile, is left alone.) The sweep moves the files out of the public bucket, and they are deleted.
+-- than the takedown: within a minute, before its author can have put the upload into something older again. (Reversed
+-- takedowns are remembered for seven days; what names an account and no content, a picture in a profile, is left alone.)
+-- The sweep moves the files out of the public bucket, and they are deleted.
 CREATE TEMPORARY TABLE media_came_back ON COMMIT DROP AS
 SELECT h.asset_id, h.holder
 FROM content_takedowns t JOIN media_asset_holders h ON h.asset_id = t.subject_id,
      LATERAL (SELECT substring(h.holder FROM '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$')::uuid AS id) content
 WHERE t.subject_type = 31 AND NOT h.keeps
-  AND h.created_at BETWEEN t.restored_at AND t.restored_at + interval '1 hour'
+  AND h.created_at BETWEEN t.restored_at AND t.restored_at + interval '1 minute'
   AND uuid_extract_timestamp(content.id) < t.taken_at
   AND NOT EXISTS (SELECT 1 FROM users WHERE id = content.id)
   -- Unless the content itself was taken down as well and is back.

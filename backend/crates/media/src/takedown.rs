@@ -213,13 +213,21 @@ async fn waits_for_decision(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
 
 /// `admin.content.expunged`: what the takedown withheld is deleted, whatever
 /// still refers to it, and the rest is let go of.
-pub(crate) async fn expunge(core: &Core, action_id: Uuid) -> AppResult<()> {
+///
+/// `upload` is the asset that was itself taken down: it goes for good, also
+/// while the takedown of content that showed it can still be reversed.
+pub(crate) async fn expunge(core: &Core, action_id: Uuid, upload: Option<Uuid>) -> AppResult<()> {
     for asset_id in kept_by(core, action_id).await? {
         let mut tx = core.db.begin().await?;
         let withheld = withheld_by(&mut tx, asset_id).await? == Some(action_id);
-        forget(&mut tx, asset_id, action_id).await?;
-        // Not deleted while another takedown of the same upload can be reversed.
-        let over = withheld && withholder(&mut tx, asset_id).await?.is_none();
+        let over = if upload == Some(asset_id) {
+            forget_every(&mut tx, asset_id).await?;
+            true
+        } else {
+            forget(&mut tx, asset_id, action_id).await?;
+            // Not deleted while another takedown that it was in can be reversed.
+            withheld && withholder(&mut tx, asset_id).await?.is_none()
+        };
         if over {
             // It stays withheld until it is gone, a line further down.
             sqlx::query("UPDATE media_assets SET taken_down_by = NULL WHERE id = $1")
@@ -248,6 +256,18 @@ async fn forget(conn: &mut PgConnection, asset_id: Uuid, action_id: Uuid) -> App
     recount(conn, asset_id).await
 }
 
+/// Drops what every takedown still has of the asset.
+async fn forget_every(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query(
+        "DELETE FROM media_asset_holders WHERE asset_id = $1 AND (taken_down_by IS NOT NULL OR holder LIKE $2 || '%')",
+    )
+    .bind(asset_id)
+    .bind(PREFIX)
+    .execute(&mut *conn)
+    .await?;
+    recount(conn, asset_id).await
+}
+
 async fn recount(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
     sqlx::query(
         "UPDATE media_assets a SET holder_count = c.count, detached_at = CASE WHEN c.count = 0 THEN now() END
@@ -273,14 +293,7 @@ pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
     for asset_id in kept {
         let mut tx = core.db.begin().await?;
         sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *tx).await?;
-        sqlx::query(
-            "DELETE FROM media_asset_holders WHERE asset_id = $1 AND (taken_down_by IS NOT NULL OR holder LIKE $2 || '%')",
-        )
-        .bind(asset_id)
-        .bind(PREFIX)
-        .execute(&mut *tx)
-        .await?;
-        recount(&mut tx, asset_id).await?;
+        forget_every(&mut tx, asset_id).await?;
         tx.commit().await?;
     }
     Ok(())

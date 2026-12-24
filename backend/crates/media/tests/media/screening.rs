@@ -606,6 +606,23 @@ async fn a_picture_comes_back_with_the_first_of_its_notes_and_stays() {
     assert!(s.served(&photo).await && assets::is_attached(core, asset_id(&photo)).await.unwrap());
 }
 
+/// Once the removal of an upload is final it is gone, also when the note that showed it comes back after that.
+#[tokio::test]
+async fn an_upload_whose_removal_is_final_does_not_come_back_with_its_note() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let photo = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 13.0).await).await;
+    s.show(&photo, "notes:note:1").await.unwrap();
+    let upload = take_down(&s, &[], Some(&photo)).await;
+    let note = take_down(&s, &["notes:note:1"], None).await;
+    assets::detach_holder(&mut core.db.acquire().await.unwrap(), "notes:note:1").await.unwrap();
+    let removed = (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&photo));
+    end(&s, tokuly_core::takedown::EXPUNGED_TOPIC, upload, removed).await;
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, note, (SubjectType::SUBJECT_TYPE_NOTE, Uuid::nil())).await;
+    assert!(!s.served(&photo).await);
+    assert!(assets::find(core, asset_id(&photo)).await.unwrap().is_none(), "gone for good");
+}
+
 /// Reversing a takedown brings back who saw an upload, not less and not more:
 /// one that was only refused to everyone is with its friends again, one that
 /// waited for a moderator goes on waiting.

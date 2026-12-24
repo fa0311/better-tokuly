@@ -48,7 +48,7 @@ impl Old {
         let db = &self.h.app.core.db;
         sqlx::query(
             "INSERT INTO content_takedowns (action_id, subject_type, subject_id, restored_at)
-             VALUES ($1, $2, $3, CASE WHEN $4 THEN now() - interval '1 minute' END)",
+             VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END)",
         )
         .bind(action_id)
         .bind(kind as i32)
@@ -142,15 +142,22 @@ async fn takedowns_go_on_and_what_a_reversed_one_made_public_is_put_away() {
     // In use since, by a message that is newer than the takedown.
     let (reused, reused_key) = s.photo().await;
     let gone_too = format!("chat:message:{}", Uuid::now_v7());
+    // Put into an older note again by its author, some time after the reversal.
+    let (added, added_key) = s.photo().await;
+    let older = format!("notes:note:{}", Uuid::now_v7());
     // Older than the takedown by more than the clock's resolution.
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    for asset_id in [unsent, reused] {
+    for asset_id in [unsent, reused, added] {
         s.taken_down(upload, asset_id, asset_id, "", true).await;
     }
     let newer = format!("chat:message:{}", Uuid::now_v7());
     s.show(unsent, &gone, Shown::CHOSEN).await;
     s.show(reused, &gone_too, Shown::CHOSEN).await;
     s.show(reused, &newer, Shown::CHOSEN).await;
+    s.show(added, &older, OPEN).await;
+    let later =
+        "UPDATE media_asset_holders SET created_at = now() + interval '5 minutes' WHERE asset_id = $1 AND holder = $2";
+    s.sql(later, added, &older).await;
 
     sqlx::raw_sql("ALTER TABLE media_asset_holders DROP COLUMN taken_down_by").execute(db).await.unwrap();
     let mut tx = db.begin().await.unwrap();
@@ -165,6 +172,8 @@ async fn takedowns_go_on_and_what_a_reversed_one_made_public_is_put_away() {
         assert!(!s.is_public(key).await, "{key}");
     }
     assert!(s.is_public(&reused_key).await);
+    assert!(s.is_public(&added_key).await);
+    assert_eq!(s.holders(added).await, vec![(older, false, false)]);
     assert_eq!(s.holders(reused).await, vec![(newer, false, false)]);
     assert_eq!(s.holders(of_upload).await[0], (message, false, false));
     assert!(s.holders(of_upload).await[1].2, "the upload itself is taken down");
