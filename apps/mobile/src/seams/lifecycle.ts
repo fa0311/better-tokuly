@@ -51,17 +51,19 @@ export interface AccountLifecycle {
    */
   forget?(): void;
   /**
-   * What the feature keeps on the device for the account in use alone, as its secret talks: all that
-   * is not of `sessionId` goes. Asked at a start, and with `null` when the server ended the session
-   * that was in use (an account that leaves otherwise has its `beforeLeave`).
+   * What the feature keeps on the device for each account, as its secret talks: all that is not of
+   * `sessionIds` goes, the sessions this device holds (the one in use and those set aside). Asked at
+   * a start and whenever a session left: signed out, ended by the server, taken off the device. A
+   * switch takes none away.
    */
-  keepOnly?(sessionId: string | null): Promise<void> | void;
+  keepOnly?(sessionIds: ReadonlySet<string>): Promise<void> | void;
   /**
    * Secure-storage entries the feature keeps for this device's accounts
    * (an unanswered gift). The first launch of an install forgets them with
-   * the accounts: the iOS keychain outlives an uninstall.
+   * the accounts: the iOS keychain outlives an uninstall. A function when their names depend on
+   * the accounts.
    */
-  secureKeys?: readonly string[];
+  secureKeys?: readonly string[] | (() => Promise<readonly string[]>);
 }
 
 const LIFECYCLES: AccountLifecycle[] = lifecycles;
@@ -69,9 +71,14 @@ const LIFECYCLES: AccountLifecycle[] = lifecycles;
 export const LEAVE_TIMEOUT_MS = 3000;
 
 /** Every feature's `secureKeys`, for the first-launch wipe. */
-export const FEATURE_SECURE_KEYS: readonly string[] = LIFECYCLES.flatMap(
-  ({ secureKeys }) => secureKeys ?? [],
-);
+export async function featureSecureKeys(lifecycles = LIFECYCLES): Promise<string[]> {
+  const keys = await Promise.all(
+    lifecycles.map(({ secureKeys }) =>
+      typeof secureKeys === "function" ? secureKeys() : (secureKeys ?? []),
+    ),
+  );
+  return keys.flat();
+}
 
 /** Every feature gets its moment before `account` leaves; one that fails or hangs is left behind. */
 export async function runBeforeLeave(account: Account, lifecycles = LIFECYCLES): Promise<void> {
@@ -104,12 +111,20 @@ export function runForget(lifecycles = LIFECYCLES): void {
   }
 }
 
-/** Removes what the features keep for an account that is not in use any more; a failure waits for the next start. */
-export function runKeepOnly(sessionId: string | null, lifecycles = LIFECYCLES): void {
-  for (const { keepOnly } of lifecycles)
-    void (async () => keepOnly?.(sessionId))().catch((error) =>
-      console.error("lifecycle: removing what was kept failed", error),
-    );
+/** Removes what the features keep for accounts this device no longer holds; a failure waits for the next start. */
+export async function runKeepOnly(
+  sessionIds: ReadonlySet<string>,
+  lifecycles = LIFECYCLES,
+): Promise<void> {
+  await Promise.all(
+    lifecycles.map(async ({ keepOnly }) => {
+      try {
+        await keepOnly?.(sessionIds);
+      } catch (error) {
+        console.error("lifecycle: removing what was kept failed", error);
+      }
+    }),
+  );
 }
 
 /** With nobody in use the features settle what they owe for the accounts set aside; one that fails stops no other. */

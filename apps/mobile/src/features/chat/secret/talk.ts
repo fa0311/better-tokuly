@@ -39,14 +39,29 @@ export const secretTalks = new SecretClient({
   change: (update) => useSecret.setState(update),
 });
 
+let closing: Promise<void> = Promise.resolve();
+
 /**
- * The account leaves this phone's screen, or its session ended: its keys and what they read go.
- * This is the one place that says so for an account that is only set aside, too: to keep its talks
- * for its return, `storage.ts` would hold one store per session, swept like the other kept files.
+ * The account leaves the screen, to come back or for good: nothing is decrypted for it from here on,
+ * and what it read leaves the memory. What the phone keeps of its talks stays (`forgetSecretTalks`).
  */
-export async function forgetSecretTalks(): Promise<void> {
+export function closeSecretTalks(): Promise<void> {
   const closed = secretTalks.close();
   useSecret.setState(noSecrets());
-  await closed;
-  await removeSecretTalks();
+  closing = closing.then(() => closed);
+  return closing;
+}
+
+/**
+ * The one place that decides when the keys and what they read go: once the phone no longer holds
+ * the session (`held`: the one in use and those set aside). It signed out, the server ended it, or
+ * the account was taken off the phone. An account set aside keeps its talks for its return, as in a
+ * browser: without a backup of the keys every switch would lose them, and the other person would see a
+ * device leave and join each time.
+ */
+export async function forgetSecretTalks(held: ReadonlySet<string>): Promise<void> {
+  if (!currentAccount()) void closeSecretTalks();
+  await closing;
+  // Whoever signed in since `held` was asked for is held too.
+  await removeSecretTalks((id) => held.has(id) || currentAccount()?.sessionId === id);
 }

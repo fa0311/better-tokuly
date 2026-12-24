@@ -2,7 +2,7 @@ import type { Api } from "@tokuly/api";
 import { api } from "#/lib/api";
 import { withParkedTokens } from "./parked";
 import { useSessionStore } from "./store";
-import { parkedTokens } from "./vault";
+import { activeLeft, parkedTokens } from "./vault";
 
 /**
  * The account a piece of work was started as: its session and the API object
@@ -48,12 +48,16 @@ export function ensureActive(account: Account): void {
  * The sessions this device holds: the one in use and the parked ones. What a
  * feature keeps here for a session that is not among them can go. Asked
  * between switches: during one, the account coming in is neither parked nor
- * in use yet, and what is kept for it would go.
+ * in use yet, and what is kept for it would go. `null` while that is not
+ * known: signed out, but with a token the next start resumes with (the server did not answer, or
+ * refused for now), which does not say whose it is.
  */
-export function accountsOnDevice(): Promise<Set<string>> {
+export function accountsOnDevice(): Promise<Set<string> | null> {
   return withParkedTokens(async () => {
     const ids = new Set(Object.keys(await parkedTokens()));
     const { state } = useSessionStore.getState();
+    if (state.status === "unknown") return null;
+    if (state.status === "signedOut" && !state.setAside && (await activeLeft())) return null;
     if (state.status === "signedIn") ids.add(state.sessionId);
     // Not moved to the parked ones yet (the phone refused to write): it is still here.
     if (state.status === "signedOut" && state.setAside) ids.add(state.setAside);

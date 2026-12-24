@@ -30,5 +30,5 @@ it("asked during a switch, lists the account coming in too: what is kept for it 
   await new Promise((resolve) => setTimeout(resolve, 20));
   arrive();
   await switching;
-  expect([...(await asked)].sort()).toEqual(["s-main", "s-sub"]);
+  expect([...((await asked) ?? [])].sort()).toEqual(["s-main", "s-sub"]);
 });

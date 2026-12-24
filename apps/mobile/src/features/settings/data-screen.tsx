@@ -49,7 +49,7 @@ function SignOutSection() {
   // From the phone's own storage, not the server's list: signing them all out works offline too.
   const held = useQuery({
     queryKey: ["session", "held-accounts"],
-    queryFn: async () => (await accountsOnDevice()).size,
+    queryFn: async () => (await accountsOnDevice())?.size ?? 0,
     networkMode: "always",
     staleTime: 0,
   });

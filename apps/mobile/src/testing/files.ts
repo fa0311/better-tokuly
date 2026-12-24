@@ -29,9 +29,16 @@ class Directory {
     for (const path of files.keys()) if (path.startsWith(`${this.path}/`)) files.delete(path);
   }
   list() {
-    return [...files.keys()]
-      .filter((path) => path.startsWith(`${this.path}/`))
-      .map((path) => new File(path));
+    const inside = [...files.keys()].flatMap((path) =>
+      path.startsWith(`${this.path}/`) ? [path.slice(this.path.length + 1).split("/")] : [],
+    );
+    const entries = new Map(
+      inside.map(([name, ...rest]) => [
+        name,
+        rest.length ? new Directory(this, name) : new File(this, name),
+      ]),
+    );
+    return [...entries.values()];
   }
 }
 
