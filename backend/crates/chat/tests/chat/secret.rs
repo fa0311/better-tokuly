@@ -445,6 +445,101 @@ async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
     assert!(tombstone.encrypted.as_option().is_none());
 }
 
+impl Ctx {
+    async fn report_epoch(&self, user: &TestUser, conversation_id: &str, device_id: &str, epoch: i64) {
+        let _: ReportEpochResponse = self
+            .call(
+                "SecretTalk",
+                "ReportEpoch",
+                user,
+                &ReportEpochRequest {
+                    conversation_id: conversation_id.to_owned(),
+                    device_id: device_id.to_owned(),
+                    epoch,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("report epoch");
+    }
+
+    /// The epochs whose commits the server still has.
+    async fn kept_commits(&self, conversation_id: &str) -> Vec<i64> {
+        sqlx::query_scalar("SELECT epoch FROM chat_mls_commits WHERE conversation_id = $1::uuid ORDER BY epoch")
+            .bind(conversation_id)
+            .fetch_all(&self.app.core.db)
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_commit_is_kept_until_every_signed_in_device_is_past_it() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
+    let welcome =
+        WelcomeFor { device_id: b_device.clone(), key_package_id, welcome: b"welcome".to_vec(), ..Default::default() };
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![welcome]).await.unwrap();
+    for epoch in 1..5 {
+        ctx.mls_commit(&a, &conversation_id, &a_device, epoch, vec![]).await.unwrap();
+    }
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [0, 1, 2, 3, 4], "nobody said where they are");
+    ctx.report_epoch(&a, &conversation_id, &a_device, 5).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [1, 2, 3, 4], "the added device joined at 1");
+    ctx.report_epoch(&b, &conversation_id, &b_device, 3).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [3, 4]);
+    // More than the group's epoch is not believed, and the newest commit stays.
+    ctx.report_epoch(&b, &conversation_id, &b_device, 1000).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [4]);
+
+    // Only the device itself says where it is.
+    let request = ReportEpochRequest {
+        conversation_id: conversation_id.clone(),
+        device_id: b_device.clone(),
+        epoch: 5,
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("SecretTalk", "ReportEpoch", &a, &request).await, "DEVICE_NOT_FOUND");
+    let outsider = ctx.app.user("outsider").await;
+    assert_eq!(ctx.reason("SecretTalk", "ReportEpoch", &outsider, &request).await, "CONVERSATION_NOT_FOUND");
+
+    // A device that is behind holds the commits as long as it is signed in.
+    for epoch in 5..8 {
+        ctx.mls_commit(&a, &conversation_id, &a_device, epoch, vec![]).await.unwrap();
+    }
+    ctx.report_epoch(&a, &conversation_id, &a_device, 8).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [5, 6, 7]);
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1")
+        .bind(b.session_id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.chat.sweep_secret_devices().await.unwrap();
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [7]);
+}
+
+#[tokio::test]
+async fn a_talks_commits_stay_under_the_ceiling_whatever_a_device_sends() {
+    let ctx = start_with(enabled()).await;
+    let (a, _b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    for epoch in 0..20 {
+        let request = CommitRequest {
+            conversation_id: conversation_id.clone(),
+            device_id: a_device.clone(),
+            epoch,
+            commit: vec![1; 262_144],
+            ..Default::default()
+        };
+        let _: CommitResponse = ctx.call("SecretTalk", "Commit", &a, &request).await.unwrap();
+    }
+    // 4 MiB are sixteen of the largest commits: the oldest went, the newest are there.
+    assert_eq!(ctx.kept_commits(&conversation_id).await, (4..20).collect::<Vec<i64>>());
+}
+
 #[tokio::test]
 async fn a_device_can_ask_what_was_unsent_since_it_last_looked() {
     let ctx = start_with(enabled()).await;

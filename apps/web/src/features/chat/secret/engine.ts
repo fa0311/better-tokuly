@@ -99,6 +99,8 @@ export interface SecretApi {
     commit: Uint8Array,
     welcomes: WelcomeOut[],
   ): Promise<number>;
+  /** The device's state is at `epoch` and stored: it needs no earlier commit. */
+  reportEpoch(conversationId: string, deviceId: string, epoch: number): Promise<void>;
   listCommits(
     conversationId: string,
     fromEpoch: number,
@@ -175,6 +177,8 @@ interface GroupRecord {
   cursor?: string;
   /** Device ids in the group. */
   members: string[];
+  /** The epoch the server was last told this device is at. */
+  reported?: number;
 }
 
 interface PendingRecord {
@@ -381,7 +385,11 @@ export class SecretEngine {
   sync(conversationId: string, members: string[]): Promise<SyncStatus> {
     return this.run(async () => {
       await this.dropUnsent(conversationId);
-      return this.withDevice((device) => this.syncNow(conversationId, new Set(members), device));
+      return this.withDevice(async (device) => {
+        const status = await this.syncNow(conversationId, new Set(members), device);
+        await this.report(conversationId, device);
+        return status;
+      });
     });
   }
 
@@ -612,6 +620,19 @@ export class SecretEngine {
       return "ready";
     }
     return (await this.store.get(K.group(conversationId))) ? "ready" : "waiting";
+  }
+
+  /** Tells the server which commits this device is past. A failure is tried again on the next sync. */
+  private async report(conversationId: string, device: DeviceRecord): Promise<void> {
+    const key = K.group(conversationId);
+    const record = await this.store.get<GroupRecord>(key);
+    if (!record || record.reported === record.epoch) return;
+    try {
+      await this.api.reportEpoch(conversationId, device.id, record.epoch);
+    } catch {
+      return;
+    }
+    await this.store.write([[key, { ...record, reported: record.epoch }]]);
   }
 
   private async open(
@@ -933,8 +954,7 @@ export class SecretEngine {
       if (!page.hasNewer) break;
     }
     while (live.record.epoch < group.epoch) {
-      const step = await this.nextCommit(live);
-      if (step !== "applied") break;
+      if ((await this.nextCommit(live)) === "dropped") break;
     }
     await this.flush(live);
   }
@@ -970,9 +990,7 @@ export class SecretEngine {
       );
     }
     while (live.record.epoch < encrypted.epoch) {
-      const step = await this.nextCommit(live);
-      if (step === "dropped") return;
-      if (step === "missing") break;
+      if ((await this.nextCommit(live)) === "dropped") return;
     }
     try {
       const framed = mls.decode(mls.mlsMessageDecoder, encrypted.ciphertext);
@@ -1007,15 +1025,13 @@ export class SecretEngine {
     }
   }
 
-  /** Applies the commit of the group's current epoch. */
-  private async nextCommit(live: Live): Promise<"applied" | "dropped" | "missing"> {
+  /** Applies the commit made in the epoch this device is at; the group is past it. */
+  private async nextCommit(live: Live): Promise<"applied" | "dropped"> {
     if (!live.commits.length)
       live.commits = await this.api.listCommits(live.conversationId, live.record.epoch);
     const entry = live.commits.shift();
-    if (!entry || entry.epoch !== live.record.epoch) {
-      live.commits = [];
-      return "missing";
-    }
+    // Gone: this device was away for longer than the server keeps commits.
+    if (!entry || entry.epoch !== live.record.epoch) return this.leave(live);
     const envelope = decodeEnvelope(entry.commit);
     const pending = await this.store.get<PendingRecord>(K.pending(live.conversationId));
     if (envelope && envelope.committer === live.device.id && pending?.epoch === entry.epoch) {
@@ -1050,7 +1066,7 @@ export class SecretEngine {
     return "applied";
   }
 
-  /** The group went on without this device's state (a restart, or it was removed): join again. */
+  /** The group went on without this device's state (a restart, it was removed, it was away too long): join again. */
   private leave(live: Live): "dropped" {
     live.dropped = true;
     return "dropped";
