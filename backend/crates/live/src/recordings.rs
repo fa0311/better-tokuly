@@ -504,7 +504,7 @@ impl Live {
         let mut usable = Vec::new();
         let mut durations = Vec::new();
         for segment in found {
-            match self.ffmpeg.duration_of(&segment.path.to_string_lossy()).await {
+            match self.media.ffmpeg().duration_of(&segment.path.to_string_lossy()).await {
                 Ok(duration) if duration > 0.0 => {
                     usable.push(segment);
                     durations.push(duration);
@@ -530,7 +530,7 @@ impl Live {
             .arg(&list)
             .args(["-c", "copy", "-movflags", "+faststart"])
             .arg(&out);
-        self.ffmpeg.run_plain(args, ARCHIVE_TIMEOUT).await?;
+        self.media.ffmpeg().run_plain(args, ARCHIVE_TIMEOUT).await?;
         Ok(Some(out))
     }
 

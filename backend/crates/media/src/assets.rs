@@ -110,7 +110,7 @@ use chrono::{DateTime, Utc};
 use tokuly_core::{prelude::*, storage::Bucket};
 use tokuly_proto::{
     common::Image,
-    media::{Asset, AssetCheck, AssetKind, AssetPurpose, AssetStatus, Attachment, VideoInfo},
+    media::{Asset, AssetCheck, AssetKind, AssetPurpose, AssetStatus, Attachment, Rendition, VideoInfo},
 };
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
@@ -119,8 +119,8 @@ pub use crate::holders::{
 };
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
-use crate::store;
 pub use crate::timed::address_until;
+use crate::{process::ladder::SEGMENT_SECONDS, store};
 
 /// How long the presigned download URL of a private file stays valid.
 pub const PRIVATE_URL_TTL: Duration = Duration::from_secs(3600);
@@ -440,6 +440,40 @@ pub async fn video(core: &Core, asset_id: Uuid) -> AppResult<Option<VideoInfo>> 
     Ok(videos(core, &[asset_id]).await?.remove(&asset_id))
 }
 
+/// The renditions of a stored video that a short cut out of it is made from
+/// ([`crate::Media::cut_source`]): the addresses of two playlists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CutSource {
+    pub video: String,
+    /// The sound, which every rung shares; `None` for a silent video.
+    pub audio: Option<String>,
+}
+
+impl CutSource {
+    /// Where to have ffmpeg seek in these playlists so that it has decoded the
+    /// frame at `position`: just before the start of its segment. Not every
+    /// version of ffmpeg goes back to the keyframe before the place it is sent
+    /// to in a playlist of fMP4 segments; some go on to the next one, and the
+    /// picture between is missing.
+    pub fn seek_before(position: f64) -> f64 {
+        let segment = f64::from(SEGMENT_SECONDS);
+        ((position / segment).floor() * segment - 0.02).max(0.0)
+    }
+
+    /// The best H.264 rung of `info` up to a short side of `max_short_side`;
+    /// the smallest there is when all are larger.
+    pub(crate) fn of(info: &VideoInfo, max_short_side: u32) -> Option<Self> {
+        let short_side = |rung: &&Rendition| rung.width.min(rung.height);
+        let rungs = || info.renditions.iter().filter(|r| r.codec == "h264" && !r.url.is_empty());
+        let rung = rungs()
+            .filter(|rung| short_side(rung) <= max_short_side as i32)
+            .max_by_key(short_side)
+            .or_else(|| rungs().min_by_key(short_side))?;
+        let audio = info.renditions.iter().find(|r| r.codec == "aac" && !r.url.is_empty());
+        Some(Self { video: rung.url.clone(), audio: audio.map(|r| r.url.clone()) })
+    }
+}
+
 /// Resolves an asset a client wants to attach to something.
 ///
 /// Fails unless the asset exists, belongs to `owner_id`, was uploaded for one
@@ -630,6 +664,38 @@ pub async fn read_original(core: &Core, row: &AssetRow, max_bytes: i64) -> AppRe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_is_made_from_the_best_rung_it_can_use() {
+        let rendition = |name: &str, width, height, codec: &str| Rendition {
+            name: name.into(),
+            width,
+            height,
+            codec: codec.into(),
+            url: format!("/{name}"),
+            ..Default::default()
+        };
+        let mut info = VideoInfo {
+            renditions: vec![
+                rendition("2160p-av1", 2160, 3840, "av1"),
+                rendition("2160p", 2160, 3840, "h264"),
+                rendition("1080p", 1080, 1920, "h264"),
+                rendition("240p", 240, 426, "h264"),
+                rendition("audio", 0, 0, "aac"),
+            ],
+            ..Default::default()
+        };
+        let cut = |info: &VideoInfo, up_to| CutSource::of(info, up_to).map(|cut| (cut.video, cut.audio));
+        let sound = Some("/audio".to_owned());
+        assert_eq!(cut(&info, 1080), Some(("/1080p".into(), sound.clone())));
+        assert_eq!(cut(&info, 2160), Some(("/2160p".into(), sound.clone())));
+        assert_eq!(cut(&info, 144), Some(("/240p".into(), sound)));
+        info.renditions.truncate(3);
+        assert_eq!(cut(&info, 720), Some(("/1080p".into(), None)), "a silent video");
+        info.renditions.truncate(1);
+        assert_eq!(cut(&info, 1080), None);
+        assert_eq!([0.0, 3.9, 4.0, 9.5].map(CutSource::seek_before), [0.0, 0.0, 3.98, 7.98]);
+    }
 
     #[test]
     fn a_preview_is_the_smallest_rendition_that_covers_it() {
