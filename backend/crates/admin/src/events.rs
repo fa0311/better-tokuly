@@ -14,12 +14,16 @@
 //! - [`REPORT_CREATED`] — [`ReportCreated`], from the engagement domain.
 //! - [`ASSET_FLAGGED`] — [`AssetFlagged`], from media: screening asks for a
 //!   case.
+//! - [`BIRTHDATE_ASKED`], from identity: a change of a birthdate asks for a
+//!   case.
 //! - [`USER_CREATED`] and [`USER_EMAIL_VERIFIED`], from identity: the
 //!   first-deployment admin may have just signed up or confirmed the
 //!   address (the payload is not needed).
 //! - [`USER_DELETED`] — [`UserRef`], from identity.
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+pub use tokuly_identity::birthdate::BIRTHDATE_ASKED;
 
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const CONTENT_RELEASED: &str = "admin.content.released";

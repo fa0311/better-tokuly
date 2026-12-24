@@ -54,6 +54,12 @@ service ModerationService {
   // CONFLICT_OF_INTEREST (the case is about the caller, or the caller
   // reported it).
   rpc GetReportedProfile(GetReportedProfileRequest) returns (GetReportedProfileResponse);
+  // The record of an account's birthdate: every change, who made it and
+  // what was asked for. For an open case about an account or about a change of
+  // its birthdate. Written to the audit log (`case.birthdate_viewed`) before
+  // anything is shown. Role: `moderator`. Errors: CASE_NOT_FOUND, CASE_CLOSED,
+  // NOT_AN_ACCOUNT, CONFLICT_OF_INTEREST (as GetReportedProfile).
+  rpc GetCaseBirthdate(GetCaseBirthdateRequest) returns (GetCaseBirthdateResponse);
   // One upload of a case, with URLs that work for the caller for a while, also
   // while it is withheld from everyone else. Written to the audit log
   // (`case.upload_viewed`) before anything is shown. Role: `moderator`.
@@ -80,18 +86,21 @@ service ModerationService {
   // is taken down, the owner is warned, suspended or banned, and every
   // reporter is told their report was handled. Role: `moderator`.
   // Errors: CASE_NOT_FOUND, CASE_ALREADY_RESOLVED, ACTION_INVALID,
-  // ACTION_NOT_APPLICABLE (content removal of an account, or an owner action
-  // when the owner is gone), REASON_REQUIRED, REASON_TOO_LONG, NOTE_INVALID,
+  // ACTION_NOT_APPLICABLE (content removal of an account or of a change of a
+  // birthdate, CHANGE_BIRTHDATE for any other case, or an owner action when
+  // the owner is gone), REASON_REQUIRED, REASON_TOO_LONG, NOTE_INVALID,
   // SUSPENSION_DURATION_INVALID, CONFLICT_OF_INTEREST (the case is about the
   // caller's own content or account, or the caller is involved in an
-  // anonymous post), TARGET_IS_STAFF (only admins sanction staff),
+  // anonymous post), TARGET_IS_STAFF (only admins sanction staff or decide
+  // their birthdate),
   // RATE_LIMITED, FORBIDDEN and LAST_ADMIN (as SuspendUser).
   rpc ResolveCase(ResolveCaseRequest) returns (ResolveCaseResponse);
   // Puts a resolved case back into the queue (e.g. after a mistaken
   // dismissal). Actions already taken are not undone. Role: `moderator`.
   // Errors: CASE_NOT_FOUND, CASE_NOT_RESOLVED, CASE_SUPERSEDED (a newer open
   // case exists for the same subject), CONFLICT_OF_INTEREST (the case is
-  // about the caller's own content or account).
+  // about the caller's own content or account), ACTION_NOT_APPLICABLE (a
+  // decided change of a birthdate).
   rpc ReopenCase(ReopenCaseRequest) returns (ReopenCaseResponse);
   // Takes content down by reference, without a report. The owning domain
   // removes it and the owner is notified. An open case about the same subject
@@ -142,6 +151,9 @@ enum ModerationActionKind {
   MODERATION_ACTION_KIND_BAN = 5;
   // A suspension or ban was lifted, by staff or automatically at its expiry.
   MODERATION_ACTION_KIND_UNSUSPEND = 6;
+  // The birthdate its person asked for was put on record. Resolves a case
+  // about SUBJECT_TYPE_BIRTHDATE_REQUEST; any other action refuses the change.
+  MODERATION_ACTION_KIND_CHANGE_BIRTHDATE = 7;
 }
 
 // Which assignments ListCases returns.
@@ -408,6 +420,51 @@ message GetReportedProfileResponse {
   tokuly.identity.v1.ProfileExtras extras = 2;
 }
 
+message GetCaseBirthdateRequest {
+  string case_id = 1;
+}
+
+message GetCaseBirthdateResponse {
+  // Newest first; the change the case is about has its ID as `subject.id`.
+  repeated BirthdateChange changes = 1;
+}
+
+// One entry of the record of an account's birthdate.
+message BirthdateChange {
+  string id = 1;
+  BirthdateChangeOrigin origin = 2;
+  BirthdateChangeState state = 3;
+  // YYYY-MM-DD; empty when there was none before.
+  string previous = 4;
+  string birthdate = 5;
+  // The person's words for a request, the moderator's note for their
+  // correction.
+  string reason = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // The moderator who decided or corrected.
+  tokuly.common.v1.UserSummary decided_by = 8;
+  google.protobuf.Timestamp decided_at = 9;
+}
+
+enum BirthdateChangeOrigin {
+  BIRTHDATE_CHANGE_ORIGIN_UNSPECIFIED = 0;
+  // The person gave one where there was none.
+  BIRTHDATE_CHANGE_ORIGIN_FIRST = 1;
+  // The person's own correction.
+  BIRTHDATE_CHANGE_ORIGIN_CORRECTION = 2;
+  // The person asked, a moderator decides.
+  BIRTHDATE_CHANGE_ORIGIN_REQUEST = 3;
+  // A moderator corrected it of their own accord.
+  BIRTHDATE_CHANGE_ORIGIN_MODERATOR = 4;
+}
+
+enum BirthdateChangeState {
+  BIRTHDATE_CHANGE_STATE_UNSPECIFIED = 0;
+  BIRTHDATE_CHANGE_STATE_DONE = 1;
+  BIRTHDATE_CHANGE_STATE_WAITING = 2;
+  BIRTHDATE_CHANGE_STATE_REFUSED = 3;
+}
+
 message ListCaseReportsRequest {
   string case_id = 1;
   tokuly.common.v1.PageRequest page = 2;
@@ -552,7 +609,8 @@ service UserAdminService {
   // Counts against a moderator's hourly limit of sanctions.
   // Errors: USER_NOT_FOUND, BIRTHDATE_INVALID, NOTE_INVALID (also when
   // empty), TARGET_IS_STAFF, BOT_HAS_NO_BIRTHDATE (a bot goes by its
-  // owner's), RATE_LIMITED.
+  // owner's), BIRTHDATE_REQUEST_WAITING (the person asked for a change:
+  // decide its case), RATE_LIMITED.
   rpc SetUserBirthdate(SetUserBirthdateRequest) returns (SetUserBirthdateResponse);
   // Replaces the account's roles, from its next request on, on every device;
   // it stays signed in. Changes take turns, and each needs the caller

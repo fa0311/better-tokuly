@@ -20,6 +20,7 @@ export default [
     onPress: () => router.push("/settings/security"),
   },
   // Opened from inside the pages above; the search opens them at once.
+  { id: "birthdate", unlisted: true, onPress: () => router.push("/settings/birthdate") },
   { id: "security-log", unlisted: true, onPress: () => router.push("/settings/security-log") },
   { id: "device-login", unlisted: true, onPress: () => router.push("/settings/device-login") },
   { id: "blocked", unlisted: true, onPress: () => router.push("/settings/blocked") },

@@ -6,7 +6,7 @@
 //! - **Was it theirs to give?** What somebody under the minimum age answered
 //!   is void for good: they are asked anew once they are old enough
 //!   ([`Answers::counts`]). By the birthdate stored now, that is everything
-//!   from before their birthday of that age. By one a moderator has replaced
+//!   from before their birthday of that age. By one that was replaced
 //!   since, it is `users.answers_void_before`, which the correction writes on
 //!   its transaction ([`void_from`]).
 //! - **Does it hold today?** Somebody who cannot take it back (too young,

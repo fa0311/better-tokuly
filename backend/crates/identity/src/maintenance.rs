@@ -43,7 +43,8 @@ pub struct UserCreated {
 
 /// An account made before sign-up asked for a birthdate has given one, or
 /// (once, migration `0101`) a minor gave it before the defaults for minors
-/// came, or a moderator corrected it (`replaces`). A domain that starts new
+/// came, or it changed (`replaces`): corrected by the person or a moderator,
+/// asked for and waiting, or decided ([`crate::birthdate`]). A domain that starts new
 /// minors with defaults of its own applies them now, by `minor` (the age on
 /// that day), unless the person already chose otherwise. The defaults of an
 /// adult, where they are wider, are for the person's own answer only: a
@@ -51,17 +52,27 @@ pub struct UserCreated {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BirthdateGiven {
     pub user_id: Uuid,
+    /// By the date the limits go by: while a change waits, a minor by either
+    /// date is one.
     pub minor: bool,
-    /// The age band on that day; absent in events from before the field (go
-    /// by `minor`, as the youngest band).
+    /// The age band on that day, by the same date; absent in events from before
+    /// the field (go by `minor`, as the youngest band).
     #[serde(default)]
     pub band: Option<crate::age::AgeBand>,
-    /// Set when a moderator corrected the birthdate
-    /// ([`crate::Identity::correct_birthdate_on`]): the band the account
-    /// was in until then ([`crate::age::AgeBand::Unknown`] without one).
-    /// Absent for the account's own answer.
+    /// Set when it changed ([`crate::birthdate`]): the band whose limits
+    /// applied until then ([`crate::age::AgeBand::Unknown`] without a
+    /// birthdate). Absent for the account's own first answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<crate::age::AgeBand>,
+}
+
+impl BirthdateGiven {
+    /// An adult until now, whom the limits for minors apply to from now on:
+    /// what unknown adults began with them while nothing kept them from it
+    /// ends, as if the limits had been there from the start.
+    pub fn turned_minor(&self) -> bool {
+        self.minor && self.replaces == Some(crate::age::AgeBand::Adult)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -241,7 +252,8 @@ impl Identity {
                 "UPDATE users SET
                     deleted_at = now(), handle = ('deleted-' || replace(id::text, '-', ''))::citext, display_name = '',
                     email = NULL, email_verified_at = NULL, password_hash = NULL, bio = '', avatar = NULL,
-                    avatar_video_url = NULL, banner = NULL, birthdate = NULL, roles = '{}', verified = false, school_name = '',
+                    avatar_video_url = NULL, banner = NULL, birthdate = NULL, birthdate_on_record = NULL,
+                    birthdate_asked = NULL, roles = '{}', verified = false, school_name = '',
                     status_emoji = '', status_text = '', status_set_at = NULL, status_expires_at = NULL,
                     totp_secret = NULL, totp_enabled_at = NULL, recovery_codes = NULL, recovery_code_hashes = '{}',
                     privacy = '{}', appearance = '{}', invited_by = NULL, attrs = '{}', answers_void_before = NULL
@@ -257,7 +269,9 @@ impl Identity {
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
-            for table in ["passkeys", "email_tokens", "security_events", "connections", "data_exports"] {
+            for table in
+                ["passkeys", "email_tokens", "security_events", "connections", "data_exports", "birthdate_changes"]
+            {
                 sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table} WHERE user_id = $1")))
                     .bind(user_id)
                     .execute(&mut *tx)
@@ -326,6 +340,7 @@ impl Identity {
                 |v: &dyn Fn() -> Result<serde_json::Value, serde_json::Error>| v().unwrap_or(serde_json::Value::Null);
             sections.insert("account".into(), to_json(&|| serde_json::to_value(&me)));
             sections.insert("settings".into(), to_json(&|| serde_json::to_value(&settings)));
+            sections.insert("birthdate_changes".into(), self.birthdate_export(job.user_id).await?);
             sections.insert("sessions".into(), to_json(&|| serde_json::to_value(&sessions)));
             for exporter in core.exporters.all() {
                 match exporter.export(job.user_id).await {

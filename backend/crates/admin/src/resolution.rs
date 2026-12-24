@@ -24,9 +24,9 @@ use crate::{
 };
 
 use ModerationActionKind::{
-    MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_DISMISS as DISMISS,
-    MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
-    MODERATION_ACTION_KIND_WARN as WARN,
+    MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_CHANGE_BIRTHDATE as CHANGE_BIRTHDATE,
+    MODERATION_ACTION_KIND_DISMISS as DISMISS, MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT,
+    MODERATION_ACTION_KIND_SUSPEND as SUSPEND, MODERATION_ACTION_KIND_WARN as WARN,
 };
 
 /// A moderator's decision on a case, validated.
@@ -35,7 +35,7 @@ pub(crate) struct Resolution {
     pub action: ModerationActionKind,
     /// Whether the content is taken down (always true for REMOVE_CONTENT).
     pub remove_content: bool,
-    /// Shown to the owner; empty only for dismissals.
+    /// Shown to the owner; may be empty for a dismissal and a birthdate.
     pub reason: String,
     /// Internal.
     pub note: String,
@@ -52,12 +52,22 @@ impl Resolution {
         note: &str,
         suspension_seconds: i64,
     ) -> AppResult<Self> {
-        let action =
-            action.as_known().filter(|a| matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN)).ok_or_else(
-                || AppError::invalid("ACTION_INVALID", "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND or BAN"),
-            )?;
-        ensure!(!(action == DISMISS && remove_content), invalid, "ACTION_INVALID", "a dismissal cannot remove content");
-        let reason = reason_text(reason, action != DISMISS)?;
+        let action = action
+            .as_known()
+            .filter(|a| matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN | CHANGE_BIRTHDATE))
+            .ok_or_else(|| {
+                AppError::invalid(
+                    "ACTION_INVALID",
+                    "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND, BAN or CHANGE_BIRTHDATE",
+                )
+            })?;
+        ensure!(
+            !(matches!(action, DISMISS | CHANGE_BIRTHDATE) && remove_content),
+            invalid,
+            "ACTION_INVALID",
+            "this action cannot remove content"
+        );
+        let reason = reason_text(reason, !matches!(action, DISMISS | CHANGE_BIRTHDATE))?;
         let note = note_text(note)?;
         let suspension = if action == SUSPEND {
             Some(suspension_duration(suspension_seconds)?)
@@ -157,8 +167,12 @@ impl Admin {
                     .texts("", &resolution.note);
                 actions.push(dismissal.insert(&mut tx).await?);
             }
+            (CHANGE_BIRTHDATE, _) => {
+                actions.push(Self::birthdate_action(staff, &case, resolution).insert(&mut tx).await?);
+            }
             _ => {}
         }
+        let birthdate = self.decide_birthdate(&mut tx, staff, &case, resolution).await?;
         if resolution.remove_content {
             let removal = Removal {
                 subject_type: case.subject_type,
@@ -204,6 +218,9 @@ impl Admin {
             .await?;
         tx.commit().await?;
 
+        if let Some(changed) = birthdate {
+            self.identity.account_changed(changed).await;
+        }
         if let (Some((changed, expires_at)), Some(owner)) = (suspended, &owner) {
             self.after_suspension(owner, changed, &resolution.reason, expires_at).await;
         }
@@ -228,6 +245,12 @@ impl Admin {
             invalid,
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
+        );
+        ensure!(
+            subject_type != SubjectType::SUBJECT_TYPE_BIRTHDATE_REQUEST,
+            invalid,
+            "ACTION_NOT_APPLICABLE",
+            "a change of a birthdate is decided in its case"
         );
         let subject = self.locate_subject(staff, subject_type, reference).await?;
 
@@ -307,6 +330,7 @@ impl Admin {
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
         );
+        self.check_birthdate_resolution(staff, case, resolution).await?;
         // Whatever else is decided about a known picture, only finding that it
         // is none gives it back.
         ensure!(
@@ -480,6 +504,7 @@ fn action_name(action: ModerationActionKind) -> &'static str {
         WARN => "warn",
         SUSPEND => "suspend",
         BAN => "ban",
+        CHANGE_BIRTHDATE => "change_birthdate",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND => "unsuspend",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSPECIFIED => "unspecified",
     }

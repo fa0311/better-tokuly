@@ -185,6 +185,25 @@ export default {
     },
   },
   moderation: {
+    birthdate: {
+      title: "生年月日の記録",
+      lead: "これまでの変更と、本人が書いた理由が見られるよ。見たことは監査ログに残るよ。",
+      open: "記録を表示",
+      empty: "変更の記録はないよ。",
+      untitled: "生年月日の変更のお願い",
+      none: "なし",
+      decided: "{{at}} に決定",
+      keep: "変更しない",
+      hints: {
+        CHANGE_BIRTHDATE:
+          "本人が申請した生年月日に変えるよ。制限が外れても、設定は本人が変えるまでそのまま。",
+        DISMISS:
+          "いまの生年月日のままにするよ。待つあいだの制限は外れて、30日間はもう一度お願いできなくなるよ。",
+      },
+      reason: "変更しない理由（なくてもOK）",
+      reasonHint: "本人へのお知らせにそのまま入るよ。",
+      told: "本人だけに結果が届くよ（日付はお知らせに出さないよ）",
+    },
     profileBook: {
       title: "プロフ帳（ほかの人に見えている部分）",
       lead: "ともだち限定などをふくめ、だれかに見えている項目を公開範囲つきで表示するよ（「自分だけ」と非表示のカードはのぞく）。見たことは監査ログに残るよ。",
@@ -857,6 +876,7 @@ export default {
         note_added: "メモを追加",
         resolved: "ケースを解決",
         reopened: "ケースを再オープン",
+        birthdate_viewed: "生年月日の記録を表示",
       },
       content: { removed: "コンテンツを削除" },
       user: {
@@ -1001,6 +1021,7 @@ export default {
       SUSPEND: "一時停止",
       BAN: "無期限停止（BAN）",
       UNSUSPEND: "停止を解除",
+      CHANGE_BIRTHDATE: "生年月日を変更",
     },
     subjectType: {
       UNSPECIFIED: "不明",
@@ -1022,6 +1043,20 @@ export default {
       NEWS_ARTICLE: "ニュース記事",
       REMOTE_ACCOUNT: "他のサーバーのアカウント",
       UPLOAD: "アップロードしたファイル",
+      BIRTHDATE_REQUEST: "生年月日の変更",
+    },
+    birthdateState: {
+      UNSPECIFIED: "不明",
+      DONE: "変更した",
+      WAITING: "確認まち",
+      REFUSED: "変更しなかった",
+    },
+    birthdateOrigin: {
+      UNSPECIFIED: "不明",
+      FIRST: "最初の登録",
+      CORRECTION: "本人が修正",
+      REQUEST: "本人が申請",
+      MODERATOR: "スタッフが修正",
     },
     accountState: {
       UNSPECIFIED: "不明",

@@ -1,12 +1,13 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { identity } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { BIO_MAX, bioRule, displayNameRule, schoolNameRule } from "@tokuly/core/profile/rules";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
-import { TextField } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient, profileClient } from "#/lib/api";
@@ -156,13 +157,22 @@ export function ProfileForm({ me }: { me: identity.Me }) {
             </form.AppField>
           )}
           {birthdate && (
-            <TextField
-              label={t("settings:profile.birthdate.label")}
-              hint={t("settings:profile.birthdate.hint")}
-              value={birthdate.toLocaleDateString(i18n.language, { dateStyle: "long" })}
-              readOnly
-              disabled
-            />
+            <div className="flex flex-col gap-1.5">
+              <span className="px-1 text-sm font-bold text-ink-soft">
+                {t("settings:profile.birthdate.label")}
+              </span>
+              <Link
+                to="/settings/birthdate"
+                aria-label={t("settings:birthdate.change.title")}
+                className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 text-[15px] text-ink transition-colors hover:border-ink-faint"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {birthdate.toLocaleDateString(i18n.language, { dateStyle: "long" })}
+                </span>
+                <ChevronRight className="size-4 shrink-0 text-ink-faint rtl:-scale-x-100" />
+              </Link>
+              <p className="px-1 text-xs text-ink-faint">{t("settings:profile.birthdate.hint")}</p>
+            </div>
           )}
           <form.SubmitButton className="self-end" disabled={!changed}>
             {t("common:actions.save")}

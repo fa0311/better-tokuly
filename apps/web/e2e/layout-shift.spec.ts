@@ -57,6 +57,7 @@ const PAGES = [
   "/watch",
   "/shorts",
   "/settings",
+  "/settings/birthdate",
   "/me",
   // Pages whose loading states were once smaller than what came.
   "/notifications/settings",

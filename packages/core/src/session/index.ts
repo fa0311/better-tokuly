@@ -7,6 +7,10 @@ export { accountKeys, canAddAccount, deviceAccountsQuery } from "./accounts";
 export {
   asksForBirthdate,
   asksForBirthdateNow,
+  type BirthdateEffect,
+  birthdateEffects,
+  birthdateKey,
+  birthdateStage,
   isTooYoung,
   tooYoungUntil,
   watchTooYoung,

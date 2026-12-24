@@ -24,7 +24,9 @@
 //! not reach minors. Minors find and ask any minor; adults reach a minor
 //! through friends of friends only; meeting in person (QR code, invite link,
 //! nearby, bump) always lets a friend request through. An account without a
-//! birthdate is protected like a minor and is nobody's fellow minor.
+//! birthdate is protected like a minor and is nobody's fellow minor; so is
+//! one whose birthdate a moderator has to decide between a minor's and an
+//! adult's (`AgeBand::TeenOrAdult`).
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
@@ -348,7 +350,7 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
         (SeeFootprints, Friend) => S(Footprints),
         (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
             Adult => S(Footprints),
-            Child13To15 | Teen16To17 | Unknown => Deny,
+            Child13To15 | Teen16To17 | Unknown | TeenOrAdult => Deny,
         },
     }
 }
@@ -562,6 +564,29 @@ pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members
     }))
 }
 
+/// Those of `actors` the table itself keeps from doing `action` to `target`
+/// today, whatever the target's settings say: an unknown adult towards a
+/// minor. Not the opposite of [`actors_who_may`], which asks the settings,
+/// blocks and account states too.
+pub async fn denied_among(core: &Core, actors: &[Uuid], target: Uuid, action: Action) -> AppResult<HashSet<Uuid>> {
+    if actors.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ties = ties_of(core, actors, &vec![target; actors.len()]).await?;
+    let mut everyone = actors.to_vec();
+    everyone.push(target);
+    let bands = age::bands_among(core, &everyone).await?;
+    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
+    Ok(actors
+        .iter()
+        .copied()
+        .filter(|actor| {
+            let rel = tie(&ties, *actor, target).relationship(false);
+            *actor != target && verdict(action, rel, band_of(actor), band_of(&target)) == Verdict::Deny
+        })
+        .collect())
+}
+
 /// Whether at least `n` other accounts could do `action` to `target` as
 /// the table has it, for a crowd an anonymous sender hides in. Counted
 /// short: when an adult stranger may, everyone with an account could;
@@ -584,7 +609,7 @@ pub async fn possible_actors_at_least(core: &Core, target: Uuid, action: Action,
              WHERE x.user_id = $1 AND y.user_id <> $1
              UNION
              (SELECT u.id FROM users u
-              WHERE $2 AND u.id <> $1 AND u.deleted_at IS NULL AND u.birthdate > $3
+              WHERE $2 AND u.id <> $1 AND u.deleted_at IS NULL AND u.birthdate_oldest > $3
               LIMIT $4)
              LIMIT $4
          ) possible",
@@ -959,11 +984,39 @@ mod tests {
         }
     }
 
+    /// Whose birthdate a moderator has to decide between a minor's and an
+    /// adult's reaches nobody whom either could not, and is reached by nobody
+    /// who could not reach either.
+    #[test]
+    fn two_possible_ages_are_as_strict_as_either() {
+        let others = [AgeBand::Child13To15, AgeBand::Teen16To17, AgeBand::Adult, AgeBand::Unknown];
+        for (both, minor) in [(AgeBand::TeenOrAdult, AgeBand::Teen16To17), (AgeBand::Unknown, AgeBand::Child13To15)] {
+            for action in Action::ALL {
+                for rel in Relationship::ALL {
+                    for other in others {
+                        let stricter = |a: Verdict, b: Verdict| if a == Verdict::Deny { a } else { b };
+                        assert_eq!(
+                            verdict(action, rel, both, other),
+                            stricter(verdict(action, rel, minor, other), verdict(action, rel, AgeBand::Adult, other)),
+                            "{action:?} {rel:?} {both:?} -> {other:?}"
+                        );
+                        assert_eq!(
+                            verdict(action, rel, other, both),
+                            stricter(verdict(action, rel, other, minor), verdict(action, rel, other, AgeBand::Adult)),
+                            "{action:?} {rel:?} {other:?} -> {both:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn from_sixteen_a_minor_may_post_publicly() {
         assert!(!may_post_publicly_as(AgeBand::Child13To15));
         assert!(!may_post_publicly_as(AgeBand::Unknown));
         assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
+        assert!(may_post_publicly_as(AgeBand::TeenOrAdult), "by either date");
     }
 
     #[test]
@@ -1025,7 +1078,8 @@ mod tests {
             "age::minor_on(",
         ];
         // (file under backend/crates, why it may read the age itself)
-        const SELF_REGARDING: [(&str, &str); 10] = [
+        const SELF_REGARDING: [(&str, &str); 11] = [
+            ("video/src/access.rs", "a minor's own viewing of age-restricted videos"),
             ("federation/src/accounts.rs", "a minor's own account does not federate"),
             ("dev/src/mini_apps.rs", "what third-party apps get of a minor"),
             ("live/src/gifts.rs", "a minor receives no paid gifts"),

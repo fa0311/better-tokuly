@@ -161,7 +161,7 @@ async fn a_member_who_cannot_be_reached_says_nothing_of_why() {
     takes(&app, &minor, Audience::AUDIENCE_EVERYONE).await;
     let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15);
     let mut tx = app.core.db.begin().await.unwrap();
-    let stored = domains.identity.correct_birthdate_on(&mut tx, minor.id, birthdate).await.unwrap();
+    let stored = domains.identity.correct_birthdate_on(&mut tx, minor.id, birthdate, None, "").await.unwrap();
     tx.commit().await.unwrap();
     domains.identity.account_changed(stored.changed).await;
     let block = BlockUserRequest { user_id: me.id.to_string(), ..Default::default() };

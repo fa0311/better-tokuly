@@ -902,6 +902,12 @@ export default {
   SORT_UNKNOWN: "That order is not available",
   // settings
   BIRTHDATE_ALREADY_SET: "Your date of birth is already set",
+  BIRTHDATE_NOT_SET: "No date of birth is on the account yet",
+  BIRTHDATE_UNCHANGED: "That is the date already on the account",
+  BIRTHDATE_REASON_REQUIRED: "Say why it has to change",
+  BIRTHDATE_REASON_TOO_LONG: "Keep the reason to 500 characters",
+  BIRTHDATE_REQUEST_WAITING: "A change is already being checked. Wait for the answer",
+  BIRTHDATE_REQUEST_TOO_SOON: "You can ask again 30 days after the last answer",
   BOT_HAS_NO_BIRTHDATE: "A bot goes by the date of birth of its owner",
   BIRTHDAY_YEAR_RESTRICTED: "Under 18 the year of your birthday cannot be shown to everyone",
   CONNECTION_EXPIRED: "That took too long. Try connecting again",

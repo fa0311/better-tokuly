@@ -64,14 +64,14 @@
 //! visibility and kind of viewer and requires them to agree.
 use std::collections::HashSet;
 
-use chrono::{Datelike as _, NaiveDate};
+use chrono::NaiveDate;
 use sqlx::{
     FromRow, Postgres,
     postgres::{PgArguments, PgRow},
     query::{Query, QueryAs, QueryScalar},
 };
 use tokuly_core::prelude::*;
-use tokuly_identity::age::Everyone;
+use tokuly_identity::age::{self, Everyone};
 use tokuly_proto::{common::Visibility, video::PlaybackBlock};
 use tokuly_social::graph::{self, AudienceViewer, ContentAudience};
 
@@ -85,9 +85,6 @@ pub const PRIVATE: i32 = Visibility::VISIBILITY_PRIVATE as i32;
 pub const FOLLOWERS: i32 = Visibility::VISIBILITY_FOLLOWERS as i32;
 pub const CLOSE_FRIENDS: i32 = Visibility::VISIBILITY_CLOSE_FRIENDS as i32;
 pub const CIRCLE: i32 = Visibility::VISIBILITY_CIRCLE as i32;
-
-/// Age from which age-restricted videos may be watched.
-pub const ADULT_AGE: u32 = 18;
 
 /// SQL predicate: a viewer who is neither the owner nor hidden from them is
 /// in the audience of the row in table alias `$t` (columns `owner_id`,
@@ -515,15 +512,6 @@ impl Viewer {
     }
 }
 
-/// Full years between `birthdate` and `today`.
-pub fn age_on(birthdate: NaiveDate, today: NaiveDate) -> u32 {
-    let mut years = today.year() - birthdate.year();
-    if (today.month(), today.day()) < (birthdate.month(), birthdate.day()) {
-        years -= 1;
-    }
-    years.max(0) as u32
-}
-
 /// Why the viewer may not play an age-restricted video, if so. The owner
 /// always may; everyone else needs an account with a birthdate that makes
 /// them an adult.
@@ -541,8 +529,8 @@ pub async fn age_block(
     };
     let birthdate: Option<Option<NaiveDate>> =
         sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1").bind(user_id).fetch_optional(&core.db).await?;
-    let adult = birthdate.flatten().is_some_and(|date| age_on(date, now().date_naive()) >= ADULT_AGE);
-    Ok((!adult).then_some(PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED))
+    let minor = age::minor_on(birthdate.flatten(), now().date_naive());
+    Ok(minor.then_some(PlaybackBlock::PLAYBACK_BLOCK_AGE_RESTRICTED))
 }
 
 #[cfg(test)]
@@ -669,13 +657,5 @@ mod tests {
         linked.allow_link = true;
         linked.owner_locked = true;
         assert!(friend.can_watch(&linked) && follower.can_watch(&linked) && !stranger.can_watch(&linked));
-    }
-
-    #[test]
-    fn age_is_counted_in_full_years() {
-        let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
-        assert_eq!(age_on(date(2008, 11, 21), date(2026, 11, 21)), 18);
-        assert_eq!(age_on(date(2008, 11, 22), date(2026, 11, 21)), 17);
-        assert_eq!(age_on(date(2030, 1, 1), date(2026, 11, 21)), 0);
     }
 }

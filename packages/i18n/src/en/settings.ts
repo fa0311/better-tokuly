@@ -123,7 +123,7 @@ export default {
     },
     birthdate: {
       label: "Birthday",
-      hint: "Used to check your age. It is never shown and cannot be changed",
+      hint: "Used to check your age. It is never shown",
     },
   },
 
@@ -727,12 +727,52 @@ export default {
   },
   birthdate: {
     title: "When is your birthday?",
-    lead: "We set up protections that fit your age. It cannot be changed later, so enter it correctly",
+    lead: "We set up protections that fit your age. You cannot freely change it later, so enter it correctly",
     label: "Date of birth",
     hint: "Nobody else sees it (whether your birthday shows is up to your privacy settings)",
     submit: "That's it!",
     later: "Later",
     laterHint: "Until you answer, you use Tokuly with the settings for under-18s",
+    change: {
+      title: "Date of birth",
+      linkHint: "See and change the date on your account",
+      current: "The date on your account",
+      formTitle: "If it is wrong",
+      formLead:
+        "You can correct it yourself once. A change across the ages of 13, 16 or 18, or one that makes you older while you are under 18, is decided by the Tokuly team, who read your reason.",
+      formLeadAsked:
+        "You have already corrected it yourself. Any other change is decided by the Tokuly team, who read your reason.",
+      field: "The right date of birth",
+      fieldHint: "You see what happens before you decide",
+      check: "See what happens",
+      confirmTitle: "Change it to {{date}}?",
+      confirmCorrection: "Change it",
+      confirmRequest: "Ask the team",
+      reason: "Why it has to change",
+      reasonPlaceholder: "e.g. I mistyped the year when I signed up",
+      reasonHint: "Only the team member who checks it reads this",
+      effects: {
+        once: "You can do this yourself only once. After that the team decides",
+        asked: "It changes once the team has checked it. You hear the answer in your notifications",
+        unchanged: "Your settings and what you can use do not change by themselves",
+        under18:
+          "The protections for under-18s begin right away, also while you wait. Follows and message requests from adults you do not know end, as does the connection to other servers, and none of it comes back",
+        defaults:
+          "Who sees your posts and whether people nearby can find you are narrowed to fit the age, where they are wider now",
+        under16: "Posts and streams can no longer be open to everyone, also while you wait",
+        tooYoung:
+          "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
+        private: "Nobody else is told that you changed it",
+      },
+      done: "Your date of birth is changed",
+      asked: "Sent to the team. You hear the answer in your notifications",
+      waitingTitle: "The team is checking it",
+      waitingBody:
+        "You asked to change it to {{date}}. Until it is decided, the stricter limits of the two dates apply. You hear the answer in your notifications.",
+      waitingReason: "The reason you gave",
+      laterTitle: "You cannot ask right now",
+      laterBody: "Your last request was not accepted. You can ask again from {{date}}.",
+    },
   },
 
   terms: {
@@ -752,7 +792,8 @@ export default {
   tooYoung: {
     title: "Sorry, Tokuly is for 13 and up",
     lead: "Your account opens up again on your 13th birthday. See you then!",
-    birthdate: "Your date of birth cannot be changed",
+    correct: "My date of birth is wrong",
+    back: "Back",
     deleteLead: "Want to delete the account instead? You can do that here",
     signOut: "Sign out",
   },

@@ -29,7 +29,13 @@ const ACTIONS = [
   admin.ModerationActionKind.BAN,
 ] as const;
 
-type ResolveAction = (typeof ACTIONS)[number];
+/** A change of a birthdate that a person asked for: it is put on record, or it is not. */
+const BIRTHDATE_ACTIONS = [
+  admin.ModerationActionKind.CHANGE_BIRTHDATE,
+  admin.ModerationActionKind.DISMISS,
+] as const;
+
+type ResolveAction = (typeof ACTIONS)[number] | (typeof BIRTHDATE_ACTIONS)[number];
 
 const SANCTIONS: readonly ResolveAction[] = [
   admin.ModerationActionKind.WARN,
@@ -61,6 +67,7 @@ export function ResolvePanel({
   const [reasonMissing, setReasonMissing] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
+  const aboutBirthdate = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
   const aboutAccount = moderationCase.subject?.type === common.SubjectType.USER;
   const ownerGone = !moderationCase.subjectOwner || moderationCase.subjectOwner.deleted;
   const unavailable = (candidate: ResolveAction): string | undefined => {
@@ -71,11 +78,19 @@ export function ResolvePanel({
   };
 
   const isSanction = action !== null && SANCTIONS.includes(action);
-  const needsReason = action !== null && action !== admin.ModerationActionKind.DISMISS;
+  const needsReason =
+    action !== null && action !== admin.ModerationActionKind.DISMISS && !aboutBirthdate;
+  // The person who asked is told why not, if the moderator says so.
+  const mayGiveReason = aboutBirthdate && action === admin.ModerationActionKind.DISMISS;
   // A known picture is not shown again unless the case is dismissed.
   const mustRemove = moderationCase.urgent;
   const alsoRemoves = isSanction && (removeContent || mustRemove) && !aboutAccount;
   const removes = action === admin.ModerationActionKind.REMOVE_CONTENT || alsoRemoves;
+
+  const labelOf = (candidate: ResolveAction) =>
+    aboutBirthdate && candidate === admin.ModerationActionKind.DISMISS
+      ? t("moderation.birthdate.keep")
+      : t(actionKey(candidate));
 
   const review = () => {
     if (action === null) return;
@@ -91,7 +106,7 @@ export function ResolvePanel({
     onResolve({
       action,
       removeContent: alsoRemoves,
-      reason: needsReason ? reason.trim() : "",
+      reason: needsReason || mayGiveReason ? reason.trim() : "",
       note: note.trim(),
       suspensionSeconds: action === admin.ModerationActionKind.SUSPEND ? seconds : 0,
     });
@@ -110,7 +125,7 @@ export function ResolvePanel({
           }}
           className="flex flex-col gap-1.5"
         >
-          {ACTIONS.map((candidate) => {
+          {(aboutBirthdate ? BIRTHDATE_ACTIONS : ACTIONS).map((candidate) => {
             const blocked = unavailable(candidate);
             const selected = action === candidate;
             return (
@@ -132,10 +147,12 @@ export function ResolvePanel({
                   {selected && <span className="size-2 rounded-full bg-brand" />}
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-sm font-bold">{t(actionKey(candidate))}</span>
+                  <span className="block text-sm font-bold">{labelOf(candidate)}</span>
                   <span className="block text-xs text-ink-soft">
                     {blocked ??
-                      t(`moderation.resolve.hints.${admin.ModerationActionKind[candidate]}`)}
+                      t(
+                        `moderation.${aboutBirthdate ? "birthdate" : "resolve"}.hints.${admin.ModerationActionKind[candidate]}`,
+                      )}
                   </span>
                 </span>
               </Choice>
@@ -159,10 +176,10 @@ export function ResolvePanel({
             onChange={setRemoveContent}
           />
         )}
-        {needsReason && (
+        {(needsReason || mayGiveReason) && (
           <TextArea
-            label={t("common.reason")}
-            hint={t("common.reasonHint")}
+            label={t(mayGiveReason ? "moderation.birthdate.reason" : "common.reason")}
+            hint={t(mayGiveReason ? "moderation.birthdate.reasonHint" : "common.reasonHint")}
             error={reasonMissing ? t("errors:REASON_REQUIRED") : undefined}
             value={reason}
             maxLength={REASON_MAX}
@@ -185,7 +202,9 @@ export function ResolvePanel({
         <Button
           block
           variant={
-            action === null || action === admin.ModerationActionKind.DISMISS ? "primary" : "danger"
+            action === null || action === admin.ModerationActionKind.DISMISS || aboutBirthdate
+              ? "primary"
+              : "danger"
           }
           disabled={action === null}
           loading={loading}
@@ -200,14 +219,14 @@ export function ResolvePanel({
         onOpenChange={setConfirming}
         title={t("moderation.resolve.confirmTitle")}
         confirmLabel={t("moderation.resolve.confirm")}
-        danger={action !== admin.ModerationActionKind.DISMISS}
+        danger={action !== admin.ModerationActionKind.DISMISS && !aboutBirthdate}
         loading={loading}
         onConfirm={submit}
       >
         {action !== null && (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
             <li className="font-bold">
-              {t(actionKey(action))}
+              {labelOf(action)}
               {action === admin.ModerationActionKind.SUSPEND && ` (${durationLabel(seconds)})`}
             </li>
             {removes && <li>{t("moderation.resolve.effects.removes")}</li>}
@@ -218,9 +237,13 @@ export function ResolvePanel({
                 })}
               </li>
             )}
-            <li>
-              {t("moderation.resolve.effects.reporters", { count: moderationCase.reportCount })}
-            </li>
+            {aboutBirthdate ? (
+              <li>{t("moderation.birthdate.told")}</li>
+            ) : (
+              <li>
+                {t("moderation.resolve.effects.reporters", { count: moderationCase.reportCount })}
+              </li>
+            )}
           </ul>
         )}
       </ConfirmDialog>
