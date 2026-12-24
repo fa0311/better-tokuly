@@ -102,7 +102,7 @@ function FriendActions({ friend, user }: { friend: social.Friend; user: common.U
       <ActionTiles about={name} offers={offers} runs={runs} />
       <View className="gap-1.5">
         <Text className="text-xs font-black text-ink-soft">{t("reactions.title")}</Text>
-        <ReactionBar userId={user.id} />
+        <ReactionBar userIds={[user.id]} />
       </View>
       <NudgeRow user={user} name={name} slots={offers.own} runs={runs} />
       {sheets}

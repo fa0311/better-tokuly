@@ -93,7 +93,7 @@ import { useCoveredInset, useIsWide } from "./sheet";
 import { StoryPanel, StoryTray } from "./stories";
 import { OpenSubject } from "./subject";
 import { TripChips, TripLayer, TripsPanel } from "./trips";
-import { useFocusedUserId, useMapUi } from "./ui-store";
+import { type Panel, useFocusedUserId, useMapUi } from "./ui-store";
 
 // What friends do in every feature: their own data and pictures, not in the map's first download.
 const HappeningsLayer = onDemand(() =>
@@ -118,6 +118,13 @@ const PlaceSheet = onDemand(
 );
 const PointSheet = onDemand(
   () => import("./spot").then((module) => module.PointSheet),
+  "toast",
+  "nothing",
+);
+
+// The card of a flag, with the plans or the community behind it: with the first one opened.
+const FlagSheet = onDemand(
+  () => import("./flag").then((module) => module.FlagSheet),
   "toast",
   "nothing",
 );
@@ -280,7 +287,11 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
     const covered = padding.top + padding.bottom + padding.left;
     const target = takeAim(covered > coveredBefore.current);
     coveredBefore.current = covered;
-    if (target) {
+    if (target && "points" in target) {
+      steering.current = false;
+      map.jumpTo({ padding }, AIMED);
+      fitMapToPoints(map, target.points, target, AIMED);
+    } else if (target) {
       // A sheet opened because of a tap that also flew somewhere: land there, in what is still visible.
       steering.current = false;
       map.easeTo(
@@ -1093,11 +1104,11 @@ function BottomChrome() {
 function PanelHost() {
   const wide = useIsWide();
   const top = useMapUi((state) => state.stack.at(-1));
-  const panel = top ?? (wide ? ({ kind: "friends" } as const) : null);
+  const panel: Panel | null = top ?? (wide ? { kind: "friends" } : null);
   if (!panel) return null;
   switch (panel.kind) {
     case "friends":
-      return <FriendListPanel />;
+      return <FriendListPanel key={panel.memberIds?.join()} memberIds={panel.memberIds} />;
     case "friend":
       return <FriendSheet key={panel.userId} userId={panel.userId} />;
     case "gathering":
@@ -1120,6 +1131,8 @@ function PanelHost() {
       return <PointSheet key={`${panel.point.lat},${panel.point.lng}`} point={panel.point} />;
     case "post":
       return <PostCard key={panel.post.id} thing={panel.thing} post={panel.post} />;
+    case "flag":
+      return <FlagSheet key={panel.flag.id} flag={panel.flag} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
   }

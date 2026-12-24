@@ -51,7 +51,9 @@ their ghost rule.
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
   opens `/map?sos=<id>`.
 - The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
-  `?post=<kind>:<id>` (something posted, where it happened; the address says no place) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
+  `?group=<conversation id>` (the viewer's friends in a group chat: the list of them, with the map around those who have
+  a pin; nothing is said of its other members), `?post=<kind>:<id>` (something posted, where it happened; the address
+  says no place) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
   On the web a post's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload

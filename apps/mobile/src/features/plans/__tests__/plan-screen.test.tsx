@@ -6,7 +6,7 @@ import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import type { ReactNode } from "react";
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -167,14 +167,11 @@ describe("PlanScreen", () => {
     expect(await screen.findByText("あなたの返事")).toBeOnTheScreen();
   });
 
-  it("starts the way to its place in the map app", async () => {
+  it("starts the way to its place", async () => {
     signIn();
-    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("action-wayThere")));
-    expect(openURL).toHaveBeenCalledWith(
-      expect.stringMatching(/^(geo:35\.66,139\.7\?q=|maps:\?ll=35\.66,139\.7&q=)/),
-    );
+    expect(await screen.findByTestId("trip-sheet")).toHaveTextContent(/駅前カラオケ/);
   });
 
   it("returns to the plans list after leaving a plan opened without navigation history", async () => {

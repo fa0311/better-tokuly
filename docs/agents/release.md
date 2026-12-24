@@ -55,9 +55,18 @@ what counts.
   one-minute videos about 10 hours for 1080p and 45 for 4K on a server with a card, and room for the new renditions beside
   the old ones for a day (140 and 740 GB). It needs no quiet hours, since uploads go first
   ([`hardware.md`](../operate/hardware.md#encoding-older-videos-again)). The first release with it counts every video before it as older.
-- The first release with partitioned events: its worker also works off what the release before had published
-  (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of the server are updated
-  together. The release after it removes that module and this line.
+- The first release with partitioned events (one entity's events in order): its worker also works off what the
+  release before had published (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of
+  the server are updated together. Nothing is lost or handled twice while both run: a row both relays publish has one
+  ID, which the stream takes once; the old consumers read only the old subjects and the new ones only the new; the
+  numbering at the commit is the table's trigger (`0004_core_outbox_commit_order.sql`), so it holds for the old
+  processes' events too. An old and a new event of one entity can cross until the drain is done. Going back leaves the
+  events on the new subjects that were not handled yet unread.
+  The release after it removes `events/drain.rs` with its two uses in `events/consumer.rs` (`create_all` then starts
+  every partition at `ConsumeOptions::start`), its test (`old_events_are_drained_by_the_consumer_they_were_waiting_for`),
+  and this line. `events::parse_subject` and `redrive_subject` stop knowing subjects without a partition only once
+  the longest dead-letter retention has passed. The consumers' guards stay
+  ([which and why](../develop/backend/cross-domain.md#guards)).
 - The first release with jobs in PostgreSQL: its worker carries over what the release before queued on the bus
   (`carry_over_from_bus` in `backend/crates/core/src/jobs/drain.rs`), and a trigger turns the webhook retries its
   instances still schedule into jobs (`2407_dev_webhook_jobs.sql`). The release after it removes that module,

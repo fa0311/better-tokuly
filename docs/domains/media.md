@@ -117,7 +117,9 @@ pictures and videos as media assets.
   (`apps/mobile/src/features/media/prepare.ts`). Where a photo was taken is removed here: the renditions have no
   metadata. The original, metadata included, stays in the private bucket; no reader of the content gets it.
 - Processing failures (of the first step, where there are two) are retried a few times for infrastructure errors, then
-  the asset fails with `PROCESSING_FAILED`; a rejected input fails at once.
+  the asset fails with `PROCESSING_FAILED`; a rejected input fails at once. An ffmpeg that gets no further for ten
+  minutes is ended and counts as such a failure: in a container that is just too small it is not killed, it reads its
+  own code from the disk again and again.
 
 ### Pictures are copied, videos are asked for
 

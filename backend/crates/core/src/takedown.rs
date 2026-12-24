@@ -450,7 +450,7 @@ pub async fn is_subject_kept<'e, E: sqlx::PgExecutor<'e>>(
     .await?)
 }
 
-/// Whether the takedown of this subject was reversed after `at`: an event of
+/// Whether the takedown of this subject was reversed after `at` (`Event::committed_at`): an event of
 /// its removal that is only handled now must not delete it again.
 pub async fn was_restored_after<'e, E: sqlx::PgExecutor<'e>>(
     executor: E,

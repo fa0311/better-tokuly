@@ -451,7 +451,7 @@ impl Notify {
     /// Mirrors the "mute this friend" preference of the social domain.
     pub async fn handle_friend_prefs_changed(&self, event: &Event) -> AppResult<()> {
         let change: FriendPrefsChanged = event.data()?;
-        set_mute_state(&self.core.db, change.user_id, change.friend_id, change.muted, event.occurred_at).await?;
+        set_mute_state(&self.core.db, change.user_id, change.friend_id, change.muted, event.committed_at()).await?;
         Ok(())
     }
 }

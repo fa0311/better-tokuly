@@ -335,6 +335,27 @@ async fn who_reacted_leaves_out_blocks_and_mutes() {
     .await;
     assert_eq!(names(ctx.reactors(Some(&viewer), &video, "").await).len(), 2);
 
+    // Two changes whose transactions cross: the one that committed last holds.
+    let change = |muted: bool| {
+        let data = serde_json::json!({ "user_id": viewer.id, "muted_user_id": bob.id, "muted": muted });
+        ("notify.mute.changed", data)
+    };
+    let key = tokuly_core::events::Key::of("user", viewer.id);
+    let [first, last] = ctx.app.crossing(key, change(false), change(true)).await;
+    // The changes above were made up to five seconds from now.
+    sqlx::query("DELETE FROM engagement_mutes WHERE user_id = $1")
+        .bind(viewer.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    for event in [first.clone(), last.clone(), first] {
+        ctx.engagement.handle_event(event).await.unwrap();
+    }
+    assert_eq!(names(ctx.reactors(Some(&viewer), &video, "").await), [carol.handle.as_str()]);
+    let lifted = change(false);
+    ctx.deliver_at(lifted.0, lifted.1, at + chrono::Duration::seconds(10)).await;
+    assert_eq!(names(ctx.reactors(Some(&viewer), &video, "").await).len(), 2);
+
     // A block hides both ways.
     ctx.block(&carol, &viewer).await;
     assert_eq!(names(ctx.reactors(Some(&viewer), &video, "").await), [bob.handle.as_str()]);

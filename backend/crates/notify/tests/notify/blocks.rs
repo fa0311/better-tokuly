@@ -126,3 +126,45 @@ async fn a_push_queued_before_a_block_or_mute_is_not_sent() {
     assert_eq!(ctx.notify.deliver_push(&from_dave).await.unwrap().delivered, 0);
     assert!(stub.requests().is_empty());
 }
+
+/// The transaction of the unblock began and wrote its event before that of
+/// the block, and committed after it: the two people are not in a block.
+#[tokio::test]
+async fn the_block_or_unblock_that_committed_last_holds() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let pair = serde_json::json!({ "user_id": alice.id, "blocked_id": bob.id });
+    let [block, unblock] = ctx
+        .app
+        .crossing(
+            tokuly_core::events::Key::pair(alice.id, bob.id),
+            ("social.user.blocked", pair.clone()),
+            ("social.user.unblocked", pair),
+        )
+        .await;
+    assert_eq!((block.topic.as_str(), unblock.topic.as_str()), ("social.user.blocked", "social.user.unblocked"));
+    ctx.notify.handle_event(block.clone()).await.unwrap();
+    assert!(is_dropped(&ctx.deliver(&chat_message(&alice, &bob)).await));
+    ctx.notify.handle_event(unblock).await.unwrap();
+    assert!(!is_dropped(&ctx.deliver(&chat_message(&alice, &bob)).await));
+
+    // Sent round again from the dead letters, the block is the older one.
+    ctx.notify.handle_event(block).await.unwrap();
+    assert!(!is_dropped(&ctx.deliver(&chat_message(&alice, &bob)).await));
+}
+
+/// The same for the friend preference the mutes are mirrored from.
+#[tokio::test]
+async fn the_friend_mute_that_committed_last_holds() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    let topic = "social.friend.prefs_changed";
+    let prefs = |muted: bool| serde_json::json!({ "user_id": alice.id, "friend_id": bob.id, "favorite": false, "muted": muted });
+    let key = tokuly_core::events::Key::pair(alice.id, bob.id);
+    let [muted, unmuted] = ctx.app.crossing(key, (topic, prefs(true)), (topic, prefs(false))).await;
+    assert_eq!(muted.data["muted"], true);
+    for event in [muted.clone(), unmuted, muted] {
+        ctx.notify.handle_event(event).await.unwrap();
+    }
+    assert!(!is_dropped(&ctx.deliver(&chat_message(&alice, &bob)).await));
+}

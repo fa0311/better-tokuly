@@ -21,6 +21,8 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
 - A multi-step change runs in one transaction (`core.db.begin()`), with its events emitted on the same
   transaction ([events](cross-domain.md#events)). Inside a transaction, read on the transaction, not the
   pool: holding one connection while waiting for another starves the pool under load.
+- Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under a lock while a transaction commits,
+  and a second deferred check could deadlock with it ([keys and order](cross-domain.md#keys-and-order)).
 
 ## Migrations
 

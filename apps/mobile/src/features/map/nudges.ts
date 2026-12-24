@@ -35,12 +35,12 @@ async function send(request: () => Promise<unknown>, done: string): Promise<bool
 }
 
 export const throwReaction = (
-  userId: string,
+  userIds: string[],
   reaction: { kind: social.MapReactionKind; emoji?: string; stampId?: string },
   intensity: number,
 ) =>
   send(
-    () => interactionClient().sendMapReaction({ userIds: [userId], intensity, ...reaction }),
+    () => interactionClient().sendMapReaction({ userIds, intensity, ...reaction }),
     t("reactions.sent"),
   );
 

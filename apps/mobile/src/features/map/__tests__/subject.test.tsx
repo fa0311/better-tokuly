@@ -50,12 +50,14 @@ jest.mock("../happenings/sources", () => ({
 const mockListFriends = jest.fn();
 const mockListGatherings = jest.fn();
 const mockGetPlace = jest.fn();
+const mockListMembers = jest.fn();
 jest.mock("#/lib/api", () => ({
   api: () => ({
     service: () => ({
       getActiveSos: async () => ({ friends: [] }),
       listFriends: () => mockListFriends(),
       listGatherings: () => mockListGatherings(),
+      listMembers: () => mockListMembers(),
       getPlace: (request: unknown) => mockGetPlace(request),
       getGhostSettings: async () => ({ overrides: {} }),
     }),
@@ -120,9 +122,42 @@ describe("a link to the map", () => {
     await waitFor(() => expect(screen.getByTestId("gathering-panel")).toBeOnTheScreen());
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/カフェ/);
     expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] }));
+    // They stand together on the map too, and a plan starts with them, there.
+    expect(screen.getByTestId("gathering-pin")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("action-plan"));
+    expect(router.push).toHaveBeenLastCalledWith(
+      "/plans/new?invite=aoi&at=35%2C139&name=%E3%82%AB%E3%83%95%E3%82%A7",
+    );
     await act(async () => gatheringEnded(queryClient, "g1"));
     await waitFor(() => expect(screen.queryByTestId("gathering-panel")).toBeNull());
     expect(screen.getByTestId("map-sheet")).toHaveTextContent(/解散/);
+  });
+
+  it("opens the friends in a group, and goes to the ones who have a pin once they are there", async () => {
+    const ren = { id: "ren", handle: "ren", displayName: "れん" };
+    const mio = { id: "mio", handle: "mio", displayName: "みお" };
+    mockListFriends.mockResolvedValue({
+      friends: [aoi, ren, mio].map((user) => create(social.FriendSchema, { user })),
+    });
+    mockListMembers.mockResolvedValue({
+      members: ["me", "aoi", "ren", "stranger"].map((id) => ({ user: { id } })),
+    });
+    await openWith({ group: "c1" });
+    await waitFor(() => expect(screen.getByTestId("map-friend-aoi")).toBeOnTheScreen());
+    expect(screen.getByTestId("map-friend-ren")).toBeOnTheScreen();
+    expect(screen.queryByTestId("map-friend-mio")).toBeNull();
+    expect(mockEaseTo).not.toHaveBeenCalled();
+    await act(async () => {
+      useLocations.getState().setSnapshot(
+        create(geo.ListFriendLocationsResponseSchema, {
+          locations: [{ userId: "aoi", position: { lat: 35, lng: 139 } }],
+        }),
+        useLocations.getState().askSnapshot(),
+      );
+    });
+    await waitFor(() =>
+      expect(mockEaseTo).toHaveBeenCalledWith(expect.objectContaining({ center: [139, 35] })),
+    );
   });
 
   it("opens a place where it is, with the way to its page", async () => {

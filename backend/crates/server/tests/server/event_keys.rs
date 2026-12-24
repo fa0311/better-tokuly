@@ -16,8 +16,8 @@ const WRITTEN_BY_SQL: &[(&str, &str, &str)] = &[
     ("identity/src/totp.rs", "identity.user.recovery_codes_revoked", "user"),
 ];
 
-/// Where `emit` itself and its wrapper are.
-const NO_PRODUCERS: &[&str] = &["core/src/events.rs", "core/src/core.rs"];
+/// Where `emit` itself, its wrapper and the helper of the tests are.
+const NO_PRODUCERS: &[&str] = &["core/src/events.rs", "core/src/core.rs", "testkit/src/lib.rs"];
 
 type Keys = BTreeMap<String, BTreeSet<String>>;
 

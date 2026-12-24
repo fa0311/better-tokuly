@@ -14,6 +14,7 @@ export {
   dropMember,
   dropReply,
   dropThread,
+  eventInLists,
   patchReplies,
   patchThread,
   refreshMembership,

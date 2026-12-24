@@ -31,7 +31,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
   event: [{ id: "e1", community: "cats", at: AT }],
   community: [{ handle: "cats" }],
   group: [{ conversationId: "c1" }],
-  gathering: [{ id: "g1", memberIds: ["u1", "u2"] }],
+  gathering: [{ id: "g1", memberIds: ["u1", "u2"], at: { ...AT, name: "駅" } }],
   ownPin: [{}],
   hangout: [{ id: "h1" }],
   media: [{ file: "/media/a.webp" }],

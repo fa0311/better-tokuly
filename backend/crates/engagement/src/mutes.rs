@@ -19,8 +19,8 @@ use tokuly_core::prelude::*;
 use crate::Engagement;
 
 impl Engagement {
-    /// Applies a mute or unmute of `muted_user_id` by `user_id` that
-    /// happened at `at`, unless a newer change of the pair is already known.
+    /// Applies a mute or unmute of `muted_user_id` by `user_id` that was
+    /// committed at `at`, unless a newer change of the pair is already known.
     pub(crate) async fn on_mute_changed(
         &self,
         user_id: Uuid,

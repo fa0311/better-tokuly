@@ -139,7 +139,7 @@ impl Geo {
                 let mut conn = self.core.db.acquire().await?;
                 let subject = (deleted.subject_type, deleted.subject_id);
                 // Deleted by a takedown that was reversed since: it is back.
-                if takedown::was_restored_after(&mut *conn, subject.0, subject.1, event.occurred_at).await? {
+                if takedown::was_restored_after(&mut *conn, subject.0, subject.1, event.committed_at()).await? {
                     return Ok(());
                 }
                 self.forget(&mut conn, subject).await

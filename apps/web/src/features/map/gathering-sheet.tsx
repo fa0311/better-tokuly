@@ -1,15 +1,18 @@
-import { toMillis } from "@tokuly/api";
+import { type geo, toMillis } from "@tokuly/api";
+import { gatheringOffers } from "@tokuly/core/actions";
 import { UserHandle, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { ActionTiles, useWayThere } from "#/features/engagement";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
+import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { useGatherings, useNow } from "./data";
 import { ReactionBar } from "./reaction-bar";
 import { MapSheet, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
 
-/** Who is in a gathering, for how long, and a way to throw something at all of them at once. */
+/** What to do with everyone in a gathering at once, who they are and for how long, and things to throw at them. */
 export function GatheringSheet({ id }: { id: string }) {
   const { t } = useTranslation("map");
   const { data } = useGatherings();
@@ -45,6 +48,7 @@ export function GatheringSheet({ id }: { id: string }) {
       onBack={stack.length > 1 ? back : undefined}
       onClose={close}
     >
+      <GatheringActions gathering={gathering} />
       <SheetSection title={t("gathering.members")}>
         <ul className="space-y-1">
           {gathering.members.map((member) => {
@@ -83,5 +87,26 @@ export function GatheringSheet({ id }: { id: string }) {
         </SheetSection>
       )}
     </MapSheet>
+  );
+}
+
+/** The gathering's actions of `@tokuly/core/actions`; the bar to throw things stands below. */
+function GatheringActions({ gathering }: { gathering: geo.Gathering }) {
+  const { t } = useTranslation("map");
+  const myId = useMe()?.user?.id;
+  const own = useLocations((state) => state.own);
+  const { center, members, placeName } = gathering;
+  const wayThere = useWayThere(
+    center && { lat: center.lat, lng: center.lng, name: placeName || t("spot.title") },
+  );
+  return (
+    <div className="pt-1">
+      <ActionTiles
+        offers={gatheringOffers(gathering, myId, own, "web")}
+        about={t("gathering.count", { count: members.length })}
+        runs={{ wayThere: wayThere.open }}
+      />
+      {wayThere.dialog}
+    </div>
   );
 }

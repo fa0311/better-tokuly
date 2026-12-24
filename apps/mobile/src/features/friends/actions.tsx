@@ -108,7 +108,7 @@ export function useFriendActions(
         <AlertSheet visible={asked === "alert"} onClose={close} subject={{ id: user.id, name }} />
         <HangoutForm visible={asked === "hangout"} onClose={close} invited={[user]} />
         <TitledSheet visible={asked === "react"} onClose={close} title="reactions.title">
-          <ReactionBar userId={user.id} />
+          <ReactionBar userIds={[user.id]} />
         </TitledSheet>
         <TitledSheet
           visible={asked === "ghost"}

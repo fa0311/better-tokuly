@@ -25,7 +25,7 @@ How a request is handled, in order (consumer `notify`, worker processes):
    records). The sender's budget is checked first, so one person's flood spends only their own.
 
 The consumer is idempotent on the event ID (`notify_processed_events`, in the transaction of the inbox entry);
-events with the same collapse key handled out of order discard the older one. Texts are stored in Japanese and
+of two events with the same collapse key the one whose transaction began later stays. Texts are stored in Japanese and
 English and picked when read: `users.locale` for inbox and realtime, the device's locale (else the account's) for
 push.
 

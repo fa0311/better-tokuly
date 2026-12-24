@@ -21,7 +21,7 @@ export interface Host extends PinHost {
 }
 
 /** What lies over what: the rings under the faces they go around, the stickers over them, what bursts out on top. */
-export const LAYERS = { place: 0, ring: 1, pin: 2, sticker: 3, pop: 4 };
+export const LAYERS = { place: 0, ring: 1, own: 2, pin: 3, sticker: 4, pop: 5 };
 
 /** The width of a face on a pin (`UserFace` `md`). */
 export const FACE_POINTS = 44;

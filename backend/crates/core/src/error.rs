@@ -91,6 +91,13 @@ impl AppError {
         self
     }
 
+    /// [`Self::internal`] for a failure that is an outage ([`Self::is_outage`])
+    /// though nothing about `source` itself tells: another service that
+    /// answered with a failure of its own.
+    pub fn outage(source: impl Into<anyhow::Error>) -> Self {
+        Self::internal(Outage(source.into()))
+    }
+
     /// Whether doing the same again fails the same way: the input itself is
     /// wrong. Everything else may pass: a dependency comes back, a limit runs
     /// out, a setting is changed, a bug is fixed by the next deployment. "Not
@@ -99,6 +106,15 @@ impl AppError {
     /// with this how often an event is tried.)
     pub fn is_permanent(&self) -> bool {
         self.code == ErrorCode::InvalidArgument
+    }
+
+    /// Whether something the work needs (the database, the bus, another
+    /// service) did not answer, so that other work fails too until it is back.
+    /// Errors that say so ([`Self::unavailable`], [`Self::outage`]), or whose
+    /// cause is a connection that failed or a server that cannot work.
+    pub fn is_outage(&self) -> bool {
+        self.code == ErrorCode::Unavailable
+            || self.source.as_ref().is_some_and(|source| source.chain().any(is_outage_cause))
     }
 
     pub fn is_not_found(&self) -> bool {
@@ -116,14 +132,90 @@ impl AppError {
     }
 }
 
-/// For an answer several callers wait for: the copy keeps the cause as its text.
+/// Marks its cause as an outage ([`AppError::outage`]).
+#[derive(Debug)]
+struct Outage(anyhow::Error);
+
+impl fmt::Display for Outage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for Outage {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
+
+/// Whether PostgreSQL says with this code that it cannot work at present:
+/// connection exceptions (08), no disk, memory or connections left (53), a
+/// server that shuts down or starts (57P), errors of its files (58), and one
+/// that only reads, as a standby does until it takes over (25006).
+fn is_postgres_outage(code: &str) -> bool {
+    ["08", "53", "57P", "58"].iter().any(|class| code.starts_with(class)) || code == "25006"
+}
+
+/// The same for Valkey: it is still loading, only a replica, or its cluster
+/// is incomplete.
+fn is_valkey_outage(kind: redis::ErrorKind) -> bool {
+    use redis::ServerErrorKind::{BusyLoading, ClusterDown, MasterDown, ReadOnly, TryAgain};
+
+    matches!(kind, redis::ErrorKind::Server(BusyLoading | ClusterDown | MasterDown | ReadOnly | TryAgain))
+}
+
+fn is_outage_cause(cause: &(dyn std::error::Error + 'static)) -> bool {
+    use std::io::ErrorKind;
+
+    if cause.is::<Outage>() {
+        return true;
+    }
+    if let Some(e) = cause.downcast_ref::<sqlx::Error>() {
+        return match e {
+            sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::WorkerCrashed => true,
+            sqlx::Error::Database(e) => e.code().is_some_and(|code| is_postgres_outage(&code)),
+            _ => false, // an I/O error is the next link of the chain
+        };
+    }
+    if let Some(e) = cause.downcast_ref::<redis::RedisError>() {
+        return e.is_io_error()
+            || e.is_timeout()
+            || e.is_connection_dropped()
+            || e.is_connection_refusal()
+            || is_valkey_outage(e.kind());
+    }
+    if let Some(e) = cause.downcast_ref::<reqwest::Error>() {
+        return e.is_connect() || e.is_timeout();
+    }
+    cause.downcast_ref::<std::io::Error>().is_some_and(|e| {
+        matches!(
+            e.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::NotConnected
+                | ErrorKind::BrokenPipe
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::TimedOut
+                | ErrorKind::UnexpectedEof
+        )
+    })
+}
+
+/// For an answer several callers wait for: the copy keeps the cause as its text,
+/// and whether it is an outage.
 impl Clone for AppError {
     fn clone(&self) -> Self {
+        let outage = self.is_outage();
         Self {
             code: self.code,
             reason: self.reason.clone(),
             message: self.message.clone(),
-            source: self.source.as_ref().map(|source| anyhow::anyhow!("{source:#}")),
+            source: self.source.as_ref().map(|source| {
+                let text = anyhow::anyhow!("{source:#}");
+                if outage { Outage(text).into() } else { text }
+            }),
             detail: self.detail.clone(),
         }
     }
@@ -228,4 +320,39 @@ macro_rules! ensure {
             return Err($crate::error::AppError::$kind($reason, format!($($arg)+)).into());
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_outage_is_told_from_an_error_of_the_work_itself() {
+        let io = |kind| std::io::Error::new(kind, "io");
+        assert!(AppError::unavailable("DOWN", "down").is_outage());
+        assert!(AppError::from(sqlx::Error::PoolTimedOut).is_outage());
+        assert!(AppError::from(sqlx::Error::Io(io(std::io::ErrorKind::ConnectionReset))).is_outage());
+        assert!(AppError::from(redis::RedisError::from(io(std::io::ErrorKind::BrokenPipe))).is_outage());
+        let wrapped = anyhow::Error::new(io(std::io::ErrorKind::ConnectionRefused)).context("the engine");
+        assert!(AppError::internal(wrapped).is_outage(), "however deep the cause lies");
+
+        let said = AppError::outage(anyhow::anyhow!("answered 503").context("the store"));
+        assert!(said.is_outage() && said.clone().is_outage());
+        assert_eq!(said.code, ErrorCode::Internal, "clients see what they saw");
+        assert!(said.to_string().ends_with("the store: answered 503"), "{said}");
+        for code in ["08006", "53100", "53300", "57P03", "58030", "25006"] {
+            assert!(is_postgres_outage(code), "{code}");
+        }
+        assert!(is_valkey_outage(redis::ErrorKind::Server(redis::ServerErrorKind::BusyLoading)));
+
+        for code in ["40P01", "40001", "23505", "57014", "42703"] {
+            assert!(!is_postgres_outage(code), "{code}");
+        }
+        assert!(!is_valkey_outage(redis::ErrorKind::UnexpectedReturnType));
+        assert!(!AppError::from(io(std::io::ErrorKind::NotFound)).is_outage(), "a file that is missing");
+        assert!(!AppError::from(sqlx::Error::ColumnNotFound("n".into())).is_outage());
+        assert!(!AppError::from(sqlx::Error::RowNotFound).is_outage());
+        assert!(!AppError::internal(anyhow::anyhow!("a bug")).is_outage());
+        assert!(!AppError::invalid("BAD", "bad").is_outage());
+    }
 }

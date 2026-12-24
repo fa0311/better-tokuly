@@ -70,10 +70,12 @@ struct OutboxRow {
 /// `seq`. Any number of instances may run: one holds the lock and works, the
 /// others stand by and take over when its connection ends.
 ///
-/// `seq` is given out when a row is inserted, so two transactions that
-/// serialize on an entity get theirs in the order they commit; a row of a
-/// transaction still open is not visible, and it cannot be about an entity
-/// whose later event has already committed.
+/// `seq` is given out while a transaction commits, one transaction at a time
+/// (`0004_core_outbox_commit_order.sql`): a row that can be seen has a lower
+/// one than every row that cannot be seen yet. So the rows leave in the order
+/// of the commits, and none is passed over. Two relays at a time could keep
+/// that only by dividing the keys between them; one is far from being the
+/// slowest part (`events_throughput.rs`).
 ///
 /// Each event is published at least once. A round repeated after a failure
 /// publishes the same event IDs again, which the stream drops within its

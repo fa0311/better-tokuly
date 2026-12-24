@@ -46,9 +46,36 @@ export function crowdsAt(
   }));
 }
 
-/** `[west, south, east, north]` around a crowd, for the camera. */
-export function boundsOf(crowd: Crowd): [number, number, number, number] {
-  const lngs = crowd.members.map((member) => member.position?.lng ?? crowd.lng);
-  const lats = crowd.members.map((member) => member.position?.lat ?? crowd.lat);
+/**
+ * The gatherings as crowds of their own: their members stand together at any zoom, in the middle of
+ * them. Whoever has an SOS running (`apart`) keeps a pin of their own.
+ */
+export function gatheringCrowds(
+  gatherings: readonly geo.Gathering[],
+  pins: geo.FriendLocation[],
+  apart: ReadonlySet<string> = new Set(),
+): (Crowd & { gathering: geo.Gathering })[] {
+  return gatherings.flatMap((gathering) => {
+    const { id, center, members } = gathering;
+    if (!center) return [];
+    const ids = new Set(members.map(({ user }) => user?.id));
+    return [
+      {
+        key: `gathering:${id}`,
+        gathering,
+        lng: center.lng,
+        lat: center.lat,
+        members: pins.filter(({ userId }) => ids.has(userId) && !apart.has(userId)),
+        partsAt: Number.POSITIVE_INFINITY,
+      },
+    ];
+  });
+}
+
+/** `[west, south, east, north]` around these pins, for the camera. */
+export function boundsOf(pins: readonly geo.FriendLocation[]): [number, number, number, number] {
+  const points = pins.flatMap(({ position }) => (position ? [position] : []));
+  const lngs = points.map(({ lng }) => lng);
+  const lats = points.map(({ lat }) => lat);
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
 }

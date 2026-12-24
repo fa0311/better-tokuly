@@ -26,10 +26,10 @@ const chargeSince = (startedAt: number) =>
   Math.min(5, 1 + Math.floor((Date.now() - startedAt) / CHARGE_STEP_MS));
 
 /**
- * Things to throw at a friend's pin, as the web's bar: hearts, eyes, "let's hang out", any emoji,
+ * Things to throw at friends' pins (all of `userIds` at once), as the web's bar: hearts, eyes, "let's hang out", any emoji,
  * a stamp. A tap sends a small one; holding charges it up to a big one.
  */
-export function ReactionBar({ userId }: { userId: string }) {
+export function ReactionBar({ userIds }: { userIds: string[] }) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   const [charge, setCharge] = useState<{ key: string; level: number } | null>(null);
@@ -65,7 +65,7 @@ export function ReactionBar({ userId }: { userId: string }) {
               onPressOut={letGo}
               onPress={() =>
                 void throwReaction(
-                  userId,
+                  userIds,
                   { kind },
                   chargeSince(hold.current?.startedAt ?? Date.now()),
                 )
@@ -99,7 +99,7 @@ export function ReactionBar({ userId }: { userId: string }) {
         onClose={() => setPicking(null)}
         onPick={(emoji) => {
           setPicking(null);
-          void throwReaction(userId, { kind: social.MapReactionKind.EMOJI, emoji }, 2);
+          void throwReaction(userIds, { kind: social.MapReactionKind.EMOJI, emoji }, 2);
         }}
       />
       <StampPicker
@@ -107,7 +107,7 @@ export function ReactionBar({ userId }: { userId: string }) {
         onClose={() => setPicking(null)}
         onPick={(stamp) => {
           setPicking(null);
-          void throwReaction(userId, { kind: social.MapReactionKind.STAMP, stampId: stamp.id }, 2);
+          void throwReaction(userIds, { kind: social.MapReactionKind.STAMP, stampId: stamp.id }, 2);
         }}
       />
     </View>

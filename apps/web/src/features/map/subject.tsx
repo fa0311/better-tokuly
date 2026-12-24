@@ -7,21 +7,28 @@ import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { useFlyTo, useFlyToUser } from "./camera";
-import { friendClient, locationClient, placeClient, safetyClient } from "./data";
-import { useMapUi } from "./ui-store";
+import { useFlyTo, useFlyToUsers } from "./camera";
+import {
+  conversationClient,
+  friendClient,
+  locationClient,
+  placeClient,
+  safetyClient,
+} from "./data";
+import { type Panel, useMapUi } from "./ui-store";
 
 const clients = {
   safety: safetyClient,
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  conversations: conversationClient,
 };
 
 /**
  * Opens what the address is about, once: the friend's sheet with the map on
  * their pin, for an SOS the person in need, for one's own the panel that ends it,
- * a gathering's, a place's or a point's sheet.
+ * a gathering's, a place's or a point's sheet, the list of a group's friends with the map around them.
  * The page's address is the plain map again afterwards (`onTaken`), so that the same
  * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open.
  * Only then does anything open: a sheet over the old address would leave it in the history, and back
@@ -38,10 +45,12 @@ export function OpenSubject({
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   const flyTo = useFlyTo();
-  const flyToUser = useFlyToUser();
-  /** Whose pin the map goes to as soon as it is there. */
-  const [following, follow] = useState<string | null>(null);
-  const known = useLocations((state) => Boolean(following && state.friends[following]?.position));
+  const flyToUsers = useFlyToUsers();
+  /** Whose pins the map goes to as soon as one is there, while their panel is open. */
+  const [following, follow] = useState<{ panel: Panel; userIds: string[] } | null>(null);
+  const known = useLocations((state) =>
+    Boolean(following?.userIds.some((id) => state.friends[id]?.position)),
+  );
   /** The newest subject: an answer about one before it opens nothing any more. */
   const asked = useRef<MapSubject | null>(null);
 
@@ -65,6 +74,10 @@ export function OpenSubject({
       ([found]) => {
         if (asked.current !== subject) return;
         const { open } = useMapUi.getState();
+        const openAnd = (panel: Panel, userIds: string[]) => {
+          open(panel);
+          follow({ panel, userIds });
+        };
         switch (found?.kind) {
           case undefined:
             toast(t("subject.gone"));
@@ -73,8 +86,10 @@ export function OpenSubject({
             open({ kind: "safety" });
             break;
           case "friend":
-            open({ kind: "friend", userId: found.userId });
-            follow(found.userId);
+            openAnd({ kind: "friend", userId: found.userId }, [found.userId]);
+            break;
+          case "group":
+            openAnd({ kind: "friends", memberIds: found.userIds }, found.userIds);
             break;
           case "gathering": {
             const { id, center } = found.gathering;
@@ -107,8 +122,7 @@ export function OpenSubject({
     if (!following || !known) return;
     follow(null);
     // Unless they were put away, or something else was opened, before their place was known.
-    const top = useMapUi.getState().stack.at(-1);
-    if (top?.kind === "friend" && top.userId === following) flyToUser(following);
+    if (useMapUi.getState().stack.at(-1) === following.panel) flyToUsers(following.userIds);
   }, [following, known]);
 
   // Left the map: nothing opens behind the next page.
