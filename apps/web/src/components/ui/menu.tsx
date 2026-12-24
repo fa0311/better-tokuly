@@ -1,6 +1,14 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { useBackToClose } from "#/lib/overlay-history";
@@ -302,5 +310,228 @@ export function ContextActions({
         <MenuSheet {...{ open, title, description, actions, quick }} onOpenChange={setOpen} />
       )}
     </>
+  );
+}
+
+/** One setting of a `SettingsMenu`: a value among several. */
+export interface MenuSetting<Value extends string | number = string | number> {
+  key: string;
+  label: string;
+  value: Value;
+  choices: { value: Value; label: string /** The language of its label. */; lang?: string }[];
+  /** What its entry says is chosen, where that is more than the choice's label. */
+  now?: string;
+  disabled?: boolean;
+  onChange(value: Value): void;
+}
+
+/** Checks a setting's value against its own choices, before settings of several kinds share a list. */
+export const menuSetting = <Value extends string | number>(
+  setting: MenuSetting<Value>,
+): MenuSetting => setting;
+
+const chosenOf = ({ now, choices, value }: MenuSetting) =>
+  now ?? choices.find((choice) => choice.value === value)?.label ?? "";
+
+/** The menu lies on a picture: dark in both themes. The player it may be drawn in has no line height. */
+const ON_PICTURE = "leading-normal border-0 bg-black/90 text-white backdrop-blur";
+const ON_PICTURE_ENTRY =
+  "flex h-10 shrink-0 cursor-default select-none items-center gap-2 rounded-xl px-3 text-sm font-bold outline-none data-[disabled]:opacity-40 data-[highlighted]:bg-white/15 data-[popup-open]:bg-white/15";
+
+interface SettingsMenuProps {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  trigger: ReactElement<Record<string, unknown>>;
+  /** Its name, and on a phone the heading of the sheet. */
+  title: string;
+  settings: MenuSetting[];
+  /** Where it is drawn (default: the end of the page): what fills the screen in fullscreen. */
+  container?: RefObject<HTMLElement | null>;
+  "data-testid"?: string;
+}
+
+/**
+ * Settings on a picture (the player's gear): each entry opens the choices of one setting, and a pick
+ * applies it and closes the menu. A menu whose choices are submenus on a wide screen, a sheet with a
+ * page per setting on a phone. The page behind stays as it is, its scroll bar too (`modal`).
+ */
+export function SettingsMenu(props: SettingsMenuProps) {
+  const { open, onOpenChange, trigger, title, settings, container, "data-testid": testId } = props;
+  const wide = useWideWhileOpen(open);
+  useBackToClose(open && wide, () => onOpenChange(false));
+  if (!wide) return <SettingsSheet {...props} />;
+  return (
+    <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange(next)} modal={false}>
+      <BaseMenu.Trigger render={trigger} />
+      <BaseMenu.Portal container={container}>
+        <BaseMenu.Positioner
+          side="top"
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          // The player's own layer passes the pointer through to the picture.
+          className="pointer-events-auto z-50 outline-none"
+        >
+          <BaseMenu.Popup
+            aria-label={title}
+            data-testid={testId}
+            className={cn(POPUP, "w-60 shadow-none", ON_PICTURE)}
+          >
+            {settings.map((setting) => (
+              <SettingSubmenu key={setting.key} setting={setting} container={container} />
+            ))}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  );
+}
+
+function SettingSubmenu({
+  setting,
+  container,
+}: {
+  setting: MenuSetting;
+  container?: RefObject<HTMLElement | null>;
+}) {
+  return (
+    <BaseMenu.SubmenuRoot>
+      <BaseMenu.SubmenuTrigger disabled={setting.disabled} className={ON_PICTURE_ENTRY}>
+        <span className="flex-1">{setting.label}</span>
+        <span className="max-w-24 truncate text-white/70">{chosenOf(setting)}</span>
+        <ChevronRight className="size-4 text-white/70 rtl:-scale-x-100" aria-hidden />
+      </BaseMenu.SubmenuTrigger>
+      <BaseMenu.Portal container={container}>
+        <BaseMenu.Positioner
+          side="inline-start"
+          align="end"
+          sideOffset={8}
+          collisionPadding={12}
+          className="pointer-events-auto z-50 outline-none"
+        >
+          <BaseMenu.Popup className={cn(POPUP, "shadow-none", ON_PICTURE)}>
+            <BaseMenu.RadioGroup value={setting.value} onValueChange={setting.onChange}>
+              {setting.choices.map((choice) => (
+                <BaseMenu.RadioItem
+                  key={choice.value}
+                  value={choice.value}
+                  label={choice.label}
+                  closeOnClick
+                  className={ON_PICTURE_ENTRY}
+                >
+                  <span className="size-4">
+                    <BaseMenu.RadioItemIndicator>
+                      <Check className="size-4" aria-hidden />
+                    </BaseMenu.RadioItemIndicator>
+                  </span>
+                  <span lang={choice.lang} className="min-w-0 flex-1 truncate">
+                    {choice.label}
+                  </span>
+                </BaseMenu.RadioItem>
+              ))}
+            </BaseMenu.RadioGroup>
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.SubmenuRoot>
+  );
+}
+
+const ON_PICTURE_CHOICE = cn(sheetChoiceClass, "focus-visible:bg-white/15 active:bg-white/15");
+
+function SettingsSheet({
+  open,
+  onOpenChange,
+  trigger,
+  title,
+  settings,
+  container,
+  "data-testid": testId,
+}: SettingsMenuProps) {
+  const [page, setPage] = useState<string | null>(null);
+  const setting = settings.find((entry) => entry.key === page && !entry.disabled);
+  const list = useRef<HTMLDivElement>(null);
+  const left = useRef<string | null>(null);
+  // The focus follows the page: to the choice that is made, and back to the entry it came from.
+  useEffect(() => {
+    const target = page ? '[aria-checked="true"]' : left.current && `[data-key="${left.current}"]`;
+    if (target) list.current?.querySelector<HTMLElement>(target)?.focus();
+    left.current = page;
+  }, [page]);
+  const change = (next: boolean, how?: string) => {
+    // Escape goes back to the settings; there, the sheet closes.
+    if (setting && how === "escape-key") {
+      setPage(null);
+      return;
+    }
+    if (next) setPage(null);
+    left.current = null;
+    onOpenChange(next);
+  };
+  return (
+    <ChoiceSheet
+      role="menu"
+      open={open}
+      onOpenChange={change}
+      trigger={trigger}
+      title={setting?.label ?? title}
+      container={container}
+      className={ON_PICTURE}
+      data-testid={testId}
+    >
+      <div ref={list} className="flex flex-col">
+        {setting ? (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              className={cn(ON_PICTURE_CHOICE, "text-white/70")}
+              onClick={() => setPage(null)}
+            >
+              <ChevronLeft className="size-5 rtl:-scale-x-100" aria-hidden />
+              {title}
+            </button>
+            {setting.choices.map((choice) => (
+              <button
+                key={choice.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={choice.value === setting.value}
+                className={ON_PICTURE_CHOICE}
+                onClick={() => {
+                  setting.onChange(choice.value);
+                  change(false);
+                }}
+              >
+                <Check
+                  className={cn("size-5", choice.value !== setting.value && "invisible")}
+                  aria-hidden
+                />
+                <span lang={choice.lang} className="min-w-0 flex-1 truncate">
+                  {choice.label}
+                </span>
+              </button>
+            ))}
+          </>
+        ) : (
+          settings.map((entry) => (
+            <button
+              key={entry.key}
+              data-key={entry.key}
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              disabled={entry.disabled}
+              className={ON_PICTURE_CHOICE}
+              onClick={() => setPage(entry.key)}
+            >
+              <span className="flex-1">{entry.label}</span>
+              <span className="max-w-40 truncate text-white/70">{chosenOf(entry)}</span>
+              <ChevronRight className="size-5 text-white/70 rtl:-scale-x-100" aria-hidden />
+            </button>
+          ))
+        )}
+      </div>
+    </ChoiceSheet>
   );
 }

@@ -26,8 +26,6 @@ export interface PopoverProps {
    * over what is to be picked.
    */
   focusPanel?: boolean;
-  /** Where it is drawn (default: the end of the page); the player, to stay in fullscreen. */
-  container?: RefObject<HTMLElement | null>;
   "data-testid"?: string;
 }
 
@@ -47,7 +45,6 @@ export function Popover({
   className,
   sheetClassName,
   focusPanel,
-  container,
   "data-testid": testId,
 }: PopoverProps) {
   const wide = useWideWhileOpen(open);
@@ -60,7 +57,6 @@ export function Popover({
         trigger={trigger}
         title={title}
         popupRef={popup}
-        container={container}
         initialFocus={focusPanel ? popup : undefined}
         className={cn("overflow-hidden pb-safe", sheetClassName)}
         data-testid={testId}
@@ -81,7 +77,6 @@ export function Popover({
         sideOffset,
         className,
         testId,
-        container,
       }}
       focus={focusPanel ? popup : undefined}
       popup={popup}
@@ -104,7 +99,6 @@ function AnchoredPanel({
   testId,
   popup,
   focus,
-  container,
 }: Omit<PopoverProps, "data-testid" | "sheetClassName" | "focusPanel"> & {
   testId?: string;
   popup: RefObject<HTMLDivElement | null>;
@@ -119,7 +113,7 @@ function AnchoredPanel({
       }}
     >
       <BasePopover.Trigger render={trigger} />
-      <BasePopover.Portal container={container}>
+      <BasePopover.Portal>
         <BasePopover.Positioner
           side={side}
           align={align}
