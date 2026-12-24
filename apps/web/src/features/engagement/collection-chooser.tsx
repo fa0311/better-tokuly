@@ -1,14 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { COLLECTION_NAME_MAX, collectionNameRule } from "@tokuly/core/engagement/rules";
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -19,8 +22,11 @@ import {
   useEngagement,
 } from "./api";
 
-/** The longest collection name the server takes. */
-export const COLLECTION_NAME_MAX = 50;
+/** Which field a refusal of a collection's name belongs under. */
+export const COLLECTION_FIELD_OF_REASON = {
+  COLLECTION_NAME_INVALID: "name",
+  COLLECTION_NAME_TAKEN: "name",
+} as const;
 
 /** A collection's name as people see it: the default one is called "saved" by the server and gets a localized name. */
 export function useCollectionName(): (
@@ -42,7 +48,6 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
   const collections = useCollectionsFor(subject, true);
   const { data: state } = useEngagement(subject);
   const bookmark = useBookmark(subject);
-  const [name, setName] = useState("");
   const [busyId, setBusyId] = useState<string>();
   const reread = () =>
     queryClient.invalidateQueries({ queryKey: engagementKeys.collectionsFor(subject) });
@@ -55,17 +60,20 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
     setBusyId(undefined);
   };
 
-  const createCollection = useMutation({
-    mutationFn: async () => {
-      const created = await bookmarkClient().createCollection({ name: name.trim() });
-      if (created.collection) await bookmark.save(created.collection.id);
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const created = await bookmarkClient().createCollection({ name: value.name.trim() });
+        if (created.collection) await bookmark.save(created.collection.id);
+        formApi.reset();
+        await Promise.all([reread(), refreshBookmarks(queryClient)]);
+      } catch (error) {
+        showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
+      }
     },
-    onSuccess: async () => {
-      setName("");
-      await Promise.all([reread(), refreshBookmarks(queryClient)]);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "engagement" })),
   });
+  const typed = useStore(form.store, (state) => state.values.name.trim() !== "");
 
   const stopSaving = async () => {
     if ((await bookmark.remove()) === false) {
@@ -75,11 +83,6 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
   };
 
   const named = collections.data?.filter((collection) => !collection.isDefault) ?? [];
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim()) createCollection.mutate();
-  };
-
   return (
     <Dialog
       open
@@ -142,28 +145,30 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
           ))}
         </ul>
       )}
-      <form method="post" onSubmit={onSubmit} className="mt-3 flex items-center gap-2">
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-control border-2 border-line bg-surface px-3 focus-within:border-brand">
-          <FolderPlus className="size-5 shrink-0 text-ink-faint" />
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={COLLECTION_NAME_MAX}
-            placeholder={t("bookmarks.newCollection")}
-            aria-label={t("bookmarks.newCollection")}
-            className="min-w-0 flex-1 bg-transparent font-bold outline-none placeholder:font-normal placeholder:text-ink-faint"
-          />
-        </label>
-        <Button
-          type="submit"
-          variant="secondary"
-          size="sm"
-          disabled={!name.trim()}
-          loading={createCollection.isPending}
-        >
-          {t("bookmarks.create")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="mt-3">
+          <FieldRow className="flex items-center gap-2">
+            <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="engagement"
+                  maxLength={COLLECTION_NAME_MAX}
+                  placeholder={t("bookmarks.newCollection")}
+                  aria-label={t("bookmarks.newCollection")}
+                />
+              )}
+            </form.AppField>
+            <form.SubmitButton
+              variant="secondary"
+              icon={<FolderPlus className="size-4" />}
+              disabled={!typed}
+            >
+              {t("bookmarks.create")}
+            </form.SubmitButton>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
     </Dialog>
   );
 }

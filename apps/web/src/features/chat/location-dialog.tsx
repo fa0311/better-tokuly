@@ -1,12 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import type { chat } from "@tokuly/api";
+import { LOCATION_NAME_MAX, locationNameRule } from "@tokuly/core/chat/rules";
 import { ExternalLink, LocateFixed, MapPinned, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { currentPosition, permissionState } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
@@ -87,44 +88,36 @@ export function LocationShareDialog({
   const { t } = useTranslation("chat");
   const device = useDevicePosition(open, t("location.why"));
   const [chosen, setChosen] = useState<Position | null>(null);
-  const [name, setName] = useState("");
   // Each opening starts from the device's position again.
   useEffect(() => {
-    if (!open) {
-      setChosen(null);
-      setName("");
-    }
+    if (!open) setChosen(null);
   }, [open]);
   const start = device.position ?? FALLBACK;
-  const position = chosen ?? start;
+  const { lat, lng } = chosen ?? start;
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: ({ value }) => {
+      onShare({ lat, lng, name: value.name.trim(), address: "" });
+      onOpenChange(false);
+    },
+  });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("location.shareTitle")}
-      description={device.denied ? t("location.denied") : t("location.shareLead")}
-      footer={
-        <Button
-          icon={<Send className="size-4" />}
-          onClick={() => {
-            onShare({ lat: position.lat, lng: position.lng, name: name.trim(), address: "" });
-            onOpenChange(false);
-          }}
-        >
-          {t("location.send")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("location.shareTitle")}
+        description={device.denied ? t("location.denied") : t("location.shareLead")}
+        cancelLabel={false}
+        submitLabel={t("location.send")}
+        submitProps={{ icon: <Send className="size-4" /> }}
+        formClassName="flex flex-col gap-3"
+      >
         <div className="relative h-64 overflow-hidden rounded-card border-2 border-line bg-surface-2">
           {open && (
             <Suspense fallback={<PaneSpinner />}>
-              <LocationMap
-                lat={chosen ? chosen.lat : start.lat}
-                lng={chosen ? chosen.lng : start.lng}
-                onMove={setChosen}
-              />
+              <LocationMap lat={lat} lng={lng} onMove={setChosen} />
             </Suspense>
           )}
           {(!device.position || chosen) && (
@@ -144,15 +137,17 @@ export function LocationShareDialog({
             </button>
           )}
         </div>
-        <TextField
-          label={t("location.name")}
-          placeholder={t("location.namePlaceholder")}
-          value={name}
-          maxLength={100}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        <form.AppField name="name" validators={{ onChange: locationNameRule }}>
+          {(field) => (
+            <field.TextField
+              label={t("location.name")}
+              placeholder={t("location.namePlaceholder")}
+              maxLength={LOCATION_NAME_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

@@ -1,15 +1,18 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
+import { questionRule } from "@tokuly/core/ask/rules";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
-import { Counter, ImageAttachmentField, Segmented, toastError, useImageAttachment } from "./parts";
+import { Counter, ImageAttachmentField, Segmented, useImageAttachment } from "./parts";
 
 export interface SendFormProps {
   /** Who receives it: named in the lines about what they will see. */
@@ -23,6 +26,12 @@ export interface SendFormProps {
   /** Sends it; the form clears itself once this resolves. */
   onSend(input: { text: string; signed: boolean; imageAssetId: string }): Promise<unknown>;
 }
+
+/** Which field a refusal of the server belongs under. */
+const FIELD_OF_REASON = {
+  QUESTION_TEXT_INVALID: "text",
+  RESPONSE_TEXT_INVALID: "text",
+} as const;
 
 /**
  * The form for sending something to a person — a question to their box, a
@@ -40,103 +49,108 @@ export function SendForm({
   onSend,
 }: SendFormProps) {
   const { t } = useTranslation("ask");
-  const [text, setText] = useState(initialText);
-  const [wantSigned, setWantSigned] = useState(false);
   const image = useImageAttachment();
   const { fire, burst } = useBurst(["💌", "✨", "💜"]);
-
-  const signed = allowSigned && wantSigned;
+  const form = useAppForm({
+    defaultValues: { text: initialText, signed: false },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onSend({
+          text: value.text.trim(),
+          signed: allowSigned && value.signed,
+          imageAssetId: image.assetId ?? "",
+        });
+        fire();
+        formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
+        image.clear();
+      } catch (error) {
+        showRefusal(formApi, error, FIELD_OF_REASON, "ask");
+      }
+    },
+  });
+  const { text, signed } = useStore(form.store, (state) => state.values);
   const length = charCount(text.trim());
 
-  const send = useMutation({
-    mutationFn: () => onSend({ text: text.trim(), signed, imageAssetId: image.assetId ?? "" }),
-    onSuccess: () => {
-      fire();
-      setText("");
-      image.clear();
-    },
-    onError: toastError,
-  });
-
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (length > 0 && length <= QUESTION_MAX && !image.busy) send.mutate();
-      }}
-    >
-      <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          rows={4}
-          className="block w-full resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
-        />
-        <div className="flex items-end gap-2 px-2 pb-2">
-          {allowImages && (
-            <ImageAttachmentField
-              attachment={image}
-              addLabel={t("askForm.addImage")}
-              removeLabel={t("askForm.removeImage")}
-            />
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-3">
+        <form.AppField name="text" validators={{ onChange: questionRule }}>
+          {(field) => (
+            <div>
+              <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
+                <textarea
+                  value={field.state.value}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                  onBlur={field.handleBlur}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                  rows={4}
+                  className="block w-full resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
+                />
+                <div className="flex items-end gap-2 px-2 pb-2">
+                  {allowImages && (
+                    <ImageAttachmentField
+                      attachment={image}
+                      addLabel={t("askForm.addImage")}
+                      removeLabel={t("askForm.removeImage")}
+                    />
+                  )}
+                  <span className="flex-1" />
+                  <span className="pr-2 pb-1">
+                    <Counter text={text.trim()} max={QUESTION_MAX} />
+                  </span>
+                </div>
+              </div>
+              <field.Errors namespace="ask" />
+            </div>
           )}
-          <span className="flex-1" />
-          <span className="pr-2 pb-1">
-            <Counter text={text.trim()} max={QUESTION_MAX} />
-          </span>
-        </div>
-      </div>
-      {allowImages && image.previewUrl && (
-        <p className="px-1 text-xs text-ink-soft">{t("askForm.imageNote")}</p>
-      )}
-
-      {allowSigned && (
-        <Segmented
-          label={t("askForm.anonymous")}
-          value={wantSigned ? "signed" : "anonymous"}
-          onChange={(value) => setWantSigned(value === "signed")}
-          options={[
-            {
-              value: "anonymous",
-              label: t("askForm.anonymous"),
-              icon: <span aria-hidden>🙈</span>,
-            },
-            { value: "signed", label: t("askForm.signed"), icon: <span aria-hidden>🙋</span> },
-          ]}
-        />
-      )}
-      <div
-        className="rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-relaxed"
-        data-testid="privacy-note"
-      >
-        {signed ? (
-          <p className="font-bold">{t("askForm.signedNote", { name: recipientName })}</p>
-        ) : (
-          <>
-            <p className="font-bold">{t("askForm.anonymousNote")}</p>
-            <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
-          </>
+        </form.AppField>
+        {allowImages && image.previewUrl && (
+          <p className="px-1 text-xs text-ink-soft">{t("askForm.imageNote")}</p>
         )}
-      </div>
 
-      <span className="relative self-stretch">
-        <Button
-          type="submit"
-          block
-          size="lg"
-          icon={<Send className="size-5" />}
-          loading={send.isPending}
-          disabled={length === 0 || length > QUESTION_MAX || image.busy}
+        {allowSigned && (
+          <Segmented
+            label={t("askForm.anonymous")}
+            value={signed ? "signed" : "anonymous"}
+            onChange={(value) => form.setFieldValue("signed", value === "signed")}
+            options={[
+              {
+                value: "anonymous",
+                label: t("askForm.anonymous"),
+                icon: <span aria-hidden>🙈</span>,
+              },
+              { value: "signed", label: t("askForm.signed"), icon: <span aria-hidden>🙋</span> },
+            ]}
+          />
+        )}
+        <div
+          className="rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-relaxed"
+          data-testid="privacy-note"
         >
-          {image.busy ? t("askForm.uploading") : submitLabel}
-        </Button>
-        {burst}
-      </span>
-    </form>
+          {allowSigned && signed ? (
+            <p className="font-bold">{t("askForm.signedNote", { name: recipientName })}</p>
+          ) : (
+            <>
+              <p className="font-bold">{t("askForm.anonymousNote")}</p>
+              <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
+            </>
+          )}
+        </div>
+
+        <span className="relative self-stretch">
+          <form.SubmitButton
+            block
+            size="lg"
+            icon={<Send className="size-5" />}
+            disabled={length === 0 || length > QUESTION_MAX || image.busy}
+          >
+            {image.busy ? t("askForm.uploading") : submitLabel}
+          </form.SubmitButton>
+          {burst}
+        </span>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

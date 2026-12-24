@@ -1,6 +1,8 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
 import { answerSpace, spacesKeys } from "@tokuly/core/spaces";
+import { PIN_TEXT_MAX, PIN_URL_MAX, pinTextRule, pinUrlRule } from "@tokuly/core/spaces/rules";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -8,7 +10,8 @@ import { FriendPicker } from "#/components/friend-picker";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
@@ -29,71 +32,65 @@ export function PinDialog({
 }) {
   const { t } = useTranslation("spaces");
   const queryClient = useQueryClient();
-  const [text, setText] = useState(space.pin?.text ?? "");
-  const [url, setUrl] = useState(space.pin?.url ?? "");
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setText(space.pin?.text ?? "");
-      setUrl(space.pin?.url ?? "");
-    }
-  }
-  const save = useMutation({
-    mutationFn: (pin: { text: string; url: string }) =>
-      answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...pin })),
-    onSuccess: (_response, pin) => {
-      onOpenChange(false);
-      toast.success(t(pin.text || pin.url ? "toast.pinned" : "toast.unpinned"));
+  const pin = async (note: { text: string; url: string }) => {
+    await answerSpace(queryClient, space.id, spaceClient().setPin({ spaceId: space.id, ...note }));
+    onOpenChange(false);
+    toast.success(t(note.text || note.url ? "toast.pinned" : "toast.unpinned"));
+  };
+  const unpin = useMutation({ mutationFn: () => pin({ text: "", url: "" }), onError: fail });
+  const form = useAppForm({
+    defaultValues: { text: space.pin?.text ?? "", url: space.pin?.url ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await pin({ text: value.text.trim(), url: value.url.trim() });
+      } catch (error) {
+        showRefusal(formApi, error, { INVALID_PIN: "url" }, "spaces");
+      }
     },
-    onError: fail,
   });
+  const empty = useStore(form.store, ({ values }) => !values.text.trim() && !values.url.trim());
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("pin.title")}
-      description={t("pin.body")}
-      footer={
-        <>
-          {space.pin && (
-            <Button
-              variant="ghost"
-              disabled={save.isPending}
-              onClick={() => save.mutate({ text: "", url: "" })}
-            >
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("pin.title")}
+        description={t("pin.body")}
+        cancelLabel={false}
+        aside={
+          space.pin && (
+            <Button variant="ghost" loading={unpin.isPending} onClick={() => unpin.mutate()}>
               {t("pin.unpin")}
             </Button>
+          )
+        }
+        submitLabel={t("pin.save")}
+        submitProps={{ disabled: empty || unpin.isPending }}
+      >
+        <form.AppField name="text" validators={{ onChange: pinTextRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="spaces"
+              label={t("pin.text")}
+              placeholder={t("pin.textPlaceholder")}
+              maxLength={PIN_TEXT_MAX}
+            />
           )}
-          <Button
-            loading={save.isPending}
-            disabled={!text.trim() && !url.trim()}
-            onClick={() => save.mutate({ text: text.trim(), url: url.trim() })}
-          >
-            {t("pin.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <TextArea
-          label={t("pin.text")}
-          placeholder={t("pin.textPlaceholder")}
-          value={text}
-          maxLength={200}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <TextField
-          label={t("pin.url")}
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          value={url}
-          maxLength={2000}
-          onChange={(event) => setUrl(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        </form.AppField>
+        <form.AppField name="url" validators={{ onChange: pinUrlRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="spaces"
+              label={t("pin.url")}
+              type="url"
+              inputMode="url"
+              placeholder="https://"
+              maxLength={PIN_URL_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

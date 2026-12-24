@@ -8,7 +8,7 @@ import { Form, SubmitButton, useFormContext } from "./form";
 /**
  * A form in a dialog: its fields (`children`), and under them, always in view, the way out and the
  * submit button. It goes inside `form.AppForm`. Every opening starts from the form's
- * `defaultValues`; while it is being sent nothing closes it, and the caller closes it when the
+ * `defaultValues`, unless `keepTyped`; while it is being sent nothing closes it, and the caller closes it when the
  * server has taken it.
  *
  *   <form.AppForm>
@@ -23,6 +23,7 @@ export function FormDialog({
   cancelLabel,
   danger,
   aside,
+  keepTyped = false,
   formClassName = "flex flex-col gap-4",
   children,
   ...dialog
@@ -35,6 +36,11 @@ export function FormDialog({
   danger?: boolean;
   /** Another way to end it (deleting what is edited), away from the two buttons. */
   aside?: ReactNode;
+  /**
+   * Closed without being sent, it opens again with what was typed (a long text). The caller resets
+   * the form once the server has taken it.
+   */
+  keepTyped?: boolean;
   formClassName?: string;
 }) {
   const { t } = useTranslation("common");
@@ -43,8 +49,8 @@ export function FormDialog({
   const sending = useStore(form.store, (state) => state.isSubmitting);
   const { open, onOpenChange } = dialog;
   useEffect(() => {
-    if (open) form.reset();
-  }, [open, form]);
+    if (open && !keepTyped) form.reset();
+  }, [open, keepTyped, form]);
   return (
     <Dialog
       {...dialog}

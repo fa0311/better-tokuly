@@ -1,12 +1,14 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ask, type MessageInitShape, toMillis } from "@tokuly/api";
-import { askKeys, charCount } from "@tokuly/core/ask";
+import { askKeys } from "@tokuly/core/ask";
+import { boxPromptRule, mutedWordsFit, mutedWordsRule } from "@tokuly/core/ask/rules";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -35,18 +37,17 @@ export function SettingsScreen() {
       queryClient.setQueryData(askKeys.settings, saved);
       void queryClient.invalidateQueries({ queryKey: ["ask", "box"] });
     },
-    onError: (error) => {
-      toastError(error);
-      void queryClient.invalidateQueries({ queryKey: askKeys.settings });
-    },
+    onError: () => void queryClient.invalidateQueries({ queryKey: askKeys.settings }),
   });
+  /** A change of a switch or a choice, whose refusal is a toast; a form says its own (`mutateAsync`). */
+  const change = (settings: SettingsChange) => update.mutate(settings, { onError: toastError });
   const flip =
     (field: "boxOpen" | "allowSigned" | "allowImages" | "inPolls" | "allowHints") =>
     (value: boolean) => {
       queryClient.setQueryData<ask.Settings>(askKeys.settings, (known) =>
         known ? { ...known, [field]: value } : known,
       );
-      update.mutate({ [field]: value });
+      change({ [field]: value });
     };
 
   if (!settings) {
@@ -78,13 +79,7 @@ export function SettingsScreen() {
         <PromptField
           key={settings.boxPrompt}
           saved={settings.boxPrompt}
-          saving={update.isPending}
-          onSave={(boxPrompt) =>
-            update.mutate(
-              { boxPrompt },
-              { onSuccess: () => toast.success(t("settings.promptSaved")) },
-            )
-          }
+          onSave={(boxPrompt) => update.mutateAsync({ boxPrompt })}
         />
         <SelectField
           className="px-3"
@@ -96,7 +91,7 @@ export function SettingsScreen() {
             queryClient.setQueryData<ask.Settings>(askKeys.settings, (known) =>
               known ? { ...known, audience } : known,
             );
-            update.mutate({ audience });
+            change({ audience });
           }}
           options={[
             {
@@ -130,8 +125,7 @@ export function SettingsScreen() {
       <Card>
         <MutedWords
           words={settings.mutedWords}
-          saving={update.isPending}
-          onChange={(words) => update.mutate({ mutedWords: { words } })}
+          onChange={(words) => update.mutateAsync({ mutedWords: { words } })}
         />
       </Card>
 
@@ -160,105 +154,108 @@ export function SettingsScreen() {
 /** The line above the box. Saved with its button (or Enter), not on every key. */
 function PromptField({
   saved,
-  saving,
   onSave,
 }: {
   saved: string;
-  saving: boolean;
-  onSave(prompt: string): void;
+  onSave(prompt: string): Promise<unknown>;
 }) {
   const { t } = useTranslation("ask");
-  const [value, setValue] = useState(saved);
-  const changed = value.trim() !== saved;
-  const tooLong = charCount(value.trim()) > BOX_PROMPT_MAX;
+  const form = useAppForm({
+    defaultValues: { prompt: saved },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onSave(value.prompt.trim());
+        toast.success(t("settings.promptSaved"));
+      } catch (error) {
+        showRefusal(formApi, error, { BOX_PROMPT_INVALID: "prompt" }, "ask");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.prompt.trim());
   return (
-    <form
-      method="post"
-      className="flex items-start gap-2 px-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (changed && !tooLong) onSave(value.trim());
-      }}
-    >
-      <TextField
-        className="min-w-0 flex-1"
-        label={t("settings.promptLabel")}
-        placeholder={t("settings.promptPlaceholder")}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        hint={
-          <span className="flex justify-between gap-2">
-            <span>{t("settings.promptHint", { max: BOX_PROMPT_MAX })}</span>
-            <Counter text={value.trim()} max={BOX_PROMPT_MAX} />
-          </span>
-        }
-      />
-      <Button
-        type="submit"
-        className="mt-[1.85rem]"
-        variant="secondary"
-        disabled={!changed || tooLong}
-        loading={saving && changed}
-      >
-        {t("actions.save", { ns: "common" })}
-      </Button>
-    </form>
+    <form.AppForm>
+      <form.Form className="flex items-start gap-2 px-3">
+        <form.AppField name="prompt" validators={{ onChange: boxPromptRule }}>
+          {(field) => (
+            <field.TextField
+              className="min-w-0 flex-1"
+              namespace="ask"
+              live
+              label={t("settings.promptLabel")}
+              placeholder={t("settings.promptPlaceholder")}
+              hint={
+                <span className="flex justify-between gap-2">
+                  <span>{t("settings.promptHint", { max: BOX_PROMPT_MAX })}</span>
+                  <Counter text={typed} max={BOX_PROMPT_MAX} />
+                </span>
+              }
+            />
+          )}
+        </form.AppField>
+        <form.SubmitButton className="mt-[1.85rem]" variant="secondary" disabled={typed === saved}>
+          {t("actions.save", { ns: "common" })}
+        </form.SubmitButton>
+      </form.Form>
+    </form.AppForm>
   );
 }
 
 /** The owner's word filter: chips that can be taken out, and a field to add more (several at once, separated by commas). */
 function MutedWords({
   words,
-  saving,
   onChange,
 }: {
   words: string[];
-  saving: boolean;
-  onChange(words: string[]): void;
+  onChange(words: string[]): Promise<unknown>;
 }) {
   const { t } = useTranslation("ask");
-  const [input, setInput] = useState("");
-
-  const add = () => {
-    const added = parseMutedWords(input).filter((word) => !words.includes(word));
-    if (added.length === 0) return setInput("");
-    if (added.some((word) => charCount(word) > MUTED_WORD_MAX))
-      return void toast.error(t("settings.filterTooLong", { max: MUTED_WORD_MAX }));
-    if (words.length + added.length > MUTED_WORDS_MAX)
-      return void toast.error(t("settings.filterTooMany", { max: MUTED_WORDS_MAX }));
-    onChange([...words, ...added]);
-    setInput("");
+  const form = useAppForm({
+    defaultValues: { words: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const added = parseMutedWords(value.words).filter((word) => !words.includes(word));
+      try {
+        if (added.length > 0) await onChange([...words, ...added]);
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, { MUTED_WORDS_INVALID: "words" }, "ask");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.words.trim() !== "");
+  const problem = (text: string) => {
+    if (reasonOf(mutedWordsRule, text)) return t("settings.filterTooLong", { max: MUTED_WORD_MAX });
+    return mutedWordsFit(words, text)
+      ? undefined
+      : t("settings.filterTooMany", { max: MUTED_WORDS_MAX });
   };
 
   return (
     <div>
       <p className="text-sm leading-relaxed text-ink-soft">{t("settings.filterLead")}</p>
-      <form
-        method="post"
-        className="mt-3 flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          aria-label={t("settings.filter")}
-          placeholder={t("settings.filterPlaceholder")}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-        />
-        <Button
-          type="submit"
-          variant="secondary"
-          className="mt-0.5"
-          icon={<Plus className="size-4" />}
-          disabled={!input.trim()}
-          loading={saving && Boolean(input.trim())}
-        >
-          {t("settings.filterAdd")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="mt-3">
+          <FieldRow className="flex gap-2">
+            <form.AppField name="words" validators={{ onChange: ({ value }) => problem(value) }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="ask"
+                  aria-label={t("settings.filter")}
+                  placeholder={t("settings.filterPlaceholder")}
+                />
+              )}
+            </form.AppField>
+            <form.SubmitButton
+              variant="secondary"
+              className="mt-0.5"
+              icon={<Plus className="size-4" />}
+              disabled={!typed}
+            >
+              {t("settings.filterAdd")}
+            </form.SubmitButton>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
       {words.length === 0 ? (
         <p className="mt-3 text-sm font-bold text-ink-faint">{t("settings.filterEmpty")}</p>
       ) : (
@@ -272,7 +269,7 @@ function MutedWords({
               <button
                 type="button"
                 aria-label={t("settings.filterRemove", { word })}
-                onClick={() => onChange(words.filter((known) => known !== word))}
+                onClick={() => onChange(words.filter((known) => known !== word)).catch(toastError)}
                 className="grid size-6 place-items-center rounded-full hover:bg-surface-3"
               >
                 <X className="size-3.5" />

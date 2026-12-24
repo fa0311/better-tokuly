@@ -1,18 +1,14 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  askKeys,
-  charCount,
-  PROMPT_DURATIONS,
-  PROMPT_MAX,
-  type PromptDuration,
-} from "@tokuly/core/ask";
+import { askKeys, PROMPT_DURATIONS, PROMPT_MAX, type PromptDuration } from "@tokuly/core/ask";
+import { promptRule } from "@tokuly/core/ask/rules";
 import { Plus, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -21,7 +17,7 @@ import { Nothing } from "#/features/create/nothing";
 import { EmojiPicker } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { promptClient, useFriendPrompts, usePromptsOf } from "./api";
-import { Counter, SectionTitle, toastError } from "./parts";
+import { Counter, SectionTitle } from "./parts";
 import { PromptCard } from "./prompt-card";
 
 /** Prompts (お題): the ones friends are collecting responses for, and the viewer's own. */
@@ -90,52 +86,41 @@ function CreatePromptDialog({ onClose }: { onClose(): void }) {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [text, setText] = useState("");
-  const [emoji, setEmoji] = useState("💭");
-  const [duration, setDuration] = useState<PromptDuration>("h24");
   const ideas = t("prompts.form.ideas", { returnObjects: true }) as string[];
-  const length = charCount(text.trim());
-
-  const create = useMutation({
-    mutationFn: async () =>
-      (
-        await promptClient().createPrompt({
-          text: text.trim(),
-          emoji,
-          durationSeconds: PROMPT_DURATIONS[duration],
-        })
-      ).prompt!,
-    onSuccess: (prompt) => {
-      void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
-      toast.success(t("prompts.form.created"));
-      onClose();
-      void navigate({ to: "/ask/prompts/$promptId", params: { promptId: prompt.id } });
+  const form = useAppForm({
+    defaultValues: { text: "", emoji: "💭", duration: "h24" as PromptDuration },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { prompt } = await promptClient().createPrompt({
+          text: value.text.trim(),
+          emoji: value.emoji,
+          durationSeconds: PROMPT_DURATIONS[value.duration],
+        });
+        void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
+        toast.success(t("prompts.form.created"));
+        onClose();
+        void navigate({ to: "/ask/prompts/$promptId", params: { promptId: prompt!.id } });
+      } catch (error) {
+        showRefusal(formApi, error, { PROMPT_TEXT_INVALID: "text" }, "ask");
+      }
     },
-    onError: toastError,
   });
+  const { text, emoji, duration } = useStore(form.store, (state) => state.values);
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("prompts.form.title")}
-      footer={
-        <Button
-          block
-          size="lg"
-          loading={create.isPending}
-          disabled={length === 0 || length > PROMPT_MAX}
-          onClick={() => create.mutate()}
-        >
-          {t("prompts.form.submit")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("prompts.form.title")}
+        cancelLabel={false}
+        submitLabel={t("prompts.form.submit")}
+        submitProps={{ block: true, size: "lg" }}
+      >
         <div className="flex items-start gap-3">
           <EmojiPicker
             side="bottom"
-            onPick={setEmoji}
+            onPick={(picked) => form.setFieldValue("emoji", picked)}
             trigger={
               <button
                 type="button"
@@ -146,22 +131,25 @@ function CreatePromptDialog({ onClose }: { onClose(): void }) {
               </button>
             }
           />
-          <TextArea
-            className="min-w-0 flex-1"
-            aria-label={t("prompts.form.text")}
-            placeholder={t("prompts.form.textPlaceholder")}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            rows={2}
-            hint={<Counter text={text.trim()} max={PROMPT_MAX} />}
-          />
+          <form.AppField name="text" validators={{ onChange: promptRule }}>
+            {(field) => (
+              <field.TextArea
+                className="min-w-0 flex-1"
+                namespace="ask"
+                aria-label={t("prompts.form.text")}
+                placeholder={t("prompts.form.textPlaceholder")}
+                rows={2}
+                hint={<Counter text={text.trim()} max={PROMPT_MAX} />}
+              />
+            )}
+          </form.AppField>
         </div>
         <div className="flex flex-wrap gap-2">
           {ideas.map((idea) => (
             <button
               key={idea}
               type="button"
-              onClick={() => setText(idea)}
+              onClick={() => form.setFieldValue("text", idea)}
               className="rounded-full bg-surface-2 px-3 py-1.5 text-sm font-bold text-ink-soft hover:bg-surface-3 hover:text-ink"
             >
               {idea}
@@ -171,13 +159,13 @@ function CreatePromptDialog({ onClose }: { onClose(): void }) {
         <SelectField<PromptDuration>
           label={t("prompts.form.duration")}
           value={duration}
-          onChange={setDuration}
+          onChange={(next) => form.setFieldValue("duration", next)}
           options={(Object.keys(PROMPT_DURATIONS) as PromptDuration[]).map((value) => ({
             value,
             label: t(`prompts.form.durations.${value}`),
           }))}
         />
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

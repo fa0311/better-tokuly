@@ -1,13 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
 import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
+import { SHARE_LABEL_MAX, shareLabelRule } from "@tokuly/core/map/rules";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { copyText } from "#/lib/clipboard";
@@ -37,19 +38,22 @@ export function SharesPanel() {
   const { data: shares, isPending } = useLiveShares();
   const sharing = useSharingState();
   const now = useNow(30_000);
-  const [duration, setDuration] = useState<number>(SHARE_DURATIONS[1].seconds);
-  const [label, setLabel] = useState("");
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
   const [sending, setSending] = useState<geo.LiveShare | null>(null);
 
-  const create = useMutation({
-    mutationFn: () => createShare(queryClient, locationClient, { seconds: duration, label }),
-    onSuccess: async (share) => {
-      setLabel("");
-      if (share && (await copyText(shareLink(share)))) toast.success(t("shares.createdCopied"));
-      else toast.success(t("shares.created"));
+  const form = useAppForm({
+    defaultValues: { seconds: SHARE_DURATIONS[1].seconds as number, label: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const share = await createShare(queryClient, locationClient, value);
+        // The time stays as chosen for the next one.
+        formApi.reset({ ...value, label: "" }, { keepDefaultValues: true });
+        if (share && (await copyText(shareLink(share)))) toast.success(t("shares.createdCopied"));
+        else toast.success(t("shares.created"));
+      } catch (error) {
+        showRefusal(formApi, error, { LABEL_TOO_LONG: "label" }, "map");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
   const revoke = useMutation({
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
@@ -70,49 +74,58 @@ export function SharesPanel() {
       onClose={close}
     >
       <SheetSection title={t("shares.new")}>
-        <div className="rounded-2xl bg-surface-2 p-3">
-          <ChoiceGroup
-            label={t("shares.duration")}
-            value={duration}
-            onChange={setDuration}
-            className="grid grid-cols-4 gap-1.5"
-          >
-            {SHARE_DURATIONS.map((option) => (
-              <Choice
-                key={option.key}
-                value={option.seconds}
-                className={cn(
-                  "pressable grid h-10 place-items-center rounded-full text-xs font-black",
-                  duration === option.seconds ? "sticker-sm bg-brand text-on-brand" : "bg-surface",
-                )}
-              >
-                {t(`shares.durations.${option.key}`)}
-              </Choice>
-            ))}
-          </ChoiceGroup>
-          <TextField
-            className="mt-3"
-            label={t("shares.label")}
-            placeholder={t("shares.labelPlaceholder")}
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            maxLength={60}
-          />
-          <Button
-            className="mt-3"
-            block
-            icon={<Link2 className="size-4" />}
-            loading={create.isPending}
-            onClick={() => create.mutate()}
-          >
-            {t("shares.create")}
-          </Button>
-          {sharing !== "sharing" && sharing !== "starting" && sharing !== "undelivered" && (
-            <p className="mt-2 text-[11px] leading-relaxed font-bold text-danger">
-              {t("shares.notSharing")}
-            </p>
-          )}
-        </div>
+        <form.AppForm>
+          <form.Form className="rounded-2xl bg-surface-2 p-3">
+            <form.AppField name="seconds">
+              {(field) => (
+                <field.Control>
+                  {(seconds: number, change) => (
+                    <ChoiceGroup
+                      label={t("shares.duration")}
+                      value={seconds}
+                      onChange={change}
+                      className="grid grid-cols-4 gap-1.5"
+                    >
+                      {SHARE_DURATIONS.map((option) => (
+                        <Choice
+                          key={option.key}
+                          value={option.seconds}
+                          className={cn(
+                            "pressable grid h-10 place-items-center rounded-full text-xs font-black",
+                            seconds === option.seconds
+                              ? "sticker-sm bg-brand text-on-brand"
+                              : "bg-surface",
+                          )}
+                        >
+                          {t(`shares.durations.${option.key}`)}
+                        </Choice>
+                      ))}
+                    </ChoiceGroup>
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="label" validators={{ onChange: shareLabelRule }}>
+              {(field) => (
+                <field.TextField
+                  className="mt-3"
+                  namespace="map"
+                  label={t("shares.label")}
+                  placeholder={t("shares.labelPlaceholder")}
+                  maxLength={SHARE_LABEL_MAX}
+                />
+              )}
+            </form.AppField>
+            <form.SubmitButton className="mt-3" block icon={<Link2 className="size-4" />}>
+              {t("shares.create")}
+            </form.SubmitButton>
+            {sharing !== "sharing" && sharing !== "starting" && sharing !== "undelivered" && (
+              <p className="mt-2 text-[11px] leading-relaxed font-bold text-danger">
+                {t("shares.notSharing")}
+              </p>
+            )}
+          </form.Form>
+        </form.AppForm>
       </SheetSection>
 
       <SheetSection title={t("shares.active")}>

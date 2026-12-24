@@ -48,7 +48,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
           text: value.text.trim(),
           photoAssetIds: assetIds,
         });
-        formApi.reset({ text: saved?.text ?? "" });
+        formApi.reset({ text: saved?.text ?? "" }, { keepDefaultValues: true });
         await queryClient.invalidateQueries({ queryKey: historyKeys.all });
         toast.success(saved?.text || saved?.photos.length ? t("memo.saved") : t("memo.removed"));
       } catch (error) {

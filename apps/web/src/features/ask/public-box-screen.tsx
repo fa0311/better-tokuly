@@ -1,11 +1,12 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
-import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -30,7 +31,12 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
   const { t } = useTranslation("ask");
   const status = useSessionStatus();
   const navigate = useNavigate();
-  const [text, setText] = useState("");
+  // Nothing is refused here: what is still wrong is said in the box, after signing up.
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    onSubmit: () => toAccount("/signup"),
+  });
+  const text = useStore(form.store, (state) => state.values.text);
   const guest = status === "signedOut";
 
   // Guest reads are cached apart from the signed-in ones: the answers differ.
@@ -65,7 +71,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
   }
 
   const toAccount = (to: "/signup" | "/login") => {
-    rememberPendingAsk({ handle, text });
+    rememberPendingAsk({ handle, text: form.state.values.text });
     // Either way leads back to this box, where the draft is waiting.
     void navigate({ to, search: { redirect: `/ask/u/${handle}` } });
   };
@@ -106,40 +112,34 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
               <BoxHeader box={box.data} guest />
               <Card className="mt-5">
                 {box.data.open ? (
-                  <form
-                    method="post"
-                    className="flex flex-col gap-3"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      toAccount("/signup");
-                    }}
-                  >
-                    <p className="font-black">
-                      {t("guest.lead", { name: nameOf({ user: owner }) })}
-                    </p>
-                    <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
-                      <textarea
-                        value={text}
-                        onChange={(event) => setText(event.target.value)}
-                        placeholder={t("askForm.placeholder")}
-                        aria-label={t("askForm.placeholder")}
-                        rows={3}
-                        className="block w-full resize-none bg-transparent px-4 pt-3 text-[15px] leading-relaxed placeholder:text-ink-faint focus:outline-none"
-                      />
-                      <div className="flex justify-end px-4 pb-2">
-                        <Counter text={text.trim()} max={QUESTION_MAX} />
-                      </div>
-                    </div>
-                    <Button type="submit" block size="lg">
-                      {t("guest.signUp")}
-                    </Button>
-                    <Button block variant="secondary" onClick={() => toAccount("/login")}>
-                      {t("guest.signIn")}
-                    </Button>
-                    <p className="px-1 text-xs leading-relaxed text-ink-soft">{t("guest.note")}</p>
-                    {/* A phone with the app opens the same box there. */}
-                    <OpenInApp className="text-center" />
-                  </form>
+                  <form.AppForm>
+                    <form.Form className="flex flex-col gap-3">
+                      <p className="font-black">
+                        {t("guest.lead", { name: nameOf({ user: owner }) })}
+                      </p>
+                      <form.AppField name="text">
+                        {(field) => (
+                          <field.TextArea
+                            placeholder={t("askForm.placeholder")}
+                            aria-label={t("askForm.placeholder")}
+                            rows={3}
+                            hint={<Counter text={text.trim()} max={QUESTION_MAX} />}
+                          />
+                        )}
+                      </form.AppField>
+                      <form.SubmitButton block size="lg">
+                        {t("guest.signUp")}
+                      </form.SubmitButton>
+                      <Button block variant="secondary" onClick={() => toAccount("/login")}>
+                        {t("guest.signIn")}
+                      </Button>
+                      <p className="px-1 text-xs leading-relaxed text-ink-soft">
+                        {t("guest.note")}
+                      </p>
+                      {/* A phone with the app opens the same box there. */}
+                      <OpenInApp className="text-center" />
+                    </form.Form>
+                  </form.AppForm>
                 ) : (
                   <div className="flex flex-col items-center gap-2 py-2 text-center">
                     <div className="text-4xl">😴</div>

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, serverTrim, textRule } from "../text-rules";
 
 /**
  * The rules of a group's forms as they check them before sending: the
@@ -9,22 +10,40 @@ import * as v from "valibot";
 
 export const GROUP_NAME_MAX = 50;
 
-const chars = (text: string) => Array.from(text).length;
-
-/**
- * Rust's `str::trim`: Unicode `White_Space` at both ends. (JavaScript's
- * `trim` also strips U+FEFF, which the server keeps.)
- */
-const serverTrim = (text: string) => text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
-
 /** A group name as stored: 1–50 characters once trimmed, no control characters. */
-export const groupNameRule = v.pipe(
+export const groupNameRule = textRule({
+  max: GROUP_NAME_MAX,
+  reason: "GROUP_NAME_INVALID",
+  required: true,
+  pattern: NO_CONTROLS,
+});
+
+export const POV_NOTE_MAX = 200;
+
+/** The few words with a request for a photo of now (`pov.rs`). */
+export const povNoteRule = textRule({
+  max: POV_NOTE_MAX,
+  reason: "NOTE_TOO_LONG",
+  pattern: NO_CONTROLS_BUT_BREAKS,
+});
+
+export const LOCATION_NAME_MAX = 100;
+
+/** What a shared place is called (`messages.rs`). */
+export const locationNameRule = textRule({
+  max: LOCATION_NAME_MAX,
+  reason: "LOCATION_INVALID",
+  pattern: NO_CONTROLS,
+});
+
+const API_KEY_MIN = 8;
+export const API_KEY_MAX = 512;
+/** An AI provider's key: printable ASCII without spaces (`check_api_key`). */
+export const apiKeyRule = v.pipe(
   v.string(),
   v.transform(serverTrim),
-  v.check(
-    (name) => chars(name) >= 1 && chars(name) <= GROUP_NAME_MAX && !/\p{Cc}/u.test(name),
-    "GROUP_NAME_INVALID",
-  ),
+  v.check((key) => key.length >= API_KEY_MIN && key.length <= API_KEY_MAX, "API_KEY_INVALID"),
+  v.regex(/^[!-~]*$/, "API_KEY_INVALID"),
 );
 
 /**
@@ -39,3 +58,45 @@ export function groupMembersRule<Person>(room: number) {
     v.maxLength(Math.max(room, 0), "TOO_MANY_MEMBERS"),
   );
 }
+
+// ───────────── The AI providers of the server (`assist/svc.rs`, `assist/settings.rs`) ─────────────
+
+export const AI_MODEL_MAX = 200;
+/** A provider's model; one that is switched on has to have one. */
+export const aiModelRule = (enabled: boolean) =>
+  textRule({
+    max: AI_MODEL_MAX,
+    reason: "MODEL_INVALID",
+    required: enabled,
+    pattern: NO_CONTROLS,
+  });
+
+export const AI_BASE_URL_MAX = 500;
+/** http(s) without credentials, query or fragment; empty is the provider's own, if it has one. */
+export const aiBaseUrlRule = (required: boolean) =>
+  v.pipe(
+    v.string(),
+    v.transform(serverTrim),
+    v.check((text) => {
+      if (text === "") return !required;
+      if (Array.from(text).length > AI_BASE_URL_MAX) return false;
+      try {
+        const url = new URL(text);
+        return (
+          /^https?:$/.test(url.protocol) &&
+          url.host !== "" &&
+          !url.username &&
+          !url.password &&
+          !/[?#]/.test(text)
+        );
+      } catch {
+        return false;
+      }
+    }, "BASE_URL_INVALID"),
+  );
+
+/** A new key, where the saved one stays if nothing is typed. */
+export const newApiKeyRule = v.pipe(
+  v.string(),
+  v.check((key) => serverTrim(key) === "" || v.is(apiKeyRule, key), "API_KEY_INVALID"),
+);

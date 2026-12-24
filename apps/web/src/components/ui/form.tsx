@@ -12,6 +12,7 @@ import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } 
 import { toast } from "sonner";
 import * as v from "valibot";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
+import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
@@ -234,8 +235,8 @@ function FormControl<Value>({
  * The error of a field drawn by the feature itself (a list of check boxes),
  * for under it, on a line kept for it.
  */
-function FormErrors({ namespace }: Namespaced) {
-  const error = useFieldError(false, namespace);
+function FormErrors({ namespace, live = false }: Namespaced & { live?: boolean }) {
+  const error = useFieldError(live, namespace);
   return (
     <div className="mt-1.5">
       <FieldMessage error={error} />
@@ -272,6 +273,9 @@ function StillLoading() {
 const isNowhere = (element: Element | null) =>
   !element || element === document.body || element.matches("[role=dialog]");
 
+/** Room round the field the focus goes to, for its label and what stands over the page (the header, the tab bar). */
+const CLEAR_OF_BARS = "[&_[aria-invalid=true]]:scroll-my-28 [&_[data-field-error]]:scroll-my-28";
+
 /**
  * Where the focus goes once a submit has ended with the form still there: into the first field that
  * is wrong (for one drawn by the feature, on what is said of it), or back to where it was when the
@@ -298,10 +302,12 @@ function focusAfterSubmit(form: HTMLFormElement, before: Element | null) {
 function Form({
   id,
   className,
+  "aria-label": label,
   children,
 }: {
   id?: string;
   className?: string;
+  "aria-label"?: string;
   children: ReactNode;
 }) {
   const form = useFormContext();
@@ -325,14 +331,11 @@ function Form({
     // A check still running (a handle asked about a moment ago) would make TanStack Form drop
     // this submit without a word: it is sent once the check has answered.
     await settled(form.store);
-    // TanStack Form leaves the untouched fields unchecked when a touched one is already
-    // wrong; one press should say everything that is wrong, so those are checked too.
-    const blocked = !form.state.canSubmit;
+    // TanStack Form leaves the untouched fields unchecked when a touched one is already wrong; one
+    // press should say everything that is wrong, so all are checked first. That also takes back
+    // what the server refused or a check answered before: what no rule stops is sent.
+    if (!form.state.canSubmit) await form.validateAllFields("submit");
     await form.handleSubmit();
-    if (!blocked) return;
-    await form.validateAllFields("submit");
-    // Blocked by nothing that is still wrong (a check that has since answered): send it now.
-    if (form.state.isValid) await form.handleSubmit();
   };
   const element = useRef<HTMLFormElement>(null);
   const hydrating = useHydrating();
@@ -348,7 +351,8 @@ function Form({
         id={id}
         onSubmit={(event) => void submit(event)}
         noValidate
-        className={className}
+        aria-label={label}
+        className={cn(CLEAR_OF_BARS, className)}
         data-form=""
       >
         {children}
@@ -380,27 +384,49 @@ export function useHoldSubmit(hold: boolean): void {
   }, [form, hold]);
 }
 
+/** Whether something on its way keeps `form` from being sent (`useHoldSubmit`). */
+export const useHeld = (form: object) => useHolds(holdsOf(form)) > 0;
+
+/** Whether a rule of the form is broken; a refusal of the server (`onServer`) is not one. */
+const isBroken = (state: {
+  isFormValid: boolean;
+  fieldMeta: Partial<Record<string, AnyFieldMeta>>;
+}): boolean =>
+  !state.isFormValid ||
+  Object.values(state.fieldMeta).some((meta) =>
+    Object.entries(meta?.errorMap ?? {}).some(([cause, error]) => error && cause !== "onServer"),
+  );
+
 /**
  * The submit button: busy while submitting, off while a check runs or an
  * upload is on its way (`useHoldSubmit`), and
  * after a submit was tried, while a rule is still broken. Before that it
  * stays on: pressing it shows what is wrong (an error waits for its field to
- * be left), where a button turned off would not say why.
+ * be left), where a button turned off would not say why. A refusal of the
+ * server leaves it on: what answers it may be another field (a switch that
+ * allows the address), so sending again asks the server anew.
  */
-function SubmitButton({ disabled, ...props }: Omit<ButtonProps, "type" | "loading">) {
+function SubmitButton({
+  disabled,
+  pressed = true,
+  ...props
+}: Omit<ButtonProps, "type" | "loading"> & {
+  /** In a form with two ways to send it: whether this is the one pressed. The other only turns off. */
+  pressed?: boolean;
+}) {
   const form = useFormContext();
   const [submitting, blocked, validating] = useStore(form.store, (state) => [
     state.isSubmitting,
-    state.submissionAttempts > 0 && !state.canSubmit,
+    state.submissionAttempts > 0 && isBroken(state),
     state.isValidating,
   ]);
-  const held = useHolds(holdsOf(form)) > 0;
+  const held = useHeld(form);
   return (
     <Button
       {...props}
       type="submit"
-      loading={submitting}
-      disabled={disabled || blocked || validating || held}
+      loading={submitting && pressed}
+      disabled={disabled || submitting || blocked || validating || held}
     />
   );
 }
@@ -498,11 +524,20 @@ export function refuseFields<Name extends string>(
   const field = reason ? fieldOf[reason] : undefined;
   if (!field || !reason || !form.getFieldInfo(field).instance)
     return errorMessage(error, { namespace });
+  refuseField(form, field, reason);
+  return undefined;
+}
+
+/** Marks one field refused with `reason`, for an answer of the server that is no error. */
+export function refuseField<Name extends string>(
+  form: RefusableForm<Name>,
+  field: Name,
+  reason: string,
+): void {
   form.setFieldMeta(field, (meta) => ({
     ...meta,
     errorMap: { ...meta.errorMap, onServer: reason },
   }));
-  return undefined;
 }
 
 /** `refuseFields`, with the text for the whole form said in a toast. */
