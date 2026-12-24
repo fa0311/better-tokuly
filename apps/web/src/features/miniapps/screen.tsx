@@ -43,7 +43,9 @@ export interface MiniAppSearch {
   p?: string;
   /** The conversation it was opened from. */
   c?: string;
-  /** The approved origin, which the page's policy lets it frame. */
+  /** The caller's own draft instead of the approved copy, in developer mode. */
+  draft?: 1;
+  /** The origin of the copy opened, which the page's policy lets it frame. */
   o?: string;
 }
 
@@ -55,13 +57,14 @@ type Waiting =
   | { id: string; kind: "share"; card: Card; clientId: string };
 
 /**
- * `/miniapps/<id>`: runs an approved mini app in a sandboxed frame, with
+ * `/miniapps/<id>`: runs an approved mini app, or with `draft=1` the
+ * developer their own draft, in a sandboxed frame, with
  * Tokuly's bar above it, and answers its bridge calls (`docs/develop/miniapps.md`).
  */
 export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAppSearch }) {
   const { t } = useTranslation(NS);
   const status = useSessionStatus();
-  const query = useMiniApp(status === "signedIn" ? appId : "");
+  const query = useMiniApp(status === "signedIn" ? appId : "", Boolean(search.draft));
 
   if (status === "unknown" || (status === "signedIn" && query.isPending))
     return (
@@ -74,7 +77,13 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       <Problem title={t("signIn.title")} body={t("signIn.body")}>
         <Link
           to="/login"
-          search={{ redirect: miniAppHref(appId, { path: search.p, conversationId: search.c }) }}
+          search={{
+            redirect: miniAppHref(appId, {
+              path: search.p,
+              conversationId: search.c,
+              draft: Boolean(search.draft),
+            }),
+          }}
           className="pressable sticker inline-flex h-12 items-center justify-center rounded-full bg-brand px-6 font-black text-on-brand"
         >
           {t("signIn.login")}
@@ -87,7 +96,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       <Problem
         title={t("unavailable.title")}
         body={errorMessage(query.error, { namespace: NS })}
-        back={search.c}
+        back={wayBack(appId, search)}
       />
     );
   return (
@@ -98,6 +107,12 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       key={miniApp.launchUrl}
     />
   );
+}
+
+/** Where a mini app was opened from: a draft from its developer's page, any other from a chat. */
+function wayBack(appId: string, { c, draft }: MiniAppSearch): string {
+  if (draft) return `/developers/apps/${appId}`;
+  return c ? `/chat/${c}` : "/chat";
 }
 
 function Frame({
@@ -124,16 +139,22 @@ function Frame({
   const conversationId = search.c ?? "";
   // Where a card goes; one the person cannot see is no conversation at all.
   const conversation = useConversation(conversationId);
-  const back = conversationId ? `/chat/${conversationId}` : "/chat";
+  const draft = Boolean(search.draft);
+  const back = wayBack(miniApp.appId, search);
   // The address names the origin the page's policy allows; the frame shows
   // only what the API approved. When they differ, the address is corrected.
   const misnamed = search.o !== miniApp.origin;
   useEffect(() => {
     if (misnamed)
       window.location.replace(
-        miniAppHref(miniApp.appId, { path: search.p, conversationId, origin: miniApp.origin }),
+        miniAppHref(miniApp.appId, {
+          path: search.p,
+          conversationId,
+          draft,
+          origin: miniApp.origin,
+        }),
       );
-  }, [misnamed, miniApp.appId, miniApp.origin, search.p, conversationId]);
+  }, [misnamed, miniApp.appId, miniApp.origin, search.p, conversationId, draft]);
 
   const requested = miniApp.scopes.map((scope) => scope.scope);
   const { src, launch } = opening({
@@ -155,7 +176,11 @@ function Frame({
    */
   const handOver = async (id: string, userIds: string[], single: boolean) => {
     try {
-      const { people } = await miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds });
+      const { people } = await miniAppClient().getMiniAppPeople({
+        appId: miniApp.appId,
+        userIds,
+        draft,
+      });
       const persons = people.map(personOf);
       send(answer(id, single ? persons[0] : persons));
     } catch (error) {
@@ -167,7 +192,7 @@ function Frame({
   /** A one-time code for the mini app's server, posted to its approved origin only (`reply`). */
   const signIn = async (id: string, codeChallenge: string) => {
     const result = await requestSignIn(
-      (request) => miniAppClient().startMiniAppSignIn(request),
+      (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
       miniApp.appId,
       codeChallenge,
     );
@@ -249,10 +274,10 @@ function Frame({
     try {
       // OAuth-style: everything the approved manifest asks for, agreed to once.
       const response = await miniAppClient().grantMiniApp(
-        { appId: miniApp.appId, scopes: requested },
+        { appId: miniApp.appId, scopes: requested, draft },
         { timeoutMs: HAND_OVER_TIMEOUT_MS },
       );
-      queryClient.setQueryData(miniAppKeys.app(miniApp.appId), {
+      queryClient.setQueryData(miniAppKeys.app(miniApp.appId, draft), {
         miniApp,
         grantedScopes: response.grantedScopes,
       });
@@ -296,7 +321,7 @@ function Frame({
   const revoke = async () => {
     try {
       await miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId });
-      await queryClient.invalidateQueries({ queryKey: miniAppKeys.app(miniApp.appId) });
+      await queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(miniApp.appId) });
       toast.success(t("menu.revoked"));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
@@ -319,7 +344,9 @@ function Frame({
                   <EmojiText text={miniApp.name} />
                 </p>
                 <p className="truncate text-[11px] font-bold text-ink-faint">
-                  {t("byline", { handle: miniApp.developer?.handle ?? "" })}
+                  {draft
+                    ? t("draft", { origin: miniApp.origin })
+                    : t("byline", { handle: miniApp.developer?.handle ?? "" })}
                 </p>
               </div>
             </div>
@@ -346,12 +373,17 @@ function Frame({
                     disabled: launch.grantedScopes.length === 0,
                     onSelect: () => void revoke(),
                   },
-                  {
-                    label: t("menu.report"),
-                    icon: <Flag className="size-4" />,
-                    danger: true,
-                    onSelect: () => setReporting(true),
-                  },
+                  // Nobody but its developer sees a draft.
+                  ...(draft
+                    ? []
+                    : [
+                        {
+                          label: t("menu.report"),
+                          icon: <Flag className="size-4" />,
+                          danger: true,
+                          onSelect: () => setReporting(true),
+                        },
+                      ]),
                 ]}
               />
             </HeaderActions>
@@ -440,7 +472,7 @@ function Problem({
         <p className="text-sm leading-relaxed text-ink-soft">{body}</p>
         {children ?? (
           <a
-            href={back ? `/chat/${back}` : "/chat"}
+            href={back}
             className="pressable sticker inline-flex h-11 items-center rounded-full bg-surface px-5 font-black"
           >
             {t("back")}

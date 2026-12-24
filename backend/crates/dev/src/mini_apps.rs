@@ -3,8 +3,8 @@
 //! grant; `MiniAppReviewService` is staff approving a manifest.
 //!
 //! What runs is the approved copy (`live_*`), taken from the draft at the
-//! moment of approval, so an edit is reviewed before anyone sees it. The
-//! bridge itself runs in the clients (`docs/develop/miniapps.md`): the server keeps
+//! moment of approval, so an edit is reviewed before anyone sees it. Only the
+//! owner opens the draft, in developer mode. The bridge itself runs in the clients (`docs/develop/miniapps.md`): the server keeps
 //! the manifest, its review and what each person granted.
 use std::{collections::HashSet, time::Duration};
 
@@ -21,7 +21,7 @@ use tokuly_proto::{
 
 use crate::{
     Dev,
-    apps::{AppRow, is_loopback_literal},
+    apps::{AppRow, is_loopback},
     clean_name, clean_text,
     images::ImageChange,
 };
@@ -84,8 +84,8 @@ fn check_scopes(scopes: &[String]) -> AppResult<Vec<String>> {
 }
 
 /// Checks a launch URL and returns it with its origin: `https` on a domain
-/// that is not Tokuly's own (nor under it), or `http` on a loopback address
-/// where development allows it. No credentials, no fragment.
+/// that is not Tokuly's own (nor under it), or, with `allow_loopback`, `http`
+/// on a loopback address other than the one Tokuly is on. No credentials, no fragment.
 pub(crate) fn launch_url(input: &str, allow_loopback: bool, tokuly_host: &str) -> AppResult<(String, String)> {
     let invalid = |why: &str| AppError::invalid("LAUNCH_URL_INVALID", format!("the launch URL {why}"));
     let input = input.trim();
@@ -113,7 +113,12 @@ pub(crate) fn launch_url(input: &str, allow_loopback: bool, tokuly_host: &str) -
                 return Err(invalid("must not be on Tokuly's own site"));
             }
         }
-        "http" if allow_loopback && is_loopback_literal(&url) => {}
+        "http" if allow_loopback && is_loopback(&url) => {
+            // Cookies know no port: a page beside a local Tokuly would be sent Tokuly's.
+            if url.host_str().is_some_and(|host| host.eq_ignore_ascii_case(tokuly_host)) {
+                return Err(invalid("must not be on Tokuly's own host"));
+            }
+        }
         _ => return Err(invalid("must use https")),
     }
     Ok((input.to_owned(), url.origin().ascii_serialization()))
@@ -132,14 +137,16 @@ fn live_icon_holder(app_id: Uuid) -> String {
     format!("dev:mini-app-live-icon:{app_id}")
 }
 
-/// The approved copy of a mini app, as far as grants are concerned.
-struct Approved {
+/// The copy of a mini app that is open, as far as grants are concerned.
+struct Opened {
     app_id: Uuid,
+    /// The draft, open for its owner in developer mode; otherwise the approved copy.
+    draft: bool,
     origin: String,
     scopes: Vec<String>,
 }
 
-impl Approved {
+impl Opened {
     fn is_what_was_agreed(&self, origin: &str, scopes: &[String]) -> bool {
         let sorted = |scopes: &[String]| {
             let mut scopes = scopes.to_vec();
@@ -193,18 +200,21 @@ impl MiniAppRow {
         })
     }
 
+    fn draft(&self) -> MiniAppManifest {
+        MiniAppManifest {
+            name: self.name.clone(),
+            icon: image(&self.icon).into(),
+            launch_url: self.launch_url.clone(),
+            scopes: self.scopes.clone(),
+            ..Default::default()
+        }
+    }
+
     fn to_review(&self, app: PublicApp) -> MiniAppReview {
         MiniAppReview {
             app_id: self.app_id.to_string(),
             app: app.into(),
-            draft: MiniAppManifest {
-                name: self.name.clone(),
-                icon: image(&self.icon).into(),
-                launch_url: self.launch_url.clone(),
-                scopes: self.scopes.clone(),
-                ..Default::default()
-            }
-            .into(),
+            draft: self.draft().into(),
             state: self.state().into(),
             revision: self.revision,
             review_note: self.review_note.clone(),
@@ -217,16 +227,17 @@ impl MiniAppRow {
     }
 }
 
-/// The approved copy `live` of application `app_id`, as people open it.
-fn mini_app(app_id: Uuid, live: MiniAppManifest, developer: tokuly_proto::common::UserSummary) -> MiniApp {
-    let origin = url::Url::parse(&live.launch_url).map(|url| url.origin().ascii_serialization()).unwrap_or_default();
+/// The copy `manifest` of application `app_id`'s mini app, as it is opened.
+fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::common::UserSummary) -> MiniApp {
+    let origin =
+        url::Url::parse(&manifest.launch_url).map(|url| url.origin().ascii_serialization()).unwrap_or_default();
     MiniApp {
         app_id: app_id.to_string(),
-        name: live.name,
-        icon: live.icon,
-        launch_url: live.launch_url,
+        name: manifest.name,
+        icon: manifest.icon,
+        launch_url: manifest.launch_url,
         origin,
-        scopes: describe(&live.scopes),
+        scopes: describe(&manifest.scopes),
         developer: developer.into(),
         ..Default::default()
     }
@@ -254,35 +265,61 @@ impl Dev {
         Ok(app)
     }
 
-    /// An approved mini app people may open, with its copy as they open it.
-    async fn openable_mini_app(&self, app_id: &str) -> AppResult<(MiniApp, Approved)> {
-        let not_found = || AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found");
-        let app_id = Uuid::parse_str(app_id).map_err(|_| not_found())?;
-        let app = self.find_app(app_id).await?.filter(|app| app.is_usable(&self.identity)).ok_or_else(not_found)?;
-        let live = self.mini_app_row(app_id).await?.and_then(|row| row.live()).ok_or_else(not_found)?;
-        let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
-        let scopes = live.scopes.clone();
-        let mini_app = mini_app(app_id, live, developer);
-        let approved = Approved { app_id, origin: mini_app.origin.clone(), scopes };
-        Ok((mini_app, approved))
+    /// Whether `user_id` has developer mode on.
+    async fn developer_mode(&self, user_id: Uuid) -> AppResult<bool> {
+        Ok(sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM dev_developer_modes WHERE user_id = $1)")
+            .bind(user_id)
+            .fetch_one(&self.core.db)
+            .await?)
     }
 
-    /// What `user_id` granted the approved copy. A grant given for another
+    /// The copy of a mini app `user_id` may open: the approved one, which is
+    /// everybody's, or (`draft`) the draft, which is its owner's alone and
+    /// theirs only in developer mode. To anybody else a draft does not exist.
+    async fn openable_mini_app(&self, app_id: &str, user_id: Uuid, draft: bool) -> AppResult<(MiniApp, Opened)> {
+        let not_found = || AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found");
+        let app_id = Uuid::parse_str(app_id).map_err(|_| not_found())?;
+        let app = self
+            .find_app(app_id)
+            .await?
+            .filter(|app| app.is_usable(&self.identity) && (!draft || app.owner_id == user_id))
+            .ok_or_else(not_found)?;
+        let row = self.mini_app_row(app_id).await?.ok_or_else(not_found)?;
+        let manifest = if draft {
+            ensure!(
+                self.developer_mode(user_id).await?,
+                precondition,
+                "DEVELOPER_MODE_OFF",
+                "a draft opens in developer mode only"
+            );
+            row.draft()
+        } else {
+            row.live().ok_or_else(not_found)?
+        };
+        let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
+        let scopes = manifest.scopes.clone();
+        let mini_app = mini_app(app_id, manifest, developer);
+        let opened = Opened { app_id, draft, origin: mini_app.origin.clone(), scopes };
+        Ok((mini_app, opened))
+    }
+
+    /// What `user_id` granted the opened copy. A grant given for another
     /// origin or another set of scopes counts for nothing: the person is asked again.
-    async fn granted_scopes(&self, approved: &Approved, user_id: Uuid) -> AppResult<Vec<String>> {
+    async fn granted_scopes(&self, opened: &Opened, user_id: Uuid) -> AppResult<Vec<String>> {
         let grant: Option<(Vec<String>, String, Vec<String>)> = sqlx::query_as(
-            "SELECT scopes, for_origin, for_scopes FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2",
+            "SELECT scopes, for_origin, for_scopes FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2 AND draft = $3",
         )
-        .bind(approved.app_id)
+        .bind(opened.app_id)
         .bind(user_id)
+        .bind(opened.draft)
         .fetch_optional(&self.core.db)
         .await?;
         let Some((granted, for_origin, for_scopes)) = grant else { return Ok(Vec::new()) };
-        if !approved.is_what_was_agreed(&for_origin, &for_scopes) {
+        if !opened.is_what_was_agreed(&for_origin, &for_scopes) {
             return Ok(Vec::new());
         }
         let granted: HashSet<String> = granted.into_iter().collect();
-        Ok(approved.scopes.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
+        Ok(opened.scopes.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
     }
 
     /// The members of `candidates` who are friends of `user_id`; nobody
@@ -315,6 +352,37 @@ impl Dev {
 
 #[protovalidate_buffa::connect_impl]
 impl MiniAppService for Dev {
+    async fn get_developer_mode(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, GetDeveloperModeRequest>,
+    ) -> ServiceResult<GetDeveloperModeResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            ok(GetDeveloperModeResponse { on: self.developer_mode(user_id).await?, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn set_developer_mode(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SetDeveloperModeRequest>,
+    ) -> ServiceResult<SetDeveloperModeResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            self.core.cache.rate_limit(&format!("dev-mode:{user_id}"), 60, Duration::from_secs(3600)).await?;
+            let sql = if request.on {
+                "INSERT INTO dev_developer_modes (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING"
+            } else {
+                "DELETE FROM dev_developer_modes WHERE user_id = $1"
+            };
+            sqlx::query(sql).bind(user_id).execute(&self.core.db).await?;
+            ok(SetDeveloperModeResponse { on: request.on, ..Default::default() })
+        })
+        .await
+    }
+
     async fn list_mini_app_scopes(
         &self,
         _ctx: RequestContext,
@@ -350,8 +418,8 @@ impl MiniAppService for Dev {
             let req = request.to_owned_message();
             let app = self.active_owned_app(&req.app_id, owner).await?;
             let name = clean_name(&req.name, 30, "MINI_APP_NAME_INVALID", "the mini app's name")?;
-            let (launch_url, _) =
-                launch_url(&req.launch_url, self.cfg.mini_app_allow_loopback, &self.core.cfg.public_host())?;
+            let local = self.cfg.mini_app_allow_loopback || self.developer_mode(owner).await?;
+            let (launch_url, _) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
             let scopes = check_scopes(&req.scopes)?;
             ensure!(
                 app.confidential || !scopes.iter().any(|scope| scope == ACCOUNT),
@@ -405,6 +473,14 @@ impl MiniAppService for Dev {
             match row.review_state.as_str() {
                 "in_review" => {}
                 "draft" => {
+                    // A local address is this owner's machine: nobody else could open it.
+                    ensure!(
+                        launch_url(&row.launch_url, self.cfg.mini_app_allow_loopback, &self.core.cfg.public_host())
+                            .is_ok(),
+                        precondition,
+                        "LAUNCH_URL_LOCAL",
+                        "a launch URL on a local address cannot be reviewed"
+                    );
                     self.core
                         .cache
                         .rate_limit(&format!("dev-mini-app-submit:{}", app.id), 10, Duration::from_secs(86_400))
@@ -455,8 +531,8 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             // Its own budget: every card in a chat asks, and that must not use up the consent screens'.
             self.limit_consent(user_id, "mini-app-view", 300).await?;
-            let (mini_app, approved) = self.openable_mini_app(request.app_id).await?;
-            let granted_scopes = self.granted_scopes(&approved, user_id).await?;
+            let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
+            let granted_scopes = self.granted_scopes(&opened, user_id).await?;
             ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, ..Default::default() })
         })
         .await
@@ -479,8 +555,8 @@ impl MiniAppService for Dev {
                 .cache
                 .rate_limit(&format!("dev-mini-app-sign-in:{user_id}"), SIGN_INS_PER_MINUTE, Duration::from_secs(60))
                 .await?;
-            let (_, approved) = self.openable_mini_app(request.app_id).await?;
-            let granted = self.granted_scopes(&approved, user_id).await?;
+            let (_, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
+            let granted = self.granted_scopes(&opened, user_id).await?;
             ensure!(
                 granted.iter().any(|scope| scope == ACCOUNT),
                 denied,
@@ -489,7 +565,7 @@ impl MiniAppService for Dev {
             );
             // The application may have given up its secret since the manifest was approved.
             let app = self
-                .find_app(approved.app_id)
+                .find_app(opened.app_id)
                 .await?
                 .ok_or_else(|| AppError::not_found("MINI_APP_NOT_FOUND", "mini app not found"))?;
             ensure!(
@@ -498,12 +574,12 @@ impl MiniAppService for Dev {
                 "MINI_APP_SCOPE_NEEDS_SECRET",
                 "this mini app's application has no client secret"
             );
-            let code = self.issue_sign_in_code(approved.app_id, user_id, session_id, request.code_challenge).await?;
+            let code = self.issue_sign_in_code(opened.app_id, user_id, session_id, request.code_challenge).await?;
             // A withdrawal deletes the grant, then the codes. Asked again now that the code is
             // in the store: either this sees the grant gone and takes the code back, or the code
             // was there before the grant went and the withdrawal removes it. Never a valid code
             // for a grant that is gone (no lock is held across the two stores).
-            if !self.granted_scopes(&approved, user_id).await?.iter().any(|scope| scope == ACCOUNT) {
+            if !self.granted_scopes(&opened, user_id).await?.iter().any(|scope| scope == ACCOUNT) {
                 self.withdraw_sign_in_code(&code).await?;
                 bail!(denied, "MINI_APP_SCOPE_NOT_GRANTED", "the person has just withdrawn this mini app");
             }
@@ -577,15 +653,15 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             self.limit_consent(user_id, "approve", 30).await?;
             let req = request.to_owned_message();
-            let (_, approved) = self.openable_mini_app(&req.app_id).await?;
-            if let Some(extra) = req.scopes.iter().find(|scope| !approved.scopes.contains(scope)) {
+            let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
+            if let Some(extra) = req.scopes.iter().find(|scope| !opened.scopes.contains(scope)) {
                 bail!(invalid, "MINI_APP_SCOPE_UNKNOWN", "this mini app does not ask for {extra:?}");
             }
             // Added to an earlier grant for the same approved origin and scopes;
             // one given for anything else is replaced.
             sqlx::query(
-                "INSERT INTO dev_mini_app_grants (app_id, user_id, scopes, for_origin, for_scopes) VALUES ($1, $2, $3, $4, $5)
-                 ON CONFLICT (app_id, user_id) DO UPDATE
+                "INSERT INTO dev_mini_app_grants (app_id, user_id, scopes, for_origin, for_scopes, draft) VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (app_id, user_id, draft) DO UPDATE
                     SET scopes = CASE
                             WHEN dev_mini_app_grants.for_origin = EXCLUDED.for_origin
                              AND dev_mini_app_grants.for_scopes @> EXCLUDED.for_scopes
@@ -594,14 +670,15 @@ impl MiniAppService for Dev {
                             ELSE EXCLUDED.scopes END,
                         for_origin = EXCLUDED.for_origin, for_scopes = EXCLUDED.for_scopes, updated_at = now()",
             )
-            .bind(approved.app_id)
+            .bind(opened.app_id)
             .bind(user_id)
             .bind(&req.scopes)
-            .bind(&approved.origin)
-            .bind(&approved.scopes)
+            .bind(&opened.origin)
+            .bind(&opened.scopes)
+            .bind(opened.draft)
             .execute(&self.core.db)
             .await?;
-            let granted_scopes = self.granted_scopes(&approved, user_id).await?;
+            let granted_scopes = self.granted_scopes(&opened, user_id).await?;
             ok(GrantMiniAppResponse { granted_scopes, ..Default::default() })
         })
         .await
@@ -641,8 +718,8 @@ impl MiniAppService for Dev {
             let req = request.to_owned_message();
             let people = parse_ids(&req.user_ids)?;
             self.core.cache.rate_limit(&format!("dev-mini-app-people:{user_id}"), 60, Duration::from_secs(60)).await?;
-            let (_, approved) = self.openable_mini_app(&req.app_id).await?;
-            let granted = self.granted_scopes(&approved, user_id).await?;
+            let (_, opened) = self.openable_mini_app(&req.app_id, user_id, req.draft).await?;
+            let granted = self.granted_scopes(&opened, user_id).await?;
             let has = |scope: &str| granted.iter().any(|granted| granted == scope);
             let others: Vec<Uuid> = people.iter().copied().filter(|id| *id != user_id).collect();
             ensure!(
@@ -667,7 +744,7 @@ impl MiniAppService for Dev {
                     let user = tokuly_identity::users::pick(&summaries, *id);
                     MiniAppPerson {
                         user_id: id.to_string(),
-                        app_user_id: self.app_user_id(approved.app_id, *id),
+                        app_user_id: self.app_user_id(opened.app_id, *id),
                         // The display name only: never the handle, even where there is no name.
                         name: user.display_name.clone(),
                         avatar_url: user.avatar.as_option().map(|image| image.url.clone()).unwrap_or_default(),
@@ -820,9 +897,12 @@ mod tests {
         ] {
             assert_eq!(launch_url(bad, false, "tokuly.app").unwrap_err().reason, "LAUNCH_URL_INVALID", "{bad}");
         }
-        // Development: a loopback address, never a name or another host.
+        // A developer's own machine, except beside a Tokuly on the same host; never another machine.
         assert_eq!(launch_url("http://127.0.0.1:5180/", true, "localhost").unwrap().1, "http://127.0.0.1:5180");
-        for bad in ["http://localhost:5180/", "http://192.168.1.2/"] {
+        assert_eq!(launch_url("http://localhost:5180/", true, "tokuly.app").unwrap().1, "http://localhost:5180");
+        for bad in
+            ["http://localhost:5180/", "http://192.168.1.2/", "http://localhost.example/", "http://dev.localhost/"]
+        {
             assert_eq!(launch_url(bad, true, "localhost").unwrap_err().reason, "LAUNCH_URL_INVALID", "{bad}");
         }
     }

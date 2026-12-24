@@ -419,6 +419,7 @@ export default {
   miniApps: {
     back: "もどる",
     byline: "@{{handle}} がつくったミニアプリ",
+    draft: "下書き · {{origin}}",
     store: {
       title: "ミニアプリを送る",
       lead: "えらんだミニアプリがこのトークにカードで届くよ。みんなで開いて使おう！",

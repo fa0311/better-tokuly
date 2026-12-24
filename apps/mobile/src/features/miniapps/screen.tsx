@@ -109,14 +109,17 @@ export function MiniAppScreen({
   appId,
   path,
   conversationId,
+  draft = false,
 }: {
   appId: string;
   path?: string;
   conversationId?: string;
+  /** The person's own draft instead of the approved copy, in developer mode. */
+  draft?: boolean;
 }) {
   const { t } = useTranslation("mobile");
   const { colors } = useTheme();
-  const query = useMiniApp(appId);
+  const query = useMiniApp(appId, draft);
   const miniApp = query.data?.miniApp;
   // The header keeps its place, with the way back, while the mini app is read and when it is not there.
   if (query.isPending)
@@ -152,6 +155,7 @@ export function MiniAppScreen({
       granted={query.data?.grantedScopes ?? []}
       path={path}
       conversationId={conversationId ?? ""}
+      draft={draft}
     />
   );
 }
@@ -176,11 +180,13 @@ function Host({
   granted,
   path,
   conversationId,
+  draft,
 }: {
   miniApp: dev.MiniApp;
   granted: string[];
   path: string | undefined;
   conversationId: string;
+  draft: boolean;
 }) {
   const geolocationE2E = geolocationE2EConfig();
   const { t } = useTranslation("mobile");
@@ -243,7 +249,7 @@ function Host({
   /** A one-time code for the mini app's server, answered only while the approved origin shows (`replyScript`). */
   const signIn = async (id: string, codeChallenge: string) => {
     const result = await requestSignIn(
-      (request) => miniAppClient().startMiniAppSignIn(request),
+      (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
       miniApp.appId,
       codeChallenge,
     );
@@ -257,7 +263,7 @@ function Host({
   const handOver = async (id: string, userIds: string[], single: boolean) => {
     try {
       const answered = await asAccount(() =>
-        miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds }),
+        miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds, draft }),
       );
       if (!answered) return;
       const persons = answered.people.map(personOf);
@@ -342,12 +348,12 @@ function Host({
       // Everything the approved manifest asks for, agreed to once.
       const response = await asAccount(() =>
         miniAppClient().grantMiniApp(
-          { appId: miniApp.appId, scopes: requested },
+          { appId: miniApp.appId, scopes: requested, draft },
           { timeoutMs: HAND_OVER_TIMEOUT_MS },
         ),
       );
       if (!response) return;
-      queryClient.setQueryData(miniAppKeys.app(miniApp.appId), {
+      queryClient.setQueryData(miniAppKeys.app(miniApp.appId, draft), {
         miniApp,
         grantedScopes: response.grantedScopes,
       });
@@ -393,7 +399,7 @@ function Host({
         miniAppClient().revokeMiniAppGrant({ appId: miniApp.appId }),
       );
       if (!revoked) return;
-      await queryClient.invalidateQueries({ queryKey: miniAppKeys.app(miniApp.appId) });
+      await queryClient.invalidateQueries({ queryKey: miniAppKeys.copies(miniApp.appId) });
       toast(t("miniApps.menu.revoked"));
     } catch (error) {
       toast.error(errorMessage(error));
@@ -433,7 +439,9 @@ function Host({
             {miniApp.name}
           </Text>
           <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
-            {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
+            {draft
+              ? t("miniApps.draft", { origin })
+              : t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
           </Text>
         </View>
       </ScreenHeader>
@@ -537,12 +545,17 @@ function Host({
                 },
               ]
             : []),
-          {
-            key: "mini-app-report",
-            label: t("miniApps.menu.report"),
-            destructive: true,
-            onPress: () => setReporting(true),
-          },
+          // Nobody but its developer sees a draft.
+          ...(draft
+            ? []
+            : [
+                {
+                  key: "mini-app-report",
+                  label: t("miniApps.menu.report"),
+                  destructive: true,
+                  onPress: () => setReporting(true),
+                },
+              ]),
         ]}
       />
       <ReportSheet

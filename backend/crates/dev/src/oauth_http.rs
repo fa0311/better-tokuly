@@ -149,7 +149,8 @@ async fn sign_in_gone(dev: &Dev, holder: &Holder) -> AppResult<bool> {
         return Ok(false);
     }
     let Ok(app_id) = Uuid::parse_str(&holder.client_id) else { return Ok(true) };
-    Ok(!dev.signs_people_in(app_id).await?)
+    let Some(Ok(person)) = holder.subject.as_deref().map(Uuid::parse_str) else { return Ok(true) };
+    Ok(!dev.signs_in(app_id, Some(person)).await?)
 }
 
 async fn refused_grant(dev: &Dev, form: &Form) -> AppResult<Option<Response>> {
@@ -290,7 +291,7 @@ async fn sign_in_only(dev: &Dev, body: &[u8]) -> anyhow::Result<serde_json::Valu
     else {
         return Ok(inactive);
     };
-    if !dev.signs_people_in(app_id).await.map_err(|e| anyhow::anyhow!("{e}"))?
+    if !dev.signs_in(app_id, Some(user_id)).await.map_err(|e| anyhow::anyhow!("{e}"))?
         || !dev.may_act(user_id).await.map_err(|e| anyhow::anyhow!("{e}"))?
     {
         return Ok(inactive);

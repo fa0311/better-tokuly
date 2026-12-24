@@ -347,6 +347,54 @@ test.describe("mini apps", () => {
       .toBeGreaterThan(0);
   });
 
+  test("a developer builds in developer mode: their draft opens from their own machine, for them alone", async ({
+    page,
+    request,
+    me,
+  }, testInfo) => {
+    const { app } = await rpc<{ app: { id: string } }>(
+      request,
+      "tokuly.dev.v1.AppService/CreateApp",
+      {
+        name: "つくりかけ",
+        redirectUris: ["https://example.com/callback"],
+        scopes: ["notes:read"],
+        clientType: "APP_CLIENT_TYPE_PUBLIC",
+      },
+      me,
+    );
+    await page.goto(`/developers/apps/${app.id}`);
+    await page.getByRole("switch", { name: /デベロッパーモード/ }).click();
+    await expect(page.getByRole("button", { name: "下書きを開く" })).toBeDisabled();
+    await page.getByLabel("起動URL").fill(`${sample.origin}/`);
+    await page.getByRole("checkbox", { name: /profile/ }).check();
+    await page.getByRole("button", { name: "保存する" }).last().click();
+    const open = page.getByRole("link", { name: "下書きを開く" });
+    await expect(open).toBeVisible();
+    await page.getByTestId("developer-mode").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("developer-mode.png") });
+    // A local address goes to no review.
+    await page.getByRole("button", { name: "審査に出す" }).click();
+    await expect(page.getByTestId("mini-app-state")).toHaveText("下書き");
+
+    await open.click();
+    await expect(page).toHaveURL(/draft=1&o=http/);
+    const consent = page.getByRole("dialog");
+    await expect(consent).toContainText("に許可する？");
+    await consent.getByRole("button", { name: "許可する" }).click();
+    await expect(frameOf(page).locator("#hello")).toHaveText(`こんにちは、${me.displayName}さん！`);
+    await expect(page.getByText(`下書き · ${sample.origin}`)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("draft.png") });
+    await page.getByRole("link", { name: "もどる" }).click();
+    await expect(page).toHaveURL(new RegExp(`/developers/apps/${app.id}$`));
+
+    // Nobody else opens it.
+    const eve = await createAccount(request, "eve");
+    await expect(
+      rpc(request, `${MINI_APPS}/GetMiniApp`, { appId: app.id, draft: true }, eve),
+    ).rejects.toMatchObject({ reason: "MINI_APP_NOT_FOUND" });
+  });
+
   test("a mini app that is not approved does not open", async ({ page, request, me: _me }) => {
     const developer = await createAccount(request, "dev");
     const { app } = await rpc<{ app: { id: string } }>(
@@ -390,6 +438,18 @@ test.describe("mini apps", () => {
     await expect(card).toHaveAttribute("href", new RegExp(`/miniapps/${appId}\\?`));
     // The message is nothing but the link: its card alone, no address above it.
     await expect(page.getByText(`/miniapps/${appId}`, { exact: false })).toHaveCount(0);
+    // The card stands there before the server has it: leaving earlier would take the message back.
+    await expect
+      .poll(async () => {
+        const { messages = [] } = await rpc<{ messages?: unknown[] }>(
+          request,
+          `${MESSAGES}/ListMessages`,
+          { conversationId, limit: 5 },
+          yui,
+        );
+        return messages.length;
+      })
+      .toBe(1);
     // And the list says which app it was, not where it lives.
     await page.goto("/chat");
     await expect(

@@ -416,6 +416,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     // A mini app's manifest, review and grants: a person's consent and a moderator's decision are not for a token.
     ("tokuly.dev.v1.MiniAppService", &[
         ("ListMiniAppScopes", Any, Anyone),
+        ("GetDeveloperMode", Session, SignedIn),
+        ("SetDeveloperMode", Session, SignedIn),
         ("GetMiniAppReview", Session, SignedIn),
         ("SetMiniAppManifest", Session, SignedIn),
         ("SubmitMiniApp", Session, SignedIn),

@@ -155,6 +155,11 @@ pub(crate) fn is_loopback_literal(url: &url::Url) -> bool {
     }
 }
 
+/// Whether a URL is on the machine that opens it: a loopback address or `localhost`.
+pub(crate) fn is_loopback(url: &url::Url) -> bool {
+    is_loopback_literal(url) || url.host_str() == Some("localhost")
+}
+
 /// Checks a redirect URI at registration: `https`; `http` on a loopback
 /// address or `localhost` (native apps and development); or, for public
 /// clients, a private-use scheme in reverse-domain form
@@ -173,7 +178,7 @@ pub(crate) fn check_redirect_uri(uri: &str, confidential: bool) -> AppResult<()>
     }
     match url.scheme() {
         "https" if url.host_str().is_some() => Ok(()),
-        "http" if is_loopback_literal(&url) || url.host_str() == Some("localhost") => Ok(()),
+        "http" if is_loopback(&url) => Ok(()),
         "http" => Err(invalid("must use https (http is only for loopback addresses)")),
         scheme if !confidential && scheme.contains('.') && !url.has_host() => Ok(()),
         _ => Err(invalid("must be https, a loopback http address, or (public clients) a reverse-domain app scheme")),

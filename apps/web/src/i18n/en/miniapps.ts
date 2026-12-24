@@ -1,6 +1,7 @@
 export default {
   back: "Back",
   byline: "A mini app by @{{handle}}",
+  draft: "Draft · {{origin}}",
   signIn: {
     title: "Sign in to open it!",
     body: "Mini apps work once you are signed in to Tokuly.",

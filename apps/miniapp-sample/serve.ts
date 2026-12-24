@@ -6,8 +6,8 @@
  *
  *   pnpm --filter @tokuly/miniapp-sample start        # http://127.0.0.1:5180
  *
- * Register `http://127.0.0.1:5180/` as a mini app's launch URL on a server
- * running with `TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true`. The page accepts as
+ * Save `http://127.0.0.1:5180/` as a mini app's launch URL in developer mode
+ * and open the draft. The page accepts as
  * its host the Tokuly origins in `TOKULY_MINIAPP_HOSTS` (comma-separated;
  * the local dev servers by default).
  */

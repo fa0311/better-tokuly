@@ -432,7 +432,11 @@ export default {
   EVENT_TYPES_REQUIRED: "受け取るイベントを1つ以上えらんでね",
   EVENT_TYPE_UNKNOWN: "えらべないイベントが含まれているよ",
   ICONS_UNAVAILABLE: "いまは画像を設定できないよ。あとでためしてね",
-  LAUNCH_URL_INVALID: "起動URLは https:// ではじまる、Tokuly以外のサイトのアドレスにしてね",
+  LAUNCH_URL_INVALID:
+    "起動URLは https:// ではじまる、Tokuly以外のサイトのアドレスにしてね（自分のPCのアドレスはデベロッパーモードで使えるよ）",
+  LAUNCH_URL_LOCAL:
+    "自分のPCのアドレスのままでは審査に出せないよ。https:// で公開したアドレスに変えてね",
+  DEVELOPER_MODE_OFF: "下書きを開くには、デベロッパーモードをオンにしてね",
   INSUFFICIENT_SCOPE: "このトークンには必要な権限がないよ",
   METHOD_NOT_FOUND: "このメソッドは見つからないよ",
   MINI_APP_NAME_INVALID: "ミニアプリの名前は1〜30文字で入力してね",

@@ -869,3 +869,144 @@ async fn the_device_flow_never_grants_the_sign_in_scope() {
         .await;
     assert_eq!((poll.status, poll.error().as_str()), (400, "authorization_pending"));
 }
+
+const LOCAL_URL: &str = "http://127.0.0.1:5173/";
+
+async fn developer_mode(ctx: &Ctx, person: &TestUser, on: bool) {
+    let request = SetDeveloperModeRequest { on, ..Default::default() };
+    let set: SetDeveloperModeResponse = call(ctx, "SetDeveloperMode", person, &request).await.unwrap();
+    assert_eq!(set.on, on);
+    let now: GetDeveloperModeResponse =
+        call(ctx, "GetDeveloperMode", person, &GetDeveloperModeRequest::default()).await.unwrap();
+    assert_eq!(now.on, on);
+}
+
+async fn open_draft(ctx: &Ctx, person: &TestUser, app_id: &str) -> Result<GetMiniAppResponse, RpcError> {
+    let request = GetMiniAppRequest { app_id: app_id.into(), draft: true, ..Default::default() };
+    call(ctx, "GetMiniApp", person, &request).await
+}
+
+async fn grant_draft(
+    ctx: &Ctx,
+    person: &TestUser,
+    app_id: &str,
+    scopes: &[&str],
+) -> Result<GrantMiniAppResponse, RpcError> {
+    let request = GrantMiniAppRequest {
+        app_id: app_id.into(),
+        scopes: scopes.iter().map(|s| s.to_string()).collect(),
+        draft: true,
+        ..Default::default()
+    };
+    call(ctx, "GrantMiniApp", person, &request).await
+}
+
+#[tokio::test]
+async fn a_draft_opens_for_its_owner_alone_and_only_in_developer_mode() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+
+    // A local address needs the mode.
+    let local = manifest(&app.id, LOCAL_URL, &["profile"]);
+    let refused = call::<_, SetMiniAppManifestResponse>(&ctx, "SetMiniAppManifest", &dana, &local).await.unwrap_err();
+    assert_eq!(refused.reason, "LAUNCH_URL_INVALID");
+    developer_mode(&ctx, &dana, true).await;
+    set(&ctx, &dana, &local).await;
+    let opened = open_draft(&ctx, &dana, &app.id).await.unwrap();
+    assert_eq!(opened.mini_app.as_option().unwrap().origin, "http://127.0.0.1:5173");
+    assert!(opened.granted_scopes.is_empty());
+
+    // Nobody else opens it: not another developer, not a moderator, nor anybody as an approved one.
+    for other in [&eve, &mod_] {
+        developer_mode(&ctx, other, true).await;
+        assert_eq!(open_draft(&ctx, other, &app.id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+        assert_eq!(grant_draft(&ctx, other, &app.id, &["profile"]).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    }
+    for person in [&dana, &eve] {
+        assert_eq!(open(&ctx, person, &app.id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    }
+    // And it is never reviewed at an address nobody else can reach.
+    assert_eq!(submit(&ctx, &dana, &app.id).await.unwrap_err().reason, "LAUNCH_URL_LOCAL");
+
+    // Off again: the draft stays and does not open.
+    grant_draft(&ctx, &dana, &app.id, &["profile"]).await.unwrap();
+    developer_mode(&ctx, &dana, false).await;
+    assert_eq!(open_draft(&ctx, &dana, &app.id).await.unwrap_err().reason, "DEVELOPER_MODE_OFF");
+    assert_eq!(grant_draft(&ctx, &dana, &app.id, &["profile"]).await.unwrap_err().reason, "DEVELOPER_MODE_OFF");
+    let request = GetMiniAppPeopleRequest {
+        app_id: app.id.clone(),
+        user_ids: vec![dana.id.to_string()],
+        draft: true,
+        ..Default::default()
+    };
+    let refused = call::<_, GetMiniAppPeopleResponse>(&ctx, "GetMiniAppPeople", &dana, &request).await.unwrap_err();
+    assert_eq!(refused.reason, "DEVELOPER_MODE_OFF");
+
+    // An application moderation took down does not open in any mode.
+    developer_mode(&ctx, &dana, true).await;
+    ctx.dev.disable_app(Uuid::parse_str(&app.id).unwrap(), "spam").await.unwrap();
+    assert_eq!(open_draft(&ctx, &dana, &app.id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+}
+
+#[tokio::test]
+async fn a_grant_to_a_draft_and_one_to_the_approved_copy_are_two() {
+    let ctx = start().await;
+    let (dana, mod_, fred) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("fred").await);
+    befriend(&ctx, &dana, &fred).await;
+    developer_mode(&ctx, &dana, true).await;
+    let app_id = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    set(&ctx, &dana, &manifest(&app_id, LOCAL_URL, &["profile", "friends"])).await;
+
+    grant(&ctx, &dana, &app_id, &["profile"]).await.unwrap();
+    assert!(open_draft(&ctx, &dana, &app_id).await.unwrap().granted_scopes.is_empty());
+    let handed = |draft: bool| {
+        let request = GetMiniAppPeopleRequest {
+            app_id: app_id.clone(),
+            user_ids: vec![fred.id.to_string()],
+            draft,
+            ..Default::default()
+        };
+        let (ctx, dana) = (&ctx, &dana);
+        async move { call::<_, GetMiniAppPeopleResponse>(ctx, "GetMiniAppPeople", dana, &request).await }
+    };
+    assert_eq!(handed(true).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+    let granted = grant_draft(&ctx, &dana, &app_id, &["profile", "friends"]).await.unwrap();
+    assert_eq!(granted.granted_scopes, ["profile", "friends"]);
+    assert_eq!(handed(true).await.unwrap().people.len(), 1);
+    // What the draft may have, the approved copy may not.
+    assert_eq!(open(&ctx, &dana, &app_id).await.unwrap().granted_scopes, ["profile"]);
+    assert_eq!(handed(false).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
+
+    // Withdrawn, both are.
+    let request = RevokeMiniAppGrantRequest { app_id: app_id.clone(), ..Default::default() };
+    call::<_, RevokeMiniAppGrantResponse>(&ctx, "RevokeMiniAppGrant", &dana, &request).await.unwrap();
+    assert!(open(&ctx, &dana, &app_id).await.unwrap().granted_scopes.is_empty());
+    assert!(open_draft(&ctx, &dana, &app_id).await.unwrap().granted_scopes.is_empty());
+}
+
+#[tokio::test]
+async fn a_draft_signs_in_its_owner_while_developer_mode_is_on() {
+    let ctx = start().await;
+    let dana = ctx.app.user("dana").await;
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_CONFIDENTIAL).await;
+    developer_mode(&ctx, &dana, true).await;
+    set(&ctx, &dana, &manifest(&app.id, LOCAL_URL, &["account"])).await;
+    grant_draft(&ctx, &dana, &app.id, &["account"]).await.unwrap();
+    let (verifier, challenge) = pkce();
+    let request = StartMiniAppSignInRequest {
+        app_id: app.id.clone(),
+        code_challenge: challenge,
+        draft: true,
+        ..Default::default()
+    };
+    let started: StartMiniAppSignInResponse = call(&ctx, "StartMiniAppSignIn", &dana, &request).await.unwrap();
+    let tokens = redeem(&ctx, &app, &started.code, &verifier).await;
+    assert_eq!(tokens.status, 200, "{}", String::from_utf8_lossy(&tokens.body));
+    let access = tokens.json()["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(introspect(&ctx, &app, &access).await.json()["active"], true);
+    developer_mode(&ctx, &dana, false).await;
+    assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
+}

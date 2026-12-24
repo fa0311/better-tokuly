@@ -29,6 +29,12 @@ describe("mini app addresses", () => {
     ).toBe(`/miniapps/${ID}?p=%2F%3Ftotal%3D3600&c=c1&o=https%3A%2F%2Fwarikan.example`);
   });
 
+  it("names a draft before its origin", () => {
+    expect(miniAppHref(ID, { draft: true, origin: "http://localhost:5173" })).toBe(
+      `/miniapps/${ID}?draft=1&o=http%3A%2F%2Flocalhost%3A5173`,
+    );
+  });
+
   it("reads links to mini apps on this site only", () => {
     expect(readMiniAppLink(`${WEB}/miniapps/${ID}?p=%2F%3Ftotal%3D3600`, WEB)).toEqual({
       appId: ID,

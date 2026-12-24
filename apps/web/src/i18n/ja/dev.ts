@@ -148,7 +148,12 @@ export default {
     name: "名前",
     nameHint: "1〜30文字。カードと画面の上に出るよ",
     launchUrl: "起動URL",
-    launchUrlHint: "https:// ではじまるページ。フレームに出せるのはこのオリジンだけ",
+    launchUrlHint:
+      "https:// ではじまるページ。デベロッパーモードの下書きは http://localhost:5173 でもOK",
+    developerMode: "デベロッパーモード",
+    developerModeHint:
+      "審査の前でも、自分のミニアプリの下書きを自分だけが開けるよ。どのミニアプリにも効くよ。",
+    openDraft: "下書きを開く",
     scopes: "使う権限",
     reviewHint: "保存すると下書きになり、審査に出すまで公開中の内容は変わらないよ。",
     save: "保存する",
