@@ -48,6 +48,7 @@ mod run;
 mod search_indexes;
 mod valkey;
 mod warned;
+mod warnings;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -76,6 +77,7 @@ use tokuly_proto::{RealtimeEvent, common::SubjectType};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 pub use warned::Warned;
+pub use warnings::warnings;
 
 /// The ID of an event whose transaction committed at `at`: what a consumer
 /// tells the later of two events by (`Event::committed_at`).

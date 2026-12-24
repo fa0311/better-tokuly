@@ -20,8 +20,7 @@ impl RealtimeService for Gateway {
             // Hashes exist only for self-signed certificates; with a publicly
             // trusted one (PEM files) the list is empty and clients do not pin.
             let pinned = !webtransport_url.is_empty() && self.cfg.tls_cert.is_none();
-            let webtransport_cert_hashes =
-                if pinned { Certificates::published(&self.core.cache).await? } else { Vec::new() };
+            let webtransport_cert_hashes = if pinned { Certificates::published(&self.core).await? } else { Vec::new() };
             ok(GetEndpointsResponse {
                 webtransport_url,
                 webtransport_cert_hashes,
