@@ -19,6 +19,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
+import { OfflineInstead } from "#/components/ui/offline-line";
 import { EmptyState, FloatingBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -158,9 +159,11 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
               <span className="block truncate text-sm font-black">
                 <EmojiText text={summary.title} />
               </span>
-              <span className="flex items-center gap-2 text-xs font-bold text-ink-soft">
-                <StatusLine stream={stream} />
-              </span>
+              <OfflineInstead>
+                <span className="flex items-center gap-2 text-xs font-bold text-ink-soft">
+                  <StatusLine stream={stream} />
+                </span>
+              </OfflineInstead>
             </span>
             <ChevronDown className="size-5 shrink-0 text-ink-soft" />
           </button>
@@ -471,19 +474,23 @@ function StreamInfo({
       <h1 className="text-xl leading-snug font-black">
         <EmojiText text={summary.title} />
       </h1>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-soft">
-        {onAir && <LiveMark />}
-        {onAir && <ViewerCount count={summary.viewerCount} />}
-        {meta && <span>{meta}</span>}
-        {summary.game ? (
-          <span>🎮 {summary.game}</span>
-        ) : (
-          category && (
-            <span>
-              {category.emoji} {t(`category.${category.key}`)}
-            </span>
-          )
-        )}
+      <div className="mt-1.5">
+        <OfflineInstead>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-bold text-ink-soft">
+            {onAir && <LiveMark />}
+            {onAir && <ViewerCount count={summary.viewerCount} />}
+            {meta && <span>{meta}</span>}
+            {summary.game ? (
+              <span>🎮 {summary.game}</span>
+            ) : (
+              category && (
+                <span>
+                  {category.emoji} {t(`category.${category.key}`)}
+                </span>
+              )
+            )}
+          </div>
+        </OfflineInstead>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {channel && (

@@ -3,6 +3,7 @@ import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
+import { OfflineLine } from "#/components/ui/offline-line";
 import { Scroller } from "#/components/ui/scroller";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
@@ -127,7 +128,10 @@ export function PageHeader({
 }: {
   /** The page's name: its `h1`. */
   title?: ReactNode;
-  /** What stands in the title's place when it is more than a name (a conversation's face and state). */
+  /**
+   * What stands in the title's place when it is more than a name (a conversation's face and state).
+   * The title has the offline line under it; a heading gives it a place of its own (`OfflineInstead`).
+   */
   heading?: ReactNode;
   /** Where back goes (the route's own way back when left out); `false` on a page that has none. */
   back?: BackTarget | false;
@@ -216,7 +220,12 @@ export function PageHeader({
         {leading && (
           <div className={cn("-ms-2 flex shrink-0", beside && "md:hidden")}>{leading}</div>
         )}
-        {heading ?? <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>}
+        {heading ?? (
+          <div className="relative flex min-w-0 flex-1 items-center self-stretch">
+            <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
+            <OfflineLine className="absolute inset-x-0 bottom-0.5" />
+          </div>
+        )}
         {actions}
       </div>
       {section && (
@@ -432,15 +441,16 @@ export function FloatingBack({
 
 /**
  * The way back as a row of its own, for a page whose first thing is a player
- * that nothing may cover: where a `PageHeader` has it.
+ * that nothing may cover: where a `PageHeader` has it. The offline line has the rest of the row.
  */
 export function BackRow() {
   const back = useDefaultBack();
   const embedded = useEmbedded();
   if (embedded || back === undefined) return null;
   return (
-    <div className="px-2 pt-2.5">
+    <div className="flex items-center gap-1 px-2 pt-2.5">
       <BackButton to={back} />
+      <OfflineLine />
     </div>
   );
 }

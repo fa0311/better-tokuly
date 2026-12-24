@@ -176,6 +176,122 @@ test("without a connection the app opens with what was last seen, and catches up
   await expect(page.getByTestId("message-list")).not.toContainText("駅ついた！");
 });
 
+/**
+ * What can be read or pressed on the page and where it is (the map's own pins and what
+ * floats up and down for show left out), and which of it the offline line lies over.
+ */
+const placed = (page: Page) =>
+  page.evaluate(async () => {
+    // What is on its way in (a place's name on the map) is where it goes.
+    const ending = document
+      .getAnimations()
+      .filter((each) => each.effect?.getComputedTiming().endTime !== Number.POSITIVE_INFINITY);
+    await Promise.allSettled(ending.map((each) => each.finished));
+    const line = [...document.querySelectorAll('[data-testid="offline-line"]')].find((each) =>
+      each.checkVisibility(),
+    );
+    const at = line?.getBoundingClientRect();
+    const places: string[] = [];
+    const covered: string[] = [];
+    const add = (name: string, box: DOMRect, drawn: { top: number; bottom: number } = box) => {
+      places.push(`${name} @ ${[box.x, box.y, box.width, box.height].map(Math.round).join(" ")}`);
+      const across = at && box.x < at.right && box.right > at.x;
+      if (across && Math.ceil(drawn.top) < at.bottom && Math.floor(drawn.bottom) > at.y)
+        covered.push(name);
+    };
+    const shown = (element: Element) =>
+      !line?.contains(element) &&
+      !element.closest(".maplibregl-canvas-container, .sr-only, .animate-float") &&
+      element.checkVisibility();
+    for (const control of document.querySelectorAll("button, a, [role=tab]"))
+      if (shown(control))
+        add(
+          `<${control.getAttribute("aria-label") ?? control.textContent}>`,
+          control.getBoundingClientRect(),
+          // The line may be part of it: a conversation's name and state open its details.
+          line && control.contains(line) ? { top: 0, bottom: 0 } : undefined,
+        );
+    const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const parent = text.parentElement;
+      if (!parent || !text.textContent?.trim() || !shown(parent)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      // A font's box is taller than what it draws, which is about its size.
+      const box = range.getBoundingClientRect();
+      const rows = range.getClientRects().length || 1;
+      const spare = Math.max(
+        0,
+        (box.height / rows - Number.parseFloat(getComputedStyle(parent).fontSize)) / 2,
+      );
+      // What the line takes the place of is hidden, and keeps its room.
+      const hidden = getComputedStyle(parent).visibility === "hidden";
+      add(
+        text.textContent,
+        box,
+        hidden ? { top: 0, bottom: 0 } : { top: box.top + spare, bottom: box.bottom - spare },
+      );
+    }
+    return { places, covered };
+  });
+
+test("the offline line covers nothing, and nothing moves when the connection goes and comes back", async ({
+  page,
+  context,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await friendWithNews(request, me, "Aoi");
+  for (const path of [
+    "/chat",
+    `/chat/${conversationId}`,
+    "/notes",
+    "/settings",
+    "/me",
+    `/u/${friend.handle}`,
+    "/shorts",
+    "/map",
+  ]) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      const line = page.getByTestId("offline-line").filter({ visible: true });
+      await expect(
+        page.locator("main button, main a").filter({ visible: true }).first(),
+      ).toBeVisible();
+      await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+      // Still: read twice the same.
+      let before = await placed(page);
+      await expect
+        .poll(
+          async () => {
+            const last = before.places.join("\n");
+            before = await placed(page);
+            return before.places.join("\n") === last;
+          },
+          { intervals: [700] },
+        )
+        .toBe(true);
+
+      await context.setOffline(true);
+      await expect(line.first()).toBeVisible();
+      const without = await placed(page);
+      expect(without.covered, "under the line").toEqual([]);
+      const moved = (now: { places: string[] }) =>
+        before.places.filter((place) => !now.places.includes(place));
+      expect(moved(without), "moved without a connection").toEqual([]);
+      await context.setOffline(false);
+      await expect(line).toHaveCount(0);
+      expect(moved(await placed(page)), "moved when it came back").toEqual([]);
+    });
+  }
+  // A screen reader hears it.
+  const said = page.getByRole("status").filter({ hasText: "オフラインだよ" });
+  await expect(said).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(said).toHaveCount(1);
+});
+
 test("a conversation read offline takes the changes in place once the connection is back", async ({
   page,
   context,

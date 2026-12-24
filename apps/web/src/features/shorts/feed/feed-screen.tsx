@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
+import { OfflineLine } from "#/components/ui/offline-line";
 import { BackButton, HeaderButton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { useNothing } from "#/features/create/nothing";
@@ -80,7 +81,10 @@ function Stage({
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 to-transparent px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-6 md:rounded-t-[2rem]">
           {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
           <div className="flex items-center gap-1.5">{bar}</div>
-          <div className="mt-2 flex justify-end">
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="min-w-0 ps-2">
+              <OfflineLine className="text-white [text-shadow:0_1px_3px_rgb(0_0_0/0.7)]" />
+            </span>
             <MuteButton />
           </div>
         </div>

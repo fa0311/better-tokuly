@@ -162,8 +162,4 @@ export default {
     reload: "Update",
     later: "Later",
   },
-
-  offline: {
-    label: "You're offline",
-  },
 } as const;

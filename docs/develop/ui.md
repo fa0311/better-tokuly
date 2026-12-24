@@ -355,9 +355,11 @@ an icon, a description or a third choice.
   the server refuses what is not allowed.
 - **What an account may not do is not offered as the first choice**, by the rule in `packages/core` that mirrors the
   server's. A choice that is missing says why.
-- **The sign that the phone is offline has a line the screen keeps for it** (the app's `OfflineLine`: under the
-  header's title, `HeaderTitle`; a screen with a header of its own gives it a place there). It covers nothing and
-  moves nothing when it comes and goes.
+- **The sign that the device is offline has a line the screen keeps for it** (`OfflineLine` in both apps: under the
+  header's title, the web's `PageHeader` and the app's `HeaderTitle`; a screen with a header of its own gives it a
+  place there). It covers nothing and moves nothing when it comes and goes. It may take the place of a second
+  line that can wait (who is online, how many watch, the map's region): on the web `OfflineInstead`, which keeps
+  that line's room.
 - **A write made without a network fails at once and says "You're offline"** (`errorMessage` knows), where its
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").

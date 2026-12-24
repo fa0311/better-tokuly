@@ -17,6 +17,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
+import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { useSlotMenu } from "#/features/engagement";
 import { ActionButtons } from "#/features/engagement/action-buttons";
@@ -150,16 +151,18 @@ export function ConversationHeader({
               )}
               <DisappearingMark conversation={conversation} />
             </span>
-            <span
-              className={cn(
-                "flex items-center gap-1 truncate text-xs font-bold",
-                subtitle.className,
-              )}
-              data-testid="conversation-subtitle"
-            >
-              {present.length > 0 && typing.length === 0 && <Eye className="size-3.5 shrink-0" />}
-              <span className="truncate">{subtitle.text}</span>
-            </span>
+            <OfflineInstead>
+              <span
+                className={cn(
+                  "flex items-center gap-1 truncate text-xs font-bold",
+                  subtitle.className,
+                )}
+                data-testid="conversation-subtitle"
+              >
+                {present.length > 0 && typing.length === 0 && <Eye className="size-3.5 shrink-0" />}
+                <span className="truncate">{subtitle.text}</span>
+              </span>
+            </OfflineInstead>
           </span>
         </button>
       }
