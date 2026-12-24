@@ -259,15 +259,16 @@ fn had(audience: &Audience, began: DateTime<Utc>, viewer: Uuid, since: DateTime<
 }
 
 /// [`had`] as an SQL condition: whether the viewer bound as `viewer`, who keeps
-/// the past of `owners` (`uuid[]`) and is their friend since the times in
-/// `since` (`timestamptz[]`, in the same order), saw `owner` at `began`.
-/// `row` is the alias of the table with the stored `audience`.
-/// (No friend: no position in the array, no time, not true. Looked up in the
-/// array rather than in `unnest`, which would build a row per friend for every
-/// row it is asked about.)
+/// the past of `owners` (`uuid[]`, sorted) and is their friend since the times in
+/// `since` (`timestamptz[]`, in the same order), saw `owner` at `began`
+/// ([`Sighted::friends`] has both). `row` is the alias of the table with the stored `audience`.
+/// (`width_bucket` is PostgreSQL's binary search: the last of `owners` that is
+/// not above `owner`, which has to be `owner`. This is asked of thousands of rows
+/// a page, and walking through a thousand friends for each was most of its cost.)
 fn had_sql(row: &str, owner: &str, began: &str, viewer: &str, owners: &str, since: &str) -> String {
+    let place = format!("width_bucket({row}.{owner}, {owners}::uuid[])");
     format!(
-        "({included} AND ({since}::timestamptz[])[array_position({owners}::uuid[], {row}.{owner})] <= {began})",
+        "({included} AND ({owners}::uuid[])[{place}] = {row}.{owner} AND ({since}::timestamptz[])[{place}] <= {began})",
         included = Audience::sql_includes(&format!("{row}.audience"), &format!("{row}.audience_ids"), viewer),
     )
 }
@@ -283,10 +284,13 @@ pub struct Sighted {
 }
 
 impl Sighted {
-    /// The friends whose past the viewer keeps, and since when each is a
+    /// The friends whose past the viewer keeps, sorted, and since when each is a
     /// friend, for [`had_sql`].
     fn friends(&self) -> (Vec<Uuid>, Vec<DateTime<Utc>>) {
-        self.kept.iter().map(|(owner, since)| (*owner, *since)).unzip()
+        let mut kept: Vec<_> = self.kept.iter().map(|(owner, since)| (*owner, *since)).collect();
+        // The order of `uuid` in PostgreSQL too: byte by byte.
+        kept.sort_unstable();
+        kept.into_iter().unzip()
     }
 
     /// Whether the viewer keeps the past of `friend` and was a friend at `at`.
@@ -296,6 +300,7 @@ impl Sighted {
 
     /// Adds `<the viewer may have the Where whose ID is in `column`>`. The
     /// viewer's own are not among them: what lists those does not ask.
+    /// (`OFFSET 0`: asked of each row through the primary key, as in [`Geo::visitors`].)
     pub fn push_may_have(&self, query: &mut QueryBuilder<Postgres>, column: &str) {
         let (owners, since) = self.friends();
         query
@@ -308,7 +313,7 @@ impl Sighted {
             .push_bind(since)
             .push("::timestamptz[] AS since) AS sight, geo_wheres w WHERE w.id = ");
         query.push(column).push(format!(
-            " AND (w.source = 2 OR {}) AND (NOT w.recap OR w.at > now() - make_interval(days => {RECAP_DAYS})))",
+            " AND (w.source = 2 OR {}) AND (NOT w.recap OR w.at > now() - make_interval(days => {RECAP_DAYS})) OFFSET 0)",
             had_sql("w", "owner_id", BEGAN, "sight.viewer", "sight.owners", "sight.since"),
         ));
     }

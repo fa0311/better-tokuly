@@ -387,3 +387,94 @@ async fn the_friend_tagged_in_one_is_named_to_who_may_know_it_of_them() {
     ctx.befriend(ren, mio).await;
     assert!(!named().await, "friends again only since after");
 }
+
+/// The condition for lists ([`tokuly_geo::wheres::Sighted::push_may_have`]) against the rule as it was first written,
+/// which looks each owner up from one end of the list to the other: the same rows on random ones, for a reader with
+/// many friends, one with a single friend and one with none.
+#[tokio::test]
+async fn the_condition_for_lists_gives_the_rows_of_the_rule_as_first_written() {
+    const AS_FIRST_WRITTEN: &str = "SELECT w.id FROM geo_wheres w
+         WHERE w.id = ANY($4) AND (w.source = 2
+                OR ((w.audience = 0 OR (w.audience = 1 AND NOT ($1 = ANY(w.audience_ids)))
+                     OR (w.audience = 2 AND $1 = ANY(w.audience_ids)))
+                    AND ($3::timestamptz[])[array_position($2::uuid[], w.owner_id)] <= LEAST(w.at, w.route_started_at)))
+           AND (NOT w.recap OR w.at > now() - interval '30 days')
+         ORDER BY w.id";
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let [many, single, none] = [ctx.app.user("many").await, ctx.app.user("single").await, ctx.app.user("none").await];
+    // 60 people; two thirds are friends of `many`, one of `single`, all since some day of the last year.
+    let people: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "INSERT INTO users (handle, display_name, birthdate)
+         SELECT ('r' || i || '_' || left(md5($1::text), 8))::citext, 'r', '2000-01-01' FROM generate_series(1, 60) i RETURNING id",
+    )
+    .bind(many.id)
+    .fetch_all(db)
+    .await
+    .unwrap();
+    for (reader, friends) in [(&many, &people[..40]), (&single, &people[39..40])] {
+        sqlx::query(
+            "WITH new AS (SELECT id, now() - random() * interval '365 days' AS since FROM unnest($2::uuid[]) AS id),
+                  theirs AS (INSERT INTO friendships (user_id, friend_id, created_at) SELECT id, $1, since FROM new)
+             INSERT INTO friendships (user_id, friend_id, created_at) SELECT $1, id, since FROM new",
+        )
+        .bind(reader.id)
+        .bind(friends)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    // Some of them hide: what they did is nobody's then.
+    let hiding: Vec<&uuid::Uuid> = people[..40].iter().step_by(9).collect();
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = ANY($1)").bind(&hiding).execute(db).await.unwrap();
+    // Every kind of `Where`, of friends, of strangers and of the readers themselves.
+    let everybody: Vec<uuid::Uuid> = people.iter().copied().chain([many.id, single.id, none.id]).collect();
+    let wheres: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "INSERT INTO geo_wheres (owner_id, source, lat, lng, south, west, north, east, at, recap, audience, audience_ids,
+                                 route, route_started_at, route_ended_at)
+         SELECT owner, 1 + (random() < 0.1)::int, 35, 139, 35, 139, 35, 139, at, random() < 0.2, floor(random() * 3)::int,
+                CASE WHEN random() < 0.6 THEN ARRAY[$2, $3, $4]::uuid[] ELSE ARRAY[owner] END,
+                CASE WHEN way THEN '[[35, 139], [35.1, 139.1]]'::jsonb END, CASE WHEN way THEN at - interval '20 days' END,
+                CASE WHEN way THEN at END
+         FROM (SELECT owner, now() - random() * interval '400 days' AS at, random() < 0.2 AS way
+               FROM unnest($1::uuid[]) AS owner, generate_series(1, 80)) made
+         RETURNING id",
+    )
+    .bind(&everybody)
+    .bind(many.id)
+    .bind(single.id)
+    .bind(none.id)
+    .fetch_all(db)
+    .await
+    .unwrap();
+
+    let mut told = Vec::new();
+    for reader in [&many, &single, &none] {
+        let sighted = ctx.geo.sighted(reader.id, &people).await.unwrap();
+        let since: Vec<(uuid::Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+            "SELECT friend_id, created_at FROM friendships WHERE user_id = $1 AND friend_id <> ALL($2) ORDER BY random()",
+        )
+        .bind(reader.id)
+        .bind(&hiding)
+        .fetch_all(db)
+        .await
+        .unwrap();
+        let (owners, since): (Vec<_>, Vec<_>) = since.into_iter().unzip();
+        let expected: Vec<uuid::Uuid> = sqlx::query_scalar(AS_FIRST_WRITTEN)
+            .bind(reader.id)
+            .bind(owners)
+            .bind(since)
+            .bind(&wheres)
+            .fetch_all(db)
+            .await
+            .unwrap();
+        let mut query = sqlx::QueryBuilder::new("SELECT x.id FROM geo_wheres x WHERE x.id = ANY(");
+        query.push_bind(&wheres).push(") AND ");
+        sighted.push_may_have(&mut query, "x.id");
+        query.push(" ORDER BY x.id");
+        let given: Vec<uuid::Uuid> = query.build_query_scalar().fetch_all(db).await.unwrap();
+        assert_eq!(given, expected);
+        told.push(given.len());
+    }
+    assert!(told[0] > told[1] && told[1] > told[2] && told[2] > 0, "named places alone are for everybody: {told:?}");
+}

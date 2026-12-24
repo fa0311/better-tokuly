@@ -1,7 +1,11 @@
 //! Shared setup and helpers for the geo integration tests.
 #![allow(dead_code)] // each test binary uses its own subset
 
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use rand::RngExt as _;
@@ -314,6 +318,9 @@ impl Ctx {
         if last.is_none_or(|last| to - last >= chrono::Duration::seconds(1)) {
             samples.push(sample(point, to));
         }
+        if let Some(last) = samples.last().and_then(|s| s.recorded_at.as_option()) {
+            fix_taken(user.id, tokuly_core::time::from_ts(last));
+        }
         let sent = samples.len() as i32;
         assert_eq!(self.report(user, samples).await.accepted_count, sent, "every sample of the stay was accepted");
     }
@@ -401,15 +408,22 @@ pub async fn told(listener: &mut FrameListener, window: Duration) -> Vec<Happeni
 
 /// "Now" for a fix of `user`: the pipeline drops fixes less than a second
 /// after the previous one, and tests report faster than that, so each call
-/// is at least a second after the last one for the same user.
+/// is at least a second after the last one for the same user, [`Ctx::stay`]'s included.
 pub fn next_fix_time(user: Uuid) -> DateTime<Utc> {
-    static LAST: std::sync::Mutex<Option<std::collections::HashMap<Uuid, i64>>> = std::sync::Mutex::new(None);
-    let mut last = LAST.lock().unwrap();
-    let last = last.get_or_insert_with(Default::default);
+    let mut last = LAST_FIX.lock().unwrap();
     let now = Utc::now().timestamp_millis();
     let at = last.get(&user).map_or(now, |previous| now.max(previous + 1000));
     last.insert(user, at);
     DateTime::from_timestamp_millis(at).unwrap()
+}
+
+/// When the last fix of each user was, in milliseconds.
+static LAST_FIX: LazyLock<Mutex<HashMap<Uuid, i64>>> = LazyLock::new(Default::default);
+
+fn fix_taken(user: Uuid, at: DateTime<Utc>) {
+    let mut last = LAST_FIX.lock().unwrap();
+    let previous = last.entry(user).or_insert(i64::MIN);
+    *previous = at.timestamp_millis().max(*previous);
 }
 
 /// A device reading with good accuracy.

@@ -821,3 +821,68 @@ async fn an_entry_stored_before_the_warning_shows_the_warning() {
     notes.put(about, "⚠️ ネタバレ");
     assert_eq!(shown().await, ("⚠️ ネタバレ".to_owned(), true, true));
 }
+
+/// What a page costs a reader with 1,000 friends who each did two things a day for a year, a quarter of them
+/// check-ins (`cargo test --release ... -- --ignored`).
+#[tokio::test]
+#[ignore = "a measurement"]
+async fn the_activity_of_a_thousand_friends() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let me = ctx.app.user("me").await;
+    let run = async |sql: &'static str| {
+        sqlx::query(sql).bind(me.id).execute(db).await.unwrap();
+    };
+    run("WITH new AS (INSERT INTO users (handle, display_name, birthdate)
+             SELECT ('m' || i || '_' || left(md5($1::text), 8))::citext, 'm', '2000-01-01' FROM generate_series(1, 1000) i
+             RETURNING id, now() - random() * interval '800 days' AS since),
+         a AS (INSERT INTO friendships (user_id, friend_id, created_at) SELECT id, $1, since FROM new)
+         INSERT INTO friendships (user_id, friend_id, created_at) SELECT $1, id, since FROM new")
+    .await;
+    // Three things in a row now and then: bursts.
+    run("CREATE TABLE done AS
+         SELECT uuidv7() AS id, f.friend_id AS owner, k.kind, k.kind = 'geo.visit' AS visit, random() AS chance,
+                now() - (day + (n % 3) * 0.02 * random()) * interval '1 day' - n * interval '7 hours' * random() AS at
+         FROM friendships f, generate_series(1, 365) AS day, generate_series(1, 2) AS n,
+              LATERAL (SELECT (ARRAY['geo.visit', 'note.posted', 'video.published', 'social.bumped'])
+                              [1 + floor(random() * 4 + day * 0)::int] AS kind) k
+         WHERE f.user_id = $1::uuid")
+    .await;
+    run("INSERT INTO geo_wheres (id, owner_id, source, lat, lng, south, west, north, east, at, audience, audience_ids)
+         SELECT id, owner, 1, 35, 139, 35, 139, 35, 139, at, CASE WHEN chance < 0.8 THEN 0 WHEN chance < 0.9 THEN 1 ELSE 2 END,
+                CASE WHEN chance < 0.8 THEN '{}'::uuid[]
+                     ELSE (SELECT array_agg(uuidv7()) FROM generate_series(1, 20)) || CASE WHEN chance < 0.95 THEN $1::uuid END
+                END
+         FROM done WHERE visit")
+    .await;
+    run("INSERT INTO activities (user_id, kind, audience, summary_ja, summary_en, where_id, needs_where, occurred_at)
+         SELECT owner, kind, 2, 'したよ', 'Did it', CASE WHEN visit THEN id END, visit, at FROM done WHERE $1::uuid IS NOT NULL")
+    .await;
+    for table in ["activities", "geo_wheres", "friendships", "users"] {
+        sqlx::query(sqlx::AssertSqlSafe(format!("VACUUM ANALYZE {table}"))).execute(db).await.unwrap();
+    }
+    for what in ["everything", "check-ins only"] {
+        let kind_prefix = if what == "everything" { String::new() } else { "geo".to_owned() };
+        let request = ListFriendsActivityRequest { page: page(20, "").into(), kind_prefix, ..Default::default() };
+        let mut took = Vec::new();
+        for _ in 0..15 {
+            let begun = std::time::Instant::now();
+            let listed: ListFriendsActivityResponse =
+                ctx.call(ACTIVITY, "ListFriendsActivity", Some(&me), &request).await.unwrap();
+            took.push(begun.elapsed());
+            assert_eq!(listed.cards.len(), 20);
+        }
+        let first = took[0];
+        took.sort();
+        println!("{what}: the first page {first:?}, then {:?} (the middle one of 15)", took[7]);
+    }
+    let mut took = Vec::new();
+    for _ in 0..15 {
+        let begun = std::time::Instant::now();
+        let request = ListHomeFeedRequest { page: page(20, "").into(), ..Default::default() };
+        let _: ListHomeFeedResponse = ctx.call(HOME, "ListHomeFeed", Some(&me), &request).await.unwrap();
+        took.push(begun.elapsed());
+    }
+    took.sort();
+    println!("home feed: {:?} (the middle one of 15)", took[7]);
+}
