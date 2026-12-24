@@ -5,10 +5,10 @@
 //! default); the stored data is zone-free (instants and UTC hour buckets).
 use std::collections::{BTreeMap, HashSet};
 
-use chrono::{DateTime, Datelike as _, Duration, NaiveDate, TimeZone as _, Utc};
+use chrono::{DateTime, Datelike as _, Duration, NaiveDate, Utc};
 use chrono_tz::Tz;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar::start_of_day, prelude::*};
 use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{common::Image, geo::*, media::AssetPurpose};
 use tokuly_social::graph;
@@ -39,16 +39,6 @@ fn memo_holder(user_id: Uuid, day: NaiveDate) -> String {
 fn parse_date(input: &str) -> AppResult<NaiveDate> {
     NaiveDate::parse_from_str(input, "%Y-%m-%d")
         .map_err(|_| AppError::invalid("INVALID_DATE", "dates look like 2026-11-20"))
-}
-
-/// The instant a local calendar day begins (the first valid instant when
-/// midnight is skipped by a daylight-saving change).
-fn day_start(zone: Tz, day: NaiveDate) -> DateTime<Utc> {
-    let midnight = day.and_hms_opt(0, 0, 0).expect("midnight exists");
-    (0..=3)
-        .find_map(|hours| zone.from_local_datetime(&(midnight + Duration::hours(hours))).earliest())
-        .map(|local| local.with_timezone(&Utc))
-        .unwrap_or_else(|| midnight.and_utc())
 }
 
 /// An optional `[from, to)` range from a request; when both ends are given they must be in order.
@@ -124,7 +114,7 @@ impl Geo {
         ja: bool,
     ) -> AppResult<BTreeMap<NaiveDate, DaySummary>> {
         let db = &self.core.db;
-        let (from, to) = (day_start(zone, first), day_start(zone, end));
+        let (from, to) = (start_of_day(first, zone), start_of_day(end, zone));
         let zone_name = zone.name();
         let mut days: BTreeMap<NaiveDate, DaySummary> = BTreeMap::new();
         /// The summary of one date, created on first use.
@@ -312,7 +302,7 @@ impl HistoryService for Geo {
             let date = parse_date(request.date)?;
             let next = date.succ_opt().ok_or_else(|| AppError::invalid("INVALID_DATE", "that date is out of range"))?;
             let zone = self.day_zone(user_id, request.time_zone).await?;
-            let (from, to) = (day_start(zone, date), day_start(zone, next));
+            let (from, to) = (start_of_day(date, zone), start_of_day(next, zone));
             self.settle_odometer(user_id).await?;
             let ja = self.speaks_japanese(user_id).await?;
             let db = &self.core.db;
@@ -715,19 +705,6 @@ mod tests {
         for bad in ["", "2026-13-01", "20261120", "2026-02-30", "yesterday"] {
             assert_eq!(parse_date(bad).unwrap_err().reason, "INVALID_DATE", "{bad}");
         }
-    }
-
-    #[test]
-    fn days_start_at_local_midnight() {
-        let day = NaiveDate::from_ymd_opt(2026, 11, 20).unwrap();
-        assert_eq!(day_start(chrono_tz::Asia::Tokyo, day), Utc.with_ymd_and_hms(2026, 11, 19, 15, 0, 0).unwrap());
-        assert_eq!(day_start(chrono_tz::America::New_York, day), Utc.with_ymd_and_hms(2026, 11, 20, 5, 0, 0).unwrap());
-        assert_eq!(day_start(chrono_tz::UTC, day), Utc.with_ymd_and_hms(2026, 11, 20, 0, 0, 0).unwrap());
-        // Midnight does not exist on the day Santiago's clocks jump forward at 00:00: the day starts at 01:00.
-        let jump = NaiveDate::from_ymd_opt(2026, 9, 6).unwrap();
-        let start = day_start(chrono_tz::America::Santiago, jump);
-        assert_eq!(start.with_timezone(&chrono_tz::America::Santiago).date_naive(), jump);
-        assert!(start > day_start(chrono_tz::UTC, jump));
     }
 
     #[test]
