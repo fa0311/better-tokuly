@@ -74,6 +74,7 @@ beside rotating refresh tokens.
     `EMAIL_DOMAIN_BLOCKED` (nor mail addresses of that domain, in a sign-up, a sign-in and a change of the address). A
     sign-in says so once password (or passkey) and second factor were right: which mail service an account uses is
     nobody else's business. An invitation does not get around a block.
+  - *A refused sign-in uses no recovery code up*: the code is spent in the transaction that creates the session.
   - *A suspended account is told that it is suspended* there as anywhere else, and gets its way to appeal (below):
     that is no session.
   - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not

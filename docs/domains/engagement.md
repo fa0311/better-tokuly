@@ -248,7 +248,8 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
 - `admin.content.removed` — a comment is deleted with its replies; any other subject type is purged (comments with
   uploads and likes, reactions, bookmarks, share counts, counters). Open reports about the subject become
   `ACTION_TAKEN` and the kept comment texts are forgotten.
-- `admin.content.restored` — the comment, or everything kept about the subject, is back.
+- `admin.content.restored` — the comment, or everything kept about the subject, is back. Its
+  numbers are counted again from the rows that came back, without accounts erased meanwhile.
 - `subject.deleted` — everything kept about the subject is purged and its realtime topic closed. Reports are **not**
   answered: a deletion by the owner is no moderation decision. Ignored for `SUBJECT_TYPE_COMMENT`.
 - `admin.report.resolved` — the named reports become `ACTION_TAKEN` / `NO_ACTION`.
