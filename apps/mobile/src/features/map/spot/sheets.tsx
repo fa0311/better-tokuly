@@ -5,12 +5,13 @@ import { type MapPoint, mapKeys, type TripTarget, travelTime } from "@tokuly/cor
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { ChevronRight, MapPinned } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePlace } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { placeClient, tripClient } from "../data";
 import type { OpensOnMap } from "../happenings";
@@ -18,10 +19,22 @@ import { useLocations } from "../locations-store";
 import { type SpotActions, usePlaceActions, usePointActions } from "./actions";
 import { HappenedHere } from "./happened";
 
-/** A place of the map: what it is, what can be done there and what happened there; as the web's. */
-export function PlaceSpot({ place: handed, ...opens }: { place: geo.Place } & OpensOnMap) {
+/**
+ * A place of the map: what it is, what can be done there and what happened there; as the web's.
+ * `onGone`: it was deleted (on its page, one tap further) or is no longer the viewer's to see.
+ */
+export function PlaceSpot({
+  place: handed,
+  onGone,
+  ...opens
+}: { place: geo.Place; onGone(): void } & OpensOnMap) {
   // As the server has it now: saved or not, renamed. What opened the sheet shows until then.
-  const place = usePlace(handed.id).data?.place ?? handed;
+  const { data, error } = usePlace(handed.id);
+  const place = data?.place ?? handed;
+  const gone = notThere(error);
+  useEffect(() => {
+    if (gone) onGone();
+  }, [gone, onGone]);
   const center = place.center ?? handed.center;
   if (!center) return null;
   return <PlaceHere place={place} center={{ lat: center.lat, lng: center.lng }} {...opens} />;

@@ -2,6 +2,7 @@ appId: app.tokuly.mobile
 name: Find an own place, check in there with a few words, find it by name, delete it
 env:
   PASSWORD: tokuly-e2e-pass
+  PREFIX: ${PREFIX || ''}
 ---
 - runScript: ../scripts/places-own.js
 - runFlow: ../subflows/launch.yaml
@@ -49,15 +50,32 @@ env:
     timeout: 15000
 - tapOn: { id: "${'place-' + output.place}" }
 
-# Deleted, after asking.
+# On the map, with its sheet; its own page is one tap further.
+- extendedWaitUntil:
+    visible: { id: "place-spot" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 50-place-found
+- tapOn: { id: "${'place-' + output.place}" }
+- extendedWaitUntil:
+    visible: { id: "place-map" }
+    timeout: 15000
+
+# Deleted, after asking: the sheet it was opened from goes too.
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: place-delete }
 - tapOn: "DELETE|Delete|削除する"
 - extendedWaitUntil:
+    notVisible: { id: "place-spot" }
+    timeout: 15000
+- assertVisible: { id: "map-screen" }
+- runFlow:
+    file: ../subflows/open-section.yaml
+    env: { TAB: tab-map, SECTION: places }
+- extendedWaitUntil:
     visible: { id: "places" }
     timeout: 15000
-- tapOn: { id: "places-tab-mine" }
 - extendedWaitUntil:
     notVisible: { id: "${'place-' + output.place}" }
     timeout: 15000

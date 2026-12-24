@@ -4,7 +4,9 @@ import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { offers } from "@tokuly/core/actions";
 import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
+import { wherePath } from "@tokuly/core/map";
 import {
+  friendsAt,
   type LatLng,
   labelMeta,
   mayNamePlace,
@@ -17,6 +19,7 @@ import {
   Bookmark,
   BookmarkCheck,
   MapPinCheck,
+  MapPinned,
   Navigation,
   Pencil,
   Trash2,
@@ -42,8 +45,11 @@ import {
 import { useEngagement } from "#/features/engagement/data";
 import { useAccountTimeZone } from "#/features/history/data";
 import { Faces, GazetteerCredit } from "#/features/history/parts";
+import { useFriendsById } from "#/features/map/data";
+import { useLocations } from "#/features/map/locations-store";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
+import { useNow } from "#/lib/clock";
 import { errorMessage, notThere } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { openInMaps } from "#/lib/maps";
@@ -232,6 +238,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         )}
       </Card>
 
+      <FriendsHere place={place} />
+
       <Card testID="place-my-visits" className="gap-2 p-5">
         <Text className="font-black text-ink">{t("place.myVisits")}</Text>
         {place.myVisitCount === 0 ? (
@@ -363,37 +371,71 @@ function PlaceEngagement({
 }
 
 /**
- * The place on the app's map, as a still picture with its bubble. Only the
- * place itself is on it — no one's position. The map cannot be touched, so
- * the data's credit is written on it.
+ * Friends whose live pin is inside the place right now, as the web's: from the pins the map
+ * shows, so it says nothing the viewer could not already see.
+ */
+function FriendsHere({ place }: { place: geo.Place }) {
+  const { t } = useTranslation(NS);
+  const friends = useFriendsById();
+  const pins = useLocations((state) => state.friends);
+  const now = useNow();
+  const users = friendsAt(place, Object.values(pins), now).flatMap((id) => friends[id]?.user ?? []);
+  if (users.length === 0) return null;
+  return (
+    <Card testID="place-friends-here" tone="lime" className="gap-3 p-5">
+      <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
+        {t("place.friendsHereCount", { count: users.length })}
+      </Text>
+      <Faces users={users} />
+    </Card>
+  );
+}
+
+/**
+ * The place on the app's map, as a still picture with its bubble; a tap opens the live map there.
+ * Only the place itself is on it — no one's position. The still map cannot be moved, so the data's
+ * credit is written on it.
  */
 function PlaceMap({ place, center }: { place: geo.Place; center: LatLng }) {
+  const { t } = useTranslation("map");
   const theme = useTheme();
   const mapStyle = useMapStyle();
   return (
-    <View
+    <Pressable
       testID="place-map"
-      pointerEvents="none"
+      accessibilityRole="link"
+      accessibilityLabel={t("actions.showOnMap")}
+      onPress={() => router.push(wherePath({ placeId: place.id }) as Href)}
       className="h-48 overflow-hidden rounded-card"
       style={sticker(theme.colors)}
     >
-      <MapLibre
-        style={{ flex: 1 }}
-        mapStyle={mapStyle}
-        logo={false}
-        attribution={false}
-        compass={false}
-        dragPan={false}
-        touchZoom={false}
-        touchRotate={false}
-        touchPitch={false}
-      >
-        <Camera initialViewState={{ center: [center.lng, center.lat], zoom: 15 }} />
-        <Marker id="place" lngLat={[center.lng, center.lat]} anchor="bottom">
-          <PlaceBubble place={place} />
-        </Marker>
-      </MapLibre>
+      <View pointerEvents="none" className="flex-1">
+        <MapLibre
+          style={{ flex: 1 }}
+          mapStyle={mapStyle}
+          logo={false}
+          attribution={false}
+          compass={false}
+          dragPan={false}
+          touchZoom={false}
+          touchRotate={false}
+          touchPitch={false}
+        >
+          <Camera initialViewState={{ center: [center.lng, center.lat], zoom: 15 }} />
+          <Marker id="place" lngLat={[center.lng, center.lat]} anchor="bottom">
+            <PlaceBubble place={place} />
+          </Marker>
+        </MapLibre>
+      </View>
       <Text className="absolute right-2 bottom-1 text-[10px] text-ink-soft">© OpenStreetMap</Text>
-    </View>
+      <View
+        pointerEvents="none"
+        className="absolute top-3 right-3 flex-row items-center gap-1.5 rounded-full bg-surface px-3 py-2"
+        style={sticker(theme.colors, "sm")}
+      >
+        <MapPinned size={14} color={theme.colors.ink} />
+        <Text className="text-xs font-bold text-ink">{t("actions.showOnMap")}</Text>
+      </View>
+    </Pressable>
   );
 }

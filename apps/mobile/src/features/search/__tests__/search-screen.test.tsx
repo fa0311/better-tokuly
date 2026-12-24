@@ -145,7 +145,7 @@ describe("SearchScreen", () => {
     await fireEvent.changeText(screen.getByTestId("search-input"), "カフェ");
     await fireEvent.press(await screen.findByTestId("search-place-p1"));
     expect(places[0]).toMatchObject({ query: "カフェ", near: { lat: 35.66, lng: 139.7 } });
-    expect(router.push).toHaveBeenLastCalledWith("/places/p1");
+    expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
   });
 
   it("does not remember a search opened from a link", async () => {

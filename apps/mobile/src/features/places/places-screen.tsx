@@ -299,6 +299,7 @@ function PlaceSearch() {
             if (result.place)
               return (
                 <PlaceRow
+                  onMap
                   key={result.place.id}
                   place={result.place}
                   subtitle={[result.address || result.place.address, distance]
