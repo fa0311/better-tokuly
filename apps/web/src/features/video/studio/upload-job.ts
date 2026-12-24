@@ -12,7 +12,7 @@ import { create } from "zustand";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { uploadFile } from "#/lib/upload";
-import { patchVideoEverywhere, videoClient, videoKeys } from "../api";
+import { storeVideo, videoClient, videoKeys } from "../api";
 
 /**
  * The video on its way up. It lives here and not in the upload page, so that leaving the page
@@ -159,8 +159,7 @@ function store(item: video.Video): void {
   const summary = item.summary;
   if (!around || !summary) return;
   const { queryClient } = around;
-  queryClient.setQueryData(videoKeys.video(summary.shortId), item);
-  patchVideoEverywhere(queryClient, summary.id, () => summary);
+  storeVideo(queryClient, summary.shortId, item);
   void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
 }
 

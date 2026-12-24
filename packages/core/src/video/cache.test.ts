@@ -1,7 +1,13 @@
 import { QueryClient } from "@tanstack/query-core";
 import { create, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { applyVideoEvent, patchVideoEverywhere, rateVideo, removeVideoEverywhere } from "./cache";
+import {
+  applyVideoEvent,
+  patchVideoEverywhere,
+  rateVideo,
+  removeVideoEverywhere,
+  storeVideo,
+} from "./cache";
 import { feedQuery } from "./feeds";
 import { videoKeys } from "./keys";
 
@@ -60,6 +66,27 @@ describe("video cache edits", () => {
         )
         ?.pages[0]?.items.map((item) => item.video.id),
     ).toEqual(["c"]);
+  });
+
+  it("keeps the answer to a change when a read from before it lands afterwards", async () => {
+    const queryClient = new QueryClient();
+    const key = videoKeys.video("s-a");
+    const titled = (title: string) => create(video.VideoSchema, { summary: card("a", title) });
+    queryClient.setQueryData(videoKeys.home, { pages: [{ videos: [card("a", "")] }] });
+    let land = (_item: video.Video) => {};
+    const read = queryClient
+      .fetchQuery({ queryKey: key, queryFn: () => new Promise<video.Video>((r) => (land = r)) })
+      .catch(() => undefined);
+    storeVideo(queryClient, "s-a", titled("published"));
+    land(titled(""));
+    await read;
+    expect(queryClient.getQueryData<video.Video>(key)?.summary?.title).toBe("published");
+    // The dropped read is asked again by whoever shows the video.
+    expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    const home = queryClient.getQueryData<{ pages: { videos: video.VideoSummary[] }[] }>(
+      videoKeys.home,
+    );
+    expect(home?.pages[0]?.videos[0]?.title).toBe("published");
   });
 
   it("keeps a like when a read from before it lands afterwards", async () => {

@@ -8,9 +8,9 @@ import {
   draftProblem,
   draftSignature,
   draftToUpdate,
-  patchVideoEverywhere,
   publishesWhenReady,
   removeVideoEverywhere,
+  storeVideo,
   VIDEO_VISIBILITIES,
   videoKeys,
 } from "@tokuly/core/video";
@@ -144,9 +144,7 @@ function Editor({
 
   const store = (updated: video.Video | undefined) => {
     if (!updated) return;
-    queryClient.setQueryData(videoKeys.video(videoKey), updated);
-    const next = updated.summary;
-    if (next) patchVideoEverywhere(queryClient, next.id, () => next);
+    storeVideo(queryClient, videoKey, updated);
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
   };
 

@@ -18,6 +18,7 @@ export {
   patchVideoEverywhere,
   rateVideo,
   removeVideoEverywhere,
+  storeVideo,
 } from "./cache";
 export {
   type ChapterDraft,

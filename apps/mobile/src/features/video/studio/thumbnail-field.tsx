@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { media, type video, video as videoApi } from "@tokuly/api";
-import { patchVideoEverywhere, videoKeys } from "@tokuly/core/video";
+import { storeVideo } from "@tokuly/core/video";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -68,11 +68,7 @@ export function ThumbnailField({
           .updateVideo({ videoId: summary.id, thumbnailAssetId: assetId })
       ).video;
       if (!isActive(account)) return;
-      if (updated) {
-        queryClient.setQueryData(videoKeys.video(videoKey), updated);
-        const next = updated.summary;
-        if (next) patchVideoEverywhere(queryClient, next.id, () => next);
-      }
+      if (updated) storeVideo(queryClient, videoKey, updated);
       setPicking(false);
       toast.success(image ? t("studio.thumbnail.saved") : t("studio.thumbnail.reset"));
     } catch (error) {

@@ -246,6 +246,17 @@ const NAMESPACE = {
 /** The work running now, by post: what a switch stops before the account leaves. */
 const running = new Map<string, { controller: AbortController; done: Promise<void> }>();
 
+/** Told the server's every answer about a video on its way. */
+let onVideo: ((item: video.Video) => void) | null = null;
+
+/** Hands `listener` every answer about a video on its way, until the answer is called. */
+export function followVideos(listener: (item: video.Video) => void): () => void {
+  onVideo = listener;
+  return () => {
+    if (onVideo === listener) onVideo = null;
+  };
+}
+
 /** Errors that will not go away by sending again: the server's answer, shown as it gave it. */
 function isRefusal(error: unknown): boolean {
   if (error instanceof ConnectError) return Boolean(error.metadata.get("x-tokuly-error"));
@@ -309,7 +320,10 @@ async function publish(
       assetId: assetIds[0]!,
       draft: post.draft,
       read: details,
-      onDraft: (draft) => patch(post.id, { draft }),
+      onDraft: (draft, item) => {
+        onVideo?.(item);
+        patch(post.id, { draft });
+      },
       signal,
     });
     if (item)
