@@ -37,14 +37,13 @@ const VIDEO_SECONDS = 24;
 let videoFile = "";
 
 /**
- * Every worker makes one test video before its first test: a moving test
- * pattern with a tone from ffmpeg where that is installed, otherwise a
- * recording made by the browser (which takes as long as the video is).
+ * Every worker makes one test video before its first test (`makeTestVideo`).
  */
 const test = baseTest.extend<object, { testVideo: string }>({
   testVideo: [
-    async ({ browser }, use) => {
-      videoFile = await makeTestVideo(browser, "comments", {
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
+    async ({}, use) => {
+      videoFile = makeTestVideo("comments", {
         width: 320,
         height: 180,
         seconds: VIDEO_SECONDS,

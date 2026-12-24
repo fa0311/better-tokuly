@@ -1,4 +1,4 @@
-import type { APIRequestContext, Browser } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { discPicture, type Rgb, uploadPicture } from "./pictures";
 import { type Account, expect, rpc } from "./support";
 import { makeTestVideo, uploadVideoFile } from "./videos";
@@ -38,7 +38,6 @@ export async function postMoment(
 /** Posts a vlog `as` that account through the API (under two seconds of a test picture); returns its ID. */
 export async function postVlog(
   request: APIRequestContext,
-  browser: Browser,
   as: Account,
   {
     caption = "",
@@ -46,7 +45,7 @@ export async function postVlog(
     group = "",
   }: { caption?: string; onMap?: boolean /** A group chat of theirs. */; group?: string } = {},
 ): Promise<string> {
-  const file = await makeTestVideo(browser, "vlog", { width: 360, height: 640, seconds: 1.5 });
+  const file = makeTestVideo("vlog", { width: 360, height: 640, seconds: 1.5 });
   const assetId = await uploadVideoFile(request, as, file, "ASSET_PURPOSE_VLOG");
   // A vlog is posted from a processed video.
   await expect(async () => {

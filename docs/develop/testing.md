@@ -93,7 +93,7 @@ Playwright runs against the web app at `TOKULY_WEB_URL` (default `http://localho
 the API behind `/api`, once on a phone viewport and once on a desktop one, in the time
 zone `Asia/Tokyo` (`TOKULY_E2E_TIMEZONE` moves the device to another day than the account's: nothing
 may depend on it). Tests make their own accounts and never rely on existing data, so any
-stack with open sign-up works. Without CI, each run writes into its own `test-results/run-…`
+stack with open sign-up works. The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against

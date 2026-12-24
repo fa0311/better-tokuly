@@ -267,15 +267,10 @@ test("a comment and a quoted note say that their picture is withheld", async ({
   await page.screenshot({ path: info.outputPath("quote.png") });
 });
 
-test("a comment says that its picture is withheld", async ({
-  page,
-  request,
-  me,
-  browser,
-}, info) => {
+test("a comment says that its picture is withheld", async ({ page, request, me }, info) => {
   test.setTimeout(150_000);
   await makeVideoChannel(request, me, "放送部");
-  const file = await makeTestVideo(browser, "places", { width: 320, height: 180, seconds: 2 });
+  const file = makeTestVideo("places", { width: 320, height: 180, seconds: 2 });
   const clip = await makeVideo(request, me, file, "文化祭のダンス");
   const id = await withheld(page, request, me, "COMMENT_IMAGE");
   await rpc(
@@ -334,11 +329,10 @@ test("the studio's list of videos says that one is being checked", async ({
   page,
   request,
   me,
-  browser,
 }, info) => {
   test.setTimeout(150_000);
   await makeVideoChannel(request, me, "放送部");
-  const file = await makeTestVideo(browser, "listed", { width: 320, height: 180, seconds: 2 });
+  const file = makeTestVideo("listed", { width: 320, height: 180, seconds: 2 });
   const { id } = await makeVideo(request, me, file, "文化祭のダンス");
   const { video: made } = await rpc<{ video: { studio: { assetId: string } } }>(
     request,

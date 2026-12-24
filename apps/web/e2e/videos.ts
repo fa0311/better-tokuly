@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { APIRequestContext, Browser } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import { type Account, expect, rpc } from "./support";
 
 // Test videos and what is made of them (videos, shorts): video, shorts, comments and the screenshot world.
@@ -13,118 +13,22 @@ const SHORTS = "tokuly.shorts.v1.ShortService";
 const MEDIA = "tokuly.media.v1.MediaService";
 
 /**
- * Records a moving test picture with a tone in the browser, in real time: the
- * way to a test video on machines without ffmpeg.
+ * Makes a test video file (a moving test pattern with a tone) with ffmpeg and returns its path. The
+ * caller removes the file.
  */
-async function recordVideo(
-  browser: Browser,
-  { width, height, seconds }: { width: number; height: number; seconds: number },
-): Promise<Buffer> {
-  const page = await browser.newPage();
-  try {
-    const base64 = await page.evaluate(
-      async ({ width, height, length }) => {
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-        const started = performance.now();
-        const paint = () => {
-          const elapsed = (performance.now() - started) / 1000;
-          context.fillStyle = `hsl(${(elapsed * 40) % 360} 80% 50%)`;
-          context.fillRect(0, 0, width, height);
-          context.fillStyle = "#fff";
-          context.fillRect(((elapsed * 60) % (width + 40)) - 40, height / 3, 40, 60);
-          context.font = "24px sans-serif";
-          context.fillText(elapsed.toFixed(1), 10, 30);
-        };
-        paint();
-        const timer = setInterval(paint, 1000 / 15);
-        const stream = canvas.captureStream(15);
-        const audio = new AudioContext();
-        await audio.resume().catch(() => {});
-        const tone = audio.createOscillator();
-        const quiet = audio.createGain();
-        quiet.gain.value = 0.05;
-        const output = audio.createMediaStreamDestination();
-        tone.connect(quiet).connect(output);
-        tone.start();
-        for (const track of output.stream.getAudioTracks()) stream.addTrack(track);
-        const recorder = new MediaRecorder(stream, {
-          mimeType: "video/webm;codecs=vp8,opus",
-          videoBitsPerSecond: 150_000,
-          audioBitsPerSecond: 32_000,
-        });
-        const chunks: Blob[] = [];
-        recorder.ondataavailable = (event) => chunks.push(event.data);
-        const stopped = new Promise((resolve) => {
-          recorder.onstop = resolve;
-        });
-        recorder.start();
-        await new Promise((resolve) => setTimeout(resolve, length * 1000));
-        recorder.stop();
-        await stopped;
-        clearInterval(timer);
-        const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-        let binary = "";
-        for (let offset = 0; offset < bytes.length; offset += 0x8000)
-          binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-        return btoa(binary);
-      },
-      { width, height, length: seconds },
-    );
-    return Buffer.from(base64, "base64");
-  } finally {
-    await page.close();
-  }
-}
-
-/**
- * Makes a test video file (a moving test pattern with a tone) and returns its path: from ffmpeg
- * where that is installed, otherwise recorded by the browser (which takes as long as the video
- * is). The caller removes the file.
- */
-export async function makeTestVideo(
-  browser: Browser,
+export function makeTestVideo(
   name: string,
   { width, height, seconds }: { width: number; height: number; seconds: number },
-): Promise<string> {
-  const base = path.join(os.tmpdir(), `tokuly-e2e-${name}-${process.pid}`);
-  try {
-    execFileSync(
-      "ffmpeg",
-      [
-        "-y",
-        "-f",
-        "lavfi",
-        "-i",
-        `testsrc2=size=${width}x${height}:rate=15:duration=${seconds}`,
-        "-f",
-        "lavfi",
-        "-i",
-        `sine=frequency=440:duration=${seconds}`,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "ultrafast",
-        "-crf",
-        "36",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "48k",
-        "-shortest",
-        `${base}.mp4`,
-      ],
-      { stdio: "ignore" },
-    );
-    return `${base}.mp4`;
-  } catch {
-    fs.writeFileSync(`${base}.webm`, await recordVideo(browser, { width, height, seconds }));
-    return `${base}.webm`;
-  }
+): string {
+  const file = path.join(os.tmpdir(), `tokuly-e2e-${name}-${process.pid}.mp4`);
+  execFileSync("ffmpeg", [
+    ...["-y", "-loglevel", "error"],
+    ...["-f", "lavfi", "-i", `testsrc2=size=${width}x${height}:rate=15:duration=${seconds}`],
+    ...["-f", "lavfi", "-i", `sine=frequency=440:duration=${seconds}`],
+    ...["-c:v", "libx264", "-preset", "ultrafast", "-crf", "36", "-pix_fmt", "yuv420p"],
+    ...["-c:a", "aac", "-b:a", "48k", "-shortest", file],
+  ]);
+  return file;
 }
 
 /** Uploads a video file as `owner` for `purpose`; returns the asset's ID (processing goes on). */
@@ -145,7 +49,7 @@ export async function uploadVideoFile(
     {
       purpose,
       fileName: path.basename(file),
-      contentType: file.endsWith(".webm") ? "video/webm" : "video/mp4",
+      contentType: "video/mp4",
       sizeBytes: String(bytes.length),
     },
     owner,
