@@ -11,7 +11,7 @@ import { Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";
 import { type dev, miniAppClient } from "./api";
-import { AppIcon } from "./parts";
+import { RowContent } from "./parts";
 
 /**
  * The store as a chat's picker, from the bottom of the screen: approved mini
@@ -92,15 +92,7 @@ export function MiniAppPicker({
                 onPress={() => pick(miniApp)}
                 className="flex-row items-center gap-3 rounded-2xl p-2 active:bg-surface-2"
               >
-                <AppIcon icon={miniApp.icon} name={miniApp.name} />
-                <View className="min-w-0 flex-1">
-                  <Text numberOfLines={1} className="text-base font-black text-ink">
-                    {miniApp.name}
-                  </Text>
-                  <Text numberOfLines={1} className="text-xs text-ink-soft">
-                    {t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
-                  </Text>
-                </View>
+                <RowContent miniApp={miniApp} />
               </Pressable>
             )}
           />

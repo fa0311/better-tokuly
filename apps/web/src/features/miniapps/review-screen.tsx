@@ -127,11 +127,11 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
                 ))}
           </dd>
         </div>
-        {review.app?.description && (
+        {draft.description && (
           <div>
             <dt className="text-xs font-bold text-ink-faint">{t("review.description")}</dt>
             <dd className="text-ink-soft">
-              <EmojiText text={review.app.description} />
+              <EmojiText text={draft.description} />
             </dd>
           </div>
         )}

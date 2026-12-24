@@ -1010,3 +1010,72 @@ async fn a_draft_signs_in_its_owner_while_developer_mode_is_on() {
     developer_mode(&ctx, &dana, false).await;
     assert_eq!(introspect(&ctx, &app, &access).await.json(), serde_json::json!({ "active": false }));
 }
+
+async fn mine(ctx: &Ctx, person: &TestUser) -> Vec<String> {
+    let listed: ListMyMiniAppsResponse =
+        call(ctx, "ListMyMiniApps", person, &ListMyMiniAppsRequest::default()).await.expect("listed");
+    listed.mini_apps.into_iter().map(|app| app.app_id).collect()
+}
+
+async fn use_it(ctx: &Ctx, person: &TestUser, app_id: &str) -> Result<OpenMiniAppResponse, RpcError> {
+    call(ctx, "OpenMiniApp", person, &OpenMiniAppRequest { app_id: app_id.into(), ..Default::default() }).await
+}
+
+#[tokio::test]
+async fn a_person_has_the_mini_apps_they_opened_until_they_remove_one() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let first = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    let second = approved(&ctx, &dana, &mod_, &[]).await;
+    assert!(mine(&ctx, &eve).await.is_empty(), "seeing one in the store is not using it");
+    assert!(!open(&ctx, &eve, &first).await.unwrap().mine);
+
+    use_it(&ctx, &eve, &first).await.unwrap();
+    use_it(&ctx, &eve, &second).await.unwrap();
+    assert_eq!(mine(&ctx, &eve).await, [second.clone(), first.clone()], "the last opened first");
+    use_it(&ctx, &eve, &first).await.unwrap();
+    assert_eq!(mine(&ctx, &eve).await, [first.clone(), second.clone()]);
+    assert!(mine(&ctx, &dana).await.is_empty(), "each person has their own");
+
+    // Removing one takes back what it was granted, and nothing of the other.
+    grant(&ctx, &eve, &first, &["profile"]).await.unwrap();
+    let removal = RemoveMiniAppRequest { app_id: first.clone(), ..Default::default() };
+    call::<_, RemoveMiniAppResponse>(&ctx, "RemoveMiniApp", &eve, &removal).await.unwrap();
+    call::<_, RemoveMiniAppResponse>(&ctx, "RemoveMiniApp", &eve, &removal).await.expect("again is no error");
+    assert_eq!(mine(&ctx, &eve).await, std::slice::from_ref(&second));
+    let opened = open(&ctx, &eve, &first).await.unwrap();
+    assert!(!opened.mine && opened.granted_scopes.is_empty());
+
+    // What nobody can open is nobody's either.
+    let draft = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    set(&ctx, &dana, &manifest(&draft.id, LAUNCH_URL, &[])).await;
+    assert_eq!(use_it(&ctx, &eve, &draft.id).await.unwrap_err().reason, "MINI_APP_NOT_FOUND");
+    ctx.dev.disable_app(second.parse().unwrap(), "spam").await.unwrap();
+    assert!(mine(&ctx, &eve).await.is_empty(), "one taken down is left out");
+}
+
+#[tokio::test]
+async fn a_description_is_reviewed_with_the_rest() {
+    let ctx = start().await;
+    let (dana, mod_, eve) =
+        (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await, ctx.app.user("eve").await);
+    let app = create_app(&ctx, &dana, &["notes:read"], AppClientType::APP_CLIENT_TYPE_PUBLIC).await;
+    let with =
+        |text: &str| SetMiniAppManifestRequest { description: Some(text.into()), ..manifest(&app.id, LAUNCH_URL, &[]) };
+    let draft = set(&ctx, &dana, &with("みんなで割り勘")).await;
+    submit(&ctx, &dana, &app.id).await.unwrap();
+    review(&ctx, &mod_, &app.id, draft.revision, true, "").await.unwrap();
+    let shown = |opened: GetMiniAppResponse| opened.mini_app.into_option().unwrap().description;
+    assert_eq!(shown(open(&ctx, &eve, &app.id).await.unwrap()), "みんなで割り勘");
+
+    // An edit waits for its review; one that says nothing about it keeps it.
+    set(&ctx, &dana, &with("べつの説明")).await;
+    let kept = set(&ctx, &dana, &manifest(&app.id, LAUNCH_URL, &[])).await;
+    assert_eq!(kept.draft.as_option().unwrap().description, "べつの説明");
+    assert_eq!(shown(open(&ctx, &eve, &app.id).await.unwrap()), "みんなで割り勘");
+
+    let long: Result<SetMiniAppManifestResponse, _> =
+        call(&ctx, "SetMiniAppManifest", &dana, &with(&"あ".repeat(201))).await;
+    assert_eq!(long.unwrap_err().reason, "MINI_APP_DESCRIPTION_TOO_LONG");
+}

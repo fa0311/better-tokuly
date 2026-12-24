@@ -44,6 +44,9 @@ export function miniAppHref(
   return `/miniapps/${appId}${search ? `?${search}` : ""}`;
 }
 
+/** The page about a mini app: what it is for, what it may be given, opening and removing it. */
+export const miniAppPageHref = (appId: string) => `/miniapps/${appId}/about`;
+
 /**
  * Reads a link to a mini app in a message: `<webOrigin>/miniapps/<id>[?p=…]`
  * or the same path alone. Anything else (another site, another page) is not one.

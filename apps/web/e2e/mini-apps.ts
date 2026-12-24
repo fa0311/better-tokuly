@@ -8,7 +8,12 @@ export const MINI_APPS = "tokuly.dev.v1.MiniAppService";
 export async function approvedMiniApp(
   request: APIRequestContext,
   { origin }: { origin: string },
-  { path, scopes, name = "割り勘" }: { path: string; scopes: string[]; name?: string },
+  {
+    path,
+    scopes,
+    name = "割り勘",
+    description,
+  }: { path: string; scopes: string[]; name?: string; description?: string },
 ): Promise<string> {
   const developer = await createAccount(request, "dev");
   const { app } = await rpc<{ app: { id: string } }>(
@@ -27,7 +32,7 @@ export async function approvedMiniApp(
     const { review } = await rpc<{ review: { revision: number } }>(
       request,
       `${MINI_APPS}/SetMiniAppManifest`,
-      { appId: app.id, name, launchUrl: `${origin}${path}`, scopes },
+      { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description },
       developer,
     );
     revision = review.revision;

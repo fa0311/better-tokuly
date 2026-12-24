@@ -148,6 +148,8 @@ export default {
     icon: "Icon",
     name: "Name",
     nameHint: "1-30 characters, shown on cards and above the page",
+    description: "Description",
+    descriptionHint: "What it does, in up to 200 characters. Shown on its page",
     launchUrl: "Launch URL",
     launchUrlHint:
       "An https:// page. In developer mode a draft may also be at http://localhost:5173",

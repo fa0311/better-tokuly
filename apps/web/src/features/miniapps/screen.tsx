@@ -7,13 +7,14 @@ import {
   HAND_OVER_TIMEOUT_MS,
   miniAppHref,
   miniAppKeys,
+  miniAppPageHref,
   opening,
   personOf,
   QUIET_AFTER_NO_MS,
   requestSignIn,
 } from "@tokuly/core/miniapps";
 import { answer, type Call, type Card, refuse, type Scope } from "@tokuly/miniapp/protocol";
-import { Flag, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
+import { Flag, Info, MoreHorizontal, RotateCw, ShieldOff } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { LogoMark } from "#/components/ui/logo";
@@ -96,7 +97,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       <Problem
         title={t("unavailable.title")}
         body={errorMessage(query.error, { namespace: NS })}
-        back={wayBack(appId, search)}
+        back={search.c || search.draft ? wayBack(appId, search) : "/miniapps"}
       />
     );
   return (
@@ -109,10 +110,10 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   );
 }
 
-/** Where a mini app was opened from: a draft from its developer's page, any other from a chat. */
+/** Where a mini app was opened from: a draft from its developer's page, any other from a chat or its own page. */
 function wayBack(appId: string, { c, draft }: MiniAppSearch): string {
   if (draft) return `/developers/apps/${appId}`;
-  return c ? `/chat/${c}` : "/chat";
+  return c ? `/chat/${c}` : miniAppPageHref(appId);
 }
 
 function Frame({
@@ -155,6 +156,13 @@ function Frame({
         }),
       );
   }, [misnamed, miniApp.appId, miniApp.origin, search.p, conversationId, draft]);
+  // It is among the person's own from now on. A list that misses one is no reason to stop them.
+  useEffect(() => {
+    if (misnamed || draft) return;
+    miniAppClient()
+      .openMiniApp({ appId: miniApp.appId })
+      .catch(() => undefined);
+  }, [misnamed, draft, miniApp.appId]);
 
   const requested = miniApp.scopes.map((scope) => scope.scope);
   const { src, launch } = opening({
@@ -280,6 +288,7 @@ function Frame({
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId, draft), {
         miniApp,
         grantedScopes: response.grantedScopes,
+        mine: !draft,
       });
       if (pending.current !== id) return;
       settle();
@@ -361,6 +370,16 @@ function Frame({
                   </HeaderButton>
                 }
                 actions={[
+                  // Nobody but its developer sees a draft: it has no page.
+                  ...(draft
+                    ? []
+                    : [
+                        {
+                          label: t("menu.about"),
+                          icon: <Info className="size-4" />,
+                          onSelect: () => window.location.assign(miniAppPageHref(miniApp.appId)),
+                        },
+                      ]),
                   {
                     label: t("menu.reload"),
                     icon: <RotateCw className="size-4" />,
@@ -373,7 +392,7 @@ function Frame({
                     disabled: launch.grantedScopes.length === 0,
                     onSelect: () => void revoke(),
                   },
-                  // Nobody but its developer sees a draft.
+                  // Nor is there anybody to report it to.
                   ...(draft
                     ? []
                     : [

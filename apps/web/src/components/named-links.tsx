@@ -111,7 +111,7 @@ export function PlaylistLink({ playlistId, ...props }: NamedProps & { playlistId
 }
 
 export function MiniAppLink({ appId, ...props }: NamedProps & { appId: string }) {
-  return <Named to={{ to: "/miniapps/$appId", params: { appId } }} {...props} />;
+  return <Named to={{ to: "/miniapps/$appId/about", params: { appId } }} {...props} />;
 }
 
 export function PlanLink({ planId, ...props }: NamedProps & { planId: string }) {

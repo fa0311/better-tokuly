@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
 import { isGroup, isMuted, isSecret, isUnread, peerOf } from "@tokuly/core/chat";
+import { HEADER_MENUS } from "@tokuly/core/navigation";
 import {
   ArrowUpToLine,
   AtSign,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { UserName } from "#/components/identity";
+import { NavIcon } from "#/components/nav-icon";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
@@ -76,6 +78,11 @@ export function ConversationList({
       width="full"
       actions={
         <>
+          {(HEADER_MENUS.chat ?? []).map((page) => (
+            <HeaderButton key={page.id} label={t(page.label)} to={page.path} tone="soft">
+              <NavIcon name={page.icon} className="size-5" />
+            </HeaderButton>
+          ))}
           <HeaderButton label={t("calls.history")} to="/chat/calls" tone="soft">
             <PhoneCall className="size-5" />
           </HeaderButton>

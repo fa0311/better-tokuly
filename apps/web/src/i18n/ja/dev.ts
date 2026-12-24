@@ -147,6 +147,8 @@ export default {
     icon: "アイコン",
     name: "名前",
     nameHint: "1〜30文字。カードと画面の上に出るよ",
+    description: "説明",
+    descriptionHint: "なにができるかを200文字までで。ミニアプリのページに出るよ",
     launchUrl: "起動URL",
     launchUrlHint:
       "https:// ではじまるページ。デベロッパーモードの下書きは http://localhost:5173 でもOK",

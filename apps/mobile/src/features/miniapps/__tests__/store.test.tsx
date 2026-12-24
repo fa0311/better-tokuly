@@ -1,0 +1,118 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { create } from "@tokuly/api";
+import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { router } from "expo-router";
+import type { ReactElement } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useSessionStore } from "#/features/session/store";
+import { api } from "#/lib/api";
+import { testQueryClient } from "#/testing/query";
+import { AboutScreen } from "../about-screen";
+import { StoreScreen } from "../store-screen";
+
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+
+const app = (n: number, name: string, description = "") =>
+  create(dev.MiniAppSchema, {
+    appId: `0193b7a2-1c2d-7e3f-8a9b-${String(n).padStart(12, "0")}`,
+    name,
+    description,
+    origin: "https://apps.example",
+    scopes: [
+      { scope: "profile", description: { ja: "あなたの表示名とアイコン", en: "Your name" } },
+    ],
+    developer: { id: "dev", handle: "dev", displayName: "つくるひと" },
+  });
+const WARIKAN = app(1, "割り勘", "みんなで割るよ");
+const NITTEI = app(2, "日程調整");
+
+/** The API at the edge: one mini app is the person's own until they remove it. */
+function server() {
+  const state = { mine: [WARIKAN], granted: ["profile"], removed: [] as string[] };
+  const service = {
+    listMiniApps: async ({ query }: { query: string }) => ({
+      miniApps: [WARIKAN, NITTEI].filter((miniApp) => miniApp.name.includes(query)),
+      page: {},
+    }),
+    listMyMiniApps: async () => ({ miniApps: state.mine, page: {} }),
+    getMiniApp: async () => ({
+      miniApp: WARIKAN,
+      grantedScopes: state.granted,
+      mine: state.mine.length > 0,
+    }),
+    removeMiniApp: async ({ appId }: { appId: string }) => {
+      state.removed.push(appId);
+      state.mine = [];
+      state.granted = [];
+      return {};
+    },
+  };
+  jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  return state;
+}
+
+const show = (element: ReactElement) =>
+  render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>{element}</QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+
+beforeEach(() => {
+  jest.mocked(router.push).mockClear();
+  useSessionStore.setState({
+    state: {
+      status: "signedIn",
+      sessionId: "s1",
+      me: { user: { id: "me", handle: "me" } },
+    } as never,
+  });
+});
+
+describe("the mini app store", () => {
+  it("shows the person's own above all there are, and a tap opens the page about one", async () => {
+    server();
+    await show(<StoreScreen />);
+    await waitFor(() => expect(screen.getByText("さいきん使った")).toBeTruthy());
+    expect(screen.getAllByText("割り勘")).toHaveLength(2);
+    expect(screen.getAllByText("みんなで割るよ")).toHaveLength(2);
+    // Without a description it says who made it.
+    expect(screen.getByText("@dev がつくったミニアプリ")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("日程調整"));
+    expect(router.push).toHaveBeenCalledWith(`/miniapps/${NITTEI.appId}/about`);
+  });
+});
+
+describe("the page about a mini app", () => {
+  it("says what it may be given, and removing it takes that back", async () => {
+    const state = server();
+    await show(<AboutScreen appId={WARIKAN.appId} />);
+    await waitFor(() => expect(screen.getByText("あなたの表示名とアイコン")).toBeTruthy());
+    expect(screen.getByText("許可ずみ")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("mini-app-remove"));
+    await waitFor(() => expect(screen.getByText("「割り勘」をはずす？")).toBeTruthy());
+    fireEvent.press(screen.getByTestId("mini-app-remove-confirm-ok"));
+    await waitFor(() => expect(screen.queryByText("許可ずみ")).toBeNull());
+    expect(state.removed).toEqual([WARIKAN.appId]);
+    expect(screen.getByTestId("mini-app-remove")).toBeDisabled();
+  });
+
+  it("opens the mini app, and offers to send it to a chat", async () => {
+    server();
+    await show(<AboutScreen appId={WARIKAN.appId} />);
+    await waitFor(() => expect(screen.getByTestId("mini-app-open")).toBeTruthy());
+    fireEvent.press(screen.getByTestId("mini-app-open"));
+    expect(router.push).toHaveBeenLastCalledWith(`/miniapps/${WARIKAN.appId}`);
+    fireEvent.press(screen.getByTestId("mini-app-send"));
+    expect(router.push).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pathname: "/share-chat" }),
+    );
+  });
+});

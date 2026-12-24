@@ -1,5 +1,9 @@
 import type { common } from "@tokuly/api";
+import { Search } from "lucide-react";
+import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
+import { type dev, NS } from "./api";
 
 /** A mini app's icon, or its initial on a tile. */
 export function AppIcon({
@@ -27,5 +31,46 @@ export function AppIcon({
         <span aria-hidden>{Array.from(name.trim() || "?")[0]?.toUpperCase()}</span>
       )}
     </span>
+  );
+}
+
+/** The search over the store, by name. */
+export function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {
+  const { t } = useTranslation(NS);
+  return (
+    <label className="flex h-11 items-center gap-2 rounded-full border-2 border-line bg-surface px-4 focus-within:border-brand">
+      <Search className="size-4 text-ink-faint" />
+      <input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        maxLength={50}
+        placeholder={t("store.search")}
+        aria-label={t("store.search")}
+        className="min-w-0 flex-1 bg-transparent font-medium outline-none"
+        data-testid="mini-app-search"
+      />
+    </label>
+  );
+}
+
+/** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
+export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
+  const { t } = useTranslation(NS);
+  return (
+    <>
+      <AppIcon icon={miniApp.icon} name={miniApp.name} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-black">
+          <EmojiText text={miniApp.name} />
+        </span>
+        <span className="block truncate text-xs text-ink-soft">
+          {miniApp.description ? (
+            <EmojiText text={miniApp.description} />
+          ) : (
+            t("byline", { handle: miniApp.developer?.handle ?? "" })
+          )}
+        </span>
+      </span>
+    </>
   );
 }

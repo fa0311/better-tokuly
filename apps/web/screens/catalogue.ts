@@ -540,6 +540,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
       params: (w) => ({ webhookId: w.dev.webhook }),
     }),
     "_app/developers.authorized.tsx": owner(),
+    "_app/miniapps.index.tsx": member(),
+    "_app/miniapps.$appId.about.tsx": member({ params: (w) => ({ appId: w.dev.miniApp }) }),
     "miniapps.$appId.tsx": member({ params: (w) => ({ appId: w.dev.miniApp }) }),
     "docs.api.index.tsx": guest(),
     "docs.api.$service.index.tsx": guest({

@@ -19,6 +19,8 @@ export const miniAppKeys = {
   review: (appId: string) => ["miniapps", "review", appId] as const,
   /** Approved mini apps people can open, as the store lists them for a search ("" for all). */
   store: (query: string) => ["miniapps", "store", query] as const,
+  /** The mini apps the caller opened and has not removed. */
+  mine: ["miniapps", "mine"] as const,
   /** Staff: manifests waiting for review. */
   queue: ["miniapps", "queue"] as const,
 };
@@ -42,6 +44,14 @@ export const miniAppQueries = {
     // While a new search is on its way, the last results stay: the list does not empty into a
     // spinner at every pause in typing.
     placeholderData: keepPreviousData,
+  }),
+  /** The caller's own, last opened first: a page at a time. */
+  mine: (client: MiniApps) => ({
+    queryKey: miniAppKeys.mine,
+    queryFn: ({ pageParam }: { pageParam: string }) =>
+      client().listMyMiniApps({ page: { limit: 30, cursor: pageParam } }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
   }),
   developerMode: (client: MiniApps) => ({
     queryKey: miniAppKeys.developerMode,

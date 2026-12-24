@@ -439,6 +439,7 @@ export default {
   DEVELOPER_MODE_OFF: "下書きを開くには、デベロッパーモードをオンにしてね",
   INSUFFICIENT_SCOPE: "このトークンには必要な権限がないよ",
   METHOD_NOT_FOUND: "このメソッドは見つからないよ",
+  MINI_APP_DESCRIPTION_TOO_LONG: "ミニアプリの説明は200文字までだよ",
   MINI_APP_NAME_INVALID: "ミニアプリの名前は1〜30文字で入力してね",
   MINI_APP_NOT_FOUND: "このミニアプリは見つからないか、いまは使えないよ",
   MINI_APP_SCOPE_NOT_GRANTED: "このミニアプリには、まだそれを許可していないよ",

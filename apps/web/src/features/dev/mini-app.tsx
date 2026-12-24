@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { TextArea, TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
@@ -20,6 +20,7 @@ import { Fact, Notice, Section, When } from "./parts";
 
 interface ManifestDraft {
   name: string;
+  description: string;
   launchUrl: string;
   scopes: string[];
   /** `undefined` keeps the saved icon, `""` removes it. */
@@ -28,6 +29,7 @@ interface ManifestDraft {
 
 const draftOf = (manifest: dev.MiniAppManifest | undefined, appName: string): ManifestDraft => ({
   name: manifest?.name ?? appName.slice(0, 30),
+  description: manifest?.description ?? "",
   launchUrl: manifest?.launchUrl ?? "",
   scopes: manifest?.scopes ?? [],
   iconAssetId: undefined,
@@ -136,6 +138,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       miniAppClient().setMiniAppManifest({
         appId: app.id,
         name: draft.name.trim(),
+        description: draft.description.trim(),
         launchUrl: draft.launchUrl.trim(),
         scopes: draft.scopes,
         iconAssetId: draft.iconAssetId,
@@ -260,6 +263,13 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           maxLength={30}
           autoComplete="off"
           required
+        />
+        <TextArea
+          label={t("miniApp.description")}
+          hint={t("miniApp.descriptionHint")}
+          value={draft.description}
+          onChange={(event) => set("description", event.target.value)}
+          maxLength={200}
         />
         <TextField
           label={t("miniApp.launchUrl")}

@@ -27,6 +27,7 @@ export default {
   nav: {
     map: "Map",
     chat: "Chat",
+    miniApps: "Mini apps",
     notes: "Notes",
     watch: "Watch",
     me: "Me",

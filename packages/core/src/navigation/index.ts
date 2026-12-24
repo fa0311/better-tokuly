@@ -653,6 +653,18 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
  * what the person keeps (subscriptions, playlists, what they watched).
  */
 export const HEADER_MENUS: Readonly<Partial<Record<SectionParent, readonly SubPage[]>>> = {
+  chat: [
+    {
+      id: "mini-apps",
+      path: "/miniapps",
+      label: "common:nav.miniApps",
+      icon: "Sparkles",
+      keywords: {
+        ja: ["ミニアプリ", "みにあぷり", "アプリ", "割り勘", "ストア"],
+        en: ["mini apps", "miniapps", "apps", "store"],
+      },
+    },
+  ],
   watch: [
     {
       id: "watch-channels",

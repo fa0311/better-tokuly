@@ -167,6 +167,7 @@ impl Dev {
             .await?;
         for table in [
             "dev_mini_app_grants WHERE user_id",
+            "dev_mini_app_uses WHERE user_id",
             "dev_developer_modes WHERE user_id",
             "dev_webhooks WHERE account_id",
             "dev_tokens WHERE user_id",
@@ -280,13 +281,17 @@ impl DataExporter for DevExporter {
                  FROM dev_oauth_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text ORDER BY a.listed_id"
             ).await?,
             "mini_apps": section(
-                "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'launch_url', m.launch_url, 'scopes', m.scopes, 'review_state', m.review_state,
+                "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'description', m.description, 'launch_url', m.launch_url, 'scopes', m.scopes, 'review_state', m.review_state,
                         'live_launch_url', m.live_launch_url, 'approved_at', m.approved_at)
                  FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1 ORDER BY m.app_id"
             ).await?,
             "mini_app_grants": section(
                 "SELECT jsonb_build_object('app_id', g.app_id, 'name', CASE WHEN g.draft THEN m.name ELSE COALESCE(m.live_name, m.name) END, 'draft', g.draft, 'scopes', g.scopes, 'granted_at', g.created_at)
                  FROM dev_mini_app_grants g JOIN dev_mini_apps m ON m.app_id = g.app_id WHERE g.user_id = $1 ORDER BY g.app_id, g.draft"
+            ).await?,
+            "mini_app_uses": section(
+                "SELECT jsonb_build_object('app_id', u.app_id, 'name', COALESCE(m.live_name, m.name), 'used_at', u.used_at)
+                 FROM dev_mini_app_uses u JOIN dev_mini_apps m ON m.app_id = u.app_id WHERE u.user_id = $1 ORDER BY u.used_at DESC, u.app_id"
             ).await?,
             "developer_mode": section(
                 "SELECT jsonb_build_object('enabled_at', enabled_at) FROM dev_developer_modes WHERE user_id = $1"

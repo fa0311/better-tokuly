@@ -8,6 +8,7 @@ import {
   ArrowDownFromLine,
   ArrowUpToLine,
   PhoneCall,
+  Sparkles,
   SquarePen,
 } from "lucide-react-native";
 import { useLayoutEffect, useState } from "react";
@@ -62,6 +63,12 @@ export function ChatListScreen() {
     navigation.setOptions({
       headerRight: () => (
         <View className="mr-2 flex-row items-center gap-1">
+          <IconButton
+            testID="chat-mini-apps"
+            label={t("common:nav.miniApps")}
+            icon={<Sparkles size={22} color={colors.ink} />}
+            onPress={() => router.push("/miniapps")}
+          />
           <IconButton
             testID="chat-calls"
             label={t("calls.history")}
