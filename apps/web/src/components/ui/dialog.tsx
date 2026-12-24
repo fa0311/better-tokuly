@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
-import { useBackToClose } from "#/lib/overlay-history";
+import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
@@ -97,7 +97,7 @@ function CentredDialog({
   layer,
 }: DialogProps) {
   const { t } = useTranslation("common");
-  useBackToClose(open, () => onOpenChange(false), { dismissible });
+  const isOwnEscape = useBackToClose(open, () => onOpenChange(false), { dismissible });
   return (
     <BaseDialog.Root
       open={open}
@@ -106,6 +106,7 @@ function CentredDialog({
           details.cancel();
           return;
         }
+        if (!next && leftToAbove(details, isOwnEscape)) return;
         onOpenChange(next);
       }}
       disablePointerDismissal={!dismissible}
@@ -180,7 +181,7 @@ export function Modal({
   "data-testid": testId,
 }: ModalProps) {
   const wide = useWideWhileOpen(open);
-  useBackToClose(open && wide, () => onOpenChange(false));
+  const isOwnEscape = useBackToClose(open && wide, () => onOpenChange(false));
   if (!wide) {
     return (
       <Sheet
@@ -196,7 +197,12 @@ export function Modal({
     );
   }
   return (
-    <BaseDialog.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <BaseDialog.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next || !leftToAbove(details, isOwnEscape)) onOpenChange(next);
+      }}
+    >
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <BaseDialog.Popup

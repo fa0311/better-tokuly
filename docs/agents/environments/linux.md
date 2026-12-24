@@ -75,6 +75,10 @@ Copy this section into each delegate's brief.
 - Browser tests from a worktree run against its production build, as CI's do:
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
+  With the shared API its pictures and videos come from the shared web, and links name the shared web's
+  address: specs on link cards fail, and those on media do while that server is down. For many specs or the whole
+  suite start a pair of your own first: `TOKULY_BIN=<binary> dev.sh api-here <name> <api port> <port>`, then the
+  build with that `<api port>`, and `TOKULY_E2E_DATABASE_URL` naming its database (`tokuly_<name>`).
 - Specs and the screenshot gallery that read the mail or the database find the shared API's through
   `scratch.sh env` (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the

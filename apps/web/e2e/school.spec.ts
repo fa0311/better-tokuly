@@ -239,6 +239,18 @@ test("the study timer runs on timestamps and survives a reload; logged time show
       .session?.state,
   ).toBe("SESSION_STATE_RUNNING");
 
+  // A session that counted less than a second is not logged.
+  await expect
+    .poll(async () => {
+      const { session } = await rpc<{ session?: { studiedSeconds?: number } }>(
+        request,
+        `${STUDY}/GetCurrentStudySession`,
+        {},
+        me,
+      );
+      return session?.studiedSeconds ?? 0;
+    })
+    .toBeGreaterThan(0);
   await timer.getByRole("button", { name: "一時停止" }).click();
   await expect(timer.getByText("一時停止中")).toBeVisible();
   await timer.getByRole("button", { name: "再開" }).click();

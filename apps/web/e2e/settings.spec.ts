@@ -133,11 +133,8 @@ test("the settings home lists the groups, and each group opens its pages", async
   ] as const) {
     await page.goto("/settings");
     const groups = page.getByRole("navigation", { name: "設定" });
-    await groups.locator(`a[href="/settings/group/${group}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
     // The row's name is its title and then its hint ("アカウント" is not "アカウント切り替え").
-    const name = new RegExp(`^${title}(?!切り替え)`);
-    await page.getByRole("main").getByRole("navigation").last().getByRole("link", { name }).click();
+    await openSettingsRow(page, group, new RegExp(`^${title}(?!切り替え)`));
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(heading(page, title)).toBeVisible();
     // Wide screens highlight the page under its open group; phones go back to the group.

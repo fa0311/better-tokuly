@@ -9,7 +9,7 @@ import type {
 } from "react";
 import { setRef, useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
-import { useBackToClose } from "#/lib/overlay-history";
+import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
 
 type Popup = ComponentProps<typeof Drawer.Popup>;
 
@@ -98,7 +98,10 @@ export function Sheet({
 }: SheetProps) {
   const standing = useStandsOnBottom(popupRef);
   const sheet = fullScreen ? (element: HTMLDivElement) => setRef(popupRef, element) : standing;
-  useBackToClose(open, () => onOpenChange(false, "back"), { dismissible, address });
+  const isOwnEscape = useBackToClose(open, () => onOpenChange(false, "back"), {
+    dismissible,
+    address,
+  });
   const snapProps =
     snapPoints === undefined
       ? {}
@@ -117,6 +120,7 @@ export function Sheet({
           details.cancel();
           return;
         }
+        if (!next && leftToAbove(details, isOwnEscape)) return;
         onOpenChange(next, details.reason);
       }}
       modal={modal}

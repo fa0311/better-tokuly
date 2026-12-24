@@ -1,5 +1,12 @@
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
-import { expect as baseExpect, createAccount, openSettingsRow, rpc, test } from "./support";
+import {
+  expect as baseExpect,
+  createAccount,
+  openSettingsRow,
+  pressInToast,
+  rpc,
+  test,
+} from "./support";
 
 // These tests share a machine with many other builds and browsers: a cold page
 // or a busy API can take a while to answer. Waiting longer costs nothing when
@@ -402,7 +409,7 @@ test("a new version announces itself and takes over only when asked", async ({ p
 
   // "Update" hands over and reloads the page into the new version.
   const reloaded = page.waitForEvent("load");
-  await offer.getByRole("button", { name: "更新する" }).click();
+  await pressInToast(offer.getByRole("button", { name: "更新する" }));
   await reloaded;
   await expect(mainNav(page)).toBeVisible();
   expect(await running()).toMatch(/\/sw\.js\?version=next$/);
@@ -422,9 +429,9 @@ test("an update accepted in another tab is offered here too, as a reload", async
   await other.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
   await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
   const otherReloaded = other.waitForEvent("load");
-  await toast(other, "新しいバージョンがあるよ！")
-    .getByRole("button", { name: "更新する" })
-    .click();
+  await pressInToast(
+    toast(other, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }),
+  );
   await otherReloaded;
 
   // The new worker now runs this page as well, but the page itself is still the old one: the offer stays.
@@ -433,7 +440,9 @@ test("an update accepted in another tab is offered here too, as a reload", async
     .toMatch(/\/sw\.js\?version=next$/);
   await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
   const reloaded = page.waitForEvent("load");
-  await toast(page, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }).click();
+  await pressInToast(
+    toast(page, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }),
+  );
   await reloaded;
   await expect(mainNav(page)).toBeVisible();
 });
@@ -456,7 +465,7 @@ test("'later' leaves the running version alone, and the app page keeps offering 
     .toBe("installed");
   const offer = toast(page, "新しいバージョンがあるよ！");
   await expect(offer).toBeVisible();
-  await offer.getByRole("button", { name: "あとで" }).click();
+  await pressInToast(offer.getByRole("button", { name: "あとで" }));
   await expect(offer).toHaveCount(0);
 
   await page.getByRole("main").getByRole("link", { name: "設定" }).click();

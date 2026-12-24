@@ -16,10 +16,10 @@ export function useUpdateToast(): void {
   // Waiting for the go-ahead, already switched to from another tab, or outrun by the server: either way this page is behind.
   const updateReady = useWorker(pageIsBehind);
   useEffect(() => {
-    if (!updateReady) {
-      toast.dismiss(TOAST_ID);
-      return;
-    }
+    // Once behind, the page stays behind until it reloads: nothing here takes the offer back. (Sonner
+    // dismisses over two frames, which a tab in the background gets much later: a dismissal made
+    // before there was an offer would remove the one that has come since.)
+    if (!updateReady) return;
     toast.custom(() => <UpdateToast />, { id: TOAST_ID, duration: Number.POSITIVE_INFINITY });
   }, [updateReady]);
 }

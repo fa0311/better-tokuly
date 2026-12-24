@@ -18,6 +18,7 @@ import {
   createAccount,
   failToLoad,
   failToLoadPart,
+  pressInToast,
   rpc,
   signInAs,
   test,
@@ -1407,7 +1408,7 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
   await page.getByRole("button", { name: "AIで書きかえる" }).click();
   await page.getByRole("menuitem", { name: "関西弁で" }).click();
   await expect(composer(page)).toHaveValue("ほな5時に駅でな！");
-  await page.getByRole("button", { name: "元に戻す" }).click();
+  await pressInToast(page.getByRole("button", { name: "元に戻す" }));
   await expect(composer(page)).toHaveValue("5時に駅で");
 
   // A message is translated under its bubble.
