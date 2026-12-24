@@ -454,7 +454,7 @@ export default {
     start: "はじまる日",
     end: "おわる日（1日だけなら空で）",
     memo: "メモ",
-    showOnProfile: "プロフィールに「テスト期間」を出す",
+    showOnProfile: "テスト期間をプロフィールに出す",
     showOnProfileHint: "2週間前から最終日まで、ともだちにカウントダウンが見えるよ",
     empty: "テストの予定はまだないよ",
     emptyBody: "テストを追加すると、カウントダウンがはじまるよ！",

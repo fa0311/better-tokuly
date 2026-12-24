@@ -171,7 +171,7 @@ test("an exam gets its subjects, scope and a private result; the daily goal show
   await expect(page.getByText("12位")).toBeVisible();
 
   // Showing the exam period on the profile is a switch on the exam.
-  await page.getByRole("switch", { name: /プロフィールに「テスト期間」を出す/ }).click();
+  await page.getByRole("switch", { name: /テスト期間をプロフィールに出す/ }).click();
   await expect(async () => {
     expect(
       (
