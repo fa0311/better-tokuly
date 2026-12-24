@@ -22,6 +22,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
 import {
   CommentAction,
@@ -192,7 +193,7 @@ function Watch({
   const audience = audienceKey(summary.visibility, item.allowLink);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="watch-screen">
-      <View className="aspect-video w-full bg-black">
+      <VideoStage>
         {playable ? (
           <VideoView
             testID="video-player"
@@ -209,7 +210,7 @@ function Watch({
           <Blocked item={item} poster={poster} checking={checking} />
         )}
         {ended && next ? <UpNext next={next} onGo={playNext} onReplay={() => seek(0)} /> : null}
-      </View>
+      </VideoStage>
       <ScrollView ref={scroller} contentContainerClassName="gap-4 px-4 pt-4 pb-12">
         {isOwner ? <OwnerNotice summary={summary} /> : null}
         <View className="gap-1">

@@ -81,14 +81,15 @@ export function BuyScreen() {
           )}
           {provider === DEVELOPMENT_PROVIDER && <DevelopmentNote />}
           {packages.data.packages.length > 0 ? (
-            <View className="flex-row flex-wrap gap-3 pt-3">
+            <View className="-mx-1.5 flex-row flex-wrap pt-1.5">
               {packages.data.packages.map((pkg) => (
-                <PackageCard
-                  key={pkg.id}
-                  pkg={pkg}
-                  overLimit={!fitsLimit(limit ?? undefined, packageYen(pkg))}
-                  onBuy={() => buy(pkg)}
-                />
+                <View key={pkg.id} className="w-1/2 p-1.5">
+                  <PackageCard
+                    pkg={pkg}
+                    overLimit={!fitsLimit(limit ?? undefined, packageYen(pkg))}
+                    onBuy={() => buy(pkg)}
+                  />
+                </View>
               ))}
             </View>
           ) : (
@@ -153,7 +154,7 @@ function PackageCard({
       })}
       disabled={overLimit}
       onPress={onBuy}
-      className="min-h-52 w-[48%] items-center gap-2 rounded-card bg-surface px-3 pt-6 pb-3"
+      className="min-h-52 grow items-center gap-2 rounded-card bg-surface px-3 pt-6 pb-3"
       style={[sticker(colors), overLimit && { opacity: 0.6 }]}
     >
       {badge && (

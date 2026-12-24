@@ -115,11 +115,13 @@ const WIDEST: Record<Exclude<PageWidth, "own">, number> = {
  * The column of a page, in the middle of the window. Every screen is in one, its navigator puts it
  * there (`width` of `ScreenEntry` and `TabEntry`), so no screen caps its own width. Its limits are the
  * layout engine's, not a measured width: a resize settles with the window, in one step. The views
- * are the same in every form, so what is inside stays as it is.
+ * are the same in every form, so what is inside stays as it is. A column in another one is on its
+ * side of the fold already.
  */
 export function Column({ width, children }: { width: PageWidth; children: ReactNode }) {
   const layout = useLayout();
-  const side = sideOf(layout.width, width === "own" ? null : layout.fold);
+  const inside = useContext(RoomWidth) !== null;
+  const side = sideOf(layout.width, width === "own" || inside ? null : layout.fold);
   const parted = side.width < layout.width;
   const widest = width === "own" ? Number.POSITIVE_INFINITY : WIDEST[width];
   return (
@@ -165,6 +167,23 @@ export function sheetHeight(window: number, keyboard: number, fold: Fold | null)
   const most = (window - keyboard) * 0.85;
   if (fold?.runs !== "across" || keyboard > 0) return most;
   return Math.min(most, window - fold.end - GRIP);
+}
+
+/**
+ * How tall a video of the page's `width` is, `top` below the window's upper edge: 16:9, at most half of
+ * the window, so that what belongs to it is seen beneath it; to the fold while one lies across.
+ */
+export function stageHeight(width: number, window: number, fold: Fold | null, top: number) {
+  if (fold?.runs === "across" && fold.start > top) return fold.start - top;
+  return Math.min((width * 9) / 16, window / 2);
+}
+
+/**
+ * The widest an upright clip (3:4) gets, as a style: never taller than 70 % of the window, so that it is
+ * seen whole on a wide one. Every phone's page is narrower than that.
+ */
+export function useUprightClip() {
+  return { maxWidth: useWindowDimensions().height * 0.7 * 0.75 };
 }
 
 /** How many tiles stand side by side: a phone's number, and more as soon as each stays `tile` wide. */

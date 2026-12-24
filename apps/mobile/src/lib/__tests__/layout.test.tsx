@@ -9,6 +9,7 @@ import {
   sheetHeight,
   sheetPlace,
   sideOf,
+  stageHeight,
   tilesAcross,
   useLayout,
   widthClassOf,
@@ -89,6 +90,13 @@ it("puts a sheet's content beside an upright fold and under a lying one", () => 
   expect(sheetHeight(673, 300, tabletop)).toBeCloseTo(317.05);
 });
 
+it("gives a video 16:9, half of a short window at most, and all there is above a lying fold", () => {
+  expect(stageHeight(411, 914, null, 60)).toBeCloseTo(231.2, 1);
+  expect(stageHeight(672, 415, null, 60)).toBe(207.5);
+  expect(stageHeight(672, 673, tabletop, 88)).toBe(248);
+  expect(stageHeight(337, 841, book, 88)).toBeCloseTo(189.6, 1);
+});
+
 it("shows a phone's number of tiles, and more where each stays as wide", () => {
   expect(tilesAcross(387, { phone: 4, tile: 104 })).toBe(4);
   expect(tilesAcross(616, { phone: 4, tile: 104 })).toBe(5);
@@ -125,6 +133,19 @@ describe("useLayout", () => {
     await rerender(page("own"));
     expect(told()).toBe("medium 673");
     expect(mounted).toBe(1);
+  });
+
+  it("keeps a column inside another on the side it is on", async () => {
+    mockWindow = { ...mockWindow, width: 900 };
+    mockFold = { runs: "down", start: 390, end: 400 };
+    await render(
+      <Column width="full">
+        <Column width="wide">
+          <Told />
+        </Column>
+      </Column>,
+    );
+    expect(told()).toBe("expanded 500");
   });
 
   it("tells a pane's width inside a pane, and the window's class", async () => {

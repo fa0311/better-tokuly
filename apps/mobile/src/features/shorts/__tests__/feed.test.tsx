@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, shorts } from "@tokuly/api";
+import { Dimensions, FlatList, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -97,4 +98,45 @@ test("a shared short plays first even when it is missing from recommendations", 
   await fireEvent(feed, "layout", { nativeEvent: { layout: { width: 320, height: 640 } } });
   expect(getShort).toHaveBeenCalledWith({ shortId: "shared-link" });
   expect(await screen.findByText("共有されたショート")).toBeOnTheScreen();
+});
+
+test("unfolding keeps the short on screen, whole in the middle of the wider window", async () => {
+  const scrolled = jest.spyOn(FlatList.prototype, "scrollToOffset").mockImplementation(() => {});
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      getForYouFeed: async () => ({
+        items: ["a", "b", "c", "d"].map((id) => ({
+          short: create(shorts.ShortSchema, { id, shortId: id, channel: { name: "ch" } }),
+        })),
+      }),
+      batchGetEngagement: async () => ({ engagements: [] }),
+      reportPlayback: async () => ({}),
+    }),
+  } as never);
+  await render(
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 411, height: 914 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={testQueryClient()}>
+        <ShortsFeed context={{ kind: "forYou" }} startId="c" />
+      </QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  const feed = await screen.findByTestId("shorts-feed");
+  const resize = (width: number, height: number) =>
+    fireEvent(feed, "layout", { nativeEvent: { layout: { width, height } } });
+  const slide = () => StyleSheet.flatten(screen.getByTestId("short-slide-2").props.style);
+  await resize(411, 800);
+  expect(slide()).toMatchObject({ height: 800, maxWidth: undefined });
+
+  const phone = Dimensions.get("window");
+  await act(async () => Dimensions.set({ window: { ...phone, width: 673, height: 841 } }));
+  await resize(673, 640);
+  expect(slide()).toMatchObject({ height: 640, maxWidth: 360 });
+  expect(scrolled).toHaveBeenLastCalledWith({ offset: 2 * 640, animated: false });
+  await act(async () => Dimensions.set({ window: phone }));
+  scrolled.mockRestore();
 });

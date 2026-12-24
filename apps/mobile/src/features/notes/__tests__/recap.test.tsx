@@ -1,9 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, feed } from "@tokuly/api";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { Share } from "react-native";
+import { Dimensions, Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -121,6 +121,20 @@ describe("the recap", () => {
     expect(screen.getByLabelText("ログがあった日: 12日", HIDDEN)).toBeOnTheScreen();
     expect(screen.getByTestId("recap-dot-0")).toBeSelected();
     expect(screen.getAllByLabelText("カード 7/7")).toHaveLength(1);
+  });
+
+  it("has arrows beside the cards on a wide window only, as on the web", async () => {
+    serviceOf();
+    await show("2026-10");
+    await screen.findByText("2026年10月のまとめ");
+    expect(screen.queryByTestId("recap-card-next")).toBeNull();
+
+    const phone = Dimensions.get("window");
+    await act(async () => Dimensions.set({ window: { ...phone, width: 673, height: 841 } }));
+    // The first card has nothing before it.
+    expect(screen.getByTestId("recap-card-next")).toBeOnTheScreen();
+    expect(screen.queryByTestId("recap-card-previous")).toBeNull();
+    await act(async () => Dimensions.set({ window: phone }));
   });
 
   it("moves to the month before, the next, and to the year", async () => {

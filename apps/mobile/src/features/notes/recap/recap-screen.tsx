@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import type { TFunction } from "i18next";
 import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react-native";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
@@ -19,6 +19,7 @@ import { toast } from "#/components/toast";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import {
   anchorDate,
@@ -84,7 +85,7 @@ export function RecapScreen({ p }: { p?: string }) {
 
       {recap.isPending ? (
         <View testID="recap-loading">
-          <Skeleton className="aspect-[4/5] w-full rounded-[32px]" />
+          <Skeleton className="aspect-[4/5] w-full max-w-md self-center rounded-[32px]" />
         </View>
       ) : recap.isLoadingError || !recap.data ? (
         <LoadFailed
@@ -521,6 +522,14 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
   const slides = buildSlides(recap, t);
+  const wide = useLayout().widthClass !== "compact";
+  const go = (to: number, animated = true) => strip.current?.scrollTo({ x: to * width, animated });
+  // The card on screen stays the same when the window, and the card with it, gets another width.
+  const at = useRef(index);
+  at.current = index;
+  useLayoutEffect(() => {
+    if (width > 0) strip.current?.scrollTo({ x: at.current * width, animated: false });
+  }, [width]);
   const inkOf = (tint: Tint) =>
     tint.ink === "fixed"
       ? INK
@@ -531,38 +540,66 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
           : colors.ink;
 
   return (
-    <View testID="recap-cards" onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <ScrollView
-        ref={strip}
-        testID="recap-strip"
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        accessibilityLabel={t("recap.cardOf", { index: index + 1, count: slides.length })}
-        scrollEventThrottle={16}
-        onScroll={(event) => {
-          const current = Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width));
-          if (current !== index && current >= 0 && current < slides.length) setIndex(current);
-        }}
+    <View testID="recap-cards">
+      <View
+        className="w-full max-w-md self-center"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       >
-        {slides.map((slide, position) => (
-          <View
-            key={slide.key}
-            style={{ width }}
-            className="px-1 pb-2.5 pt-1"
-            accessibilityElementsHidden={position !== index}
-            importantForAccessibility={position === index ? "auto" : "no-hide-descendants"}
-          >
+        <ScrollView
+          ref={strip}
+          testID="recap-strip"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          accessibilityLabel={t("recap.cardOf", { index: index + 1, count: slides.length })}
+          scrollEventThrottle={16}
+          onScroll={(event) => {
+            const current = Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width));
+            if (current !== index && current >= 0 && current < slides.length) setIndex(current);
+          }}
+        >
+          {slides.map((slide, position) => (
             <View
-              testID={`recap-card-${slide.key}`}
-              className={`aspect-[4/5] items-center justify-center gap-1 overflow-hidden rounded-[32px] p-6 ${slide.tint.paper}`}
-              style={sticker(colors)}
+              key={slide.key}
+              style={{ width }}
+              className="px-1 pb-2.5 pt-1"
+              accessibilityElementsHidden={position !== index}
+              importantForAccessibility={position === index ? "auto" : "no-hide-descendants"}
             >
-              {slide.render(position === index, inkOf(slide.tint))}
+              <View
+                testID={`recap-card-${slide.key}`}
+                className={`aspect-[4/5] items-center justify-center gap-1 overflow-hidden rounded-[32px] p-6 ${slide.tint.paper}`}
+                style={sticker(colors)}
+              >
+                {slide.render(position === index, inkOf(slide.tint))}
+              </View>
             </View>
+          ))}
+        </ScrollView>
+        {wide && index > 0 && (
+          <View className="absolute top-0 bottom-0 -left-4 justify-center" pointerEvents="box-none">
+            <IconButton
+              testID="recap-card-previous"
+              label={t("recap.previousCard")}
+              icon={<ChevronLeft size={22} color={colors.ink} />}
+              onPress={() => go(index - 1)}
+            />
           </View>
-        ))}
-      </ScrollView>
+        )}
+        {wide && index < slides.length - 1 && (
+          <View
+            className="absolute top-0 -right-4 bottom-0 justify-center"
+            pointerEvents="box-none"
+          >
+            <IconButton
+              testID="recap-card-next"
+              label={t("recap.nextCard")}
+              icon={<ChevronRight size={22} color={colors.ink} />}
+              onPress={() => go(index + 1)}
+            />
+          </View>
+        )}
+      </View>
       <View className="mt-3 flex-row justify-center gap-1.5">
         {slides.map((slide, position) => (
           <Pressable
@@ -572,7 +609,7 @@ function RecapCards({ recap }: { recap: feed.Recap }) {
             accessibilityLabel={t("recap.cardOf", { index: position + 1, count: slides.length })}
             accessibilityState={{ selected: position === index }}
             hitSlop={{ top: 16, bottom: 16, left: 4, right: 4 }}
-            onPress={() => strip.current?.scrollTo({ x: position * width, animated: true })}
+            onPress={() => go(position)}
             className={`h-2.5 rounded-full border-2 border-ink ${position === index ? "w-6 bg-brand" : "w-2.5 bg-surface"}`}
           />
         ))}

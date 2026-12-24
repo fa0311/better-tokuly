@@ -104,8 +104,8 @@ describe("the appearance settings", () => {
     const stored = server();
     await open();
     await fireEvent.press(screen.getByTestId("appearance-theme-dark"));
+    await waitFor(() => expect(scheme).toHaveBeenLastCalledWith("dark"));
     await waitFor(() => expect(stored.appearance.theme).toBe("dark"));
-    expect(scheme).toHaveBeenLastCalledWith("dark");
     await screen.unmount();
     expect(scheme).toHaveBeenLastCalledWith("auto");
   });

@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
@@ -6,7 +7,8 @@ import { router, Stack } from "expo-router";
 import { Gift } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { CARD, EDGE, useCards } from "#/components/cards";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -100,6 +102,7 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
 
 function LiveNow() {
   const { t } = useTranslation("live");
+  const cards = useCards(300);
   const friends = useFriendStreams();
   const subscribed = useSubscribedStreams();
   const query = useLiveNow(video.VideoCategory.UNSPECIFIED);
@@ -110,11 +113,12 @@ function LiveNow() {
     (stream) => stream.status === live.StreamStatus.LIVE,
   );
   return (
-    <FlatList
+    <FlashList
+      {...cards.list}
       testID="live-now-list"
       data={streams}
       keyExtractor={(stream) => stream.id}
-      contentContainerClassName="pb-12"
+      ListFooterComponent={<View className="h-12" />}
       refreshControl={
         <PullRefreshControl
           refresh={async () => {
@@ -123,7 +127,7 @@ function LiveNow() {
         />
       }
       ListHeaderComponent={
-        <View className="pt-2">
+        <View className={`pt-2 ${EDGE}`}>
           <Shelf title={t("browse.friends")} streams={onAirFriends} testID="friend-streams" />
           <Shelf
             title={t("browse.subscribed")}
@@ -134,7 +138,7 @@ function LiveNow() {
         </View>
       }
       renderItem={({ item }) => (
-        <View className="px-4 pb-5">
+        <View className={`pb-5 ${CARD}`}>
           <StreamCard summary={item} />
         </View>
       )}
@@ -146,18 +150,20 @@ function LiveNow() {
 
 function Upcoming() {
   const { t } = useTranslation("live");
+  const cards = useCards(300);
   const friends = useFriendStreams();
   const query = useUpcoming(video.VideoCategory.UNSPECIFIED);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   return (
-    <FlatList
+    <FlashList
+      {...cards.list}
       testID="live-upcoming-list"
       data={streams}
       keyExtractor={(stream) => stream.id}
-      contentContainerClassName="pb-12"
+      ListFooterComponent={<View className="h-12" />}
       refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
       ListHeaderComponent={
-        <View className="pt-2">
+        <View className={`pt-2 ${EDGE}`}>
           <Shelf
             title={t("browse.friendsUpcoming")}
             streams={(friends.data ?? []).filter(
@@ -168,7 +174,7 @@ function Upcoming() {
         </View>
       }
       renderItem={({ item }) => (
-        <View className="px-4 pb-5">
+        <View className={`pb-5 ${CARD}`}>
           <StreamCard summary={item} />
         </View>
       )}
