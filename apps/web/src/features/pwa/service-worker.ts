@@ -32,7 +32,7 @@ interface WorkerState {
   updateReady: boolean;
   /** Another tab accepted an update: the new worker runs, but this page is still the old app. */
   replaced: boolean;
-  /** The server speaks a newer realtime protocol than this page was built for (see `protocol.ts`). */
+  /** The server speaks a newer version of the API than this page was built for (see `protocol.ts`). */
   outdated: boolean;
 }
 

@@ -91,6 +91,12 @@ message Hello {
   // so every topic not announced that way is subscribed once `Welcome`
   // arrives (a snapshot read after it misses no frame of those topics).
   repeated string topics = 6;
+  // The version of the API the client was built for (`proto/VERSION`), as in
+  // the header `tokuly-api-version` of its calls, which a browser cannot set
+  // here. Another version than the gateway serves is refused before the token
+  // is read: `Error.fatal` with CLIENT_OUTDATED or SERVER_OUTDATED. Empty for
+  // what is not one of Tokuly's own clients.
+  string api_version = 7;
 }
 
 // Keeps the connection alive; answered with `Pong`.
@@ -200,9 +206,8 @@ message ServerFrame {
 //   tokuly.moments.v1.MomentsEvent         the daily moment
 //   tokuly.feed.v1.FeedEvent               something happened on the map
 //
-// A client decodes the types it knows and ignores every other frame: the
-// server it talks to may be newer and send types that did not exist when the
-// client was built.
+// A client decodes the types it knows and ignores every other frame: a server
+// of a higher MINOR sends types that did not exist when the client was built.
 message Event {
   // Full name of the message in `payload`, e.g. `tokuly.chat.v1.ChatEvent`.
   string type = 1;
@@ -212,6 +217,8 @@ message Event {
 
 // Answer to `Hello`: the connection is established.
 message Welcome {
+  reserved 8;
+
   string connection_id = 1;
   // Empty for anonymous connections.
   string user_id = 2;
@@ -223,11 +230,8 @@ message Welcome {
   // Suggested location report cadence.
   int32 moving_interval_seconds = 6;
   int32 stationary_interval_seconds = 7;
-  // Version of this protocol the gateway speaks. It goes up when a client
-  // built for the previous one would no longer understand what it is sent.
-  // A client that sees a higher number than it was built for keeps its
-  // connection and asks to be reloaded.
-  uint32 protocol_version = 8;
+  // The version of the API the gateway speaks.
+  string api_version = 9;
 }
 
 // Answer to `Ping`.

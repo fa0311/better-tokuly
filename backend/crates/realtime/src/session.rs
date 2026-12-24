@@ -19,6 +19,7 @@ use buffa::Message as _;
 use chrono::Utc;
 use serde::Serialize;
 use tokio::time::Instant;
+use tokuly_api_version::API_VERSION;
 use tokuly_core::{
     auth::AuthState,
     presence::{
@@ -371,6 +372,9 @@ impl<'g> Session<'g> {
     // ── Hello ──
 
     async fn on_hello(&mut self, id: u64, hello: Hello) -> Option<CloseReason> {
+        if let Err(mismatch) = API_VERSION.serves_sent(Some(&hello.api_version)) {
+            return Some(self.fatal(id, Rejection::new(Code::FailedPrecondition, mismatch.reason())));
+        }
         let claimed = match self.authenticate(&hello.access_token).await {
             Ok(claimed) => claimed,
             Err(rejection) => return Some(self.fatal(id, rejection)),
@@ -477,7 +481,7 @@ impl<'g> Session<'g> {
             transport: self.client.transport.as_str().to_owned(),
             moving_interval_seconds: seconds(cfg.moving_interval),
             stationary_interval_seconds: seconds(cfg.stationary_interval),
-            protocol_version: frames::PROTOCOL_VERSION,
+            api_version: API_VERSION.to_string(),
             ..Default::default()
         }
     }

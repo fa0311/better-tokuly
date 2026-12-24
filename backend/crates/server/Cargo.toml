@@ -15,6 +15,7 @@ name = "tokuly"
 path = "src/main.rs"
 
 [dependencies]
+tokuly-api-version.workspace = true
 tokuly-core.workspace = true
 tokuly-proto = { workspace = true, features = ["common"] }
 tokuly-media.workspace = true

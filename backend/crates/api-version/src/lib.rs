@@ -12,6 +12,10 @@ pub const API_VERSION: ApiVersion = match ApiVersion::read(include_str!("../../.
     None => panic!("proto/VERSION is not MAJOR.MINOR"),
 };
 
+/// The header in which a client says the version it was built for, and every
+/// answer the server's. Lower case, as HTTP/2 has them.
+pub const HEADER: &str = "tokuly-api-version";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ApiVersion {
     pub major: u32,

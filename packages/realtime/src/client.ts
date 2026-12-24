@@ -2,8 +2,8 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import type { common } from "@tokuly/api";
 import * as geo from "@tokuly/api/gen/tokuly/geo/v1/geo_pb.js";
 import * as realtime from "@tokuly/api/gen/tokuly/realtime/v1/realtime_pb.js";
+import { API_VERSION, type VersionMismatch, versionMismatch } from "@tokuly/api/version";
 import { type ServerFrame, ServerFrameReader } from "./events.js";
-import { clientIsOutdated } from "./protocol.js";
 import {
   connectWebSocket,
   connectWebTransport,
@@ -186,10 +186,9 @@ export class RealtimeClient {
   private foreground = true;
   private readonly frameListeners = new Set<FrameListener>();
   private readonly statusListeners = new Set<StatusListener>();
-  private readonly outdatedListeners = new Set<() => void>();
+  private readonly mismatchListeners = new Set<(mismatch: VersionMismatch) => void>();
   private readonly revokedListeners = new Set<RevokedListener>();
   private readonly foregroundListeners = new Set<() => void>();
-  private outdated = false;
   /** topic → the components that follow it in this app. */
   private readonly topics = new Map<string, TopicInterest>();
   /** `Subscribe` frames waiting for their answer: frame ID → the interest it asked for. */
@@ -227,14 +226,12 @@ export class RealtimeClient {
   }
 
   /**
-   * Tells the app that the server speaks a newer protocol than this client
-   * was built for: the page has to be loaded again. Called at most once per
-   * listener, right away if it is already known.
+   * Tells the app that the gateway speaks another version of the API than this build: it is not
+   * asked again until `start()`. Returns an unsubscribe function.
    */
-  onOutdated(listener: () => void): () => void {
-    if (this.outdated) listener();
-    else this.outdatedListeners.add(listener);
-    return () => this.outdatedListeners.delete(listener);
+  onVersionMismatch(listener: (mismatch: VersionMismatch) => void): () => void {
+    this.mismatchListeners.add(listener);
+    return () => this.mismatchListeners.delete(listener);
   }
 
   /**
@@ -383,6 +380,7 @@ export class RealtimeClient {
         deviceId: this.options.deviceId,
         foreground: this.foreground,
         topics,
+        apiVersion: API_VERSION,
       }),
     });
     if (id === 0n) return;
@@ -445,11 +443,6 @@ export class RealtimeClient {
       movingSeconds: welcome.movingIntervalSeconds || 5,
       stationarySeconds: welcome.stationaryIntervalSeconds || 60,
     };
-    if (!this.outdated && clientIsOutdated(welcome.protocolVersion)) {
-      this.outdated = true;
-      for (const listener of this.outdatedListeners) safely(listener);
-      this.outdatedListeners.clear();
-    }
     // Every subscription of the Hello that the server did not refuse before this Welcome is in
     // effect, unless it was let go meanwhile (a topic followed anew since waits for its own Ack).
     const confirmed = this.helloInterests ?? [];
@@ -576,6 +569,12 @@ export class RealtimeClient {
 
   private async onServerError(error: realtime.Error): Promise<void> {
     if (error.message === "SHUTTING_DOWN") this.gatewayShutDown = true;
+    const mismatch = versionMismatch(error.message);
+    if (mismatch) {
+      this.stop();
+      for (const listener of this.mismatchListeners) safely(() => listener(mismatch));
+      return;
+    }
     if (error.code !== "unauthenticated") return;
     // The token expired or was rejected: refresh and say hello again.
     const refreshed = (await this.options.refreshAccessToken?.()) ?? false;
@@ -586,9 +585,8 @@ export class RealtimeClient {
       this.startedAfresh = true;
       this.restart();
     }
-    // A gateway that refuses the fresh token too (one of an older release,
-    // while the server is updated) is asked again with growing waits, as
-    // after any lost connection.
+    // A gateway that refuses the fresh token too is asked again with growing
+    // waits, as after any lost connection.
   }
 
   /** Sends a frame; returns its ID (0 when none was asked for or nothing was sent). */

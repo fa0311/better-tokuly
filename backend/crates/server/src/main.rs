@@ -33,6 +33,7 @@ use tokuly_core::{
     telemetry,
 };
 
+mod api_version;
 mod app;
 mod bot_lookups;
 mod bridges;

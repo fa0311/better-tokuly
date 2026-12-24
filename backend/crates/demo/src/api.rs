@@ -4,6 +4,7 @@
 use std::{fmt, time::Duration};
 
 use serde::{Serialize, de::DeserializeOwned};
+use tokuly_api_version::{API_VERSION, HEADER};
 
 /// A refused or failed call.
 #[derive(Debug, Clone)]
@@ -58,8 +59,12 @@ impl Api {
         procedure: &str,
         request: &Request,
     ) -> ApiResult<Response> {
-        let mut call =
-            self.http.post(format!("{}/{procedure}", self.base)).header("connect-protocol-version", "1").json(request);
+        let mut call = self
+            .http
+            .post(format!("{}/{procedure}", self.base))
+            .header("connect-protocol-version", "1")
+            .header(HEADER, API_VERSION.to_string())
+            .json(request);
         if let Some(token) = token {
             call = call.bearer_auth(token);
         }

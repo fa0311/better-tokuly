@@ -156,6 +156,10 @@ docker compose up -d     # swap them; tokuly migrate runs first
 docker compose ps        # api, realtime, worker, media and models are healthy
 ```
 
+- All services are swapped together. The API serves the web, the apps and Tokuly Studio only at its own
+  [API version](../develop/proto.md#the-apis-version), so two releases side by side behind one address (a rolling update)
+  are not supported when the first number of that version differs: open pages load anew, and an older app asks to be
+  updated. `proto/VERSION` of a release says its version, and so does the header `tokuly-api-version` of every answer.
 - `docker compose up -d` alone keeps the images you have; `pull` is what updates them.
 - On a release, take `compose.yaml`, the other `compose.*.yaml` files `COMPOSE_FILE` names and `infra/` from that
   release's kit, and set `TOKULY_VERSION` in `.env`.

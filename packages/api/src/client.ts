@@ -10,6 +10,7 @@ import {
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isStaleToken } from "./errors.js";
 import { type RefreshTokenStore, Session } from "./session.js";
+import { API_VERSION, API_VERSION_HEADER } from "./version.js";
 
 export interface ApiOptions {
   /** Origin of the API, e.g. `https://tokuly.example` or `http://localhost:8081`. */
@@ -43,7 +44,8 @@ export interface Api {
  * Creates the API entry point: an authenticated Connect transport plus the
  * session that feeds it tokens.
  *
- * Every call carries the current access token. A call rejected because the
+ * Every call says the version of the API this build was made for, and carries the
+ * current access token. A call rejected because the
  * token went stale is retried once after a refresh, so callers never see
  * token expiry. (A stream cannot be sent again from here: it fails, and the
  * token is replaced for whoever opens it anew.) One refused because the account is too young
@@ -55,6 +57,7 @@ export function createApi(options: ApiOptions): Api {
     baseFetch(input, { ...init, credentials: "include" });
 
   const common: Interceptor = (next) => (request) => {
+    request.header.set(API_VERSION_HEADER, API_VERSION);
     if (options.client === "web") request.header.set("x-tokuly-client", "web");
     const language = options.language?.();
     if (language) request.header.set("accept-language", language);

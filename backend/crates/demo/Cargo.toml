@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+tokuly-api-version.workspace = true
 tokuly-proto = { workspace = true, features = ["chat", "common", "dev", "engagement", "geo", "identity", "media", "notes", "shorts", "social", "video"] }
 tokio.workspace = true
 futures.workspace = true

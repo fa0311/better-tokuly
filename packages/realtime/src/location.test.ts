@@ -67,7 +67,7 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(PhoneSocket.last?.sent).toHaveLength(1));
   PhoneSocket.last.server({
     replyTo: PhoneSocket.last.sent[0]?.id ?? 0n,
-    body: { case: "welcome", value: { protocolVersion: 2 } },
+    body: { case: "welcome", value: {} },
   });
   expect(client.connectionStatus).toBe("connected");
 });

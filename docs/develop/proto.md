@@ -45,6 +45,18 @@ kept for clients of another one. The build puts the version into the server (`ba
   field's rule changed, not that it became stricter, and asks for a MINOR.
 - One step per pull request, however much it changes.
 
+A client says its version with every call, in the header `tokuly-api-version`, and on the realtime connection in
+`Hello.api_version`, since a browser sets no headers there; every answer carries the server's in the same header, and
+`Welcome` in `api_version`. `@tokuly/api` and `@tokuly/realtime` do it, so no app does. The server refuses another
+version before anything else runs, the token included (`backend/crates/server/src/api_version.rs`, the gateway's
+`on_hello`), with `failed_precondition` and one of two reasons:
+
+- `CLIENT_OUTDATED`: a lower MAJOR, or something that is no version;
+- `SERVER_OUTDATED`: a higher MAJOR, or a higher MINOR of the same one.
+
+Who names no version is outside the rule and is served: other servers, crawlers, webhooks, and programs written against
+the API (bots, API tokens, the SDKs), which keep to its version themselves by reading it in the answers.
+
 ## Comments
 
 The comments are the API reference: the generated reference and the TypeScript types carry them.

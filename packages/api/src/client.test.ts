@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
 import { AuthResponseSchema } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { MediaService } from "./gen/tokuly/media/v1/media_pb.js";
+import { API_VERSION } from "./version.js";
 
 /** A server that takes the second token it hands out and refuses the first as expired. */
 function server() {
@@ -57,6 +58,27 @@ describe("a stream refused for its token", () => {
     await expect(watch()).rejects.toMatchObject({ rawMessage: "sign in again" });
     await watch();
     expect(sent).toEqual(["RefreshToken", "WatchAsset at-1", "RefreshToken", "WatchAsset at-2"]);
+  });
+});
+
+describe("the version of the API", () => {
+  it("goes with every call, the session's own included", async () => {
+    const said: (string | null)[] = [];
+    const { fetch } = server();
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: (input, init) => {
+        said.push(new Headers(init?.headers).get("tokuly-api-version"));
+        return fetch(input, init);
+      },
+    });
+    await api.session.refresh();
+    await api
+      .service(MediaService)
+      .getAsset({ assetId: "a" })
+      .catch(() => {});
+    expect(said).toEqual([API_VERSION, API_VERSION]);
   });
 });
 
