@@ -47,7 +47,7 @@ impl Notes {
                     .fetch_all(&mut *tx)
                     .await?;
             for id in &ids {
-                tokuly_media::assets::detach_holder(&mut tx, &crate::model::draft_holder(*id)).await?;
+                tokuly_media::assets::detach_holders(&mut tx, &crate::model::draft_holders(*id)).await?;
             }
             tx.commit().await?;
             if (ids.len() as i64) < ERASE_BATCH {

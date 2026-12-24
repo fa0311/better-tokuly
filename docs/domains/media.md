@@ -489,7 +489,7 @@ None. The domains that own the content notify about it.
   the wrong bucket. Every worker also exports the age of the oldest waiting upload once a minute
   (`tokuly.media.screening.waiting_age`).
 - `media.withdraw_kept` — queued once by migration `0415`: goes over the holders, withdraws what is only kept and moves
-  its files, eight assets at a time, and queues the next page; its job says how far it got.
+  its files, four assets at a time, and queues the next page; its job says how far it got.
 - `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets (withdrawn ones at once), purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
