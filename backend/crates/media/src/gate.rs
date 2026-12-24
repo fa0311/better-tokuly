@@ -107,7 +107,8 @@ pub(crate) fn being_checked() -> AppError {
 macro_rules! score_forbids {
     () => {
         "s.verdict = 2 AND NOT s.matched AND s.decided_at IS NULL \
-         AND NOT EXISTS (SELECT 1 FROM media_asset_holders o WHERE o.asset_id = s.asset_id AND o.open)"
+         AND NOT EXISTS (SELECT 1 FROM media_asset_holders o \
+                         WHERE o.asset_id = s.asset_id AND o.open AND o.taken_down_by IS NULL)"
     };
 }
 pub(crate) use score_forbids;

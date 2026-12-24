@@ -437,18 +437,20 @@ async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
         let message = format!("chat:message:{}", Uuid::now_v7());
         assets::attach_until(&core.db, asset_id(&photo), &message, Shown::CHOSEN, Some(ends_at)).await.unwrap();
         assets::settle_files(core, &[asset_id(&photo)]).await;
-        let action_id = take_down(&s, &[], Some(&photo)).await;
-        // The message goes with its job meanwhile.
+        let action_id = take_down(&s, &[&message], None).await;
+        // Its domain deletes the message.
         assets::detach_holder(&mut core.db.acquire().await.unwrap(), &message).await.unwrap();
         if over {
-            sqlx::query("UPDATE media_takedown_holders SET ends_at = now() - interval '1 second' WHERE action_id = $1")
-                .bind(action_id)
-                .execute(&core.db)
-                .await
-                .unwrap();
+            sqlx::query(
+                "UPDATE media_asset_holders SET ends_at = now() - interval '1 second' WHERE taken_down_by = $1",
+            )
+            .bind(action_id)
+            .execute(&core.db)
+            .await
+            .unwrap();
         }
-        end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&photo)))
-            .await;
+        let content = (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Uuid::nil());
+        end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, content).await;
         let back: Vec<bool> = sqlx::query_scalar(
             "SELECT ends_at IS NOT NULL AND ends_at > now() FROM media_asset_holders WHERE asset_id = $1",
         )
@@ -459,6 +461,149 @@ async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
         assert_eq!(back, if over { vec![] } else { vec![true] });
         assert!(s.h.media_object(&photo.image.url).await.is_none(), "not where no clock is asked");
     }
+}
+
+/// What becomes of a photo that opens once (`assets::attach_addressed`) in every way that files are put away and come
+/// back: no way ends with it at a public address, which has no end.
+#[tokio::test]
+async fn a_photo_that_opens_once_is_never_public_however_it_comes_back() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let upload = (SubjectType::SUBJECT_TYPE_UPLOAD, Uuid::nil());
+    let message = async |patch: f32| {
+        let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, patch).await;
+        let holder = format!("chat:message:{}", Uuid::now_v7());
+        assets::attach_addressed(&core.db, asset_id(&photo), &holder, Shown::CHOSEN, None).await.unwrap();
+        assets::settle_files(core, &[asset_id(&photo)]).await;
+        (photo, holder)
+    };
+    let public = async |photo: &Asset| {
+        s.h.media.sweep_screening().await.unwrap();
+        s.h.media_object(&photo.image.url).await.is_some()
+    };
+    let shows = async |holder: &str| -> bool {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM media_asset_holders WHERE holder = $1 AND addressed AND NOT keeps)",
+        )
+        .bind(holder)
+        .fetch_one(&core.db)
+        .await
+        .unwrap()
+    };
+
+    // The content was taken down and is there again.
+    let (photo, holder) = message(13.0).await;
+    let action_id = take_down(&s, &[&holder], None).await;
+    assets::detach_holder(&mut core.db.acquire().await.unwrap(), &holder).await.unwrap();
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (SubjectType::SUBJECT_TYPE_NOTE, Uuid::nil())).await;
+    assert!(shows(&holder).await && !public(&photo).await, "a takedown of the content, reversed");
+
+    // The upload itself was.
+    let (photo, holder) = message(17.0).await;
+    let action_id = take_down(&s, &[], Some(&photo)).await;
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (upload.0, asset_id(&photo))).await;
+    assert!(shows(&holder).await && !public(&photo).await, "a takedown of the upload, reversed");
+
+    // Its domain put the content away and has it back.
+    let (photo, holder) = message(21.0).await;
+    let mut conn = core.db.acquire().await.unwrap();
+    assets::withdraw(&mut conn, std::slice::from_ref(&holder)).await.unwrap();
+    assets::keep(&mut *conn, asset_id(&photo), &holder).await.unwrap();
+    assets::show_again(&mut conn, std::slice::from_ref(&holder)).await.unwrap();
+    drop(conn);
+    assert!(shows(&holder).await && !public(&photo).await, "a deletion, undone");
+
+    // Withheld by screening, and let go.
+    let (photo, holder) = message(25.0).await;
+    let known = hex::encode(hashes::hash(&shapes(25.0)).unwrap());
+    hashes::replace(core, &hashes::parse(&known).unwrap()).await.unwrap();
+    s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
+    hashes::replace(core, &[]).await.unwrap();
+    assert_eq!(s.check(&photo).await, WITHHELD);
+    s.decide(CONTENT_RELEASED, &photo).await;
+    assert!(shows(&holder).await && !public(&photo).await, "a case, dismissed");
+
+    // Everyone could see it as well, and cannot any more: it moves, and not into the public bucket.
+    let (photo, holder) = message(40.0).await;
+    s.h.media.screen_waiting(asset_id(&photo)).await.unwrap();
+    s.attach(&photo, "notes:note:once", Shown::as_admitted(Audience::OPEN)).await;
+    assets::settle_files(core, &[asset_id(&photo)]).await;
+    assert!(public(&photo).await);
+    assets::detach_holder(&mut core.db.acquire().await.unwrap(), "notes:note:once").await.unwrap();
+    assert!(shows(&holder).await && !public(&photo).await, "narrowed");
+    let left = core.storage.list_prefix(Bucket::Media, &format!("img/{}/", photo.id)).await.unwrap();
+    assert!(left.is_empty(), "nor at its new place: {left:?}");
+}
+
+/// What let go of an upload while the upload was taken down (the message was unsent, the note deleted) does not show it
+/// again when that is reversed.
+#[tokio::test]
+async fn content_that_ended_during_the_takedown_of_its_upload_stays_over() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let photo = s.upload(AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, 13.0).await;
+    s.attach(&photo, "chat:message:unsent", Shown::CHOSEN).await;
+    let action_id = take_down(&s, &[], Some(&photo)).await;
+    assets::detach_holder(&mut core.db.acquire().await.unwrap(), "chat:message:unsent").await.unwrap();
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, action_id, (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&photo)))
+        .await;
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(s.h.media_object(&photo.image.url).await.is_none(), "nobody shows it");
+    assert!(!assets::is_attached(core, asset_id(&photo)).await.unwrap());
+}
+
+/// A note was taken down, and the picture in it by itself: giving the note back does not give back the picture.
+#[tokio::test]
+async fn a_removed_upload_stays_away_when_the_content_that_shows_it_comes_back() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    for note_first in [true, false] {
+        let photo = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 13.0).await).await;
+        let holder = format!("notes:note:{note_first}");
+        s.show(&photo, &holder).await.unwrap();
+        let of_note = async || {
+            let action_id = take_down(&s, &[&holder], None).await;
+            assets::detach_holder(&mut core.db.acquire().await.unwrap(), &holder).await.unwrap();
+            action_id
+        };
+        let (note, upload) = if note_first {
+            (of_note().await, take_down(&s, &[], Some(&photo)).await)
+        } else {
+            let upload = take_down(&s, &[], Some(&photo)).await;
+            (of_note().await, upload)
+        };
+        s.h.media.sweep_screening().await.unwrap();
+        let topic = tokuly_core::takedown::RESTORED_TOPIC;
+        end(&s, topic, note, (SubjectType::SUBJECT_TYPE_NOTE, Uuid::nil())).await;
+        s.h.media.sweep_screening().await.unwrap();
+        assert!(!s.served(&photo).await, "note first: {note_first}");
+        end(&s, topic, upload, (SubjectType::SUBJECT_TYPE_UPLOAD, asset_id(&photo))).await;
+        assert!(s.served(&photo).await, "note first: {note_first}");
+    }
+}
+
+/// Two notes with the same picture were taken down: whichever comes back brings the picture, and the other's end
+/// takes nothing from it.
+#[tokio::test]
+async fn a_picture_comes_back_with_the_first_of_its_notes_and_stays() {
+    let s = start_screening().await;
+    let core = &s.h.app.core;
+    let photo = s.screen(&s.upload(AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE, 13.0).await).await;
+    let mut taken = Vec::new();
+    for holder in ["notes:note:1", "notes:note:2"] {
+        s.show(&photo, holder).await.unwrap();
+    }
+    for holder in ["notes:note:1", "notes:note:2"] {
+        taken.push(take_down(&s, &[holder], None).await);
+        assets::detach_holder(&mut core.db.acquire().await.unwrap(), holder).await.unwrap();
+    }
+    s.h.media.sweep_screening().await.unwrap();
+    assert!(!s.served(&photo).await);
+    let note = (SubjectType::SUBJECT_TYPE_NOTE, Uuid::nil());
+    end(&s, tokuly_core::takedown::RESTORED_TOPIC, taken[0], note).await;
+    assert!(s.served(&photo).await, "the first note shows it");
+    end(&s, tokuly_core::takedown::EXPUNGED_TOPIC, taken[1], note).await;
+    assert!(s.served(&photo).await && assets::is_attached(core, asset_id(&photo)).await.unwrap());
 }
 
 /// Reversing a takedown brings back who saw an upload, not less and not more:

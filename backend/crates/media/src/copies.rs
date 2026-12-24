@@ -27,14 +27,11 @@ pub(crate) async fn follow(core: &Core, asset_id: Uuid) -> AppResult<String> {
     if place.is_empty() {
         return Ok(place);
     }
-    // Also those that a takedown took it from: they come back.
-    let holders: Vec<String> = sqlx::query_scalar(
-        "SELECT holder FROM media_asset_holders WHERE asset_id = $1
-         UNION SELECT holder FROM media_takedown_holders WHERE asset_id = $1",
-    )
-    .bind(asset_id)
-    .fetch_all(&core.db)
-    .await?;
+    // Also those of content that was taken down: it may come back.
+    let holders: Vec<String> = sqlx::query_scalar("SELECT holder FROM media_asset_holders WHERE asset_id = $1")
+        .bind(asset_id)
+        .fetch_all(&core.db)
+        .await?;
     let copied = core.copies.all();
     for holder in &holders {
         for copied in &copied {

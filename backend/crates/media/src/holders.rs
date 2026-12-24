@@ -124,13 +124,16 @@ pub async fn withdraw(conn: &mut PgConnection, holders: &[String]) -> AppResult<
 }
 
 /// The other way round: the content behind each of `holders` is there again,
-/// because the takedown that removed it was reversed.
+/// because the takedown that removed it was reversed. (Those that the takedown
+/// itself has marked come back with [`crate::takedown::put_back`].)
 pub async fn show_again(conn: &mut PgConnection, holders: &[String]) -> AppResult<()> {
     let assets = lock_held_by(&mut *conn, holders).await?;
-    sqlx::query("UPDATE media_asset_holders SET keeps = false WHERE holder = ANY($1) AND keeps")
-        .bind(holders)
-        .execute(&mut *conn)
-        .await?;
+    sqlx::query(
+        "UPDATE media_asset_holders SET keeps = false WHERE holder = ANY($1) AND keeps AND taken_down_by IS NULL",
+    )
+    .bind(holders)
+    .execute(&mut *conn)
+    .await?;
     end_withdrawal(conn, &assets).await
 }
 
@@ -336,16 +339,23 @@ where
             .bind(asset_id)
             .execute(&mut *tx)
             .await?;
+    } else if only_keeps {
+        // To whom, until when and how it showed the asset is not touched: it may show it again.
+        sqlx::query("UPDATE media_asset_holders SET keeps = true WHERE asset_id = $1 AND holder = $2")
+            .bind(asset_id)
+            .bind(holder)
+            .execute(&mut *tx)
+            .await?;
     } else {
         sqlx::query(
-            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6, addressed = $7
+            "UPDATE media_asset_holders
+             SET open = $3, unnamed = $4, keeps = false, ends_at = $5, addressed = $6, taken_down_by = NULL
              WHERE asset_id = $1 AND holder = $2",
         )
         .bind(asset_id)
         .bind(holder)
         .bind(shown.open)
         .bind(shown.unnamed)
-        .bind(only_keeps)
         .bind(ends_at)
         .bind(addressed)
         .execute(&mut *tx)
@@ -443,7 +453,8 @@ struct LetGo {
 }
 
 /// Drops the holds of `holders`, on one asset or on all of theirs. An asset
-/// without any becomes collectable (after the unattached lifetime).
+/// without any becomes collectable (after the unattached lifetime). Those of
+/// content that was taken down stay until that is final (`crate::takedown`).
 async fn let_go(conn: &mut PgConnection, only: Option<Uuid>, holders: &[String]) -> AppResult<LetGo> {
     // Assets are locked in ID order, so two bulk releases that overlap
     // cannot wait on each other in a circle.
@@ -451,10 +462,11 @@ async fn let_go(conn: &mut PgConnection, only: Option<Uuid>, holders: &[String])
         "WITH asset AS (
              SELECT id FROM media_assets
              WHERE id IN (SELECT asset_id FROM media_asset_holders
-                          WHERE holder = ANY($1) AND ($2::uuid IS NULL OR asset_id = $2))
+                          WHERE holder = ANY($1) AND ($2::uuid IS NULL OR asset_id = $2) AND taken_down_by IS NULL)
              ORDER BY id FOR UPDATE
          ), released AS (
-             DELETE FROM media_asset_holders WHERE holder = ANY($1) AND asset_id IN (SELECT id FROM asset)
+             DELETE FROM media_asset_holders
+             WHERE holder = ANY($1) AND asset_id IN (SELECT id FROM asset) AND taken_down_by IS NULL
              RETURNING asset_id, keeps
          ), counted AS (
              UPDATE media_assets a
