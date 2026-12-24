@@ -559,7 +559,9 @@ impl Notes {
     /// [`Self::create_note`] with the note's ID chosen by the caller.
     pub(crate) async fn create_note_with_id(&self, author: Uuid, note_id: Uuid, input: NewNote) -> AppResult<NoteRow> {
         self.admit_post(author).await?;
-        self.store_note(author, note_id, input).await
+        // On the heap: storing a note is the server's largest future, and a request would carry it
+        // on its stack once for each way that leads here.
+        Box::pin(self.store_note(author, note_id, input)).await
     }
 
     /// [`Self::create_note`] made safe to retry: a request repeating
