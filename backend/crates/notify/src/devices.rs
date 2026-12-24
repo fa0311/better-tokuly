@@ -227,8 +227,8 @@ pub async fn list(core: &Core, user_id: Uuid) -> AppResult<Vec<DeviceRow>> {
     Ok(sqlx::query_as(concat!(
         "SELECT ",
         device_columns!(),
-        " FROM push_devices d JOIN sessions s ON s.id = d.session_id
-         WHERE d.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+        " FROM push_devices d JOIN live_sessions s ON s.id = d.session_id
+         WHERE d.user_id = $1
          ORDER BY d.created_at DESC, d.id DESC"
     ))
     .bind(user_id)
@@ -267,8 +267,8 @@ impl DeliveryDevice {
 pub async fn for_delivery(core: &Core, user_id: Uuid) -> AppResult<Vec<DeliveryDevice>> {
     Ok(sqlx::query_as(
         "SELECT d.id, d.session_id, d.channel, d.token, d.p256dh, d.auth, d.apns_sandbox, d.locale,
-                (s.revoked_at IS NOT NULL OR s.expires_at <= now()) AS session_ended
-         FROM push_devices d JOIN sessions s ON s.id = d.session_id
+                s.id IS NULL AS session_ended
+         FROM push_devices d LEFT JOIN live_sessions s ON s.id = d.session_id
          WHERE d.user_id = $1
          ORDER BY d.id",
     )
@@ -284,9 +284,11 @@ pub async fn delete(core: &Core, device_id: Uuid) -> AppResult<()> {
 
 /// Removes registrations whose session was revoked or expired. Returns how many.
 pub async fn sweep_ended_sessions(core: &Core) -> AppResult<u64> {
-    let done = sqlx::query("DELETE FROM push_devices d USING sessions s WHERE s.id = d.session_id AND (s.revoked_at IS NOT NULL OR s.expires_at <= now())")
-        .execute(&core.db)
-        .await?;
+    let done = sqlx::query(
+        "DELETE FROM push_devices d WHERE NOT EXISTS (SELECT 1 FROM live_sessions s WHERE s.id = d.session_id)",
+    )
+    .execute(&core.db)
+    .await?;
     Ok(done.rows_affected())
 }
 

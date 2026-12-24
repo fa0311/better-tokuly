@@ -11,6 +11,7 @@
 //! - [`sessions`] — sessions and refresh-token rotation; [`device_accounts`]
 //!   — several accounts on one device and switching between them (with the
 //!   threat model); [`handoff`] — opening the web signed in from an app;
+//!   [`activity`] — when accounts were last here, for the domains that ask;
 //! - [`extras`] — the プロフ帳 (profile extras, their audiences, prompts,
 //!   search terms) and [`link_check`] — verifying profile links by a link back;
 //! - [`age`] — who counts as a minor, for every domain; [`birthdays`] — who
@@ -34,6 +35,7 @@ use webauthn_rs::{Webauthn, WebauthnBuilder};
 
 pub mod access_blocks;
 mod account_svc;
+pub mod activity;
 pub mod age;
 pub mod answers;
 pub mod appeals;

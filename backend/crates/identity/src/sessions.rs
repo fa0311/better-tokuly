@@ -173,6 +173,19 @@ fn session_id_of(token: &str) -> Option<Uuid> {
     token.split_once('.').and_then(|(id, _)| Uuid::parse_str(id).ok())
 }
 
+/// The name of the device that `user_id` is signed in on with `session_id`;
+/// `None` when that session has ended. An access token can outlast its session
+/// by a few minutes, so what is stored for a session asks here first.
+pub async fn live_session_device(core: &Core, user_id: Uuid, session_id: Uuid) -> AppResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT device_name FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > now()",
+    )
+    .bind(session_id)
+    .bind(user_id)
+    .fetch_optional(&core.db)
+    .await?)
+}
+
 /// [`Identity::revoke_all_sessions`] on the caller's transaction, for a domain
 /// that records the revocation there too (the admin domain): once the caller
 /// has committed, it hands the result to [`Identity::sessions_revoked`].

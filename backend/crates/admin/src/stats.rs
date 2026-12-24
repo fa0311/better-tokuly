@@ -133,16 +133,7 @@ impl Admin {
             .bind(start_of_day(today, zone))
             .fetch_one(&self.core.db)
             .await?;
-        let (active_sessions, active_today, active_7d, active_30d): (i64, i64, i64, i64) = sqlx::query_as(
-            "SELECT count(*) FILTER (WHERE revoked_at IS NULL AND expires_at > now()),
-                    count(DISTINCT user_id) FILTER (WHERE last_active_at >= $1),
-                    count(DISTINCT user_id) FILTER (WHERE last_active_at >= now() - interval '7 days'),
-                    count(DISTINCT user_id) FILTER (WHERE last_active_at >= now() - interval '30 days')
-             FROM sessions",
-        )
-        .bind(start_of_day(today, zone))
-        .fetch_one(&self.core.db)
-        .await?;
+        let activity = tokuly_identity::activity::activity(&self.core, start_of_day(today, zone)).await?;
         // Deleted accounts count too: a wave of sign-ups that staff removed
         // was still a wave.
         let days: Vec<(String, i64, i64)> = sqlx::query_as(
@@ -174,10 +165,10 @@ impl Admin {
             total,
             new_today,
             new_7d,
-            active_sessions,
-            active_today,
-            active_7d,
-            active_30d,
+            active_sessions: activity.live_sessions,
+            active_today: activity.today,
+            active_7d: activity.last_7_days,
+            active_30d: activity.last_30_days,
             suspended,
             deletion_scheduled,
             verified,

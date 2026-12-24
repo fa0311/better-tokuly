@@ -1,8 +1,7 @@
 //! Accounts as staff see them.
 //!
-//! This is the one place outside identity that reads the `users` and
-//! `sessions` tables: staff need to list and search every account, including
-//! suspended and deleted ones, which identity's public lookups hide. It is
+//! Staff list and search every account, including suspended and deleted ones,
+//! which identity's public lookups hide, so this reads `users` itself. It is
 //! read-only; every change goes through `tokuly_identity::Identity`.
 use std::collections::HashSet;
 
@@ -24,14 +23,9 @@ macro_rules! admin_user_select {
         "SELECT u.id, u.email::text AS email, u.email_verified_at, u.roles, u.locale, u.banned_at, u.ban_reason,
             u.deletion_scheduled_at, u.deleted_at, u.created_at,
             CASE WHEN u.bot THEN NULL ELSE u.birthdate_shown END AS birthdate,
-            s.last_active_at, COALESCE(s.active_sessions, 0) AS active_session_count,
             sp.id AS suspension_id, sp.reason AS suspension_reason, sp.moderator_id AS suspension_moderator_id,
             sp.created_at AS suspension_started_at, sp.expires_at AS suspension_expires_at, sp.case_id AS suspension_case_id
      FROM users u
-     LEFT JOIN LATERAL (
-         SELECT max(last_active_at) AS last_active_at, count(*) AS active_sessions
-         FROM sessions WHERE user_id = u.id AND revoked_at IS NULL AND expires_at > now()
-     ) s ON true
      LEFT JOIN user_suspensions sp ON sp.user_id = u.id AND sp.ended_at IS NULL"
     };
 }
@@ -49,8 +43,6 @@ pub(crate) struct AdminUserRow {
     pub deleted_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub birthdate: Option<chrono::NaiveDate>,
-    pub last_active_at: Option<DateTime<Utc>>,
-    pub active_session_count: i64,
     pub suspension_id: Option<Uuid>,
     pub suspension_reason: Option<String>,
     pub suspension_moderator_id: Option<Uuid>,
@@ -182,11 +174,14 @@ impl Admin {
     pub(crate) async fn accounts_to_proto(&self, rows: &[AdminUserRow]) -> AppResult<Vec<AdminUser>> {
         let ids: Vec<Uuid> = rows.iter().flat_map(|r| [Some(r.id), r.suspension_moderator_id]).flatten().collect();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
+        let accounts: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        let signed_in = tokuly_identity::activity::signed_in(&self.core, &accounts).await?;
         let hidden = self.hidden_suspension_cases(rows).await?;
         Ok(rows
             .iter()
             .map(|row| {
                 let state = row.state();
+                let signed_in = signed_in.get(&row.id).copied().unwrap_or_default();
                 // A suspension imposed for an anonymous post does not say which
                 // post: that would name its author. It reads like a direct one.
                 let secret = row.suspension_case_id.is_some_and(|case_id| hidden.contains(&case_id));
@@ -212,8 +207,8 @@ impl Admin {
                     created_at: ts(row.created_at),
                     deletion_scheduled_at: opt_ts(row.deletion_scheduled_at),
                     deleted_at: opt_ts(row.deleted_at),
-                    last_active_at: opt_ts(row.last_active_at),
-                    active_session_count: row.active_session_count as i32,
+                    last_active_at: opt_ts(signed_in.last_active_at),
+                    active_session_count: signed_in.sessions as i32,
                     locale: row.locale.clone(),
                     birthdate: row.birthdate.map(|d| d.to_string()).unwrap_or_default(),
                     ..Default::default()
@@ -296,8 +291,6 @@ mod tests {
             deleted_at: None,
             created_at: Utc::now(),
             birthdate: None,
-            last_active_at: None,
-            active_session_count: 0,
             suspension_id: None,
             suspension_reason: None,
             suspension_moderator_id: None,
