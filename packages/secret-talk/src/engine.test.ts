@@ -14,7 +14,8 @@ import {
   type WireMessage,
 } from "./engine";
 import type { Payload } from "./payload";
-import { MemoryStore } from "./store";
+import type { SecretStore } from "./store";
+import { STORES } from "./testing/stores";
 
 /** The delivery service as the server runs it, in memory, with its rules. */
 class FakeServer {
@@ -303,9 +304,12 @@ class FakeServer {
 const ALICE = "0a000000-0000-4000-8000-00000000000a";
 const BOB = "0b000000-0000-4000-8000-00000000000b";
 
+/** Of the kind the running tests are about. */
+let newStore: () => SecretStore;
+
 interface Client {
   engine: SecretEngine;
-  store: MemoryStore;
+  store: SecretStore;
   members: string[];
   conversationId: string;
 }
@@ -315,7 +319,7 @@ async function client(
   userId: string,
   session: string,
   conversationId: string,
-  store = new MemoryStore(),
+  store: SecretStore = newStore(),
 ): Promise<Client> {
   const engine = await SecretEngine.create({ api: server.session(userId, session), store, userId });
   return { engine, store, members: [ALICE, BOB], conversationId };
@@ -344,7 +348,11 @@ async function plainOf(c: Client, messageId: string): Promise<Plain | undefined>
   return (await c.engine.read(c.conversationId)).get(messageId);
 }
 
-describe("secret talk engine", () => {
+describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
+  beforeEach(() => {
+    newStore = store;
+  });
+
   it("lets two devices talk, and reads again after a reload", async () => {
     const server = new FakeServer();
     const talk = server.talk(ALICE, BOB);
@@ -757,7 +765,7 @@ describe("secret talk engine", () => {
         },
         uploadKeyPackages: async (id, packages) => server.replacePackages(id, packages),
       },
-      store: new MemoryStore(),
+      store: newStore(),
       userId: BOB,
     });
     await other.prepare();
@@ -793,8 +801,9 @@ function broken<K extends keyof SecretApi>(
   };
 }
 
-describe("what RFC 9420 leaves to the application", () => {
+describe.each(STORES)("what RFC 9420 leaves to the application, kept in %s", (_, store) => {
   beforeEach(() => {
+    newStore = store;
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   });
   afterEach(() => {
@@ -810,7 +819,7 @@ describe("what RFC 9420 leaves to the application", () => {
     const apis: SecretApi[] = [];
     for (const [userId, session] of sessions) {
       const api = server.session(userId, session);
-      const store = new MemoryStore();
+      const store = newStore();
       const engine = await SecretEngine.create({ api, store, userId });
       await engine.prepare();
       apis.push(api);

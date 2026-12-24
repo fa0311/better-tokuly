@@ -11,11 +11,11 @@ import {
   storeCreated as storeCreatedIn,
 } from "@tokuly/core/chat";
 import { journal } from "@tokuly/core/query";
+import type { Payload } from "@tokuly/secret-talk/payload";
 import { loadNow } from "#/lib/load-module";
 import { chatKeys, conversationClient, messageClient } from "./api";
 import { readConversation } from "./conversations";
 import { useLive } from "./live";
-import type { Payload } from "./secret/payload";
 
 /**
  * Messages in the web app's query cache: the hooks and requests that load and
@@ -111,7 +111,7 @@ async function changeSecret(queryClient: QueryClient, message: chat.Message, pay
   if (!conversation || !myId) throw new Error("the conversation is not loaded");
   storeCreated(
     queryClient,
-    await talk.sendSecret(conversation, myId, crypto.randomUUID(), payload),
+    await talk.secretTalks.send(conversation, myId, crypto.randomUUID(), payload),
   );
 }
 
@@ -133,7 +133,7 @@ export function useMessageActions() {
         void loadNow(() => import("./secret/talk"))
           .then((talk) => {
             const myId = talk.currentUserId();
-            if (myId) talk.secretMessageChanged({ ...message, deleted: true }, myId);
+            if (myId) talk.secretTalks.messageChanged({ ...message, deleted: true }, myId);
           })
           .catch(() => {});
     },

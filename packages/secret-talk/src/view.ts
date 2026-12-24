@@ -7,7 +7,8 @@
  */
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { chat, common, create, toMillis } from "@tokuly/api";
-import type { Plain, TalkDevices, TalkStatus } from "./talk";
+import type { Plain, TalkDevices } from "./engine";
+import type { TalkStatus } from "./state";
 
 export interface SecretWords {
   unreadable: string;

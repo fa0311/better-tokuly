@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, type identity, toDate } from "@tokuly/api";
 import { peerOf } from "@tokuly/core/chat";
+import { membersOf } from "@tokuly/secret-talk/client";
+import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -15,7 +17,7 @@ import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
 import { errorMessage } from "../errors";
-import { membersOf, syncSecretTalk, useTalkDevices } from "./talk";
+import { secretTalks, useTalkDevices } from "./talk";
 
 const secretClient = () => api().service(chat.SecretTalkService);
 
@@ -72,32 +74,9 @@ export function SecretDevicesDialog({
   const inGroup = useTalkDevices(conversation.id)?.now ?? [];
   const peer = peerOf(conversation, me.id);
   const listed = useQuery({
-    // Asked again when a device comes or goes while it is open, and each time it opens.
-    queryKey: [
-      "chat",
-      "secret-devices",
-      conversation.id,
-      inGroup.map((device) => device.deviceId).join(),
-    ],
+    ...talkDevicesQuery(secretClient, accountClient, conversation.id, inGroup),
     enabled: open,
-    staleTime: 0,
     placeholderData: keepPreviousData,
-    queryFn: async () => {
-      const [group, own, { sessions }] = await Promise.all([
-        secretClient().getGroup({ conversationId: conversation.id }),
-        secretClient().listDevices({}),
-        accountClient().listSessions({}),
-      ]);
-      return {
-        since: new Map(group.devices.map((device) => [device.deviceId, device.createdAt])),
-        own: new Map(
-          own.devices.map((device) => [
-            device.id,
-            sessions.find((session) => session.id === device.sessionId),
-          ]),
-        ),
-      };
-    },
   });
   // The dialog that asks keeps its words while it closes.
   const [asking, setAsking] = useState<{ session?: identity.Session; open: boolean }>({
@@ -117,7 +96,7 @@ export function SecretDevicesDialog({
     onSuccess: () => {
       toast.success(t("secret.devices.removed"));
       // This device takes it out of the group now, rather than whichever syncs next.
-      syncSecretTalk(conversation.id, membersOf(conversation), me.id);
+      secretTalks.sync(conversation.id, membersOf(conversation), me.id);
     },
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () => {
