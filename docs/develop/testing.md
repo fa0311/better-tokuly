@@ -241,4 +241,5 @@ repository; jobs stay isolated per runner.
 One run per workflow and branch at a time (`concurrency` in each workflow). On `main` and on a tag nothing
 cancels a run: the nightly run is what `main` is judged by, and each tag is a group of its own. On any other
 branch a newer run replaces the older one. When a pull request is merged or closed, `ci-cleanup.yml` cancels
-the runs started by hand on its branch; the cleanup never touches a run on `main` or a tag.
+its runs and those started by hand on its branch, except the quick checks of a merged one, which nobody
+waited for; the cleanup never touches a run on `main` or a tag.
