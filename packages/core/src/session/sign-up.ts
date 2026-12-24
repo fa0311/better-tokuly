@@ -21,6 +21,7 @@ export const SIGN_UP_FIELD_OF_REASON = {
   HANDLE_TAKEN: "handle",
   EMAIL_INVALID: "email",
   EMAIL_TAKEN: "email",
+  EMAIL_DOMAIN_BLOCKED: "email",
   PASSWORD_TOO_SHORT: "password",
   PASSWORD_TOO_LONG: "password",
   PASSWORD_TOO_WEAK: "password",

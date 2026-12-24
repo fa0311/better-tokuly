@@ -1083,7 +1083,7 @@ test.describe("moderation", () => {
 });
 
 test.describe("sign-up blocks", () => {
-  test("a mail domain is blocked, a sign-up from it reads that sign-ups are closed, and lifting it lets people in", async ({
+  test("a mail domain is blocked, a sign-up from it reads so, and lifting it lets people in", async ({
     page,
     request,
     browser,
@@ -1109,7 +1109,6 @@ test.describe("sign-up blocks", () => {
     const block = page.locator("tr, li").filter({ has: page.getByText(domain, { exact: true }) });
     await expect(block.getByText("e2e: 何度も登録しなおすため")).toBeVisible();
 
-    // The person who is stopped reads what a closed server says, and nothing about a block.
     const visitorContext = await browser.newContext({ baseURL, locale: "ja-JP" });
     const signUp = (email: string) =>
       rpc(visitorContext.request, "tokuly.identity.v1.AuthService/SignUp", {
@@ -1121,7 +1120,7 @@ test.describe("sign-up blocks", () => {
         acceptTerms: true,
       });
     await expect(signUp(`someone@${domain}`)).rejects.toMatchObject({
-      reason: "REGISTRATION_CLOSED",
+      reason: "EMAIL_DOMAIN_BLOCKED",
     });
     await expect(async () => {
       await page.reload();

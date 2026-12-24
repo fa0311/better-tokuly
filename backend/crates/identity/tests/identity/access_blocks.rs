@@ -1,5 +1,5 @@
 //! Blocks by address and mail domain: every way to sign up, to sign in and to
-//! change the mail address asks them, and none says so.
+//! change the mail address asks them and says why it refuses.
 use std::{net::IpAddr, time::Duration};
 
 use aws_lc_rs::{
@@ -81,24 +81,13 @@ async fn block(app: &TestApp, target: &str, covers_sign_in: bool) -> Block {
     access_blocks::create_on(&mut app.core.db.acquire().await.unwrap(), &new).await.unwrap()
 }
 
-/// `(sign-ups, sign-ins, mail changes)` once they add up to `total` (they are
-/// counted beside the answer).
-async fn stopped(app: &TestApp, id: Uuid, total: i64) -> (i64, i64, i64) {
-    let mut counts = (0, 0, 0);
-    for _ in 0..100 {
-        counts = sqlx::query_as(
-            "SELECT sign_ups_stopped, sign_ins_stopped, mail_changes_stopped FROM access_blocks WHERE id = $1",
-        )
+/// `(sign-ups, sign-ins, mail changes)`.
+async fn stopped(app: &TestApp, id: Uuid) -> (i64, i64, i64) {
+    sqlx::query_as("SELECT sign_ups_stopped, sign_ins_stopped, mail_changes_stopped FROM access_blocks WHERE id = $1")
         .bind(id)
         .fetch_one(&app.core.db)
         .await
-        .unwrap();
-        if counts.0 + counts.1 + counts.2 >= total {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    counts
+        .unwrap()
 }
 
 /// An account with a password at `domain`, signed up from where the app is.
@@ -115,43 +104,34 @@ async fn member(app: &TestApp, domain: &str) -> (String, TestUser) {
 }
 
 #[tokio::test]
-async fn a_blocked_sign_up_answers_as_a_closed_server_byte_for_byte() {
-    let closed = start(IdentityConfig { registration_open: false, ..Default::default() }).await;
-    let mut open = start(IdentityConfig::default()).await;
-    let request = sign_up_request(&unique("bs"), &own_domain());
-    let expected = closed.app.raw(&format!("{AUTH}/SignUp"), None, &request).await;
-    assert!(expected.2.contains("sign-ups are currently closed"), "{}", expected.2);
+async fn a_blocked_sign_up_says_that_it_is() {
+    let mut app = start(IdentityConfig::default()).await.app;
+    let by_address = block(&app, &app.ip.to_string(), false).await;
+    assert_eq!(sign_up(&app, &sign_up_request(&unique("bs"), &own_domain())).await, "NETWORK_BLOCKED");
 
-    // By its address.
-    let by_address = block(&open.app, &open.app.ip.to_string(), false).await;
-    assert_eq!(open.app.raw(&format!("{AUTH}/SignUp"), None, &request).await, expected);
     // By its mail domain, a subdomain and a tag making no difference.
-    open.app.ip = v6(1, 1);
+    app.ip = v6(1, 1);
     let domain = own_domain();
-    let by_domain = block(&open.app, &domain, false).await;
+    let by_domain = block(&app, &domain, false).await;
     for address in [domain.clone(), format!("mail.{domain}"), domain.to_uppercase()] {
         let mut request = sign_up_request(&unique("bs"), &address);
-        assert_eq!(open.app.raw(&format!("{AUTH}/SignUp"), None, &request).await, expected);
+        assert_eq!(sign_up(&app, &request).await, "EMAIL_DOMAIN_BLOCKED");
         request.email = format!("a.b+tag@{address}");
-        assert_eq!(open.app.raw(&format!("{AUTH}/SignUp"), None, &request).await, expected);
-        // Nor does anything else that is wrong with it come first.
+        // Nothing else that is wrong comes first, to be put right in vain.
         request.password = "password".into();
-        assert_eq!(open.app.raw(&format!("{AUTH}/SignUp"), None, &request).await, expected);
+        assert_eq!(sign_up(&app, &request).await, "EMAIL_DOMAIN_BLOCKED");
     }
-
-    // Nobody was made, so no mail went out.
-    let made: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email LIKE $1 OR email LIKE $2")
+    let made: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE email LIKE $1")
         .bind(format!("%{domain}"))
-        .bind(format!("%{}", request.email.split_once('@').unwrap().1))
-        .fetch_one(&open.app.core.db)
+        .fetch_one(&app.core.db)
         .await
         .unwrap();
     assert_eq!(made, 0);
-    assert_eq!(stopped(&open.app, by_address.id, 1).await, (1, 0, 0));
-    assert_eq!(stopped(&open.app, by_domain.id, 9).await, (9, 0, 0));
+    assert_eq!(stopped(&app, by_address.id).await, (1, 0, 0));
+    assert_eq!(stopped(&app, by_domain.id).await, (6, 0, 0));
 
     // Anyone else signs up.
-    assert_eq!(sign_up(&open.app, &sign_up_request(&unique("ok"), &own_domain())).await, "");
+    assert_eq!(sign_up(&app, &sign_up_request(&unique("ok"), &own_domain())).await, "");
 }
 
 #[tokio::test]
@@ -162,12 +142,8 @@ async fn an_invitation_does_not_get_around_a_block() {
     let mut request = sign_up_request(&unique("ib"), &own_domain());
     request.invite_code = "wayaround".into();
     let made = block(&ext.app, &ext.app.ip.to_string(), false).await;
-    assert_eq!(sign_up(&ext.app, &request).await, "REGISTRATION_CLOSED");
-    // The block is not told from "no invitation" by the code either.
-    request.invite_code = "nosuchcode".into();
-    assert_eq!(sign_up(&ext.app, &request).await, "REGISTRATION_CLOSED");
+    assert_eq!(sign_up(&ext.app, &request).await, "NETWORK_BLOCKED");
     access_blocks::lift_on(&mut ext.app.core.db.acquire().await.unwrap(), made.id, None).await.unwrap();
-    request.invite_code = "wayaround".into();
     assert_eq!(sign_up(&ext.app, &request).await, "");
 }
 
@@ -176,7 +152,7 @@ async fn one_ipv6_address_blocks_its_whole_64_and_nothing_beside_it() {
     let mut app = start(IdentityConfig::default()).await.app;
     block(&app, &v6(10, 1).to_string(), false).await;
     app.ip = v6(10, 0xffff);
-    assert_eq!(sign_up(&app, &sign_up_request(&unique("n6"), &own_domain())).await, "REGISTRATION_CLOSED");
+    assert_eq!(sign_up(&app, &sign_up_request(&unique("n6"), &own_domain())).await, "NETWORK_BLOCKED");
     app.ip = v6(11, 1);
     assert_eq!(sign_up(&app, &sign_up_request(&unique("n6"), &own_domain())).await, "");
 
@@ -185,7 +161,7 @@ async fn one_ipv6_address_blocks_its_whole_64_and_nothing_beside_it() {
     let [near, host]: [u8; 2] = rand::random();
     block(&app, &format!("198.18.{near}.0/24"), false).await;
     app.ip = format!("::ffff:198.18.{near}.{host}").parse().unwrap();
-    assert_eq!(sign_up(&app, &sign_up_request(&unique("n4"), &own_domain())).await, "REGISTRATION_CLOSED");
+    assert_eq!(sign_up(&app, &sign_up_request(&unique("n4"), &own_domain())).await, "NETWORK_BLOCKED");
     app.ip = format!("198.19.{near}.{host}").parse().unwrap();
     assert_eq!(sign_up(&app, &sign_up_request(&unique("n4"), &own_domain())).await, "");
 }
@@ -195,7 +171,7 @@ async fn a_block_ends_by_itself_or_when_it_is_lifted() {
     let app = start(IdentityConfig::default()).await.app;
     let made = block(&app, &app.ip.to_string(), false).await;
     let request = || sign_up_request(&unique("ex"), &own_domain());
-    assert_eq!(sign_up(&app, &request()).await, "REGISTRATION_CLOSED");
+    assert_eq!(sign_up(&app, &request()).await, "NETWORK_BLOCKED");
     sqlx::query("UPDATE access_blocks SET expires_at = now() - interval '1 second' WHERE id = $1")
         .bind(made.id)
         .execute(&app.core.db)
@@ -221,64 +197,44 @@ async fn a_block_ends_by_itself_or_when_it_is_lifted() {
 }
 
 #[tokio::test]
-async fn a_blocked_sign_in_answers_as_a_wrong_password_byte_for_byte() {
+async fn a_blocked_sign_in_says_that_it_is() {
     let mut app = start(IdentityConfig::default()).await.app;
     let domain = own_domain();
     let (tag, _) = member(&app, &domain).await;
     let home = app.ip;
-    let call = format!("{AUTH}/SignIn");
-    let wrong = app.raw(&call, None, &sign_in_request(&tag, "not the password")).await;
-    assert_eq!(wrong.0, 401);
+    let wrong_password = async |app: &TestApp| {
+        let request = sign_in_request(&tag, "not the password");
+        app.call::<_, AuthResponse>(&format!("{AUTH}/SignIn"), None, &request).await.unwrap_err().reason
+    };
 
     // Signing up only: whoever has an account signs in.
     let sign_up_only = block(&app, &home.to_string(), false).await;
     assert_eq!(sign_in(&app, &tag).await, "");
-    // A suspended person too gets as far as without a block: to where they read why and appeal.
-    let suspend = async |at: Option<chrono::DateTime<chrono::Utc>>| {
-        sqlx::query("UPDATE users SET banned_at = $2 WHERE handle = $1::citext")
-            .bind(&tag)
-            .bind(at)
-            .execute(&app.core.db)
-            .await
-            .unwrap();
-    };
-    suspend(Some(chrono::Utc::now())).await;
-    assert_eq!(sign_in(&app, &tag).await, "ACCOUNT_BANNED");
-    suspend(None).await;
     access_blocks::lift_on(&mut app.core.db.acquire().await.unwrap(), sign_up_only.id, None).await.unwrap();
 
+    // By where they are.
     let by_address = block(&app, &home.to_string(), true).await;
-    assert_eq!(app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await, wrong);
+    assert_eq!(sign_in(&app, &tag).await, "NETWORK_BLOCKED");
     app.ip = v6(20, 1);
     assert_eq!(sign_in(&app, &tag).await, "", "elsewhere it works");
 
-    // By the domain of the account's address, whichever name it signs in with.
+    // By the domain of the account's address, whichever name it signs in with; nobody else learns that domain.
     let by_domain = block(&app, &domain, true).await;
-    assert_eq!(app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await, wrong);
-    assert_eq!(app.raw(&call, None, &sign_in_request(&format!("{tag}@{domain}"), PASSWORD)).await, wrong);
-    assert_eq!(stopped(&app, by_address.id, 1).await, (0, 1, 0));
-    assert_eq!(stopped(&app, by_domain.id, 2).await, (0, 2, 0));
+    assert_eq!(sign_in(&app, &tag).await, "EMAIL_DOMAIN_BLOCKED");
+    assert_eq!(sign_in(&app, &format!("{tag}@{domain}")).await, "EMAIL_DOMAIN_BLOCKED");
+    assert_eq!(wrong_password(&app).await, "INVALID_CREDENTIALS");
+    assert_eq!(stopped(&app, by_address.id).await, (0, 1, 0));
+    assert_eq!(stopped(&app, by_domain.id).await, (0, 2, 0));
 
-    // A second factor is not asked for: that would say the password was right.
-    let totp = async |at: Option<chrono::DateTime<chrono::Utc>>| {
-        sqlx::query("UPDATE users SET totp_enabled_at = $2 WHERE handle = $1::citext")
-            .bind(&tag)
-            .bind(at)
-            .execute(&app.core.db)
-            .await
-            .unwrap();
-    };
-    totp(Some(chrono::Utc::now())).await;
-    assert_eq!(app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await, wrong);
-    totp(None).await;
-
-    // Suspended, they read why and appeal from here too: as without a block, and only with the
-    // right password. It is still no session.
-    suspend(Some(chrono::Utc::now())).await;
-    let refused = app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await;
+    // Suspended, they read why and appeal from here too, and only with the right password.
+    sqlx::query("UPDATE users SET banned_at = now() WHERE handle = $1::citext")
+        .bind(&tag)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let refused = app.raw(&format!("{AUTH}/SignIn"), None, &sign_in_request(&tag, PASSWORD)).await;
     assert!(refused.0 == 403 && refused.2.contains("tokuly.identity.v1.AccountSuspended"), "{refused:?}");
-    assert!(!refused.2.contains("accessToken") && !refused.2.contains("block"), "{}", refused.2);
-    assert_eq!(app.raw(&call, None, &sign_in_request(&tag, "not the password")).await, wrong);
+    assert_eq!(wrong_password(&app).await, "INVALID_CREDENTIALS");
 }
 
 #[tokio::test]
@@ -300,9 +256,7 @@ async fn a_device_login_is_refused_where_the_new_device_is_blocked() {
     let home = app.ip;
     let away = v6(30, 1);
     let made = block(&app, &away.to_string(), true).await;
-    for (from, expected) in
-        [(away, DeviceLoginStatus::DEVICE_LOGIN_STATUS_DENIED), (home, DeviceLoginStatus::DEVICE_LOGIN_STATUS_APPROVED)]
-    {
+    for from in [away, home] {
         let begun: StartDeviceLoginResponse =
             app.call(&format!("{AUTH}/StartDeviceLogin"), None, &StartDeviceLoginRequest::default()).await.unwrap();
         app.ip = home;
@@ -312,11 +266,14 @@ async fn a_device_login_is_refused_where_the_new_device_is_blocked() {
             app.call(&format!("{AUTH}/ApproveDeviceLogin"), Some(&user), &approve).await.unwrap();
         app.ip = from;
         let poll = PollDeviceLoginRequest { device_code: begun.device_code.clone(), ..Default::default() };
-        let answer: PollDeviceLoginResponse = app.call(&format!("{AUTH}/PollDeviceLogin"), None, &poll).await.unwrap();
-        assert_eq!(answer.status, expected);
-        assert_eq!(answer.auth.is_set(), from == home);
+        let answer = app.call::<_, PollDeviceLoginResponse>(&format!("{AUTH}/PollDeviceLogin"), None, &poll).await;
+        if from == home {
+            assert!(answer.unwrap().auth.is_set());
+        } else {
+            assert_eq!(answer.unwrap_err().reason, "NETWORK_BLOCKED");
+        }
     }
-    assert_eq!(stopped(&app, made.id, 1).await, (0, 1, 0));
+    assert_eq!(stopped(&app, made.id).await, (0, 1, 0));
 }
 
 #[tokio::test]
@@ -341,15 +298,17 @@ async fn an_address_is_not_changed_to_a_blocked_domain_and_no_mail_goes_out() {
             .await
             .unwrap()
     };
-    let call = format!("{ACCOUNT}/ChangeEmail");
-    let refused = app.raw(&call, Some(&user), &change(&format!("mail.{blocked}"))).await;
+    let to = async |domain: &str| {
+        app.call::<_, ChangeEmailResponse>(&format!("{ACCOUNT}/ChangeEmail"), Some(&user), &change(domain)).await
+    };
+    assert_eq!(to(&format!("mail.{blocked}")).await.unwrap_err().reason, "EMAIL_DOMAIN_BLOCKED");
     assert_eq!(links().await, 0);
     let free = own_domain();
-    assert_eq!(app.raw(&call, Some(&user), &change(&free)).await, refused, "both answer alike");
+    to(&free).await.unwrap();
     assert_eq!(links().await, 1);
-    assert_eq!(stopped(&app, made.id, 1).await, (0, 0, 1));
+    assert_eq!(stopped(&app, made.id).await, (0, 0, 1));
 
-    // Blocked while the link was under way: as a link that has expired, and the address stays.
+    // Blocked while the link was under way: the address stays.
     block(&app, &free, false).await;
     let token = tokuly_core::ids::random_base62(32);
     sqlx::query("UPDATE email_tokens SET token_hash = $2 WHERE user_id = $1 AND purpose = 'change'")
@@ -358,9 +317,9 @@ async fn an_address_is_not_changed_to_a_blocked_domain_and_no_mail_goes_out() {
         .execute(&app.core.db)
         .await
         .unwrap();
-    let verify = |token: &str| VerifyEmailRequest { token: token.into(), ..Default::default() };
-    let call = format!("{AUTH}/VerifyEmail");
-    assert_eq!(app.raw(&call, None, &verify(&token)).await, app.raw(&call, None, &verify("nosuchtoken")).await);
+    let verify = VerifyEmailRequest { token, ..Default::default() };
+    let refused = app.call::<_, VerifyEmailResponse>(&format!("{AUTH}/VerifyEmail"), None, &verify).await.unwrap_err();
+    assert_eq!(refused.reason, "EMAIL_DOMAIN_BLOCKED");
     let at_free: bool = sqlx::query_scalar("SELECT email LIKE $2 FROM users WHERE id = $1")
         .bind(user.id)
         .bind(format!("%@{free}"))
@@ -443,7 +402,7 @@ impl Authenticator {
 }
 
 #[tokio::test]
-async fn a_blocked_passkey_answers_as_one_nobody_has() {
+async fn a_blocked_passkey_says_that_it_is() {
     let app = start(IdentityConfig::default()).await.app;
     let (_, user) = member(&app, &own_domain()).await;
     let device = Authenticator::new();
@@ -470,68 +429,8 @@ async fn a_blocked_passkey_answers_as_one_nobody_has() {
     };
     let worked = sign_in(&device).await;
     assert_eq!(worked.0, 200, "{}", worked.2);
-    let last_used = async || {
-        sqlx::query_scalar::<_, Option<chrono::DateTime<chrono::Utc>>>(
-            "SELECT last_used_at FROM passkeys WHERE user_id = $1",
-        )
-        .bind(user.id)
-        .fetch_one(&app.core.db)
-        .await
-        .unwrap()
-    };
-    let used = last_used().await;
-    assert!(used.is_some());
     let made = block(&app, &app.ip.to_string(), true).await;
-    let unknown = sign_in(&Authenticator::new()).await;
-    assert_eq!(unknown.0, 401);
-    assert_eq!(sign_in(&device).await, unknown);
-    assert_eq!(last_used().await, used, "the owner's list of passkeys does not say that it was the right one");
-    assert_eq!(stopped(&app, made.id, 1).await, (0, 1, 0));
-}
-
-/// The answer to a block takes as long as the ordinary one: run by hand
-/// (`--ignored --nocapture`), since a busy machine decides more than the code.
-#[tokio::test]
-#[ignore = "a measurement"]
-async fn timing_of_blocked_answers() {
-    let mut closed = start(IdentityConfig { registration_open: false, ..Default::default() }).await.app;
-    let mut app = start(IdentityConfig::default()).await.app;
-    let (tag, user) = member(&app, &own_domain()).await;
-    block(&app, &format!("2001:db8:{:x}::/48", run_of(v6(0, 0))), true).await;
-    let median = |mut times: Vec<Duration>| {
-        times.sort();
-        (times[times.len() / 2], times[times.len() * 9 / 10])
-    };
-    let (mut is_closed, mut is_blocked) = (Vec::new(), Vec::new());
-    let request = sign_up_request("timing", "timing.example");
-    for n in 0..400 {
-        (closed.ip, app.ip) = (v6(1000 + n / 8, n), v6(1000 + n / 8, n));
-        let at = std::time::Instant::now();
-        assert_eq!(sign_up(&closed, &request).await, "REGISTRATION_CLOSED");
-        is_closed.push(at.elapsed());
-        let at = std::time::Instant::now();
-        assert_eq!(sign_up(&app, &request).await, "REGISTRATION_CLOSED");
-        is_blocked.push(at.elapsed());
-    }
-    println!("sign-up (median, 90th): closed {:?}, blocked {:?}", median(is_closed), median(is_blocked));
-    let (mut wrong, mut right) = (Vec::new(), Vec::new());
-    for n in 0..60 {
-        for (password, times) in [("not the password", &mut wrong), (PASSWORD, &mut right)] {
-            for key in [format!("rl:signin:id:{tag}"), format!("rl:signin:user:{}", user.id)] {
-                app.core.cache.del(&key).await.unwrap();
-            }
-            app.ip = v6(3000 + n, 1);
-            let request = sign_in_request(&tag, password);
-            let at = std::time::Instant::now();
-            let answer = app.raw(&format!("{AUTH}/SignIn"), None, &request).await;
-            times.push(at.elapsed());
-            assert!(answer.0 == 401 && answer.2.contains("wrong email"), "{}", answer.2);
-        }
-    }
-    println!("sign-in (median, 90th): wrong {:?}, blocked {:?}", median(wrong), median(right));
-}
-
-fn run_of(address: IpAddr) -> u16 {
-    let IpAddr::V6(address) = address else { unreachable!("made by v6") };
-    address.segments()[2]
+    let refused = sign_in(&device).await;
+    assert_eq!((refused.0, refused.2.contains("from this network")), (403, true), "{}", refused.2);
+    assert_eq!(stopped(&app, made.id).await, (0, 1, 0));
 }

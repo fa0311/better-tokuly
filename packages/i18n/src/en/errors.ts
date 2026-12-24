@@ -26,6 +26,9 @@ export default {
   ACCOUNT_BANNED: "This account is suspended. Sign in to see why and to appeal",
   CHALLENGE_REQUIRED: "We could not check this request. Try again",
   REGISTRATION_CLOSED: "Sign-ups are closed right now",
+  NETWORK_BLOCKED:
+    "This server doesn't accept sign-ups or sign-ins from this network. Try another one",
+  EMAIL_DOMAIN_BLOCKED: "This server doesn't accept addresses from this email service",
   INVITE_REQUIRED: "That invite doesn't work. Ask a friend for their invite link",
   TERMS_REQUIRED: "You need to accept the terms",
   EMAIL_INVALID: "That doesn't look like an email address",

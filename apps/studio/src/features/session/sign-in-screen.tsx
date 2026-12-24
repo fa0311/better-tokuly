@@ -10,7 +10,7 @@ import { copyText, deviceId, deviceName, openInBrowser } from "#/lib/desktop";
 import { type DeviceCode, deviceLogin } from "./device-login";
 
 type Phase =
-  | { kind: "idle"; problem?: "denied" | "expired" | "failed" }
+  | { kind: "idle"; problem?: "denied" | "blocked" | "expired" | "failed" }
   | { kind: "starting" }
   | { kind: "waiting"; code: DeviceCode };
 

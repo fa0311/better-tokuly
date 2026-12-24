@@ -90,9 +90,8 @@ fn normalize_user_code(input: &str) -> String {
     if compact.len() == 8 { format!("{}-{}", &compact[..4], &compact[4..]) } else { compact }
 }
 
-/// The one answer to a sign-in that did not work. A blocked one
-/// ([`crate::access_blocks`]) must read the same.
-pub(crate) fn wrong_credentials() -> AppError {
+/// The one answer to a wrong name or password.
+fn wrong_credentials() -> AppError {
     AppError::unauthenticated("INVALID_CREDENTIALS", "wrong email, handle or password")
 }
 
@@ -396,13 +395,10 @@ impl AuthService for Identity {
         let meta = ctx.client();
         let core = &self.core;
         core.cache.rate_limit(&format!("signup:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
-        // A block answers as closed sign-ups do, down to the work done before
-        // the answer: it is looked for on a closed server as well.
+        ensure!(self.cfg.registration_open, denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
+        // Before anything the person would have to put right in vain.
         let address = users::validate_email(&req.email).ok();
-        let admitted = self.admit(Attempt::SignUp, &meta.ip, address.as_deref()).await?.filter(|_| self.cfg.registration_open);
-        let Some(admitted) = admitted else {
-            bail!(denied, "REGISTRATION_CLOSED", "sign-ups are currently closed");
-        };
+        let admitted = self.admit(Attempt::SignUp, &meta.ip, address.as_deref()).await?;
         self.require_challenge(&req.challenge_response).await?;
         self.require_invitation(&req.invite_code).await?;
 
@@ -510,15 +506,9 @@ impl AuthService for Identity {
                 // However the account was named (handle, address), one budget.
                 core.cache.rate_limit(&format!("signin:user:{}", user.id), 10, Duration::from_secs(300)).await?;
             }
-            // Asked whoever it is and whatever the password, and answered below as a wrong one.
-            let admitted =
-                self.admit(Attempt::SignIn, &meta.ip, user.as_ref().and_then(|u| u.email.as_deref())).await?;
             let password_ok =
                 crate::password::verify(&req.password, user.as_ref().and_then(|u| u.password_hash.as_deref())).await;
-            // Whoever is suspended gets no session, blocked or not, and reads why and appeals from
-            // anywhere: a suspension and a block of the same person's address go together.
-            let user = user.filter(|user| password_ok && (admitted.is_some() || user.banned_at.is_some()));
-            let Some(user) = user else {
+            let Some(user) = user.filter(|_| password_ok) else {
                 if let Ok(Some(existing)) = users::find_by_identifier(core, &identifier).await {
                     self.log_security_event(existing.id, "SIGN_IN_FAILED", &meta, "", serde_json::json!({})).await;
                 }
@@ -540,7 +530,7 @@ impl AuthService for Identity {
                 );
             }
             self.refuse_suspended(&user)?;
-            let admitted = admitted.ok_or_else(wrong_credentials)?;
+            let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
             self.establish_session(&ctx, &user, req.client.as_option(), "password", mfa, req.add_account, admitted)
                 .await
         })
@@ -844,8 +834,8 @@ impl AuthService for Identity {
             ensure!(!unavailable, already_exists, "EMAIL_TAKEN", "an account with this email already exists");
             // Blocked since the link was mailed. An undo is not asked about: the
             // address was the account's own before.
-            if purpose == "change" && self.admit(Attempt::MailChange, &meta.ip, Some(email)).await?.is_none() {
-                return Err(link_invalid());
+            if purpose == "change" {
+                self.admit(Attempt::MailChange, &meta.ip, Some(email)).await?;
             }
         }
         let (user_id, purpose, email) = self.consume_email_token(request.token, &["verify", "change", "revert"]).await?;
@@ -1082,12 +1072,7 @@ impl AuthService for Identity {
             ensure!(user.deleted_at.is_none(), not_found, "USER_NOT_FOUND", "user not found");
             self.refuse_suspended(&user)?;
             // From where the new device is, which is not where it was approved.
-            let Some(admitted) = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await? else {
-                return ok(PollDeviceLoginResponse {
-                    status: DeviceLoginStatus::DEVICE_LOGIN_STATUS_DENIED.into(),
-                    ..Default::default()
-                });
-            };
+            let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
             let client = login.client();
             let origin = crate::sessions::SessionOrigin::default();
             let issued = self.create_session_with(&user, Some(&client), &meta, origin, admitted).await?;

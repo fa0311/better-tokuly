@@ -72,7 +72,7 @@ authorisations in progress start over.
 
 `TOKULY_REGISTRATION_OPEN` and `TOKULY_REGISTRATION_INVITE_ONLY` decide for everyone. To keep single people out,
 moderators block addresses, ranges and mail domains in the staff console under 「登録のブロック」; whoever is blocked
-reads that sign-ups are closed ([how it behaves](../domains/admin.md#behaviour)). A block on an address works only if
+reads that this server does not accept them from there ([how it behaves](../domains/admin.md#behaviour)). A block on an address works only if
 the server sees the real one: behind a CDN, set the [trusted proxies](#behind-a-cdn) first, or a block on one person
 stops everybody who comes through it.
 

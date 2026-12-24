@@ -1,5 +1,11 @@
 import type { Client } from "@connectrpc/connect";
-import { type common, identity, isRateLimited, type MessageInitShape } from "@tokuly/api";
+import {
+  type common,
+  errorReason,
+  identity,
+  isRateLimited,
+  type MessageInitShape,
+} from "@tokuly/api";
 
 const { DeviceLoginStatus } = identity;
 
@@ -13,7 +19,10 @@ export interface DeviceCode {
 }
 
 export type DeviceLoginResult =
-  { kind: "approved"; auth: identity.AuthResponse } | { kind: "denied" } | { kind: "expired" };
+  | { kind: "approved"; auth: identity.AuthResponse }
+  | { kind: "denied" }
+  | { kind: "blocked" }
+  | { kind: "expired" };
 
 export interface DeviceLoginOptions {
   auth: Pick<Client<typeof identity.AuthService>, "startDeviceLogin" | "pollDeviceLogin">;
@@ -24,6 +33,9 @@ export interface DeviceLoginOptions {
   now?: () => number;
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
+
+/** The server takes no sign-ins from this network, or from accounts with such an address. */
+const BLOCKED = new Set<string | undefined>(["NETWORK_BLOCKED", "EMAIL_DOMAIN_BLOCKED"]);
 
 /** How much longer to wait between polls each time the server says to slow down. */
 const SLOW_DOWN_MS = 5_000;
@@ -61,6 +73,7 @@ export async function deviceLogin({
       answer = await auth.pollDeviceLogin({ deviceCode: started.deviceCode }, { signal });
     } catch (error) {
       signal.throwIfAborted();
+      if (BLOCKED.has(errorReason(error))) return { kind: "blocked" };
       if (isRateLimited(error)) intervalMs += SLOW_DOWN_MS;
       continue;
     }

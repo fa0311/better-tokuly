@@ -164,10 +164,7 @@ impl Identity {
         client: Option<&ClientInfo>,
         meta: &ClientMeta,
     ) -> AppResult<Issued> {
-        let admitted = self
-            .admit(Attempt::SignIn, &meta.ip, user.email.as_deref())
-            .await?
-            .ok_or_else(crate::auth_svc::wrong_credentials)?;
+        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
         self.create_session_with(user, client, meta, SessionOrigin::default(), admitted).await
     }
 

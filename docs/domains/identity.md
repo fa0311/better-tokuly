@@ -70,12 +70,12 @@ beside rotating refresh tokens.
   subdomains). Every way to an account or a session asks one function, `Identity::admit`, and what it returns
   (`Admitted`) is what creating a session takes, so a new way in cannot leave it out. The address asked about is the
   one `tokuly_core::proxies` resolved, never a header a client can set.
-  - *Nobody is told.* A blocked sign-up answers as closed registration does, a blocked sign-in as a wrong password, a
-    blocked passkey as an unknown one, a device login as denied, all with the same work done before the answer; a
-    change of the mail address to a blocked domain answers as always and sends nothing. `GetAuthCapabilities` names
-    the server's setting only. An invitation does not get around a block.
-  - *A suspended account is told that it is suspended* there as anywhere else, once password (or passkey) and second
-    factor were right, and gets its way to appeal (below): that is no session, and says nothing of the block.
+  - *Whoever is stopped is told*: `NETWORK_BLOCKED` (this server takes no sign-ups or sign-ins from where they are) or
+    `EMAIL_DOMAIN_BLOCKED` (nor mail addresses of that domain, in a sign-up, a sign-in and a change of the address). A
+    sign-in says so once password (or passkey) and second factor were right: which mail service an account uses is
+    nobody else's business. An invitation does not get around a block.
+  - *A suspended account is told that it is suspended* there as anywhere else, and gets its way to appeal (below):
+    that is no session.
   - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not
     asked, a password reset gives no session, and bots are made by an account that exists.
   - A block counts what it stopped (`sign_ups_stopped`, `sign_ins_stopped`, `mail_changes_stopped`) and when last;
