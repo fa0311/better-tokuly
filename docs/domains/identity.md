@@ -62,7 +62,7 @@ beside rotating refresh tokens.
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
   in only to read why, to have a wrong date changed and to delete itself until its 13th birthday (midnight in
   the account's time zone). Sign-up refuses under 13.
-  Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
+  What age decides is in [`docs/product.md`](../product.md#rules).
 - **Access blocks** (`access_blocks`) say who may not sign up and, where a block covers it, not sign in: by network
   (an address, a range; a single IPv6 address means its /64) or by mail domain (the registrable one with its
   subdomains). Every way to an account or a session asks one function, `Identity::admit`, and what it returns
