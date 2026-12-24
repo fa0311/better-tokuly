@@ -35,7 +35,7 @@ export default {
   EMAIL_TAKEN: "An account with this email already exists",
   PASSWORD_TOO_SHORT: "Use at least 8 characters",
   PASSWORD_TOO_LONG: "That password is too long",
-  PASSWORD_TOO_WEAK: "Pick a password that's harder to guess",
+  PASSWORD_TOO_WEAK: "Easy to guess: it's close to common words or patterns, or to your own name",
   HANDLE_INVALID: "Use 3-24 characters: a-z, 0-9, _ and -, starting with a letter or digit",
   HANDLE_RESERVED: "This handle can't be used",
   HANDLE_TAKEN: "This handle is already taken",

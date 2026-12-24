@@ -18,6 +18,8 @@ interface FieldShellProps {
   hint?: ReactNode;
   /** Error text; also marks the control invalid. */
   error?: ReactNode;
+  /** Keeps room for two lines under the control: a text that comes, goes or grows there moves nothing. */
+  twoLines?: boolean;
   className?: string;
 }
 
@@ -25,10 +27,22 @@ function FieldShell({
   label,
   hint,
   error,
+  twoLines,
   className,
   id,
   children,
 }: FieldShellProps & { id: string; children: ReactNode }) {
+  const under = error ? (
+    <p id={`${id}-error`} role="alert" className="px-1 text-sm font-normal text-danger">
+      {error}
+    </p>
+  ) : (
+    hint && (
+      <p id={`${id}-hint`} className="px-1 text-xs text-ink-faint">
+        {hint}
+      </p>
+    )
+  );
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
@@ -37,17 +51,7 @@ function FieldShell({
         </label>
       )}
       {children}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="px-1 text-sm font-normal text-danger">
-          {error}
-        </p>
-      ) : (
-        hint && (
-          <p id={`${id}-hint`} className="px-1 text-xs text-ink-faint">
-            {hint}
-          </p>
-        )
-      )}
+      {twoLines ? <div className="min-h-10">{under}</div> : under}
     </div>
   );
 }
@@ -66,6 +70,7 @@ export function TextField({
   label,
   hint,
   error,
+  twoLines,
   className,
   trailing,
   id,
@@ -75,7 +80,14 @@ export function TextField({
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <FieldShell label={label} hint={hint} error={error} className={className} id={fieldId}>
+    <FieldShell
+      label={label}
+      hint={hint}
+      error={error}
+      twoLines={twoLines}
+      className={className}
+      id={fieldId}
+    >
       <div className="relative">
         <input
           ref={autoFocus ? focusOnOpen : undefined}
@@ -102,6 +114,7 @@ export function TextArea({
   label,
   hint,
   error,
+  twoLines,
   className,
   id,
   autoFocus,
@@ -110,7 +123,14 @@ export function TextArea({
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <FieldShell label={label} hint={hint} error={error} className={className} id={fieldId}>
+    <FieldShell
+      label={label}
+      hint={hint}
+      error={error}
+      twoLines={twoLines}
+      className={className}
+      id={fieldId}
+    >
       <textarea
         ref={autoFocus ? focusOnOpen : undefined}
         id={fieldId}

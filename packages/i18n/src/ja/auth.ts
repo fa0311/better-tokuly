@@ -65,7 +65,6 @@ export default {
     email: "メールアドレス",
     emailHint: "ログインと、パスワードを忘れたときに使うよ",
     password: "パスワード",
-    passwordHint: "8文字以上",
     birthdate: "誕生日",
     birthdateHint: "年齢の確認に使うよ。公開されないよ",
     birthdateChoose: "日付をえらぶ",

@@ -157,7 +157,6 @@ export default {
         "You have no password yet. With one you can still sign in when a passkey is not at hand.",
       current: "Current password",
       new: "New password",
-      newHint: "At least 8 characters",
       submit: "Change password",
       submitNone: "Set password",
       changed: "Password changed! Your other devices were signed out",

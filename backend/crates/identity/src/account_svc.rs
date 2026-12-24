@@ -18,6 +18,7 @@ use crate::{
     access_blocks::Attempt,
     mailer::SecurityNotice,
     maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
+    password,
     session_source::AccountChanged,
     settings, totp,
     users::{self, UserRow},
@@ -429,8 +430,7 @@ impl AccountService for Identity {
             let auth = ctx.auth()?.clone();
             let user = users::get(&self.core, auth.user_id).await?;
             self.confirm_password(&user, request.current_password).await?;
-            users::validate_password(request.new_password)?;
-            let hash = crate::password::hash(request.new_password).await?;
+            let hash = password::hash_new(request.new_password, password::Owner::from(&user)).await?;
             sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
                 .bind(user.id)
                 .bind(hash)

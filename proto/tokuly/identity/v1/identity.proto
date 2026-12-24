@@ -324,6 +324,11 @@ message AuthCapabilities {
   // answer them. False, those RPCs need an account and every page asks to
   // sign in.
   bool guest_viewing = 3;
+  // The least zxcvbn score (0 to 4) a new password needs, given the handle,
+  // the name and the address as words; below it the answer is
+  // PASSWORD_TOO_WEAK. For a hint while one is typed: the server's own
+  // estimate decides.
+  int32 password_min_score = 4;
 }
 
 // Who may create an account on this server.

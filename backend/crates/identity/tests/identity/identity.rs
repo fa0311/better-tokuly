@@ -1056,6 +1056,76 @@ async fn mailed_token(app: &TestApp, user_id: uuid::Uuid, purpose: &str, email: 
     token
 }
 
+/// Sign-up, change and reset ask one judge, which knows whose password it is.
+#[tokio::test]
+async fn a_new_password_that_is_easy_to_guess_is_refused_wherever_one_is_set() {
+    let app = app().await;
+    let tag = unique("weak");
+    // The handle and a year are guessed first; the clients are told the least score.
+    let weak = [format!("{tag}2010"), "tokuly123".to_owned(), "iloveyou1".to_owned()];
+    for password in &weak {
+        let request = SignUpRequest { password: password.clone(), ..sign_up_request(&tag) };
+        let err =
+            app.call::<_, AuthResponse>("tokuly.identity.v1.AuthService/SignUp", None, &request).await.unwrap_err();
+        assert_eq!((err.code.as_str(), err.reason.as_str()), ("invalid_argument", "PASSWORD_TOO_WEAK"), "{password}");
+    }
+    let auth: AuthResponse =
+        app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&tag)).await.unwrap();
+    let user_id: uuid::Uuid = auth.me.as_option().unwrap().user.as_option().unwrap().id.parse().unwrap();
+    let owner = app.sign_in(user_id).await;
+    let reset = mailed_token(&app, user_id, "reset", &format!("{tag}@example.com")).await;
+    for password in &weak {
+        let change = ChangePasswordRequest {
+            current_password: "correct horse battery".into(),
+            new_password: password.clone(),
+            ..Default::default()
+        };
+        let err = app
+            .call::<_, ChangePasswordResponse>(
+                "tokuly.identity.v1.AccountService/ChangePassword",
+                Some(&owner),
+                &change,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.reason, "PASSWORD_TOO_WEAK", "{password}");
+        let request =
+            ResetPasswordRequest { token: reset.clone(), new_password: password.clone(), ..Default::default() };
+        let err = app
+            .call::<_, ResetPasswordResponse>("tokuly.identity.v1.AuthService/ResetPassword", None, &request)
+            .await
+            .unwrap_err();
+        assert_eq!(err.reason, "PASSWORD_TOO_WEAK", "{password}");
+    }
+    // The refusals did not use the link up.
+    let request =
+        ResetPasswordRequest { token: reset, new_password: "a much better secret".into(), ..Default::default() };
+    let _: ResetPasswordResponse =
+        app.call("tokuly.identity.v1.AuthService/ResetPassword", None, &request).await.unwrap();
+
+    let offers: GetAuthCapabilitiesResponse = app
+        .call("tokuly.identity.v1.AuthService/GetAuthCapabilities", None, &GetAuthCapabilitiesRequest::default())
+        .await
+        .unwrap();
+    assert_eq!(offers.capabilities.into_option().unwrap().password_min_score, 2);
+}
+
+/// Nobody is made to change a password: one from before this rule signs in.
+#[tokio::test]
+async fn a_password_from_before_is_not_judged_at_sign_in() {
+    let app = app().await;
+    let user = app.user(&unique("before")).await;
+    // Argon2id of "password1".
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
+        .bind(user.id)
+        .bind("$argon2id$v=19$m=19456,t=2,p=1$FsbK+GWUyEv6NnP9RAUfQg$kCRaNu8LEBbJI1LY5VzK2UFpHRmiGaiFdFFbaYN9kVM")
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let request = SignInRequest { identifier: user.handle.clone(), password: "password1".into(), ..Default::default() };
+    let _: AuthResponse = app.call("tokuly.identity.v1.AuthService/SignIn", None, &request).await.unwrap();
+}
+
 #[tokio::test]
 async fn securing_the_password_kills_a_pending_email_change() {
     let app = app().await;

@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { errorReason, identity } from "@tokuly/api";
 import { todayYmd } from "@tokuly/core/plans";
 import { handleInput, handleRefusal } from "@tokuly/core/profile/rules";
@@ -22,7 +21,9 @@ import { authClient } from "#/lib/api";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { LEGAL_DOCUMENTS, type LegalDocument, openLegal } from "#/lib/legal";
 import { clientInfo, deviceZone } from "#/platform/device";
+import { useAuthCapabilities } from "./auth-capabilities";
 import { useHandleCheck } from "./handle-check";
+import { NewPasswordField } from "./new-password-field";
 import { enterAccount } from "./session";
 
 const EMPTY = {
@@ -43,12 +44,7 @@ type FieldName = keyof Form;
  * not take).
  */
 function useRegistration(): identity.Registration {
-  const { data } = useQuery({
-    queryKey: ["identity", "auth-capabilities"],
-    queryFn: () => authClient().getAuthCapabilities({}),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-  return data?.capabilities?.registration ?? identity.Registration.UNSPECIFIED;
+  return useAuthCapabilities()?.registration ?? identity.Registration.UNSPECIFIED;
 }
 
 /**
@@ -228,14 +224,10 @@ export function SignUpScreen({
         />
       </View>
       <View {...part("password")}>
-        <TextField
+        <NewPasswordField
           testID="sign-up-password"
           label={t("signUp.password")}
-          hint={t("signUp.passwordHint")}
-          secureTextEntry
-          autoComplete="new-password"
-          textContentType="newPassword"
-          importantForAutofill="yes"
+          owner={form}
           {...textField("password")}
         />
       </View>

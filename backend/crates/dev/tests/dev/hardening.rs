@@ -812,7 +812,7 @@ async fn the_bots_of_a_demo_operator_write_everywhere_and_still_hold_no_money() 
             sqlx::query("UPDATE users SET email = $2::citext, password_hash = $3 WHERE id = $1")
                 .bind(user.id)
                 .bind(email)
-                .bind(tokuly_identity::password::hash(password).await.unwrap())
+                .bind(tokuly_identity::password::hash_new(password, Default::default()).await.unwrap())
                 .execute(&ctx.app.core.db)
                 .await
                 .unwrap();

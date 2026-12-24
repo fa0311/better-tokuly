@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
+import { accountOwner } from "@tokuly/core/session/password-strength";
 import { changePasswordRule, currentPasswordRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +10,7 @@ import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { NewPasswordField } from "#/features/session/new-password-field";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { refreshMe } from "../data";
 import { securityKeys } from "../security-keys";
@@ -71,16 +73,13 @@ export function PasswordSection({ me }: { me: identity.Me }) {
             autoComplete="current-password"
           />
         )}
-        <TextField
+        <NewPasswordField
           testID="account-password-new"
           label={t("account.password.new")}
-          hint={t("account.password.newHint")}
+          owner={accountOwner(me)}
           value={next}
           onChangeText={setNext}
           error={nextProblem ?? under("next")}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete="new-password"
         />
         <Button
           testID="account-password-submit"

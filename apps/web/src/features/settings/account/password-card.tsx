@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { accountOwner } from "@tokuly/core/session/password-strength";
 import { changePasswordRule, currentPasswordRule } from "@tokuly/core/session/rules";
 import { toast } from "sonner";
+import { NewPasswordHint } from "#/components/new-password-hint";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
@@ -75,7 +77,8 @@ export function PasswordCard({ me }: { me: identity.Me }) {
               <FormPasswordField
                 namespace="settings"
                 label={t("account.password.new")}
-                hint={t("account.password.newHint")}
+                hint={<NewPasswordHint owner={accountOwner(me)} />}
+                twoLines
                 autoComplete="new-password"
               />
             )}

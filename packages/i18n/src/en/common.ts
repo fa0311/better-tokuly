@@ -1,4 +1,9 @@
 export default {
+  /** Under a new password as it is typed; one that is easy to guess has `errors.PASSWORD_TOO_WEAK`. */
+  newPassword: {
+    hint: "At least 8 characters",
+    strong: "Not easy to guess",
+  },
   document: {
     title: "Tokuly — Share your location with friends!",
     invite: "You are invited to Tokuly!",
