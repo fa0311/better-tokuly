@@ -5,12 +5,14 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
 use tokuly_chat::{BotLookup, Found, Thing};
 use tokuly_core::prelude::*;
+use tokuly_geo::assistant::AssistantPlace;
 use tokuly_proto::{
     chat::BotTool,
+    geo::{Activity, PlaceLabel},
     school::{ClassStatus, DayKind},
 };
 use tokuly_school::assistant::{AssistantClass, AssistantDay, AssistantTimetable};
@@ -23,6 +25,8 @@ pub(crate) fn connect(core: &Core, domains: &Domains) {
     chat.add_bot_lookup(Arc::new(MyPlans { plans: domains.plans.clone() }));
     chat.add_bot_lookup(Arc::new(MyTimetable { school: domains.school.clone() }));
     chat.add_bot_lookup(Arc::new(FriendTimetables { core: core.clone(), school: domains.school.clone() }));
+    chat.add_bot_lookup(Arc::new(FriendsOnMap { core: core.clone(), geo: domains.geo.clone() }));
+    chat.add_bot_lookup(Arc::new(Places { geo: domains.geo.clone() }));
 }
 
 /// A date the model wrote; anything else is none.
@@ -189,6 +193,147 @@ impl BotLookup for FriendTimetables {
             })
             .collect();
         Ok(Found { list: "friends", things, ..Found::default() })
+    }
+}
+
+/// The asker's friends on the map.
+struct FriendsOnMap {
+    core: Core,
+    geo: tokuly_geo::Geo,
+}
+
+#[async_trait]
+impl BotLookup for FriendsOnMap {
+    fn leave(&self) -> BotTool {
+        BotTool::BOT_TOOL_MAP
+    }
+
+    fn name(&self) -> &'static str {
+        "friends_on_map"
+    }
+
+    fn description(&self) -> &'static str {
+        "Where the asker's friends are, as the asker's own map shows them, by the friend's name: the area, a shared badge \
+         (home, work or school) or place, what they are doing, how far from the asker (`distance_meters`, rounded), how \
+         many minutes ago the position was updated and how long they have been there. `approximate`: the friend shows \
+         the asker a rough area only, so say it is rough. `sharing_paused`, or an old update: that is where they were, \
+         not where they are now; say so. A friend who is not in the list shows no position to the asker, or does not \
+         let AI services see it; you cannot tell which. Use it when the asker asks where a friend is or who is nearby."
+    }
+
+    async fn look_up(&self, asker: Uuid, _: &Value) -> AppResult<Found> {
+        let friends = self.geo.friends_for_assistant(asker).await?;
+        let mut names = names_of(&self.core, &friends.iter().map(|one| one.user_id).collect::<Vec<_>>()).await?;
+        let things = friends
+            .into_iter()
+            .filter_map(|one| {
+                let name = names.remove(&one.user_id)?;
+                let thing = Thing::about(one.user_id)
+                    .with("friend", name)
+                    .with("area", one.area)
+                    .with("at", badge_of(one.badge))
+                    .with("doing", if one.sleeping { "sleeping" } else { doing(one.activity) })
+                    .with("approximate", one.approximate.then_some(true))
+                    .with("sharing_paused", one.sharing_paused.then_some(true))
+                    .with("distance_meters", one.distance_meters)
+                    .with("updated_minutes_ago", one.recorded_at.map(minutes_since))
+                    .with("there_for_minutes", one.there_since.map(minutes_since));
+                // A place on the map may be somebody else's, who named it.
+                Some(match one.place {
+                    Some((place, owner)) => thing.by(&[owner], [("place", place.into())]),
+                    None => thing,
+                })
+            })
+            .collect();
+        Ok(Found { list: "friends", things, ..Found::default() })
+    }
+}
+
+/// Places: the asker's own, those they saved, and what the map's search finds.
+struct Places {
+    geo: tokuly_geo::Geo,
+}
+
+#[async_trait]
+impl BotLookup for Places {
+    fn leave(&self) -> BotTool {
+        BotTool::BOT_TOOL_MAP
+    }
+
+    fn name(&self) -> &'static str {
+        "places"
+    }
+
+    fn description(&self) -> &'static str {
+        "Places on the asker's map. Without `query`: the places the asker made (`list`: \"own\") and those they saved \
+         (\"saved\"). With `query`: what the map's search finds for a name, a kind of place or an address (\"found\"), \
+         near the asker when their position is known. Each with its name, category, address and how far it is from the \
+         asker (`distance_meters`, rounded). There are no opening hours, prices or reviews: never make them up."
+    }
+
+    fn parameters(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "query": { "type": "string", "description": "What to search for, at most 100 characters, such as 渋谷駅 or カフェ." },
+            },
+        })
+    }
+
+    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found> {
+        let query: String = arguments["query"].as_str().unwrap_or_default().trim().chars().take(100).collect();
+        let lists = if query.is_empty() {
+            let places = self.geo.places_for_assistant(asker).await?;
+            vec![("own", places.own), ("saved", places.saved)]
+        } else {
+            vec![("found", self.geo.place_search_for_assistant(asker, &query).await?)]
+        };
+        let things = lists
+            .into_iter()
+            .flat_map(|(list, places)| places.into_iter().map(move |place| place_in(list, asker, place)))
+            .collect();
+        Ok(Found { list: "places", things, ..Found::default() })
+    }
+}
+
+/// A place of somebody else is theirs whole: its name and address are what they wrote.
+fn place_in(list: &str, asker: Uuid, place: AssistantPlace) -> Thing {
+    match place.owner.filter(|owner| *owner != asker) {
+        Some(owner) => Thing::about(owner),
+        None => Thing::own(),
+    }
+    .with("list", list)
+    .with("name", place.name)
+    .with("at", badge_of(place.badge))
+    .with("category", place.category)
+    .with("address", place.address)
+    .with("distance_meters", place.distance_meters)
+}
+
+fn minutes_since(at: DateTime<Utc>) -> i64 {
+    (Utc::now() - at).num_minutes().max(0)
+}
+
+fn badge_of(badge: PlaceLabel) -> &'static str {
+    match badge {
+        PlaceLabel::PLACE_LABEL_HOME => "home",
+        PlaceLabel::PLACE_LABEL_WORK => "work",
+        PlaceLabel::PLACE_LABEL_SCHOOL => "school",
+        _ => "",
+    }
+}
+
+fn doing(activity: Activity) -> &'static str {
+    match activity {
+        Activity::ACTIVITY_STILL => "staying",
+        Activity::ACTIVITY_WALKING => "walking",
+        Activity::ACTIVITY_RUNNING => "running",
+        Activity::ACTIVITY_CYCLING => "cycling",
+        Activity::ACTIVITY_DRIVING => "in a car",
+        Activity::ACTIVITY_TRAIN => "on a train",
+        Activity::ACTIVITY_FLYING => "on a plane",
+        Activity::ACTIVITY_BOAT => "on a boat",
+        _ => "",
     }
 }
 

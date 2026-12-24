@@ -34,14 +34,20 @@ const BOT_ANSWER = "駅前のカフェ、めっちゃおすすめだよ☕✨";
 /**
  * The stand-in's answers. A question with 予定 calls `my_plans` when the bot
  * offers it, and then says where the first plan is; one with 時間割 does the
- * same with `my_timetable` and the first class.
+ * same with `my_timetable` and the first class, one with どこにいる with
+ * `friends_on_map` and everyone on it.
  */
 function answers({ prompt, tools, toolResult }: BotTurn): string | { call: string } {
   if (toolResult !== undefined) {
-    const { plans, days } = JSON.parse(toolResult) as {
+    const { plans, days, friends } = JSON.parse(toolResult) as {
       plans?: { place?: string }[];
       days?: { classes?: { period: string; subject: string }[] }[];
+      friends?: { friend: string; area?: string }[];
     };
+    if (friends)
+      return friends.length === 0
+        ? "地図にはだれも見えないよ"
+        : friends.map(({ friend, area }) => `${friend}は${area}あたりにいるよ！`).join("");
     if (days) {
       const first = days.flatMap((day) => day.classes ?? [])[0];
       return `最初の授業は${first?.subject ?? "わからない"}だよ！`;
@@ -52,6 +58,8 @@ function answers({ prompt, tools, toolResult }: BotTurn): string | { call: strin
   if (question.includes("予定") && tools.includes("my_plans")) return { call: "my_plans" };
   if (question.includes("時間割") && tools.includes("my_timetable"))
     return { call: "my_timetable" };
+  if (question.includes("どこにいる") && tools.includes("friends_on_map"))
+    return { call: "friends_on_map" };
   return BOT_ANSWER;
 }
 
@@ -353,5 +361,59 @@ test("with the person's leave, Tokuly Bot answers from their timetable, and not 
     ).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath("bot-timetable-answer.png") });
     expect(JSON.stringify(stub.requests.at(-1)?.body ?? {})).not.toContain(me.handle);
+  });
+});
+
+test("with the person's leave, Tokuly Bot says where friends are who let AI services know, and no coordinates", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await withBot(request, async (stub) => {
+    // Two friends on my map; only Ren lets an AI see what is hers.
+    const ren = await createAccount(request, "Ren");
+    const kai = await createAccount(request, "Kai");
+    const spot = { lat: 35.68124, lng: 139.76712 };
+    for (const friend of [ren, kai]) {
+      await befriend(request, me, friend);
+      await rpc(
+        request,
+        "tokuly.geo.v1.LocationService/SetGhostMode",
+        { mode: "GHOST_MODE_PRECISE" },
+        friend,
+      );
+      await rpc(
+        request,
+        "tokuly.geo.v1.LocationService/ReportLocations",
+        {
+          samples: [{ position: spot, accuracyMeters: 10, recordedAt: new Date().toISOString() }],
+        },
+        friend,
+      );
+    }
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 3 }, ren);
+
+    await page.goto("/settings/chat-ai");
+    const section = page.getByTestId("bot-settings");
+    const toggle = section.getByRole("switch", { name: "地図を見ていい" });
+    await expect(toggle).not.toBeChecked();
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeEnabled();
+    await toggle.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("bot-map-setting.png") });
+
+    await section.getByRole("button", { name: "Tokuly Bot に話しかける" }).click();
+    await agree(page);
+    await send(page, "みんなどこにいる？");
+    const answer = page.getByTestId("message").filter({ hasText: "あたりにいるよ！" });
+    await expect(answer).toBeVisible();
+    await expect(answer).toContainText("Ren");
+    await page.screenshot({ path: testInfo.outputPath("bot-map-answer.png") });
+
+    const sent = JSON.stringify(stub.requests.at(-1)?.body ?? {});
+    expect(sent).toContain("some_left_out");
+    for (const kept of ["Kai", "35.68", "139.76", ren.handle, ren.userId])
+      expect(sent).not.toContain(kept);
   });
 });

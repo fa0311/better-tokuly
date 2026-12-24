@@ -356,6 +356,12 @@ ghost mode.
 - `Geo::new` registers the profile extension, the place subject resolver and the exporter (below) and plugs the
   position check into social.
 
+What Tokuly Bot is told from the map (`tokuly_geo::assistant`, through the server's bridge; who may see the answer and
+whose yes it needs are the [chat domain's](chat.md)): friends through the function behind the friends' map, so a blurred
+friend is an approximate area and a frozen one is where the asker's map has them; places through the queries of the
+place lists and the search. No coordinates, distances only rounded (to the kilometre for an approximate pin), no
+address for the asker's home, work and school, and no battery, status, weather or trips.
+
 ## Events
 
 Emitted: `geo.recap.deleted` (a trip's recap is gone, with its trip or by its owner; the feed deletes the entry),

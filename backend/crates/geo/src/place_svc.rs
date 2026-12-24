@@ -201,6 +201,127 @@ impl Geo {
     }
 }
 
+/// What a search finds ([`Geo::find_places`]).
+pub(crate) struct FoundPlaces {
+    /// Tokuly's places the viewer may see.
+    pub known: Vec<PlaceRow>,
+    /// The geocoder's: nobody's.
+    pub elsewhere: Vec<FoundElsewhere>,
+}
+
+pub(crate) struct FoundElsewhere {
+    pub name: String,
+    pub address: String,
+    pub position: Point,
+}
+
+/// The lists of places a person has, behind the RPCs and what their assistant is told (`crate::assistant`).
+impl Geo {
+    /// Home, work and school first, then the rest in the order they were made.
+    pub(crate) async fn own_places(&self, owner: Uuid) -> AppResult<Vec<PlaceRow>> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {PLACE_COLUMNS} FROM geo_places WHERE owner_id = $1 ORDER BY label, created_at"
+        )))
+        .bind(owner)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
+    /// What `user_id` saved, the latest first, after `cursor`. Places that stopped being visible to them (made
+    /// private, unfriended, blocked) drop out.
+    pub(crate) async fn saved_places(
+        &self,
+        user_id: Uuid,
+        cursor: Option<(DateTime<Utc>, Uuid)>,
+        limit: i64,
+    ) -> AppResult<Vec<(DateTime<Utc>, PlaceRow)>> {
+        let friends = graph::friend_ids(&self.core, user_id).await?;
+        let hidden = graph::blocked_ids_either(&self.core, user_id).await?;
+        let known = known_to_sql("$2");
+        let rows: Vec<SavedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT s.created_at AS saved_at, {columns} FROM geo_saved_places s JOIN geo_places p ON p.id = s.place_id
+             WHERE s.user_id = $1
+               AND (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
+               AND ($4::timestamptz IS NULL OR (s.created_at, s.place_id) < ($4, $5))
+             ORDER BY s.created_at DESC, s.place_id DESC LIMIT $6",
+            columns = PLACE_COLUMNS.split(", ").map(|column| format!("p.{column}")).collect::<Vec<_>>().join(", ")
+        )))
+        .bind(user_id)
+        .bind(&friends)
+        .bind(&hidden)
+        .bind(cursor.map(|c| c.0))
+        .bind(cursor.map(|c| c.1))
+        .bind(limit)
+        .fetch_all(&self.core.db)
+        .await?;
+        Ok(rows.into_iter().map(|row| (row.saved_at, row.place)).collect())
+    }
+
+    /// The search on the map: Tokuly places the viewer may see, their own first, then by distance (from `near`)
+    /// and popularity; then the geocoder, the external one when configured, the bundled gazetteer otherwise.
+    pub(crate) async fn find_places(
+        &self,
+        viewer: Uuid,
+        query: &str,
+        near: Option<Point>,
+        limit: usize,
+    ) -> AppResult<FoundPlaces> {
+        self.core.cache.rate_limit(&format!("geo-place-search:{viewer}"), 120, Duration::from_secs(60)).await?;
+        let friends = graph::friend_ids(&self.core, viewer).await?;
+        let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
+        let visible = known_to_sql("$2");
+        let known: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {PLACE_COLUMNS} FROM geo_places p
+             WHERE (p.owner_id = $1 OR ({visible} AND NOT (p.owner_id = ANY($3))))
+               AND ($4 = '' OR p.name ILIKE $5 OR p.category ILIKE $5 OR p.address ILIKE $5)
+               AND ($4 <> '' OR ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography, $8))
+             ORDER BY (p.owner_id = $1) DESC,
+                      CASE WHEN $6::float8 IS NULL THEN 0 ELSE ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography) END,
+                      p.visit_count DESC, p.created_at, p.id
+             LIMIT $9"
+        )))
+        .bind(viewer)
+        .bind(&friends)
+        .bind(&hidden)
+        .bind(query)
+        .bind(db::like_contains(query))
+        .bind(near.map(|p| p.0))
+        .bind(near.map(|p| p.1))
+        .bind(NEARBY_M)
+        .bind(limit as i64)
+        .fetch_all(&self.core.db)
+        .await?;
+
+        let wanted = limit.saturating_sub(known.len());
+        if query.is_empty() || wanted == 0 {
+            return Ok(FoundPlaces { known, elsewhere: Vec::new() });
+        }
+        let ja = self.speaks_japanese(viewer).await?;
+        let mut params = vec![("q", query.to_owned()), ("limit", wanted.to_string())];
+        if let Some((lat, lng)) = near {
+            params.push(("lat", lat.to_string()));
+            params.push(("lon", lng.to_string()));
+        }
+        let elsewhere = match self.photon("api", &params, ja).await {
+            Some(hits) => hits
+                .into_iter()
+                .take(wanted)
+                .map(|hit| FoundElsewhere { address: hit.address(), position: hit.position, name: hit.name })
+                .collect(),
+            None => Gazetteer::shared()
+                .search(query, near, wanted)
+                .into_iter()
+                .map(|found| FoundElsewhere {
+                    name: found.locality(ja).to_owned(),
+                    address: found.address(ja),
+                    position: found.position,
+                })
+                .collect(),
+        };
+        Ok(FoundPlaces { known, elsewhere })
+    }
+}
+
 #[protovalidate_buffa::connect_impl]
 impl PlaceService for Geo {
     async fn list_my_places(
@@ -210,13 +331,7 @@ impl PlaceService for Geo {
     ) -> ServiceResult<ListMyPlacesResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
-            // Home, work and school first, then the rest in the order they were made.
-            let rows: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT {PLACE_COLUMNS} FROM geo_places WHERE owner_id = $1 ORDER BY label, created_at"
-            )))
-            .bind(user_id)
-            .fetch_all(&self.core.db)
-            .await?;
+            let rows = self.own_places(user_id).await?;
             ok(ListMyPlacesResponse { places: self.places_for(user_id, &rows).await?, ..Default::default() })
         })
         .await
@@ -470,38 +585,10 @@ impl PlaceService for Geo {
                 None => None,
             };
             let limit = if req.limit <= 0 { 20 } else { req.limit.min(50) } as usize;
-            self.core.cache.rate_limit(&format!("geo-place-search:{viewer}"), 120, Duration::from_secs(60)).await?;
             if query.is_empty() && near.is_none() {
                 return ok(SearchPlacesResponse::default());
             }
-            let ja = self.speaks_japanese(viewer).await?;
-            let friends = graph::friend_ids(&self.core, viewer).await?;
-            let hidden = graph::blocked_ids_either(&self.core, viewer).await?;
-            let pattern = db::like_contains(query);
-
-            // Tokuly places the caller may see: their own first, then by distance (when asked) and popularity.
-            let known = known_to_sql("$2");
-            let rows: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT {PLACE_COLUMNS} FROM geo_places p
-                 WHERE (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
-                   AND ($4 = '' OR p.name ILIKE $5 OR p.category ILIKE $5 OR p.address ILIKE $5)
-                   AND ($4 <> '' OR ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography, $8))
-                 ORDER BY (p.owner_id = $1) DESC,
-                          CASE WHEN $6::float8 IS NULL THEN 0 ELSE ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($7, $6), 4326)::geography) END,
-                          p.visit_count DESC, p.created_at, p.id
-                 LIMIT $9"
-            )))
-            .bind(viewer)
-            .bind(&friends)
-            .bind(&hidden)
-            .bind(query)
-            .bind(&pattern)
-            .bind(near.map(|p| p.0))
-            .bind(near.map(|p| p.1))
-            .bind(NEARBY_M)
-            .bind(limit as i64)
-            .fetch_all(&self.core.db)
-            .await?;
+            let FoundPlaces { known: rows, elsewhere } = self.find_places(viewer, query, near, limit).await?;
             let mut visited = self.friends_visited(viewer, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
             let distance_from = |position: Point| near.map(|near| math::distance(near, position));
             let mut results: Vec<PlaceSearchResult> = rows
@@ -518,31 +605,13 @@ impl PlaceService for Geo {
                 })
                 .collect();
 
-            // Then the geocoder: the external one when configured, the bundled gazetteer otherwise.
-            if !query.is_empty() && results.len() < limit {
-                let wanted = limit - results.len();
-                let mut params = vec![("q", query.to_owned()), ("limit", wanted.to_string())];
-                if let Some((lat, lng)) = near {
-                    params.push(("lat", lat.to_string()));
-                    params.push(("lon", lng.to_string()));
-                }
-                match self.photon("api", &params, ja).await {
-                    Some(hits) => results.extend(hits.into_iter().take(wanted).map(|hit| PlaceSearchResult {
-                        address: hit.address(),
-                        position: math::lat_lng(hit.position.0, hit.position.1).into(),
-                        distance_meters: distance_from(hit.position),
-                        name: hit.name,
-                        ..Default::default()
-                    })),
-                    None => results.extend(Gazetteer::shared().search(query, near, wanted).into_iter().map(|found| PlaceSearchResult {
-                        name: found.locality(ja).to_owned(),
-                        address: found.address(ja),
-                        position: math::lat_lng(found.position.0, found.position.1).into(),
-                        distance_meters: distance_from(found.position),
-                        ..Default::default()
-                    })),
-                }
-            }
+            results.extend(elsewhere.into_iter().map(|found| PlaceSearchResult {
+                name: found.name,
+                address: found.address,
+                position: math::lat_lng(found.position.0, found.position.1).into(),
+                distance_meters: distance_from(found.position),
+                ..Default::default()
+            }));
             ok(SearchPlacesResponse { results, ..Default::default() })
         })
         .await
@@ -650,32 +719,14 @@ impl PlaceService for Geo {
             let user_id = ctx.user_id()?;
             let page = Page::from_view(request.page.as_option(), 100);
             let cursor: Option<(DateTime<Utc>, Uuid)> = page.decode()?;
-            let friends = graph::friend_ids(&self.core, user_id).await?;
-            let hidden = graph::blocked_ids_either(&self.core, user_id).await?;
-            // Places that stopped being visible to the caller (made private, unfriended, blocked) drop out.
-            let known = known_to_sql("$2");
-            let mut rows: Vec<(DateTime<Utc>, PlaceRow)> = sqlx::query_as::<_, SavedRow>(sqlx::AssertSqlSafe(format!(
-                "SELECT s.created_at AS saved_at, {columns} FROM geo_saved_places s JOIN geo_places p ON p.id = s.place_id
-                 WHERE s.user_id = $1
-                   AND (p.owner_id = $1 OR ({known} AND NOT (p.owner_id = ANY($3))))
-                   AND ($4::timestamptz IS NULL OR (s.created_at, s.place_id) < ($4, $5))
-                 ORDER BY s.created_at DESC, s.place_id DESC LIMIT $6",
-                columns = PLACE_COLUMNS.split(", ").map(|column| format!("p.{column}")).collect::<Vec<_>>().join(", ")
-            )))
-            .bind(user_id)
-            .bind(&friends)
-            .bind(&hidden)
-            .bind(cursor.map(|c| c.0))
-            .bind(cursor.map(|c| c.1))
-            .bind(page.fetch())
-            .fetch_all(&self.core.db)
-            .await?
-            .into_iter()
-            .map(|row| (row.saved_at, row.place))
-            .collect();
+            let mut rows = self.saved_places(user_id, cursor, page.fetch()).await?;
             let info = page.finish(&mut rows, |(saved_at, place)| (*saved_at, place.id));
             let places = rows.into_iter().map(|(_, place)| place).collect::<Vec<_>>();
-            ok(ListSavedPlacesResponse { places: self.places_for(user_id, &places).await?, page: info.into(), ..Default::default() })
+            ok(ListSavedPlacesResponse {
+                places: self.places_for(user_id, &places).await?,
+                page: info.into(),
+                ..Default::default()
+            })
         })
         .await
     }

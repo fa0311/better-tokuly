@@ -96,6 +96,7 @@ export const BOT_TOOL_SWITCHES = [
     label: "bot.timetableTool",
     hint: "bot.timetableToolHint",
   },
+  { id: "map", tool: chat.BotTool.MAP, label: "bot.mapTool", hint: "bot.mapToolHint" },
 ] as const;
 
 export type BotToolSwitch = (typeof BOT_TOOL_SWITCHES)[number];
