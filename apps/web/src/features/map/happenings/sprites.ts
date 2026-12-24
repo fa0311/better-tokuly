@@ -1,5 +1,5 @@
 import type { common } from "@tokuly/api";
-import { BADGE_POINTS, BUBBLE_POINTS, type Drawn } from "@tokuly/core/happenings";
+import { BADGE_POINTS, BUBBLE_POINTS, badgeLook, type Drawn } from "@tokuly/core/happenings";
 import { faceTint } from "@tokuly/core/identity";
 import { nameOf } from "#/components/identity";
 import { pictureUrl } from "#/lib/picture";
@@ -223,8 +223,10 @@ export class Sprites {
     const { look } = this;
     // No pin says whose it is at a place.
     const face = host === "place" && top.user ? this.face(top.user, top.id) : undefined;
+    const { tone, shape, glyph, picture: url } = badgeLook(top);
+    const picture = this.picture(url, top.id);
     return this.make(
-      `badge ${top.id} ${more > 0} ${host} ${face?.picture ? 1 : 0}`,
+      `badge ${top.id} ${more > 0} ${host} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`,
       top.id,
       size + EDGE,
       size + EDGE,
@@ -232,12 +234,17 @@ export class Sprites {
       (size + EDGE) / 2,
       (context) => {
         const middle = (size + EDGE) / 2;
-        const fill = { live: look.danger, together: look.mint, plan: look.lime }[
-          top.kind as string
-        ];
-        this.sticker(context, EDGE / 2, EDGE / 2, size, size, size / 2, fill ?? look.surface, null);
-        context.font = `15px ${look.font}`;
-        context.fillText(top.kind === "live" ? "📡" : top.emoji, middle, middle + 1);
+        const radius = shape === "round" ? size / 2 : 8;
+        this.sticker(context, EDGE / 2, EDGE / 2, size, size, radius, look[tone], null);
+        if (picture) {
+          // The colour stays as its frame.
+          cover(context, picture, EDGE / 2 + 2, EDGE / 2 + 2, size - 4, size - 4, radius - 2);
+          context.font = `12px ${look.font}`;
+          context.fillText(glyph, middle + size / 2 - 3, middle + size / 2 - 3);
+        } else {
+          context.font = `15px ${look.font}`;
+          context.fillText(glyph, middle, middle + 1);
+        }
         if (face) this.drawFace(context, face, EDGE / 2 + 1, EDGE / 2 + size - 1, 16);
         if (more > 0) {
           context.fillStyle = look.brand;

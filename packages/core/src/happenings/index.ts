@@ -7,6 +7,7 @@
  * a view shows. Drawing it, and asking the features, stay in each app.
  */
 
+export { type BadgeLook, type BadgeTone, badgeLook } from "./badge";
 export {
   type FoundPost,
   findPost,
@@ -15,6 +16,7 @@ export {
   postIn,
   postListing,
 } from "./find";
+export { glowData, glowLayers, type HotSpot, hotSpots } from "./glow";
 export { AROUND_METERS, happenedAt, happenedQuery, type Spot } from "./here";
 export {
   BADGE_POINTS,

@@ -54,6 +54,7 @@ import {
   sameLine,
   samePlaced,
 } from "./geometry";
+import { Glow } from "./glow";
 import { type OpensOnMap, useOpenHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
@@ -189,6 +190,7 @@ export function HappeningsLayer({
   const beat = useBeat(SWING_MS * 2, lively && things.some(({ entry }) => entry.ring === "live"));
   return (
     <>
+      <Glow />
       {lines.map((line) => (
         <Fragment key={line.id}>
           <Rope line={line} />

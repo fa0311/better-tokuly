@@ -1,5 +1,11 @@
 import type { common } from "@tokuly/api";
-import { BADGE_POINTS, BUBBLE_POINTS, type Drawn, type Happening } from "@tokuly/core/happenings";
+import {
+  BADGE_POINTS,
+  BUBBLE_POINTS,
+  badgeLook,
+  type Drawn,
+  type Happening,
+} from "@tokuly/core/happenings";
 import { faceTint } from "@tokuly/core/identity";
 import type { ReactNode } from "react";
 // Everything here is a drawing: `Text` and `Image` are the drawing's own.
@@ -267,15 +273,41 @@ function Until({ plan, colors }: { plan: Happening; colors: Colors }) {
 
 function Badge({ entry: { top, more, host }, colors }: { entry: Drawn; colors: Colors }) {
   const middle = BADGE_POINTS / 2;
-  const fill =
-    { live: colors.danger, together: colors.mint, plan: colors.lime }[top.kind as string] ??
-    colors.surface;
+  const { tone, shape, glyph, picture: url } = badgeLook(top);
+  const picture = mediaUrl(url);
+  const box = (around: number, y = 0) => ({
+    x: -around,
+    y: y - around,
+    width: BADGE_POINTS + around * 2,
+    height: BADGE_POINTS + around * 2,
+    rx: (shape === "round" ? middle : 8) + around,
+  });
   return (
     <>
-      <Circle cx={middle} cy={middle + 2} r={middle + 2} fill={colors.shadow} />
-      <Circle cx={middle} cy={middle} r={middle + 2} fill={colors.ink} />
-      <Circle cx={middle} cy={middle} r={middle} fill={fill} />
-      <Glyph emoji={top.kind === "live" ? "📡" : top.emoji} x={middle} y={middle} px={15} />
+      <Rect {...box(2, 2)} fill={colors.shadow} />
+      <Rect {...box(2)} fill={colors.ink} />
+      <Rect {...box(0)} fill={colors[tone]} />
+      <Glyph emoji={glyph} x={middle} y={middle} px={15} />
+      {picture && (
+        <>
+          <Defs>
+            <ClipPath id="picture">
+              <Rect {...box(-2)} />
+            </ClipPath>
+          </Defs>
+          {/* The colour stays as its frame. */}
+          <Image
+            href={picture}
+            x={2}
+            y={2}
+            width={BADGE_POINTS - 4}
+            height={BADGE_POINTS - 4}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath="url(#picture)"
+          />
+          <Glyph emoji={glyph} x={BADGE_POINTS - 3} y={BADGE_POINTS - 3} px={12} />
+        </>
+      )}
       {/* No pin says whose it is at a place. */}
       {host === "place" && top.user && (
         <Face id="face" user={top.user} colors={colors} x={1} y={BADGE_POINTS - 1} size={16} />
