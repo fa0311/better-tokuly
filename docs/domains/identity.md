@@ -77,6 +77,8 @@ beside rotating refresh tokens.
     blocked passkey as an unknown one, a device login as denied, all with the same work done before the answer; a
     change of the mail address to a blocked domain answers as always and sends nothing. `GetAuthCapabilities` names
     the server's setting only. An invitation does not get around a block.
+  - *A suspended account is told that it is suspended* there as anywhere else, once password (or passkey) and second
+    factor were right, and gets its way to appeal (below): that is no session, and says nothing of the block.
   - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not
     asked, a password reset gives no session, and bots are made by an account that exists.
   - A block counts what it stopped (`sign_ups_stopped`, `sign_ins_stopped`, `mail_changes_stopped`) and when last;

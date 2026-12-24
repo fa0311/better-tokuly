@@ -87,3 +87,19 @@ async fn what_hung_on_other_content_comes_back_with_it() {
     ctx.deliver("subject.deleted", None, deleted).await;
     assert_eq!(ctx.get_comment(Some(&bob), &top.id).await.unwrap_err().reason, "COMMENT_NOT_FOUND");
 }
+
+/// Whom the owner blocked while the video was away does not speak under it again.
+#[tokio::test]
+async fn the_comments_of_somebody_blocked_meanwhile_come_back_hidden() {
+    let ctx = start().await;
+    let (owner, bob, carol) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await, ctx.app.user("Carol").await);
+    let video = ctx.video(&owner, "戻る動画");
+    ctx.app.core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_VIDEO);
+    let theirs = ctx.comment(&bob, &video, "ブロックされる人").await;
+    let other = ctx.comment(&carol, &video, "べつの人").await;
+    let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_VIDEO, &video.id.to_string()).await;
+    ctx.block(&owner, &bob).await;
+    ctx.give_back(&takedown).await;
+    assert!(ctx.get_comment(Some(&carol), &other.id).await.is_ok());
+    assert_eq!(ctx.get_comment(Some(&carol), &theirs.id).await.unwrap_err().reason, "COMMENT_NOT_FOUND");
+}

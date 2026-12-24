@@ -35,8 +35,9 @@ there is one.
   decision does not exist (`DECISION_NOT_FOUND`). A suspended account has no session: the refused sign-in
   (`ACCOUNT_BANNED`, after password and second factor) carries an `appeal_token` for an hour, which opens
   `DecisionService` and nothing else ([identity](identity.md)): the RPCs marked `Suspended` in `tokuly_core::api_access`,
-  which a test calls every RPC of the API to check. It ends with the suspension it was made for. Whoever tries from an
-  address where sign-ins are blocked (below) gets no token.
+  which a test calls every RPC of the API to check. It ends with the suspension it was made for. A block of sign-ins
+  (below) does not stand in the way: it is mostly made for the very person who may appeal. The way is the same
+  whatever the suspension is for.
 - **Refusals.** `APPEAL_ALREADY_SENT`, `APPEAL_TOO_LATE`, `DECISION_FINAL` (a dismissal, a decision that was taken
   back, or one that is itself the answer to an appeal), `APPEAL_TEXT_INVALID` (1 to 2000 characters, control characters dropped as in a report), and
   `RATE_LIMITED` after ten a day per account; calls with a token are also limited per address.
@@ -129,7 +130,7 @@ servers, and the followers it had there do not return with a later correction: t
 
 **Access blocks (「登録のブロック」).** Moderators keep a banned person from signing up again by blocking an address, a
 range or a mail domain, for a time or until it is lifted; stopping sign-ins there too is a choice of its own, since it
-locks out everyone at that address and takes from a suspended person the way to sign in. What a block does and what
+locks out everyone at that address. A suspended person still reaches their decisions and the appeal from there. What a block does and what
 the person sees is [identity](identity.md#behaviour)'s.
 
 - *After a suspension* the console offers the addresses the account signed in from, as a step of its own: suspending

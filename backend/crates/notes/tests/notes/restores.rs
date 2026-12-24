@@ -142,3 +142,31 @@ async fn a_story_comes_back_with_its_viewers_and_reactions() {
     assert_eq!(ctx.app.rows_naming(&story.id, &["media_asset_holders.created_at"]).await, before);
     assert_eq!(ctx.get_story(&friend, &story.id).await.unwrap(), seen);
 }
+
+/// A block takes the blocked person off the chosen friends of a story for good:
+/// also of one that a moderator had taken down at the time.
+#[tokio::test]
+async fn a_story_does_not_come_back_to_somebody_who_was_blocked_meanwhile() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    ctx.befriend(&alice, &bob).await;
+    ctx.befriend(&alice, &carol).await;
+    let story = ctx
+        .story_with(&alice, "ないしょ", 1, |request| {
+            request.audience = StoryAudience::STORY_AUDIENCE_CLOSE_FRIENDS.into();
+            request.audience_user_ids = vec![bob.id.to_string(), carol.id.to_string()];
+        })
+        .await;
+    let takedown = ctx.take_down(SubjectType::SUBJECT_TYPE_STORY, &story.id).await;
+    ctx.block(&bob, &alice).await;
+    ctx.decide("social.user.blocked", &serde_json::json!({ "user_id": bob.id, "blocked_id": alice.id })).await;
+    ctx.give_back(&takedown).await;
+    let chosen: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM story_audience WHERE story_id = $1")
+        .bind(id(&story.id))
+        .fetch_all(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(chosen, [carol.id]);
+    assert!(ctx.get_story(&carol, &story.id).await.is_ok());
+    assert!(ctx.get_story(&bob, &story.id).await.is_err());
+}

@@ -106,6 +106,10 @@ Every feature, in every app and every domain, follows these.
   opened to everyone and that is refused, the people who saw it before still do. The owner may learn before
   posting that a picture can go to friends but not to everyone yet. Whoever uploaded something that is withheld is
   told so and hears the outcome, and only people decide ([`docs/domains/media.md`](domains/media.md#screening)).
+- **A decision against a person can be appealed.** Whoever is warned, suspended or loses content sees what was decided
+  and why, and may ask once for another look, whatever the decision was for and whatever their age. Another moderator
+  answers where there is one. A suspended account can do this and nothing else. Nobody is told who reported, and
+  whoever reported is not told of an appeal ([`docs/domains/admin.md`](domains/admin.md#behaviour)).
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
   name and avatar, no handle, and no minors' data beyond that. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.

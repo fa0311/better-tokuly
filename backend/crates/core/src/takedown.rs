@@ -697,10 +697,10 @@ pub async fn forget(conn: &mut PgConnection, action_id: Uuid) -> AppResult<Optio
     Ok(gone.map(|(subject_type, subject_id)| Restored { action_id, subject_type, subject_id }))
 }
 
-/// A person deleted something themselves that a takedown may keep a copy of
-/// (their location history): the statement that deletes the copies of rows of
-/// `table` for which `condition` holds. It names the row `r` and its binds from
-/// `$1`.
+/// Something ended that a takedown may keep a copy of (a person deleted their
+/// location history, or blocked somebody): the statement that deletes the copies of rows of
+/// `table` for which `condition` holds. It names the row `r`, its entry among
+/// the copies `k` and its binds from `$1`.
 pub fn forget_copies(
     table: &'static str,
     condition: &'static str,

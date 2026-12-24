@@ -515,7 +515,10 @@ impl AuthService for Identity {
                 self.admit(Attempt::SignIn, &meta.ip, user.as_ref().and_then(|u| u.email.as_deref())).await?;
             let password_ok =
                 crate::password::verify(&req.password, user.as_ref().and_then(|u| u.password_hash.as_deref())).await;
-            let (Some(user), Some(admitted)) = (user.filter(|_| password_ok), admitted) else {
+            // Whoever is suspended gets no session, blocked or not, and reads why and appeals from
+            // anywhere: a suspension and a block of the same person's address go together.
+            let user = user.filter(|user| password_ok && (admitted.is_some() || user.banned_at.is_some()));
+            let Some(user) = user else {
                 if let Ok(Some(existing)) = users::find_by_identifier(core, &identifier).await {
                     self.log_security_event(existing.id, "SIGN_IN_FAILED", &meta, "", serde_json::json!({})).await;
                 }
@@ -537,6 +540,7 @@ impl AuthService for Identity {
                 );
             }
             self.refuse_suspended(&user)?;
+            let admitted = admitted.ok_or_else(wrong_credentials)?;
             self.establish_session(&ctx, &user, req.client.as_option(), "password", mfa, req.add_account, admitted)
                 .await
         })
@@ -786,7 +790,6 @@ impl AuthService for Identity {
                 .await?;
             let (user, admitted) =
                 Identity::finish_passkey_sign_in(self, &req.challenge_id, &req.credential_json, &ctx.client()).await?;
-            self.refuse_suspended(&user)?;
             // A passkey is possession + user verification, so no TOTP step
             // follows, and it counts as the second factor.
             self.establish_session(&ctx, &user, req.client.as_option(), "passkey", true, req.add_account, admitted)

@@ -259,13 +259,26 @@ async fn a_blocked_sign_in_answers_as_a_wrong_password_byte_for_byte() {
     assert_eq!(stopped(&app, by_address.id, 1).await, (0, 1, 0));
     assert_eq!(stopped(&app, by_domain.id, 2).await, (0, 2, 0));
 
-    // A second factor is not asked for, and a suspension not named: both would say the password was right.
-    sqlx::query("UPDATE users SET totp_enabled_at = now(), banned_at = now() WHERE handle = $1::citext")
-        .bind(&tag)
-        .execute(&app.core.db)
-        .await
-        .unwrap();
+    // A second factor is not asked for: that would say the password was right.
+    let totp = async |at: Option<chrono::DateTime<chrono::Utc>>| {
+        sqlx::query("UPDATE users SET totp_enabled_at = $2 WHERE handle = $1::citext")
+            .bind(&tag)
+            .bind(at)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+    };
+    totp(Some(chrono::Utc::now())).await;
     assert_eq!(app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await, wrong);
+    totp(None).await;
+
+    // Suspended, they read why and appeal from here too: as without a block, and only with the
+    // right password. It is still no session.
+    suspend(Some(chrono::Utc::now())).await;
+    let refused = app.raw(&call, None, &sign_in_request(&tag, PASSWORD)).await;
+    assert!(refused.0 == 403 && refused.2.contains("tokuly.identity.v1.AccountSuspended"), "{refused:?}");
+    assert!(!refused.2.contains("accessToken") && !refused.2.contains("block"), "{}", refused.2);
+    assert_eq!(app.raw(&call, None, &sign_in_request(&tag, "not the password")).await, wrong);
 }
 
 #[tokio::test]

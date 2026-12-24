@@ -157,7 +157,10 @@ impl Identity {
         if user.deleted_at.is_some() {
             return Err(unknown());
         }
-        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?.ok_or_else(unknown)?;
+        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
+        // Before the block: whoever is suspended reads why and appeals from anywhere.
+        self.refuse_suspended(&user)?;
+        let admitted = admitted.ok_or_else(unknown)?;
         // Persist the signature counter / backup state when the authenticator reports a change.
         if passkey.update_credential(&result) == Some(true) {
             let updated = serde_json::to_value(&passkey)

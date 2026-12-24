@@ -305,6 +305,19 @@ impl Notes {
         .bind(blocked)
         .execute(&self.core.db)
         .await?;
+        // Nor with a story that a moderator took down and gives back.
+        takedown::forget_copies(
+            "story_audience",
+            "EXISTS (SELECT 1 FROM content_takedown_rows s
+                     WHERE s.action_id = k.action_id AND s.table_name = 'stories' AND NOT s.is_link
+                       AND s.data ->> 'id' = r.story_id::text
+                       AND ((s.data ->> 'owner_id' = $1::text AND r.user_id = $2)
+                            OR (s.data ->> 'owner_id' = $2::text AND r.user_id = $1)))",
+        )
+        .bind(blocker)
+        .bind(blocked)
+        .execute(&self.core.db)
+        .await?;
         self.sever_list_ties(blocker, blocked).await?;
         self.drop_channel_moderators_across(blocker, blocked).await?;
         Ok(())

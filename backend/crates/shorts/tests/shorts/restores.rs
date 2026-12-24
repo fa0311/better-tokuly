@@ -40,3 +40,40 @@ async fn a_short_comes_back_with_its_likes_saves_and_figures() {
     assert_eq!(rows().await, before);
     assert_eq!(ctx.get(Some(&bob), &short.id).await.unwrap(), seen);
 }
+
+#[tokio::test]
+async fn a_short_comes_back_without_what_a_block_ended_meanwhile() {
+    let ctx = start().await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let channel = ctx.channel(&alice, "main").await;
+    let short = ctx.short(&alice, &channel, "消されて戻る").await;
+    for fan in [&bob, &carol] {
+        ctx.like(fan, &short.id).await;
+        let save = SaveShortRequest { short_id: short.id.clone(), ..Default::default() };
+        let _: SaveShortResponse = ctx.call(SHORTS, "SaveShort", Some(fan), &save).await.unwrap();
+    }
+    let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_SHORT, &short.id).await;
+    tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+    ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+    ctx.block(&alice, &bob).await;
+    assert_eq!(ctx.deliver("social.user.blocked", alice.id).await, 1);
+
+    ctx.app.reverse_takedown(&takedown).await;
+    tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+    ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
+    for table in ["short_saves", "short_likes"] {
+        let fans: Vec<uuid::Uuid> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT user_id FROM {table} WHERE short_id = $1")))
+                .bind(id(&short.id))
+                .fetch_all(&ctx.app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(fans, [carol.id], "{table}");
+    }
+    let saves: i64 = sqlx::query_scalar("SELECT save_count FROM shorts WHERE id = $1")
+        .bind(id(&short.id))
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(saves, 1);
+}

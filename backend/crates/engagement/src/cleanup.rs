@@ -154,6 +154,7 @@ impl Engagement {
     /// thread and in the counts again (its pin does not come back).
     pub(crate) async fn on_content_restored(&self, restored: Restored) -> AppResult<()> {
         let key = SubjectKey { kind: restored.subject_type, id: restored.subject_id };
+        let blocked = self.blocked_among_kept(restored.action_id).await?;
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
         // Which collections get entries back: read before the copies go.
@@ -180,9 +181,33 @@ impl Engagement {
         {
             lifecycle::put_back(&mut tx, &mut effects, &row, parent.as_mut()).await?;
         }
+        // What a block would have hidden, had the comments been there.
+        for (owner_id, author_id) in blocked {
+            while lifecycle::hide_comments_of(&mut tx, &mut effects, owner_id, author_id, None).await?
+                == lifecycle::HIDE_BATCH
+            {}
+        }
         tx.commit().await?;
         self.apply(effects).await;
         Ok(())
+    }
+
+    /// `(owner, author)` of the comments kept of a takedown where a block
+    /// stands between the two by now.
+    async fn blocked_among_kept(&self, action_id: Uuid) -> AppResult<Vec<(Uuid, Uuid)>> {
+        let (owners, authors) = {
+            let mut conn = self.core.db.acquire().await?;
+            (
+                takedown::values(&mut conn, action_id, "comments", "subject_owner_id").await?,
+                takedown::values(&mut conn, action_id, "comments", "author_id").await?,
+            )
+        };
+        let mut blocked = Vec::new();
+        for owner_id in owners {
+            let hidden = graph::blocked_ids_either(&self.core, owner_id).await?;
+            blocked.extend(authors.iter().filter(|author| hidden.contains(author)).map(|author| (owner_id, *author)));
+        }
+        Ok(blocked)
     }
 
     /// `subject.deleted`: the owning domain deleted content for good (its

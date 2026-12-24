@@ -3,8 +3,9 @@
 
 ALTER TABLE moderation_actions
     -- How many days from created_at the person may appeal. NULL: never (what
-    -- answered an appeal, a withheld upload whose case is decided). The default
-    -- is for the decisions made before, which count from their own date too;
+    -- answered an appeal, a withheld upload whose case is decided): every entry
+    -- says it itself. The default is for the decisions made before, and those of
+    -- a server that is not updated yet: they count from their own date too, and
     -- what they removed was not kept, so it does not come back.
     ADD COLUMN appeal_days integer DEFAULT 30,
     -- The decision no longer stands: an appeal reversed or changed it, or the
@@ -13,10 +14,6 @@ ALTER TABLE moderation_actions
     ADD COLUMN undone_by   uuid REFERENCES users (id) ON DELETE SET NULL,
     -- The decision this one took the place of, in answer to an appeal.
     ADD COLUMN replaces    uuid REFERENCES moderation_actions (id) ON DELETE SET NULL;
-
--- From now on every entry says it itself. (No row is rewritten: those that are
--- there keep reading 30.)
-ALTER TABLE moderation_actions ALTER COLUMN appeal_days DROP DEFAULT;
 
 CREATE TABLE moderation_appeals (
     id           uuid PRIMARY KEY DEFAULT uuidv7(),
