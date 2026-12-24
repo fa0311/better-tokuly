@@ -6,11 +6,13 @@ import {
   type Account,
   befriend,
   createAccount,
+  createSharingAccount,
   dragDown,
   expect,
   make,
   PASSWORD,
   rpc,
+  shareLocation,
   test,
 } from "./support";
 
@@ -171,11 +173,13 @@ async function friendAt(
   east: number,
   extra: Record<string, unknown> = {},
 ): Promise<Account> {
-  const friend = await createAccount(request, name);
+  const friend = await createSharingAccount(request, name);
   await befriend(request, me, friend);
   await report(request, friend, sample(HERE.lat + north, HERE.lng + east, 0, extra));
   return friend;
 }
+
+test.beforeEach(({ request, me }) => shareLocation(request, me));
 
 test("a friend's pin appears on the map and moves when they report a new position", async ({
   page,
@@ -202,7 +206,7 @@ test("a request I accept on another device brings the new friend to a map alread
   request,
 }) => {
   await friendAt(request, me, "Mio", 0.002, 0.001);
-  const aoi = await createAccount(request, "Aoi");
+  const aoi = await createSharingAccount(request, "Aoi");
   await report(request, aoi, sample(HERE.lat + 0.001, HERE.lng + 0.001));
   await openMap(page);
   await expect(page.getByTestId("friend-pin")).toHaveCount(1);
@@ -411,7 +415,7 @@ test("a pin shows battery and how long the friend has been there, and so does th
   me,
   request,
 }) => {
-  const ren = await createAccount(request, "Ren");
+  const ren = await createSharingAccount(request, "Ren");
   await befriend(request, me, ren);
   const spot = [HERE.lat - 0.002, HERE.lng + 0.002] as const;
   await report(
@@ -702,8 +706,8 @@ test("two friends in the same spot become a gathering marker with a member list"
   me,
   request,
 }) => {
-  const hina = await createAccount(request, "Hina");
-  const kai = await createAccount(request, "Kai");
+  const hina = await createSharingAccount(request, "Hina");
+  const kai = await createSharingAccount(request, "Kai");
   await befriend(request, me, hina);
   await befriend(request, me, kai);
   await befriend(request, hina, kai);
@@ -1170,9 +1174,9 @@ test("the map's address opens a friend, a gathering, a place or a point", async 
   request,
 }) => {
   test.slow(); // The page is loaded anew for each address.
-  const hina = await createAccount(request, "Hina");
-  const kai = await createAccount(request, "Kai");
-  const stranger = await createAccount(request, "Stranger");
+  const hina = await createSharingAccount(request, "Hina");
+  const kai = await createSharingAccount(request, "Kai");
+  const stranger = await createSharingAccount(request, "Stranger");
   await befriend(request, me, hina);
   await befriend(request, me, kai);
   await befriend(request, hina, kai);
@@ -1792,7 +1796,7 @@ test("an old blurred pin is still drawn as an area, never as a point", async ({
   me,
   request,
 }) => {
-  const mio = await createAccount(request, "Mio");
+  const mio = await createSharingAccount(request, "Mio");
   await befriend(request, me, mio);
   await report(request, mio, sample(HERE.lat + 0.02, HERE.lng - 0.02, 50));
   await rpc(
@@ -2039,7 +2043,9 @@ async function gatheringOf(
   names: [string, string],
   north: number,
 ) {
-  const [first, second] = await Promise.all(names.map((name) => createAccount(request, name)));
+  const [first, second] = await Promise.all(
+    names.map((name) => createSharingAccount(request, name)),
+  );
   if (!first || !second) throw new Error("two accounts");
   await befriend(request, me, first);
   await befriend(request, me, second);

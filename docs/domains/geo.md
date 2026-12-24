@@ -295,6 +295,12 @@ the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS
 fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
 says why.
 
+**A trip's recap opens as its way** (`RecapSheet` and `RecapLayer` on the web, `RecapPanel` and `RecapLayer` in the
+app): the map goes to it and draws the route the activity carries (`Happening.way`; the server has already cut it where
+it must not be shown), with a stop at each end and at each thing in `along`; the panel says who, when and how far, and
+lists those things. `along` is read by its author's activity, so what the server takes back leaves the way too. A thing
+of the list opens its card over the recap, and back leads to it again.
+
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
 waits for no pin; who comes and where they are is not on it.

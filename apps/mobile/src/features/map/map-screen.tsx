@@ -49,7 +49,7 @@ import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { SafetyPanel } from "./alerts";
-import { boundsOf, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
+import { boundsOf, boundsOfPoints, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import { friendName, useActiveSos, useFriendsById, useGatherings, useGhostSettings } from "./data";
 import { FlagCard } from "./flag-card";
 import { FriendCard } from "./friend-card";
@@ -67,6 +67,8 @@ import {
   type OpensOnMap,
   PlayingPin,
   PostCard,
+  RecapLayer,
+  RecapPanel,
   ReelPanel,
   useHappenings,
   useOpenDrawn,
@@ -104,6 +106,8 @@ type Panel =
   | { kind: "happenings"; ids?: string[] }
   /** The plan or event a flag stands for, under the words the flag had. */
   | { kind: "flag"; flag: FlagSubject; title: string; emoji: string }
+  /** A trip that is over: the map draws its way while this is open, or something opened from it. */
+  | { kind: "recap"; thing: Happening }
   /** What one friend did today, played along the map. */
   | { kind: "reel"; userId: string }
   /** `group`: the friends in a group chat; the ones without a pin are listed too. */
@@ -133,6 +137,7 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "point",
   "post",
   "flag",
+  "recap",
   "reel",
 ]);
 
@@ -179,6 +184,7 @@ export function MapScreen() {
   // What is open, and under it what it was opened from: back leads there.
   const [stack, setStack] = useState<readonly Panel[]>([]);
   const panel = stack.at(-1) ?? null;
+  const recap = stack.findLast((open) => open.kind === "recap")?.thing;
   const setPanel = (next: Panel) => setStack([next]);
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
   const { data: gatherings = [] } = useGatherings();
@@ -339,8 +345,8 @@ export function MapScreen() {
     onPins: (userIds) => showPins(pins.filter(({ userId }) => userIds.includes(userId))),
   });
   /** These pins, above the sheet that lists them. */
-  const showPins = (seen: geo.FriendLocation[]) => {
-    const [west, south, east, north] = boundsOf(seen);
+  const showPins = (seen: geo.FriendLocation[]) => showBounds(boundsOf(seen));
+  const showBounds = ([west, south, east, north]: readonly [number, number, number, number]) => {
     // Closer together than this, their streets are looked at, not their doorsteps.
     if (Math.max(east - west, north - south) < 0.004)
       return focus((west + east) / 2, (south + north) / 2, true);
@@ -361,9 +367,21 @@ export function MapScreen() {
     open({ kind: "flag", flag, title, emoji });
     if (at !== "pin") focus(at.lng, at.lat, true);
   };
+  /** From the list of a spot, "back" leads to that list again, as from a flag. */
+  const openRecap = (thing: Happening) => {
+    if (!thing.way) return;
+    const open = panel?.kind === "happenings" ? pushPanel : setPanel;
+    open({ kind: "recap", thing });
+    showBounds(boundsOfPoints(thing.way.points));
+  };
   const opens: OpensOnMap = {
-    onPost: (thing) => thing.post && setPanel({ kind: "post", thing, post: thing.post }),
+    onPost: (thing) => {
+      // Opened from a recap, its way stays on the map, and back leads to it.
+      const open = panel?.kind === "recap" ? pushPanel : setPanel;
+      if (thing.post) open({ kind: "post", thing, post: thing.post });
+    },
     onFlag: openFlag,
+    onRecap: openRecap,
     onReel: (userId) => setPanel({ kind: "reel", userId }),
   };
   const openDrawn = useOpenDrawn({
@@ -435,6 +453,7 @@ export function MapScreen() {
     point: t("spot.title"),
     post: panel?.kind === "post" ? t(`happenings.kinds.${panel.thing.kind}`) : "",
     flag: panel?.kind === "flag" ? panel.title : "",
+    recap: panel?.kind === "recap" ? t("recap.title", { name: nameOf(panel.thing) }) : "",
     friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
@@ -556,6 +575,7 @@ export function MapScreen() {
           onOpen={openDrawn}
         />
         <TripLayer />
+        {recap && <RecapLayer key={recap.id} thing={recap} />}
         {/* A friend in the same place is over me, unless it is me who needs help. */}
         {!sos?.mine && ownPin}
         {crowds.map((crowd) => (
@@ -823,6 +843,13 @@ export function MapScreen() {
                 />
               ) : panel.kind === "flag" ? (
                 <FlagCard key={panel.flag.id} flag={panel.flag} />
+              ) : panel.kind === "recap" ? (
+                <RecapPanel
+                  key={panel.thing.id}
+                  thing={panel.thing}
+                  onGone={closePanel}
+                  {...opens}
+                />
               ) : panel.kind === "reel" ? (
                 <ReelPanel
                   key={panel.userId}

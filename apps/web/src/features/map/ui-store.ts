@@ -21,6 +21,8 @@ export type Panel =
   | { kind: "point"; point: MapPoint }
   /** A post where the map has it. */
   | { kind: "post"; thing: Happening; post: PostRef; point?: MapPoint }
+  /** A trip that is over: the map draws its way while this is open, or something opened from it. */
+  | { kind: "recap"; thing: Happening }
   /** The plan or event a flag on the map stands for. */
   | { kind: "flag"; flag: FlagSubject }
   /** The things at one pin or place of the happenings layer. */

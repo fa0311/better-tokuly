@@ -53,6 +53,11 @@ export default {
       other: "News",
     },
   },
+  recap: {
+    title: "{{name}}'s trip",
+    along: "Posted on the way",
+    nothing: "Nothing was posted on the way",
+  },
   cluster: { label: "{{count}} friends around here. Tap to spread them out" },
   controls: {
     label: "Map controls",

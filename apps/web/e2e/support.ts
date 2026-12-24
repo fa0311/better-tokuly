@@ -120,6 +120,26 @@ export async function createAccount(
   return toAccount(auth);
 }
 
+/** Turns the account's location on: until somebody does, their friends see nothing of where they are. */
+export async function shareLocation(request: APIRequestContext, account: Account): Promise<void> {
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [], mode: "GHOST_MODE_PRECISE" },
+    account,
+  );
+}
+
+/** Signs up a fresh account that shares its location with its friends. */
+export async function createSharingAccount(
+  request: APIRequestContext,
+  name: string,
+): Promise<Account> {
+  const account = await createAccount(request, name);
+  await shareLocation(request, account);
+  return account;
+}
+
 /** Signs up a fresh account and gives it the verified mark, as staff do. */
 export async function createVerifiedAccount(
   request: APIRequestContext,
