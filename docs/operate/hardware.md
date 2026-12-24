@@ -146,8 +146,19 @@ from `TOKULY_MEDIA_GPU_ENCODE_SESSIONS` (default 8, what consumer NVIDIA drivers
 before 2023) and wait their turn when none is free: they are not moved to the CPU, and the upload shows as
 processing until its turn came. Lower the number when other programs encode on the same card. The videos
 transcoded side by side (`TOKULY_MEDIA_VIDEO_CONCURRENCY`, default 2) share them evenly; one with more
-rungs than its share is encoded in several passes. AV1 (`TOKULY_MEDIA_AV1`) is encoded on the card only where it
+rungs than its share is encoded in several passes. AV1 is encoded on the card only where it
 has an AV1 encoder (NVIDIA RTX 40 and later, Intel Arc), and by libsvtav1 otherwise.
+
+Videos above 1080p also get their renditions in AV1, for the browsers and phones that play it: the same picture in about
+60% of the bytes. The H.264 ones stay for everyone else. AV1 is made after the video can be watched, and only while no
+upload waits for a transcoder. `TOKULY_MEDIA_AV1=false` turns it off, `TOKULY_MEDIA_AV1_ABOVE` (1080) says from which
+size on. What it adds for 10 seconds of 4K at 30 fps, all sizes together, on a busy machine with an RTX 5080 and 20 cores:
+
+| | Time | Storage | Memory |
+|---|---|---|---|
+| H.264 on the card, before the video can be watched | 17 s | 75 MB | |
+| AV1 on the card, afterwards | 15 s | 46 MB more | |
+| AV1 by libsvtav1, afterwards | 43 s (150 s of one core) | 44 MB more | 3.3 GB |
 
 Should the encoder stop working while the server runs (a driver update without a restart of the containers), the
 container switches to libx264 until it is restarted and logs one error
@@ -200,6 +211,34 @@ busy with other work, so an idle server is faster):
 
 [`tools/media-quality`](../../tools/media-quality/README.md) measures any set of these settings on public clips and
 photos. A change applies to what is uploaded after it.
+
+### Encoding older videos again
+
+A release that changes how videos are encoded says so in its notes. What was uploaded before keeps its renditions until
+you ask for new ones, made from the originals:
+
+```sh
+docker compose exec worker tokuly reprocess start                      # every video of an older release, newest first
+docker compose exec worker tokuly reprocess start --above 1080         # only those of 1440p and 4K
+docker compose exec worker tokuly reprocess start --before 2026-12-01  # only those uploaded before that day (UTC)
+docker compose exec worker tokuly reprocess status                     # how many wait and run
+docker compose exec worker tokuly reprocess stop                       # take back what is not done
+```
+
+`media` does it behind every upload, `TOKULY_MEDIA_LONG_TRANSCODES` (default 1) at a time; the waiting ones survive a restart, and
+`start` can be repeated. A video plays on all the while, and its links stay the same. One that fails three times keeps
+the renditions it has (the log of `media` names it). A video that is being encoded again gives its transcoder to an upload that found none
+free for ten seconds, and starts from its beginning later: hours of 4K on a server that is always busy may never
+get through, so start those when it is quiet. The old renditions are deleted a day later: until then the disk holds both.
+
+Per thousand videos of one minute, one at a time, worked out from clips of 10 and 40 seconds on the machine above:
+
+| | Time | Disk needed for the first day |
+|---|---|---|
+| 1080p | about 10 hours | 140 GB |
+| 4K, with AV1 | about 45 hours | 740 GB |
+
+It is about half the length of a 1080p video and three times that of a 4K one, so multiply by your own lengths.
 
 ### What stays in GPU memory
 

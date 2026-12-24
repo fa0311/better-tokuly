@@ -16,6 +16,10 @@
 //! second step only adds. It clears nothing, and when it cannot be done the
 //! asset stays as it is and becomes READY with what it has.
 //!
+//! A READY video may be **remade** ([`crate::remake`]): its renditions, or the
+//! AV1 ones it lacks, are made in the background while it goes on playing. It
+//! stays READY all the time; `remake_since` says that it waits for its turn.
+//!
 //! Deleting is where usage tracking bites: an asset with holders (see
 //! `assets`) is not deleted on behalf of its owner, nor collected by the
 //! janitor.
@@ -46,6 +50,7 @@ use tokuly_proto::{
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow},
     events::{ASSET_DELETED, ASSET_FAILED, ASSET_READY, AssetEvent, push_update},
+    process::ladder::VERSION,
     recipe, screening, store,
 };
 
@@ -101,10 +106,16 @@ pub const CLAIM_SECONDS: i64 = 90;
 /// is queued again by the janitor (or by a repeated `CompleteUpload`).
 pub const STALLED_AFTER_SECONDS: i64 = 180;
 
-/// What a worker can do something for: an upload without results, or a
+/// An upload a worker can do something for: one without results, or a
 /// PLAYABLE one without its second step, unless it is held (then the step
 /// comes after the release) or withdrawn (then there is none).
-const AWAITS_WORK: &str = "deleted_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL)) AND withdrawn_at IS NULL";
+const UPLOAD_AWAITS: &str = "deleted_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL)) AND withdrawn_at IS NULL";
+
+/// A READY video to be remade; not one with an end, which is gone soon.
+pub(crate) const REMAKE_AWAITS: &str = "deleted_at IS NULL AND status = 3 AND remake_since IS NOT NULL AND held_at IS NULL AND withdrawn_at IS NULL AND NOT timed";
+
+/// What a worker can do something for.
+const AWAITS_WORK: &str = "deleted_at IS NULL AND withdrawn_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL) OR (status = 3 AND remake_since IS NOT NULL AND held_at IS NULL AND NOT timed))";
 
 /// How long a second step lets the first steps of others go before it. Then it
 /// is their equal, so a busy server still finishes what it began.
@@ -146,6 +157,8 @@ pub struct Processed {
     pub waveform: Option<Vec<u8>>,
     /// This is the first step of two: the asset becomes PLAYABLE, not READY.
     pub rest_pending: bool,
+    /// The video is complete but for its AV1 renditions, which follow.
+    pub av1_pending: bool,
 }
 
 fn to_json<T: Serialize>(value: &Option<T>) -> AppResult<Option<serde_json::Value>> {
@@ -168,6 +181,12 @@ pub(crate) async fn enqueue_in(tx: &mut Transaction<'_, Postgres>, row: &AssetRo
     } else {
         jobs::enqueue(tx, ProcessAsset, &job, options).await
     }
+}
+
+/// Queues a turn for a video that is to be remade.
+pub(crate) async fn enqueue_remake_in(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) -> AppResult<()> {
+    let job = ProcessJob { asset_id, turn: Some("remake".to_owned()) };
+    jobs::enqueue(tx, TranscodeTurn, &job, EnqueueOptions::default()).await
 }
 
 /// Queues an asset again that nobody works on ([`stalled`]). It is due since it
@@ -341,6 +360,10 @@ pub(crate) async fn begin_attempt(core: &Core, asset_id: Uuid) -> AppResult<Opti
 /// run, the waiting ones are passed over and the next clip goes. A film in
 /// 2160p takes hours; a story behind it does not.
 ///
+/// A video to be remade ([`crate::remake`]) comes after every upload, and
+/// remakes take at most `long_at_once` of the transcoders. They count towards
+/// nobody's share.
+///
 /// Claims are serialized on one advisory lock, so two workers cannot both
 /// start an owner's third video; every read happens on the lock's
 /// transaction.
@@ -351,37 +374,7 @@ pub(crate) async fn claim_next_transcode(
 ) -> AppResult<Option<AssetRow>> {
     let mut tx = core.db.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('media:transcode-claim', 0))").execute(&mut *tx).await?;
-    let next: Option<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "WITH processing AS (
-             SELECT id, owner_id, created_at, purpose = ANY($5) AS long, status = 5 AS rest,
-                    heartbeat_at IS NOT NULL AND heartbeat_at >= now() - make_interval(secs => $3) AS running
-             FROM media_assets
-             WHERE kind = $2 AND {AWAITS_WORK}
-         ), running AS (
-             SELECT owner_id, count(*) AS n FROM processing WHERE running GROUP BY owner_id
-         ), waiting AS (
-             SELECT id, owner_id, created_at, rest,
-                    row_number() OVER (PARTITION BY owner_id ORDER BY rest, created_at, id) AS turn
-             FROM processing
-             WHERE NOT running AND NOT (long AND (SELECT count(*) FROM processing WHERE running AND long) >= $6)
-         )
-         SELECT w.id FROM waiting w
-         LEFT JOIN running r ON r.owner_id = w.owner_id
-         LEFT JOIN media_transcode_turns t ON t.owner_id = w.owner_id
-         WHERE COALESCE(r.n, 0) < $4
-         ORDER BY COALESCE(r.n, 0) + w.turn,
-                  GREATEST(w.created_at, t.last_turn_at) + make_interval(secs => CASE WHEN w.rest THEN $1 ELSE 0 END),
-                  w.created_at, w.id
-         LIMIT 1"
-    )))
-    .bind(REST_YIELDS_SECONDS as f64)
-    .bind(AssetKind::ASSET_KIND_VIDEO as i32)
-    .bind(CLAIM_SECONDS as f64)
-    .bind(per_account.max(1))
-    .bind(recipe::LONG_FORM.map(|purpose| purpose as i32).to_vec())
-    .bind(long_at_once.max(1))
-    .fetch_optional(&mut *tx)
-    .await?;
+    let next = next_in_line(&mut *tx, AWAITS_WORK, per_account, long_at_once, Duration::ZERO).await?;
     let Some(asset_id) = next else {
         tx.commit().await?;
         return Ok(None);
@@ -395,7 +388,7 @@ pub(crate) async fn claim_next_transcode(
     .bind(CLAIM_SECONDS as f64)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(row) = &row {
+    if let Some(row) = row.as_ref().filter(|row| !row.is_ready()) {
         sqlx::query(
             "INSERT INTO media_transcode_turns (owner_id, last_turn_at) VALUES ($1, clock_timestamp())
              ON CONFLICT (owner_id) DO UPDATE SET last_turn_at = EXCLUDED.last_turn_at",
@@ -406,6 +399,63 @@ pub(crate) async fn claim_next_transcode(
     }
     tx.commit().await?;
     Ok(row)
+}
+
+/// The video [`claim_next_transcode`] takes next among those that are `among`
+/// and have waited for `waited`.
+async fn next_in_line(
+    db: impl sqlx::PgExecutor<'_>,
+    among: &str,
+    per_account: i64,
+    long_at_once: i64,
+    waited: Duration,
+) -> AppResult<Option<Uuid>> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH processing AS (
+             SELECT id, owner_id, created_at, updated_at, remake_since, status = 3 AS remake,
+                    status <> 3 AND purpose = ANY($5) AS long, status = 5 AS rest,
+                    heartbeat_at IS NOT NULL AND heartbeat_at >= now() - make_interval(secs => $3) AS running
+             FROM media_assets
+             WHERE kind = $2 AND {among}
+         ), running AS (
+             SELECT owner_id, count(*) AS n FROM processing WHERE running AND NOT remake GROUP BY owner_id
+         ), waiting AS (
+             SELECT id, owner_id, created_at, updated_at, remake_since, remake, rest,
+                    row_number() OVER (PARTITION BY owner_id, remake ORDER BY rest, created_at, id) AS turn
+             FROM processing
+             WHERE NOT running
+               AND NOT (long AND (SELECT count(*) FROM processing WHERE running AND long) >= $6)
+               AND NOT (remake AND (SELECT count(*) FROM processing WHERE running AND remake) >= $6)
+         )
+         SELECT w.id FROM waiting w
+         LEFT JOIN running r ON r.owner_id = w.owner_id
+         LEFT JOIN media_transcode_turns t ON t.owner_id = w.owner_id
+         WHERE (w.remake OR COALESCE(r.n, 0) < $4) AND ($7 = 0 OR w.updated_at < now() - make_interval(secs => $7))
+         ORDER BY w.remake,
+                  CASE WHEN w.remake THEN 0 ELSE COALESCE(r.n, 0) + w.turn END,
+                  CASE WHEN w.remake THEN w.remake_since
+                       ELSE GREATEST(w.created_at, t.last_turn_at) + make_interval(secs => CASE WHEN w.rest THEN $1 ELSE 0 END) END,
+                  w.created_at, w.id
+         LIMIT 1"
+    )))
+    .bind(REST_YIELDS_SECONDS as f64)
+    .bind(AssetKind::ASSET_KIND_VIDEO as i32)
+    .bind(CLAIM_SECONDS as f64)
+    .bind(per_account.max(1))
+    .bind(recipe::LONG_FORM.map(|purpose| purpose as i32).to_vec())
+    .bind(long_at_once.max(1))
+    .bind(waited.as_secs_f64())
+    .fetch_optional(db)
+    .await?)
+}
+
+/// How long an upload may wait before a remake makes room for it: a free
+/// transcoder takes it within a second.
+const REMAKE_YIELDS_AFTER: Duration = Duration::from_secs(10);
+
+/// Whether an upload waits that could start if a transcoder were free.
+pub(crate) async fn upload_waits(core: &Core, per_account: i64, long_at_once: i64) -> AppResult<bool> {
+    Ok(next_in_line(&core.db, UPLOAD_AWAITS, per_account, long_at_once, REMAKE_YIELDS_AFTER).await?.is_some())
 }
 
 /// Whether some video is waiting for a transcoder (nobody is on it).
@@ -517,11 +567,11 @@ pub(crate) async fn release(core: &Core, mine: &AssetRow) -> AppResult<()> {
     Ok(())
 }
 
-/// Assets somebody should be working on and nobody is, oldest first.
+/// Uploads somebody should be working on and nobody is, oldest first.
 pub(crate) async fn stalled(core: &Core, limit: i64) -> AppResult<Vec<AssetRow>> {
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {ASSET_COLUMNS} FROM media_assets
-         WHERE {AWAITS_WORK} AND COALESCE(heartbeat_at, updated_at) < now() - make_interval(secs => $1)
+         WHERE {UPLOAD_AWAITS} AND COALESCE(heartbeat_at, updated_at) < now() - make_interval(secs => $1)
          ORDER BY updated_at LIMIT $2"
     )))
     .bind(STALLED_AFTER_SECONDS as f64)
@@ -586,7 +636,8 @@ pub(crate) async fn finish(
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET kind = COALESCE($2, kind), content_type = COALESCE($3, content_type),
                 url = $4, image = $5, video = $6, waveform = $7, progress = 99, error = '', processed_at = now(),
-                rest_pending = $9, attempts = CASE WHEN $9 THEN 0 ELSE attempts END, heartbeat_at = NULL
+                rest_pending = $9, attempts = CASE WHEN $9 OR $11 THEN 0 ELSE attempts END, heartbeat_at = NULL,
+                ladder_version = CASE WHEN $9 THEN 0 ELSE $12 END, remake_since = CASE WHEN $11 THEN now() END
          WHERE id = $1 AND status = $8 AND attempts = $10 AND deleted_at IS NULL AND withdrawn_at IS NULL
            AND processed_at IS NULL",
     ))
@@ -600,6 +651,8 @@ pub(crate) async fn finish(
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
     .bind(processed.rest_pending)
     .bind(mine.attempts)
+    .bind(processed.av1_pending)
+    .bind(VERSION)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(mut row) = row else { return Ok(None) };
@@ -610,6 +663,10 @@ pub(crate) async fn finish(
     }
     if screened {
         screening::job::begin(&mut tx, asset_id).await?;
+    }
+    // One that waits for its screening is found by the janitor afterwards.
+    if processed.av1_pending && !waits {
+        enqueue_remake_in(&mut tx, asset_id).await?;
     }
     tx.commit().await?;
     row.sign_private_url(core).await?;
@@ -636,7 +693,8 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
     let mut tx = core.db.begin().await?;
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET status = $2, url = CASE WHEN $3 THEN $4 ELSE url END, video = COALESCE($5, video),
-                rest_pending = NOT $3, heartbeat_at = NULL
+                rest_pending = NOT $3, heartbeat_at = NULL, ladder_version = CASE WHEN $3 THEN $8 ELSE 0 END,
+                attempts = CASE WHEN $9 THEN 0 ELSE attempts END, remake_since = CASE WHEN $9 THEN now() END
          WHERE id = $1 AND status = $6 AND attempts = $7 AND deleted_at IS NULL AND held_at IS NULL
            AND withdrawn_at IS NULL",
     ))
@@ -647,9 +705,14 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
     .bind(to_json(&processed.video)?)
     .bind(AssetStatus::ASSET_STATUS_PLAYABLE as i32)
     .bind(mine.attempts)
+    .bind(VERSION)
+    .bind(processed.av1_pending)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    if processed.av1_pending {
+        enqueue_remake_in(&mut tx, row.id).await?;
+    }
     events::emit(&mut *tx, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
     tx.commit().await?;
     push_update(core, &row).await;

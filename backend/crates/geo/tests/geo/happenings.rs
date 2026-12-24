@@ -98,6 +98,61 @@ async fn a_position_reaches_only_the_friends_who_see_it_now() {
     assert!(ctx.on_map(&ren).await.is_empty());
 }
 
+/// How many things "how friends see you" plays for `user`.
+async fn own_reel(ctx: &Ctx, user: &TestUser) -> usize {
+    let response: ListMapStoriesResponse = ctx
+        .app
+        .call("tokuly.feed.v1.MapStoryService/ListMapStories", Some(user), &ListMapStoriesRequest::default())
+        .await
+        .expect("the map stories");
+    response.my_reel.as_option().map_or(0, |reel| reel.items.len())
+}
+
+#[tokio::test]
+async fn the_own_reel_has_what_a_friend_sees_and_nothing_else() {
+    let (ctx, aoi, ren, kai, _) = three().await;
+    ctx.note(&aoi).await;
+    assert_eq!(own_reel(&ctx, &aoi).await, 1);
+    // Frozen for one of two friends: the other still sees it.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    ctx.note(&aoi).await;
+    assert_eq!(own_reel(&ctx, &aoi).await, 2);
+    // Kai is no friend any more, and Ren was not shown the second.
+    ctx.unfriend(&aoi, &kai).await;
+    assert_eq!(own_reel(&ctx, &aoi).await, ctx.on_map(&ren).await.len());
+    assert_eq!(own_reel(&ctx, &aoi).await, 1);
+    assert_eq!(ctx.on_map(&aoi).await.len(), 2, "one's own map keeps both");
+    // Blurred: what they had is withheld, and is back afterwards.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    assert_eq!(own_reel(&ctx, &aoi).await, 0);
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    assert_eq!(own_reel(&ctx, &aoi).await, 1);
+}
+
+#[tokio::test]
+async fn a_composer_is_told_whether_its_place_goes_along() {
+    let (ctx, aoi, ren, kai, _) = three().await;
+    let told = async || ctx.my_location(&aoi).await.posted_place.as_known().expect("a known answer");
+    /// What is told and what then happens are one: the note is on a map exactly when it says so.
+    async fn posted(ctx: &Ctx, user: &TestUser) -> bool {
+        let before = wheres_of(ctx, user).await;
+        ctx.note(user).await;
+        wheres_of(ctx, user).await > before
+    }
+    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_READY, true));
+    // Some friend still sees them.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_READY, true));
+    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_SEEN_BY_NOBODY, false));
+    show_posts(&ctx, &aoi, false).await;
+    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_OFF, false));
+    // Kai stops sharing: there is a last position, but it is not where they are now.
+    ctx.location::<_, StopSharingResponse>("StopSharing", &kai, &StopSharingRequest::default()).await.unwrap();
+    let kais = ctx.my_location(&kai).await.posted_place.as_known();
+    assert_eq!((kais, posted(&ctx, &kai).await), (Some(PostedPlace::POSTED_PLACE_NO_POSITION), false));
+}
+
 #[tokio::test]
 async fn a_place_somebody_named_follows_the_thing() {
     let (ctx, aoi, ren, _, _) = three().await;

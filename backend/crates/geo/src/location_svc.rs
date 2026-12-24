@@ -161,11 +161,7 @@ impl LocationService for Geo {
         ctx: RequestContext,
         _request: ServiceRequest<'_, GetMyLocationRequest>,
     ) -> ServiceResult<GetMyLocationResponse> {
-        handle(async {
-            let (location, sharing) = self.own_location(ctx.user_id()?).await?;
-            ok(GetMyLocationResponse { location: location.into(), sharing, ..Default::default() })
-        })
-        .await
+        handle(async { ok(self.own_location(ctx.user_id()?).await?) }).await
     }
 
     async fn get_ghost_settings(

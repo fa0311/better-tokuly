@@ -55,6 +55,7 @@ pub mod link_preview;
 mod paced;
 mod process;
 mod recipe;
+pub mod remake;
 pub mod remote_av;
 pub mod screening;
 mod service;
@@ -284,6 +285,13 @@ impl Media {
         self.core.jobs.serve(TranscodeTurn, serve_options(self.cfg.video_concurrency), move |_: ProcessJob| {
             let media = media.clone();
             async move { media.run_transcode_turn().await.map(drop) }
+        });
+
+        let media = self.clone();
+        // Again after success: what is gone is gone.
+        self.core.jobs.serve(remake::OldRenditions, ServeOptions::default(), move |job: remake::Replaced| {
+            let media = media.clone();
+            async move { media.remove_replaced(job).await }
         });
 
         let media = self.clone();

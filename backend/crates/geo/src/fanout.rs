@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{prelude::*, presence};
-use tokuly_proto::geo::{FriendLocation, GeoEvent, VisitEvent, geo_event::Event};
+use tokuly_proto::geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event};
 use tokuly_social::graph;
 
 use crate::{
@@ -18,6 +18,7 @@ use crate::{
     places::{PUBLIC, PublicOwners},
     state::{Area, Pin, StayPlace},
     visibility::{self, SeenPin, Sight, Subject, ViewEnv, Viewer},
+    wheres::postable,
 };
 
 /// Label under which the blur key is derived from the server secret.
@@ -498,8 +499,8 @@ impl Geo {
         Ok(visibility::friend_view(&self.view_env(now, &public_owners), &subject, viewer))
     }
 
-    /// The owner's own pin, with nothing withheld.
-    pub(crate) async fn own_location(&self, owner: Uuid) -> AppResult<(Option<FriendLocation>, bool)> {
+    /// The owner's own pin, with nothing withheld, and whether what they post now gets its place.
+    pub(crate) async fn own_location(&self, owner: Uuid) -> AppResult<GetMyLocationResponse> {
         let ctx = self.ctx_of(owner).await?;
         let state = self.load_state(owner).await?;
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
@@ -509,7 +510,17 @@ impl Geo {
         let sharing = pin.is_some_and(|pin| pin.sharing);
         // Every place is named to oneself: nobody's age matters.
         let public_owners = PublicOwners::default();
-        Ok((visibility::own_view(&self.view_env(Utc::now(), &public_owners), &subject), sharing))
+        let now = Utc::now();
+        let posted_place = match postable(state.as_ref(), &ctx, now) {
+            Ok(_) => PostedPlace::POSTED_PLACE_READY,
+            Err(why) => why,
+        };
+        Ok(GetMyLocationResponse {
+            location: visibility::own_view(&self.view_env(now, &public_owners), &subject).into(),
+            sharing,
+            posted_place: posted_place.into(),
+            ..Default::default()
+        })
     }
 
     /// Where `viewer` has their friend `owner` on the map (see

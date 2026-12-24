@@ -5,7 +5,8 @@
 //! video/<asset_id>/
 //!   hls/master.m3u8                 adaptive playlist (the `hls_url`)
 //!   hls/<rung>/index.m3u8 …         H.264 renditions, fMP4 (CMAF) segments
-//!   hls/<rung>-av1/index.m3u8 …     optional AV1 rendition of the top rung
+//!   hls/<remake>/<rung>/…           renditions made later ([`crate::remake`])
+//!   hls/<remake>/<rung>-av1/…       the AV1 ladder of a large video, likewise
 //!   hls/audio/index.m3u8 …          AAC audio shared by all renditions
 //!   storyboard/storyboard.vtt …     seek-preview track and its sprite sheets
 //!   preview.webp                    short muted animated preview
@@ -41,7 +42,7 @@ use tokuly_proto::media::{Rendition, VideoInfo};
 
 use super::{
     ProcessError, ProcessResult, Progress, blocking,
-    encode::{AUDIO_DIR, Source},
+    encode::{AUDIO_DIR, Codec, Source},
     ffmpeg::{Args, AudioStream, Stage, VideoStream, timeout_for},
     hls::{self, Bitrates, MediaPlaylist},
     image,
@@ -200,12 +201,14 @@ fn list_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
 
 /// One finished HLS rendition, measured from the files ffmpeg wrote.
 struct Measured {
-    /// Directory name below `hls/`.
+    /// `Rendition.name`.
+    name: String,
+    /// Directory below `hls/`.
     dir: String,
     width: u32,
     height: u32,
     frame_rate: f64,
-    codec: &'static str,
+    codec: Codec,
     codecs: String,
     bitrates: Bitrates,
     short_side: u32,
@@ -240,25 +243,30 @@ struct Stream {
 }
 
 impl Stream {
-    fn master_playlist(&self) -> String {
-        let (h264, av1): (Vec<&Measured>, Vec<&Measured>) = self.renditions.iter().partition(|r| r.codec == "h264");
-        let ordered = hls::start_order(
-            h264,
+    /// The variants of one codec, as the master playlist lists them. Every
+    /// codec has every rung: most players choose a codec when they start and
+    /// keep to it, so one with only large rungs would leave them no way down.
+    fn variants(&self, codec: Codec) -> Vec<hls::Variant> {
+        hls::start_order(
+            self.renditions.iter().filter(|r| r.codec == codec).collect(),
             |r| r.short_side,
             |r| r.short_side <= START_RUNG && r.bitrates.average <= START_BITRATE,
         )
         .into_iter()
-        .chain(av1);
-        let variants: Vec<hls::Variant> = ordered
-            .map(|r| hls::Variant {
-                uri: format!("{}/index.m3u8", r.dir),
-                width: r.width,
-                height: r.height,
-                frame_rate: r.frame_rate,
-                codecs: r.codecs.clone(),
-                bitrates: r.bitrates,
-            })
-            .collect();
+        .map(|r| hls::Variant {
+            uri: format!("{}/index.m3u8", r.dir),
+            width: r.width,
+            height: r.height,
+            frame_rate: r.frame_rate,
+            codecs: r.codecs.clone(),
+            bitrates: r.bitrates,
+        })
+        .collect()
+    }
+
+    /// H.264, which everything plays, comes first.
+    fn master_playlist(&self) -> String {
+        let variants = [self.variants(Codec::H264), self.variants(Codec::Av1)].concat();
         hls::master_playlist(&variants, self.audio.as_ref())
     }
 
@@ -275,11 +283,11 @@ impl Stream {
         self.renditions
             .iter()
             .map(|r| Rendition {
-                name: r.dir.clone(),
+                name: r.name.clone(),
                 width: r.width as i32,
                 height: r.height as i32,
                 bitrate_kbps: (r.bitrates.average / 1000) as i32,
-                codec: r.codec.to_owned(),
+                codec: r.codec.label().to_owned(),
                 url: url(&format!("{}/index.m3u8", r.dir)),
                 ..Default::default()
             })
@@ -347,13 +355,12 @@ impl Media {
         tokio::fs::create_dir_all(&hls_dir).await?;
 
         // ── transcode ──
-        let h264_end =
-            if self.cfg.av1 && !early { (stage::FETCHED + stage::TRANSCODED) / 2 } else { stage::TRANSCODED };
-        let ladder_stage = Some(Stage { progress, duration, from: stage::FETCHED, to: h264_end });
+        let ladder_stage = Some(Stage { progress, duration, from: stage::FETCHED, to: stage::TRANSCODED });
         let poster_path = work.join("poster.png");
         let (rungs, top) = if early {
             let encoded = self.ffmpeg.encode_ladder(
                 &source,
+                Codec::H264,
                 |on_gpu| vec![first_rung(&ladder_for(on_gpu)).clone()],
                 &hls_dir,
                 ladder_stage,
@@ -364,15 +371,13 @@ impl Media {
             let (rungs, _) = tokio::try_join!(encoded, poster)?;
             (rungs, top)
         } else {
-            let rungs = self.ffmpeg.encode_ladder(&source, ladder_for, &hls_dir, ladder_stage, timeout).await?;
+            let rungs =
+                self.ffmpeg.encode_ladder(&source, Codec::H264, ladder_for, &hls_dir, ladder_stage, timeout).await?;
             let top = rungs[0].clone();
             self.ffmpeg.run(poster_args(&playlist_of(&hls_dir, &top), duration, &poster_path), None, timeout).await?;
             (rungs, top)
         };
-        let mut renditions = Vec::with_capacity(rungs.len() + 1);
-        for rung in &rungs {
-            renditions.push(self.measure_rendition(&hls_dir, &rung.name, "h264").await?);
-        }
+        let renditions = self.measure_ladder(&hls_dir, "", &rungs, Codec::H264).await?;
         // The encoder stops at the read limit; an output that got there came
         // from a longer source than every measurement showed, so it is
         // refused rather than kept cut down.
@@ -380,12 +385,8 @@ impl Media {
         if recipe::reached_read_limit(&self.live(), asset.asset_purpose(), encoded) {
             return Err(ProcessError::rejected("MEDIA_TOO_LONG", format!("{encoded:.0} s encoded")));
         }
-        if self.cfg.av1 && !early {
-            let av1_stage = Stage { progress, duration, from: h264_end, to: stage::TRANSCODED };
-            renditions.push(self.add_av1(&source, &top, &hls_dir, av1_stage, timeout).await?);
-        }
         let audio = match source.audio {
-            Some(_) => Some(self.measure_audio(&hls_dir).await?),
+            Some(_) => Some(self.measure_audio(&hls_dir, "").await?),
             None => None,
         };
         let stream = Stream { renditions, audio };
@@ -403,8 +404,11 @@ impl Media {
             self.make_storyboard(&sprites_from, smallest, duration, &storyboard_dir, timeout),
         )?;
 
-        let extras =
-            if early { None } else { Some(self.make_extras(work, &stream, &top, smallest, duration, timeout).await?) };
+        let extras = if early {
+            None
+        } else {
+            Some(self.make_extras(work, &hls_dir, &stream, &top, smallest, duration, timeout).await?)
+        };
         progress.set(stage::EXTRAS).await?;
 
         // ── publish ──
@@ -417,7 +421,7 @@ impl Media {
             uploads
                 .push((storyboard_dir.join(&relative), format!("{prefix}storyboard/{}", relative.to_string_lossy())));
         }
-        self.publish_video(asset, work, uploads, &stream, extras.as_ref(), progress).await?;
+        self.publish_video(asset, work, uploads, &stream.master_playlist(), extras.as_ref(), progress).await?;
 
         // ── describe ──
         let url = |path: &str| core.storage.media_url(&format!("{prefix}{path}"));
@@ -461,15 +465,14 @@ impl Media {
         let limit = recipe::read_limit_seconds(&self.live(), asset.asset_purpose());
         let source = Source { audio: None, ..upload.source(limit) };
 
-        let h264_end = if self.cfg.av1 { (stage::FETCHED + stage::TRANSCODED) / 2 } else { stage::TRANSCODED };
         let on_gpu = self.ffmpeg.encodes_on_gpu().await;
         let mut added = Vec::new();
         if !missing(on_gpu).is_empty() {
             // Into a directory of its own: a failed encode empties it.
             let new_dir = work.join("new");
             tokio::fs::create_dir_all(&new_dir).await?;
-            let ladder_stage = Some(Stage { progress, duration, from: stage::FETCHED, to: h264_end });
-            added = self.ffmpeg.encode_ladder(&source, missing, &new_dir, ladder_stage, timeout).await?;
+            let ladder_stage = Some(Stage { progress, duration, from: stage::FETCHED, to: stage::TRANSCODED });
+            added = self.ffmpeg.encode_ladder(&source, Codec::H264, missing, &new_dir, ladder_stage, timeout).await?;
             for rung in &added {
                 tokio::fs::rename(new_dir.join(&rung.name), hls_dir.join(&rung.name)).await?;
             }
@@ -482,34 +485,145 @@ impl Media {
         let (Some(top), Some(smallest)) = (rungs.first(), rungs.last()) else {
             return Err(ProcessError::transient("the ladder no longer has the first rendition"));
         };
-        let mut renditions = Vec::with_capacity(rungs.len() + 1);
-        for rung in &rungs {
-            renditions.push(self.measure_rendition(&hls_dir, &rung.name, "h264").await?);
-        }
-        let mut new_dirs: Vec<String> = added.iter().map(|rung| rung.name.clone()).collect();
-        if self.cfg.av1 {
-            let av1_stage = Stage { progress, duration, from: h264_end, to: stage::TRANSCODED };
-            let av1 = self.add_av1(&source, top, &hls_dir, av1_stage, timeout).await?;
-            new_dirs.push(av1.dir.clone());
-            renditions.push(av1);
-        }
-        let audio = if info.has_audio { Some(self.measure_audio(&hls_dir).await?) } else { None };
+        let renditions = self.measure_ladder(&hls_dir, "", &rungs, Codec::H264).await?;
+        let audio = if info.has_audio { Some(self.measure_audio(&hls_dir, "").await?) } else { None };
         let stream = Stream { renditions, audio };
         progress.set(stage::TRANSCODED).await?;
-        let extras = self.make_extras(work, &stream, top, smallest, duration, timeout).await?;
+        let extras = self.make_extras(work, &hls_dir, &stream, top, smallest, duration, timeout).await?;
         progress.set(stage::EXTRAS).await?;
 
         let prefix = store::video_prefix(asset.id);
         let mut uploads: Vec<(PathBuf, String)> = Vec::new();
-        for dir in new_dirs {
-            for relative in list_files(&hls_dir.join(&dir))? {
-                let relative = Path::new(&dir).join(relative);
+        for rung in &added {
+            for relative in list_files(&hls_dir.join(&rung.name))? {
+                let relative = Path::new(&rung.name).join(relative);
                 uploads.push((hls_dir.join(&relative), format!("{prefix}hls/{}", relative.to_string_lossy())));
             }
         }
-        self.publish_video(asset, work, uploads, &stream, Some(&extras), progress).await?;
+        self.publish_video(asset, work, uploads, &stream.master_playlist(), Some(&extras), progress).await?;
         let info = VideoInfo { width: top.width as i32, height: top.height as i32, ..info };
         Ok(self.describe_video(asset, info, &stream, Some(&extras)))
+    }
+
+    /// Whether a video whose best rendition has this short side gets an AV1
+    /// ladder beside the H.264 one.
+    fn wants_av1(&self, short_side: u32) -> bool {
+        self.cfg.av1 && short_side > self.cfg.av1_above
+    }
+
+    /// Makes the renditions of a READY video again ([`crate::remake`]): all of
+    /// them when they are of an older ladder, and the AV1 ladder a large one
+    /// has beside them. What there is goes on being served meanwhile. The new
+    /// renditions go to `dir`, a directory below `hls/` that nobody was told
+    /// of; then the master playlist, whose address never changes, names them.
+    /// The poster and the storyboard stay as they are: screening saw them.
+    pub(crate) async fn remake_video(
+        &self,
+        asset: &AssetRow,
+        dir: &str,
+        progress: &Progress,
+    ) -> ProcessResult<Processed> {
+        let core = &self.core;
+        let info = asset.video().ok_or_else(|| ProcessError::transient("a READY video without its description"))?;
+        let duration = info.duration_seconds;
+        let scratch = self.scratch_dir(asset.id)?;
+        let work = scratch.path();
+        let upload = self.fetch_video(asset, work).await?;
+        progress.set(stage::FETCHED).await?;
+        // It was measured and accepted when it was uploaded, whatever the limits are now.
+        let source = upload.source(None);
+        let timeout = timeout_for(duration);
+        let hls_dir = work.join("hls");
+        let new_dir = hls_dir.join(dir);
+        tokio::fs::create_dir_all(&new_dir).await?;
+        let halfway = (stage::FETCHED + stage::TRANSCODED) / 2;
+
+        let of_old_ladder = asset.ladder_version < ladder::VERSION;
+        let (rungs, audio) = if of_old_ladder {
+            let ladder_stage = Some(Stage { progress, duration, from: stage::FETCHED, to: halfway });
+            let ladder_for = |on_gpu| self.ladder_of(asset, &upload.video, on_gpu, u32::MAX);
+            let encoded = self.ffmpeg.encode_ladder(&source, Codec::H264, ladder_for, &new_dir, ladder_stage, timeout);
+            let rungs = encoded.await?;
+            let audio = if source.audio.is_some() { Some(self.measure_audio(&hls_dir, dir).await?) } else { None };
+            (rungs, audio)
+        } else {
+            let up_to = info.width.min(info.height).max(2) as u32;
+            let has = |rung: &Rung| info.renditions.iter().any(|r| r.codec == "h264" && r.name == rung.name);
+            let rungs = self.ladder_of(asset, &upload.video, true, up_to).into_iter().filter(has).collect();
+            let audio = match info.renditions.iter().find(|r| r.codec == "aac") {
+                Some(audio) => {
+                    let place =
+                        self.dir_of(asset, audio).ok_or_else(|| ProcessError::transient("a sound elsewhere"))?;
+                    self.fetch_renditions(asset, &[&place], &hls_dir).await?;
+                    let above = place.strip_suffix(AUDIO_DIR).unwrap_or_default().trim_end_matches('/');
+                    Some(self.measure_audio(&hls_dir, above).await?)
+                }
+                None => None,
+            };
+            (rungs, audio)
+        };
+        let (Some(top), Some(smallest)) = (rungs.first(), rungs.last()) else {
+            return Err(ProcessError::transient("no rung of the ladder is among the renditions"));
+        };
+        let mut renditions = Vec::new();
+        if of_old_ladder {
+            renditions.extend(self.measure_ladder(&hls_dir, dir, &rungs, Codec::H264).await?);
+        }
+        if self.wants_av1(top.width.min(top.height)) {
+            // Into a directory of its own: a failed encode empties it.
+            let av1_dir = work.join("av1");
+            tokio::fs::create_dir_all(&av1_dir).await?;
+            let silent = Source { audio: None, ..upload.source(None) };
+            let from = if of_old_ladder { halfway } else { stage::FETCHED };
+            let av1_stage = Some(Stage { progress, duration, from, to: stage::TRANSCODED });
+            let same = |_| rungs.clone();
+            self.ffmpeg.encode_ladder(&silent, Codec::Av1, same, &av1_dir, av1_stage, timeout).await?;
+            for rung in &rungs {
+                let name = Codec::Av1.rendition_name(rung);
+                tokio::fs::rename(av1_dir.join(&name), new_dir.join(&name)).await?;
+            }
+            renditions.extend(self.measure_ladder(&hls_dir, dir, &rungs, Codec::Av1).await?);
+        }
+        progress.set(stage::TRANSCODED).await?;
+
+        let prefix = store::video_prefix(asset.id);
+        let mut uploads = Vec::new();
+        for relative in list_files(&new_dir)? {
+            uploads.push((new_dir.join(&relative), format!("{prefix}hls/{dir}/{}", relative.to_string_lossy())));
+        }
+        let stream = Stream { renditions, audio };
+        if of_old_ladder {
+            let extras = self.make_extras(work, &new_dir, &stream, top, smallest, duration, timeout).await?;
+            self.publish_video(asset, work, uploads, &stream.master_playlist(), Some(&extras), progress).await?;
+            let info = VideoInfo {
+                width: top.width as i32,
+                height: top.height as i32,
+                frame_rate: top.frame_rate.as_f64(),
+                ..info
+            };
+            return Ok(Processed { av1_pending: false, ..self.describe_video(asset, info, &stream, Some(&extras)) });
+        }
+        let key = format!("{prefix}hls/{}", store::MASTER_PLAYLIST);
+        let master = core.storage.get(Bucket::Media, &key).await?;
+        let master = std::str::from_utf8(&master)
+            .ok()
+            .and_then(|master| hls::with_variants(master, &stream.variants(Codec::Av1), stream.audio.as_ref()))
+            .ok_or_else(|| ProcessError::transient("the master playlist cannot be read"))?;
+        self.publish_video(asset, work, uploads, &master, None, progress).await?;
+        let added = stream.describe(|file| core.storage.media_url(&format!("{prefix}hls/{file}")));
+        let mut info = info;
+        info.renditions.retain(|r| r.codec != Codec::Av1.label());
+        let sound = info.renditions.iter().position(|r| r.codec == "aac").unwrap_or(info.renditions.len());
+        info.renditions.splice(sound..sound, added.into_iter().filter(|r| r.codec == Codec::Av1.label()));
+        let url = if info.mp4_url.is_empty() { info.hls_url.clone() } else { info.mp4_url.clone() };
+        Ok(Processed { url, video: Some(info), ..Default::default() })
+    }
+
+    /// The directory of a rendition below `hls/`.
+    pub(crate) fn dir_of(&self, asset: &AssetRow, rendition: &Rendition) -> Option<String> {
+        let key = self.core.storage.media_key(&rendition.url)?;
+        let below = key.strip_prefix(&store::video_prefix(asset.id))?.strip_prefix("hls/")?;
+        Some(below.rsplit_once('/')?.0.to_owned())
     }
 
     /// The upload and what is in it.
@@ -537,12 +651,12 @@ impl Media {
     }
 
     /// Brings renditions that were stored before back into `hls_dir`.
-    async fn fetch_renditions(&self, asset: &AssetRow, names: &[&str], hls_dir: &Path) -> ProcessResult<()> {
+    async fn fetch_renditions(&self, asset: &AssetRow, dirs: &[&str], hls_dir: &Path) -> ProcessResult<()> {
         let storage = &self.core.storage;
-        for name in names {
-            let dir = hls_dir.join(name);
+        for dir in dirs {
+            let prefix = format!("{}hls/{dir}/", store::video_prefix(asset.id));
+            let dir = hls_dir.join(dir);
             tokio::fs::create_dir_all(&dir).await?;
-            let prefix = format!("{}hls/{name}/", store::video_prefix(asset.id));
             // Wherever they are, or on the way to: one that is copied is in its new place before it leaves the old one.
             let held = placement::held_key(&prefix);
             let shown = storage.list_prefix(Bucket::Media, &prefix).await?.into_iter().map(|key| (Bucket::Media, key));
@@ -562,22 +676,6 @@ impl Media {
         Ok(())
     }
 
-    /// Encodes the AV1 rendition of `rung` below `hls_dir`.
-    async fn add_av1(
-        &self,
-        source: &Source<'_>,
-        rung: &Rung,
-        hls_dir: &Path,
-        stage: Stage<'_>,
-        timeout: Duration,
-    ) -> ProcessResult<Measured> {
-        let name = format!("{}-av1", rung.name);
-        let out_dir = hls_dir.join(&name);
-        tokio::fs::create_dir_all(&out_dir).await?;
-        self.ffmpeg.encode_av1(source, rung, &out_dir, stage, timeout).await?;
-        self.measure_rendition(hls_dir, &name, "av1").await
-    }
-
     /// The sprite sheets and their index, into `out_dir`.
     async fn make_storyboard(
         &self,
@@ -595,27 +693,26 @@ impl Media {
         Ok(())
     }
 
-    /// The preview and the MP4, into `work`, and the loudness.
+    /// The preview and the MP4 of the renditions in `hls_dir`, into `work`, and the loudness.
+    #[allow(clippy::too_many_arguments)]
     async fn make_extras(
         &self,
         work: &Path,
+        hls_dir: &Path,
         stream: &Stream,
         top: &Rung,
         smallest: &Rung,
         duration: f64,
         timeout: Duration,
     ) -> ProcessResult<Extras> {
-        let hls_dir = work.join("hls");
         self.ffmpeg
-            .run(preview_args(&playlist_of(&hls_dir, smallest), smallest, duration, &work.join(PREVIEW)), None, timeout)
+            .run(preview_args(&playlist_of(hls_dir, smallest), smallest, duration, &work.join(PREVIEW)), None, timeout)
             .await?;
         let has_mp4 = duration <= MP4_MAX_SECONDS;
         let audio_playlist = hls_dir.join(AUDIO_DIR).join("index.m3u8");
         if has_mp4 {
             let audio_input = stream.audio.is_some().then_some(audio_playlist.as_path());
-            self.ffmpeg
-                .run(mp4_args(&playlist_of(&hls_dir, top), audio_input, &work.join(CLIP)), None, timeout)
-                .await?;
+            self.ffmpeg.run(mp4_args(&playlist_of(hls_dir, top), audio_input, &work.join(CLIP)), None, timeout).await?;
         }
         let loudness_lufs = if stream.audio.is_some() {
             self.measure_loudness(Args::new().input_playlist(&audio_playlist), timeout).await?
@@ -632,7 +729,7 @@ impl Media {
         asset: &AssetRow,
         work: &Path,
         mut uploads: Vec<(PathBuf, String)>,
-        stream: &Stream,
+        master_playlist: &str,
         extras: Option<&Extras>,
         progress: &Progress,
     ) -> ProcessResult<()> {
@@ -648,7 +745,7 @@ impl Media {
         self.upload_files(uploads, progress, stage::EXTRAS, 99).await?;
         progress.still_wanted().await?;
         let master = work.join("hls").join(store::MASTER_PLAYLIST);
-        tokio::fs::write(&master, stream.master_playlist()).await?;
+        tokio::fs::write(&master, master_playlist).await?;
         let key = format!("{prefix}hls/{}", store::MASTER_PLAYLIST);
         self.core
             .storage
@@ -671,16 +768,24 @@ impl Media {
         Processed {
             // Short clips play anywhere from the MP4; everything else streams.
             url: if info.mp4_url.is_empty() { info.hls_url.clone() } else { info.mp4_url.clone() },
-            video: Some(info),
             rest_pending: extras.is_none(),
+            av1_pending: extras.is_some() && self.wants_av1(info.width.min(info.height).max(0) as u32),
+            video: Some(info),
             ..Default::default()
         }
     }
 
     /// Reads back one rendition ffmpeg wrote: its real codec level, size and
     /// measured bitrates (the encoder only promised a ceiling).
-    async fn measure_rendition(&self, hls_dir: &Path, name: &str, codec: &'static str) -> ProcessResult<Measured> {
-        let dir = hls_dir.join(name);
+    async fn measure_rendition(
+        &self,
+        hls_dir: &Path,
+        below: &str,
+        name: String,
+        codec: Codec,
+    ) -> ProcessResult<Measured> {
+        let place = Path::new(below).join(&name);
+        let dir = hls_dir.join(&place);
         let playlist_path = dir.join("index.m3u8");
         let probe = self.ffmpeg.probe_output(&playlist_path).await?;
         let Some(video) = probe.video else {
@@ -688,13 +793,13 @@ impl Media {
         };
         let playlist = MediaPlaylist::parse(&tokio::fs::read_to_string(&playlist_path).await?);
         let bitrates = playlist.bitrates(|uri| std::fs::metadata(dir.join(uri)).map(|m| m.len()).unwrap_or(0));
-        let codecs = if codec == "av1" {
-            hls::av1_codec_string(video.level)
-        } else {
-            hls::h264_codec_string(&video.profile, video.level)
+        let codecs = match codec {
+            Codec::Av1 => hls::av1_codec_string(video.level),
+            Codec::H264 => hls::h264_codec_string(&video.profile, video.level),
         };
         Ok(Measured {
-            dir: name.to_owned(),
+            name,
+            dir: place.to_string_lossy().into_owned(),
             width: video.width,
             height: video.height,
             frame_rate: video.frame_rate,
@@ -706,11 +811,28 @@ impl Media {
         })
     }
 
-    async fn measure_audio(&self, hls_dir: &Path) -> ProcessResult<hls::Audio> {
-        let dir = hls_dir.join(AUDIO_DIR);
+    /// The renditions of `rungs` in `codec`, which are in the directory `below` of `hls_dir`.
+    async fn measure_ladder(
+        &self,
+        hls_dir: &Path,
+        below: &str,
+        rungs: &[Rung],
+        codec: Codec,
+    ) -> ProcessResult<Vec<Measured>> {
+        let mut measured = Vec::with_capacity(rungs.len());
+        for rung in rungs {
+            measured.push(self.measure_rendition(hls_dir, below, codec.rendition_name(rung), codec).await?);
+        }
+        Ok(measured)
+    }
+
+    async fn measure_audio(&self, hls_dir: &Path, below: &str) -> ProcessResult<hls::Audio> {
+        let place = Path::new(below).join(AUDIO_DIR);
+        let dir = hls_dir.join(&place);
         let playlist = MediaPlaylist::parse(&tokio::fs::read_to_string(dir.join("index.m3u8")).await?);
         let bitrates = playlist.bitrates(|uri| std::fs::metadata(dir.join(uri)).map(|m| m.len()).unwrap_or(0));
-        Ok(hls::Audio { uri: format!("{AUDIO_DIR}/index.m3u8"), codecs: hls::AAC_LC.to_owned(), channels: 2, bitrates })
+        let uri = format!("{}/index.m3u8", place.to_string_lossy());
+        Ok(hls::Audio { uri, codecs: hls::AAC_LC.to_owned(), channels: 2, bitrates })
     }
 
     /// Uploads `(local path, object key)` pairs to the media bucket, a few

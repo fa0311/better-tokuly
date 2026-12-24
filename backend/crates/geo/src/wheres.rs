@@ -49,7 +49,7 @@ use tokuly_core::{
 };
 use tokuly_proto::{
     common::SubjectType,
-    geo::{RemoveWhereRequest, RemoveWhereResponse, WhereService, remove_where_request::Target},
+    geo::{PostedPlace, RemoveWhereRequest, RemoveWhereResponse, WhereService, remove_where_request::Target},
 };
 use tokuly_social::graph;
 
@@ -613,6 +613,33 @@ impl Geo {
         self.who_saw(row.owner_id, &row.audience(), row.began(), friends).await
     }
 
+    /// Those of `owner`'s `where_ids` that at least one of `friends` (friends of theirs) may have
+    /// right now: [`Geo::who_may_have`] for many at once.
+    pub async fn had_by_any(&self, owner: Uuid, where_ids: &[Uuid], friends: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        if where_ids.is_empty() || friends.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let rows: Vec<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {WHERE_COLUMNS} FROM {WHERES} WHERE w.owner_id = $1 AND w.id = ANY($2)"
+        )))
+        .bind(owner)
+        .bind(where_ids)
+        .fetch_all(&self.core.db)
+        .await?;
+        let ctx = self.ctx_of(owner).await?;
+        let now = Utc::now();
+        let mut since = graph::friends_since_many(&self.core, owner, friends).await?;
+        since.retain(|friend, _| visibility::keeps_past(&ctx, *friend, now));
+        Ok(rows
+            .iter()
+            .filter(|row| {
+                let (audience, began) = (row.audience(), row.began());
+                row.named() || since.iter().any(|(friend, since)| had(&audience, began, *friend, *since))
+            })
+            .map(|row| row.id)
+            .collect())
+    }
+
     /// Those of `friends` who saw `owner` precisely at `began`, when that was
     /// `audience`, and whom they do not hide from now.
     pub(crate) async fn who_saw(
@@ -1045,6 +1072,27 @@ async fn withdrawn_from_some(conn: &mut PgConnection, owner_id: Uuid, where_ids:
     Ok(())
 }
 
+/// What something `ctx`'s owner posts at `now` says of where it happened: their last position with
+/// who sees it, or why it says nothing. The one check for what is posted ([`Whereabouts::here`]) and
+/// for what the author is told before ([`Geo::own_location`]).
+pub(crate) fn postable<'a>(
+    state: Option<&'a LiveState>,
+    ctx: &OwnerCtx,
+    now: DateTime<Utc>,
+) -> Result<(&'a LiveState, Audience), PostedPlace> {
+    if !ctx.active || !ctx.privacy.share_posts_on_map {
+        return Err(PostedPlace::POSTED_PLACE_OFF);
+    }
+    let state = state
+        .filter(|state| !state.mocked && visibility::is_live(&state.pin, now))
+        .ok_or(PostedPlace::POSTED_PLACE_NO_POSITION)?;
+    let audience = Audience::of(ctx, now);
+    if audience.is_nobody() {
+        return Err(PostedPlace::POSTED_PLACE_SEEN_BY_NOBODY);
+    }
+    Ok((state, audience))
+}
+
 #[async_trait]
 impl Whereabouts for Geo {
     async fn here(&self, owner: Uuid, acted_at: Time) -> AppResult<Option<Spot>> {
@@ -1055,18 +1103,9 @@ impl Whereabouts for Geo {
         }
         // The position before the rules: whoever these let see it saw it then.
         // The other way round a freeze and a step in between would show it.
-        let Some(state) = self.load_state(owner).await? else { return Ok(None) };
+        let state = self.load_state(owner).await?;
         let ctx = self.ctx_of(owner).await?;
-        if !ctx.active || !ctx.privacy.share_posts_on_map {
-            return Ok(None);
-        }
-        if state.mocked || !visibility::is_live(&state.pin, now) {
-            return Ok(None);
-        }
-        let audience = Audience::of(&ctx, now);
-        if audience.is_nobody() {
-            return Ok(None);
-        }
+        let Ok((state, audience)) = postable(state.as_ref(), &ctx, now) else { return Ok(None) };
         let trip_id = ctx.trip.as_ref().map(|trip| trip.id);
         Ok(Some(Spot::seal(Recording {
             trip_id,

@@ -146,8 +146,10 @@ pub struct AssetRow {
     pub part_count: i32,
     pub progress: i32,
     pub error: String,
-    /// Times a worker started processing this asset.
+    /// Times a worker started on the step this asset is in.
     pub attempts: i32,
+    /// The ladder its renditions were made by (`process::ladder::VERSION`).
+    pub(crate) ladder_version: i32,
     /// Main rendition. For private files this is filled in on read with a
     /// presigned URL (the column itself stays empty).
     pub url: String,
@@ -177,7 +179,7 @@ macro_rules! asset_columns {
     ($results:literal) => {
         concat!(
             "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
-             part_size, part_count, progress, error, attempts, ",
+             part_size, part_count, progress, error, attempts, ladder_version, ",
             $results,
             ", holder_count, held_at IS NOT NULL AS held, \
              (withdrawn_at IS NOT NULL OR taken_down_by IS NOT NULL) AS withdrawn, timed, \

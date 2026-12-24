@@ -2,7 +2,7 @@
 //! with and how.
 //!
 //! Every video the server encodes goes through here: the H.264 ladder and
-//! the AV1 rendition of an upload ([`super::video`]) and the re-encoded cut
+//! the AV1 ladder of an upload ([`super::video`]) and the re-encoded cut
 //! of a live clip (`tokuly_live::clips`). The encoder, its arguments and
 //! what happens when an encode fails are decided in this module only; no
 //! other module or crate names a video encoder
@@ -198,17 +198,27 @@ impl Hardware {
     }
 }
 
+/// What a rendition is encoded as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Codec {
+pub(crate) enum Codec {
     H264,
     Av1,
 }
 
 impl Codec {
-    fn label(self) -> &'static str {
+    /// The name in logs, metrics and `Rendition.codec`.
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::H264 => "h264",
             Self::Av1 => "av1",
+        }
+    }
+
+    /// The name of a rung in this codec, which is its directory too.
+    pub(crate) fn rendition_name(self, rung: &Rung) -> String {
+        match self {
+            Self::H264 => rung.name.clone(),
+            Self::Av1 => format!("{}-av1", rung.name),
         }
     }
 }
@@ -383,14 +393,27 @@ fn codec_args(encoder: &Encoder, codec: Codec, x264_preset: &str, av1_threads: u
 }
 
 /// Rate control of one output stream: a quality target below a ceiling
-/// where the encoder has one (x264's CRF, NVENC's CQ), a target bitrate
-/// below it otherwise. `crf` is on x264's scale.
-fn rate_args(encoder: &Encoder, index: Option<usize>, crf: u32, max_bitrate_kbps: u32, gop: u32) -> Vec<String> {
+/// where the encoder has one (x264's and SVT-AV1's CRF, NVENC's CQ), a target
+/// bitrate below it otherwise. `crf` and `max_bitrate_kbps` are H.264's.
+fn rate_args(
+    encoder: &Encoder,
+    codec: Codec,
+    index: Option<usize>,
+    crf: u32,
+    max_bitrate_kbps: u32,
+    gop: u32,
+) -> Vec<String> {
+    let (crf, max_bitrate_kbps) = match codec {
+        Codec::H264 => (crf, max_bitrate_kbps),
+        Codec::Av1 => (crf + AV1_CRF_OFFSET, max_bitrate_kbps * AV1_BITRATE_PERCENT / 100),
+    };
     let mut args = Vec::new();
     match encoder {
         Encoder::Software => {
             args.extend(stream_option("crf", index, crf));
-            args.extend(stream_option("keyint_min", index, gop));
+            if codec == Codec::H264 {
+                args.extend(stream_option("keyint_min", index, gop));
+            }
         }
         Encoder::Hardware(Hardware::Nvenc { .. }) => {
             args.extend(stream_option("cq", index, crf + NVENC_CQ_OFFSET));
@@ -438,14 +461,25 @@ fn ladder_graphs(source: &Source<'_>, rungs: &[Rung], sink: &str) -> Vec<String>
     vec![graph]
 }
 
+/// `-threads N` for encoders and filters, when a limit is configured.
+fn thread_args(threads: u32) -> Vec<String> {
+    let threads = threads.to_string();
+    if threads == "0" {
+        return Vec::new();
+    }
+    ["-threads", &threads, "-filter_threads", &threads].map(str::to_owned).into()
+}
+
 /// One ffmpeg invocation that decodes the source once and encodes `rungs`
-/// as H.264 into `hls_dir/<name>/`, with the audio when `with_audio`.
+/// as `codec` into `hls_dir/<name>/`, with the audio when `with_audio`.
+#[allow(clippy::too_many_arguments)]
 fn ladder_args(
     source: &Source<'_>,
     rungs: &[Rung],
     encoder: &Encoder,
+    codec: Codec,
     x264_preset: &str,
-    threads: &[String],
+    threads: u32,
     with_audio: bool,
     hls_dir: &Path,
 ) -> Args {
@@ -468,17 +502,23 @@ fn ladder_args(
         args = args.arg("-map").arg(format!("0:{}", audio.index));
     }
 
-    args = args.args(codec_args(encoder, Codec::H264, x264_preset, 0, 0)).args(force_key_frames());
+    // SVT-AV1 has one GOP length for the command: it encodes one rung at a time (`passes_of`).
+    let gop = rungs.first().map_or(0, |rung| rung.frame_rate.frames_per_segment());
+    args = args.args(codec_args(encoder, codec, x264_preset, threads, gop));
+    if (encoder, codec) != (&Encoder::Software, Codec::Av1) {
+        args = args.args(force_key_frames());
+    }
     let mut stream_map = Vec::new();
     for (index, rung) in rungs.iter().enumerate() {
         let gop = rung.frame_rate.frames_per_segment();
-        args = args.args(rate_args(encoder, Some(index), rung.crf, rung.max_bitrate_kbps, gop));
+        args = args.args(rate_args(encoder, codec, Some(index), rung.crf, rung.max_bitrate_kbps, gop));
         if matches!(hardware, Some(Hardware::Nvenc { .. })) && rung.width.min(rung.height) > NVENC_LARGE_SHORT_SIDE {
             args = args.args(stream_option("preset", Some(index), NVENC_LARGE_PRESET));
         }
+        let name = codec.rendition_name(rung);
         stream_map.push(match audio {
-            Some(_) => format!("v:{index},agroup:aud,name:{}", rung.name),
-            None => format!("v:{index},name:{}", rung.name),
+            Some(_) => format!("v:{index},agroup:aud,name:{name}"),
+            None => format!("v:{index},name:{name}"),
         });
     }
     if audio.is_some() {
@@ -487,42 +527,11 @@ fn ladder_args(
         stream_map.push(format!("a:0,agroup:aud,name:{AUDIO_DIR},default:yes"));
     }
     args = args
-        .args(threads)
+        .args(thread_args(threads))
         .strip_metadata()
         .args(["-max_muxing_queue_size", "4096", "-var_stream_map"])
         .arg(stream_map.join(" "));
     hls_output(args, &hls_dir.join("%v").join("seg_%05d.m4s"), &hls_dir.join("%v").join("index.m3u8"))
-}
-
-/// The AV1 rendition of one rung (video only; it shares the AAC audio).
-fn av1_args(source: &Source<'_>, rung: &Rung, encoder: &Encoder, threads: u32, out_dir: &Path) -> Args {
-    let gop = rung.frame_rate.frames_per_segment();
-    let hardware = match encoder {
-        Encoder::Hardware(hardware) => Some(hardware),
-        Encoder::Software => None,
-    };
-    let filter =
-        format!("{}{}", source.frame_filters(), rung_filter(rung, hardware.map_or("format=yuv420p", Hardware::sink)));
-    let mut args = Args::new()
-        .args(hardware.map(Hardware::device_args).unwrap_or_default())
-        .input_up_to(source.path, source.limit)
-        .arg("-map")
-        .arg(format!("0:{}", source.video.index))
-        .args(["-an", "-vf"])
-        .arg(filter)
-        .args(codec_args(encoder, Codec::Av1, "", threads, gop));
-    args = match encoder {
-        // Quality only, as before: AV1 at this CRF stays well below the rung's ceiling.
-        Encoder::Software => args.args(["-crf", "32", "-g"]).arg(gop.to_string()),
-        Encoder::Hardware(_) => args.args(force_key_frames()).args(rate_args(
-            encoder,
-            None,
-            rung.crf + AV1_CRF_OFFSET,
-            rung.max_bitrate_kbps * AV1_BITRATE_PERCENT / 100,
-            gop,
-        )),
-    };
-    hls_output(args.strip_metadata(), &out_dir.join("seg_%05d.m4s"), &out_dir.join("index.m3u8"))
 }
 
 /// A span cut out of a recording or a video, re-encoded as an MP4 that
@@ -568,7 +577,7 @@ fn trial_args(hardware: &Hardware, codec: Codec) -> Args {
         .args(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30", "-frames:v", "8", "-vf"])
         .arg(filter)
         .args(codec_args(&encoder, codec, "", 0, 30))
-        .args(rate_args(&encoder, None, 23, 500, 30))
+        .args(rate_args(&encoder, codec, None, 23, 500, 30))
         .args(["-f", "null", "-"])
 }
 
@@ -811,7 +820,7 @@ impl Ffmpeg {
         permit
     }
 
-    /// Encodes every H.264 rung of `source`, and its audio, into
+    /// Encodes every rung of `source` as `codec`, and its audio, into
     /// `hls_dir/<name>/` (an empty directory of this encode's own), and
     /// returns the rungs it made. `rungs(on_gpu)` is the ladder for what
     /// encodes it, which is only known for certain here: a hardware encoder
@@ -819,54 +828,32 @@ impl Ffmpeg {
     pub(crate) async fn encode_ladder(
         &self,
         source: &Source<'_>,
+        codec: Codec,
         rungs: impl Fn(bool) -> Vec<Rung>,
         hls_dir: &Path,
         stage: Option<Stage<'_>>,
         timeout: Duration,
     ) -> ProcessResult<Vec<Rung>> {
         let (on_gpu, on_cpu) = (rungs(true), rungs(false));
-        let threads = self.thread_args();
+        let threads = self.threads();
         let preset = &self.encoding.settings.x264_preset;
         let encoder = self
-            .encode(
-                Codec::H264,
-                Hardware::fits(&on_gpu),
-                on_gpu.len(),
-                Some(hls_dir),
-                stage,
-                timeout,
-                |encoder, sessions| {
-                    let rungs = if *encoder == Encoder::Software { &on_cpu } else { &on_gpu };
-                    // One pass per as many rungs as sessions are held; the audio with the first.
-                    rungs
-                        .chunks(sessions.max(1))
-                        .enumerate()
-                        .map(|(index, chunk)| {
-                            ladder_args(source, chunk, encoder, preset, &threads, index == 0, hls_dir)
-                        })
-                        .collect()
-                },
-            )
+            .encode(codec, Hardware::fits(&on_gpu), on_gpu.len(), Some(hls_dir), stage, timeout, |encoder, sessions| {
+                let software = *encoder == Encoder::Software;
+                let rungs = if software { &on_cpu } else { &on_gpu };
+                // One pass per as many rungs as sessions are held; the audio with the first.
+                // SVT-AV1 takes gigabytes for a large picture and all cores for each: one at a time.
+                let at_once = if software && codec == Codec::Av1 { 1 } else { sessions.max(1) };
+                rungs
+                    .chunks(at_once)
+                    .enumerate()
+                    .map(|(index, chunk)| {
+                        ladder_args(source, chunk, encoder, codec, preset, threads, index == 0, hls_dir)
+                    })
+                    .collect()
+            })
             .await?;
         Ok(if encoder == Encoder::Software { on_cpu } else { on_gpu })
-    }
-
-    /// Encodes the AV1 rendition of one rung into `out_dir` (an empty
-    /// directory of this encode's own).
-    pub(crate) async fn encode_av1(
-        &self,
-        source: &Source<'_>,
-        rung: &Rung,
-        out_dir: &Path,
-        stage: Stage<'_>,
-        timeout: Duration,
-    ) -> ProcessResult<()> {
-        let fits = Hardware::fits(std::slice::from_ref(rung));
-        self.encode(Codec::Av1, fits, 1, Some(out_dir), Some(stage), timeout, |encoder, _| {
-            vec![av1_args(source, rung, encoder, self.threads(), out_dir)]
-        })
-        .await?;
-        Ok(())
     }
 
     /// Re-encodes a cut (see [`cut_args`] for `input`) into the MP4 `out`.
@@ -1016,8 +1003,16 @@ mod tests {
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
-        let joined =
-            joined(ladder_args(&source, &rungs, &Encoder::Software, "veryfast", &[], true, Path::new("/work/hls")));
+        let joined = joined(ladder_args(
+            &source,
+            &rungs,
+            &Encoder::Software,
+            Codec::H264,
+            "veryfast",
+            0,
+            true,
+            Path::new("/work/hls"),
+        ));
         assert!(joined.contains("-protocol_whitelist file -i /work/source"), "{joined}");
         assert!(
             joined.contains(
@@ -1047,10 +1042,19 @@ mod tests {
             Source { path: Path::new("/work/source"), video: &video, audio: None, tonemap: false, limit: Some(61.0) };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
         for encoder in [Encoder::Software, nvenc()] {
-            let ladder = joined(ladder_args(&source, &rungs, &encoder, "veryfast", &[], true, Path::new("/work/hls")));
+            let ladder = joined(ladder_args(
+                &source,
+                &rungs,
+                &encoder,
+                Codec::H264,
+                "veryfast",
+                0,
+                true,
+                Path::new("/work/hls"),
+            ));
             assert!(ladder.starts_with("-t 61.000 -protocol_whitelist file -i /work/source"), "{ladder}");
-            let av1 = joined(av1_args(&source, &rungs[0], &encoder, 0, Path::new("/work/hls/av1")));
-            assert!(av1.contains("-t 61.000 -protocol_whitelist file -i /work/source"), "{av1}");
+            let av1 = joined(ladder_args(&source, &rungs, &encoder, Codec::Av1, "", 0, true, Path::new("/work/hls")));
+            assert!(av1.starts_with("-t 61.000 -protocol_whitelist file -i /work/source"), "{av1}");
         }
     }
 
@@ -1059,14 +1063,14 @@ mod tests {
         let interlaced = video(true);
         let source = Source { path: Path::new("/s"), video: &interlaced, audio: None, tonemap: true, limit: None };
         let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
-        let threads = ["-threads".to_owned(), "2".to_owned()];
-        let software = joined(ladder_args(&source, rungs, &Encoder::Software, "fast", &threads, true, Path::new("/h")));
+        let software =
+            joined(ladder_args(&source, rungs, &Encoder::Software, Codec::H264, "fast", 2, true, Path::new("/h")));
         let filters = "[0:0]yadif,zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,";
         assert!(software.contains(&format!("{filters}split=1[s0]")), "{software}");
         assert!(!software.contains("-c:a") && !software.contains("agroup"), "no audio stream to encode: {software}");
         assert!(software.contains("-threads 2"));
         // A hardware encoder gets the same frames from the same filters.
-        let hardware = joined(ladder_args(&source, rungs, &nvenc(), "fast", &threads, true, Path::new("/h")));
+        let hardware = joined(ladder_args(&source, rungs, &nvenc(), Codec::H264, "fast", 2, true, Path::new("/h")));
         assert!(hardware.contains(&format!("{filters}split=1[s0];[s0]scale=1280:720:flags=lanczos")), "{hardware}");
     }
 
@@ -1077,7 +1081,8 @@ mod tests {
         let source =
             Source { path: Path::new("/work/source"), video: &video, audio: Some(&audio), tonemap: false, limit: None };
         let rungs = ladder(1280, 720, 30.0, up_to(1080));
-        let joined = joined(ladder_args(&source, &rungs, &nvenc(), "veryfast", &[], true, Path::new("/work/hls")));
+        let joined =
+            joined(ladder_args(&source, &rungs, &nvenc(), Codec::H264, "veryfast", 0, true, Path::new("/work/hls")));
         assert!(
             joined.contains(
                 "-filter_complex [0:0]scale=1280:720:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v0] -filter_complex [0:0]scale=854:480:flags=lanczos,setsar=1,fps=30/1,format=yuv420p[v1] -filter_complex"
@@ -1093,13 +1098,23 @@ mod tests {
 
         // The largest rung alone gets the faster preset.
         let rungs = ladder(3840, 2160, 30.0, up_to(2160));
-        let large = super::tests::joined(ladder_args(&source, &rungs, &nvenc(), "", &[], true, Path::new("/h")));
+        let large =
+            super::tests::joined(ladder_args(&source, &rungs, &nvenc(), Codec::H264, "", 0, true, Path::new("/h")));
         assert!(large.contains("-preset p6 ") && large.contains("-preset:v:0 p4"), "{large}");
         assert!(!large.contains("-preset:v:1"), "{large}");
 
         // An older card: no B-frame references.
         let plain = Encoder::Hardware(Hardware::Nvenc { rich: false });
-        let joined = super::tests::joined(ladder_args(&source, &rungs, &plain, "veryfast", &[], true, Path::new("/h")));
+        let joined = super::tests::joined(ladder_args(
+            &source,
+            &rungs,
+            &plain,
+            Codec::H264,
+            "veryfast",
+            0,
+            true,
+            Path::new("/h"),
+        ));
         assert!(joined.contains("-c:v h264_nvenc") && !joined.contains("b_ref_mode"), "{joined}");
     }
 
@@ -1113,7 +1128,9 @@ mod tests {
         let passes: Vec<String> = rungs
             .chunks(3)
             .enumerate()
-            .map(|(index, chunk)| joined(ladder_args(&source, chunk, &nvenc(), "", &[], index == 0, Path::new("/h"))))
+            .map(|(index, chunk)| {
+                joined(ladder_args(&source, chunk, &nvenc(), Codec::H264, "", 0, index == 0, Path::new("/h")))
+            })
             .collect();
         assert_eq!(passes.len(), 2);
         assert!(passes[0].contains("v:0,agroup:aud,name:720p v:1,agroup:aud,name:480p v:2,agroup:aud,name:360p a:0,agroup:aud,name:audio,default:yes"), "{}", passes[0]);
@@ -1129,12 +1146,33 @@ mod tests {
     }
 
     #[test]
+    fn av1_has_the_rungs_of_h264_in_fewer_bits() {
+        let video = video(false);
+        let source = Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, limit: None };
+        let rungs = ladder(3840, 2160, 30.0, up_to(2160));
+        let av1 = |rungs: &[Rung], encoder: &Encoder, threads| {
+            joined(ladder_args(&source, rungs, encoder, Codec::Av1, "", threads, true, Path::new("/h")))
+        };
+        let hardware = av1(&rungs, &nvenc(), 0);
+        assert!(hardware.contains("-c:v av1_nvenc -preset p6") && !hardware.contains("-profile:v"), "{hardware}");
+        // 14 150 kbit/s for H.264 at this size.
+        assert!(hardware.contains("-cq:v:0 34 -maxrate:v:0 8490k -bufsize:v:0 16980k -g:v:0 120"), "{hardware}");
+        assert!(hardware.contains("v:0,name:2160p-av1 v:1,name:1440p-av1"), "{hardware}");
+        assert!(hardware.contains("-force_key_frames expr:gte(t,n_forced*4)"), "{hardware}");
+        let software = av1(&rungs[..1], &Encoder::Software, 2);
+        assert!(software.contains("-c:v libsvtav1 -preset 8 -svtav1-params keyint=120:scd=0:lp=2"), "{software}");
+        assert!(software.contains("-crf:v:0 30 -maxrate:v:0 8490k"), "{software}");
+        assert!(!software.contains("force_key_frames"), "its GOP is closed and fixed: {software}");
+    }
+
+    #[test]
     fn intel_and_amd_encoders_get_a_bitrate_below_the_ceiling() {
         let video = video(false);
         let source = Source { path: Path::new("/s"), video: &video, audio: None, tonemap: false, limit: None };
         let rungs = &ladder(1280, 720, 30.0, up_to(1080))[..1];
         let vaapi = Encoder::Hardware(Hardware::Vaapi { device: "/dev/dri/renderD129".into() });
-        let joined = super::tests::joined(ladder_args(&source, rungs, &vaapi, "", &[], true, Path::new("/h")));
+        let joined =
+            super::tests::joined(ladder_args(&source, rungs, &vaapi, Codec::H264, "", 0, true, Path::new("/h")));
         assert!(joined.starts_with("-vaapi_device /dev/dri/renderD129 -protocol_whitelist file -i /s"), "{joined}");
         assert!(joined.contains("fps=30/1,format=nv12,hwupload[v0]"), "{joined}");
         assert!(joined.contains("-c:v h264_vaapi -rc_mode VBR -profile:v high"), "{joined}");
@@ -1143,8 +1181,9 @@ mod tests {
             &source,
             rungs,
             &Encoder::Hardware(Hardware::Qsv),
+            Codec::H264,
             "",
-            &[],
+            0,
             true,
             Path::new("/h"),
         ));
@@ -1322,7 +1361,7 @@ mod tests {
         let source = Source { path: Path::new("/in.mp4"), video: &video, audio: None, tonemap: false, limit: None };
         let rungs = |on_gpu| ladder(3840, 2160, 30.0, up_to(if on_gpu { 2160 } else { 1080 }));
         let hls = dir.path().join("hls");
-        let made = ffmpeg.encode_ladder(&source, rungs, &hls, None, Duration::from_secs(5)).await.unwrap();
+        let made = ffmpeg.encode_ladder(&source, Codec::H264, rungs, &hls, None, Duration::from_secs(5)).await.unwrap();
         assert_eq!(made, rungs(false), "what is measured and published is what the CPU made");
         let encodes: Vec<String> = runs(dir.path()).into_iter().filter(|run| run.contains("/in.mp4")).collect();
         assert!(encodes[0].contains("h264_nvenc") && encodes[0].contains("name:2160p"), "{encodes:?}");
