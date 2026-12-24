@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { type Api, fromDate, geo } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
@@ -183,7 +184,7 @@ export async function refreshAccess(): Promise<void> {
 }
 
 /** The account says yes: the OS asks for "while using the app" first, if it has not yet. */
-export async function turnOn(): Promise<void> {
+export async function turnOn(queryClient: QueryClient): Promise<void> {
   const { userId } = useSharing.getState();
   if (!userId) return;
   const account = api();
@@ -201,7 +202,7 @@ export async function turnOn(): Promise<void> {
   // as the account that was asked, never as one that took over while the prompt was open.
   if (api() !== account) return;
   try {
-    await liftSharingDefault(account.service(geo.LocationService));
+    await liftSharingDefault(account.service(geo.LocationService), queryClient);
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
   }

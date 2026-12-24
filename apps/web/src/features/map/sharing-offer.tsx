@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { MapPin, MapPinOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { usePermission } from "#/components/permission";
@@ -27,6 +28,7 @@ export function SharingOffer({ className }: { className?: string }) {
   const permission = answered ?? watched;
   const choice = useSharing((state) => state.choice);
   const { start, stop } = useSharing();
+  const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
   const reachesFriends = useSharingState() !== "undelivered";
 
@@ -46,7 +48,7 @@ export function SharingOffer({ className }: { className?: string }) {
   const turnOn = async () => {
     const answer = await requestPermission("location");
     setAnswered(answer);
-    if (answer === "granted") start();
+    if (answer === "granted") start(queryClient);
   };
 
   return (

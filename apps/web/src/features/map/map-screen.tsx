@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
@@ -784,6 +784,7 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
   const { t } = useTranslation(["map", "permissions"]);
   const state = useSharingState();
   const { start, confirmStop, stopFailed } = useSharing();
+  const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
   if (state === "sharing" || state === "starting") return null;
   // This device stopped sending (a stop, a revoked permission) but the server never heard:
@@ -806,7 +807,7 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
     ? () => void confirmStop()
     : state === "sessionEnded"
       ? () => window.location.reload()
-      : start;
+      : () => start(queryClient);
   return (
     <div
       className={cn(
