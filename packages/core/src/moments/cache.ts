@@ -145,6 +145,25 @@ export function forgetUserMoments(queryClient: QueryClient, userId: string): voi
   }
 }
 
+/** Where these moments were taken is not for the caller any more: they stay, off the map. */
+export function dropMomentPlaces(
+  queryClient: QueryClient,
+  gone: (moment: moments.Moment) => boolean,
+): void {
+  const placeless = (moment: moments.Moment) =>
+    moment.where && gone(moment) ? { ...moment, where: undefined } : moment;
+  editMoments(queryClient, (list) => {
+    const next = list.map(placeless);
+    return next.some((moment, index) => moment !== list[index]) ? next : list;
+  });
+  for (const { id } of cachedMoments(queryClient).filter(gone))
+    pushTo<moments.Moment>(queryClient, momentKeys.moment(id), placeless);
+  pushTo<moments.GetTodayResponse>(queryClient, momentKeys.today, (today) => {
+    const mine = today.mine && placeless(today.mine);
+    return mine === today.mine ? today : { ...today, mine };
+  });
+}
+
 /** What a pushed `MomentsEvent` changes in the cache. */
 export function applyMomentsEvent(
   queryClient: QueryClient,

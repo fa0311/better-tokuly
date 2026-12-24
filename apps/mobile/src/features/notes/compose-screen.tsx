@@ -55,6 +55,7 @@ import { sentState } from "#/features/media/upload-stage";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
@@ -357,6 +358,7 @@ function Composer({
   const [pickingEmoji, setPickingEmoji] = useState(false);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState<"post" | "draft">();
+  const map = useOnTheMap();
   const [idempotencyKey] = useState(() => randomUUID());
   // The words are kept on the device as they are typed, until they are posted or thrown away.
   useEffect(() => {
@@ -464,6 +466,7 @@ function Composer({
         const drafts = draftClient();
         const posted = await postNote(queryClient, client, {
           ...draftContent(await stampIdToKeep()),
+          onMap: map.onMap,
           idempotencyKey,
         });
         if (draft) await drafts.deleteDraft({ draftId: draft.id }).catch(() => {});
@@ -707,8 +710,11 @@ function Composer({
             />
           )}
         </KeyboardAwareScrollView>
+        <View className="border-t border-line bg-surface px-2 pt-2">
+          <OnTheMapSwitch place={map} idle={scheduleAt !== undefined} />
+        </View>
         {/* The tools, then what is done with the note; on a narrow phone the two wrap. */}
-        <View className="flex-row flex-wrap items-center gap-1 border-t border-line bg-surface px-2 py-2">
+        <View className="flex-row flex-wrap items-center gap-1 bg-surface px-2 py-2">
           <Pressable
             testID="note-add-photo"
             accessibilityRole="button"

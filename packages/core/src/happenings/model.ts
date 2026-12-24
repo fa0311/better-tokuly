@@ -27,6 +27,12 @@ export interface Happening {
   user?: common.UserSummary;
   /** Where it is drawn: at the person's pin, or at a point the server gave this viewer. */
   at: "pin" | Point;
+  /**
+   * Where the server says it happened (`common.v1.Where`): the ID to take it
+   * off the map by, and whether that is where its person was or a place it is
+   * about. Unset for what is recorded nowhere: a call, a plan's flag.
+   */
+  where?: { id: string; is: "person" | "place" };
   startedAt: number;
   /** When it was over, if it was; a planned thing may lie ahead. */
   endedAt?: number;
@@ -34,6 +40,8 @@ export interface Happening {
   allDay?: boolean;
   /** The path in the product it opens; empty for what has no page and plays in its person's reel. */
   path: string;
+  /** The ID of the thing itself (the story, the note), where it has one. */
+  subjectId?: string;
   /** What it is in one glyph. */
   emoji: string;
   /** Its picture, if it has one that this viewer may see. */
@@ -48,29 +56,17 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /**
- * How long each kind stays after it began. What ends by itself (a stream, a
- * call, a plan) stays until its end; the rest fades from the map while it
- * remains where it always was in the product.
+ * What was posted stays on the map this long, as the server lists it. What
+ * ends by itself (a stream, a call, a plan) stays until its end.
  */
-export const STAYS_MS: Record<HappeningKind, number> = {
-  live: Number.POSITIVE_INFINITY,
-  together: Number.POSITIVE_INFINITY,
-  plan: Number.POSITIVE_INFINITY,
-  story: 24 * HOUR,
-  post: 6 * HOUR,
-  other: 3 * HOUR,
-};
-/** What was posted at a place stays there longer: the place is what is looked at. */
-export const PLACE_STAYS_MS = 48 * HOUR;
+export const STAYS_MS = 48 * HOUR;
+/** A story is gone from everywhere after its day. */
+export const STORY_LASTS_MS = 24 * HOUR;
+const ENDS_BY_ITSELF: ReadonlySet<HappeningKind> = new Set(["live", "together", "plan"]);
 /** A plan or an event stands on the map this long before it begins. */
 export const AHEAD_MS = 72 * HOUR;
 /** Younger than this, a thing that comes onto the layer pops; older, it is simply there. */
 export const FRESH_MS = 10 * MINUTE;
-
-function stays(happening: Happening): number {
-  const kind = STAYS_MS[happening.kind];
-  return happening.at === "pin" ? kind : Math.max(kind, PLACE_STAYS_MS);
-}
 
 /** A person as the viewer sees them right now: where, and as of when. */
 export interface Sight extends Point {
@@ -78,12 +74,17 @@ export interface Sight extends Point {
   seenAt: number;
 }
 
+/** Whether the viewer has a precise pin of this person, however old: a silent phone is one too. */
+function isShown(location: geo.FriendLocation | undefined): boolean {
+  return Boolean(location?.position && !isBlurred(location) && !location.sharingPaused);
+}
+
 /**
  * Whether, and as of when, the viewer sees this person precisely. `null` for
- * a pin that is blurred, paused, old or not there: nothing of theirs is drawn.
+ * a pin that is blurred, paused, old or not there: it vouches for nothing.
  */
 export function sightOf(location: geo.FriendLocation | undefined, now: number): Sight | null {
-  if (!location?.position || isBlurred(location) || pinState(location, now) !== "live") return null;
+  if (!location?.position || !isShown(location) || pinState(location, now) !== "live") return null;
   return {
     lat: location.position.lat,
     lng: location.position.lng,
@@ -91,25 +92,28 @@ export function sightOf(location: geo.FriendLocation | undefined, now: number): 
   };
 }
 
-/** A person's part of the layer, as of the moment they were last seen. */
+/** A person seen live on the map, as of the moment they were last seen. */
 interface Part {
   /** The time on the pin it goes by: another one is another sight of them. */
   recordedAt: number;
   /** That time, or when the pin came if the device's clock runs ahead of it. */
   seenAt: number;
+  /** What of theirs no server vouches for, as of then. */
   things: readonly Happening[];
 }
 
 export interface LayerState {
   /** The viewer it was made for. */
   viewerId: string;
-  /** Everyone the viewer sees precisely now, those who did nothing included. */
+  /** Everyone the viewer sees precisely and live now, those who did nothing included. */
   people: Readonly<Record<string, Part>>;
+  /** Every friend with a precise pin on the map, a silent one too, and since when without a break. */
+  pinned: Readonly<Record<string, number>>;
   /** Everything on the layer now, in a stable order. */
   shown: readonly Happening[];
 }
 
-export const NO_HAPPENINGS: LayerState = { viewerId: "", people: {}, shown: [] };
+export const NO_HAPPENINGS: LayerState = { viewerId: "", people: {}, pinned: {}, shown: [] };
 
 export interface LayerInput {
   viewerId: string;
@@ -123,8 +127,6 @@ export interface LayerInput {
    * that what was there already is a first look and does not pop.
    */
   happenings: readonly Happening[] | undefined;
-  /** IDs that leave at once: watched by the viewer, or taken back by whoever made them. */
-  withdrawn?: ReadonlySet<string>;
   /** The calls and rooms the viewer is in; `together` with anyone ends when they leave. */
   viewerRooms?: ReadonlySet<string>;
 }
@@ -132,30 +134,33 @@ export interface LayerInput {
 /**
  * The layer's next state.
  *
- * **A person's part of the layer is what they did up to the last moment the
- * server showed where they are.** Freezing a pin is never told to the viewer:
- * a frozen pin is a pin that stops being renewed. So a thing appears once a
- * position recorded at or after its beginning has arrived, and it changes or
- * ends with the next position, not before. A friend who froze their pin looks
- * the same whatever they do; one who shares gets their next position within
- * seconds while moving, within minutes on the spot.
+ * **Who may see where something happened is the server's word**, in both
+ * directions: what it gives is on the layer as soon as it told of it, and stays
+ * until it takes it back (`./listing`), it is over, or they are no longer
+ * friends. No pin is asked: a phone that fell silent and a pin that is frozen
+ * look the same, and take nothing away.
  *
- * Whoever is not seen precisely any more (blurred, paused, stale, removed,
- * unfriended) has nothing on the layer from that moment on, and nothing is
- * remembered for when they come back.
+ * **What the server gives without a place is drawn at the pin, so the pin
+ * vouches for it** (who is in a call with the viewer): it is as of the last
+ * moment the server showed where they are, appears once a position recorded
+ * at or after its beginning has arrived, and changes or ends with the next
+ * one. Freezing a pin is never told to the viewer, and must not show here
+ * either: a frozen pin is one that stops being renewed.
  */
 export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
-  const { viewerId, now, friendIds, pins, happenings, withdrawn, viewerRooms } = input;
+  const { viewerId, now, friendIds, pins, happenings, viewerRooms } = input;
   if (!happenings) return NO_HAPPENINGS;
   const known = previous.viewerId === viewerId ? previous.people : {};
   const people: Record<string, Part> = {};
+  const since = previous.viewerId === viewerId ? previous.pinned : {};
+  const pinned: Record<string, number> = {};
   const shown: Happening[] = [];
 
   const byPerson = new Map<string, Happening[]>();
   for (const happening of happenings) {
     const id = happening.user?.id;
     if (!id || id === viewerId) {
-      if (!withdrawn?.has(happening.id) && runs(happening, now)) shown.push(happening);
+      if (runs(happening, now)) shown.push(happening);
       continue;
     }
     const theirs = byPerson.get(id);
@@ -164,35 +169,56 @@ export function nextLayer(previous: LayerState, input: LayerInput): LayerState {
   }
 
   for (const id of friendIds) {
+    const theirs = byPerson.get(id) ?? [];
+    shown.push(...theirs.filter((thing) => thing.where && runs(thing, now)));
+    if (isShown(pins[id])) pinned[id] = since[id] ?? now;
     const sight = sightOf(pins[id], now);
     if (!sight) continue;
+
     // As of the last sight: begun by then, and not over by then.
     const things = new Map<string, Happening>();
     const same = known[id]?.recordedAt === sight.seenAt ? known[id] : undefined;
     // A clock that runs ahead must not vouch for what comes after a pin froze.
     const seenAt = same ? same.seenAt : Math.min(sight.seenAt, now);
     for (const thing of same?.things ?? []) things.set(thing.id, thing);
-    for (const thing of byPerson.get(id) ?? []) {
-      if (thing.startedAt > seenAt || things.has(thing.id)) continue;
+    for (const thing of theirs) {
+      if (thing.where || thing.startedAt > seenAt || things.has(thing.id)) continue;
       const over = thing.endedAt !== undefined && thing.endedAt <= seenAt;
       if (over) continue;
       // An end after the last sight is not known here yet.
       things.set(thing.id, { ...thing, endedAt: undefined });
     }
-    for (const thing of withdrawn ?? []) things.delete(thing);
-    const theirs = [...things.values()].filter(
+    const vouched = [...things.values()].filter(
       (thing) => runs(thing, now) && (!thing.room || viewerRooms?.has(thing.room)),
     );
-    people[id] = { recordedAt: sight.seenAt, seenAt, things: theirs };
-    shown.push(...theirs);
+    people[id] = { recordedAt: sight.seenAt, seenAt, things: vouched };
+    shown.push(...vouched);
   }
-  return { viewerId, people, shown: shown.sort(byUrgency) };
+  return { viewerId, people, pinned, shown: shown.sort(byUrgency) };
+}
+
+/**
+ * Whether somebody came onto the map or left it: what the server gives of
+ * them may have changed with it, and nothing says that something is there again.
+ */
+export function pinnedChanged(previous: LayerState, next: LayerState): boolean {
+  if (previous.viewerId !== next.viewerId) return false;
+  const before = Object.keys(previous.pinned);
+  return (
+    before.length !== Object.keys(next.pinned).length ||
+    before.some((id) => next.pinned[id] === undefined)
+  );
+}
+
+/** Whether the viewer may take this off the map: it is theirs, and the server keeps where it happened. */
+export function mayTakeOff({ user, where }: Happening, viewerId: string): boolean {
+  return where !== undefined && user?.id === viewerId;
 }
 
 function runs(happening: Happening, now: number): boolean {
   if (happening.endedAt !== undefined && happening.endedAt <= now) return false;
   if (happening.startedAt - now > AHEAD_MS) return false;
-  return now - happening.startedAt < stays(happening);
+  return ENDS_BY_ITSELF.has(happening.kind) || now - happening.startedAt < STAYS_MS;
 }
 
 /** The most urgent kind first, then the newest, of plans the soonest; equal ones by ID, so the order never flickers. */
@@ -207,16 +233,20 @@ export function byUrgency(a: Happening, b: Happening): number {
 /**
  * What just came onto the layer and is young enough to pop. The first look at
  * a map pops nothing, and neither does a person who comes (back) onto it: what
- * they did before is simply there, not played again.
+ * they did before is simply there, not played again, whenever the server's
+ * list brings it.
  */
 export function arrivals(previous: LayerState, next: LayerState, now: number): Happening[] {
   if (previous.viewerId !== next.viewerId) return [];
   const before = new Set(previous.shown.map((happening) => happening.id));
   return next.shown.filter(
-    ({ id, user, startedAt }) =>
+    ({ id, user, where, startedAt }) =>
       !before.has(id) &&
       now - startedAt < FRESH_MS &&
-      (!user || user.id === next.viewerId || Boolean(previous.people[user.id])),
+      (!user ||
+        user.id === next.viewerId ||
+        where?.is === "place" ||
+        startedAt >= (previous.pinned[user.id] ?? Number.POSITIVE_INFINITY)),
   );
 }
 

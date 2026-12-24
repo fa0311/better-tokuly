@@ -26,7 +26,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { SelectField, SwitchRow } from "#/components/form-rows";
+import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
@@ -37,7 +37,7 @@ import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { AccountChanged, currentAccount, ensureActive } from "#/features/session/account";
-import { useSettings } from "#/features/settings/data";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -118,7 +118,7 @@ function MomentComposer() {
   const [audienceOverride, setAudienceOverride] = useState<
     { promptKey: string; value: MomentAudienceChoice } | undefined
   >();
-  const [locationChoice, setLocationChoice] = useState(true);
+  const map = useOnTheMap();
   const [cameraFor, setCameraFor] = useState<Side | null>(null);
   const [savingCapture, setSavingCapture] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,9 +129,6 @@ function MomentComposer() {
   const controller = useRef<AbortController | null>(null);
   const posting = useRef(false);
   const draftId = useRef(randomUUID()).current;
-  // The setting for everything posted; while it is off no place is recorded.
-  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
-  const includeLocation = placesOn && locationChoice;
   const savedAudience =
     today.data?.settings?.audience === moments.MomentAudience.CLOSE_FRIENDS
       ? "closeFriends"
@@ -270,7 +267,7 @@ function MomentComposer() {
           backAssetId,
           frontAssetId,
           caption: cleanedCaption,
-          onMap: includeLocation,
+          onMap: map.onMap,
           retakes,
           audience:
             audience === "closeFriends"
@@ -282,7 +279,7 @@ function MomentComposer() {
       ensureActive(account);
       setPosted(true);
       forgetFiles(draftId);
-      if (includeLocation && !response.moment?.where) toast(t("camera.locationFailed"));
+      if (map.onMap && !response.moment?.where) toast(t("camera.locationFailed"));
       if (response.moment) rememberPostedMoment(queryClient, response.moment);
       else void queryClient.invalidateQueries({ queryKey: momentKeys.all });
     } catch (error) {
@@ -452,14 +449,6 @@ function MomentComposer() {
           />
         </View>
 
-        <SwitchRow
-          label={t("camera.location")}
-          hint={placesOn ? t("camera.locationHint") : t("camera.locationOff")}
-          value={includeLocation}
-          disabled={busy || !placesOn}
-          onChange={setLocationChoice}
-        />
-
         {busy && (
           <View className="gap-2">
             <View className="h-2 overflow-hidden rounded-full bg-surface-2">
@@ -473,6 +462,7 @@ function MomentComposer() {
             </Text>
           </View>
         )}
+        <OnTheMapSwitch place={map} disabled={busy} />
         <Button
           testID="moment-post"
           block

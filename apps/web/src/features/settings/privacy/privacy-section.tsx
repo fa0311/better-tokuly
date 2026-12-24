@@ -7,7 +7,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
-import { AiMessageConsentSwitch } from "#/features/chat";
+import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
 import { LocationAppCard, SharingOffer } from "#/features/map";
 import { clientErrorsEnabled, setClientErrorsEnabled } from "#/lib/client-errors";
 import { useTranslation } from "#/lib/use-translation";

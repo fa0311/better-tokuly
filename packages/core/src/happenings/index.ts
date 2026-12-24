@@ -1,11 +1,12 @@
 /**
  * The happenings layer of the live map, shared by the web and the app: what
  * friends do anywhere in the product, as things drawn at their pin or at the
- * place. `model` says what a person's part of the layer is and when it goes
- * (the ghost rule, `docs/domains/geo.md`), `layout` what of it a view shows,
- * `sources` how each feature's answers become happenings. Drawing it, and
- * asking the features, stay in each app.
+ * place. `listing` holds what the server says happened, `sources` makes it and
+ * what each feature knows into happenings, `model` says what is on the layer
+ * and when it goes (the ghost rule, `docs/domains/geo.md`), `layout` what of it
+ * a view shows. Drawing it, and asking the features, stay in each app.
  */
+
 export {
   BADGE_POINTS,
   BUBBLE_POINTS,
@@ -18,6 +19,17 @@ export {
   type PinHost,
 } from "./layout";
 export {
+  type Area,
+  applyFeedEvent,
+  areaOf,
+  dropSubject,
+  HAPPENING_KEYS,
+  happeningQueries,
+  type Listing,
+  pinnedReader,
+  takeOffMap,
+} from "./listing";
+export {
   arrivals,
   byUrgency,
   countdown,
@@ -29,25 +41,24 @@ export {
   type HappeningKind,
   type LayerInput,
   type LayerState,
+  mayTakeOff,
   NO_HAPPENINGS,
   nextLayer,
   type Point,
+  pinnedChanged,
   type Sight,
   sightOf,
   takeOff,
 } from "./model";
+export { stillThere } from "./posted";
 export {
-  activityEntries,
-  activityHappenings,
   bumpFlight,
   callHappenings,
   eventHappenings,
   giftFlight,
-  liveHappenings,
-  mapStoryHappenings,
+  listedHappenings,
   merged,
   momentHappenings,
   planHappenings,
   roomHappenings,
-  storyHappenings,
 } from "./sources";

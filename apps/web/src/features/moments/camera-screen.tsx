@@ -8,12 +8,11 @@ import {
   momentPhase,
   rememberPostedMoment,
 } from "@tokuly/core/moments";
-import { ImagePlus, MapPin, RefreshCcw, Send } from "lucide-react";
+import { ImagePlus, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
-import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import {
   CameraPermission,
@@ -25,7 +24,7 @@ import {
   useCameraAccess,
   useFilePicker,
 } from "#/features/media";
-import { useSettings } from "#/features/settings/data";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
@@ -97,10 +96,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   const [front, setFront] = useState<Shot | null>(null);
   const [retakes, setRetakes] = useState(0);
   const [caption, setCaption] = useState("");
-  // The setting for everything posted; while it is off no place is recorded.
-  const placesOn = useSettings().data?.privacy?.sharePostsOnMap ?? false;
-  const [placeChoice, setPlaceChoice] = useState(true);
-  const withPlace = placesOn && placeChoice;
+  const map = useOnTheMap();
   const [audience, setAudience] = useState<Audience>(
     settings?.audience === moments.MomentAudience.CLOSE_FRIENDS ? "close" : "friends",
   );
@@ -221,7 +217,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
         backAssetId: backAsset.id,
         frontAssetId: frontAsset.id,
         caption: cleaned ?? "",
-        onMap: withPlace,
+        onMap: map.onMap,
         retakes,
         audience:
           audience === "close"
@@ -232,7 +228,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     onSuccess: ({ moment }) => {
       if (moment) rememberPostedMoment(queryClient, moment);
       toast.success(t("camera.posted"));
-      if (withPlace && !moment?.where) toast(t("camera.locationFailed"));
+      if (map.onMap && !moment?.where) toast(t("camera.locationFailed"));
       void navigate({ to: "/moments" });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -366,18 +362,6 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               className="h-11 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand aria-invalid:border-danger"
             />
           </label>
-          <SwitchRow
-            label={
-              <span className="flex items-center gap-1.5">
-                <MapPin className="size-4" />
-                {t("camera.location")}
-              </span>
-            }
-            hint={placesOn ? t("camera.locationHint") : t("camera.locationOff")}
-            checked={withPlace}
-            disabled={!placesOn}
-            onChange={setPlaceChoice}
-          />
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-bold">{t("camera.audience")}</span>
             <Tabs<Audience>
@@ -389,6 +373,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
               ]}
             />
           </div>
+          <OnTheMapSwitch place={map} />
           <Button
             block
             size="lg"

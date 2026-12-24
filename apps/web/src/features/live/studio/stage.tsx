@@ -51,6 +51,7 @@ import { Menu, type MenuAction } from "#/components/ui/menu";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { LiveVideo } from "#/features/media";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
@@ -168,9 +169,15 @@ export function Stage({
     onError: (error) => setProblem(errorMessage(error, { namespace: "live" })),
   });
 
+  const map = useOnTheMap();
   /** Makes the stream the screen shows, whose address then becomes this page's. */
   const make = async (): Promise<live.Stream> => {
-    const made = await createStage(streamClient, fresh.channel?.id ?? "", form, chat, zone);
+    const made = await createStage(streamClient, fresh.channel?.id ?? "", {
+      form,
+      chat,
+      zone,
+      onMap: map.onMap && !form.scheduled,
+    });
     const shortId = made.summary?.shortId ?? "";
     storeStream(queryClient, made);
     setEdits((current) => settledEdits(current, edits));
@@ -465,6 +472,13 @@ export function Stage({
                 >
                   {note}
                 </p>
+                {/* Said as the stream is made; its room stays afterwards. */}
+                <OnTheMapSwitch
+                  place={map}
+                  dark
+                  idle={form.scheduled}
+                  className={cn(stream && "invisible")}
+                />
                 <div className="flex gap-3 pb-4">
                   <button
                     type="button"
@@ -627,7 +641,7 @@ function Picture({
    * into it.
    */
   const middle = (what: string, children: ReactNode) => (
-    <div key={what} className="absolute inset-x-0 top-40 bottom-56 flex flex-col overflow-y-auto">
+    <div key={what} className="absolute inset-x-0 top-40 bottom-72 flex flex-col overflow-y-auto">
       <div className="m-auto flex w-full max-w-sm flex-col items-center gap-3 px-6 py-2 text-center">
         {children}
       </div>
@@ -649,7 +663,7 @@ function Picture({
     // The streamer's own monitor: what viewers get, silent so it does not echo.
     if (stream?.playback && stream.studio?.encoderConnected)
       return (
-        <div className="absolute inset-x-0 top-40 bottom-56 grid place-items-center">
+        <div className="absolute inset-x-0 top-40 bottom-72 grid place-items-center">
           <LivePlayer
             playback={stream.playback}
             startedAtMs={summary?.startedAt ? toMillis(summary.startedAt) : Date.now()}

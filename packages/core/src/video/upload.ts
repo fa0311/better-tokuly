@@ -1,4 +1,5 @@
 import { common, errorReason, video } from "@tokuly/api";
+import { stillThere } from "../happenings/posted";
 import type { ClientSource } from "../query";
 
 /**
@@ -18,6 +19,15 @@ export interface UploadDetails {
   audienceChosen: boolean;
   /** Published as soon as it can be. */
   publish: boolean;
+  /** Whether it carries where its author was when they asked for that. */
+  onMap: boolean;
+  /** When they asked, in milliseconds. */
+  askedAt: number;
+}
+
+/** The press on "publish". */
+export function askToPublish(onMap: boolean): Partial<UploadDetails> {
+  return { publish: true, onMap, askedAt: Date.now() };
 }
 
 export function newUploadDetails(limited: boolean): UploadDetails {
@@ -29,6 +39,8 @@ export function newUploadDetails(limited: boolean): UploadDetails {
     circleId: "",
     audienceChosen: false,
     publish: false,
+    onMap: false,
+    askedAt: 0,
   };
 }
 
@@ -179,6 +191,7 @@ export async function settleUpload({
         videoId,
         visibility,
         circleId: visibility === common.Visibility.CIRCLE ? now.circleId : "",
+        onMap: stillThere(now.onMap, now.askedAt),
       },
       { signal },
     );

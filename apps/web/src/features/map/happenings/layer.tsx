@@ -1,9 +1,13 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   arrivals,
   countdown,
   type Drawn,
   type Happening,
+  mayTakeOff,
   nextLayer,
+  pinnedChanged,
+  pinnedReader,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -49,7 +53,8 @@ function LayerCanvas() {
   const openHappening = useOpenHappening();
 
   const open = (entry: Drawn) => {
-    if (entry.more === 0) openHappening(entry.top);
+    // The viewer's own opens as the list too: it can be taken off the map there.
+    if (entry.more === 0 && !mayTakeOff(entry.top, viewerId)) openHappening(entry.top);
     else
       useMapUi.getState().open({ kind: "happenings", ids: entry.things.map((thing) => thing.id) });
   };
@@ -147,7 +152,8 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
 /** Keeps the layer in step with the pins, the friends and what the features tell. */
 function LayerSync() {
   const viewerId = useMe()?.user?.id ?? "";
-  const { happenings, withdrawn, viewerRooms } = useHappeningSources(viewerId);
+  const queryClient = useQueryClient();
+  const { happenings, viewerRooms } = useHappeningSources(viewerId);
   const pins = useLocations((state) => state.friends);
   const friends = useFriendsById();
   // Things run out and pins grow old by themselves.
@@ -160,10 +166,21 @@ function LayerSync() {
         friendIds: new Set(Object.keys(friends)),
         pins,
         happenings,
-        withdrawn,
         viewerRooms,
       }),
     }));
-  }, [viewerId, happenings, withdrawn, viewerRooms, pins, friends, tick]);
+  }, [viewerId, happenings, viewerRooms, pins, friends, tick]);
+  // What the server gives of friends goes by who is seen: with that changed, it is asked again.
+  useEffect(() => {
+    const reader = pinnedReader(queryClient);
+    const off = useHappenings.subscribe((next, previous) => {
+      if (next.layer !== previous.layer && pinnedChanged(previous.layer, next.layer))
+        reader.changed();
+    });
+    return () => {
+      off();
+      reader.stop();
+    };
+  }, [queryClient]);
   return null;
 }

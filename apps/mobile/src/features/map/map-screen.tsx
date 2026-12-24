@@ -1,6 +1,7 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
+import { type Area, areaOf } from "@tokuly/core/happenings";
 import { type FoundSubject, type MapPoint, sosUserIds } from "@tokuly/core/map";
 import { mapPanel } from "@tokuly/core/navigation";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -141,6 +142,8 @@ export function MapScreen() {
     bearing: 0,
     /** What is in the middle of the screen: `center` is in the middle of what a sheet leaves free. */
     middle: DEFAULT_CENTER,
+    /** The ground on screen, for what is asked of it; none before the map says. */
+    area: undefined as Area | undefined,
   });
   const [pinHeight, setPinHeight] = useState(PIN_HEIGHT);
   /** Where the title's part begins, and where in it the SOS line ends. */
@@ -365,6 +368,12 @@ export function MapScreen() {
             zoom: view.zoom,
             bearing: view.bearing,
             middle: middleOf(view.bounds),
+            area: areaOf({
+              west: view.bounds[0],
+              south: view.bounds[1],
+              east: view.bounds[2],
+              north: view.bounds[3],
+            }),
           });
         }}
       >
@@ -430,7 +439,7 @@ export function MapScreen() {
         <PlayingPin />
         <HappeningPops width={mapSize.width} onReel={openReel} />
       </MapLibre>
-      <HappeningsSync />
+      <HappeningsSync area={mapView.area} />
       <HappeningFlights
         view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
         size={mapSize}

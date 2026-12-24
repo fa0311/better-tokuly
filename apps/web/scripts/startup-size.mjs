@@ -86,6 +86,10 @@
  * the row for a list and the choices of an action. The map is at 1078.0 kB, its budget at 1082 kB; a
  * signed-in page is at 208.0 kB, just over its 208 kB, and gets 210 kB. The link finder, which a
  * card's row had pulled in for one function, is out again (`links/own.ts`: 10 kB).
+ * The layer that reads the server's happenings (#2212) adds 0.9 kB to the map (the listing, the stack,
+ * "take off the map" and its icon), all of it needed at the first look; the AI consent switch left the
+ * chat's `index.ts`, all of which the map's chunk carried (3.3 kB). The map is at 1080.3 kB (1082.9
+ * before) and its budget is the next 5 kB: 1085 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

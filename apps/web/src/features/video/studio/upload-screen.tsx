@@ -21,6 +21,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
+import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -34,6 +35,7 @@ import { ThumbnailField } from "./thumbnail-field";
 import {
   discardUpload,
   editUpload,
+  keepUpload,
   publishUpload,
   retryUpload,
   startUpload,
@@ -195,6 +197,16 @@ function Upload({ job }: { job: UploadJob }) {
   const suggestion = titleFromFile(job.file.name);
   const publishing = details.publish && job.settling && job.draft !== undefined;
   const edit = (patch: Partial<UploadDetails>) => editUpload(patch);
+  const chosen = useOnTheMap();
+  // Once publishing was asked for, what it was asked with is what counts.
+  const map: OnTheMap = {
+    ...chosen,
+    onMap: details.publish ? details.onMap : chosen.onMap,
+    choose: (onMap) => {
+      chosen.choose(onMap);
+      edit({ onMap });
+    },
+  };
   const discard = useMutation({
     mutationFn: discardUpload,
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
@@ -229,7 +241,7 @@ function Upload({ job }: { job: UploadJob }) {
   const problem = uploadProblem(details);
   const missing = missed && stage !== "unusable" ? problem : null;
   const publish = () => {
-    if (!problem) return publishUpload(true);
+    if (!problem) return publishUpload(map.onMap);
     setMissed(true);
     if (problem === "title") titleField.current?.focus();
   };
@@ -350,29 +362,32 @@ function Upload({ job }: { job: UploadJob }) {
 
       <div
         ref={foot}
-        className="sticker sticky bottom-24 z-10 flex items-center gap-3 rounded-card bg-surface p-3 md:bottom-4"
+        className="sticker sticky bottom-24 z-10 flex flex-col gap-3 rounded-card bg-surface p-3 md:bottom-4"
       >
-        <p
-          className={cn(
-            "line-clamp-3 h-15 min-w-0 flex-1 content-center text-sm leading-5 font-bold",
-            missing && "text-danger",
-          )}
-          data-testid="upload-note"
-          role="status"
-        >
-          {t(missing ? `studio.editor.problem.${missing}` : `studio.upload.note.${note}`)}
-        </p>
-        <Button
-          size="lg"
-          className="shrink-0"
-          variant={details.publish ? "secondary" : "primary"}
-          disabled={stage === "unusable"}
-          loading={publishing}
-          labels={[t("studio.publish.action"), t("studio.upload.undo")]}
-          onClick={details.publish ? () => publishUpload(false) : publish}
-        >
-          {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
-        </Button>
+        <OnTheMapSwitch place={map} />
+        <div className="flex items-center gap-3">
+          <p
+            className={cn(
+              "line-clamp-3 h-15 min-w-0 flex-1 content-center text-sm leading-5 font-bold",
+              missing && "text-danger",
+            )}
+            data-testid="upload-note"
+            role="status"
+          >
+            {t(missing ? `studio.editor.problem.${missing}` : `studio.upload.note.${note}`)}
+          </p>
+          <Button
+            size="lg"
+            className="shrink-0"
+            variant={details.publish ? "secondary" : "primary"}
+            disabled={stage === "unusable"}
+            loading={publishing}
+            labels={[t("studio.publish.action"), t("studio.upload.undo")]}
+            onClick={details.publish ? keepUpload : publish}
+          >
+            {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
+          </Button>
+        </div>
       </div>
 
       <ConfirmDialog

@@ -91,6 +91,14 @@ export function StoryPanel({ userId }: { userId: string }) {
   const [paused, setPaused] = useState(false);
   const seen = useRef(new Set<string>());
 
+  // Whoever leaves the map takes their reel along; one opened of somebody without a pin plays on.
+  const there = useHappenings(({ layer }) => layer.pinned[userId] !== undefined);
+  const wasThere = useRef(false);
+  useEffect(() => {
+    if (wasThere.current && !there && userId !== myId) close();
+    wasThere.current = there;
+  }, [there, userId, myId, close]);
+
   const items = reel?.items ?? [];
   // Start at the first item not watched yet.
   const start = Math.max(

@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { type LayerState, NO_HAPPENINGS } from "@tokuly/core/happenings";
+import { useState } from "react";
 import { create } from "zustand";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
 
@@ -43,12 +44,12 @@ export const useHappenings = create<HappeningsStore>((set) => ({
   },
 }));
 
-/** Whether the viewer sees this person precisely now (themselves always): only then anything of theirs is on the map. */
-export function useSeen(userId: string | undefined): boolean {
-  return useHappenings(
-    ({ layer }) =>
-      userId !== undefined && (userId === layer.viewerId || layer.people[userId] !== undefined),
-  );
+/** Whether this person's pin left the map since this was first asked; somebody without one never did. */
+export function useLeft(userId: string): boolean {
+  const there = useHappenings(({ layer }) => layer.pinned[userId] !== undefined);
+  const [wasThere, setWasThere] = useState(there);
+  if (there && !wasThere) setWasThere(true);
+  return wasThere && !there;
 }
 
 /** It has had its moment and settles. */

@@ -12,8 +12,10 @@ import {
   type Happening,
   type LayerInput,
   type LayerState,
+  mayTakeOff,
   NO_HAPPENINGS,
   nextLayer,
+  pinnedChanged,
   STAYS_MS,
   takeOff,
 } from "./model";
@@ -51,6 +53,19 @@ const thing = (id: string, userId: string, startedAt: number, more: Partial<Happ
     ...more,
   }) satisfies Happening;
 
+/** What the server's list has: posted where its person was, or about a place. */
+const listed = (
+  id: string,
+  userId: string,
+  startedAt: number,
+  is: "person" | "place" = "person",
+  more: Partial<Happening> = {},
+) => thing(id, userId, startedAt, { at: { lat: 35, lng: 139 }, where: { id, is }, ...more });
+
+/** In a call with the viewer: only the pin vouches for it. */
+const inCall = (id: string, userId: string, startedAt: number, more: Partial<Happening> = {}) =>
+  thing(id, userId, startedAt, { kind: "together", room: "call:1", ...more });
+
 const input = (more: Partial<LayerInput>): LayerInput => ({
   viewerId: "ren",
   now: NOON,
@@ -70,59 +85,80 @@ const seenIn = (more: Partial<LayerInput>, before = NO_HAPPENINGS) => ({
 const ids = (state: LayerState) => state.shown.map((happening) => happening.id);
 
 describe("what is on the layer", () => {
-  it("shows what a friend did up to when they were last seen, the most urgent first", () => {
+  it("shows what the server lists, the most urgent first, without waiting for a pin", () => {
     const state = nextLayer(
       NO_HAPPENINGS,
       input({
+        now: NOON + 2 * SECOND,
         happenings: [
-          thing("note", "aoi", NOON - MINUTE),
-          thing("live", "aoi", NOON - 2 * MINUTE, { kind: "live" }),
-          thing("later", "aoi", NOON + SECOND),
+          listed("note", "aoi", NOON + SECOND),
+          listed("live", "aoi", NOON - 2 * MINUTE, "person", { kind: "live", at: "pin" }),
         ],
       }),
     );
     expect(ids(state)).toEqual(["live", "note"]);
+    // What the list no longer has is gone at once.
+    expect(ids(nextLayer(state, input({ now: NOON + 3 * SECOND })))).toEqual([]);
   });
 
-  it("adds a new thing with the next position, and lets an ended one go with it", () => {
+  it("adds who joined the call with the next position, and lets one who left go with it", () => {
     const before = nextLayer(
       NO_HAPPENINGS,
-      input({ happenings: [thing("live", "aoi", NOON - MINUTE, { kind: "live" })] }),
+      input({ happenings: [inCall("first", "aoi", NOON - MINUTE)] }),
     );
-    const posted = [thing("note", "aoi", NOON + MINUTE)];
-    const waiting = nextLayer(before, input({ now: NOON + 2 * MINUTE, happenings: posted }));
-    expect(ids(waiting)).toEqual(["live"]);
+    const joined = [inCall("again", "aoi", NOON + MINUTE)];
+    const waiting = nextLayer(before, input({ now: NOON + 2 * MINUTE, happenings: joined }));
+    expect(ids(waiting)).toEqual(["first"]);
     const seen = nextLayer(
       waiting,
       input({
         now: NOON + 3 * MINUTE,
         pins: { aoi: pin("aoi", NOON + 3 * MINUTE) },
-        happenings: posted,
+        happenings: joined,
       }),
     );
-    expect(ids(seen)).toEqual(["note"]);
+    expect(ids(seen)).toEqual(["again"]);
   });
 
-  it("takes in what a slower source tells of the time before the last position", () => {
-    const first = nextLayer(NO_HAPPENINGS, input({}));
-    const later = nextLayer(
-      first,
-      input({ now: NOON + MINUTE, happenings: [thing("note", "aoi", NOON - MINUTE)] }),
+  it("lets a post go after two days, and what ended at its end", () => {
+    const happenings = [
+      listed("old", "aoi", NOON - STAYS_MS),
+      listed("young", "aoi", NOON - STAYS_MS + SECOND),
+      listed("story", "aoi", NOON - MINUTE, "person", { kind: "story", endedAt: NOON }),
+    ];
+    expect(ids(nextLayer(NO_HAPPENINGS, input({ happenings })))).toEqual(["young"]);
+  });
+
+  it("keeps what the server gives while they are friends, wherever their pin is", () => {
+    const happenings = [
+      listed("cafe", "aoi", NOON - MINUTE, "place"),
+      listed("here", "aoi", NOON - MINUTE),
+    ];
+    const hidden = nextLayer(NO_HAPPENINGS, input({ happenings, pins: {} }));
+    expect(ids(hidden)).toEqual(["cafe", "here"]);
+    const unfriended = input({ happenings, friendIds: new Set(["mei"]) });
+    expect(ids(nextLayer(hidden, unfriended))).toEqual([]);
+  });
+
+  it("offers only the viewer's own to be taken off the map, where the server keeps a place", () => {
+    expect(mayTakeOff(listed("mine", "ren", NOON), "ren")).toBe(true);
+    expect(mayTakeOff(listed("theirs", "aoi", NOON), "ren")).toBe(false);
+    expect(mayTakeOff(inCall("call", "ren", NOON), "ren")).toBe(false);
+  });
+
+  it("says when somebody came onto the map or left it, not at the first look", () => {
+    const both = nextLayer(NO_HAPPENINGS, input({}));
+    const one = nextLayer(both, input({ pins: { aoi: pin("aoi", NOON) } }));
+    expect(pinnedChanged(NO_HAPPENINGS, both)).toBe(false);
+    expect(pinnedChanged(both, one)).toBe(true);
+    expect(pinnedChanged(one, both)).toBe(true);
+    // A phone that fell silent is still on the map.
+    const silent = nextLayer(
+      both,
+      input({ pins: { aoi: pin("aoi", NOON + 1), mei: pin("mei", 1) } }),
     );
-    expect(ids(later)).toEqual(["note"]);
-  });
-
-  it("lets each kind go after its time", () => {
-    const old = thing("note", "aoi", NOON - STAYS_MS.post);
-    expect(ids(nextLayer(NO_HAPPENINGS, input({ happenings: [old] })))).toEqual([]);
-    const atPlace = { ...old, at: { lat: 35, lng: 139 } };
-    expect(ids(nextLayer(NO_HAPPENINGS, input({ happenings: [atPlace] })))).toEqual(["note"]);
-  });
-
-  it("takes away at once what was watched or taken back", () => {
-    const happenings = [thing("story", "aoi", NOON - MINUTE, { kind: "story" })];
-    const before = nextLayer(NO_HAPPENINGS, input({ happenings }));
-    expect(ids(nextLayer(before, input({ withdrawn: new Set(["story"]) })))).toEqual([]);
+    expect(pinnedChanged(both, silent)).toBe(false);
+    expect(pinnedChanged(both, nextLayer(both, input({ now: NOON + 1 })))).toBe(false);
   });
 
   it("ends being together when the viewer leaves the call, whenever the others were seen", () => {
@@ -144,47 +180,59 @@ describe("what is on the layer", () => {
   });
 
   it("pops what is new and young, and nothing at the first look or for another account", () => {
-    const first = nextLayer(NO_HAPPENINGS, input({ happenings: [thing("a", "aoi", NOON)] }));
+    const first = nextLayer(NO_HAPPENINGS, input({ happenings: [listed("a", "aoi", NOON)] }));
     expect(arrivals(NO_HAPPENINGS, first, NOON)).toEqual([]);
     const second = nextLayer(
       first,
       input({
+        friendIds: new Set(["aoi", "mei", "yui"]),
         happenings: [
-          thing("a", "aoi", NOON),
-          thing("b", "aoi", NOON),
-          thing("old", "aoi", NOON - FRESH_MS),
+          listed("a", "aoi", NOON),
+          listed("b", "aoi", NOON),
+          listed("cafe", "yui", NOON, "place"),
+          listed("old", "aoi", NOON - FRESH_MS),
         ],
       }),
     );
-    expect(arrivals(first, second, NOON).map(({ id }) => id)).toEqual(["b"]);
+    expect(arrivals(first, second, NOON).map(({ id }) => id)).toEqual(["b", "cafe"]);
+  });
+
+  it("pops nothing somebody did before they came back, also when the list brings it later", () => {
+    const gone = nextLayer(NO_HAPPENINGS, input({ pins: {} }));
+    const back = nextLayer(gone, input({ now: NOON + MINUTE }));
+    const now = NOON + 2 * MINUTE;
+    const told = nextLayer(
+      back,
+      input({ now, happenings: [listed("before", "aoi", NOON), listed("after", "aoi", now)] }),
+    );
+    expect(ids(told).sort()).toEqual(["after", "before"]);
+    expect(arrivals(back, told, now).map(({ id }) => id)).toEqual(["after"]);
   });
 
   it("is empty until every source has answered, and that answer is the first look", () => {
     const waiting = nextLayer(NO_HAPPENINGS, input({ happenings: undefined }));
     expect(waiting).toEqual(NO_HAPPENINGS);
-    const first = nextLayer(waiting, input({ happenings: [thing("a", "aoi", NOON)] }));
+    const first = nextLayer(waiting, input({ happenings: [listed("a", "aoi", NOON)] }));
     expect(ids(first)).toEqual(["a"]);
     expect(arrivals(waiting, first, NOON)).toEqual([]);
   });
 
   it("pops the first thing a friend does, whose pin was there without any", () => {
     const quiet = nextLayer(NO_HAPPENINGS, input({}));
-    const posted = nextLayer(quiet, input({ happenings: [thing("a", "aoi", NOON)] }));
+    const posted = nextLayer(quiet, input({ happenings: [listed("a", "aoi", NOON)] }));
     expect(arrivals(quiet, posted, NOON).map(({ id }) => id)).toEqual(["a"]);
   });
 });
 
 describe("privacy", () => {
-  /** Everything Aoi can do that reaches Ren's sources, as what the sources then say. */
+  /**
+   * What still reaches Ren's device of what a frozen Aoi does: whether they are in Ren's call. What
+   * they post is not told (the server's `ghost_property.rs`).
+   */
   const DEEDS: ((at: number) => Happening[])[] = [
     () => [],
-    (at) => [thing("note-2", "aoi", at)],
-    (at) => [thing("live-2", "aoi", at, { kind: "live" })],
-    (at) => [thing("live-1", "aoi", NOON - MINUTE, { kind: "live", endedAt: at })],
-    (at) => [thing("story-2", "aoi", at, { kind: "story" })],
-    (at) => [thing("call", "aoi", at, { kind: "together", room: "call:1" })],
-    (at) => [thing("moment", "aoi", at, { at: { lat: 35, lng: 139 } })],
-    (at) => [thing("quest", "aoi", at, { kind: "other" })],
+    (at) => [inCall("again", "aoi", at)],
+    (at) => [inCall("call", "aoi", NOON - MINUTE, { endedAt: at })],
   ];
 
   /** What Ren sees minute by minute after Aoi froze their pin, while Aoi does `deeds`. */
@@ -193,12 +241,7 @@ describe("privacy", () => {
     // Frozen at noon: no position after it, exactly like a phone that is off.
     let state = nextLayer(
       NO_HAPPENINGS,
-      input({
-        happenings: [
-          thing("live-1", "aoi", NOON - MINUTE, { kind: "live" }),
-          thing("note-1", "aoi", NOON - MINUTE),
-        ],
-      }),
+      input({ happenings: [inCall("call", "aoi", NOON - MINUTE)] }),
     );
     for (let minute = 1; minute <= 20; minute++) {
       const now = NOON + minute * MINUTE;
@@ -220,7 +263,7 @@ describe("privacy", () => {
 
   it("with Aoi frozen for Ren, the layer Ren sees is the same whatever Aoi does", () => {
     const still = watch([() => []]);
-    expect(still[0]).toMatchObject({ shown: [{ id: "live-1" }, { id: "note-1" }], pops: [] });
+    expect(still[0]).toMatchObject({ shown: [{ id: "call" }], pops: [] });
     expect(still.at(-1)).toEqual({ shown: [], pops: [] });
     for (const deed of DEEDS) expect(watch([deed, deed])).toEqual(still);
     expect(watch(DEEDS)).toEqual(still);
@@ -230,17 +273,17 @@ describe("privacy", () => {
   it("a device clock that runs ahead does not vouch for what comes after the freeze", () => {
     // Frozen at noon, by a phone whose clock is a minute and a half ahead.
     const pins = { aoi: pin("aoi", NOON + 1.5 * MINUTE) };
-    const happenings = [thing("before", "aoi", NOON - SECOND)];
+    const happenings = [inCall("before", "aoi", NOON - SECOND)];
     let state = nextLayer(NO_HAPPENINGS, input({ pins, happenings }));
     for (let minute = 1; minute <= 5; minute++) {
-      const later = [...happenings, thing("after", "aoi", NOON + MINUTE)];
+      const later = [...happenings, inCall("after", "aoi", NOON + MINUTE)];
       state = nextLayer(state, input({ now: NOON + minute * MINUTE, pins, happenings: later }));
       expect(ids(state)).toEqual(["before"]);
     }
   });
 
   it("does not play again what someone did before they left the map and came back", () => {
-    const happenings = [thing("note", "aoi", NOON - SECOND)];
+    const happenings = [listed("note", "aoi", NOON - SECOND)];
     const before = nextLayer(NO_HAPPENINGS, input({ happenings }));
     const pins = { aoi: pin("aoi", NOON, { precision: geo.GhostMode.BLURRED }) };
     const blurred = nextLayer(before, input({ happenings, pins }));
@@ -273,12 +316,25 @@ describe("privacy", () => {
   });
 
   const happenings = [
-    thing("note", "aoi", NOON - MINUTE),
-    thing("place", "aoi", NOON - MINUTE, { at: { lat: 35, lng: 139 } }),
-    thing("mei", "mei", NOON - MINUTE),
+    listed("note", "aoi", NOON - MINUTE),
+    listed("live", "aoi", NOON - MINUTE, "person", { kind: "live", at: "pin" }),
+    inCall("call", "aoi", NOON - MINUTE),
+    listed("mei", "mei", NOON - MINUTE),
   ];
   const shared = nextLayer(NO_HAPPENINGS, input({ happenings }));
   const mei = pin("mei", NOON);
+
+  it("takes nothing away that the server gave when a phone falls silent or a pin freezes", () => {
+    const now = NOON + 11 * MINUTE;
+    const silent = nextLayer(shared, input({ now, happenings }));
+    expect(ids(silent).sort()).toEqual(["live", "mei", "note"]);
+    // Told by the server while the pin is old: it pops as anything new does.
+    const posted = nextLayer(
+      silent,
+      input({ now, happenings: [...happenings, listed("new", "aoi", now)] }),
+    );
+    expect(arrivals(silent, posted, now).map(({ id }) => id)).toEqual(["new"]);
+  });
 
   it.each<[string, Partial<LayerInput>]>([
     ["blurs", { pins: { aoi: pin("aoi", NOON, { precision: geo.GhostMode.BLURRED }), mei } }],
@@ -286,16 +342,13 @@ describe("privacy", () => {
     ["is removed from the map", { pins: { mei } }],
     ["unfriends or blocks", { friendIds: new Set(["mei"]) }],
     ["has not been seen for long", { pins: { aoi: pin("aoi", NOON - 11 * MINUTE), mei } }],
-  ])(
-    "everything of a friend leaves at once when Aoi %s, and is not remembered",
-    (_what, change) => {
-      const after = nextLayer(shared, input({ happenings, ...change }));
-      expect(ids(after)).toEqual(["mei"]);
-      expect(JSON.stringify(after.people)).not.toContain("note");
-      // Back, but the source no longer has it: nothing returns from memory.
-      expect(ids(nextLayer(after, input({ happenings: [] })))).toEqual(["mei"]);
-    },
-  );
+  ])("a call no longer shows when Aoi %s, and is not remembered", (_what, change) => {
+    const after = nextLayer(shared, input({ happenings, ...change }));
+    expect(ids(after)).not.toContain("call");
+    expect(JSON.stringify(after.people)).not.toContain("call");
+    // Back, but the source no longer has it: nothing returns from memory.
+    expect(ids(nextLayer(after, input({ happenings: [] })))).toEqual([]);
+  });
 
   it("another account starts from nothing", () => {
     const other = nextLayer(shared, input({ viewerId: "yui", happenings: [] }));

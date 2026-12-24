@@ -12,6 +12,11 @@ export default {
       "The page hasn't finished loading. This is sent as soon as it has. If nothing happens, open the page again.",
   },
   appName: "Tokuly",
+  onTheMap: {
+    label: "On the map",
+    hint: "Only friends who see exactly where you are",
+    later: "Not for what is posted later",
+  },
   nav: {
     map: "Map",
     chat: "Chat",

@@ -33,6 +33,7 @@ import { useRecordingLimit } from "#/features/media/limits";
 import {
   discardPost,
   editVideoPost,
+  keepVideoPost,
   type LocalMedia,
   type Post,
   publishVideoPost,
@@ -42,6 +43,7 @@ import {
   watchPost,
 } from "#/features/media/posts";
 import { useMe } from "#/features/session/store";
+import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -231,6 +233,16 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
     ),
   }[stage];
 
+  const chosen = useOnTheMap();
+  // Once publishing was asked for, what it was asked with is what counts.
+  const map: OnTheMap = {
+    ...chosen,
+    onMap: details.publish ? details.onMap : chosen.onMap,
+    choose: (onMap) => {
+      chosen.choose(onMap);
+      editVideoPost(id, { onMap });
+    },
+  };
   const problem = uploadProblem(details);
   const missing = missed && stage !== "unusable" ? problem : null;
   const note = t(
@@ -247,7 +259,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
         }`,
   );
   const publish = () => {
-    if (!problem) return publishVideoPost(id, true);
+    if (!problem) return publishVideoPost(id, map.onMap);
     setMissed(true);
     if (problem === "title") titleField.current?.focus();
   };
@@ -419,6 +431,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
           >
             {note}
           </SteadyText>
+          <OnTheMapSwitch place={map} disabled={publishing} />
           <Button
             testID="upload-publish"
             block
@@ -426,7 +439,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
             variant={details.publish ? "secondary" : "primary"}
             disabled={stage === "unusable"}
             loading={publishing}
-            onPress={details.publish ? () => publishVideoPost(id, false) : publish}
+            onPress={details.publish ? () => keepVideoPost(id) : publish}
           >
             {t(details.publish ? "studio.upload.undo" : "studio.publish.action")}
           </Button>

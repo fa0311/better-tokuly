@@ -8,7 +8,8 @@ import { hrefOf } from "#/features/navigation/destinations";
  * plays in its person's reel, over the map.
  */
 export function openHappening(thing: Happening, reel: (userId: string) => void): void {
-  if (thing.kind === "story" && thing.user)
+  // The app plays a person's stories; the address names one of them.
+  if (thing.path.startsWith("/stories/") && thing.user)
     router.push({ pathname: "/stories/[userId]", params: { userId: thing.user.id } });
   else if (thing.path) router.push(hrefOf(thing.path) as never);
   else if (thing.user) reel(thing.user.id);

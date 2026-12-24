@@ -2,26 +2,26 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { feed, plans } from "@tokuly/api";
 import { communityQueries } from "@tokuly/core/community";
 import {
-  activityEntries,
-  activityHappenings,
+  type Area,
+  applyFeedEvent,
   callHappenings,
+  dropSubject,
   eventHappenings,
+  HAPPENING_KEYS,
   type Happening,
-  liveHappenings,
-  mapStoryHappenings,
+  happeningQueries,
+  listedHappenings,
   merged,
   momentHappenings,
   planHappenings,
   roomHappenings,
-  storyHappenings,
 } from "@tokuly/core/happenings";
 import { liveKeys } from "@tokuly/core/live";
-import { mapKeys } from "@tokuly/core/map";
 import { momentKeys, momentQueries } from "@tokuly/core/moments";
 import { planQueries } from "@tokuly/core/plans";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useCallSession } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
 import { eventClient } from "#/features/community/data";
@@ -34,43 +34,36 @@ import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
 
-/** What nobody announces (a friend's new note) is asked for this often while the map is on screen. */
+/** What nobody announces (a stream ended, a friend left the room) is asked for this often while the map is on screen. */
 const ASK_EVERY_MS = 60_000;
 
-const activityClient = () => api().service(feed.ActivityService);
-const mapStoryClient = () => api().service(feed.MapStoryService);
+const happeningClient = () => api().service(feed.HappeningService);
 
 export interface Sources {
   /** `undefined` until every feature has answered once (or failed to). */
   happenings: Happening[] | undefined;
-  /** Watched by the viewer, or taken back by whoever made it: off the layer at once. */
-  withdrawn: ReadonlySet<string>;
   viewerRooms: ReadonlySet<string>;
 }
 
 /**
- * Everything the features know that belongs on the map. Each is asked through
- * its own query, so what its feature already keeps current (stories, streams,
- * moments) is current here too. `watched`: the map is on screen; otherwise
- * nothing is asked for.
+ * Everything the features know that belongs on the map: what the server says
+ * happened, and what each feature keeps current anyway through its own query
+ * (who is on air, which stories were watched, moments, calls, plans).
+ * `watched`: the map is on screen; otherwise nothing is asked for again.
+ * `area`: the piece of the ground on it.
  */
-export function useHappeningSources(viewerId: string, watched: boolean): Sources {
+export function useHappeningSources(
+  viewerId: string,
+  watched: boolean,
+  area: Area | undefined,
+): Sources {
   const queryClient = useQueryClient();
-  const refetchInterval = watched ? ASK_EVERY_MS : false;
-  const activity = useQuery({
-    queryKey: mapKeys.friendsActivity,
-    queryFn: async () =>
-      (await activityClient().listFriendsActivity({ page: { limit: 50 } })).cards,
-    staleTime: 30_000,
-    refetchInterval,
+  const newest = useQuery(happeningQueries.newest(happeningClient));
+  const here = useQuery(happeningQueries.within(happeningClient, area));
+  const todays = useQuery({
+    ...momentQueries.map(momentClient),
+    refetchInterval: watched ? ASK_EVERY_MS : false,
   });
-  const reels = useQuery({
-    queryKey: mapKeys.storyReels,
-    queryFn: async () => (await mapStoryClient().listMapStories({})).reels,
-    staleTime: 30_000,
-    refetchInterval,
-  });
-  const todays = useQuery({ ...momentQueries.map(momentClient), refetchInterval });
   const streams = useFriendStreams();
   const stories = useStoryTray();
   // The first page is enough: the soonest come first, and only the next days are on the map.
@@ -82,26 +75,23 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
   const venueKind = useAudioSession((state) => state.active?.kind);
   const venueId = useAudioSession((state) => state.active?.id);
   const inRooms = useFriendsInRooms(venueId !== undefined);
-  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
 
   useEffect(() => {
     const client = realtime();
-    const feedKeys = [mapKeys.friendsActivity, mapKeys.storyReels, liveKeys.friends];
-    const offWelcome = rereadOnWelcome(queryClient, client, [...feedKeys, momentKeys.map]);
-    const offForeground = client.onForeground(() => void reread(queryClient, feedKeys));
+    const keys = [...HAPPENING_KEYS, liveKeys.friends];
+    const offWelcome = rereadOnWelcome(queryClient, client, keys);
+    const offForeground = client.onForeground(() => void reread(queryClient, keys));
     const offFrame = client.onFrame(({ topic, body }) => {
       if (topic) return;
-      if (body.case === "notify" && body.value.event.case === "received") {
-        // Friends are told of a stream by a notification: whose it is says their activity.
-        if (body.value.event.value.notification?.kind === "live.started")
-          void reread(queryClient, feedKeys);
-      } else if (body.case === "notes" && body.value.event.case === "storyDeleted") {
-        const { storyId } = body.value.event.value;
-        setDeleted((all) => new Set(all).add(`story:${storyId}`));
-      } else if (body.case === "moments" && body.value.event.case === "deleted") {
-        const { momentId } = body.value.event.value;
-        setDeleted((all) => new Set(all).add(`moment:${momentId}`));
-      } else if (body.case === "moments" && body.value.event.case === "friendPosted")
+      if (body.case === "feed") {
+        const { event } = body.value;
+        applyFeedEvent(queryClient, event);
+        // A stream shows while it is on air, and that is for the friends' streams to say.
+        if (event.case === "happened" && event.value.activity?.kind === "live.started")
+          void reread(queryClient, [liveKeys.friends]);
+      } else if (body.case === "notes" && body.value.event.case === "storyDeleted")
+        dropSubject(queryClient, body.value.event.value.storyId);
+      else if (body.case === "moments" && body.value.event.case === "friendPosted")
         void reread(queryClient, [momentKeys.map]);
     });
     client.start();
@@ -122,29 +112,26 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     return () => clearInterval(timer);
   }, [queryClient, watched, inside]);
 
-  const answered = [activity, reels, streams, stories, todays, planned, events].every(
-    (query) => query.isFetched,
-  );
+  const answered =
+    [newest, streams, stories, todays, planned, events].every((query) => query.isFetched) &&
+    // Of other ground than before, what was there stays until it is read.
+    (here.data !== undefined || here.isError);
 
   return useMemo(() => {
-    const entries = activityEntries(activity.data ?? []);
-    const told = storyHappenings(stories.data ?? [], viewerId);
+    const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
     const venue = venueKind && venueId ? { kind: venueKind, id: venueId } : null;
     return {
       happenings: answered
         ? merged(
-            liveHappenings(streams.data ?? [], entries),
             callHappenings(call, viewerId),
             roomHappenings(inRooms.data ?? [], venue),
-            told.happenings,
+            listedHappenings(newest.data ?? [], standing),
+            listedHappenings(here.data ?? [], standing),
             momentHappenings(todays.data?.moments ?? []),
-            mapStoryHappenings(reels.data ?? []),
-            activityHappenings(entries),
             planHappenings(planned.data?.pages[0]?.plans ?? [], zone),
             eventHappenings(events.data?.pages[0]?.items ?? []),
           )
         : undefined,
-      withdrawn: new Set([...told.watched, ...deleted]),
       viewerRooms: new Set([
         ...(call ? [`call:${call.id}`] : []),
         ...(venue ? [`${venue.kind}:${venue.id}`] : []),
@@ -152,12 +139,12 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     };
   }, [
     answered,
-    activity.data,
+    newest.data,
+    here.data,
     stories.data,
     streams.data,
     inRooms.data,
     todays.data,
-    reels.data,
     planned.data,
     events.data,
     zone,
@@ -165,6 +152,5 @@ export function useHappeningSources(viewerId: string, watched: boolean): Sources
     venueKind,
     venueId,
     viewerId,
-    deleted,
   ]);
 }

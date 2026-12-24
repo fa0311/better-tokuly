@@ -18,9 +18,8 @@ export const mapKeys = {
   mapViews: ["social", "mapViews"] as const,
   bumps: (userId: string) => ["social", "bumps", userId] as const,
   storyTray: ["feed", "mapStories", "tray"] as const,
-  /** Everybody's located entries at once, for the happenings layer. */
-  storyReels: ["feed", "mapStories", "reels"] as const,
-  /** What friends did lately, for the happenings layer. */
-  friendsActivity: ["feed", "activity", "map"] as const,
+  /** What happened where, every part of it that was read (`@tokuly/core/happenings`). */
+  happenings: ["feed", "happenings"] as const,
+  happeningsIn: (where: string) => ["feed", "happenings", where] as const,
   storyReel: (userId: string) => ["feed", "mapStories", "reel", userId] as const,
 };

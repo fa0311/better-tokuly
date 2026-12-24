@@ -1,7 +1,9 @@
 import { ConnectError, common, media, notes, shorts, video } from "@tokuly/api";
 import { AssetFailedError, TransferError } from "@tokuly/core/errors";
+import { stillThere } from "@tokuly/core/happenings";
 import { beingChecked } from "@tokuly/core/media";
 import {
+  askToPublish,
   newUploadDetails,
   settleUpload,
   type UploadDetails,
@@ -46,6 +48,8 @@ export interface StoryDraft {
   audience: notes.StoryAudience;
   /** CLOSE_FRIENDS: who may see it. */
   audienceUserIds: string[];
+  /** Whether it carries where its author was when they pressed "post". */
+  onMap?: boolean;
 }
 
 export interface ShortDraft {
@@ -61,6 +65,8 @@ export interface ShortDraft {
   allowDuet?: boolean;
   /** Unset tells the subscribers when it first goes public, as the server's default. */
   notifySubscribers?: boolean;
+  /** Whether it carries where its author was when they pressed "post". */
+  onMap?: boolean;
   /** Where its sound comes from; unset is the video's own audio as an original sound. */
   sound?: ShortSoundDraft;
   /**
@@ -272,6 +278,7 @@ async function publish(
         audienceUserIds:
           draft.audience === notes.StoryAudience.CLOSE_FRIENDS ? draft.audienceUserIds : [],
         idempotencyKey: post.id,
+        onMap: stillThere(draft.onMap, post.createdAt),
       },
       { signal },
     );
@@ -327,6 +334,7 @@ async function publish(
         allowRemix: draft.allowRemix,
         allowDuet: draft.allowDuet,
         notifySubscribers: draft.notifySubscribers,
+        onMap: stillThere(draft.onMap, post.createdAt),
         sound: draft.sound && { sound: draft.sound },
         cover: draft.cover && {
           cover:
@@ -494,11 +502,16 @@ export function editVideoPost(id: string, change: Partial<UploadDetails>): void 
   );
 }
 
-/** Publishes a video as soon as it can be, or (`false`) not after all. */
-export function publishVideoPost(id: string, publish: boolean): void {
-  editVideoPost(id, { publish });
+/** Publishes a video as soon as it can be; `onMap`: with where its author is now. */
+export function publishVideoPost(id: string, onMap: boolean): void {
+  editVideoPost(id, askToPublish(onMap));
   // One on its way reads it when it gets there.
-  if (publish) void runPost(id);
+  void runPost(id);
+}
+
+/** Not after all. */
+export function keepVideoPost(id: string): void {
+  editVideoPost(id, { publish: false });
 }
 
 /** The video whose page is open. */

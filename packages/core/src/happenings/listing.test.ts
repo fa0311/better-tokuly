@@ -1,0 +1,205 @@
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
+import { create, feed, moments } from "@tokuly/api";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mapKeys } from "../map/keys";
+import { momentKeys } from "../moments/keys";
+import {
+  applyFeedEvent,
+  areaOf,
+  drop,
+  dropHappening,
+  dropHappeningsOf,
+  dropPerson,
+  dropSubject,
+  happeningQueries,
+  type Listing,
+  pinnedReader,
+  withHappened,
+} from "./listing";
+
+const entry = (id: string, userId = "aoi") => ({
+  id: `entry-${id}`,
+  actor: { id: userId },
+  subject: { id: `subject-${id}` },
+  where: { id, point: { lat: 1, lng: 2 } },
+});
+const happening = (id: string, userId?: string, along: ReturnType<typeof entry>[] = []) =>
+  create(feed.HappeningSchema, { activity: entry(id, userId), along } as object);
+const ids = (listing: Listing | undefined) =>
+  listing?.map(({ activity, along }) => [activity?.where?.id, ...along.map((e) => e.where?.id)]);
+
+describe("a listing", () => {
+  const listing = [
+    happening("trip", "aoi", [entry("photo"), entry("note")]),
+    happening("m", "mei"),
+  ];
+
+  it("takes in what just happened once, the newest first", () => {
+    const next = withHappened(listing, happening("new", "mei"));
+    expect(ids(next)).toEqual([["new"], ["trip", "photo", "note"], ["m"]]);
+    expect(ids(withHappened(next, happening("new", "mei")))).toEqual(ids(next));
+  });
+
+  it("drops one thing by its where, also from along a trip", () => {
+    expect(ids(drop(listing, "m"))).toEqual([["trip", "photo", "note"]]);
+    expect(ids(drop(listing, "photo"))).toEqual([["trip", "note"], ["m"]]);
+    expect(ids(drop(listing, "trip"))).toEqual([["m"]]);
+    expect(drop(listing, "unknown")).toBe(listing);
+  });
+
+  it("drops everything of a person", () => {
+    expect(ids(dropPerson(listing, "aoi"))).toEqual([["m"]]);
+    expect(dropPerson(listing, "ren")).toBe(listing);
+  });
+});
+
+describe("what an app holds", () => {
+  const setUp = () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(mapKeys.happeningsIn("anywhere"), [
+      happening("a"),
+      happening("m", "mei"),
+    ]);
+    queryClient.setQueryData(mapKeys.happeningsIn("here"), [happening("a")]);
+    queryClient.setQueryData(
+      momentKeys.map,
+      create(moments.ListMapMomentsResponseSchema, {
+        moments: [
+          { id: "1", author: { id: "aoi" }, where: { id: "taken" } },
+          { id: "2", author: { id: "mei" }, where: { id: "taken2" } },
+        ],
+      }),
+    );
+    const held = (where: string) =>
+      ids(queryClient.getQueryData<Listing>(mapKeys.happeningsIn(where)))?.flat();
+    const placed = () =>
+      queryClient
+        .getQueryData<moments.ListMapMomentsResponse>(momentKeys.map)
+        ?.moments.filter((moment) => moment.where)
+        .map(({ id }) => id);
+    return { queryClient, held, placed };
+  };
+
+  it("changes in every part of it with an event", () => {
+    const { queryClient, held } = setUp();
+    applyFeedEvent(queryClient, { case: "happened", value: happening("new") });
+    expect(held("anywhere")).toEqual(["new", "a", "m"]);
+    expect(held("here")).toEqual(["new", "a"]);
+  });
+
+  it("loses one thing everywhere, a moment only its place", () => {
+    const { queryClient, held, placed } = setUp();
+    dropHappening(queryClient, "a");
+    dropHappening(queryClient, "taken");
+    expect(held("anywhere")).toEqual(["m"]);
+    expect(held("here")).toEqual([]);
+    expect(placed()).toEqual(["2"]);
+    // Nothing is named by an empty ID.
+    dropHappening(queryClient, "");
+    expect(held("anywhere")).toEqual(["m"]);
+  });
+
+  it("loses a person everywhere, and what its own feature deleted", () => {
+    const { queryClient, held, placed } = setUp();
+    dropHappeningsOf(queryClient, "aoi");
+    expect(held("anywhere")).toEqual(["m"]);
+    expect(placed()).toEqual(["2"]);
+    dropSubject(queryClient, "subject-m");
+    expect(held("anywhere")).toEqual([]);
+  });
+
+  it("a read that began before does not bring back what left, nor lose what came", async () => {
+    const queryClient = new QueryClient();
+    let answer: (value: object) => void = () => {};
+    const client = () =>
+      ({ listHappenings: () => new Promise((resolve) => (answer = resolve)) }) as never;
+    const read = queryClient.fetchQuery(happeningQueries.newest(client));
+    await Promise.resolve();
+    dropHappening(queryClient, "gone");
+    dropHappeningsOf(queryClient, "mei");
+    applyFeedEvent(queryClient, { case: "happened", value: happening("new") });
+    answer({ happenings: [happening("gone"), happening("m", "mei"), happening("a")] });
+    expect(ids(await read)?.flat()).toEqual(["new", "a"]);
+  });
+});
+
+describe("what is asked for", () => {
+  const view = (west: number, south: number, size: number) => ({
+    west,
+    south,
+    east: west + size,
+    north: south + size,
+  });
+
+  it("holds the view, stays while the map is pushed about, and is less once twice as close", () => {
+    const area = areaOf(view(139.71, 35.64, 0.1));
+    expect(area).toEqual({ west: 139.625, south: 35.625, east: 139.875, north: 35.75 });
+    expect(areaOf(view(139.73, 35.63, 0.1))).toEqual(area);
+    expect(areaOf(view(139.73, 35.63, 0.05))).toEqual({
+      west: 139.6875,
+      south: 35.625,
+      east: 139.8125,
+      north: 35.6875,
+    });
+  });
+
+  it("reaches across the antimeridian, stays on the globe, and is nothing for the whole world", () => {
+    expect(areaOf(view(179, 0, 3))).toEqual({ west: 176, south: 0, east: -176, north: 4 });
+    expect(areaOf(view(-182, 80, 15))).toMatchObject({ west: 168, east: -160, north: 90 });
+    expect(areaOf({ west: -200, south: -80, east: 200, north: 80 })).toBeUndefined();
+    expect(areaOf(view(0, 0, 0))).toBeUndefined();
+  });
+
+  it("is read page by page, the newest first, up to a bound", async () => {
+    const asked: { cursor: string; bounds: unknown }[] = [];
+    const client = () =>
+      ({
+        listHappenings: async (request: { bounds: unknown; page: { cursor: string } }) => {
+          asked.push({ cursor: request.page.cursor, bounds: request.bounds });
+          return {
+            happenings: [happening(`${asked.length}`)],
+            page: { nextCursor: `${asked.length}` },
+          };
+        },
+      }) as never;
+    const area = { west: 1, south: 2, east: 3, north: 4 };
+    const listing = await new QueryClient().fetchQuery(happeningQueries.within(client, area));
+    expect(ids(listing)?.flat()).toEqual(["1", "2", "3"]);
+    expect(asked.map(({ cursor }) => cursor)).toEqual(["", "1", "2"]);
+    expect(asked[0]?.bounds).toEqual({
+      southWest: { lat: 2, lng: 1 },
+      northEast: { lat: 4, lng: 3 },
+    });
+  });
+});
+
+describe("when who is seen changes", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("everything is read again once for all who changed, and not over and over", async () => {
+    vi.useFakeTimers();
+    const queryClient = new QueryClient();
+    const read = vi.fn(async () => ({ happenings: [] }));
+    const observed = new QueryObserver(
+      queryClient,
+      happeningQueries.newest(() => ({ listHappenings: read }) as never),
+    );
+    const off = observed.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(10);
+    const reader = pinnedReader(queryClient);
+    reader.changed();
+    reader.changed();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    reader.changed();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(read).toHaveBeenCalledTimes(3);
+    reader.changed();
+    reader.stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(read).toHaveBeenCalledTimes(3);
+    off();
+  });
+});

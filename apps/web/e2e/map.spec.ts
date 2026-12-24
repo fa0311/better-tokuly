@@ -116,20 +116,30 @@ const happeningOf = (page: Page, account: Account) =>
   page.locator(`[data-testid="happening"][data-user-id="${account.userId}"]`);
 
 /**
- * Taps what the canvas draws for a person, where it is drawn; the kind of the thing tapped, or
- * nothing while there is none.
+ * Taps what the canvas draws for a person, once it rests: a tap stops a camera on its way. The kind
+ * of the thing tapped, or nothing while there is none.
  */
 async function tapHappening(page: Page, account: Account): Promise<string | undefined> {
-  const drawn = await page.getByTestId("happenings").evaluate((canvas, userId) => {
-    const { tokulyHappenings } = canvas as HTMLCanvasElement & {
-      tokulyHappenings: {
-        drawn: { x: number; y: number; top: { kind: string; user?: { id: string } } }[];
+  const find = () =>
+    page.getByTestId("happenings").evaluate((canvas, userId) => {
+      const { tokulyHappenings } = canvas as HTMLCanvasElement & {
+        tokulyHappenings: {
+          drawn: { x: number; y: number; top: { kind: string; user?: { id: string } } }[];
+        };
       };
-    };
-    const box = canvas.getBoundingClientRect();
-    const entry = tokulyHappenings.drawn.find(({ top }) => top.user?.id === userId);
-    return entry && { kind: entry.top.kind, x: box.x + entry.x, y: box.y + entry.y };
-  }, account.userId);
+      const box = canvas.getBoundingClientRect();
+      const entry = tokulyHappenings.drawn.find(({ top }) => top.user?.id === userId);
+      return entry && { kind: entry.top.kind, x: box.x + entry.x, y: box.y + entry.y };
+    }, account.userId);
+  let drawn = await find();
+  await expect(async () => {
+    const before = drawn;
+    await page.waitForTimeout(400);
+    drawn = await find();
+    expect(
+      Math.hypot((drawn?.x ?? 0) - (before?.x ?? 0), (drawn?.y ?? 0) - (before?.y ?? 0)),
+    ).toBeLessThan(1);
+  }).toPass({ timeout: 10_000, intervals: [0] });
   if (drawn) await page.mouse.click(drawn.x, drawn.y);
   return drawn?.kind;
 }
@@ -193,16 +203,12 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   const aoi = await friendAt(request, me, "Aoi", 0.002, -0.002);
   promptReached([me, aoi]);
   const moment = await postMoment(request, aoi, { onMap: true });
-  // What they do is drawn from their next position on (the server takes one a second).
-  await page.waitForTimeout(1_100);
-  await report(request, aoi, sample(HERE.lat + 0.002, HERE.lng - 0.002));
   // Mine unlocks theirs: before that the map shows none.
   await postMoment(request, me, { color: [40, 160, 220] });
 
   await openMap(page);
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
   await expect(async () => {
-    // The camera may still be on its way to the own pin.
     await tapHappening(page, aoi);
     await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`), { timeout: 1_500 });
   }).toPass({ timeout: 20_000 });
@@ -236,7 +242,7 @@ test("a friend's new note pops at their pin and opens; one who froze their pin s
     const { note } = await rpc<{ note: { id: string } }>(
       request,
       `${service}/CreateNote`,
-      { visibility: "VISIBILITY_FRIENDS", text: "カフェなう" },
+      { visibility: "VISIBILITY_FRIENDS", text: "カフェなう", onMap: true },
       friend,
     );
     notes[friend.userId] = note.id;
@@ -258,6 +264,82 @@ test("a friend's new note pops at their pin and opens; one who froze their pin s
   await expect(happeningOf(page, aoi)).toHaveCount(1);
   expect(await tapHappening(page, aoi)).toBe("post");
   await expect(page).toHaveURL(new RegExp(notes[aoi.userId] as string));
+});
+
+/** Posts a note for the caller's friends, on the map unless told otherwise. */
+async function postNote(
+  request: APIRequestContext,
+  account: Account,
+  text: string,
+  onMap = true,
+): Promise<void> {
+  const service = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(
+    request,
+    `${service}/GetNoteRules`,
+    {},
+    account,
+  );
+  await rpc(request, `${service}/AgreeToNoteRules`, { version }, account);
+  await rpc(
+    request,
+    `${service}/CreateNote`,
+    { visibility: "VISIBILITY_FRIENDS", text, onMap },
+    account,
+  );
+}
+
+test("what a friend posts while I look is there at once, and two at one spot are a stack that lists both", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.002);
+  const mei = await friendAt(request, me, "Mei", 0.001, 0.002);
+  await openMap(page);
+  await expect(page.getByTestId("cluster-pin").or(pinOf(page, aoi)).first()).toBeVisible();
+  // Let the layer have its first look, so that what comes now is news.
+  await expect(page.getByTestId("happenings")).toBeAttached();
+  await postNote(request, aoi, "地図にのせない", false);
+  await postNote(request, aoi, "カフェなう");
+  const happening = page.getByTestId("happening");
+  await expect(happening).toHaveCount(1, { timeout: 10_000 });
+  await expect(happening).toContainText("カフェなう");
+  await postNote(request, mei, "わたしも");
+  await expect(page.locator('[data-testid="happening"][data-form="stack"]')).toHaveCount(1, {
+    timeout: 20_000,
+  });
+  await tapHappening(page, mei);
+  const panel = page.getByTestId("happenings-panel");
+  await expect(panel).toContainText("カフェなう");
+  await expect(panel).toContainText("わたしも");
+  await expect(panel).not.toContainText("地図にのせない");
+  // Theirs: nothing to do with it but open it.
+  await expect(panel.getByRole("button", { name: /のメニュー/ })).toHaveCount(0);
+});
+
+test("my own note is on my map until I take it off, and stays a note", async ({
+  page,
+  me,
+  request,
+}) => {
+  await openMap(page);
+  await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
+  await postNote(request, me, "ここにいるよ");
+  const mine = happeningOf(page, me);
+  await expect(mine).toHaveCount(1, { timeout: 20_000 });
+  await tapHappening(page, me);
+  const panel = page.getByTestId("happenings-panel");
+  await panel.getByRole("button", { name: "「ここにいるよ」のメニュー" }).click();
+  await page.getByRole("menuitem", { name: "地図から外す" }).click();
+  await expect(page.getByText("地図から外したよ")).toBeVisible();
+  await expect(mine).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(3_000);
+  await expect(mine).toHaveCount(0);
 });
 
 test("a pin shows battery and how long the friend has been there, and so does their sheet", async ({
@@ -1346,13 +1428,10 @@ test("a check-in on the map has no page of its own: a tap plays the friend's ree
     { position: { lat: HERE.lat + 0.002, lng: HERE.lng - 0.002 }, message: "タピオカなう" },
     aoi,
   );
-  await page.waitForTimeout(1_100);
-  await report(request, aoi, sample(HERE.lat + 0.0011, HERE.lng + 0.001));
   await openMap(page);
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "other", { timeout: 20_000 });
   const panel = page.getByTestId("story-panel");
   await expect(async () => {
-    // The camera may still be on its way to the own pin.
     await tapHappening(page, aoi);
     await expect(panel.getByTestId("story-item")).toContainText("チェックイン", { timeout: 1_500 });
   }).toPass({ timeout: 20_000 });

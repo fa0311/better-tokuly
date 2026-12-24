@@ -1,0 +1,215 @@
+import type { QueryClient } from "@tanstack/query-core";
+import type { feed, geo } from "@tokuly/api";
+import { mapKeys } from "../map/keys";
+import { dropMomentPlaces } from "../moments/cache";
+import { momentKeys } from "../moments/keys";
+import { type ClientSource, journal, nextCursor, pushToAll, reread } from "../query";
+
+/**
+ * What the server says happened (`ListHappenings`), as each app's query cache
+ * holds it: read once for what is new anywhere and once for what the map
+ * shows, then kept by the realtime events. This is the only way a post gets
+ * onto the map: nothing here or in the apps works out where somebody was.
+ */
+
+/** What one read of the server answered, and what was told since: the newest first. */
+export type Listing = readonly feed.Happening[];
+
+/** A piece of the ground, in degrees; it may reach across the antimeridian (`west` > `east`). */
+export interface Area {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
+}
+
+/** The server gives at most this many at a time. */
+const PAGE = 100;
+/**
+ * So many pages of what the map shows are read, the newest first. A busier
+ * view keeps its newest; nearer, the same number reaches further back.
+ */
+const PAGES = 3;
+/** The smallest side of an area, in degrees (under a kilometre): closer than this nothing is read again. */
+const SMALLEST = 2 ** -7;
+
+const wrapped = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * The piece of the ground to ask for when the map shows `view`: on a grid as
+ * coarse as the view is large, so that a map pushed about a little asks
+ * nothing, and one twice as close asks again for less ground. `undefined` for
+ * a view as wide as the world: what is new anywhere is all of it.
+ */
+export function areaOf(view: Area): Area | undefined {
+  const width = view.east - view.west;
+  const height = view.north - view.south;
+  if (!(width > 0 && height > 0) || width >= 180) return undefined;
+  const step = Math.max(SMALLEST, 2 ** Math.ceil(Math.log2(Math.max(width, height))));
+  const down = (degrees: number) => Math.floor(degrees / step) * step;
+  const up = (degrees: number) => Math.ceil(degrees / step) * step;
+  const [west, east] = [down(view.west), up(view.east)];
+  if (east - west >= 360) return undefined;
+  return {
+    south: Math.max(-90, down(view.south)),
+    west: wrapped(west),
+    north: Math.min(90, up(view.north)),
+    east: wrapped(east),
+  };
+}
+
+type Happenings = ClientSource<typeof feed.HappeningService>;
+
+export const happeningQueries = {
+  /** What happened lately, wherever: who is live, what was just posted. */
+  newest: (client: Happenings) => ({
+    queryKey: mapKeys.happeningsIn("anywhere"),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> =>
+      (await client().listHappenings({ page: { limit: PAGE } }, { signal })).happenings,
+    persister: journal,
+    staleTime: 60_000,
+  }),
+
+  /** What happened where the map looks, further back. */
+  within: (client: Happenings, area: Area | undefined) => ({
+    queryKey: mapKeys.happeningsIn(
+      area ? [area.south, area.west, area.north, area.east].join() : "nowhere",
+    ),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> => {
+      if (!area) return [];
+      const bounds = {
+        southWest: { lat: area.south, lng: area.west },
+        northEast: { lat: area.north, lng: area.east },
+      };
+      const found: feed.Happening[] = [];
+      let cursor: string | undefined = "";
+      for (let page = 0; page < PAGES && cursor !== undefined; page++) {
+        const answer = await client().listHappenings(
+          { bounds, page: { limit: PAGE, cursor } },
+          { signal },
+        );
+        found.push(...answer.happenings);
+        cursor = nextCursor(answer);
+      }
+      return found;
+    },
+    persister: journal,
+    staleTime: 60_000,
+    // What was there stays until the new ground is read.
+    placeholderData: (before: Listing | undefined) => before,
+  }),
+};
+
+/** What to read again after a gap: on every Welcome and when the app comes to the front. */
+export const HAPPENING_KEYS = [mapKeys.happenings, momentKeys.map];
+
+const whereOf = (happening: feed.Happening) => happening.activity?.where?.id;
+
+/** With something that just happened, told once or twice. */
+export function withHappened(listing: Listing, happening: feed.Happening): Listing {
+  const id = whereOf(happening);
+  return id ? [happening, ...listing.filter((other) => whereOf(other) !== id)] : listing;
+}
+
+/** Without what `gone` picks, among what was posted along a trip too; the same list when that is nothing. */
+function without(listing: Listing, gone: (entry: feed.Activity) => boolean): Listing {
+  const left = listing.flatMap((happening) => {
+    if (happening.activity && gone(happening.activity)) return [];
+    return happening.along.some(gone)
+      ? [{ ...happening, along: happening.along.filter((entry) => !gone(entry)) }]
+      : [happening];
+  });
+  const same = left.length === listing.length && left.every((entry, at) => entry === listing[at]);
+  return same ? listing : left;
+}
+
+/** One thing is no longer on this viewer's map: taken off, deleted, or not for them any more. */
+export function drop(listing: Listing, whereId: string): Listing {
+  return without(listing, (entry) => entry.where?.id === whereId);
+}
+
+/** Nothing of this person is on this viewer's map any more. */
+export function dropPerson(listing: Listing, userId: string): Listing {
+  return without(listing, (entry) => entry.actor?.id === userId);
+}
+
+// Below: the same in everything an app holds. Reads in flight are changed too (`pushToAll`), so
+// an answer made before does not bring a thing back.
+
+const change = (queryClient: QueryClient, update: (listing: Listing) => Listing) =>
+  pushToAll<Listing>(queryClient, mapKeys.happenings, update);
+
+/** {@link drop} everywhere, moments included: they have a list of their own. */
+export function dropHappening(queryClient: QueryClient, whereId: string): void {
+  if (!whereId) return;
+  change(queryClient, (listing) => drop(listing, whereId));
+  dropMomentPlaces(queryClient, ({ where }) => where?.id === whereId);
+}
+
+/** {@link dropPerson} everywhere, moments included. */
+export function dropHappeningsOf(queryClient: QueryClient, userId: string): void {
+  if (!userId) return;
+  change(queryClient, (listing) => dropPerson(listing, userId));
+  dropMomentPlaces(queryClient, ({ author }) => author?.id === userId);
+}
+
+/** A thing is deleted, as its own feature says (a story): where it happened goes with it. */
+export function dropSubject(queryClient: QueryClient, subjectId: string): void {
+  if (!subjectId) return;
+  change(queryClient, (listing) => without(listing, (entry) => entry.subject?.id === subjectId));
+}
+
+/**
+ * What a pushed `FeedEvent` changes on the map, for both apps.
+ *
+ * **The events that take something away plug in here**: one thing gone for
+ * this viewer is `dropHappening(queryClient, whereId)`, a whole person is
+ * `dropHappeningsOf(queryClient, userId)`. Until the server sends them the
+ * apps read again when they come to the front, on every Welcome, and when the
+ * people seen on the map change (`pinnedChanged`).
+ */
+export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["event"]): void {
+  if (event.case === "happened")
+    change(queryClient, (listing) => withHappened(listing, event.value));
+}
+
+/** Who is seen changed: the server is asked again so soon after, for all who changed by then. */
+const PINNED_WAIT_MS = 2_000;
+/** But not more often than this, with many friends coming and going. */
+const PINNED_GAP_MS = 15_000;
+
+/**
+ * Reads again what goes by who is seen on the map, when that changed
+ * (`pinnedChanged`): the server gives somebody's things again when they are
+ * back, and what was taken away meanwhile is gone.
+ */
+export function pinnedReader(queryClient: QueryClient): { changed(): void; stop(): void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let readAt = Number.NEGATIVE_INFINITY;
+  return {
+    changed() {
+      timer ??= setTimeout(
+        () => {
+          timer = undefined;
+          readAt = Date.now();
+          void reread(queryClient, HAPPENING_KEYS);
+        },
+        Math.max(PINNED_WAIT_MS, readAt + PINNED_GAP_MS - Date.now()),
+      );
+    },
+    stop() {
+      clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
+
+/** Takes one of the viewer's own things off everybody's map; the thing itself stays. */
+export async function takeOffMap(
+  queryClient: QueryClient,
+  client: ClientSource<typeof geo.WhereService>,
+  whereId: string,
+): Promise<void> {
+  await client().removeWhere({ target: { case: "whereId", value: whereId } });
+  dropHappening(queryClient, whereId);
+}

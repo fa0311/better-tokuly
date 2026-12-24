@@ -147,7 +147,7 @@ describe("a video upload", () => {
       { method: "createVideo", request: { channelId: "ch1", assetId: "asset-1", ...words } },
       {
         method: "publishVideo",
-        request: { videoId: "v1", visibility: common.Visibility.PUBLIC, circleId: "" },
+        request: { videoId: "v1", visibility: common.Visibility.PUBLIC, circleId: "", onMap: true },
       },
     ]);
     expect(only()).toMatchObject({ status: "done", resultId: "short1", published: "whenReady" });

@@ -37,6 +37,7 @@ import { PostsPill } from "#/features/media/posts-pill";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -503,6 +504,7 @@ function PublishSheet({
   );
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const [busy, setBusy] = useState(false);
+  const map = useOnTheMap();
   const validTime = when === "now" || at.getTime() > Date.now();
   const day = ymd(at, zone);
   const time = timeOf(at, zone);
@@ -519,6 +521,7 @@ function PublishSheet({
             visibility: chosen,
             circleId: chosen === common.Visibility.CIRCLE ? circle : "",
             publishAt: when === "later" ? fromDate(at) : undefined,
+            onMap: map.onMap && when === "now",
           }),
         owner,
       );
@@ -603,6 +606,7 @@ function PublishSheet({
             {t("studio.publish.fixFirst")}
           </Text>
         )}
+        <OnTheMapSwitch place={map} idle={when === "later"} disabled={busy} />
         <View className="flex-row justify-end gap-2">
           <Button variant="ghost" onPress={onClose}>
             {t("actions.cancel")}

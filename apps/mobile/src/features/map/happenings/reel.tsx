@@ -17,7 +17,7 @@ import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
 import { LAYERS } from "./geometry";
-import { useHappenings, useSeen } from "./store";
+import { useHappenings, useLeft } from "./store";
 
 /** How long one item stays up before the reel moves on. */
 const ITEM_MS = 6_000;
@@ -89,10 +89,11 @@ export function ReelPanel({
     return () => useHappenings.setState({ playing: null });
   }, [activityId, user, lat, lng, label]);
 
-  const there = useSeen(userId);
+  // Whoever leaves the map takes their reel along; one opened of somebody without a pin plays on.
+  const left = useLeft(userId);
   useEffect(() => {
-    if (!there) latest.current.onDone();
-  }, [there]);
+    if (left) latest.current.onDone();
+  }, [left]);
 
   const runs = !paused && inFront && activityId !== undefined;
   useEffect(() => {
@@ -104,7 +105,7 @@ export function ReelPanel({
     return () => clearTimeout(timer);
   }, [runs, last, current]);
 
-  if (!there) return null;
+  if (left) return null;
   if (isPending) return <ActivityIndicator className="h-32" color={colors.brand} />;
   if (!activity)
     return <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>;
@@ -190,8 +191,7 @@ export function ReelPanel({
 export function PlayingPin() {
   const { colors } = useTheme();
   const playing = useHappenings((state) => state.playing);
-  const there = useSeen(playing?.user.id);
-  if (!playing || !there) return null;
+  if (!playing) return null;
   const { user, lat, lng, label } = playing;
   return (
     <Marker id="playing" lngLat={[lng, lat]} anchor="bottom" style={{ zIndex: LAYERS.pop }}>

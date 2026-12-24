@@ -1,6 +1,7 @@
 import { Code, ConnectError, common, create, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
+  askToPublish,
   newUploadDetails,
   settleUpload,
   type UploadDetails,
@@ -71,7 +72,20 @@ describe("settleUpload", () => {
       videoId: "v1",
       visibility: Visibility.PUBLIC,
       circleId: "",
+      onMap: false,
     });
+  });
+
+  it("says where its author was only while they can be taken to be there", async () => {
+    for (const [minutes, onMap] of [
+      [1, true],
+      [30, false],
+    ] as const) {
+      const { calls, client } = server();
+      const askedAt = Date.now() - minutes * 60_000;
+      await job({ title: "文化祭", ...askToPublish(true), askedAt }).settle(client);
+      expect(calls.at(-1)?.[1]).toMatchObject({ onMap });
+    }
   });
 
   it("takes along what is typed and pressed while the draft is made", async () => {
@@ -91,7 +105,7 @@ describe("settleUpload", () => {
     await settle(client);
     expect(calls.slice(1)).toEqual([
       ["update", { videoId: "v1", title: "文化祭", visibility: Visibility.CIRCLE, circleId: "k1" }],
-      ["publish", { videoId: "v1", visibility: Visibility.CIRCLE, circleId: "k1" }],
+      ["publish", { videoId: "v1", visibility: Visibility.CIRCLE, circleId: "k1", onMap: false }],
     ]);
   });
 
@@ -125,7 +139,7 @@ describe("settleUpload", () => {
     );
     await job({ title: "文化祭", publish: true }).settle(client);
     expect(calls).toEqual([
-      ["publish", { videoId: "v7", visibility: Visibility.PUBLIC, circleId: "" }],
+      ["publish", { videoId: "v7", visibility: Visibility.PUBLIC, circleId: "", onMap: false }],
     ]);
   });
 });

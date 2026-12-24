@@ -77,9 +77,10 @@ export class Sprites {
     this.made.clear();
   }
 
-  /** Forgets everything made for things not in `ids`. */
+  /** Forgets everything made for things not in `ids`; what shows several needs all of them. */
   keep(ids: ReadonlySet<string>): void {
-    for (const [key, { owner }] of this.made) if (!ids.has(owner)) this.made.delete(key);
+    for (const [key, { owner }] of this.made)
+      if (!owner.split(" ").every((id) => ids.has(id))) this.made.delete(key);
     for (const [key, { owner }] of this.pictures) if (!ids.has(owner)) this.pictures.delete(key);
   }
 
@@ -122,14 +123,14 @@ export class Sprites {
   }
 
   /**
-   * A bubble with its picture or glyph, whose it is at a place, and how many more there are. A
-   * plan says how long until it begins (`until`).
+   * A bubble with its picture or glyph, whose it is where no pin says so, and how many more there
+   * are. A plan says how long until it begins (`until`).
    */
-  bubble({ top, more, host }: Drawn, until = ""): Sprite {
+  bubble({ top, more, faces: [user] }: Drawn, until = ""): Sprite {
     const picture = this.picture(top.picture, top.id);
-    const face = host === "place" && top.user ? this.face(top.user, top.id) : undefined;
+    const face = user && this.face(user, top.id);
     const size = BUBBLE_POINTS;
-    const key = `bubble ${top.id} ${more} ${host} ${until} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
+    const key = `bubble ${top.id} ${more} ${user?.id} ${until} ${picture ? 1 : 0}${face?.picture ? 1 : 0}`;
     const { look } = this;
     return this.make(
       key,
@@ -167,11 +168,63 @@ export class Sprites {
     );
   }
 
+  /**
+   * What several people did at one spot: their faces on a card with another one below it, what the
+   * most urgent is, and how many things there are.
+   */
+  stack({ top, things, faces }: Drawn, until = ""): Sprite {
+    const people = faces.map((user) => {
+      const theirs = things.find((thing) => thing.user?.id === user.id)?.id ?? top.id;
+      return { theirs, ...this.face(user, theirs, 24) };
+    });
+    const size = BUBBLE_POINTS;
+    const { look } = this;
+    const seen = people.map(({ theirs, picture }) => `${theirs} ${picture ? 1 : 0}`);
+    return this.make(
+      `stack ${top.id} ${things.length} ${until} ${seen.join()}`,
+      [...new Set([top.id, ...people.map(({ theirs }) => theirs)])].join(" "),
+      size + EDGE * 2,
+      size + EDGE * 2,
+      EDGE + size / 2,
+      EDGE + size / 2,
+      (context) => {
+        context.translate(EDGE, EDGE);
+        context.save();
+        context.translate(size / 2, size / 2);
+        context.rotate(0.16);
+        this.sticker(context, 1 - size / 2, -2 - size / 2, size, size - 2, 17, look.sun, null);
+        context.restore();
+        const live = top.kind === "live";
+        this.sticker(context, 0, 0, size, size, 17, live ? look.danger : look.surface, 0);
+        // Two side by side, a third below them.
+        const spots = [
+          [15.5, people.length > 2 ? 18 : 26],
+          [36.5, people.length > 2 ? 18 : 26],
+          [26, 37],
+        ] as const;
+        for (const [index, face] of people.entries()) {
+          const [x, y] = spots[index] as (typeof spots)[number];
+          this.drawFace(context, face, x, y, people.length > 2 ? 20 : 22);
+        }
+        if (live) this.chip(context, size / 2, -2, "LIVE", look.danger, "#ffffff", look.ink);
+        else if (until) this.chip(context, size / 2, -2, until, look.lime, DARK, look.ink);
+        else {
+          context.font = `15px ${look.font}`;
+          context.fillText(top.emoji, 3, 2);
+        }
+        const count = String(things.length);
+        this.chip(context, size - 1, size - 2, count, look.brand, look.onBrand, look.ink);
+      },
+    );
+  }
+
   badge({ top, more, host }: Drawn): Sprite {
     const size = BADGE_POINTS;
     const { look } = this;
+    // No pin says whose it is at a place.
+    const face = host === "place" && top.user ? this.face(top.user, top.id) : undefined;
     return this.make(
-      `badge ${top.id} ${more > 0} ${host}`,
+      `badge ${top.id} ${more > 0} ${host} ${face?.picture ? 1 : 0}`,
       top.id,
       size + EDGE,
       size + EDGE,
@@ -185,6 +238,7 @@ export class Sprites {
         this.sticker(context, EDGE / 2, EDGE / 2, size, size, size / 2, fill ?? look.surface, null);
         context.font = `15px ${look.font}`;
         context.fillText(top.kind === "live" ? "📡" : top.emoji, middle, middle + 1);
+        if (face) this.drawFace(context, face, EDGE / 2 + 1, EDGE / 2 + size - 1, 16);
         if (more > 0) {
           context.fillStyle = look.brand;
           context.strokeStyle = look.ink;
@@ -200,13 +254,14 @@ export class Sprites {
 
   /**
    * What was said, for the moment it is said: a card with up to two lines. Its tail points at who
-   * said it, `aside` points from the card's middle.
+   * said it, `aside` points from the card's middle; where no pin says who that is, their face is on it.
    */
-  speech({ top }: Drawn, aside = 0): Sprite {
+  speech({ top, faces: [user] }: Drawn, aside = 0): Sprite {
     const { look } = this;
     const px = 13 * look.text;
     const line = px * 1.3;
     const picture = this.picture(top.picture, top.id);
+    const face = user && this.face(user, top.id);
     const pad = 10;
     const side = picture ? 44 : 26;
     const most = 170 * look.text;
@@ -217,7 +272,7 @@ export class Sprites {
     const width = pad * 2 + side + 6 + text;
     const height = Math.max(BUBBLE_POINTS, lines.length * line + 16);
     return this.make(
-      `speech ${top.id} ${picture ? 1 : 0} ${aside}`,
+      `speech ${top.id} ${picture ? 1 : 0} ${user?.id}${face?.picture ? 1 : 0} ${aside}`,
       top.id,
       width + EDGE * 2,
       height + EDGE * 2,
@@ -233,6 +288,7 @@ export class Sprites {
           context.font = `22px ${look.font}`;
           context.fillText(top.emoji, pad + side / 2 - 1, height / 2 + 1);
         }
+        if (face) this.drawFace(context, face, 3, height - 3);
         context.font = measure.font;
         context.textAlign = "left";
         context.fillStyle = look.ink;

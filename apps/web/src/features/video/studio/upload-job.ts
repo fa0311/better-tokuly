@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { media, video } from "@tokuly/api";
 import {
+  askToPublish,
   settleUpload,
   type UploadDetails,
   type UploadedDraft,
@@ -188,12 +189,17 @@ function becameDraft(): void {
   });
 }
 
-/** Published as soon as it can be, or (`false`) not after all. */
-export function publishUpload(publish: boolean): void {
-  editUpload({ publish });
+/** Published as soon as it can be; `onMap`: with where its author is now. */
+export function publishUpload(onMap: boolean): void {
+  editUpload(askToPublish(onMap));
   const job = current();
   // Still going up: what is asked is read once it is there.
-  if (publish && job?.assetId && !job.settling) void run();
+  if (job?.assetId && !job.settling) void run();
+}
+
+/** Not published after all. */
+export function keepUpload(): void {
+  editUpload({ publish: false });
 }
 
 /** The page is there (`true`), or was left: then the rest happens by itself, and it says where. */

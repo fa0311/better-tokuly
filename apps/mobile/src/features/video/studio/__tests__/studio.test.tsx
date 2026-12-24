@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import {
   editVideoPost,
+  keepVideoPost,
   type Post,
   publishVideoPost,
   submitPost,
@@ -35,6 +36,11 @@ jest.mock("#/features/media/posts", () => ({
   ...jest.requireActual("#/features/media/posts"),
   submitPost: jest.fn(),
   publishVideoPost: jest.fn(),
+  keepVideoPost: jest.fn(),
+}));
+jest.mock("#/features/settings/data", () => ({
+  ...jest.requireActual("#/features/settings/data"),
+  useSettings: () => ({ isPending: false, data: { privacy: { sharePostsOnMap: true } } }),
 }));
 jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 jest.mock("#/features/media/pick", () => ({ pickFromLibrary: jest.fn(), fromPicker: jest.fn() }));
@@ -288,6 +294,10 @@ describe("the upload screen", () => {
     await fireEvent.press(screen.getByTestId("upload-publish"));
     expect(usePosts.getState().posts[0]?.videoDraft?.title).toBe("文化祭 1日目");
     expect(publishVideoPost).toHaveBeenCalledWith("post-1", true);
+    // Without the place, once that was chosen.
+    await fireEvent(screen.getByTestId("on-the-map"), "valueChange", false);
+    await fireEvent.press(screen.getByTestId("upload-publish"));
+    expect(publishVideoPost).toHaveBeenLastCalledWith("post-1", false);
   });
 
   it("says what is missing where it keeps the room for it, and publishes nothing", async () => {
@@ -336,7 +346,7 @@ describe("the upload screen", () => {
     expect((await screen.findByTestId("upload-title")).props.value).toBe("文化祭");
     // Asked to be published already: that can be taken back.
     await fireEvent.press(screen.getByText("公開をやめる"));
-    expect(publishVideoPost).toHaveBeenCalledWith("post-1", false);
+    expect(keepVideoPost).toHaveBeenCalledWith("post-1");
     jest.mocked(useLocalSearchParams).mockReturnValue({});
   });
 

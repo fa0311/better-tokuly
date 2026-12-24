@@ -222,14 +222,24 @@ export function newStreamChat(last: live.Stream | null | undefined): live.ChatSe
 export async function createStage(
   client: ClientSource<typeof live.LiveStreamService>,
   channelId: string,
-  form: StreamForm,
-  chat: live.ChatSettings,
-  zone: string,
+  {
+    form,
+    chat,
+    zone,
+    onMap,
+  }: {
+    form: StreamForm;
+    chat: live.ChatSettings;
+    zone: string;
+    /** Whether where the person is now is recorded with it. */
+    onMap: boolean;
+  },
 ): Promise<live.Stream> {
   const { stream } = await client().createStream({
     ...streamToCreate(form, zone),
     channelId,
     chat,
+    onMap,
   });
   if (!stream?.summary) throw new Error("the new stream came back empty");
   return stream;
