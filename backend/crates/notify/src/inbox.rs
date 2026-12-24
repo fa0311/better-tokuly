@@ -151,14 +151,16 @@ pub struct NewNotification<'a> {
     pub refs: &'a [Uuid],
     pub urgent: bool,
     pub occurred_at: Time,
+    /// When its event was committed: which of two with one collapse key is the later.
+    pub committed_at: Time,
     pub tells_where: Option<&'a TellsWhere>,
 }
 
 /// Stores a notification, replacing the user's entry with the same collapse
 /// key if there is one.
 ///
-/// Returns `None` when the entry already reflects a *newer* event: events of
-/// one key can be handled out of order, and an older one must not overwrite
+/// Returns `None` when the entry already reflects an event that committed
+/// *later*: events of one key can be handled out of order, and an older one must not overwrite
 /// what the user already saw.
 pub async fn upsert(
     tx: &mut Transaction<'_, Postgres>,
@@ -168,8 +170,8 @@ pub async fn upsert(
         "INSERT INTO notifications
             (user_id, kind, category, actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
              subject_type, subject_id, collapse_key, data, refs, urgent, occurred_at, actor_unnamed,
-             where_id, without_where_ja, without_where_en, without_where_path)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+             where_id, without_where_ja, without_where_en, without_where_path, committed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
          ON CONFLICT (user_id, collapse_key) WHERE collapse_key IS NOT NULL DO UPDATE SET
             kind = EXCLUDED.kind, category = EXCLUDED.category, actor_id = EXCLUDED.actor_id,
             actor_unnamed = EXCLUDED.actor_unnamed,
@@ -186,10 +188,11 @@ pub async fn upsert(
                         THEN ARRAY(SELECT DISTINCT r FROM unnest(notifications.refs || EXCLUDED.refs) AS r ORDER BY r)
                         ELSE EXCLUDED.refs END,
             urgent = EXCLUDED.urgent, occurred_at = EXCLUDED.occurred_at,
+            committed_at = EXCLUDED.committed_at,
             -- The count restarts once the user has seen the entry.
             group_count = CASE WHEN notifications.read_at IS NULL THEN notifications.group_count + 1 ELSE 1 END,
             read_at = NULL
-         WHERE notifications.occurred_at <= EXCLUDED.occurred_at
+         WHERE COALESCE(notifications.committed_at, notifications.occurred_at) <= EXCLUDED.committed_at
          RETURNING ",
         notification_columns!()
     ))
@@ -215,12 +218,14 @@ pub async fn upsert(
     .bind(new.tells_where.map(|tells| &tells.title.ja))
     .bind(new.tells_where.map(|tells| &tells.title.en))
     .bind(new.tells_where.map(|tells| &tells.path))
+    .bind(new.committed_at)
     .fetch_optional(&mut **tx)
     .await?;
     Ok(row)
 }
 
-/// The entry, if an event later than `since` has replaced what it said then.
+/// The entry, if an event that committed later than `since` has replaced what
+/// it said then.
 pub async fn changed_since<'e, E: PgExecutor<'e>>(
     executor: E,
     id: Uuid,
@@ -229,7 +234,7 @@ pub async fn changed_since<'e, E: PgExecutor<'e>>(
     Ok(sqlx::query_as(concat!(
         "SELECT ",
         notification_columns!(),
-        " FROM notifications WHERE id = $1 AND occurred_at > $2"
+        " FROM notifications WHERE id = $1 AND COALESCE(committed_at, occurred_at) > $2"
     ))
     .bind(id)
     .bind(since)

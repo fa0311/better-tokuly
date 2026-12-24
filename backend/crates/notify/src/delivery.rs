@@ -21,6 +21,7 @@ use redis::AsyncCommands as _;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    events,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     link_names::NamedLinks,
     outbound::{CallSignal, Localized, TellsWhere},
@@ -367,7 +368,9 @@ impl Notify {
     /// SOS that was held up must not replace "resolved".
     async fn replaced_by(&self, job: &PushJob) -> AppResult<Option<PushJob>> {
         let Some(id) = job.notification_id else { return Ok(None) };
-        let newer = inbox::changed_since(&self.core.db, id, job.created_at).await?;
+        // A push of an entry has the ID of its event.
+        let since = events::committed_at(job.id, job.created_at);
+        let newer = inbox::changed_since(&self.core.db, id, since).await?;
         Ok(newer.map(|entry| PushJob {
             actor_id: entry.shown_actor_id(),
             actor_unnamed: entry.actor_unnamed,

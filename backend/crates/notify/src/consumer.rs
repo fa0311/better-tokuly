@@ -180,10 +180,10 @@ async fn claim_event(tx: &mut Transaction<'_, Postgres>, event_id: Uuid) -> AppR
 
 /// The inbox entry a request asks for.
 fn inbox_entry<'a>(
+    event: &Event,
     request: &'a NotificationRequest,
     category: &'a Category,
     refs: &'a [Uuid],
-    occurred_at: Time,
 ) -> NewNotification<'a> {
     NewNotification {
         user_id: request.user_id,
@@ -200,7 +200,8 @@ fn inbox_entry<'a>(
         data: &request.data,
         refs,
         urgent: request.urgent,
-        occurred_at,
+        occurred_at: event.occurred_at,
+        committed_at: event.committed_at(),
         tells_where: request.tells_where.as_ref(),
     }
 }
@@ -344,7 +345,7 @@ impl Notify {
             return Ok(RequestOutcome::Dropped(DropReason::Withdrawn));
         }
         let stored = if plan.inbox {
-            let entry = inbox_entry(&request, category, &refs, event.occurred_at);
+            let entry = inbox_entry(event, &request, category, &refs);
             match inbox::upsert(&mut tx, &entry).await? {
                 Some(row) => Some(row),
                 None => {
