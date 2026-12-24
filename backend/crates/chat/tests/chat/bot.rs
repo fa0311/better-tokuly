@@ -719,13 +719,20 @@ async fn a_block_silences_the_bot() {
     assert_eq!(add_members(&ctx, &hanako, &group.id, &[bot]).await.unwrap_err(), "BOT_BLOCKED");
 }
 
+/// What the stand-in asks every tool with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+struct Days {
+    /// How many days.
+    days: u8,
+}
+
 /// A tool as the bridge gives it: the same things for whoever asks.
 struct FakeLookup {
     leave: BotTool,
     name: &'static str,
     list: &'static str,
     things: Vec<Thing>,
-    asked_with: Mutex<Vec<serde_json::Value>>,
+    asked_with: Mutex<Vec<Days>>,
 }
 
 impl FakeLookup {
@@ -736,6 +743,8 @@ impl FakeLookup {
 
 #[async_trait::async_trait]
 impl BotLookup for FakeLookup {
+    type Arguments = Days;
+
     fn leave(&self) -> BotTool {
         self.leave
     }
@@ -748,8 +757,8 @@ impl BotLookup for FakeLookup {
         "for a test"
     }
 
-    async fn look_up(&self, _: Uuid, arguments: &serde_json::Value) -> tokuly_core::prelude::AppResult<Found> {
-        self.asked_with.lock().unwrap().push(arguments.clone());
+    async fn look_up(&self, _: Uuid, arguments: Days) -> tokuly_core::prelude::AppResult<Found> {
+        self.asked_with.lock().unwrap().push(arguments);
         Ok(Found { list: self.list, things: self.things.clone(), ..Found::default() })
     }
 }
@@ -919,7 +928,9 @@ async fn what_a_friend_shows_the_asker_goes_to_the_ai_with_the_friends_yes_only(
 
     set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
     ask(&ctx, &taro, &direct.id, "LOOK friend_timetables 1限なに？").await;
-    assert_eq!(*friends.asked_with.lock().unwrap(), [serde_json::json!({ "days": 2 })]);
+    assert_eq!(*friends.asked_with.lock().unwrap(), [Days { days: 2 }]);
+    let schema = &stub.last_body()["tools"][0]["input_schema"];
+    assert_eq!(schema["properties"]["days"]["description"], "How many days.", "the model is told what it may ask with");
     let sent = stub.last_body().to_string();
     assert!(sent.contains("はな") && sent.contains("数学"));
     assert!(

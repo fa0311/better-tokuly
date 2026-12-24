@@ -84,7 +84,7 @@ mod view_once;
 mod workers;
 
 pub use assist::bot::{BOT_HANDLE, BotReply, BotReplyJob};
-pub use assist::tools::{BotLookup, Found, Thing};
+pub use assist::tools::{BotLookup, Found, NoArguments, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
@@ -107,7 +107,7 @@ pub struct ChatInner {
     /// Tokuly Bot's account, once looked up.
     pub(crate) bot: tokio::sync::OnceCell<Uuid>,
     /// Tokuly Bot's tools, from the domains whose things they look up (see `Chat::add_bot_lookup`).
-    pub(crate) bot_lookups: std::sync::RwLock<Vec<Arc<dyn BotLookup>>>,
+    pub(crate) bot_lookups: std::sync::RwLock<Vec<Arc<dyn assist::tools::AnyLookup>>>,
 }
 
 /// The chat domain. Cheap to clone.
