@@ -16,7 +16,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FieldRow, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -79,7 +79,7 @@ export function PollSheet({ streamId, onClose }: { streamId: string; onClose(): 
             onChangeText={setQuestion}
           />
           {rows.map((row, index) => (
-            <View key={row.key} className="flex-row items-end gap-2">
+            <FieldRow key={row.key}>
               <View className="min-w-0 flex-1">
                 <TextField
                   testID={`poll-option-text-${index + 1}`}
@@ -95,14 +95,16 @@ export function PollSheet({ streamId, onClose }: { streamId: string; onClose(): 
                 />
               </View>
               {rows.length > POLL_RULES.minOptions && (
-                <IconButton
-                  testID={`poll-option-remove-${index + 1}`}
-                  icon={<X size={18} color={colors["ink-soft"]} />}
-                  label={t("poll.removeOption", { number: index + 1 })}
-                  onPress={() => setRows((all) => all.filter((one) => one.key !== row.key))}
-                />
+                <View className="pb-1">
+                  <IconButton
+                    testID={`poll-option-remove-${index + 1}`}
+                    icon={<X size={18} color={colors["ink-soft"]} />}
+                    label={t("poll.removeOption", { number: index + 1 })}
+                    onPress={() => setRows((all) => all.filter((one) => one.key !== row.key))}
+                  />
+                </View>
               )}
-            </View>
+            </FieldRow>
           ))}
           {rows.length < POLL_RULES.maxOptions && (
             <View className="items-start">

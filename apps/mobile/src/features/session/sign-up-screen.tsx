@@ -201,6 +201,7 @@ export function SignUpScreen({
               ? t("signUp.handleAvailable")
               : t("signUp.handleHint")
           }
+          otherHints={[t("signUp.handleAvailable"), t("signUp.handleHint")]}
           autoCapitalize="none"
           autoCorrect={false}
           autoComplete="username"

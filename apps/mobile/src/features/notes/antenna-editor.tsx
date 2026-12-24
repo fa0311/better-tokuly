@@ -25,7 +25,7 @@ import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName, UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FieldRow, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { reasonText } from "#/lib/errors";
 import { refusal, ruleProblem } from "#/lib/field-error";
@@ -165,7 +165,7 @@ export function AntennaEditor({
         >
           <View className="gap-3">
             {draft.groups.map((group, index) => (
-              <View key={index} className="flex-row items-start gap-2">
+              <FieldRow key={index}>
                 <View className="flex-1">
                   <TextField
                     testID={`antenna-group-${index}`}
@@ -178,7 +178,7 @@ export function AntennaEditor({
                   />
                 </View>
                 {draft.groups.length > 1 && (
-                  <View className="mt-7">
+                  <View className="pb-1">
                     <IconButton
                       testID={`antenna-group-${index}-remove`}
                       label={t("antennaEditor.removeGroup", { index: index + 1 })}
@@ -189,7 +189,7 @@ export function AntennaEditor({
                     />
                   </View>
                 )}
-              </View>
+              </FieldRow>
             ))}
             {draft.groups.length < KEYWORD_GROUPS_MAX && (
               <Button
@@ -256,7 +256,7 @@ function UsersPicker({
     .flatMap(({ user }) => (user && !chosen.has(user.id) ? [user] : []))
     .slice(0, FOUND_MAX);
   return (
-    <View className="gap-2">
+    <View className="gap-3">
       <Field
         label={t("antennaEditor.users")}
         hint={t("antennaEditor.usersHint", { count: users.length, max: ANTENNA_USERS_MAX })}

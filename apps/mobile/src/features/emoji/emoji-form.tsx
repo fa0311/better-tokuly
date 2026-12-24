@@ -100,6 +100,7 @@ export function EmojiForm({
         onChangeText={(typed) => onChange({ name: emojiNameInput(typed) })}
         error={name.error}
         hint={name.ok ? t("form.nameOk", { code: `:${draft.name}:` }) : t("form.nameHint")}
+        otherHints={[t("form.nameOk", { code: `:${draft.name}:` }), t("form.nameHint")]}
       />
       <View className="overflow-hidden rounded-2xl bg-surface">
         <SelectField

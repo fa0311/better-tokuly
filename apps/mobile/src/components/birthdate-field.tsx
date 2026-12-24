@@ -17,14 +17,7 @@ const EARLIEST = new Date("1900-01-01T00:00:00Z");
  * empty (an account's birthday is given once). A day has no time zone, so the picker works on
  * UTC days.
  */
-export function BirthdateField({
-  label,
-  hint,
-  error,
-  value,
-  onChange,
-  testID,
-}: {
+export function BirthdateField(given: {
   label: string;
   hint?: string;
   error?: string;
@@ -32,6 +25,7 @@ export function BirthdateField({
   onChange(value: string): void;
   testID: string;
 }) {
+  const { label, hint, error, value, onChange, testID } = given;
   const { t, i18n } = useTranslation(["auth", "common"]);
   const { colors } = useTheme();
   const [picking, setPicking] = useState(false);
@@ -45,7 +39,7 @@ export function BirthdateField({
       })
     : t("auth:signUp.birthdateChoose");
   return (
-    <Field label={label} hint={hint} error={error}>
+    <Field label={label} hint={hint} {...("error" in given && { error })}>
       <Pressable
         testID={testID}
         accessibilityRole="button"

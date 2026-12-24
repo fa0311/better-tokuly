@@ -132,7 +132,7 @@ export function PayoutForm({
           </Text>
           <Text className="text-center text-sm text-ink-soft">{t("payout.form.lead")}</Text>
         </View>
-        <View className="gap-2">
+        <View className="gap-3">
           <TextField
             testID="payout-amount"
             editable={!send.isPending}

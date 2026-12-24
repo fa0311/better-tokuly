@@ -15,7 +15,7 @@ import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useFriends } from "#/features/friends/data";
@@ -128,43 +128,44 @@ export function NewGroupScreen() {
           contentContainerClassName="pb-6"
           stickyHeaderIndices={[1]}
         >
-          {/* Room for what is said under the name: the members below keep their place. */}
-          <View className="min-h-[124px] flex-row items-start gap-4 px-4 pt-4 pb-3">
-            <Pressable
-              testID="group-icon"
-              accessibilityRole="button"
-              accessibilityLabel={t("group.chooseIcon")}
-              disabled={upload.busy}
-              onPress={picker.open}
-              className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
-            >
-              {shown ? (
-                <Image
-                  testID="group-icon-chosen"
-                  source={{ uri: shown }}
-                  contentFit="cover"
-                  style={{ width: 76, height: 76, borderRadius: 14 }}
+          <View className="px-4 pt-4 pb-3">
+            <FieldRow className="flex-row items-center gap-4">
+              <Pressable
+                testID="group-icon"
+                accessibilityRole="button"
+                accessibilityLabel={t("group.chooseIcon")}
+                disabled={upload.busy}
+                onPress={picker.open}
+                className="size-20 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-ink-faint bg-surface active:bg-surface-2"
+              >
+                {shown ? (
+                  <Image
+                    testID="group-icon-chosen"
+                    source={{ uri: shown }}
+                    contentFit="cover"
+                    style={{ width: 76, height: 76, borderRadius: 14 }}
+                  />
+                ) : (
+                  <Camera size={26} color={colors["ink-soft"]} />
+                )}
+                {upload.veil}
+              </Pressable>
+              <View className="min-w-0 flex-1">
+                <TextField
+                  ref={nameField}
+                  testID="group-name"
+                  label={t("group.name")}
+                  placeholder={t("group.namePlaceholder")}
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    setProblems((held) => ({ ...held, name: undefined }));
+                  }}
+                  maxLength={GROUP_NAME_MAX}
+                  error={problems.name}
                 />
-              ) : (
-                <Camera size={26} color={colors["ink-soft"]} />
-              )}
-              {upload.veil}
-            </Pressable>
-            <View className="min-w-0 flex-1">
-              <TextField
-                ref={nameField}
-                testID="group-name"
-                label={t("group.name")}
-                placeholder={t("group.namePlaceholder")}
-                value={name}
-                onChangeText={(text) => {
-                  setName(text);
-                  setProblems((held) => ({ ...held, name: undefined }));
-                }}
-                maxLength={GROUP_NAME_MAX}
-                error={problems.name}
-              />
-            </View>
+              </View>
+            </FieldRow>
           </View>
           <View className="gap-2 bg-bg px-4 pt-1 pb-2">
             {/* One line, whichever of the two it says: the list under it keeps its place. */}

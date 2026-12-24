@@ -9,6 +9,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -85,7 +86,7 @@ export function LinksPart({ extras }: PartProps) {
           setDraft((now) => ({ ...now, links: changeRow(now.links, link.key, patch) }));
         return (
           <View key={link.key} testID="book-link" className="gap-3 border-b-4 border-bg p-4">
-            <View className="flex-row items-end gap-2">
+            <FieldRow>
               <View className="flex-1">
                 <RuleField
                   testID={`book-link-title-${index}`}
@@ -97,18 +98,20 @@ export function LinksPart({ extras }: PartProps) {
                   maxLength={LINK_TITLE_MAX}
                 />
               </View>
-              <IconButton
-                testID={`book-link-delete-${index}`}
-                icon={<Trash2 size={18} color={colors.ink} />}
-                label={t("links.delete")}
-                onPress={() =>
-                  setDraft((now) => ({
-                    ...now,
-                    links: now.links.filter(({ key }) => key !== link.key),
-                  }))
-                }
-              />
-            </View>
+              <View className="pb-1">
+                <IconButton
+                  testID={`book-link-delete-${index}`}
+                  icon={<Trash2 size={18} color={colors.ink} />}
+                  label={t("links.delete")}
+                  onPress={() =>
+                    setDraft((now) => ({
+                      ...now,
+                      links: now.links.filter(({ key }) => key !== link.key),
+                    }))
+                  }
+                />
+              </View>
+            </FieldRow>
             <RuleField
               testID={`book-link-url-${index}`}
               rule={linkUrlRule}

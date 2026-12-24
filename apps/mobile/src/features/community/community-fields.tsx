@@ -155,6 +155,7 @@ export function CommunityFields({ form }: { form: ReturnType<typeof useCommunity
         testID="community-handle"
         label={t("form.handle")}
         hint={t(form.free ? "form.handleFree" : "form.handleHint")}
+        otherHints={[t("form.handleFree"), t("form.handleHint")]}
         value={draft.handle}
         maxLength={24}
         autoCapitalize="none"
@@ -259,7 +260,7 @@ export function CommunityFields({ form }: { form: ReturnType<typeof useCommunity
               });
             return (
               <View key={index} className="flex-row items-start gap-2">
-                <View className="min-w-0 flex-1 gap-2">
+                <View className="min-w-0 flex-1 gap-3">
                   <TextField
                     testID={`community-rule-${index}`}
                     label={t("form.ruleTitle", { index: index + 1 })}

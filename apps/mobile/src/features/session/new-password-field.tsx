@@ -21,7 +21,10 @@ export function NewPasswordField({
   owner,
   value,
   ...props
-}: Omit<TextFieldProps, "hint" | "twoLines" | "value"> & { value: string; owner: PasswordOwner }) {
+}: Omit<TextFieldProps, "hint" | "otherHints" | "value"> & {
+  value: string;
+  owner: PasswordOwner;
+}) {
   const { t } = useTranslation("common");
   const least = useAuthCapabilities()?.passwordMinScore ?? 0;
   const [score, setScore] = useState<PasswordScore>();
@@ -41,16 +44,13 @@ export function NewPasswordField({
     score && v.is(newPasswordRule, value)
       ? passwordStrength(score(value, owner), least)
       : undefined;
-  const hint =
-    strength === "weak"
-      ? reasonText("PASSWORD_TOO_WEAK")
-      : strength === "strong"
-        ? t("newPassword.strong")
-        : t("newPassword.hint");
+  const plain = t("newPassword.hint");
+  const strong = t("newPassword.strong");
+  const weak = reasonText("PASSWORD_TOO_WEAK") ?? "";
   return (
     <TextField
-      hint={hint}
-      twoLines
+      hint={strength === "weak" ? weak : strength === "strong" ? strong : plain}
+      otherHints={[plain, strong, weak]}
       value={value}
       secureTextEntry
       autoCapitalize="none"

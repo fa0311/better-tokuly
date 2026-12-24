@@ -162,8 +162,14 @@ export function PackForm({
               hint={range}
               error={errorOf("price", price)}
             />
-            {!official && limits && !problems.price && (
-              <Text testID="pack-net" className="px-1 text-sm font-bold text-ink-soft">
+            {!official && limits && (
+              // Its line is there from the start: a price that becomes right moves nothing.
+              <Text
+                testID="pack-net"
+                accessibilityElementsHidden={Boolean(problems.price)}
+                importantForAccessibility={problems.price ? "no-hide-descendants" : "auto"}
+                className={`px-1 text-sm font-bold text-ink-soft ${problems.price ? "opacity-0" : ""}`}
+              >
                 {t("form.earnings", { fee: limits.feePercent })}{" "}
                 <Text className="font-black text-ink">
                   {coins(netEarnings(Number(price), limits.feePercent))}

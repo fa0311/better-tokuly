@@ -54,7 +54,7 @@ import {
 } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { useAddMedia } from "#/features/media/add-media";
@@ -366,31 +366,33 @@ function GroupIdentity({
         <ConversationAvatar conversation={conversation} myId={me.id} size="xl" />
       )}
       {renaming ? (
-        <View className="w-full flex-row items-start gap-2">
-          <View className="min-w-0 flex-1">
-            <TextField
-              testID="group-rename"
-              label={t("group.name")}
-              value={name}
-              onChangeText={(text) => {
-                setName(text);
-                setProblem(undefined);
-              }}
-              maxLength={GROUP_NAME_MAX}
-              error={problem}
-              // The field appears because the person asked to rename.
-              autoFocus
-            />
-          </View>
-          <View className="pt-7">
-            <IconButton
-              testID="group-rename-save"
-              label={t("actions.save")}
-              disabled={saving}
-              icon={<Check size={20} color={colors.ink} />}
-              onPress={() => void rename()}
-            />
-          </View>
+        <View className="w-full">
+          <FieldRow>
+            <View className="min-w-0 flex-1">
+              <TextField
+                testID="group-rename"
+                label={t("group.name")}
+                value={name}
+                onChangeText={(text) => {
+                  setName(text);
+                  setProblem(undefined);
+                }}
+                maxLength={GROUP_NAME_MAX}
+                error={problem}
+                // The field appears because the person asked to rename.
+                autoFocus
+              />
+            </View>
+            <View className="pb-1">
+              <IconButton
+                testID="group-rename-save"
+                label={t("actions.save")}
+                disabled={saving}
+                icon={<Check size={20} color={colors.ink} />}
+                onPress={() => void rename()}
+              />
+            </View>
+          </FieldRow>
         </View>
       ) : (
         <View className="max-w-full flex-row items-center gap-1.5">

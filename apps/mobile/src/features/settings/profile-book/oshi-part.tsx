@@ -14,6 +14,7 @@ import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
+import { FieldRow } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
 import { mediaUrl } from "#/lib/config";
@@ -103,7 +104,7 @@ export function OshiPart({ extras }: PartProps) {
           setOshi((now) => changeRow(now, each.key, patch));
         return (
           <View key={each.key} testID="book-oshi" className="gap-3 border-b-4 border-bg p-4">
-            <View className="flex-row items-end gap-3">
+            <FieldRow className="flex-row items-end gap-3">
               <OshiImage
                 testID={`book-oshi-image-${index}`}
                 imageUrl={each.imageUrl}
@@ -133,7 +134,7 @@ export function OshiPart({ extras }: PartProps) {
                   onPress={() => setOshi((now) => now.filter(({ key }) => key !== each.key))}
                 />
               </View>
-            </View>
+            </FieldRow>
             <RuleField
               testID={`book-oshi-name-${index}`}
               rule={oshiNameRule}
