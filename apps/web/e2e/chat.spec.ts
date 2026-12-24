@@ -481,6 +481,72 @@ test("a photo is attached, sent, and opens full screen", async ({ page, request,
   await expect(page.getByRole("dialog", { name: "写真・動画ビューア" })).toHaveCount(0);
 });
 
+test("a photo that opens once is seen by the other person one time, and whoever sent it hears of it", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const { friend, conversationId } = await withFriend(request, me);
+  const theirs = await browserOf(browser, testInfo, friend);
+  await openConversation(theirs, conversationId);
+  await openConversation(page, conversationId);
+
+  await page.getByTestId("photo-input").setInputFiles(picture("secret.png"));
+  await keepAsIs(page);
+  // What it does and does not do is said once it is turned on.
+  await expect(page.getByTestId("once-choice")).not.toContainText("スクリーンショット");
+  await page.getByRole("switch", { name: "1回だけ見せる" }).click();
+  await expect(page.getByTestId("once-choice")).toContainText("スクリーンショット");
+  await send(page, "みて");
+
+  // The text is an ordinary message; the photo is a card that shows nothing of it, here either.
+  await expect(bubble(page, "みて")).not.toHaveAttribute("data-pending", /.+/, { timeout: 60_000 });
+  const mine = page.getByTestId("view-once");
+  const card = theirs.getByTestId("view-once");
+  await expect(mine).toHaveAttribute("data-status", "sent");
+  await expect(mine).toBeDisabled();
+  await expect(card).toHaveAttribute("data-status", "ready");
+  await expect(theirs.getByTestId("message").locator("img[src*='/media/']")).toHaveCount(0);
+  const [sent] = (
+    await rpc<{ messages: ApiMessage[] }>(
+      request,
+      `${MESSAGES}/ListMessages`,
+      { conversationId },
+      friend,
+    )
+  ).messages.filter((message) => message.kind === "MESSAGE_KIND_VIEW_ONCE");
+  expect(sent?.attachments).toBeUndefined();
+
+  // The picture is lost on its way: that was not the one time.
+  await theirs.route("**/media/until/**", (route) => route.abort());
+  await card.click();
+  await expect(theirs.getByText("読みこめなかったよ。もう一度タップしてね")).toBeVisible();
+  await expect(card).toHaveAttribute("data-status", "ready");
+  await theirs.unroute("**/media/until/**");
+  const height = (await card.boundingBox())?.height;
+
+  await card.click();
+  const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
+  await expect(viewer).toContainText("とじると、もう見られないよ");
+  await expect(viewer.locator("img[src^='blob:']")).toBeVisible();
+  await expect(viewer.getByRole("link")).toHaveCount(0);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
+
+  await expect(card).toHaveAttribute("data-status", "opened");
+  await expect(card).toBeDisabled();
+  expect((await card.boundingBox())?.height).toBe(height);
+  await expect(mine).toHaveAttribute("data-status", "seen");
+  await theirs.reload();
+  await expect(card).toHaveAttribute("data-status", "opened");
+  await expect(
+    rpc(request, `${MESSAGES}/OpenViewOnce`, { messageId: sent?.id, viewId: "again" }, friend),
+  ).rejects.toThrow(/VIEW_ONCE_OPENED/);
+  await theirs.context().close();
+});
+
 test("a message is answered, reacted to, edited and unsent", async ({ page, request, me }) => {
   const { friend, conversationId } = await withFriend(request, me);
   const question = await sendText(request, friend, conversationId, "明日なんじ集合？");

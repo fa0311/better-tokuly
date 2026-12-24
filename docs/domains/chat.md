@@ -104,6 +104,20 @@ writing assistant and Tokuly Bot.
     wrong and that has not reached the server since it started is wrong by as much; the first welcome puts both right:
     what is over goes, what went too early is read again. A notification
     already on a phone's lock screen, a picture somebody saved and a screenshot are out of reach, and the setting says so.
+- **Photos and videos that open once** (`view_once.rs`, `MESSAGE_KIND_VIEW_ONCE`): one photo or video without text, which
+  each person it was sent to opens one time. Not in a secret talk or in a message request (which carry no photos).
+  - The message says that there is one, whether it is a video, how it stands and who opened it (`view_once`). No answer
+    that renders a message holds the upload, not for its sender either; it is not in the shared media and cannot be
+    forwarded or pinned. Answering, reacting, unsending and reporting work as with any message.
+  - Who may open it is fixed as it is sent (`chat_view_once_recipients`): the members then, without the sender and Tokuly
+    Bot. Who leaves the conversation or clears its history gives it up.
+  - `OpenViewOnce` writes the view down and answers with addresses that work for five minutes and the video's length, and
+    never past the message's own end. The client chooses the `view_id`: the same again within that time is a retry
+    (`packages/core/src/chat/view-once.ts` keeps it until the picture was on the screen), another one is refused.
+  - Once nobody is left who may open it and the last view is over, the job `chat.view_once` withdraws the upload, and ten
+    minutes later lets go of the file; until then a report still takes the picture with it, later it has none. One that
+    somebody never opens stays until they do, it is unsent, or its message disappears.
+  - A screenshot or another camera cannot be prevented, and the composer says so where it is turned on.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
   one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
   own: the read position does not move back, receipts already sent stay, and nobody else is told.
@@ -334,7 +348,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 
 - `message_created` — any new message (user, system, call, POV) to members who can see it.
 - `message_updated` — edited, deleted (tombstone), link preview, attachment finished/failed/removed, pinned, call or
-  POV state changed.
+  POV state changed, a photo or video that opens once was opened or is over.
 - `messages_expired` — messages disappeared: their IDs, once the job settled them.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
 - `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
@@ -389,6 +403,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Job `chat.disappear` (every 10 seconds) — settles messages whose time is over and erases those settled ten minutes
   ago. One transaction per conversation and 500 messages; a conversation that fails is logged and tried at the next
   run, the others go on.
+- Job `chat.view_once` (every 10 seconds) — takes away the uploads that open once and that nobody is left to open, and lets
+  go of the files of those taken away ten minutes ago; one transaction each, under the lock on the conversation.
 - Job `chat.housekeeping` (every hour) — removed texts past their retention, devices of ended sessions.
 - At every worker start, once: direct conversations of two erased accounts that earlier erasures left behind.
 
@@ -403,7 +419,7 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an
   invite, sent messages, reactions, calls, POV requests, AI
   settings and which own API keys exist (provider and last four characters, never the key). Messages that disappeared
-  are not in it.
+  are not in it. Of what opens once: which ones the person opened, and when (`view_once_opened`).
 - Asset holders `chat:message:<id>` (every upload a message shows, until the message's end if it has one; withdrawn and
   released when the message is deleted for everyone, a POV answer expires or the group goes) and `chat:icon:<id>`.
 - LiveKit room `tokuly-call-<call id>`: created when the call starts, deleted when it ends; join tokens grant that

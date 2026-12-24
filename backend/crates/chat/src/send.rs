@@ -37,7 +37,7 @@ use tokuly_stamp::SendContext;
 use crate::{
     Chat, access,
     model::{ConversationRow, MSG, MentionRef, MessageRow, SystemPayload, msg, muted_now, request},
-    notices, render,
+    notices, render, view_once,
 };
 
 /// Fetches the preview of a message's first link.
@@ -290,8 +290,11 @@ impl Chat {
         let json = |value: Result<serde_json::Value, serde_json::Error>| {
             value.map_err(|e| AppError::internal(anyhow::anyhow!("message encode: {e}")))
         };
-        let attachments =
-            json(serde_json::to_value(draft.attachments.iter().map(AssetRow::stored_attachment).collect::<Vec<_>>()))?;
+        // The row of one that opens once does not name its upload: nothing that
+        // renders, quotes or forwards a message can show it by mistake.
+        let view_once = draft.kind == msg::VIEW_ONCE;
+        let shown = draft.attachments.iter().filter(|_| !view_once);
+        let attachments = json(serde_json::to_value(shown.map(AssetRow::stored_attachment).collect::<Vec<_>>()))?;
         let mentions = json(serde_json::to_value(&draft.mentions))?;
         let location = draft.location.as_ref().map(|location| json(serde_json::to_value(location))).transpose()?;
         let system = draft.system.as_ref().map(|system| json(serde_json::to_value(system))).transpose()?;
@@ -346,7 +349,14 @@ impl Chat {
             .bind(asset.kind as i16)
             .execute(&mut **tx)
             .await?;
-            assets::attach_until(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+            if view_once {
+                assets::attach_addressed(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+            } else {
+                assets::attach_until(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
+            }
+        }
+        if view_once {
+            view_once::store(tx, &row, &draft.attachments, self.bot_id().await?).await?;
         }
 
         sqlx::query(
@@ -482,7 +492,7 @@ impl Chat {
         let row = &posted.row;
         let conv = &posted.conv;
         let interaction = match row.kind {
-            msg::TEXT | msg::MEDIA | msg::LOCATION | msg::HELLO => Some(InteractionKind::Message),
+            msg::TEXT | msg::MEDIA | msg::VIEW_ONCE | msg::LOCATION | msg::HELLO => Some(InteractionKind::Message),
             msg::STAMP => Some(InteractionKind::Stamp),
             _ => None,
         };

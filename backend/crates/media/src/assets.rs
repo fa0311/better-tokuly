@@ -107,6 +107,10 @@
 //! (`crate::timed`). They look at the clock and at the holders each time. What
 //! else shows the asset without an end brings its objects back.
 //!
+//! What shows an asset to one person at a time and for moments
+//! ([`attach_addressed`]) hands out such addresses too, each with the end of
+//! that one view.
+//!
 //! # Private files
 //!
 //! Private files (chat files, subtitles) have no permanent URL: every row
@@ -125,8 +129,8 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep, keep_shown_by, move_to,
-    release, replace, set_shown, show_again, withdraw,
+    attach, attach_addressed, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep,
+    keep_shown_by, move_to, release, replace, set_shown, show_again, withdraw,
 };
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, owner_of, view};

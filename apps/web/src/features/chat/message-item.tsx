@@ -47,6 +47,7 @@ import { discard, retry, send, useOutgoing } from "./outbox";
 import { useHover } from "./parts";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { clock } from "./text";
+import { OnceCard } from "./view-once";
 
 type MessageRowData = Extract<Row, { type: "message" }>;
 
@@ -481,6 +482,14 @@ function Bubble({
           />
         </div>
       ) : null;
+
+    case chat.MessageKind.VIEW_ONCE:
+      return (
+        <div className={shape}>
+          {quote}
+          <OnceCard message={message} own={own} />
+        </div>
+      );
 
     case chat.MessageKind.MEDIA: {
       if (message.povReply?.expired)

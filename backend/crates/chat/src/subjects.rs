@@ -301,6 +301,11 @@ impl DataExporter for ChatExporter {
                  FROM chat_reactions r JOIN chat_live_messages x ON x.id = r.message_id
                  WHERE r.user_id = $1 ORDER BY r.created_at, r.message_id"
             ).await?,
+            "view_once_opened": section(
+                "SELECT jsonb_build_object('message_id', r.message_id, 'conversation_id', r.conversation_id, 'opened_at', r.opened_at)
+                 FROM chat_view_once_recipients r JOIN chat_live_messages x ON x.id = r.message_id
+                 WHERE r.user_id = $1 AND r.opened_at IS NOT NULL ORDER BY r.opened_at, r.message_id"
+            ).await?,
             "calls": section(
                 "SELECT jsonb_build_object('call_id', k.id, 'conversation_id', k.conversation_id, 'video', k.video, 'started_by_me', k.started_by = $1,
                         'started_at', k.created_at, 'ended_at', k.ended_at, 'my_state', p.state, 'seconds_connected', p.seconds)

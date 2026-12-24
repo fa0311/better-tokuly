@@ -312,6 +312,11 @@ impl Chat {
             .execute(&self.core.db)
             .await?;
         for message_id in message_ids {
+            if self.is_view_once(message_id).await? {
+                self.push_message_updated_by_id(message_id, pb::MessageUpdateReason::MESSAGE_UPDATE_REASON_ATTACHMENT)
+                    .await;
+                continue;
+            }
             let updated = self
                 .rewrite_attachments(message_id, |attachments| {
                     let mut changed = false;
@@ -348,6 +353,10 @@ impl Chat {
         }
         let gone = asset_id.to_string();
         for message_id in self.messages_of_asset(asset_id).await? {
+            if self.is_view_once(message_id).await? {
+                self.tombstone(message_id, None, false).await?;
+                continue;
+            }
             let updated = self
                 .rewrite_attachments(message_id, |attachments| {
                     let before = attachments.len();

@@ -168,7 +168,9 @@ impl Chat {
         );
         ensure!(extras == 1 || !text.is_empty(), invalid, "MESSAGE_EMPTY", "the message is empty");
 
-        let mut draft = if has_stamp {
+        let mut draft = if req.view_once {
+            self.compose_view_once(user_id, req).await?
+        } else if has_stamp {
             let stamp_id = parse_id(&req.stamp_id)?;
             tokuly_stamp::ensure_usable(&self.core, user_id, stamp_id).await?;
             Draft { stamp_id: Some(stamp_id), ..Draft::from_user(msg::STAMP, user_id) }
@@ -460,6 +462,7 @@ impl Chat {
             secret::note_unsent(&mut tx, row.conversation_id, message_id).await?;
         }
         sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM chat_view_once WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
@@ -616,6 +619,7 @@ impl Chat {
              WHERE x.deleted_at IS NULL AND a.conversation_id = ",
         );
         query.push_bind(access.conv.id).push(" AND a.seq > ").push_bind(access.floor());
+        query.push(" AND x.kind <> ").push_bind(msg::VIEW_ONCE);
         if !kinds.is_empty() {
             query
                 .push(" AND a.kind = ANY(")

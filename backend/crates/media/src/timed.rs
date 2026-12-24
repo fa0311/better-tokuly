@@ -119,11 +119,12 @@ fn address_video(video: &mut VideoInfo, address: impl Fn(&mut String)) {
 /// `row`, whose objects are put away because of its end, with addresses that
 /// work until the last of what shows it is over.
 pub(crate) async fn address_row(core: &Core, row: &mut AssetRow) -> AppResult<()> {
-    let end: Option<DateTime<Utc>> =
-        sqlx::query_scalar("SELECT max(ends_at) FROM media_asset_holders WHERE asset_id = $1 AND NOT keeps")
-            .bind(row.id)
-            .fetch_one(&core.db)
-            .await?;
+    let end: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(ends_at) FROM media_asset_holders WHERE asset_id = $1 AND NOT keeps AND NOT addressed",
+    )
+    .bind(row.id)
+    .fetch_one(&core.db)
+    .await?;
     // Nothing shows it any more: no address works.
     let end = end.unwrap_or_default();
     let address = |url: &mut String| *url = address_until(core, std::mem::take(url), Some(end));
@@ -190,8 +191,10 @@ impl Media {
             return Ok(Some((StatusCode::SERVICE_UNAVAILABLE, busy).into_response()));
         };
         // The seconds left, by the clock that says when content is over.
-        let left: Option<f64> = sqlx::query_scalar(
-            "SELECT extract(epoch FROM to_timestamp($2::float8 / 1000) - now())::float8 FROM media_assets a
+        let shown: Option<(f64, bool)> = sqlx::query_as(
+            "SELECT extract(epoch FROM to_timestamp($2::float8 / 1000) - now())::float8,
+                    EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND h.addressed)
+             FROM media_assets a
              WHERE id = $1 AND deleted_at IS NULL AND withdrawn_at IS NULL AND held_at IS NULL
                AND to_timestamp($2::float8 / 1000) > now()
                AND EXISTS (SELECT 1 FROM media_asset_holders h
@@ -201,7 +204,7 @@ impl Media {
         .bind(end_ms as f64)
         .fetch_optional(&core.db)
         .await?;
-        let Some(left) = left else { return Ok(None) };
+        let Some((left, once)) = shown else { return Ok(None) };
 
         let range = single_range(request).and_then(|range| {
             let mut headers = HeaderMap::new();
@@ -225,7 +228,10 @@ impl Media {
                 (content_type, length, content_range, body)
             }
         };
-        let kept = if key.ends_with(store::MASTER_PLAYLIST) {
+        let kept = if once {
+            // Whoever was handed it looks at it now: no copy stays in a browser (`assets::attach_addressed`).
+            "private, no-store".to_owned()
+        } else if key.ends_with(store::MASTER_PLAYLIST) {
             // It gains the renditions that were not there yet (`store::PLAYLIST_CACHE`).
             "private, no-cache".to_owned()
         } else {

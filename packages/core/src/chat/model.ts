@@ -124,6 +124,7 @@ export function isUserContent(message: chat.Message): boolean {
     case chat.MessageKind.MEDIA:
     case chat.MessageKind.LOCATION:
     case chat.MessageKind.HELLO:
+    case chat.MessageKind.VIEW_ONCE:
       return true;
     default:
       return false;
@@ -160,6 +161,7 @@ export function abilitiesOf(
   // A secret talk's message (shown decrypted, or not readable here): the server
   // cannot forward, pin or translate what it cannot read.
   const secret = message.encrypted !== undefined;
+  const once = message.kind === chat.MessageKind.VIEW_ONCE;
   const editable =
     mine &&
     active &&
@@ -173,8 +175,8 @@ export function abilitiesOf(
     react: content && active,
     copy: content && message.text.length > 0,
     edit: editable,
-    forward: content && !secret && message.kind !== chat.MessageKind.HELLO && !isPovReply,
-    pin: content && active && !secret,
+    forward: content && !secret && !once && message.kind !== chat.MessageKind.HELLO && !isPovReply,
+    pin: content && active && !secret && !once,
     delete: (content || (secret && !message.deleted)) && (mine || manages(context.role)),
     translate: content && !secret && message.text.trim().length > 0,
   };

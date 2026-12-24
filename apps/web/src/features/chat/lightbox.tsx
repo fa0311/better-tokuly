@@ -12,6 +12,10 @@ export interface LightboxItem {
   mine?: boolean;
   /** The message it belongs to, for "show in chat". */
   messageId?: string;
+  /** It is seen this one time: nothing offers to keep it, and the caption stands at the top. */
+  once?: boolean;
+  /** A video has its first picture on the screen. */
+  onPlaying?(): void;
 }
 
 export interface LightboxProps {

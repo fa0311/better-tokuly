@@ -1,0 +1,148 @@
+import { QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Code, ConnectError, chat, create, media } from "@tokuly/api";
+import { Image } from "expo-image";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { said } from "#/testing/overlays";
+import { testQueryClient } from "#/testing/query";
+import { MessageBubble } from "../message-bubble";
+import { onceViews } from "../once-views";
+import { useOnceViewer } from "../view-once";
+
+const mockOpen = jest.fn();
+jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+let mockIds = 0;
+jest.mock("expo-crypto", () => ({
+  ...jest.requireActual<object>("expo-crypto"),
+  randomUUID: () => `view-${++mockIds}`,
+}));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("#/features/session/account", () => ({
+  ...jest.requireActual<object>("#/features/session/account"),
+  currentAccount: () => ({
+    sessionId: "main",
+    userId: "me",
+    api: { service: () => ({ openViewOnce: mockOpen }) },
+  }),
+}));
+
+const message = (openedByIds: string[] = [], sender = "haru") =>
+  create(chat.MessageSchema, {
+    id: "m1",
+    conversationId: "c1",
+    kind: chat.MessageKind.VIEW_ONCE,
+    sender: { id: sender, handle: sender, displayName: sender },
+    viewOnce: { state: chat.ViewOnceState.READY, openedByIds },
+  });
+const photo = create(media.AttachmentSchema, {
+  kind: media.AssetKind.IMAGE,
+  url: "https://media.test/until/1/a.webp",
+});
+
+function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): void }) {
+  const once = useOnceViewer();
+  return (
+    <>
+      <MessageBubble
+        message={shown}
+        myId="me"
+        first
+        last
+        group={false}
+        once={once}
+        onLongPress={onMenu}
+        onReact={() => {}}
+        onUnsent={() => {}}
+      />
+      {once.node}
+    </>
+  );
+}
+
+async function show(shown: chat.Message) {
+  const onMenu = jest.fn();
+  const client = testQueryClient();
+  const tree = (next: chat.Message) => (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 390, height: 844 },
+        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+      }}
+    >
+      <QueryClientProvider client={client}>
+        <Talk shown={next} onMenu={onMenu} />
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+  const view = await render(tree(shown));
+  return { onMenu, update: (next: chat.Message) => view.rerender(tree(next)) };
+}
+
+const card = () => screen.getByTestId("view-once");
+const loads = (...answers: boolean[]) => {
+  const prefetch = jest.spyOn(Image, "prefetch");
+  prefetch.mockReset();
+  for (const answer of answers) prefetch.mockResolvedValueOnce(answer);
+  return prefetch;
+};
+
+beforeEach(() => {
+  mockOpen.mockReset();
+  onceViews.clear();
+});
+
+test("a photo opens once, in memory only, with nothing to keep it by", async () => {
+  mockOpen.mockResolvedValue({ attachment: photo });
+  const prefetch = loads(true);
+  const { update } = await show(message());
+  expect(card()).toHaveAccessibleName("1回だけの写真 タップで見る");
+  await fireEvent.press(card());
+  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  expect(prefetch).toHaveBeenCalledWith(photo.url, "memory");
+  expect(screen.getByTestId("viewer-note")).toHaveTextContent("とじると、もう見られないよ");
+  expect(screen.queryByTestId("media-save")).toBeNull();
+  expect(screen.queryByTestId("media-share")).toBeNull();
+  await fireEvent.press(screen.getByTestId("viewer-close"));
+  await update(message(["me"]));
+  expect(card()).toHaveAccessibleName("1回だけの写真 もう見たよ");
+  await fireEvent.press(card());
+  expect(mockOpen).toHaveBeenCalledTimes(1);
+});
+
+test("a photo that did not load can be opened again, as the same view", async () => {
+  mockOpen.mockResolvedValue({ attachment: photo });
+  loads(false, true);
+  const { update } = await show(message());
+  await fireEvent.press(card());
+  await waitFor(() => expect(said).toHaveBeenCalled());
+  await update(message(["me"]));
+  expect(card()).toHaveAccessibleName("1回だけの写真 タップで見る");
+  await fireEvent.press(card());
+  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  const [first, second] = mockOpen.mock.calls.map(([request]) => request.viewId);
+  expect(first).toBeTruthy();
+  expect(second).toBe(first);
+});
+
+test("one the server says was opened is not offered again", async () => {
+  mockOpen.mockRejectedValue(
+    new ConnectError("no", Code.FailedPrecondition, { "x-tokuly-error": "VIEW_ONCE_OPENED" }),
+  );
+  loads();
+  const { update } = await show(message());
+  await fireEvent.press(card());
+  await waitFor(() => expect(said).toHaveBeenCalled());
+  await update(message(["me"]));
+  expect(card()).toHaveAccessibleName("1回だけの写真 もう見たよ");
+});
+
+test("whoever sent it hears whether it was seen, cannot open it, and has its menu", async () => {
+  const { onMenu, update } = await show(message([], "me"));
+  expect(card()).toHaveAccessibleName("1回だけの写真 まだ見られてないよ");
+  await fireEvent.press(card());
+  expect(mockOpen).not.toHaveBeenCalled();
+  await act(async () => fireEvent(card(), "longPress"));
+  expect(onMenu).toHaveBeenCalled();
+  await update(message(["haru"], "me"));
+  expect(card()).toHaveAccessibleName("1回だけの写真 見られたよ");
+});

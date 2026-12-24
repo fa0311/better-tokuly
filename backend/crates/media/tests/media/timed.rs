@@ -288,3 +288,34 @@ async fn the_download_address_of_a_file_runs_out_with_what_shows_it() {
     assert_eq!(valid(86_400).await, Some(3600), "never longer than for any other");
     assert_eq!(valid(-5).await, None);
 }
+
+/// A photo that opens once: the holder has no end of its own, each view does.
+#[tokio::test]
+async fn an_upload_shown_only_at_addresses_with_an_end_is_never_public() {
+    let h = start().await;
+    let core = &h.app.core;
+    let owner = h.app.user("owner").await;
+    let photo =
+        h.upload_and_process(&owner, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, "a.png", "image/png", png(640, 480)).await;
+    let (id, public) = (asset_id(&photo), photo.image.url.clone());
+    let holder = message();
+    assets::attach_addressed(&core.db, id, &holder, Shown::CHOSEN, None).await.unwrap();
+    assets::settle_files(core, &[id]).await;
+    assert!(h.media_object(&public).await.is_none());
+
+    let local = this_instance(&h).await;
+    let get = async |address: &str| h.http.get(local(address)).send().await.unwrap().status().as_u16();
+    let later = now() + chrono::Duration::hours(1);
+    let address = assets::address_until(core, public.clone(), Some(later));
+    let served = h.http.get(local(&address)).send().await.unwrap();
+    assert_eq!(served.status().as_u16(), 200);
+    assert_eq!(served.headers()["cache-control"], "private, no-store", "no browser keeps a copy");
+    let over = assets::address_until(core, public.clone(), Some(now() - chrono::Duration::seconds(1)));
+    assert_eq!(get(&over).await, 404);
+    // Whoever sent it cannot look at it again either.
+    let mine = h.get_asset(&owner, &photo.id).await.unwrap();
+    assert_eq!(get(&mine.image.url).await, 404);
+
+    assets::withdraw(&mut core.db.acquire().await.unwrap(), &[holder]).await.unwrap();
+    assert_eq!(get(&address).await, 404, "the last view is over");
+}

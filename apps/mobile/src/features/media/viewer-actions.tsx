@@ -6,7 +6,7 @@ import * as Sharing from "expo-sharing";
 import { X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
@@ -128,31 +128,44 @@ export function ViewerActions({
 export function ViewerControls({
   shown,
   said,
+  note,
   onClose,
 }: {
   /** The photo or video in view, and what is known of it; unset for what is no upload of this server's. */
   shown?: media.Attachment;
   said?: MediaSaid;
+  /** A line beside the close button. */
+  note?: string;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
   const insets = useSafeAreaInsets();
+  const top = insets.top + 8;
   return (
-    <View
-      pointerEvents="box-none"
-      className="absolute right-4 gap-2"
-      style={{ top: insets.top + 8 }}
-    >
-      <Pressable
-        testID="viewer-close"
-        accessibilityRole="button"
-        accessibilityLabel={t("media.close")}
-        onPress={onClose}
-        className={BUTTON}
-      >
-        <X color="#ffffff" size={22} />
-      </Pressable>
-      {said && <ViewerActions shown={shown} said={said} />}
-    </View>
+    <>
+      {note && (
+        <View
+          pointerEvents="none"
+          className="absolute right-20 left-4 h-11 justify-center"
+          style={{ top }}
+        >
+          <Text testID="viewer-note" numberOfLines={2} className="text-sm font-bold text-white">
+            {note}
+          </Text>
+        </View>
+      )}
+      <View pointerEvents="box-none" className="absolute right-4 gap-2" style={{ top }}>
+        <Pressable
+          testID="viewer-close"
+          accessibilityRole="button"
+          accessibilityLabel={t("media.close")}
+          onPress={onClose}
+          className={BUTTON}
+        >
+          <X color="#ffffff" size={22} />
+        </Pressable>
+        {said && <ViewerActions shown={shown} said={said} />}
+      </View>
+    </>
   );
 }

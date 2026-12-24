@@ -85,6 +85,7 @@ import { showConversation } from "./presence";
 import { contentText } from "./preview";
 import { syncSecretTalk, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { showSecret } from "./secret/view";
+import { useOnceViewer } from "./view-once";
 
 /** Whether the page is on screen (and not a background tab). */
 function useVisible(): boolean {
@@ -364,6 +365,7 @@ function OpenConversation({
   };
 
   // ── Message actions that need the screen ──
+  const onceViewer = useOnceViewer();
   const openMedia = ({ message, index }: MediaTarget) => {
     const sender = nameOf({ user: message.sender });
     const items = message.attachments.filter(isVisual).map((attachment, position) => ({
@@ -423,6 +425,8 @@ function OpenConversation({
     remove: setRemoving,
     jumpTo,
     openMedia,
+    openOnce: onceViewer.open,
+    openingOnce: onceViewer.opening,
     openStamp: setStampId,
     showReactions: setReactionsOf,
     showReceipts: setReceiptsOf,
@@ -601,6 +605,7 @@ function OpenConversation({
           onIndexChange={(index) => setMedia((current) => ({ ...current, index }))}
           onClose={() => setMedia((current) => ({ ...current, index: null }))}
         />
+        {onceViewer.node}
         <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />
         <LocationViewDialog location={place} onClose={() => setPlace(null)} />
         <EmojiDialog

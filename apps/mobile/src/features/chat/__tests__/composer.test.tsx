@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
+import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -167,6 +168,32 @@ describe("Composer", () => {
     await fireEvent.press(await screen.findByTestId("emoji-suggestion-neko"));
     expect(field().props.value).toBe("ね :neko: ");
     expect(screen.queryByTestId("emoji-suggestions")).toBeNull();
+  });
+
+  it("sends photos to be opened once, each on its own, and the text after them", async () => {
+    const file = (name: string) => ({
+      kind: "image" as const,
+      uri: `file:///${name}`,
+      name,
+      contentType: "image/png",
+    });
+    useHanded
+      .getState()
+      .hand("chat:c1", { text: "みて", files: [file("a.png"), file("b.png")] } as never);
+    const replyTo = create(chat.MessageSchema, { id: "m1", text: "なに？" });
+    await openComposer({ mayShowOnce: (files) => files.length > 0, replyTo });
+    expect(screen.queryByTestId("once-hint")).toBeNull();
+    await fireEvent(screen.getByTestId("once-switch"), "valueChange", true);
+    expect(screen.getByTestId("once-hint")).toHaveTextContent(/スクリーンショット/);
+    jest.mocked(send).mockClear();
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    const drafts = jest.mocked(send).mock.calls.map(([, , draft]) => draft);
+    expect(drafts).toMatchObject([
+      { text: "", files: [{ name: "a.png" }], viewOnce: true, replyTo: { id: "m1" } },
+      { text: "", files: [{ name: "b.png" }], viewOnce: true, replyTo: undefined },
+      { text: "みて", files: [], replyTo: undefined },
+    ]);
+    expect(drafts[2]?.viewOnce).toBeUndefined();
   });
 
   it("counts what a message request may still send, and says when it waits", async () => {

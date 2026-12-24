@@ -30,6 +30,7 @@ import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { callText, clock, contentText, replyText, systemText } from "./text";
+import { OnceCard, type OnceOpener } from "./view-once";
 
 const STAMP_SIZE = 140;
 
@@ -213,6 +214,7 @@ export function MessageBubble({
   pending,
   canCall = false,
   canCallAgain = false,
+  once,
   onLongPress,
   onReact,
   onShowReactions,
@@ -233,6 +235,8 @@ export function MessageBubble({
   canCall?: boolean;
   /** A call may be started in it (in a direct one, the other takes it). */
   canCallAgain?: boolean;
+  /** Opens a photo or video that is seen once. */
+  once?: OnceOpener;
   onLongPress(): void;
   onReact(emoji: string): void;
   /** A long press on a reaction: who reacted. */
@@ -280,7 +284,9 @@ export function MessageBubble({
     message.kind === chat.MessageKind.LOCATION && !message.deleted ? message.location : undefined;
   // A POV answer nobody saved is gone after its time: the bubble says so in its place.
   const povGone = Boolean(message.povReply?.expired) && !message.deleted;
-  const otherContent = !hasText && !stamp && !place && !povGone && message.attachments.length === 0;
+  const opensOnce = message.kind === chat.MessageKind.VIEW_ONCE && !message.deleted;
+  const otherContent =
+    !hasText && !stamp && !place && !povGone && !opensOnce && message.attachments.length === 0;
   return (
     <View
       testID={marked ? "message-marked" : undefined}
@@ -337,6 +343,15 @@ export function MessageBubble({
                 passing={isPassing(message)}
               />
             )
+          )}
+          {opensOnce && (
+            <OnceCard
+              message={message}
+              myId={myId}
+              group={group}
+              opener={once}
+              onLongPress={menu}
+            />
           )}
           {place && <PlaceCard place={place} mine={mine} />}
           {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={menu} />}

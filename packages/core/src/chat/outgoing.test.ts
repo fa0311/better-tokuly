@@ -1,4 +1,4 @@
-import { Code, ConnectError, chat } from "@tokuly/api";
+import { Code, ConnectError, chat, create, media } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   bigEmojiCount,
@@ -46,6 +46,20 @@ describe("big emoji", () => {
 });
 
 describe("messages on their way", () => {
+  it("do not show what will open once", () => {
+    const photo = create(media.AttachmentSchema, { kind: media.AssetKind.IMAGE, url: "blob:x" });
+    const sending = previewMessage(outgoing({ viewOnce: true, progress: 0.5 }), [photo], me);
+    expect(sending.message.kind).toBe(chat.MessageKind.VIEW_ONCE);
+    expect(sending.message.attachments).toEqual([]);
+    expect(sending.message.viewOnce).toMatchObject({
+      video: false,
+      state: chat.ViewOnceState.PROCESSING,
+    });
+    expect(sending.state.progress).toBe(0.5);
+    const failed = previewMessage(outgoing({ viewOnce: true, status: "failed" }), [photo], me);
+    expect(failed.message.viewOnce?.state).toBe(chat.ViewOnceState.FAILED);
+  });
+
   it("are drawn as the message they will become", () => {
     const { message, state } = previewMessage(outgoing({ text: "🥰" }), [], me);
     expect(message).toMatchObject({

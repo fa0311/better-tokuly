@@ -19,4 +19,5 @@ mod search;
 mod search_time_limit;
 mod secret;
 mod signals_pov;
+mod view_once;
 mod workers;
