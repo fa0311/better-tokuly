@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { FieldApi, FormApi } from "@tanstack/react-form";
 import { describe, expect, it } from "vitest";
-import { refusalsStay, refuseFields } from "./form";
+import { refusalsStay, refuseField, refuseFields } from "./form";
 
 /** A one-field form whose `email` the server refused, by form-core's order of checks or ours. */
 function refusedEmail(validationLogic?: typeof refusalsStay) {
@@ -10,10 +10,7 @@ function refusedEmail(validationLogic?: typeof refusalsStay) {
   // A field form-core checks: one without a rule is never checked, so nothing would clear it.
   const email = new FieldApi({ form, name: "email", validators: { onChange: () => undefined } });
   email.mount();
-  form.setFieldMeta("email", (meta) => ({
-    ...meta,
-    errorMap: { ...meta.errorMap, onServer: "EMAIL_TAKEN" },
-  }));
+  refuseField(form, "email", "EMAIL_TAKEN");
   return email;
 }
 

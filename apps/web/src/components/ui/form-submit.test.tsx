@@ -131,4 +131,72 @@ describe("sending a form", () => {
     type("last", "");
     expect(button.disabled).toBe(true);
   });
+
+  it("carries the button that was pressed, and shows that one as busy", async () => {
+    let answer = () => {};
+    const send = vi.fn(
+      (_: { decision: string }) => new Promise<void>((resolve) => (answer = resolve)),
+    );
+    function Decision() {
+      const form = useAppForm({
+        defaultValues: { decision: "approve" },
+        onSubmit: ({ value }) => send(value),
+      });
+      return (
+        <form.AppForm>
+          <form.Form>
+            <form.SubmitButton name="decision" value="approve">
+              yes
+            </form.SubmitButton>
+            <form.SubmitButton name="decision" value="decline">
+              no
+            </form.SubmitButton>
+          </form.Form>
+        </form.AppForm>
+      );
+    }
+    act(() => root.render(<Decision />));
+    const decline = host.querySelector<HTMLButtonElement>("button[value=decline]")!;
+    await act(async () => {
+      decline.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ decision: "decline" });
+    const busy = (value: string) =>
+      host.querySelector(`button[value=${value}]`)!.getAttribute("aria-busy") === "true";
+    expect(busy("decline")).toBe(true);
+    expect(busy("approve")).toBe(false);
+    await act(async () => answer());
+  });
+
+  it("waits for a check that is running and is sent once it has passed", async () => {
+    const send = vi.fn(async () => {});
+    let pass = () => {};
+    function Handle() {
+      const form = useAppForm({ defaultValues: { first: "" }, onSubmit: send });
+      return (
+        <form.AppForm>
+          <form.Form>
+            <form.AppField
+              name="first"
+              validators={{
+                onChangeAsync: () => new Promise<undefined>((r) => (pass = () => r(undefined))),
+              }}
+            >
+              {(field) => <field.TextField label="first" />}
+            </form.AppField>
+          </form.Form>
+        </form.AppForm>
+      );
+    }
+    act(() => root.render(<Handle />));
+    type("first", "a");
+    await submit();
+    expect(send).not.toHaveBeenCalled();
+    await act(async () => {
+      pass();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });
