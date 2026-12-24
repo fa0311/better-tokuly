@@ -4,6 +4,7 @@
 # TOKULY_SITE_ADDRESS decides how it listens:
 #   :80                  plain HTTP on every name (the default; right for http://localhost)
 #   tokuly.example.com   automatic HTTPS for that domain, HTTP/3 included
+#                        (a name in Japanese in its xn--... spelling)
 #   https://localhost    HTTPS with a locally generated certificate (browsers will warn)
 #
 # The services behind it are the Compose stack's; TOKULY_EDGE_* move them
