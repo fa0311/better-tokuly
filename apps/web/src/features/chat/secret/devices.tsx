@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, type identity, toDate } from "@tokuly/api";
 import { peerOf } from "@tokuly/core/chat";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -72,10 +72,16 @@ export function SecretDevicesDialog({
   const inGroup = useTalkDevices(conversation.id)?.now ?? [];
   const peer = peerOf(conversation, me.id);
   const listed = useQuery({
-    queryKey: ["chat", "secret-devices", conversation.id],
+    // Asked again when a device comes or goes while it is open, and each time it opens.
+    queryKey: [
+      "chat",
+      "secret-devices",
+      conversation.id,
+      inGroup.map((device) => device.deviceId).join(),
+    ],
     enabled: open,
-    // Asked again each time it opens: a device may have come meanwhile.
     staleTime: 0,
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const [group, own, { sessions }] = await Promise.all([
         secretClient().getGroup({ conversationId: conversation.id }),
@@ -120,6 +126,9 @@ export function SecretDevicesDialog({
     },
   });
 
+  /** What the server says of this device is still on its way; the rows known already stay. */
+  const awaited = (deviceId: string) =>
+    listed.isPending || (listed.isPlaceholderData && !listed.data?.since.has(deviceId));
   const since = (deviceId: string) => {
     const date = toDate(listed.data?.since.get(deviceId));
     return date
@@ -149,7 +158,7 @@ export function SecretDevicesDialog({
               <h3 className="mb-1 text-sm font-black">{t("secret.devices.yours")}</h3>
               <ul>
                 {own.map((device) => {
-                  if (listed.isPending)
+                  if (awaited(device.deviceId))
                     return <Skeleton key={device.deviceId} className="my-1.5 h-11" />;
                   const session = listed.data?.own.get(device.deviceId);
                   return (
@@ -189,7 +198,7 @@ export function SecretDevicesDialog({
               ) : (
                 <ul>
                   {theirs.map((device, index) =>
-                    listed.isPending ? (
+                    awaited(device.deviceId) ? (
                       <Skeleton key={device.deviceId} className="my-1.5 h-11" />
                     ) : (
                       <DeviceRow

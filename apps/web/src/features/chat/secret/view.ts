@@ -6,7 +6,7 @@
  * device cannot read. Nothing decrypted goes into the query cache.
  */
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, common, create } from "@tokuly/api";
+import { chat, common, create, toMillis } from "@tokuly/api";
 import type { Plain, TalkDevices, TalkStatus } from "./talk";
 
 export interface SecretWords {
@@ -124,6 +124,11 @@ export function showSecret(
   // the loaded messages waits until those are.
   const changes = [...(options.devices?.changes ?? [])];
   let epoch = options.hasOlder ? undefined : -1;
+  // Dated when this browser saw it, within the times of the messages around it (it may have been away
+  // meanwhile), so the line stays under its day when the next message comes.
+  let previousAt = 0;
+  const seenAt = (at: number, next: chat.Message | undefined) =>
+    timestampFromMs(Math.max(previousAt, next ? Math.min(at, toMillis(next.createdAt)) : at));
   const tellUntil = (until: number, next: chat.Message | undefined) => {
     while (changes[0] && changes[0].epoch <= until) {
       const change = changes.shift();
@@ -133,7 +138,7 @@ export function showSecret(
           id: `device-${change.change}-${change.epoch}-${change.deviceId}`,
           kind: chat.MessageKind.SYSTEM,
           text: options.words.device(change.change, person(change.userId)),
-          createdAt: next?.createdAt ?? timestampFromMs(change.at),
+          createdAt: seenAt(change.at, next),
         }),
       );
     }
@@ -142,6 +147,7 @@ export function showSecret(
   for (const message of messages) {
     const encrypted = message.encrypted;
     if (encrypted) tellUntil(Number(encrypted.epoch), message);
+    previousAt = toMillis(message.createdAt);
     if (!encrypted) {
       shown.push(message);
       continue;

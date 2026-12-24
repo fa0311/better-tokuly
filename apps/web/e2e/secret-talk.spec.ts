@@ -164,7 +164,9 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await say(page, "ふたりだけ");
   await expect(theirs.getByText("ふたりだけ")).toBeVisible();
 
-  // Somebody else signs in as the friend and opens the talk.
+  // Somebody else signs in as the friend and opens the talk, while the friend looks at the list.
+  await theirs.getByRole("button", { name: "端末", exact: true }).click();
+  await expect(theirs.getByRole("dialog").getByTestId("secret-device")).toHaveCount(2);
   const stranger = await browserOf(browser, friend);
   await openTalk(stranger, conversationId);
   await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
@@ -176,7 +178,6 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await expect(seen.getByTestId("secret-device")).toHaveCount(3);
   await expect(seen.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
 
-  await theirs.getByRole("button", { name: "端末", exact: true }).click();
   await theirs.getByRole("dialog").getByRole("button", { name: "ログアウト" }).click();
   await theirs.getByRole("button", { name: "ログアウトさせる" }).click();
   await expect(theirs.getByRole("dialog").getByTestId("secret-device")).toHaveCount(2);

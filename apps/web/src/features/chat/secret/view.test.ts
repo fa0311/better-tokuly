@@ -1,5 +1,5 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { chat, common, create } from "@tokuly/api";
+import { chat, common, create, toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { Plain, TalkDevices } from "./talk";
 import { showSecret } from "./view";
@@ -170,5 +170,26 @@ describe("a secret talk's messages on screen", () => {
     expect(lines([], false, false)).toEqual(["Aoi joined", "Aoi left"]);
     // Nothing is marked as read by it.
     expect(show([a], {}, "ready", { devices }).at(-1)?.seq).toBe(0n);
+  });
+
+  it("dates a device's line by when it was seen, also once a later message stands below it", () => {
+    const DAY = 24 * 3600 * 1000;
+    const at = (id: string, seq: number, epoch: number, day: number) => {
+      const it = message(id, seq, AOI);
+      it.createdAt = timestampFromMs(day * DAY);
+      if (it.encrypted) it.encrypted.epoch = BigInt(epoch);
+      return it;
+    };
+    const line = (messages: chat.Message[], seenOn: number) => {
+      const change = { deviceId: "d1", userId: AOI, epoch: 2, change: "joined" as const };
+      const devices: TalkDevices = { now: [], changes: [{ ...change, at: seenOn * DAY }] };
+      const shown = show(messages, {}, "ready", { devices });
+      return toMillis(shown.find((m) => m.kind === chat.MessageKind.SYSTEM)?.createdAt) / DAY;
+    };
+    const [a, b] = [at("a", 1, 1, 10), at("b", 2, 2, 14)];
+    expect([line([a], 11), line([a, b], 11)]).toEqual([11, 11]);
+    // Seen only after what came later, or by a clock that is behind: it stays between the two.
+    expect(line([a, b], 20)).toBe(14);
+    expect([line([a], 5), line([a, b], 5)]).toEqual([10, 10]);
   });
 });
