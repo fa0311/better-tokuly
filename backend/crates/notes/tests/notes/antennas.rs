@@ -199,7 +199,11 @@ async fn new_notes_are_collected_by_their_words_once() {
     wanted.notify = true;
     let antenna = create(&ctx, &owner, wanted).await;
 
-    let both = ctx.post(&author, &format!("{shibuya}で{}食べた", ramen.to_uppercase())).await;
+    let both = ctx
+        .post_with(&author, &format!("{shibuya}で{}食べた", ramen.to_uppercase()), |request| {
+            request.content_warning_text = "飯テロ".into();
+        })
+        .await;
     assert_eq!(matched(&ctx, &both).await, 1);
     assert_eq!(matched(&ctx, &both).await, 0, "the job running twice collects nothing more");
     post_matched(&ctx, &author, &format!("{ramen}だけ")).await;
@@ -228,6 +232,7 @@ async fn new_notes_are_collected_by_their_words_once() {
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].data["collapse_key"], format!("notes.antenna:{}", antenna.id));
     assert_eq!(told[0].data["path"], format!("/notes/antennas/{}", antenna.id));
+    assert_eq!(told[0].data["body"]["ja"], "⚠️ 飯テロ", "the words behind a warning are matched, not told");
 }
 
 #[tokio::test]

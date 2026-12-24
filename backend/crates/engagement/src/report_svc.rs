@@ -63,7 +63,7 @@ impl ReportService for Engagement {
                 Some(page) => Page::new(page.limit, page.cursor, PAGE, PAGE_MAX),
                 None => Page::new(0, "", PAGE, PAGE_MAX),
             };
-            let (rows, info) = self.reports_by(user_id, &page).await?;
+            let (rows, info) = self.reports_by(user_id, &ctx.reading_language(), &page).await?;
             ok(ListMyReportsResponse {
                 reports: rows.iter().map(ReportRow::to_proto).collect(),
                 page: info.into(),

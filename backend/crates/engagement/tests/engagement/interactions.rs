@@ -850,6 +850,37 @@ impl Ctx {
 }
 
 #[tokio::test]
+async fn a_thing_behind_a_content_warning_is_called_by_its_warning() {
+    let ctx = start().await;
+    let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);
+    let (early, spoiler) = (ctx.note(&owner, "ふつうのノート"), ctx.note(&owner, "犯人はヤス"));
+    let warn = |id| ctx.notes.update(id, |note| note.warning = Some("⚠️ ネタバレ".into()));
+    warn(spoiler.id);
+
+    ctx.react(&bob, spoiler.subject_ref(), like()).await;
+    assert_eq!(ctx.notifications(owner.id, "engagement.like").await[0]["body"]["ja"], "⚠️ ネタバレ");
+    let save = AddBookmarkRequest { subject: spoiler.subject_ref().into(), ..Default::default() };
+    let _: AddBookmarkResponse = ctx.call("BookmarkService", "AddBookmark", Some(&bob), &save).await.unwrap();
+    let saved: ListBookmarksResponse =
+        ctx.call("BookmarkService", "ListBookmarks", Some(&bob), &ListBookmarksRequest::default()).await.unwrap();
+    assert_eq!(saved.bookmarks[0].subject.title, "⚠️ ネタバレ");
+
+    // The moderation team reads the words; whoever reported them sees the
+    // warning, also over what was reported before it was there.
+    for note in [&early, &spoiler] {
+        let request = report(note.subject_ref(), ReportCategory::REPORT_CATEGORY_SPAM, "");
+        let _: CreateReportResponse = ctx.call("ReportService", "CreateReport", Some(&bob), &request).await.unwrap();
+    }
+    let titles =
+        async || -> Vec<String> { ctx.my_reports(&bob).await.into_iter().map(|report| report.subject_title).collect() };
+    assert_eq!(titles().await, ["⚠️ ネタバレ", "ふつうのノート"]);
+    warn(early.id);
+    assert_eq!(titles().await, ["⚠️ ネタバレ", "⚠️ ネタバレ"]);
+    let sent = ctx.app.events_by("engagement.report.created", bob.id).await;
+    assert_eq!(sent.iter().filter(|event| event.data["reported_content"] == "犯人はヤス").count(), 1);
+}
+
+#[tokio::test]
 async fn a_report_reaches_the_moderation_team() {
     let ctx = start().await;
     let (owner, bob) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await);

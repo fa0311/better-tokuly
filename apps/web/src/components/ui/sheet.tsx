@@ -127,6 +127,8 @@ export function Sheet({
       <Drawer.Portal container={container}>
         {modal && (
           <Drawer.Backdrop
+            // Opened from another layer, it is what keeps that layer's controls from being pressed.
+            forceRender={layer !== undefined}
             className={cn(
               "fixed inset-0 z-50 bg-overlay opacity-[calc(1-var(--drawer-swipe-progress,0))]",
               "transition-opacity duration-300 data-[swiping]:duration-0",

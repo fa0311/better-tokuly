@@ -10,6 +10,7 @@ use std::{
 
 use tokuly_core::{
     AppResult,
+    outbound::{Localized, NotificationRequest},
     subject::{SubjectInfo, SubjectResolver},
 };
 use tokuly_notify::consumer::{PushDecision, PushSkip, RequestOutcome};
@@ -17,7 +18,7 @@ use tokuly_proto::{
     common::{PageRequest, SubjectType},
     notify::{mark_read_request::Target, *},
 };
-use tokuly_testkit::TestUser;
+use tokuly_testkit::{TestUser, Warned};
 use uuid::Uuid;
 
 use crate::common::*;
@@ -213,6 +214,60 @@ async fn bulk_changes_tell_other_devices_to_refetch() {
     )
     .await;
     assert_eq!(big.notifications.len(), 100);
+}
+
+/// A content warning put over a note after people were told about it: the
+/// stored entries, and a push that still waits, show the warning.
+#[tokio::test]
+async fn what_an_entry_quotes_goes_behind_the_warning_it_has_today() {
+    let ctx = start_insecure().await;
+    let alice = ctx.app.user("alice").await;
+    let notes = Arc::new(Warned::default());
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_NOTE, notes.clone());
+    let stub = Stub::accepting().await;
+    let device = Subscription::new(&format!("{}/push/alice", stub.url));
+    ctx.register(&alice, &device.request()).await;
+    let (note, open) = (Uuid::now_v7(), Uuid::now_v7());
+    let quoting = |kind: &str, note: Uuid, words: &str| {
+        NotificationRequest::new(alice.id, kind, Localized::same("だれか"), Localized::same(words), "/notes/1")
+            .data(serde_json::json!({ "note_id": note }))
+            .image("https://media.example/cover.webp")
+    };
+    ctx.deliver_to_inbox(&quoting("notes.reply", note, "犯人はヤス")).await;
+    ctx.deliver_to_inbox(&quoting("notes.post", open, "ふつうのノート")).await;
+    ctx.deliver_to_inbox(&quoting("engagement.like", note, "犯人はヤス").subject(SubjectType::SUBJECT_TYPE_NOTE, note))
+        .await;
+    ctx.deliver_to_inbox(
+        &NotificationRequest::new(
+            alice.id,
+            "engagement.comment",
+            Localized::same("「犯人はヤス」にコメントがついたよ！"),
+            Localized::same("ほんと？"),
+            "/notes/1",
+        )
+        .subject(SubjectType::SUBJECT_TYPE_NOTE, note),
+    )
+    .await;
+    let waiting = ctx.deliver_for_push(&quoting("notes.mention", note, "犯人はヤス")).await;
+    let bodies = async || -> Vec<String> {
+        ctx.inbox(&alice).await.notifications.into_iter().map(|notification| notification.body).collect()
+    };
+    assert_eq!(bodies().await, ["犯人はヤス", "ほんと？", "犯人はヤス", "ふつうのノート", "犯人はヤス"]);
+
+    notes.put(note, "⚠️ ネタバレ");
+    assert_eq!(bodies().await, ["⚠️ ネタバレ", "ほんと？", "⚠️ ネタバレ", "ふつうのノート", "⚠️ ネタバレ"]);
+    let inbox = ctx.inbox(&alice).await;
+    assert_eq!(inbox.notifications[1].title, "コメントがついたよ！");
+    assert_eq!(inbox.notifications[2].image_url, "", "the picture of the note is behind it too");
+    assert!(!inbox.notifications[3].image_url.is_empty());
+    assert_eq!(ctx.notify.deliver_push(&waiting).await.unwrap().delivered, 1);
+    let sent = stub.requests_to("/push/alice");
+    assert_eq!(device.decrypt(&sent[0].body)["notification"]["body"], "⚠️ ネタバレ");
+    let exporters = ctx.app.core.exporters.all();
+    let archive =
+        exporters.iter().find(|exporter| exporter.name() == "notify").unwrap().export(alice.id).await.unwrap();
+    assert_eq!(archive["notifications"].as_array().unwrap().len(), 5);
+    assert!(!archive.to_string().contains("ヤス"), "{archive}");
 }
 
 /// Stands in for the shorts domain: while `kept`, every short is kept from one account.

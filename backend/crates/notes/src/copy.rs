@@ -19,23 +19,12 @@ use crate::{
 
 /// Longest note excerpt quoted in a notification body.
 const BODY_CHARS: usize = 80;
+/// Longest note excerpt in an activity entry.
+const ACTIVITY_CHARS: usize = 140;
 
 /// How a person is named in a notification.
 pub fn display_name(user: &UserSummary) -> String {
     if user.display_name.is_empty() { format!("@{}", user.handle) } else { user.display_name.clone() }
-}
-
-/// The note as a notification body: its text, or a stand-in for a note
-/// that is only pictures or a stamp.
-fn note_body(note: &NoteRow) -> Localized {
-    let excerpt = excerpt(&note.text, BODY_CHARS);
-    if !excerpt.is_empty() {
-        Localized::same(excerpt)
-    } else if !note.asset_ids.is_empty() {
-        Localized::new("📷 写真・動画", "📷 Photo or video")
-    } else {
-        Localized::new("スタンプ", "Stamp")
-    }
 }
 
 fn about_note(
@@ -47,7 +36,7 @@ fn about_note(
     shown: &NoteRow,
     opens: Uuid,
 ) -> NotificationRequest {
-    let mut request = NotificationRequest::new(recipient, kind, title, note_body(shown), note_path(opens))
+    let mut request = NotificationRequest::new(recipient, kind, title, shown.line(BODY_CHARS), note_path(opens))
         .actor(actor_id)
         .subject(SubjectType::SUBJECT_TYPE_NOTE, opens)
         .data(serde_json::json!({ "note_id": opens }));
@@ -151,7 +140,7 @@ pub fn note_activity(note: &NoteRow) -> ActivityEntry {
         .with(note.reply_to_author_id.filter(|author| *author != note.author_id))
         .data(serde_json::json!({
             "note_id": note.id,
-            "text": excerpt(&note.text, 140),
+            "text": activity_text(note),
             "reply_to_id": note.reply_to_id,
             "quote_of_id": note.quote_of_id,
             "content_warning": note.content_warning,
@@ -161,6 +150,12 @@ pub fn note_activity(note: &NoteRow) -> ActivityEntry {
         entry = entry.image(url);
     }
     entry
+}
+
+/// What the activity entry of a note shows of it: also in the event of an
+/// edit, which the entry follows.
+pub fn activity_text(note: &NoteRow) -> String {
+    note.line(ACTIVITY_CHARS).ja
 }
 
 /// The activity entry of a new story (`story.posted`): for the owner's

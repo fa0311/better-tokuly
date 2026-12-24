@@ -2,14 +2,17 @@
 //! resolvers (so notes and stories can be reported, bookmarked, shared and
 //! reacted to through the generic domains), the personal data export, and
 //! the note count on profiles.
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
+    outbound::Localized,
     prelude::*,
     subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
-    text::excerpt,
 };
 use tokuly_identity::ProfileExtension;
 use tokuly_media::assets::preview_url;
@@ -17,7 +20,7 @@ use tokuly_proto::{common::SubjectType, identity::Profile};
 
 use crate::{
     Notes,
-    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, note_path, story_path},
+    model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, TITLE_CHARS, named, note_path, story_path},
     remote::RemoteRow,
     visibility::{Viewer, sees_note, sees_story},
 };
@@ -48,8 +51,6 @@ impl SubjectResolver for NoteSubjects {
         }
     }
 
-    /// The words behind a content warning are for whoever opens the note, not
-    /// for a card or a push.
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
         let asked: Vec<(&String, Uuid)> = ids.iter().filter_map(|id| Some((id, Uuid::parse_str(id).ok()?))).collect();
         let loaded = Viewer::load(&self.0.core, viewer).await?;
@@ -61,17 +62,8 @@ impl SubjectResolver for NoteSubjects {
             .into_iter()
             .filter_map(|(id, note_id)| {
                 let info = match notes.get(&note_id) {
-                    Some(note) => SubjectInfo {
-                        title: card_title(note.title(), note.content_warning, &note.content_warning_text),
-                        ..note_info(note)
-                    },
-                    None => {
-                        let post = remote.iter().find(|post| post.id == note_id)?;
-                        SubjectInfo {
-                            title: card_title(post.title(), post.content_warning, &post.content_warning_text),
-                            ..remote_info(post)
-                        }
-                    }
+                    Some(note) => note_info(note),
+                    None => remote_info(remote.iter().find(|post| post.id == note_id)?),
                 };
                 Some((id.clone(), (info, SubjectState::Timeless)))
             })
@@ -84,22 +76,49 @@ impl SubjectResolver for NoteSubjects {
         Ok(self.0.visible_notes(&viewer, ids).await?.into_keys().collect())
     }
 
+    /// Notes written here only: what is stored of a post from another server
+    /// is asked of this domain each time.
+    async fn behind_warning(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Localized>> {
+        let warned: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM notes WHERE id = ANY($1) AND content_warning")
+            .bind(ids)
+            .fetch_all(&self.0.core.db)
+            .await?;
+        if warned.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let loaded = Viewer::load(&self.0.core, viewer).await?;
+        let seen = self.0.visible_notes(&loaded, &warned).await?;
+        Ok(warned
+            .into_iter()
+            .map(|id| {
+                // To someone the note is hidden from by now, not even its warning.
+                let name = seen.get(&id).map(|note| note.line(TITLE_CHARS));
+                (id, name.unwrap_or_else(|| named(Some(""), TITLE_CHARS, Localized::default)))
+            })
+            .collect())
+    }
+
     /// A note stays reportable by someone it reached after it was hidden
     /// from them — made private, or behind a block — so withdrawing what
     /// was already delivered does not take away the report. It reached
     /// them when everyone may see it and its author's account is in good
     /// standing (anyone can read it signed out), when they
     /// were told about it (a reply, quote or mention notification), or when
-    /// they liked or renoted it.
+    /// they liked or renoted it. Titled with its words, also behind a content
+    /// warning: the moderators judge what it says.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
-        if let Some(info) = self.resolve(id, viewer).await? {
-            return Ok(Some(info));
+        let in_words = |note: &NoteRow| SubjectInfo { title: note.words(TITLE_CHARS).ja, ..note_info(note) };
+        let Ok(note_id) = Uuid::parse_str(id) else { return Ok(None) };
+        let loaded = Viewer::load(&self.0.core, viewer).await?;
+        if let Some(note) = self.0.find_note(&loaded, note_id).await? {
+            return Ok(Some(in_words(&note)));
         }
-        let (Ok(note_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
-        // A post from another server is public there: anyone signed in may report it.
-        if let Some(post) = self.0.find_remote(Some(viewer), note_id, true).await? {
-            return Ok(Some(remote_info(&post)));
+        // A post from another server is public there: anyone signed in may
+        // report it, hidden from them or not.
+        if let Some(post) = self.0.find_remote(viewer, note_id, viewer.is_some()).await? {
+            return Ok(Some(SubjectInfo { title: post.words(TITLE_CHARS).ja, ..remote_info(&post) }));
         }
+        let Some(viewer) = viewer else { return Ok(None) };
         let sql = format!(
             "SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 AND n.author_id <> $2 AND (
                  (n.listed
@@ -110,20 +129,10 @@ impl SubjectResolver for NoteSubjects {
         );
         let note: Option<NoteRow> =
             sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(note_id).bind(viewer).fetch_optional(&self.0.core.db).await?;
-        Ok(note.as_ref().map(note_info))
+        Ok(note.as_ref().map(in_words))
     }
     // No `counter_changed`: a note's own counters (replies, likes, renotes,
     // quotes, views) are all kept by this domain.
-}
-
-/// What a card says of a note: its words, or of one with a content warning
-/// only the warning.
-fn card_title(title: String, warned: bool, warning: &str) -> String {
-    match warning {
-        _ if !warned => title,
-        "" => "注意書きのついたノート".to_owned(),
-        warning => format!("⚠️ {}", excerpt(warning, 60)),
-    }
 }
 
 /// A post from another server has no owner here, and takes no comments or reactions.

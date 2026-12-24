@@ -1267,7 +1267,6 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
       token: await mailedVerificationToken(request, moved),
     });
     const undo = await mailedVerificationToken(request, stranger.email, {
-      subject: "メールアドレスが変更されたよ",
       path: "undo-email-change",
     });
     return { verify, reset, undo };

@@ -20,7 +20,7 @@
 //! likes, renotes, replies or quotes; it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
 use sqlx::PgConnection;
-use tokuly_core::{prelude::*, text::excerpt};
+use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
 use tokuly_media::{
     link_preview::image_proxy::{self, Kind},
     remote_av,
@@ -34,7 +34,11 @@ use tokuly_proto::{
     },
 };
 
-use crate::{Notes, model::to_json, mutes::TimelineFilter};
+use crate::{
+    Notes,
+    model::{TITLE_CHARS, named, to_json},
+    mutes::TimelineFilter,
+};
 
 /// Posts from other servers dropped per statement by the retention pass.
 const PURGE_BATCH: i64 = 1000;
@@ -408,9 +412,16 @@ const REMOTE_COLUMNS: &str = "n.id, n.url, n.text, n.body, n.content_warning, n.
      a.emojis";
 
 impl RemoteRow {
+    /// The post in one line, as a note from here ([`named`]).
     pub(crate) fn title(&self) -> String {
-        let line = excerpt(&self.text, 60);
-        if line.is_empty() { "ノート".to_owned() } else { line }
+        let warning = self.content_warning.then_some(self.content_warning_text.as_str());
+        named(warning, TITLE_CHARS, || self.words(TITLE_CHARS)).ja
+    }
+
+    /// What the post says, whatever warning is over it: for a report.
+    pub(crate) fn words(&self, max_chars: usize) -> Localized {
+        let line = excerpt(&self.text, max_chars);
+        if line.is_empty() { Localized::new("ノート", "Note") } else { Localized::same(line) }
     }
 
     /// The post as a note for clients; its pictures and its author's

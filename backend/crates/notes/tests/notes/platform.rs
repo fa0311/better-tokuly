@@ -70,6 +70,19 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
 
     // A link to a note with a warning names the warning, to the author too.
     let spoiler = ctx.post_with(&alice, "犯人はヤス", |r| r.content_warning_text = "ネタバレ".into()).await;
+    // Whatever else shows the note names it the same; only a moderator reads the words.
+    for viewer in [Some(alice.id), Some(stranger.id), None] {
+        assert_eq!(subjects.resolve(note_type, &spoiler.id, viewer).await.unwrap().title, "⚠️ ネタバレ");
+        assert_eq!(
+            subjects.resolve_for_report(note_type, &spoiler.id, viewer).await.unwrap().title,
+            "犯人はヤス",
+            "{viewer:?}"
+        );
+    }
+    let stored = [&public, &for_friends, &spoiler].map(|note| (note_type as i32, id(&note.id)));
+    let warned = subjects.behind_warning(stored, Some(stranger.id)).await.unwrap();
+    assert_eq!(warned.len(), 1);
+    assert_eq!(warned[&id(&spoiler.id)].ja, "⚠️ ネタバレ");
     let asked = [public.id.as_str(), &for_friends.id, &sensitive.id, &spoiler.id, "not-an-id"];
     for (viewer, seen) in [(Some(alice.id), true), (Some(friend.id), true), (Some(stranger.id), false), (None, false)] {
         let titles = ctx.app.card_titles(note_type, &asked, viewer).await;
@@ -99,6 +112,8 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
 
     // A block and a deletion after the link was sent.
     ctx.block(&friend, &alice).await;
+    let warned = subjects.behind_warning(stored, Some(friend.id)).await.unwrap();
+    assert_eq!(warned[&id(&spoiler.id)].ja, "注意書きのついたノート", "the warning is the author's words too");
     assert!(ctx.app.card_titles(note_type, &asked, Some(friend.id)).await.is_empty());
     ctx.delete_note(&alice, &public).await;
     assert_eq!(ctx.app.card_titles(note_type, &asked[..2], Some(alice.id)).await.len(), 1);

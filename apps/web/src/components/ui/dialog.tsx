@@ -23,6 +23,8 @@ export interface DialogProps {
   dismissible?: boolean;
   /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from. */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
+  /** Its layer (`z-…`): above the full-screen layer it is opened from, such as a call. */
+  layer?: string;
 }
 
 const header = "flex items-start gap-3 px-6 pt-4 sm:pt-6";
@@ -51,6 +53,7 @@ function DialogSheet({
   className,
   dismissible = true,
   finalFocus,
+  layer,
 }: DialogProps) {
   const { t } = useTranslation("common");
   return (
@@ -59,6 +62,7 @@ function DialogSheet({
       onOpenChange={onOpenChange}
       dismissible={dismissible}
       finalFocus={finalFocus}
+      layer={layer}
       className={className}
     >
       <header className={header}>
@@ -90,6 +94,7 @@ function CentredDialog({
   className,
   dismissible = true,
   finalFocus,
+  layer,
 }: DialogProps) {
   const { t } = useTranslation("common");
   useBackToClose(open, () => onOpenChange(false), { dismissible });
@@ -106,12 +111,19 @@ function CentredDialog({
       disablePointerDismissal={!dismissible}
     >
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <BaseDialog.Backdrop
+          forceRender={layer !== undefined}
+          className={cn(
+            "fixed inset-0 z-50 bg-overlay transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0",
+            layer,
+          )}
+        />
         <BaseDialog.Popup
           finalFocus={finalFocus}
           className={cn(
             "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
             "transition-all duration-300 ease-out-soft data-[ending-style]:-translate-y-[45%] data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-[45%] data-[starting-style]:opacity-0",
+            layer,
             className,
           )}
         >

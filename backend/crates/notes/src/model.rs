@@ -1,6 +1,6 @@
 //! Database rows and the pieces of them that map straight onto API messages.
 use chrono::{DateTime, Utc};
-use tokuly_core::{prelude::*, text::excerpt};
+use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
 use tokuly_media::assets::preview_url;
 use tokuly_proto::{
     common::{Image, LatLng},
@@ -216,17 +216,46 @@ impl NoteRow {
         self.attachments().iter().find_map(attachment_image).and_then(|image| preview_url(&image))
     }
 
-    /// One line describing the note where only a title fits (reports,
-    /// search results, notification bodies).
+    /// The note in one line, wherever it is named outside of itself
+    /// ([`named`]).
+    pub fn line(&self, max_chars: usize) -> Localized {
+        let warning = self.content_warning.then_some(self.content_warning_text.as_str());
+        named(warning, max_chars, || self.words(max_chars))
+    }
+
+    /// [`Self::line`] where only a title fits: a card, a bookmark, a search result.
     pub fn title(&self) -> String {
-        let line = excerpt(&self.text, 60);
+        self.line(TITLE_CHARS).ja
+    }
+
+    /// What the note says, or a stand-in for one without words, whatever
+    /// warning is over it: for the moderators a report goes to, and nobody else.
+    pub fn words(&self, max_chars: usize) -> Localized {
+        let line = excerpt(&self.text, max_chars);
         if !line.is_empty() {
-            line
+            Localized::same(line)
         } else if !self.asset_ids.is_empty() {
-            "📷".to_owned()
+            Localized::new("📷 写真・動画", "📷 Photo or video")
+        } else if self.stamp_id.is_some() {
+            Localized::new("スタンプ", "Stamp")
         } else {
-            "ノート".to_owned()
+            Localized::new("ノート", "Note")
         }
+    }
+}
+
+/// Longest title made of a note's words.
+pub const TITLE_CHARS: usize = 60;
+
+/// What a note is called to whoever reads about it (a notification, a push, a
+/// card, a bookmark, a search result, an activity): its words, or of one with
+/// a content warning (`warning`, empty when its author wrote none) only the
+/// warning. The words behind it are for whoever opens the note.
+pub fn named(warning: Option<&str>, max_chars: usize, words: impl FnOnce() -> Localized) -> Localized {
+    match warning {
+        None => words(),
+        Some("") => Localized::new("注意書きのついたノート", "A note with a content warning"),
+        Some(warning) => Localized::same(format!("⚠️ {}", excerpt(warning, max_chars))),
     }
 }
 

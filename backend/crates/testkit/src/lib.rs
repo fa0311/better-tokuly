@@ -44,6 +44,7 @@ mod queries;
 mod run;
 mod search_indexes;
 mod valkey;
+mod warned;
 
 use std::time::Duration;
 
@@ -63,6 +64,7 @@ pub use tokuly_proto::realtime::ServerFrame;
 use tokuly_proto::{RealtimeEvent, common::SubjectType};
 use tower::ServiceExt as _;
 use uuid::Uuid;
+pub use warned::Warned;
 
 /// A private prefix for resources owned by the calling test's module
 /// (`tokuly_test_<started>_<id>`), suitable for keys in a shared service.

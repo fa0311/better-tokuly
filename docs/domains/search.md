@@ -82,6 +82,8 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   owner), and an `owner_id` search by anyone else leaves those out, hits and
   counts alike. `owner_id` stays in the index for blocks, suspensions and
   deletion.
+- **A content warning** put over a note covers its hit
+  ([the rule](engagement.md#words-behind-a-content-warning)).
 - **Highlights** are `TextSegment`s of plain text, never markup. The engine
   marks matches with two private-use characters that are removed (with control
   characters) from every document before indexing, so content can neither

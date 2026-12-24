@@ -6,6 +6,7 @@ use common::*;
 use tokuly_proto::{
     common::Visibility,
     notes::{text_block::Block, text_inline::Inline, *},
+    social::{FollowNotifyLevel, UpdateFollowPrefsRequest, UpdateFollowPrefsResponse},
 };
 use tokuly_testkit::TestUser;
 
@@ -105,6 +106,83 @@ async fn content_warnings_fold_and_attachments_carry_alt_text_and_sensitive_mark
         ten.push(ctx.note_image(&alice).await);
     }
     assert_eq!(ctx.post_with(&alice, "", |request| request.asset_ids = ten.clone()).await.attachments.len(), 10);
+}
+
+/// What is told about a note never carries the words its author put behind a
+/// warning, whoever is told and however the note reached them.
+#[tokio::test]
+async fn a_notice_about_a_note_behind_a_warning_says_the_warning() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.member("alice").await, ctx.member("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    ctx.follow(&bob, &alice).await;
+    let prefs = UpdateFollowPrefsRequest {
+        user_id: alice.id.to_string(),
+        notify_level: Some(FollowNotifyLevel::FOLLOW_NOTIFY_LEVEL_ALL.into()),
+        ..Default::default()
+    };
+    let _: UpdateFollowPrefsResponse =
+        ctx.app.call("tokuly.social.v1.FollowService/UpdateFollowPrefs", Some(&bob), &prefs).await.unwrap();
+    let warned = |request: &mut CreateNoteRequest| request.content_warning_text = "ネタバレ".into();
+
+    let spoiler = ctx
+        .post_with(&alice, "犯人はヤス", |request| {
+            warned(request);
+            request.poll =
+                poll_of(&["いぬ", "ねこ"], 3600, PollResultsVisibility::POLL_RESULTS_VISIBILITY_ALWAYS, false).into();
+        })
+        .await;
+    ctx.notes.notify_post(id(&spoiler.id)).await.unwrap();
+    vote(&ctx, &bob, &spoiler, &[1]).await.unwrap();
+    ctx.like(&bob, &spoiler).await;
+    ctx.renote(&bob, &spoiler).await;
+    sqlx::query("UPDATE note_polls SET ends_at = now() - interval '1 second' WHERE note_id = $1")
+        .bind(id(&spoiler.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    // Another test may close the poll first.
+    ctx.notes.close_polls().await.unwrap();
+
+    let plain = ctx.post(&alice, "ふつうのノート").await;
+    ctx.post_with(&bob, "犯人はヤス", |request| {
+        warned(request);
+        request.reply_to_id = plain.id.clone();
+    })
+    .await;
+    ctx.post_with(&bob, "犯人はヤス", |request| {
+        warned(request);
+        request.quote_of_id = plain.id.clone();
+    })
+    .await;
+    ctx.post_with(&bob, &format!("@{} 犯人はヤス", alice.handle), warned).await;
+    ctx.post_with(&bob, "犯人はヤス", |request| {
+        warned(request);
+        request.visibility = Visibility::VISIBILITY_PRIVATE.into();
+        request.direct_user_ids = vec![alice.id.to_string()];
+    })
+    .await;
+
+    for (told, kind) in [
+        (&bob, "notes.post"),
+        (&alice, "notes.like"),
+        (&alice, "notes.renote"),
+        (&alice, "notes.poll_ended"),
+        (&alice, "notes.reply"),
+        (&alice, "notes.quote"),
+        (&alice, "notes.mention"),
+        (&alice, "notes.direct"),
+    ] {
+        let notices = ctx.notifications_for(told.id, kind).await;
+        assert_eq!(notices.len(), 1, "{kind}");
+        assert_eq!(notices[0].data["body"], serde_json::json!({ "ja": "⚠️ ネタバレ", "en": "⚠️ ネタバレ" }), "{kind}");
+    }
+    // To someone who voted, the poll is named with its author.
+    let voter = &ctx.notifications_for(bob.id, "notes.poll_ended").await[0];
+    assert_eq!(voter.data["body"]["ja"], format!("@{} ⚠️ ネタバレ", alice.handle));
+    for entry in ctx.activities_of(alice.id, "note.posted").await {
+        assert!(!entry.data.to_string().contains("ヤス"), "{}", entry.data);
+    }
 }
 
 #[tokio::test]

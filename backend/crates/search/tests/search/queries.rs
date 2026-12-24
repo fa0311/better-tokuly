@@ -1,5 +1,8 @@
 //! `SearchService.Search`: hits, tabs, counts, order, paging, Japanese.
-use tokuly_proto::{common::PageRequest, search::*};
+use tokuly_proto::{
+    common::{PageRequest, SubjectType},
+    search::*,
+};
 use tokuly_search::SearchConfig;
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -663,4 +666,27 @@ async fn a_link_in_a_result_reads_as_what_it_names_to_the_searcher() {
         assert!(snippet.contains(&format!("{word} {named}")) && !snippet.contains("/notes/"), "{snippet}");
         assert_eq!(highlighted(&hit.snippet), [word.as_str()]);
     }
+}
+
+#[tokio::test]
+async fn a_result_behind_a_content_warning_shows_the_warning() {
+    let ctx = start().await;
+    let author = ctx.app.user("author").await;
+    let notes = std::sync::Arc::new(tokuly_testkit::Warned::default());
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_NOTE, notes.clone());
+    let word = unique("spoiler");
+    let mut note = doc("note", Some(author.id), &format!("{word} 犯人はヤス"));
+    note.text = format!("{word} 犯人はヤス");
+    note.tags = vec!["ヤス".into()];
+    note.image_url = Some("https://media.example/cover.webp".into());
+    ctx.index(std::slice::from_ref(&note)).await;
+    assert_eq!(ctx.find(None, &word).await.hits[0].title, note.title);
+
+    notes.put(note.id, "⚠️ ネタバレ");
+    let hit = ctx.find(None, &word).await.hits.remove(0);
+    assert_eq!((hit.id.as_str(), hit.title.as_str()), (note.id.to_string().as_str(), "⚠️ ネタバレ"));
+    assert_eq!(joined(&hit.title_segments), "⚠️ ネタバレ");
+    assert!(hit.snippet.is_empty() && hit.tags.is_empty() && hit.image_url.is_empty(), "{hit:?}");
+    let extra: serde_json::Value = serde_json::from_str(&hit.extra_json).unwrap();
+    assert_eq!(extra["content_warning"], true);
 }

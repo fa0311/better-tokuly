@@ -3,7 +3,7 @@
 //! A kind is the unit of everything here: it names the Meilisearch index
 //! (`<prefix>_<kind>`), the tab in the API (`SearchKind`) and the value of
 //! `tokuly_core::outbound::SearchDoc::kind` the owning domain publishes.
-use tokuly_proto::search::SearchKind;
+use tokuly_proto::{common::SubjectType as S, search::SearchKind};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Kind {
@@ -171,31 +171,36 @@ pub fn by_proto(proto: SearchKind) -> Option<&'static Kind> {
     KINDS.iter().find(|kind| kind.proto == proto)
 }
 
+/// The subjects that are indexed, each with the kind of its documents.
+const SUBJECTS: &[(S, &str)] = &[
+    (S::SUBJECT_TYPE_USER, "user"),
+    (S::SUBJECT_TYPE_CHANNEL, "channel"),
+    (S::SUBJECT_TYPE_NOTE, "note"),
+    (S::SUBJECT_TYPE_VIDEO, "video"),
+    (S::SUBJECT_TYPE_SHORT, "short"),
+    (S::SUBJECT_TYPE_LIVE_STREAM, "live"),
+    (S::SUBJECT_TYPE_CLIP, "clip"),
+    (S::SUBJECT_TYPE_PLAYLIST, "playlist"),
+    (S::SUBJECT_TYPE_STAMP_PACK, "stamp_pack"),
+    (S::SUBJECT_TYPE_PLACE, "place"),
+    (S::SUBJECT_TYPE_NEWS_ARTICLE, "news"),
+    // An answer is indexed under the ID of its question.
+    (S::SUBJECT_TYPE_QUESTION, "answer"),
+    (S::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji"),
+    (S::SUBJECT_TYPE_COMMUNITY, "community"),
+    (S::SUBJECT_TYPE_COMMUNITY_THREAD, "thread"),
+    // Rooms; a hangout is the same subject type and has no document.
+    (S::SUBJECT_TYPE_SPACE, "space"),
+];
+
 /// The kind a moderated subject is indexed under, when it is indexed at all.
 pub fn by_subject_type(subject_type: i32) -> Option<&'static Kind> {
-    use tokuly_proto::common::SubjectType as S;
-    let name = match buffa::EnumValue::<S>::from(subject_type).as_known()? {
-        S::SUBJECT_TYPE_USER => "user",
-        S::SUBJECT_TYPE_CHANNEL => "channel",
-        S::SUBJECT_TYPE_NOTE => "note",
-        S::SUBJECT_TYPE_VIDEO => "video",
-        S::SUBJECT_TYPE_SHORT => "short",
-        S::SUBJECT_TYPE_LIVE_STREAM => "live",
-        S::SUBJECT_TYPE_CLIP => "clip",
-        S::SUBJECT_TYPE_PLAYLIST => "playlist",
-        S::SUBJECT_TYPE_STAMP_PACK => "stamp_pack",
-        S::SUBJECT_TYPE_PLACE => "place",
-        S::SUBJECT_TYPE_NEWS_ARTICLE => "news",
-        // An answer is indexed under the ID of its question.
-        S::SUBJECT_TYPE_QUESTION => "answer",
-        S::SUBJECT_TYPE_CUSTOM_EMOJI => "emoji",
-        S::SUBJECT_TYPE_COMMUNITY => "community",
-        S::SUBJECT_TYPE_COMMUNITY_THREAD => "thread",
-        // Rooms; a hangout is the same subject type and has no document.
-        S::SUBJECT_TYPE_SPACE => "space",
-        _ => return None,
-    };
-    by_name(name)
+    SUBJECTS.iter().find(|(subject, _)| *subject as i32 == subject_type).and_then(|(_, name)| by_name(name))
+}
+
+/// The subject type of the documents of a kind, when they are subjects.
+pub fn subject_type(kind: &str) -> Option<S> {
+    SUBJECTS.iter().find(|(_, name)| *name == kind).map(|(subject, _)| *subject)
 }
 
 #[cfg(test)]
@@ -238,7 +243,6 @@ mod tests {
 
     #[test]
     fn moderated_subjects_map_to_their_index() {
-        use tokuly_proto::common::SubjectType as S;
         assert_eq!(by_subject_type(S::SUBJECT_TYPE_LIVE_STREAM as i32).unwrap().name, "live");
         assert_eq!(by_subject_type(S::SUBJECT_TYPE_NEWS_ARTICLE as i32).unwrap().name, "news");
         assert_eq!(by_subject_type(S::SUBJECT_TYPE_STAMP_PACK as i32).unwrap().name, "stamp_pack");

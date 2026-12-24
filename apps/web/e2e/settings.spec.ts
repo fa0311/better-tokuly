@@ -441,7 +441,6 @@ test("a new email address takes over once its verification link is opened", asyn
 
   // The old address is told, and its link moves the account back, signing out everywhere.
   const undo = await mailedVerificationToken(request, me.email, {
-    subject: "メールアドレスが変更されました",
     path: "undo-email-change",
   });
   await page.goto(`/undo-email-change?token=${encodeURIComponent(undo)}`);

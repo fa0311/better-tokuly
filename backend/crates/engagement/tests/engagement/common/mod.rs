@@ -19,6 +19,7 @@ use parking_lot::Mutex;
 use serde::{Serialize, de::DeserializeOwned};
 use tokuly_core::{
     events::Event,
+    outbound::Localized,
     prelude::*,
     subject::{SubjectInfo, SubjectResolver, SubjectState},
 };
@@ -59,6 +60,8 @@ pub struct FakeSubject {
     /// Withdrawn by its owner after it reached people: it resolves only for
     /// a report (`resolve_for_report`), titled with what they received.
     pub withdrawn: bool,
+    /// What its author put over its title, which only a report gets then.
+    pub warning: Option<String>,
     /// What is going on with it (a stream on air, one its owner removed).
     pub state: SubjectState,
 }
@@ -111,6 +114,7 @@ impl FakeDomain {
             interactions_enabled: true,
             own_replies: false,
             withdrawn: false,
+            warning: None,
             state: SubjectState::Timeless,
         };
         self.subjects.lock().insert(id, subject.clone());
@@ -141,9 +145,17 @@ impl FakeDomain {
 impl SubjectResolver for FakeDomain {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let resolved = self.resolve_for_report(id, viewer).await?;
-        let withdrawn =
-            |info: &SubjectInfo| self.subjects.lock().get(&info.id).is_some_and(|subject| subject.withdrawn);
-        Ok(resolved.filter(|info| !withdrawn(info)))
+        let subjects = self.subjects.lock();
+        Ok(resolved.and_then(|info| {
+            let subject = subjects.get(&info.id).filter(|subject| !subject.withdrawn)?;
+            Some(SubjectInfo { title: subject.warning.clone().unwrap_or(info.title), ..info })
+        }))
+    }
+
+    async fn behind_warning(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Localized>> {
+        let subjects = self.subjects.lock();
+        let warning = |id: &Uuid| Some((*id, Localized::same(subjects.get(id)?.warning.clone()?)));
+        Ok(ids.iter().filter_map(warning).collect())
     }
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {

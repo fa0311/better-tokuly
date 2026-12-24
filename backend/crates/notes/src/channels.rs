@@ -29,7 +29,6 @@ use tokuly_core::{
     db,
     outbound::{self, Localized, NotificationRequest, SearchDoc},
     prelude::*,
-    text::excerpt,
 };
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets;
@@ -333,11 +332,10 @@ fn removed_notification(actor_id: Uuid, channel: &ChannelRow, note: &NoteRow) ->
         format!("ノートがチャンネル「{name}」から外されたよ"),
         format!("Your note was taken out of the channel “{name}”"),
     );
-    let excerpt = excerpt(&note.text, 80);
-    let body = if excerpt.is_empty() {
+    let body = if note.text.is_empty() && !note.content_warning {
         Localized::new("ノートはプロフィールに残っているよ", "It is still on your profile")
     } else {
-        Localized::same(excerpt)
+        note.line(80)
     };
     NotificationRequest::new(note.author_id, "notes.channel_removed", title, body, note_path(note.id))
         .actor(actor_id)
