@@ -13,6 +13,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -34,8 +35,10 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
   const queryClient = useQueryClient();
   const [text, setText] = useState(note.text);
   const [warning, setWarning] = useState(note.contentWarningText);
+  const [adultsOnly, setAdultsOnly] = useState(note.adultsOnly);
+  const edit = { text, warning, adultsOnly };
   const save = useMutation({
-    mutationFn: () => asAccount(() => noteClient().editNote(editRequest(note, text, warning))),
+    mutationFn: () => asAccount(() => noteClient().editNote(editRequest(note, edit))),
     onSuccess: (answer) => {
       if (!answer) return;
       const updated = answer.note;
@@ -75,11 +78,12 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
           textAlignVertical="top"
           className={`min-h-32 py-3 ${input}`}
         />
+        <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={save.isPending} />
         <Button
           testID="note-edit-save"
           block
           loading={save.isPending}
-          disabled={over || !editChanges(note, text, warning)}
+          disabled={over || !editChanges(note, edit)}
           onPress={() => save.mutate()}
         >
           {t("edit.save")}

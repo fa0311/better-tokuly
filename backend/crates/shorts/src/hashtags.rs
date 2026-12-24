@@ -188,7 +188,8 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 }
 
 /// Recomputes which hashtags trend. A hashtag's trend is the summed
-/// `trending` (decayed recent engagement) of the public shorts carrying it;
+/// `trending` (decayed recent engagement) of the public shorts carrying it
+/// that are not for adults only (everybody sees the same ranking);
 /// the top [`TRENDING_SIZE`] carried by at least [`TREND_MIN_CHANNELS`]
 /// channels are ranked. `view_count` is refreshed for every hashtag with
 /// active shorts. Returns how many hashtags trend.
@@ -206,7 +207,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
         "SELECT h.id FROM short_hashtags h
          WHERE h.trend_rank > 0 OR h.trend_score > 0
             OR EXISTS (SELECT 1 FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                       WHERE u.hashtag_id = h.id AND s.listed AND s.trending > 0)
+                       WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0)
          ORDER BY h.tag
          FOR UPDATE OF h",
     )
@@ -218,7 +219,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
          WHERE h.id = ANY($1)
            AND (h.trend_rank > 0 OR h.trend_score > 0)
            AND NOT EXISTS (SELECT 1 FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                           WHERE u.hashtag_id = h.id AND s.listed AND s.trending > 0)",
+                           WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0)",
     )
     .bind(&rewritten)
     .execute(&mut *tx)
@@ -227,7 +228,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
         "WITH active AS (
              SELECT u.hashtag_id, sum(s.trending) AS trend, count(DISTINCT s.channel_id) AS channels
              FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
-             WHERE s.listed AND s.trending > 0
+             WHERE s.listed AND NOT s.adults_only AND s.trending > 0
              GROUP BY u.hashtag_id
          ), ranked AS (
              SELECT hashtag_id, trend,

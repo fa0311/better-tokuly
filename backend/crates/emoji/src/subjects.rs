@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
+    adults_only_shown,
     export::DataExporter,
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
@@ -43,13 +45,17 @@ struct EmojiSubjects {
 
 #[async_trait]
 impl SubjectResolver for EmojiSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(Marks { table: "emojis", owner: "author_id", from_cases: false })
+    }
+
     /// `id` is an emoji ID or a name. Approved emoji resolve for everyone;
     /// an author also resolves their own emoji in other states.
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(emoji) = emojis::find(&self.core, id).await? else { return Ok(None) };
         // Generic domains know viewers only by ID, so nobody is a moderator here.
         let viewer = viewer.map(Viewer::user).unwrap_or_default();
-        if !viewer.can_see(&emoji) {
+        if !viewer.can_see(&emoji) || viewer.kept_by_age(&self.core, &emoji).await? {
             return Ok(None);
         }
         Ok(Some(SubjectInfo {
@@ -88,7 +94,7 @@ impl DataExporter for EmojiExporter {
         Ok(serde_json::json!({
             "emojis": section(
                 "SELECT jsonb_build_object('id', id, 'name', name, 'state', state, 'category', category, 'aliases', aliases,
-                        'license', license, 'sensitive', sensitive, 'image_url', image ->> 'url', 'review_note', review_note,
+                        'license', license, 'sensitive', sensitive, 'adults_only', adults_only, 'image_url', image ->> 'url', 'review_note', review_note,
                         'created_at', created_at, 'approved_at', approved_at)
                  FROM emojis WHERE author_id = $1 ORDER BY id"
             ).await?,
@@ -104,20 +110,23 @@ impl DataExporter for EmojiExporter {
 
 /// Shows "made N emoji" on the profile of people with emoji in the
 /// catalogue. Who made an emoji is public (it is on the emoji's page), so
-/// the card is shown to everyone who may see the profile.
+/// the card is shown to everyone who may see the profile, without the emoji
+/// that are not for the viewer's age.
 struct AuthorCard {
     core: Core,
 }
 
 #[async_trait]
 impl ProfileExtension for AuthorCard {
-    async fn enrich_profile(&self, _viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
-        let newest: Vec<(i64, String, serde_json::Value)> = sqlx::query_as(
-            "SELECT count(*) OVER (), name, image FROM emojis
-             WHERE author_id = $1 AND state = 2
-             ORDER BY approved_at DESC, id DESC
-             LIMIT $2",
-        )
+    async fn enrich_profile(&self, viewer: Option<Uuid>, owner: Uuid, profile: &mut Profile) -> AppResult<()> {
+        let newest: Vec<(i64, String, serde_json::Value)> = sqlx::query_as(concat!(
+            "SELECT count(*) OVER (), e.name, e.image FROM emojis e
+             WHERE e.author_id = $2 AND e.state = 2 AND ",
+            adults_only_shown!("e", "author_id"),
+            " ORDER BY e.approved_at DESC, e.id DESC
+             LIMIT $3",
+        ))
+        .bind(viewer)
         .bind(owner)
         .bind(PROFILE_CARD_NAMES)
         .fetch_all(&self.core.db)

@@ -13,6 +13,7 @@ import {
 import { BarChart3, Clock3, ListPlus, PartyPopper, Pencil, ThumbsDown } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { BackRow, EmptyState, FloatingBack, Skeleton } from "#/components/ui/page";
@@ -212,6 +213,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
         </div>
 
         <div className="min-w-0 px-4 pt-4 lg:col-start-1 lg:px-0">
+          <AdultsRating on={summary.adultsOnly} />
           {isOwner && <OwnerNotice item={item} />}
           <h1
             className="text-xl leading-snug font-black break-words md:text-2xl"
@@ -219,9 +221,9 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           >
             {summary.title}
           </h1>
-          {(note || summary.ageRestricted) && (
+          {(note || summary.adultsOnly) && (
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-bold text-ink-soft">
-              {summary.ageRestricted && (
+              {summary.adultsOnly && (
                 <span className="rounded-md bg-danger px-1.5 text-xs leading-5 font-black text-white">
                   18+
                 </span>
@@ -370,7 +372,7 @@ function WatchSkeleton() {
   );
 }
 
-/** What stands in for the player when the video may not be played: age restriction, or an upload that is not ready or being checked. */
+/** What stands in for the player when the video may not be played: an upload that is not ready or being checked. */
 function Blocked({
   item,
   checking,
@@ -400,7 +402,7 @@ function Blocked({
       )}
       <div className="relative max-w-md p-6">
         <p className="text-4xl" aria-hidden>
-          {checking || kind === "processing" ? "⏳" : kind === "age" ? "🔞" : "😢"}
+          {checking || kind === "processing" ? "⏳" : "😢"}
         </p>
         <p className="mt-3 text-lg font-black">{title}</p>
         <p className="mt-1 text-sm leading-relaxed text-white/80">{body}</p>

@@ -7,7 +7,7 @@ use tokuly_proto::video::*;
 
 use crate::{
     Video,
-    access::{self, Viewer, watchable},
+    access::{Viewer, watchable},
     playback,
     videos::{self, VideoRow, video_columns},
 };
@@ -46,8 +46,6 @@ impl PlaybackService for Video {
             let viewer = Viewer::load(core, user_id).await?;
             let video = videos::find_watchable(core, &viewer, request.video_id).await?;
             ensure!(video.is_ready(), precondition, "PLAYBACK_BLOCKED", "the video is not ready to play");
-            let blocked = access::age_block(core, &viewer, video.owner_id, video.age_restricted).await?;
-            ensure!(blocked.is_none(), denied, "PLAYBACK_BLOCKED", "this video is age-restricted");
             let limiter = playback::viewer_key(core, user_id, &client.ip);
             core.cache.rate_limit(&format!("video-play:{limiter}"), 120, Duration::from_secs(60)).await?;
 

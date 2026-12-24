@@ -61,7 +61,7 @@ export {
   refreshChannel,
   storeChannel,
 } from "./channels";
-export { editChanges, editRequest, noteEditsQuery } from "./edit";
+export { editChanges, editRequest, type NoteEdit, noteEditsQuery } from "./edit";
 export { clipKeys, listKeys, notesKeys, type TimelineSource } from "./keys";
 export { LIST_LIMITS, listQueries, resetListTimeline, storeList } from "./lists";
 export {

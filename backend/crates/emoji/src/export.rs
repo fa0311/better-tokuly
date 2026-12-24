@@ -297,7 +297,8 @@ impl Emoji {
                 category: emoji.category.clone(),
                 aliases: emoji.aliases.clone(),
                 license: emoji.license.clone(),
-                sensitive: emoji.sensitive,
+                // Misskey has the one mark, and no field for an age.
+                sensitive: emoji.sensitive || emoji.adults_only,
                 local_only: emoji.local_only,
                 content_type: RENDITION_CONTENT_TYPE.to_owned(),
                 url: picture.url,

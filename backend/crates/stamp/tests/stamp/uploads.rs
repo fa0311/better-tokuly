@@ -49,7 +49,7 @@ async fn personal_stamps_and_saved_copies_each_hold_the_upload() {
         ctx.call("Library", "DeletePersonalStamp", Some(&alice), &delete(&original)).await.unwrap();
     assert_eq!(ctx.holders(upload).await, vec![hold_of(&copy)]);
     assert_eq!(assets::delete(core, upload, Some(alice.id)).await.unwrap_err().reason, "ASSET_IN_USE");
-    assert!(stamp_refs(core, &[copy.stamp_ref.id.parse().unwrap()]).await.unwrap().len() == 1);
+    assert!(stamp_refs(core, &[], &[copy.stamp_ref.id.parse().unwrap()]).await.unwrap().len() == 1);
 
     // Once the last stamp is gone nobody but a case has the picture.
     let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STAMP;
@@ -129,13 +129,13 @@ async fn a_forced_upload_deletion_removes_every_stamp_that_showed_it() {
         .iter()
         .map(|id| id.parse().unwrap())
         .collect();
-    assert_eq!(stamp_refs(core, &showed_it).await.unwrap().len(), 3);
+    assert_eq!(stamp_refs(core, &[], &showed_it).await.unwrap().len(), 3);
 
     // A forced deletion is the one thing that does. The stamps follow, so none is left with a broken picture.
     let deleted = force_delete(&ctx, upload).await;
     ctx.stamp.handle_event(deleted.clone()).await.unwrap();
     ctx.stamp.handle_event(deleted).await.unwrap();
-    assert!(stamp_refs(core, &showed_it).await.unwrap().is_empty());
+    assert!(stamp_refs(core, &[], &showed_it).await.unwrap().is_empty());
     // The pack carries on with the stamp it has left, cover included.
     let after = ctx.get_pack(None, &id).await.unwrap();
     assert_eq!(stamp_names(&after.stamps), vec!["べつの絵1"]);

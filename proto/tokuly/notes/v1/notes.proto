@@ -272,6 +272,9 @@ message Note {
   // `id`, the account's address (`name@host`) as `handle` and its avatar
   // served by this server; `visibility` is PUBLIC and the counters are zero.
   RemoteOrigin remote = 28;
+  // For adults only: shown to nobody else but the author, here or on another
+  // server. The address answers ADULTS_ONLY to whom only their age keeps out.
+  bool adults_only = 29;
 }
 
 // Where a note from another server comes from.
@@ -683,6 +686,8 @@ message CreateNoteRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 16;
+  // For adults only (see `Note.adults_only`).
+  bool adults_only = 17;
 }
 
 message CreateNoteResponse {
@@ -971,6 +976,9 @@ message EditNoteRequest {
   // The alt text and sensitive marks of the note's attachments (assets not
   // named lose theirs).
   repeated AttachmentDetailsInput attachment_details = 5;
+  // Unset = as it is. Error: ADULTS_ONLY_BY_STAFF (taking off a moderator's
+  // mark).
+  optional bool adults_only = 6;
 }
 
 message EditNoteResponse {
@@ -1094,6 +1102,7 @@ message DraftContent {
   repeated AttachmentDetailsInput attachment_details = 13;
   PollInput poll = 14;
   string channel_id = 15;
+  bool adults_only = 16;
 }
 
 message Draft {
@@ -2072,6 +2081,8 @@ message Story {
   repeated string audience_user_ids = 13;
   // The story is in at least one highlight.
   bool highlighted = 14;
+  // For adults only (as `Note.adults_only`).
+  bool adults_only = 15;
 }
 
 // One photo or video of a story.
@@ -2157,6 +2168,8 @@ message CreateStoryRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 6;
+  // For adults only.
+  bool adults_only = 7;
 }
 
 message CreateStoryResponse {

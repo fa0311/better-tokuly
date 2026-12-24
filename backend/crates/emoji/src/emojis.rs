@@ -354,6 +354,7 @@ fn search_doc(emoji: &EmojiRow) -> SearchDoc {
             "category": emoji.category,
             "animated": emoji.animated,
             "sensitive": emoji.sensitive,
+            "adults_only": emoji.adults_only,
         }),
     }
 }
@@ -461,6 +462,7 @@ pub struct NewEmoji {
     pub aliases: Vec<String>,
     pub license: String,
     pub sensitive: bool,
+    pub adults_only: bool,
     pub local_only: bool,
     pub author_id: Option<Uuid>,
 }
@@ -489,8 +491,9 @@ pub async fn create(
     };
     let created: Option<EmojiRow> = sqlx::query_as(concat!(
         "INSERT INTO emojis AS e
-             (name, state, asset_id, image, animated, category, aliases, license, sensitive, local_only, author_id, approved_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $2 = 2 THEN now() END)
+             (name, state, asset_id, image, animated, category, aliases, license, sensitive, local_only, author_id,
+              adults_only, approved_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $2 = 2 THEN now() END)
          ON CONFLICT (name) WHERE state <> 3 DO NOTHING
          RETURNING ",
         emoji_columns!()
@@ -506,6 +509,7 @@ pub async fn create(
     .bind(new.sensitive)
     .bind(new.local_only)
     .bind(new.author_id)
+    .bind(new.adults_only)
     .fetch_optional(&mut **tx)
     .await?;
     let Some(emoji) = created else { return Ok(None) };
@@ -703,6 +707,7 @@ pub struct Edit {
     pub aliases: Option<Vec<String>>,
     pub license: Option<String>,
     pub sensitive: Option<bool>,
+    pub adults_only: Option<bool>,
     pub local_only: Option<bool>,
     /// `Some(None)` removes the credit.
     pub author_id: Option<Option<Uuid>>,
@@ -724,6 +729,7 @@ pub async fn edit(
     let aliases = edit.aliases.unwrap_or_else(|| emoji.aliases.clone());
     let license = edit.license.unwrap_or_else(|| emoji.license.clone());
     let sensitive = edit.sensitive.unwrap_or(emoji.sensitive);
+    let adults_only = edit.adults_only.unwrap_or(emoji.adults_only);
     let local_only = edit.local_only.unwrap_or(emoji.local_only);
     let author_id = edit.author_id.unwrap_or(emoji.author_id);
 
@@ -735,6 +741,7 @@ pub async fn edit(
         ("aliases", aliases != emoji.aliases),
         ("license", license != emoji.license),
         ("sensitive", sensitive != emoji.sensitive),
+        ("adults_only", adults_only != emoji.adults_only),
         ("local_only", local_only != emoji.local_only),
         ("author", author_id != emoji.author_id),
     ] {
@@ -752,7 +759,7 @@ pub async fn edit(
     };
     let updated: EmojiRow = sqlx::query_as(concat!(
         "UPDATE emojis e SET name = $2, asset_id = $3, image = $4, animated = $5, category = $6, aliases = $7,
-             license = $8, sensitive = $9, local_only = $10, author_id = $11
+             license = $8, sensitive = $9, local_only = $10, author_id = $11, adults_only = $12
          WHERE e.id = $1
          RETURNING ",
         emoji_columns!()
@@ -768,6 +775,7 @@ pub async fn edit(
     .bind(sensitive)
     .bind(local_only)
     .bind(author_id)
+    .bind(adults_only)
     .fetch_one(&mut **tx)
     .await
     .map_err(|e| name_taken(e.into()))?;

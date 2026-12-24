@@ -9,10 +9,9 @@ import {
 import { MapPin } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Switch, Text, View } from "react-native";
+import { PostSwitch } from "#/components/post-switch";
 import { reportFreshFix } from "#/features/map/fresh-fix";
 import { api } from "#/lib/api";
-import { useTheme } from "#/lib/theme";
 import { useSettings } from "./data";
 
 const locationClient = () => api().service(geo.LocationService);
@@ -55,7 +54,6 @@ export function OnTheMapSwitch({
   dark?: boolean;
 }) {
   const { t } = useTranslation("common");
-  const { colors } = useTheme();
   if (offered === false) return null;
   const hint = t(
     idle ? "onTheMap.later" : (refused ?? (startedOff ? "onTheMap.hidden" : "onTheMap.hint")),
@@ -64,26 +62,16 @@ export function OnTheMapSwitch({
   const seen =
     offered === undefined ? "opacity-0" : idle || disabled || refused ? "opacity-50" : "";
   return (
-    <View
-      className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-3 py-1 ${dark ? "border border-white/25 bg-black/50" : "bg-surface-2"} ${seen}`}
-    >
-      <MapPin size={20} color={dark ? "#ffffff" : colors.coral} />
-      <View className="flex-1">
-        <Text className={`text-sm font-black ${dark ? "text-white" : "text-ink"}`}>
-          {t("onTheMap.label")}
-        </Text>
-        <Text className={`text-xs ${dark ? "text-white/80" : "text-ink-soft"}`}>{hint}</Text>
-      </View>
-      <Switch
-        testID="on-the-map"
-        accessibilityLabel={t("onTheMap.label")}
-        accessibilityHint={hint}
-        value={onMap && !idle}
-        disabled={idle || disabled || !offered || Boolean(refused)}
-        onValueChange={choose}
-        trackColor={{ true: colors.brand, false: colors["surface-3"] }}
-        thumbColor="#ffffff"
-      />
-    </View>
+    <PostSwitch
+      testID="on-the-map"
+      icon={MapPin}
+      label={t("onTheMap.label")}
+      hint={hint}
+      value={onMap && !idle}
+      onChange={choose}
+      disabled={idle || disabled || !offered || Boolean(refused)}
+      dark={dark}
+      seen={seen}
+    />
   );
 }

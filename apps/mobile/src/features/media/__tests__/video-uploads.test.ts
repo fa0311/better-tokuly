@@ -76,7 +76,7 @@ function signIn(sessionId: string, apiObject: object) {
   });
 }
 
-const words = { title: "文化祭", description: "1日目" };
+const words = { title: "文化祭", description: "1日目", adultsOnly: false };
 const draft = { channelId: "ch1", ...newUploadDetails(), ...words };
 const refuse = (reason: string) => () => {
   throw new ConnectError(reason, Code.InvalidArgument, new Headers({ "x-tokuly-error": reason }));

@@ -49,9 +49,8 @@ impl ClipDirectory for Clips {
         Ok(None)
     }
 
-    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
-        let viewer = Viewer { user_id: viewer, ..Default::default() };
-        tokuly_live::clips::withheld_media(&self.0, &viewer, played).await
+    async fn withheld(&self, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        tokuly_live::clips::withheld_media(&self.0, viewer, played).await
     }
 
     async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
@@ -603,10 +602,10 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
         assert!(!gone(world, &world.far, &mut fars).await.contains(&where_id), "{cause}: whose video it was cut from");
     };
     told("nothing yet", false, false).await;
-    let restricted = json!({ "videoId": source_id, "ageRestricted": true });
+    let restricted = json!({ "videoId": source_id, "adultsOnly": true });
     world.call(&world.far, "video.v1.VideoService/UpdateVideo", restricted).await;
-    assert!(!on_nears_map().await, "the source became age-restricted and Near is 15");
-    told("age-restricted", true, false).await;
+    assert!(!on_nears_map().await, "the source was marked for adults and Near is 15");
+    told("for adults", true, false).await;
     near_is(30).await;
     assert!(on_nears_map().await, "an adult");
     near_is(15).await;

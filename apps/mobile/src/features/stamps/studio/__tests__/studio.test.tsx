@@ -135,6 +135,7 @@ describe("the studio's front page", () => {
         description: "",
         tags: ["ねこ", "かわいい"],
         price: 105,
+        adultsOnly: false,
         official: false,
       }),
     );

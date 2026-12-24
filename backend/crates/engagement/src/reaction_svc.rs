@@ -73,7 +73,7 @@ impl ReactionService for Engagement {
             let (rows, info) = self.reactors(&subject, viewer, kind, &request.emoji, &page).await?;
             let user_ids: Vec<Uuid> = rows.iter().map(|row| row.user_id).collect();
             let summaries = tokuly_identity::summaries(&self.core, &user_ids).await?;
-            let pictures = Pictures::load(&self.core, rows.iter().map(|row| row.emoji.as_str())).await?;
+            let pictures = Pictures::load(&self.core, viewer, rows.iter().map(|row| row.emoji.as_str())).await?;
             let reactors = rows
                 .into_iter()
                 .map(|row| Reactor {
@@ -103,7 +103,7 @@ impl ReactionService for Engagement {
                 self.reacted_subjects(user_id, request.subject_type.to_i32(), request.kind.to_i32(), &page).await?;
             let keys: Vec<SubjectKey> = rows.iter().map(ReactedRow::key).collect();
             let resolved = self.subjects(&keys, Some(user_id)).await?;
-            let pictures = Pictures::load(&self.core, rows.iter().map(|row| row.emoji.as_str())).await?;
+            let pictures = Pictures::load(&self.core, Some(user_id), rows.iter().map(|row| row.emoji.as_str())).await?;
             let mut subjects: Vec<ReactedSubject> = rows
                 .into_iter()
                 .map(|row| ReactedSubject {

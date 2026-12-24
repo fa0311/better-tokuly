@@ -474,8 +474,13 @@ async fn a_bot_goes_by_its_owner() {
         tx.commit().await.unwrap();
         bots.push(bot);
     }
-    let minors = tokuly_identity::age::minors_among(&app.core, &[bots[0], bots[1], teen.id, adult.id]).await.unwrap();
-    assert_eq!(minors, [bots[0], teen.id].into_iter().collect());
+    let mut minors = Vec::new();
+    for account in [bots[0], bots[1], teen.id, adult.id] {
+        if tokuly_identity::age::is_minor(&app.core, account).await.unwrap() {
+            minors.push(account);
+        }
+    }
+    assert_eq!(minors, [bots[0], teen.id]);
 }
 
 /// Someone without an account opens a profile only where a stranger's search

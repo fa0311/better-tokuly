@@ -532,12 +532,9 @@ mod tests {
     /// add it below with the reason.
     #[test]
     fn nobody_else_decides_by_age() {
-        const ASKS: [&str; 5] =
-            ["age::is_minor(", "age::minors_among(", "age::bands_among(", "age::band(", "age::minor_on("];
+        const ASKS: [&str; 4] = ["age::is_minor(", "age::bands_among(", "age::band(", "age::minor_on("];
         // (file under backend/crates, why it may read the age itself)
-        const SELF_REGARDING: [(&str, &str); 4] = [
-            ("video/src/access.rs", "a minor's own viewing of age-restricted videos"),
-            ("dev/src/mini_apps.rs", "a minor's own viewing of adults-only mini apps"),
+        const SELF_REGARDING: [(&str, &str); 2] = [
             ("live/src/gifts.rs", "a minor receives no paid gifts"),
             ("wallet/src/spending.rs", "a minor's own monthly payment limit"),
         ];

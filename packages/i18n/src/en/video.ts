@@ -167,10 +167,6 @@ export default {
       openStudio: "Open in the studio",
     },
     blocked: {
-      ageTitle: "For viewers 18 and over",
-      ageBody: "This video is age-restricted and cannot be played.",
-      signInTitle: "Sign in to watch",
-      signInBody: "Age-restricted videos can be watched after signing in.",
       processingTitle: "Still processing…",
       processingBody: "It will be ready to play soon. Hang on a moment!",
       failedTitle: "The video could not be processed",
@@ -580,8 +576,6 @@ export default {
       commentsHint: "When off, nobody can comment on this video",
       notify: "Tell subscribers when it goes public",
       notifyHint: "People subscribed to the channel get a notification",
-      ageRestricted: "For viewers 18 and over",
-      ageRestrictedHint: "Viewers under 18 cannot play it",
       unsaved: "You have unsaved changes",
       problem: {
         title: "Enter a title",

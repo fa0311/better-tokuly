@@ -303,7 +303,7 @@ impl Search {
     /// estimate, which tells nothing about any one of them; the hits of every
     /// page are asked about again ([`Self::present_hits`]).
     pub(crate) async fn kept_from(&self, caller: Option<Uuid>, query: &EngineQuery) -> AppResult<Vec<Uuid>> {
-        let following = self.core.subjects.following_a_source();
+        let following = self.core.subjects.asked_when_shown();
         let kinds: Vec<(&'static Kind, Index)> = following
             .iter()
             .filter_map(|subject_type| kinds::by_subject_type(*subject_type as i32))
@@ -338,7 +338,7 @@ impl Search {
         }
         let people = matched.remove(kinds::USER).unwrap_or_default();
         let findable = self.findable(caller, &people).await?;
-        let mut kept: Vec<Uuid> = self.withheld_by_source(&matched, caller).await?.into_iter().collect();
+        let mut kept: Vec<Uuid> = self.withheld(&matched, caller).await?.into_iter().collect();
         kept.extend(people.into_iter().filter(|id| !findable.contains(id)));
         Ok(kept)
     }
@@ -475,7 +475,7 @@ impl Search {
         for hit in &hits {
             by_kind.entry(&hit.doc.kind).or_default().push(hit.doc.id);
         }
-        let withheld = self.withheld_by_source(&by_kind, caller).await?;
+        let withheld = self.withheld(&by_kind, caller).await?;
         drop(by_kind);
         // The words of a document are matched, but not shown, while a content
         // warning is over them.
@@ -548,26 +548,25 @@ impl Search {
         }
     }
 
-    /// Of `matched` (IDs by kind), those made from something else that are not shown to `caller`
-    /// today: not everyone may open them, or their source is kept from the
-    /// caller. The owner of such a hit is whoever cut or posted it; whose
+    /// Of `matched` (IDs by kind), those that are not shown to `caller` today:
+    /// they are for adults only, or made from something else that not everyone
+    /// may open or that is kept from the caller. The owner of such a hit is whoever cut or posted it; whose
     /// content it shows, and whether that is open, only its domain can say:
     /// asked once per kind for all of them (`SubjectResolver::open_among`,
-    /// `SubjectResolver::withheld_by_source`). A kind this process does not
+    /// `Subjects::withheld`). A kind this process does not
     /// serve has nobody to ask.
-    async fn withheld_by_source(
-        &self,
-        matched: &HashMap<&str, Vec<Uuid>>,
-        caller: Option<Uuid>,
-    ) -> AppResult<HashSet<Uuid>> {
+    async fn withheld(&self, matched: &HashMap<&str, Vec<Uuid>>, caller: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let mut withheld = HashSet::new();
-        for subject_type in self.core.subjects.following_a_source() {
+        let made_from = self.core.subjects.following_a_source();
+        for subject_type in self.core.subjects.asked_when_shown() {
             let Some(kind) = kinds::by_subject_type(subject_type as i32) else { continue };
             let Some(ids) = matched.get(kind.name).filter(|ids| !ids.is_empty()) else { continue };
-            let open = self.core.subjects.open_among(subject_type, ids).await?;
             let asked = ids.iter().map(|id| (subject_type as i32, *id));
-            withheld.extend(self.core.subjects.withheld_by_source(asked, caller).await?);
-            withheld.extend(ids.iter().filter(|id| !open.contains(id)));
+            withheld.extend(self.core.subjects.withheld(asked, caller).await?);
+            if made_from.contains(&subject_type) {
+                let open = self.core.subjects.open_among(subject_type, ids).await?;
+                withheld.extend(ids.iter().filter(|id| !open.contains(id)));
+            }
         }
         Ok(withheld)
     }

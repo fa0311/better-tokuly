@@ -258,6 +258,7 @@ change of audience that moves anything:
 | from chosen people to everyone, or from some chosen people to others | stay |
 | the account is suspended, a friendship ends, somebody blocks or leaves a group | stay |
 | from everyone to followers | stay: followers count as [`OPEN`](#holders), since anyone may follow |
+| [for adults only](../develop/backend/cross-domain.md#content-for-adults-only) from now on | stay: anyone of 18 may still see it, so it is `OPEN`, too |
 
 - **No domain does anything for it.** Every use of an upload says who sees it, and a trigger on the holders
   (`media_asset_shown`) sees the change, whichever call made it. It writes down the address the asset goes to

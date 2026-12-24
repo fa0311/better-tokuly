@@ -110,13 +110,15 @@ describe("the page about a mini app", () => {
       service: () => ({
         getMiniApp: async () => {
           throw new ConnectError("adults only", Code.FailedPrecondition, {
-            "x-tokuly-error": "MINI_APP_ADULTS_ONLY",
+            "x-tokuly-error": "ADULTS_ONLY",
           });
         },
       }),
     } as never);
     await show(<AboutScreen appId={WARIKAN.appId} />);
-    await waitFor(() => expect(screen.getByText("18歳以上向けのミニアプリだよ")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByText("これは大人向けだから、見られないよ")).toBeTruthy(),
+    );
     expect(screen.queryByTestId("mini-app-open")).toBeNull();
   });
 

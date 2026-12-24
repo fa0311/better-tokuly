@@ -59,17 +59,30 @@ describe("what a pack allows", () => {
 });
 
 describe("saving a listing", () => {
-  const before = packForm({ name: "ねこ", description: "", tags: ["ねこ"], price: 100 });
+  const before = packForm({
+    name: "ねこ",
+    description: "",
+    tags: ["ねこ"],
+    price: 100,
+    adultsOnly: false,
+  });
 
   it("sends only what was changed, so a price set elsewhere stays", () => {
     expect(packChanges(before, { ...before, name: "ねこ ", tags: "ねこ" })).toEqual({});
     expect(packChanges(before, { ...before, name: "いぬ" })).toEqual({ name: "いぬ" });
     expect(packChanges(before, { ...before, tags: "" })).toEqual({ tags: { tags: [] } });
     expect(packChanges(before, { ...before, paid: false })).toEqual({ price: 0 });
+    expect(packChanges(before, { ...before, adultsOnly: true })).toEqual({ adultsOnly: true });
   });
 
   it("keeps what was typed over a newer state, and follows it in the rest", () => {
-    const now = packForm({ name: "ねこ2", description: "新しい", tags: [], price: 200 });
+    const now = packForm({
+      name: "ねこ2",
+      description: "新しい",
+      tags: [],
+      price: 200,
+      adultsOnly: false,
+    });
     expect(carryPackEdits(before, { ...before, name: "いぬ" }, now)).toEqual({
       ...now,
       name: "いぬ",

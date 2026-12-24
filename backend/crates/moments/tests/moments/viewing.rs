@@ -3,7 +3,7 @@ use tokuly_proto::{
     common::SubjectType,
     moments::{
         DeleteMomentRequest, DeleteMomentResponse, GetCalendarRequest, GetCalendarResponse, ListMapMomentsRequest,
-        ListMapMomentsResponse, MomentAudience, PostMomentResponse,
+        ListMapMomentsResponse, MomentAudience, PostMomentRequest, PostMomentResponse, PostVlogRequest,
     },
 };
 
@@ -263,4 +263,42 @@ async fn a_moment_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friend
         assert_eq!(public.is_seen_anew_in(&(&seen.back, &seen.front)).await, 8);
     }
     assert!(ctx.get(&stranger, &theirs.id).await.is_err());
+}
+
+#[tokio::test]
+async fn moments_and_vlogs_for_adults_are_for_friends_of_18_and_over() {
+    let ctx = start().await;
+    let users = ctx.circle_of(&["あや", "おとな", "17さい", "ふめい"]).await;
+    let [author, adult, minor, unknown] = &users[..] else { unreachable!() };
+    for (user, years) in [(author, Some(30)), (adult, Some(18)), (minor, Some(17)), (unknown, None)] {
+        ctx.app.aged(user, years).await;
+    }
+    let region = ctx.region(&[author, adult, minor, unknown]).await;
+    ctx.prompt(&region).await;
+    ctx.report(author, 0).await;
+    let request = PostMomentRequest { adults_only: true, ..ctx.pair(author).await };
+    let posted: PostMomentResponse = ctx.call("PostMoment", author, &request).await.unwrap();
+    let moment = posted.moment.as_option().unwrap().id.clone();
+    let request = PostVlogRequest { asset_id: ctx.clip(author).await, adults_only: true, ..Default::default() };
+    let vlog = ctx.try_vlog(author, request).await.unwrap().id;
+    // Unlocked for all of them, so only the mark is left to keep it.
+    for viewer in [adult, minor, unknown] {
+        ctx.post(viewer).await;
+    }
+
+    let on_map = async |viewer| {
+        let map: ListMapMomentsResponse =
+            ctx.call("ListMapMoments", viewer, &ListMapMomentsRequest::default()).await.unwrap();
+        map.moments.iter().any(|shown| shown.id == moment)
+    };
+    let listed = async |viewer| ctx.friend_moments(viewer).await.moments.iter().any(|shown| shown.id == moment);
+    let vlogged = async |viewer| ctx.friend_vlogs(viewer).await.iter().any(|shown| shown.id == vlog);
+    assert!(ctx.get(author, &moment).await.unwrap().adults_only && ctx.get_vlog(author, &vlog).await.is_ok());
+    assert!(ctx.get(adult, &moment).await.is_ok() && ctx.get_vlog(adult, &vlog).await.is_ok());
+    assert!(on_map(adult).await && listed(adult).await && vlogged(adult).await);
+    for viewer in [minor, unknown] {
+        assert_eq!(ctx.get(viewer, &moment).await.unwrap_err().reason, "ADULTS_ONLY");
+        assert_eq!(ctx.get_vlog(viewer, &vlog).await.unwrap_err().reason, "ADULTS_ONLY");
+        assert!(!on_map(viewer).await && !listed(viewer).await && !vlogged(viewer).await);
+    }
 }

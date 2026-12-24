@@ -119,6 +119,7 @@ impl NoteService for Notes {
                 audience: requested_audience(request.visibility, &request.circle_id, &request.direct_user_ids)?,
                 reply_to_id: parse_opt_id(&request.reply_to_id)?,
                 quote_of_id: parse_opt_id(&request.quote_of_id)?,
+                adults_only: request.adults_only,
                 content_warning: request.content_warning,
                 channel_id: parse_opt_id(&request.channel_id)?,
                 content_warning_text: request.content_warning_text,
@@ -487,6 +488,7 @@ impl NoteService for Notes {
                 content_warning: request.content_warning,
                 content_warning_text: request.content_warning_text,
                 attachment_details: request.attachment_details,
+                adults_only: request.adults_only,
             };
             let note = self.edit_note(user_id, parse_id(&request.note_id)?, edit).await?;
             ok(EditNoteResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })

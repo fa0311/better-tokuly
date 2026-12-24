@@ -28,6 +28,8 @@ export interface PackListing {
   tags: string[];
   /** Coins; 0 = free. */
   price: number;
+  /** For adults only. */
+  adultsOnly: boolean;
 }
 
 /** The server's refusals of a listing, by the field they are about. */
@@ -52,6 +54,7 @@ export interface PackForm {
   tags: string;
   paid: boolean;
   price: string;
+  adultsOnly: boolean;
 }
 
 export function packForm(listing?: PackListing): PackForm {
@@ -61,6 +64,7 @@ export function packForm(listing?: PackListing): PackForm {
     tags: listing?.tags.map((tag) => `#${tag}`).join(" ") ?? "",
     paid: (listing?.price ?? 0) > 0,
     price: listing?.price ? String(listing.price) : "",
+    adultsOnly: listing?.adultsOnly ?? false,
   };
 }
 
@@ -70,6 +74,7 @@ export function packListing(form: PackForm): PackListing {
     description: form.description.trim(),
     tags: parseStampWords(form.tags),
     price: form.paid ? Number(form.price.trim()) : 0,
+    adultsOnly: form.adultsOnly,
   };
 }
 
@@ -82,12 +87,13 @@ export function packChanges(
   after: PackForm,
 ): Partial<Omit<PackListing, "tags">> & { tags?: { tags: string[] } } {
   const was = packListing(before);
-  const { name, description, tags, price } = packListing(after);
+  const { name, description, tags, price, adultsOnly } = packListing(after);
   return {
     ...(name === was.name ? {} : { name }),
     ...(description === was.description ? {} : { description }),
     ...(tags.join() === was.tags.join() ? {} : { tags: { tags } }),
     ...(price === was.price ? {} : { price }),
+    ...(adultsOnly === was.adultsOnly ? {} : { adultsOnly }),
   };
 }
 
@@ -103,6 +109,7 @@ export function carryPackEdits(before: PackForm, form: PackForm, now: PackForm):
     tags: form.tags === before.tags ? now.tags : form.tags,
     paid: priced ? form.paid : now.paid,
     price: priced ? form.price : now.price,
+    adultsOnly: form.adultsOnly === before.adultsOnly ? now.adultsOnly : form.adultsOnly,
   };
 }
 

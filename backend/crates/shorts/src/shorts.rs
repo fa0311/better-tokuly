@@ -30,7 +30,7 @@ use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
 use tokuly_core::{
-    events as core_events,
+    adults_only, events as core_events,
     ids::{Ref, Refs},
     jobs::{self, EnqueueOptions},
     outbound,
@@ -53,6 +53,7 @@ use crate::{
     events::{ClipDeleted, Cover, CoverJob, SHORT_CREATED, SHORT_DELETED, ShortEvent},
     hydrate, listing,
     sounds::{self, SoundChoice},
+    subjects::MARKS,
     text,
 };
 
@@ -138,6 +139,7 @@ pub struct ShortRow {
     pub circle_id: Option<Uuid>,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    pub adults_only: bool,
     /// Counted as a public short right now (see [`listing`]).
     pub listed: bool,
     pub announced_at: Option<Time>,
@@ -156,7 +158,7 @@ macro_rules! short_columns {
          s.remix_kind, s.source_type, s.source_id, s.status, s.reported_at, s.withdrawn_at, s.processing_error, \
          s.duration_seconds, s.width, s.height, s.view_count, s.like_count, s.comment_count, s.share_count, \
          s.save_count, s.loop_count, s.remix_count, s.watch_ratio_sum, s.watch_samples, s.score, s.trending, \
-         s.milestone, s.pinned_at, s.suspended, s.circle_id, s.owner_locked, s.listed, s.announced_at, s.announce_cursor, s.published_at, \
+         s.milestone, s.pinned_at, s.suspended, s.circle_id, s.owner_locked, s.adults_only, s.listed, s.announced_at, s.announce_cursor, s.published_at, \
          s.created_at, s.updated_at"
     };
 }
@@ -182,6 +184,7 @@ impl ShortRow {
             circle_id: self.circle_id,
             suspended: self.suspended,
             owner_locked: self.owner_locked,
+            adults_only: self.adults_only,
         }
     }
 
@@ -340,14 +343,22 @@ pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<ShortRow
 /// otherwise, whatever the reason).
 pub async fn find_watchable(domain: &Shorts, viewer: &Viewer, reference: &str) -> AppResult<ShortRow> {
     let short = find_ref(&domain.core, reference).await?.ok_or_else(not_found)?;
-    let clips = domain.clip_directory();
-    ensure!(
-        can_watch_now(&domain.core, clips.as_deref(), viewer, &short).await?,
-        not_found,
-        "SHORT_NOT_FOUND",
-        "short not found"
-    );
+    ensure_watches(domain, viewer, &short).await?;
     Ok(short)
+}
+
+/// The answer at the address of a short: `SHORT_NOT_FOUND` for whoever may
+/// not watch it, and that it is for adults when only that keeps them out
+/// (its own mark, or that of what its clip was cut from).
+pub(crate) async fn ensure_watches(domain: &Shorts, viewer: &Viewer, short: &ShortRow) -> AppResult<()> {
+    let clips = domain.clip_directory();
+    if can_watch_now(&domain.core, clips.as_deref(), viewer, short).await? {
+        return Ok(());
+    }
+    if can_watch_now(&domain.core, clips.as_deref(), &viewer.of_age(), short).await? {
+        return Err(adults_only::refused());
+    }
+    Err(not_found())
 }
 
 /// Whether `viewer` may watch `short` right now: [`access::can_watch`],
@@ -363,20 +374,6 @@ pub async fn can_watch_now(
     Ok(access::can_watch(viewer, &short.facts())
         && viewer.reaches_now(core, owner, open, locked).await?
         && hydrate::withheld_by_clip(clips, viewer, std::iter::once(short)).await?.is_empty())
-}
-
-/// [`can_watch_now`] with an age restriction of the clip's source left aside:
-/// whether the short is in an audience `viewer` belongs to.
-pub(crate) async fn reaches_now(
-    core: &Core,
-    clips: Option<&dyn ClipDirectory>,
-    viewer: &Viewer,
-    short: &ShortRow,
-) -> AppResult<bool> {
-    let (owner, open, locked) = short.lock_facts();
-    Ok(access::can_watch(viewer, &short.facts())
-        && viewer.reaches_now(core, owner, open, locked).await?
-        && (viewer.is(owner) || hydrate::closed_clips(clips, viewer, std::iter::once(short)).await?.is_empty()))
 }
 
 /// Of `short_ids`, those posted from a clip that `viewer` may not see right
@@ -417,24 +414,17 @@ pub async fn of_clips(core: &Core, clip_ids: &[Uuid]) -> AppResult<Vec<Uuid>> {
 }
 
 /// Of `short_ids`, those open to everyone right now: [`can_watch_now`] of a
-/// visitor without an account for a page of a list, asked once. An age
-/// restriction of the clip's source is left aside ([`withheld_among`] answers
-/// it for the reader of the list).
+/// visitor without an account for a page of a list, asked once. What is for
+/// adults only counts as open to them (the reader's age is asked apart,
+/// `Subjects::withheld`).
 pub async fn open_among(
     core: &Core,
     clips: Option<&dyn ClipDirectory>,
     short_ids: &[Uuid],
 ) -> AppResult<HashSet<Uuid>> {
-    let visitor = Viewer::anonymous();
-    let mut rows = find_many(core, short_ids).await?;
-    rows.retain(|row| access::can_watch(&visitor, &row.facts()));
-    visitor.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
-    let closed = hydrate::closed_clips(clips, &visitor, rows.iter()).await?;
-    Ok(rows
-        .iter()
-        .filter(|row| !row.clip_played().is_some_and(|clip| closed.contains(&clip)))
-        .map(|row| row.id)
-        .collect())
+    let rows = find_many(core, short_ids).await?;
+    let open = watchable_of(core, clips, &Viewer::anonymous().of_age(), rows).await?;
+    Ok(open.iter().map(|row| row.id).collect())
 }
 
 /// Of `short_ids`, those a list may show `viewer` (an unlisted one is only
@@ -601,6 +591,7 @@ pub struct NewShort {
     pub comments_enabled: bool,
     pub allow_remix: bool,
     pub allow_duet: bool,
+    pub adults_only: bool,
     pub notify_subscribers: bool,
     pub cover: CoverChoice,
     pub sound: SoundChoice,
@@ -660,9 +651,9 @@ impl Shorts {
             "INSERT INTO shorts (id, short_id, channel_id, owner_id, asset_id, owns_asset, caption, hashtags, mentions,
                                  cover, cover_kind, cover_asset_id, cover_offset_ms, visibility, comments_enabled,
                                  allow_remix, allow_duet, notify_subscribers, remix_of_id, remix_kind, source_type,
-                                 source_id, suspended, circle_id, owner_locked)
+                                 source_id, suspended, circle_id, owner_locked, adults_only)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-                     $24, $25)",
+                     $24, $25, $26)",
         )
         .bind(short_id)
         .bind(tokuly_core::ids::new_short_id())
@@ -689,6 +680,7 @@ impl Shorts {
         .bind(new.channel.suspended)
         .bind(circle_id)
         .bind(owner_locked)
+        .bind(new.adults_only)
         .execute(&mut *tx)
         .await
         .map_err(|e| {
@@ -1101,6 +1093,7 @@ pub struct ShortEdit {
     pub comments_enabled: Option<bool>,
     pub allow_remix: Option<bool>,
     pub allow_duet: Option<bool>,
+    pub adults_only: Option<bool>,
     pub cover: Option<CoverChoice>,
 }
 
@@ -1167,6 +1160,7 @@ impl Shorts {
         .bind(circle_id)
         .execute(&mut *tx)
         .await?;
+        adults_only::mark_by_owner(&mut tx, MARKS, SubjectType::SUBJECT_TYPE_SHORT, short.id, edit.adults_only).await?;
         if let Some(cover) = &cover {
             let (kind, image, asset_id, offset_ms) = match cover {
                 CoverPlan::Poster => (COVER_POSTER, None, None, None),

@@ -4,6 +4,7 @@ import { common, isNotFound, stamp, toDate } from "@tokuly/api";
 import { stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
+import { AdultsRating } from "#/components/adults-rating";
 import { UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
@@ -82,6 +83,7 @@ export function PackScreen({ packId }: { packId: string }) {
 
   return (
     <Page title={summary.name} back="/stamps" wide>
+      <AdultsRating on={summary.adultsOnly} />
       <div className="grid items-start gap-5 md:grid-cols-[20rem_1fr]">
         <section className="sticker flex flex-col gap-4 rounded-card bg-surface p-4 md:sticky md:top-20">
           <div className="flex items-center gap-4 md:flex-col md:items-stretch">

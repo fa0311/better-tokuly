@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
-    outbound,
+    outbound::{self, SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
     takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
 };
@@ -145,6 +145,7 @@ impl Video {
                     USER_BLOCKED,
                     FOLLOW_SETTINGS_CHANGED,
                     CONTENT_REMOVED,
+                    SUBJECT_RESTRICTED_TOPIC,
                     RESTORED_TOPIC,
                     EXPUNGED_TOPIC,
                     VIDEO_PUBLISHED,
@@ -200,6 +201,14 @@ impl Video {
             }
             FOLLOW_SETTINGS_CHANGED => {
                 self.sync_owner_lock(event.data::<FollowSettingsChanged>()?.user_id).await.map(drop)
+            }
+            // Some in a party may no longer watch.
+            SUBJECT_RESTRICTED_TOPIC => {
+                let restricted: SubjectDeleted = event.data()?;
+                match restricted.subject_type == SubjectType::SUBJECT_TYPE_VIDEO as i32 {
+                    true => party::end_for_video(&self.core, restricted.subject_id).await,
+                    false => Ok(()),
+                }
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             RESTORED_TOPIC => self.on_content_restored(event.data()?).await,

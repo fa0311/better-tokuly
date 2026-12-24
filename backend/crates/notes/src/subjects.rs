@@ -9,6 +9,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     outbound::Localized,
     prelude::*,
@@ -39,8 +40,16 @@ pub(crate) fn register(notes: &Notes) {
 /// the viewer may not see does not resolve.
 struct NoteSubjects(Notes);
 
+/// Where a note and a story are marked as for adults only.
+pub const NOTE_MARKS: Marks = Marks { table: "notes", owner: "author_id", from_cases: true };
+pub const STORY_MARKS: Marks = Marks { table: "stories", owner: "owner_id", from_cases: true };
+
 #[async_trait]
 impl SubjectResolver for NoteSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(NOTE_MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         // A malformed ID names no note; that is "not found", not a client error.
         let Ok(note_id) = Uuid::parse_str(id) else { return Ok(None) };
@@ -101,7 +110,7 @@ impl SubjectResolver for NoteSubjects {
     /// A note stays reportable by someone it reached after it was hidden
     /// from them — made private, or behind a block — so withdrawing what
     /// was already delivered does not take away the report. It reached
-    /// them when everyone may see it and its author's account is in good
+    /// them when everyone may see it, whatever their age, and its author's account is in good
     /// standing (anyone can read it signed out), when they
     /// were told about it (a reply, quote or mention notification), or when
     /// they liked or renoted it. Titled with its words, also behind a content
@@ -121,7 +130,7 @@ impl SubjectResolver for NoteSubjects {
         let Some(viewer) = viewer else { return Ok(None) };
         let sql = format!(
             "SELECT {NOTE_COLUMNS} FROM notes n WHERE n.id = $1 AND n.author_id <> $2 AND (
-                 (n.listed
+                 (n.listed AND NOT n.adults_only
                   AND EXISTS (SELECT 1 FROM users u WHERE u.id = n.author_id AND u.banned_at IS NULL AND u.deleted_at IS NULL))
                  OR EXISTS (SELECT 1 FROM note_recipients r WHERE r.note_id = n.id AND r.user_id = $2)
                  OR EXISTS (SELECT 1 FROM note_likes l WHERE l.note_id = n.id AND l.user_id = $2)
@@ -169,15 +178,14 @@ struct StorySubjects(Notes);
 
 #[async_trait]
 impl SubjectResolver for StorySubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(STORY_MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Ok(story_id) = Uuid::parse_str(id) else { return Ok(None) };
         let viewer = Viewer::load(&self.0.core, viewer).await?;
-        let story = match self.0.require_story(&viewer, story_id).await {
-            Ok(story) => story,
-            Err(error) if error.is_not_found() => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        Ok(Some(story_info(&story)))
+        Ok(self.0.find_story(&viewer, story_id).await?.as_ref().map(story_info))
     }
 
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
@@ -287,7 +295,7 @@ impl DataExporter for NotesExporter {
                         'visibility', visibility, 'circle_id', circle_id, 'direct_user_ids', direct_user_ids,
                         'content_warning_text', content_warning_text, 'attachment_details', attachment_details,
                         'channel_id', channel_id, 'edited_at', edited_at,
-                        'content_warning', content_warning, 'reply_to_id', reply_to_id,
+                        'adults_only', adults_only, 'content_warning', content_warning, 'reply_to_id', reply_to_id,
                         'quote_of_id', quote_of_id, 'hashtags', hashtags, 'mentions', mentions, 'link_url', link_url,
                         'reply_count', reply_count, 'renote_count', renote_count, 'quote_count', quote_count,
                         'like_count', like_count, 'view_count', view_count, 'pinned', pinned_at IS NOT NULL, 'created_at', created_at)
@@ -319,7 +327,7 @@ impl DataExporter for NotesExporter {
             // Notes of other people announced to the user (reply, quote, mention).
             "received_notes": section("SELECT jsonb_build_object('note_id', note_id) FROM note_recipients WHERE user_id = $1 ORDER BY note_id").await?,
             "stories": section(
-                "SELECT jsonb_build_object('id', s.id, 'title', s.title, 'items', s.items, 'audience', s.audience,
+                "SELECT jsonb_build_object('id', s.id, 'title', s.title, 'items', s.items, 'audience', s.audience, 'adults_only', s.adults_only,
                         'audience_user_ids', (SELECT COALESCE(jsonb_agg(a.user_id ORDER BY a.user_id), '[]') FROM story_audience a WHERE a.story_id = s.id),
                         'view_count', s.view_count, 'reaction_count', s.reaction_count,
                         'created_at', s.created_at, 'expires_at', s.expires_at)

@@ -218,7 +218,7 @@ struct StampsInParties {
 #[async_trait]
 impl PartyStamps for StampsInParties {
     async fn send_stamp(&self, user_id: Uuid, stamp_id: Uuid) -> AppResult<StampRef> {
-        let stamp = tokuly_stamp::ensure_usable(&self.core, user_id, stamp_id).await?;
+        let stamp = tokuly_stamp::ensure_usable_in_public(&self.core, user_id, stamp_id, false).await?;
         // Party chat is live chat as far as usage statistics go.
         tokuly_stamp::record_send(&self.core, user_id, stamp_id, SendContext::LiveChat).await?;
         Ok(stamp)
@@ -530,23 +530,22 @@ impl ClipDirectory for ClipsForShorts {
         let (true, Some(asset_id)) = (clip.is_ready() && clip.creator_id == user_id, clip.asset_id) else {
             return Ok(None);
         };
-        // A short has an audience of its own and no age restriction. Whoever
-        // cut a clip from someone else's stream or video may post it only
+        // A short has an audience of its own. Whoever cut a clip from someone else's stream or video may post it only
         // while everyone may find and (right now) watch that source, which
         // this viewer without any ties stands for: a clip of a friends-only
-        // stream must not leave its audience this way. A clip of an
-        // age-restricted video is posted by nobody, its owner included.
-        let viewer = Viewer { user_id: Some(user_id), ..Default::default() };
+        // stream must not leave its audience this way. Whether it is for
+        // adults only stays with the clip, which the short follows.
+        let adult = tokuly_core::adults_only::may_see(&self.core, Some(user_id)).await?;
+        let viewer = Viewer { user_id: Some(user_id), adult, ..Default::default() };
         let Some(source) = tokuly_live::clips::source_of(&self.core, &viewer, &clip).await? else { return Ok(None) };
-        if source.age_restricted || (clip.owner_id != user_id && !(source.public && source.watchable)) {
+        if clip.owner_id != user_id && !(source.public && source.watchable) {
             return Ok(None);
         }
         Ok(Some(ClipMedia { clip_id: clip.id, asset_id }))
     }
 
-    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
-        let viewer = Viewer { user_id: viewer, ..Default::default() };
-        tokuly_live::clips::withheld_media(&self.core, &viewer, played).await
+    async fn withheld(&self, viewer: &Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>> {
+        tokuly_live::clips::withheld_media(&self.core, viewer, played).await
     }
 
     async fn closed_to(&self, viewer: &Viewer, clip_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {

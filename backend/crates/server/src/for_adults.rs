@@ -1,0 +1,313 @@
+//! What is for adults only, for every kind of thing people post: its address
+//! and the lists it is in, for a viewer of 18, one of 17, one without a
+//! birthdate and a visitor; and who may take the mark off again. Moments and
+//! vlogs, which only friends see, are in the moments crate's own tests; clips
+//! are in those of the live crate.
+use serde_json::{Value, json};
+use tokuly_core::adults_only;
+use tokuly_proto::{
+    common::SubjectType::{self, *},
+    media::{AssetKind, AssetPurpose},
+};
+use tokuly_testkit::{TestApp, TestUser};
+use uuid::Uuid;
+
+use crate::{app::Domains, testing::every_domain};
+
+/// Something for adults, as its author posted it.
+struct Posted {
+    kind: SubjectType,
+    id: String,
+    /// The call that opens its address.
+    address: (&'static str, Value),
+    /// Lists that have it for whoever may see it.
+    lists: Vec<(&'static str, Value)>,
+    /// The call with which its author takes their mark off, when there is one.
+    unmark: Option<(&'static str, Value)>,
+}
+
+async fn ask(app: &TestApp, user: Option<&TestUser>, procedure: &str, request: &Value) -> Result<Value, String> {
+    let answer = app.call::<_, Value>(&format!("tokuly.{procedure}"), user, request).await;
+    answer.map_err(|error| error.reason)
+}
+
+/// A call that has to work, and the ID at `path` of its answer.
+async fn make(app: &TestApp, user: &TestUser, procedure: &str, path: &str, request: Value) -> String {
+    let answer = ask(app, Some(user), procedure, &request).await;
+    let answer = answer.unwrap_or_else(|reason| panic!("{procedure}: {reason}"));
+    answer.pointer(path).and_then(Value::as_str).unwrap_or_else(|| panic!("{procedure}: {answer}")).to_owned()
+}
+
+fn unique(prefix: &str) -> String {
+    format!("{prefix}{}", tokuly_core::ids::random_base62(10).to_lowercase())
+}
+
+/// One of each kind by `author`, all marked as for adults only.
+async fn post_everything(app: &TestApp, author: &TestUser, moderator: &TestUser) -> Vec<Posted> {
+    let upload = async |purpose, kind| {
+        tokuly_media::testing::ready_asset(&app.core, author.id, purpose, kind).await.expect("an upload").id.to_string()
+    };
+    let video_of = async |purpose| {
+        tokuly_media::testing::ready_video(&app.core, author.id, purpose).await.expect("a video").id.to_string()
+    };
+    let by = json!({ "userId": author.id });
+    let public = "VISIBILITY_PUBLIC";
+    let mut posted = Vec::new();
+
+    let rules = ask(app, Some(author), "notes.v1.NoteService/GetNoteRules", &json!({})).await.unwrap();
+    ask(app, Some(author), "notes.v1.NoteService/AgreeToNoteRules", &json!({ "version": rules["version"] }))
+        .await
+        .unwrap();
+    let tag = unique("tag");
+    let request = json!({ "text": format!("おとな #{tag}"), "visibility": public, "adultsOnly": true });
+    let id = make(app, author, "notes.v1.NoteService/CreateNote", "/note/id", request).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_NOTE,
+        address: ("notes.v1.NoteService/GetNote", json!({ "noteId": id })),
+        lists: vec![
+            ("notes.v1.NoteService/GetUserTimeline", by.clone()),
+            ("notes.v1.NoteService/GetHashtagTimeline", json!({ "tag": tag })),
+            ("notes.v1.NoteService/GetGlobalTimeline", json!({})),
+        ],
+        unmark: Some((
+            "notes.v1.NoteService/EditNote",
+            json!({ "noteId": id, "text": format!("おとな #{tag}"), "adultsOnly": false }),
+        )),
+        id,
+    });
+
+    let picture = upload(AssetPurpose::ASSET_PURPOSE_STORY, AssetKind::ASSET_KIND_IMAGE).await;
+    let request =
+        json!({ "items": [{ "assetId": picture }], "audience": "STORY_AUDIENCE_FRIENDS", "adultsOnly": true });
+    let id = make(app, author, "notes.v1.StoryService/CreateStory", "/story/id", request).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_STORY,
+        address: ("notes.v1.StoryService/GetStory", json!({ "storyId": id })),
+        lists: vec![("notes.v1.StoryService/ListUserStories", by.clone())],
+        unmark: None,
+        id,
+    });
+
+    let request = json!({ "handle": unique("v"), "name": "チャンネル" });
+    let channel = make(app, author, "video.v1.ChannelService/CreateChannel", "/channel/summary/id", request).await;
+    let of_channel = json!({ "channelId": channel });
+    let request = json!({
+        "channelId": channel, "title": "動画", "visibility": public, "adultsOnly": true,
+        "assetId": video_of(AssetPurpose::ASSET_PURPOSE_VIDEO).await,
+    });
+    let id = make(app, author, "video.v1.VideoService/CreateVideo", "/video/summary/id", request).await;
+    make(app, author, "video.v1.VideoService/PublishVideo", "/video/summary/id", json!({ "videoId": id })).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_VIDEO,
+        address: ("video.v1.VideoService/GetVideo", json!({ "videoId": id })),
+        lists: vec![("video.v1.ChannelService/ListChannelVideos", of_channel.clone())],
+        unmark: Some(("video.v1.VideoService/UpdateVideo", json!({ "videoId": id, "adultsOnly": false }))),
+        id,
+    });
+
+    let request = json!({
+        "channelId": channel, "visibility": public, "adultsOnly": true,
+        "assetId": video_of(AssetPurpose::ASSET_PURPOSE_SHORT).await,
+    });
+    let id = make(app, author, "shorts.v1.ShortService/CreateShort", "/short/id", request).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_SHORT,
+        address: ("shorts.v1.ShortService/GetShort", json!({ "shortId": id })),
+        lists: vec![
+            ("shorts.v1.ShortDiscoveryService/ListChannelShorts", of_channel.clone()),
+            ("shorts.v1.ShortDiscoveryService/ListUserShorts", by.clone()),
+        ],
+        unmark: Some(("shorts.v1.ShortService/UpdateShort", json!({ "shortId": id, "adultsOnly": false }))),
+        id,
+    });
+
+    let soon = chrono::Utc::now() + chrono::Duration::hours(2);
+    let request = json!({
+        "channelId": channel, "title": "配信", "visibility": public, "adultsOnly": true,
+        "scheduledAt": soon.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+    });
+    let id = make(app, author, "live.v1.LiveStreamService/CreateStream", "/stream/summary/id", request).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_LIVE_STREAM,
+        address: ("live.v1.LiveStreamService/GetStream", json!({ "streamId": id })),
+        lists: vec![
+            ("live.v1.LiveStreamService/ListChannelStreams", of_channel),
+            ("live.v1.LiveStreamService/ListUpcomingStreams", json!({})),
+        ],
+        unmark: Some(("live.v1.LiveStreamService/UpdateStream", json!({ "streamId": id, "adultsOnly": false }))),
+        id,
+    });
+
+    let title = unique("pack");
+    let request = json!({ "name": title, "adultsOnly": true });
+    let id = make(app, author, "stamp.v1.StampStudioService/CreatePack", "/pack/summary/id", request).await;
+    let mut stamps = Vec::new();
+    for n in 0..8 {
+        let asset = upload(AssetPurpose::ASSET_PURPOSE_STAMP, AssetKind::ASSET_KIND_IMAGE).await;
+        stamps.push(json!({ "name": format!("s{n}"), "assetId": asset }));
+    }
+    let of_pack = json!({ "packId": id });
+    ask(app, Some(author), "stamp.v1.StampStudioService/AddStamps", &json!({ "packId": id, "stamps": stamps }))
+        .await
+        .unwrap();
+    ask(app, Some(author), "stamp.v1.StampStudioService/SubmitPack", &of_pack).await.unwrap();
+    ask(app, Some(moderator), "stamp.v1.StampReviewService/ApprovePack", &of_pack).await.unwrap();
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_STAMP_PACK,
+        address: ("stamp.v1.StampStoreService/GetPack", of_pack),
+        lists: vec![
+            ("stamp.v1.StampStoreService/ListCreatorPacks", by),
+            ("stamp.v1.StampStoreService/ListStorePacks", json!({ "section": "STORE_SECTION_NEW" })),
+            ("stamp.v1.StampStoreService/SearchPacks", json!({ "query": title })),
+        ],
+        unmark: Some(("stamp.v1.StampStudioService/UpdatePack", json!({ "packId": id, "adultsOnly": false }))),
+        id,
+    });
+
+    let name = unique("e");
+    let picture = tokuly_media::testing::ready_image(&app.core, moderator.id, AssetPurpose::ASSET_PURPOSE_CUSTOM_EMOJI);
+    let picture = picture.await.expect("an upload").id;
+    let request = json!({ "name": name, "license": "じぶんでかいたよ", "assetId": picture, "adultsOnly": true });
+    let id = make(app, moderator, "emoji.v1.EmojiAdminService/AddEmoji", "/emoji/emoji/id", request).await;
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_CUSTOM_EMOJI,
+        address: ("emoji.v1.EmojiService/GetEmoji", json!({ "emoji": name })),
+        lists: vec![
+            ("emoji.v1.EmojiService/GetCatalog", json!({})),
+            ("emoji.v1.EmojiService/SearchEmoji", json!({ "query": name })),
+            ("emoji.v1.EmojiService/ListNewestEmoji", json!({})),
+        ],
+        unmark: None,
+        id,
+    });
+
+    let request = json!({
+        "name": "飲み会", "redirectUris": ["https://nomikai.example/callback"], "scopes": ["notes:read"],
+        "clientType": "APP_CLIENT_TYPE_PUBLIC",
+    });
+    let id = make(app, author, "dev.v1.AppService/CreateApp", "/app/id", request).await;
+    let request =
+        json!({ "appId": id, "name": "飲み会", "launchUrl": "https://nomikai.example/app", "adultsOnly": true });
+    ask(app, Some(author), "dev.v1.MiniAppService/SetMiniAppManifest", &request).await.unwrap();
+    let sent = ask(app, Some(author), "dev.v1.MiniAppService/SubmitMiniApp", &json!({ "appId": id })).await.unwrap();
+    let approve = json!({ "appId": id, "revision": sent["review"]["revision"], "approve": true });
+    ask(app, Some(moderator), "dev.v1.MiniAppReviewService/ReviewMiniApp", &approve).await.unwrap();
+    posted.push(Posted {
+        kind: SUBJECT_TYPE_UNSPECIFIED,
+        address: ("dev.v1.MiniAppService/GetMiniApp", json!({ "appId": id })),
+        lists: vec![("dev.v1.MiniAppService/ListMiniApps", json!({}))],
+        unmark: None,
+        id,
+    });
+    posted
+}
+
+/// Whether everything another domain shows of it (search, notifications, the
+/// feed, the map) leaves it out for `viewer`.
+async fn withheld(app: &TestApp, thing: &Posted, viewer: Option<&TestUser>) -> bool {
+    let id = Uuid::parse_str(&thing.id).unwrap();
+    let subject = [(thing.kind as i32, id)];
+    app.core.subjects.withheld(subject, viewer.map(|viewer| viewer.id)).await.unwrap().contains(&id)
+}
+
+#[tokio::test]
+async fn what_is_for_adults_is_shown_from_18_on_and_to_nobody_else() {
+    let (app, _domains) = every_domain().await;
+    let author = app.user_aged("author", Some(30)).await;
+    let moderator = app.user_with_roles("moderator", &["moderator"]).await;
+    app.aged(&moderator, Some(30)).await;
+    let adult = app.user_aged("adult", Some(18)).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    let unknown = app.user_aged("unknown", None).await;
+
+    // Stories are for friends.
+    for viewer in [&adult, &minor, &unknown] {
+        for (from, to) in [(&author, viewer), (viewer, &author)] {
+            let request = json!({ "userId": to.id });
+            ask(&app, Some(from), "social.v1.FriendService/SendFriendRequest", &request).await.expect("friends");
+        }
+    }
+
+    for thing in post_everything(&app, &author, &moderator).await {
+        let (procedure, request) = &thing.address;
+        let subject = thing.kind != SUBJECT_TYPE_UNSPECIFIED;
+        for viewer in [&author, &adult] {
+            let opened = ask(&app, Some(viewer), procedure, request).await;
+            assert!(opened.is_ok(), "{procedure} at 18: {opened:?}");
+            assert!(!subject || !withheld(&app, &thing, Some(viewer)).await, "{:?} elsewhere", thing.kind);
+        }
+        for (list, request) in &thing.lists {
+            let listed = ask(&app, Some(&adult), list, request).await.expect(list).to_string();
+            assert!(listed.contains(&thing.id), "{list} has it at 18: {listed}");
+        }
+        for viewer in [Some(&minor), Some(&unknown), None] {
+            let who = viewer.map_or("a visitor", |viewer| viewer.handle.as_str());
+            let opened = ask(&app, viewer, procedure, request).await.expect_err(procedure);
+            assert!(opened == adults_only::REASON || viewer.is_none(), "{procedure} for {who}: {opened}");
+            assert!(!subject || withheld(&app, &thing, viewer).await, "{:?} elsewhere for {who}", thing.kind);
+            for (list, request) in &thing.lists {
+                match ask(&app, viewer, list, request).await {
+                    Ok(listed) => assert!(!listed.to_string().contains(&thing.id), "{list} for {who}: {listed}"),
+                    Err(reason) => assert!(viewer.is_none() && reason == "SIGN_IN_REQUIRED", "{list}: {reason}"),
+                }
+            }
+        }
+        // The author changes their mind.
+        if let Some((unmark, request)) = &thing.unmark {
+            ask(&app, Some(&author), unmark, request).await.expect(unmark);
+            let (procedure, request) = &thing.address;
+            for viewer in [&minor, &unknown] {
+                let opened = ask(&app, Some(viewer), procedure, request).await;
+                assert!(opened.is_ok(), "{procedure} without the mark: {opened:?}");
+            }
+        }
+    }
+}
+
+/// Runs the case about `subject` that a report opened.
+async fn resolve(app: &TestApp, domains: &Domains, moderator: &TestUser, owner: &TestUser, action: &str) {
+    for event in app.events("engagement.report.created").await {
+        domains.admin.handle_event(event).await.unwrap();
+    }
+    let cases = json!({ "ownerId": owner.id });
+    let case = make(app, moderator, "admin.v1.ModerationService/ListCases", "/cases/0/id", cases).await;
+    let request = json!({ "caseId": case, "action": action, "reason": "おとな向けの内容" });
+    ask(app, Some(moderator), "admin.v1.ModerationService/ResolveCase", &request).await.expect("resolved");
+}
+
+#[tokio::test]
+async fn a_moderators_mark_stays_until_an_appeal_is_won() {
+    let (app, domains) = every_domain().await;
+    let author = app.user_aged("author", Some(30)).await;
+    let moderator = app.user_with_roles("moderator", &["moderator"]).await;
+    let second = app.user_with_roles("second", &["moderator"]).await;
+    let minor = app.user_aged("minor", Some(17)).await;
+    let request = json!({ "handle": unique("v"), "name": "チャンネル" });
+    let channel = make(&app, &author, "video.v1.ChannelService/CreateChannel", "/channel/summary/id", request).await;
+    let asset = tokuly_media::testing::ready_video(&app.core, author.id, AssetPurpose::ASSET_PURPOSE_VIDEO);
+    let asset = asset.await.unwrap().id;
+    let request = json!({ "channelId": channel, "title": "動画", "visibility": "VISIBILITY_PUBLIC", "assetId": asset });
+    let id = make(&app, &author, "video.v1.VideoService/CreateVideo", "/video/summary/id", request).await;
+    let of_video = json!({ "videoId": id });
+    ask(&app, Some(&author), "video.v1.VideoService/PublishVideo", &of_video).await.unwrap();
+    let open = async || ask(&app, Some(&minor), "video.v1.VideoService/GetVideo", &of_video).await.map(|_| ());
+    open().await.expect("unmarked");
+
+    let report = json!({
+        "subject": { "type": "SUBJECT_TYPE_VIDEO", "id": id }, "category": "REPORT_CATEGORY_SEXUAL", "text": "おとな向け",
+    });
+    ask(&app, Some(&minor), "engagement.v1.ReportService/CreateReport", &report).await.unwrap();
+    resolve(&app, &domains, &moderator, &author, "MODERATION_ACTION_KIND_MARK_ADULTS_ONLY").await;
+    assert_eq!(open().await.unwrap_err(), adults_only::REASON);
+    let unmark = json!({ "videoId": id, "adultsOnly": false });
+    let refused = ask(&app, Some(&author), "video.v1.VideoService/UpdateVideo", &unmark).await.unwrap_err();
+    assert_eq!(refused, "ADULTS_ONLY_BY_STAFF");
+
+    let decision = make(&app, &author, "admin.v1.DecisionService/ListMyDecisions", "/decisions/0/id", json!({})).await;
+    let request = json!({ "decisionId": decision, "text": "ふつうの動画" });
+    ask(&app, Some(&author), "admin.v1.DecisionService/AppealDecision", &request).await.expect("appealed");
+    let appeal = make(&app, &second, "admin.v1.AppealService/ListAppeals", "/appeals/0/id", json!({})).await;
+    let request = json!({ "appealId": appeal, "outcome": "APPEAL_OUTCOME_REVERSED", "answer": "ふつうの動画" });
+    ask(&app, Some(&second), "admin.v1.AppealService/AnswerAppeal", &request).await.expect("answered");
+    open().await.expect("the mark is off again");
+}

@@ -11,7 +11,12 @@ use std::collections::HashSet;
 use buffa::Enumeration as _;
 use futures::{StreamExt as _, TryStreamExt as _, stream};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{events::Event, prelude::*, presence};
+use tokuly_core::{
+    events::Event,
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
+    prelude::*,
+    presence,
+};
 use tokuly_geo::wheres::{WHERE_WITHDRAWN, WhereWithdrawn};
 use tokuly_identity::maintenance::{BirthdateGiven, UserRef};
 use tokuly_proto::common::SubjectType;
@@ -27,7 +32,6 @@ use crate::{Feed, activity::AUDIENCE_FRIENDS, withdrawals};
 
 pub const BIRTHDATE_GIVEN: &str = "identity.user.birthdate_given";
 pub const ANSWER_PUBLISHED: &str = "ask.answer.published";
-pub const VIDEO_RESTRICTED: &str = "video.video.restricted";
 pub const VIDEO_OWNER_SUSPENDED: &str = "video.owner.suspended";
 pub const LIVE_OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const MOMENT_DELETED: &str = "moments.moment.deleted";
@@ -42,7 +46,7 @@ pub const TOPICS: &[&str] = &[
     WHERE_WITHDRAWN,
     KIND_HIDDEN,
     ANSWER_PUBLISHED,
-    VIDEO_RESTRICTED,
+    SUBJECT_RESTRICTED_TOPIC,
     VIDEO_OWNER_SUSPENDED,
     LIVE_OWNER_SUSPENDED,
     USER_BLOCKED,
@@ -92,20 +96,11 @@ struct VlogsHidden {
     owner_ids: Vec<Uuid>,
 }
 
-/// `video.video.restricted`, mirrored from the video domain.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct VideoRestricted {
-    video_id: Uuid,
-}
-
 impl Feed {
     /// Looks again at what `event` may have taken off somebody's map. Asks
     /// for the state as it is now, so it may run twice and in any order.
     pub(crate) async fn handle_withdrawal(&self, event: &Event) -> AppResult<()> {
-        use SubjectType::{
-            SUBJECT_TYPE_LIVE_STREAM as STREAM, SUBJECT_TYPE_QUESTION as QUESTION, SUBJECT_TYPE_USER as USER,
-            SUBJECT_TYPE_VIDEO as VIDEO,
-        };
+        use SubjectType::{SUBJECT_TYPE_QUESTION as QUESTION, SUBJECT_TYPE_USER as USER};
         match event.topic.as_str() {
             WHERE_WITHDRAWN => {
                 let withdrawn: WhereWithdrawn = event.data()?;
@@ -115,7 +110,10 @@ impl Feed {
             ANSWER_PUBLISHED => {
                 self.recheck_subjects(QUESTION as i32, &[event.data::<AnswerPublished>()?.question_id], None).await
             }
-            VIDEO_RESTRICTED => self.recheck_made_from(VIDEO, event.data::<VideoRestricted>()?.video_id, None).await,
+            SUBJECT_RESTRICTED_TOPIC => {
+                let restricted: SubjectDeleted = event.data()?;
+                self.recheck_changed(restricted.subject_type, restricted.subject_id).await
+            }
             // Its own happenings leave with its pin: the geo domain tells that.
             VIDEO_OWNER_SUSPENDED | LIVE_OWNER_SUSPENDED => {
                 self.recheck_made_from(USER, event.data::<UserRef>()?.user_id, None).await
@@ -161,12 +159,19 @@ impl Feed {
             }
             _ => {
                 let Some(change) = withdrawals::subject_change(event) else { return Ok(()) };
-                self.recheck_subjects(change.subject_type, &[change.subject_id], None).await?;
-                match SubjectType::from_i32(change.subject_type) {
-                    Some(source @ (VIDEO | STREAM)) => self.recheck_made_from(source, change.subject_id, None).await,
-                    _ => Ok(()),
-                }
+                self.recheck_changed(change.subject_type, change.subject_id).await
             }
+        }
+    }
+
+    /// Fewer people may see this subject: it is looked at again, and what was
+    /// made from it.
+    async fn recheck_changed(&self, subject_type: i32, subject_id: Uuid) -> AppResult<()> {
+        use SubjectType::{SUBJECT_TYPE_LIVE_STREAM as STREAM, SUBJECT_TYPE_VIDEO as VIDEO};
+        self.recheck_subjects(subject_type, &[subject_id], None).await?;
+        match SubjectType::from_i32(subject_type) {
+            Some(source @ (VIDEO | STREAM)) => self.recheck_made_from(source, subject_id, None).await,
+            _ => Ok(()),
         }
     }
 

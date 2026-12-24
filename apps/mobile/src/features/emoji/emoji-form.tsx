@@ -16,6 +16,7 @@ import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, Image as TextImage, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { UploadVeil } from "#/components/being-checked";
 import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
@@ -47,6 +48,7 @@ export interface EmojiDraft {
   aliases: string[];
   license: string;
   sensitive: boolean;
+  adultsOnly: boolean;
 }
 
 export const EMPTY_DRAFT: EmojiDraft = {
@@ -55,6 +57,7 @@ export const EMPTY_DRAFT: EmojiDraft = {
   aliases: [],
   license: "",
   sensitive: false,
+  adultsOnly: false,
 };
 
 /** Whether a draft can be sent: a valid name and a picture that finished uploading. */
@@ -119,6 +122,10 @@ export function EmojiForm({
           hint={t("form.sensitiveHint")}
           value={draft.sensitive}
           onChange={(sensitive) => onChange({ sensitive })}
+        />
+        <AdultsOnlySwitch
+          value={draft.adultsOnly}
+          onChange={(adultsOnly) => onChange({ adultsOnly })}
         />
       </View>
       <ChipsField

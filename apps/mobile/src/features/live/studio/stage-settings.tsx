@@ -12,6 +12,7 @@ import { Check } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Row } from "#/components/page";
@@ -204,6 +205,10 @@ export function StageSettings({
               maxLength={5000}
               multiline
               onChangeText={(description) => set({ description })}
+            />
+            <AdultsOnlySwitch
+              value={draft.adultsOnly}
+              onChange={(adultsOnly) => set({ adultsOnly })}
             />
             {!ended && (
               <>

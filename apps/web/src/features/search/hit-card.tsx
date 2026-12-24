@@ -221,7 +221,6 @@ function NoteFace({ hit, extra }: FaceProps) {
 }
 
 function MediaFace({ hit, extra }: FaceProps) {
-  const { t } = useTranslation("search");
   const tall = hit.kind === K.SHORT;
   const duration = extraNumber(extra, "duration_seconds");
   const items = extraNumber(extra, "item_count");
@@ -274,9 +273,6 @@ function MediaFace({ hit, extra }: FaceProps) {
           {maker && <span className="truncate">{maker}</span>}
           {maker && hit.createdAt && <Dot />}
           <span>{ageLabel(hit.createdAt)}</span>
-          {extraFlag(extra, "age_restricted") && (
-            <span className="rounded bg-surface-2 px-1 font-bold">{t("hit.ageRestricted")}</span>
-          )}
         </Meta>
         <Snippet hit={hit} lines={tall ? 3 : 1} />
       </span>

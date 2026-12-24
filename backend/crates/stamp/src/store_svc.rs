@@ -2,7 +2,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::prelude::*;
+use tokuly_core::{adults_only, prelude::*};
 use tokuly_proto::stamp::*;
 
 use crate::{
@@ -22,7 +22,8 @@ impl Stamp {
     /// The first packs of a shelf as cards for `viewer`.
     async fn home_shelf(&self, viewer: &Viewer, shelf: Shelf) -> AppResult<Vec<PackSummary>> {
         let page = Page::new(HOME_SHELF_SIZE, "", HOME_SHELF_SIZE as i64, HOME_SHELF_SIZE as i64);
-        let (rows, _) = store::shelf(&self.core, shelf, None, PriceFilter::PRICE_FILTER_UNSPECIFIED, &page).await?;
+        let (rows, _) =
+            store::shelf(&self.core, viewer.user_id, shelf, None, PriceFilter::PRICE_FILTER_UNSPECIFIED, &page).await?;
         self.summaries(viewer, &rows).await
     }
 }
@@ -40,7 +41,7 @@ impl StampStoreService for Stamp {
                 self.home_shelf(&viewer, Shelf::Featured),
                 self.home_shelf(&viewer, Shelf::Popular),
                 self.home_shelf(&viewer, Shelf::New),
-                store::popular_tags(&self.core, HOME_TAG_COUNT),
+                store::popular_tags(&self.core, viewer.user_id, HOME_TAG_COUNT),
             )?;
             ok(GetStoreHomeResponse { featured, popular, newest, tags, ..Default::default() })
         })
@@ -64,7 +65,7 @@ impl StampStoreService for Stamp {
             let shelf = Shelf::from_proto(request.section.as_known().unwrap_or_default());
             let price = request.price.as_known().unwrap_or_default();
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
-            let (rows, page) = store::shelf(&self.core, shelf, tag.as_deref(), price, &page).await?;
+            let (rows, page) = store::shelf(&self.core, viewer.user_id, shelf, tag.as_deref(), price, &page).await?;
             ok(ListStorePacksResponse {
                 packs: self.summaries(&viewer, &rows).await?,
                 page: page.into(),
@@ -88,7 +89,7 @@ impl StampStoreService for Stamp {
             };
             let price = request.price.as_known().unwrap_or_default();
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
-            let (rows, page) = store::search(&self.core, &query, price, &page).await?;
+            let (rows, page) = store::search(&self.core, viewer.user_id, &query, price, &page).await?;
             ok(SearchPacksResponse {
                 packs: self.summaries(&viewer, &rows).await?,
                 page: page.into(),
@@ -100,13 +101,14 @@ impl StampStoreService for Stamp {
 
     async fn list_popular_tags(
         &self,
-        _ctx: RequestContext,
+        ctx: RequestContext,
         request: ServiceRequest<'_, ListPopularTagsRequest>,
     ) -> ServiceResult<ListPopularTagsResponse> {
         handle(async {
+            let viewer = Viewer::of(&ctx)?;
             let limit = if request.limit <= 0 { 30 } else { request.limit.min(100) };
             ok(ListPopularTagsResponse {
-                tags: store::popular_tags(&self.core, limit as i64).await?,
+                tags: store::popular_tags(&self.core, viewer.user_id, limit as i64).await?,
                 ..Default::default()
             })
         })
@@ -133,7 +135,7 @@ impl StampStoreService for Stamp {
                 "user not found"
             );
             let page = Page::from_view(request.page.as_option(), MAX_PAGE);
-            let (rows, page) = store::by_creator(&self.core, creator_id, &page).await?;
+            let (rows, page) = store::by_creator(&self.core, viewer.user_id, creator_id, &page).await?;
             ok(ListCreatorPacksResponse {
                 creator: creator.summary().into(),
                 packs: self.summaries(&viewer, &rows).await?,
@@ -166,8 +168,10 @@ impl StampStoreService for Stamp {
             let viewer = Viewer::of(&ctx)?;
             let view = stamps::view(&self.core, viewer.user_id, parse_id(request.stamp_id)?)
                 .await?
-                .filter(|view| view.visible_to(&viewer))
                 .ok_or_else(stamps::not_found)?;
+            if !view.visible_to(&viewer) {
+                return Err(if view.reaches(&viewer) { adults_only::refused() } else { stamps::not_found() });
+            }
             // The pack card is shown only when the pack page itself would open.
             let pack = match view.pack_id {
                 Some(pack_id) => packs::find_by_id(&self.core.db, pack_id)

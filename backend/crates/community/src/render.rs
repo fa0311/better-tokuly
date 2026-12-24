@@ -102,7 +102,8 @@ impl Community {
         let named: Vec<Uuid> = rows.iter().filter(|row| !row.anonymous).map(|row| row.author_id).collect();
         let authors = tokuly_identity::summaries(core, &named).await?;
         let stamp_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.stamp_id).collect();
-        let stamps = tokuly_stamp::stamp_refs(core, &stamp_ids).await?;
+        let stamps =
+            tokuly_stamp::stamp_refs(core, view.and_then(|view| view.user_id()).as_slice(), &stamp_ids).await?;
         let polls = self.load_polls(&ids, viewer_id).await?;
         let viewers = match view {
             Some(view) => self.thread_viewers(view, rows).await?,
@@ -260,7 +261,8 @@ impl Community {
             .collect();
         let authors = tokuly_identity::summaries(core, &named).await?;
         let stamp_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.stamp_id).collect();
-        let stamps = tokuly_stamp::stamp_refs(core, &stamp_ids).await?;
+        let stamps =
+            tokuly_stamp::stamp_refs(core, view.and_then(|view| view.user_id()).as_slice(), &stamp_ids).await?;
 
         let viewer_id = view.and_then(|view| view.user_id());
         let member = view.is_some_and(|view| view.access.is_member());

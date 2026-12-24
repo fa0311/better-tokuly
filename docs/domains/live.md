@@ -49,13 +49,12 @@ becomes a video.
   (`extra.channel_clip`). A source that becomes restricted, or whose owner is locked, hides the clip from everyone it
   does not reach, and with it what others posted from the clip (`clips::closed_to`; `clips::reach_now` is the same
   rule as a list of people, for telling them).
-- A clip plays for whoever may play its source: a clip of an age-restricted video has no `Clip.playback` for a guest or
-  an account under 18 (`Clip.playback_block`, the reason `tokuly_video::access::age_block` gives for the video), its
-  creator included, in `GetClip`, `ListClips` and every card; the video's owner always plays it. Such a video cannot
-  be cut by someone it is blocked for (`CLIP_SOURCE_AGE_RESTRICTED`), and its clips are never posted as shorts (a
-  short has no age restriction): `Clip.asset_id` stays empty and `CreateShort` does not find the clip. A short posted
-  from the clip before the video was restricted follows the clip from then on (`clips::withheld_media`,
-  [shorts](shorts.md#behaviour)).
+- A stream and a clip can each be marked
+  [for adults only](../develop/backend/cross-domain.md#content-for-adults-only). The recording of a marked
+  stream is marked too, by staff when the stream was. A clip also goes by the mark of its source: a guest or an account
+  under 18 does not get it, and its creator, if one of them, keeps it without `Clip.playback`; the source's owner always
+  plays it. A short posted from the clip follows it (`clips::withheld_media`, [shorts](shorts.md#behaviour)). When a
+  stream on air is marked, everybody else watching it is cut off.
 - Overlay widget page `/overlay/<token>` is opened inside the streamer's OBS. Custom CSS may style it but must not make
   the browser fetch anything (`@import`, `url(…)`, `image-set(…)`, `@font-face`, `expression(…)`, backslash escapes,
   `</style` are refused with `OVERLAY_CSS_UNSAFE`). The page must send `Referrer-Policy: no-referrer`: its URL is the
@@ -268,6 +267,7 @@ what it names is gone:
 - `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
   FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose
   upload vanished before its video existed is FAILED.
+- `subject.restricted` — a stream was marked for adults: everybody else watching it is cut off.
 - `video.channel.subscribed` — counted in `new_subscribers` and announced by alert boxes once per person and stream;
   `video.channel.deleted` — the channel's streams end and are deleted, its clips, overlays, moderators and
   restrictions removed; `video.video.deleted` — clips of the video are deleted (either with `taken_down`: as taken down); `video.video.published` /

@@ -62,7 +62,7 @@ mod store_svc;
 mod studio_svc;
 
 pub use config::StampConfig;
-pub use usage::{SendContext, ensure_usable, record_send, stamp_refs};
+pub use usage::{SendContext, ensure_usable, ensure_usable_in_public, record_send, stamp_refs, stamp_refs_in_public};
 
 pub struct StampInner {
     pub core: Core,

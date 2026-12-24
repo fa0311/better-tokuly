@@ -5,10 +5,10 @@
 //! `admin.content.removed` for takedowns and `admin.report.resolved` for the
 //! reports it settles, notifies the owner and the reporters, and writes the
 //! moderation and audit logs.
-use buffa::EnumValue;
+use buffa::{EnumValue, Enumeration as _};
 use chrono::Utc;
 use sqlx::PgConnection;
-use tokuly_core::{events as core_events, outbound, prelude::*, takedown};
+use tokuly_core::{adults_only, events as core_events, outbound, prelude::*, takedown};
 use tokuly_identity::session_source::AccountChanged;
 use tokuly_proto::{admin::ModerationActionKind, common::SubjectType};
 
@@ -26,8 +26,9 @@ use crate::{
 
 use ModerationActionKind::{
     MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_CHANGE_BIRTHDATE as CHANGE_BIRTHDATE,
-    MODERATION_ACTION_KIND_DISMISS as DISMISS, MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT,
-    MODERATION_ACTION_KIND_SUSPEND as SUSPEND, MODERATION_ACTION_KIND_WARN as WARN,
+    MODERATION_ACTION_KIND_DISMISS as DISMISS, MODERATION_ACTION_KIND_MARK_ADULTS_ONLY as MARK_ADULTS_ONLY,
+    MODERATION_ACTION_KIND_REMOVE_CONTENT as REMOVE_CONTENT, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
+    MODERATION_ACTION_KIND_WARN as WARN,
 };
 
 /// A moderator's decision on a case, validated.
@@ -55,15 +56,17 @@ impl Resolution {
     ) -> AppResult<Self> {
         let action = action
             .as_known()
-            .filter(|a| matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN | CHANGE_BIRTHDATE))
+            .filter(|a| {
+                matches!(a, DISMISS | REMOVE_CONTENT | WARN | SUSPEND | BAN | CHANGE_BIRTHDATE | MARK_ADULTS_ONLY)
+            })
             .ok_or_else(|| {
                 AppError::invalid(
                     "ACTION_INVALID",
-                    "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND, BAN or CHANGE_BIRTHDATE",
+                    "action must be DISMISS, REMOVE_CONTENT, WARN, SUSPEND, BAN, CHANGE_BIRTHDATE or MARK_ADULTS_ONLY",
                 )
             })?;
         ensure!(
-            !(matches!(action, DISMISS | CHANGE_BIRTHDATE) && remove_content),
+            !(matches!(action, DISMISS | CHANGE_BIRTHDATE | MARK_ADULTS_ONLY) && remove_content),
             invalid,
             "ACTION_INVALID",
             "this action cannot remove content"
@@ -209,6 +212,7 @@ impl Admin {
                     .texts("", &resolution.note);
                 actions.push(dismissal.insert(&mut *tx).await?);
             }
+            (MARK_ADULTS_ONLY, _) => actions.push(self.mark_adults_only(&mut *tx, staff, &case, resolution).await?),
             (CHANGE_BIRTHDATE, _) => {
                 actions.push(Self::birthdate_action(staff, &case, resolution).insert(&mut *tx).await?);
             }
@@ -366,6 +370,12 @@ impl Admin {
             "ACTION_NOT_APPLICABLE",
             "an account cannot be removed as content; suspend or ban it instead"
         );
+        ensure!(
+            resolution.action != MARK_ADULTS_ONLY || self.marks_of(case.subject_type).is_some(),
+            invalid,
+            "ACTION_NOT_APPLICABLE",
+            "this cannot be marked as for adults only"
+        );
         self.check_birthdate_resolution(staff, case, resolution).await?;
         // Whatever else is decided about a known picture, only finding that it
         // is none gives it back.
@@ -383,6 +393,50 @@ impl Admin {
         let owner = self.target(owner_id).await.map_err(|e| if e.is_not_found() { gone() } else { e })?;
         Self::check_may_sanction(staff, &owner)?;
         Ok(Some(owner))
+    }
+
+    /// Where content of this type is marked as for adults only.
+    pub(crate) fn marks_of(&self, subject_type: i32) -> Option<(SubjectType, adults_only::Marks)> {
+        let subject_type = SubjectType::from_i32(subject_type)?;
+        Some((subject_type, self.core.subjects.marks(subject_type).filter(|marks| marks.from_cases)?))
+    }
+
+    /// Marks the content of a case as for adults only, tells its owner, and
+    /// logs it.
+    async fn mark_adults_only(
+        &self,
+        conn: &mut PgConnection,
+        staff: &Staff,
+        case: &CaseRow,
+        resolution: &Resolution,
+    ) -> AppResult<ActionRow> {
+        let gone = || AppError::precondition("ACTION_NOT_APPLICABLE", "the content no longer exists");
+        let (subject_type, marks) = self.marks_of(case.subject_type).ok_or_else(gone)?;
+        if !adults_only::mark_by_staff(&mut *conn, marks, subject_type, case.subject_id, true).await? {
+            return Err(gone());
+        }
+        let action = NewAction::new(MARK_ADULTS_ONLY, Some(staff.id))
+            .target(case.subject_owner_id)
+            .hidden_target(case.owner_hidden)
+            .subject(case.subject_type, case.subject_id, &case.subject_title)
+            .case(Some(case.id))
+            .texts(&resolution.reason, &resolution.note)
+            .appealable(self.cfg.moderation_appeal_days)
+            .insert(&mut *conn)
+            .await?;
+        if let Some(owner_id) = case.subject_owner_id {
+            let subject = (case.subject_type, case.subject_id);
+            let notice =
+                notices::marked_adults_only(owner_id, action.id, subject, &case.subject_title, &resolution.reason);
+            outbound::notify(&mut *conn, &notice).await?;
+        }
+        Audit::by(staff, "content.marked_adults_only")
+            .subject(case.subject_type, case.subject_id, case.subject_owner_id, case.owner_hidden)
+            .reason(resolution.reason.clone())
+            .after(serde_json::json!({ "title": case.subject_title, "case_id": case.id, "note": resolution.note }))
+            .record(&mut *conn)
+            .await?;
+        Ok(action)
     }
 
     /// Announces a takedown to the owning domain and the owner, and logs it.
@@ -553,6 +607,7 @@ pub(crate) fn action_name(action: ModerationActionKind) -> &'static str {
         SUSPEND => "suspend",
         BAN => "ban",
         CHANGE_BIRTHDATE => "change_birthdate",
+        MARK_ADULTS_ONLY => "mark_adults_only",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSUSPEND => "unsuspend",
         ModerationActionKind::MODERATION_ACTION_KIND_HOLD => "hold",
         ModerationActionKind::MODERATION_ACTION_KIND_UNSPECIFIED => "unspecified",

@@ -6,6 +6,7 @@ import { STORY_CAPTION_MAX, STORY_TITLE_MAX, storyTitleRule } from "@tokuly/core
 import { GripVertical, ImagePlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -61,6 +62,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
       captions: {} as Record<string, string>,
       audience: "friends" as Audience,
       chosen: [] as string[],
+      adultsOnly: false,
     },
     onSubmit: async ({ value, formApi }) => {
       const close = value.audience === "close";
@@ -73,6 +75,7 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
           })),
           audience: close ? notes.StoryAudience.CLOSE_FRIENDS : notes.StoryAudience.FRIENDS,
           audienceUserIds: close ? value.chosen : [],
+          adultsOnly: value.adultsOnly,
           onMap: map.onMap,
           idempotencyKey,
         });
@@ -210,7 +213,16 @@ export function CreateStoryDialog({ onClose }: { onClose(): void }) {
               <FriendPicker chosen={chosen} onChange={(ids) => form.setFieldValue("chosen", ids)} />
             )}
           </div>
-          <OnTheMapSwitch place={map} className="mt-4" />
+          <form.AppField name="adultsOnly">
+            {(field) => (
+              <field.Control>
+                {(adultsOnly: boolean, change) => (
+                  <AdultsOnlySwitch checked={adultsOnly} onChange={change} className="mt-4" />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <OnTheMapSwitch place={map} />
         </div>
       </FormDialog>
     </form.AppForm>

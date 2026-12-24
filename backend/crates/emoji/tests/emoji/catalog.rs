@@ -7,9 +7,10 @@ use common::*;
 use tokuly_emoji::catalog;
 use tokuly_proto::emoji::{__buffa::oneof::emoji_event, *};
 
-/// The version at which an emoji last changed in the catalogue.
+/// The version at which an emoji last changed in the catalogue, as clients
+/// know it (twice the database's).
 async fn catalog_version(ctx: &Ctx, emoji_id: &str) -> i64 {
-    sqlx::query_scalar("SELECT catalog_version FROM emojis WHERE id = $1::uuid")
+    sqlx::query_scalar("SELECT catalog_version * 2 FROM emojis WHERE id = $1::uuid")
         .bind(emoji_id)
         .fetch_one(&ctx.app.core.db)
         .await
@@ -182,7 +183,7 @@ async fn a_new_version_is_announced_on_the_public_topic() {
     .await
     .expect("the change is announced");
     assert_eq!(announced.0, "emoji:catalog");
-    assert!(ctx.changes(version - 1).await.version >= version);
+    assert!(ctx.changes(version - 2).await.version >= version);
 }
 
 #[tokio::test]
@@ -198,7 +199,7 @@ async fn a_change_that_was_never_published_is_caught_up_by_maintenance() {
         "WITH next AS (UPDATE emoji_catalog SET version = version + 1 RETURNING version)
          UPDATE emojis SET state = 2, approved_at = now(), catalog_version = (SELECT version FROM next)
          WHERE id = $1::uuid
-         RETURNING catalog_version",
+         RETURNING catalog_version * 2",
     )
     .bind(&pending.emoji.id)
     .fetch_one(&ctx.app.core.db)
@@ -376,13 +377,13 @@ async fn other_domains_resolve_names_from_the_catalogue() {
 
     let shouted = name.to_uppercase();
     let asked = vec![name.clone(), shouted.clone(), pending.emoji.name.clone(), unique("nothing")];
-    let images = catalog::resolve(core, &asked).await.unwrap();
+    let images = catalog::resolve(core, None, &asked).await.unwrap();
     assert_eq!(images.len(), 2, "unknown and unapproved names are absent");
     assert_eq!(images[&name].url, added.emoji.image.url);
     assert_eq!(images[&shouted], images[&name], "results are keyed by the name as it was asked for");
-    let entries = catalog::lookup(core, &asked).await.unwrap();
+    let entries = catalog::lookup(core, None, &asked).await.unwrap();
     assert_eq!(entries[&name].id, added.emoji.id);
-    assert!(catalog::resolve(core, &[]).await.unwrap().is_empty());
+    assert!(catalog::resolve(core, None, &[]).await.unwrap().is_empty());
 
     // A second app instance (as another request handler would be) sees
     // every change at once.
@@ -397,7 +398,7 @@ async fn other_domains_resolve_names_from_the_catalogue() {
     assert!(catalog::exists(&other.app.core, &renamed).await.unwrap());
     ctx.disable(&moderator, &added.emoji.id, "おやすみ中").await;
     assert!(!catalog::exists(&other.app.core, &renamed).await.unwrap());
-    assert!(catalog::resolve(&other.app.core, std::slice::from_ref(&renamed)).await.unwrap().is_empty());
+    assert!(catalog::resolve(&other.app.core, None, std::slice::from_ref(&renamed)).await.unwrap().is_empty());
     other.enable(&moderator, &added.emoji.id).await;
     assert!(catalog::exists(core, &renamed).await.unwrap());
 }

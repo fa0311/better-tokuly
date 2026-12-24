@@ -61,6 +61,11 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
 }
 
+/** Whether it was refused because it is for adults only: the person is told so, in one line. */
+export function forAdults(error: unknown): boolean {
+  return errorReason(error) === "ADULTS_ONLY";
+}
+
 /**
  * Whether a read failed because the thing is not there for this viewer: gone, or not theirs to
  * see (the server does not always tell the two apart). Such a read shows the screen's "not
@@ -70,7 +75,8 @@ export function isNotFound(error: unknown): boolean {
 export function notThere(error: unknown): boolean {
   return (
     error instanceof ConnectError &&
-    (error.code === Code.NotFound || error.code === Code.PermissionDenied)
+    (error.code === Code.NotFound || error.code === Code.PermissionDenied) &&
+    !forAdults(error)
   );
 }
 

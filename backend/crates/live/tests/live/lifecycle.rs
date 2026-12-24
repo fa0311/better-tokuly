@@ -936,7 +936,7 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
     // The upload belongs to the channel's owner, not to whoever cut the clip: the cutter
     // cannot attach a piece of someone's stream to their own posts.
     let upload = tokuly_media::assets::find(&ctx.app.core, asset_id).await.unwrap().unwrap();
-    assert_eq!(upload.owner_id, alice.id);
+    assert_eq!(upload.owner_id, Some(alice.id));
     ctx.media.process_now(asset_id).await.unwrap();
     ctx.deliver_event(
         "media.asset.ready",

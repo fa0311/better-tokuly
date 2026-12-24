@@ -216,9 +216,9 @@ function Watch({
           <Text testID="video-title" className="text-xl leading-snug font-black text-ink">
             {summary.title}
           </Text>
-          {audience || summary.ageRestricted ? (
+          {audience || summary.adultsOnly ? (
             <Text className="text-sm font-bold text-ink-soft">
-              {summary.ageRestricted ? "🔞 18+  " : ""}
+              {summary.adultsOnly ? "🔞 18+  " : ""}
               {audience ? t(audience) : ""}
             </Text>
           ) : null}
@@ -353,9 +353,7 @@ function Blocked({
           blurRadius={20}
         />
       ) : null}
-      <Text className="text-3xl">
-        {checking ? "⏳" : kind === "age" ? "🔞" : kind === "failed" ? "😢" : "⏳"}
-      </Text>
+      <Text className="text-3xl">{!checking && kind === "failed" ? "😢" : "⏳"}</Text>
       <Text className="mt-2 text-center text-base font-black text-white">
         {checking ? t("media:check.title") : t(`watch.blocked.${kind}Title`)}
       </Text>

@@ -159,7 +159,7 @@ impl InboxService for Notify {
                     .await?;
                     let pivot = match pivot {
                         Some((at, kind, id)) => {
-                            let kept = self.core.subjects.withheld_by_source(kind.zip(id), Some(user_id)).await?;
+                            let kept = self.core.subjects.withheld(kind.zip(id), Some(user_id)).await?;
                             kept.is_empty().then_some(at)
                         }
                         None => None,

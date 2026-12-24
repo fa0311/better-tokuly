@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use tokuly_core::{
-    events as core_events,
+    adults_only, events as core_events,
     ids::{Ref, Refs},
     outbound,
     prelude::*,
@@ -29,6 +29,7 @@ use crate::{
     access::{self, ENDED, LIVE, StreamFacts, UPCOMING, Viewer},
     events::{STREAM_DELETED, StreamEvent},
     search,
+    subjects::MARKS,
 };
 
 pub const ARCHIVE_NONE: i32 = ArchiveStatus::ARCHIVE_STATUS_NONE as i32;
@@ -105,6 +106,8 @@ pub struct StreamRow {
     pub circle_id: Option<Uuid>,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    pub adults_only: bool,
+    pub adults_only_by_staff: bool,
     /// Deleted: kept (with its chat) until the retention period is over.
     pub deleted_at: Option<Time>,
     pub created_at: Time,
@@ -119,7 +122,8 @@ macro_rules! stream_columns {
          s.encoder_connected, s.encoder_protocol, s.encoder_lost_at, s.started_at, s.ended_at, s.end_reason, \
          s.viewer_count, s.ranked_viewer_count, s.peak_viewer_count, s.like_count, s.chat_message_count, s.gift_coins, s.gift_net_coins, \
          s.gift_count, s.new_subscribers, s.pinned_message_id, s.archive_status, s.archive_asset_id, \
-         s.archive_video_id, s.archive_error, s.raid_target_id, s.announced_at, s.suspended, s.circle_id, s.owner_locked, s.deleted_at, s.created_at, \
+         s.archive_video_id, s.archive_error, s.raid_target_id, s.announced_at, s.suspended, s.circle_id, s.owner_locked, \
+         s.adults_only, s.adults_only_by_staff, s.deleted_at, s.created_at, \
          s.updated_at"
     };
 }
@@ -133,6 +137,7 @@ impl StreamRow {
             circle_id: self.circle_id,
             suspended: self.suspended,
             owner_locked: self.owner_locked,
+            adults_only: self.adults_only,
         }
     }
 
@@ -147,10 +152,12 @@ impl StreamRow {
     }
 
     /// Whether anyone with the link may open the stream right now
-    /// ([`access::open_to_everyone`]): on air it then plays without a token.
+    /// ([`access::open_to_everyone`], and not marked for adults): on air it
+    /// then plays without a token.
     /// Asks the social domain, as every read does.
     pub async fn open_now(&self, core: &Core) -> AppResult<bool> {
-        Ok(access::open_to_everyone(self.visibility, self.owner_locked)
+        Ok(!self.adults_only
+            && access::open_to_everyone(self.visibility, self.owner_locked)
             && !tokuly_video::access::is_locked_now(core, self.owner_id).await?)
     }
 
@@ -248,6 +255,7 @@ impl StreamRow {
             started_at: opt_ts(self.started_at),
             ended_at: opt_ts(self.ended_at),
             low_latency: self.low_latency,
+            adults_only: self.adults_only,
             created_at: ts(self.created_at),
             ..Default::default()
         }
@@ -348,17 +356,17 @@ pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<StreamRo
     }
 }
 
-/// The stream a client named, if `viewer` may open it (`STREAM_NOT_FOUND`
-/// otherwise, whatever the reason).
+/// The stream a client named, if `viewer` may open it: `STREAM_NOT_FOUND`
+/// otherwise, or that it is for adults when only that keeps them out.
 pub async fn find_watchable(core: &Core, viewer: &Viewer, reference: &str) -> AppResult<StreamRow> {
     let stream = find_ref(core, reference).await?.ok_or_else(not_found)?;
-    ensure!(
-        access::can_watch_now(core, viewer, &stream.facts()).await?,
-        not_found,
-        "STREAM_NOT_FOUND",
-        "stream not found"
-    );
-    Ok(stream)
+    if access::can_watch_now(core, viewer, &stream.facts()).await? {
+        return Ok(stream);
+    }
+    if access::can_watch_now(core, &viewer.of_age(), &stream.facts()).await? {
+        return Err(adults_only::refused());
+    }
+    Err(not_found())
 }
 
 /// The stream a client named, which must belong to `owner_id`.
@@ -535,6 +543,7 @@ pub struct StreamEdit {
     pub auto_archive: Option<bool>,
     pub auto_start: Option<bool>,
     pub gifts_enabled: Option<bool>,
+    pub adults_only: Option<bool>,
     pub chat: Option<ChatSettings>,
     /// Record where the owner goes on air (`tokuly_core::wheres`); decided when it is created.
     pub on_map: bool,
@@ -609,9 +618,9 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
         "INSERT INTO live_streams (id, short_id, channel_id, owner_id, title, description, tags, category, game, thumbnail,
                                    thumbnail_asset_id, visibility, scheduled_at, low_latency, dvr_enabled, auto_archive,
                                    auto_start, gifts_enabled, chat, stream_key_sealed, stream_key_hash, suspended,
-                                   circle_id, owner_locked, on_map)
+                                   circle_id, owner_locked, on_map, adults_only)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                 $23, $24, $25)",
+                 $23, $24, $25, $26)",
     )
     .bind(stream_id)
     .bind(tokuly_core::ids::new_short_id())
@@ -638,6 +647,7 @@ pub async fn create(core: &Core, channel: &ChannelRow, max_open: i64, edit: Stre
     .bind(circle_id)
     .bind(owner_locked)
     .bind(edit.on_map)
+    .bind(edit.adults_only.unwrap_or(false))
     .execute(&mut *tx)
     .await?;
     if let Some(thumbnail) = &thumbnail {
@@ -760,6 +770,7 @@ pub async fn update(core: &Core, stream: &StreamRow, edit: StreamEdit) -> AppRes
     .bind(circle_id)
     .execute(&mut *tx)
     .await?;
+    adults_only::mark_by_owner(&mut tx, MARKS, SUBJECT, stream.id, edit.adults_only).await?;
     if let Some(scheduled_at) = scheduled_at {
         sqlx::query("UPDATE live_streams SET scheduled_at = $2 WHERE id = $1")
             .bind(stream.id)

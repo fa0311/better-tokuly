@@ -10,6 +10,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     ids::{Ref, Refs},
     prelude::*,
@@ -45,6 +46,10 @@ struct StreamSubjects {
     core: Core,
 }
 
+/// Where a stream and a clip are marked as for adults only.
+pub const MARKS: Marks = Marks { table: "live_streams", owner: "owner_id", from_cases: true };
+pub const CLIP_MARKS: Marks = Marks { table: "live_clips", owner: "creator_id", from_cases: true };
+
 impl StreamSubjects {
     fn info(stream: &StreamRow) -> SubjectInfo {
         SubjectInfo {
@@ -75,6 +80,10 @@ impl StreamSubjects {
 
 #[async_trait]
 impl SubjectResolver for StreamSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(MARKS)
+    }
+
     /// A stream that was deleted still resolves while it is kept (for
     /// whoever could see it before): what was broadcast can be reported
     /// after its owner removed it. It takes no likes or comments any more.
@@ -147,12 +156,14 @@ struct ClipSubjects {
 
 #[async_trait]
 impl SubjectResolver for ClipSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(CLIP_MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(clip) = clips::find_ref(&self.core, id).await? else { return Ok(None) };
         let viewer = Viewer::load(&self.core, viewer).await?;
-        let Some(source) = clips::source_of(&self.core, &viewer, &clip).await? else { return Ok(None) };
-        let own = viewer.is(clip.creator_id) || viewer.is(clip.owner_id);
-        if !own && (!source.watchable || !clip.is_ready() || viewer.hides(clip.creator_id)) {
+        if !clips::open_among(&self.core, &viewer, &[clip.id]).await?.contains(&clip.id) {
             return Ok(None);
         }
         Ok(Some(SubjectInfo {
@@ -167,15 +178,14 @@ impl SubjectResolver for ClipSubjects {
     }
 
     async fn open_among(&self, ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-        clips::open_among(&self.core, &Viewer::anonymous(), ids).await
+        clips::open_among(&self.core, &Viewer::anonymous().of_age(), ids).await
     }
 
     fn follows_a_source(&self) -> bool {
         true
     }
 
-    /// The audience of the source. Its age restriction leaves the card, as it
-    /// leaves the video's own: what is withheld is the playback.
+    /// The audience of the source, its mark for adults only among it.
     async fn withheld_by_source(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let open = clips::open_among(&self.core, &viewer, ids).await?;
@@ -252,7 +262,7 @@ impl DataExporter for LiveExporter {
             "streams": section(
                 "SELECT jsonb_build_object('id', id, 'short_id', short_id, 'channel_id', channel_id, 'title', title,
                         'description', description, 'tags', tags, 'category', category, 'game', game, 'visibility', visibility,
-                        'status', status, 'scheduled_at', scheduled_at, 'started_at', started_at, 'ended_at', ended_at,
+                        'adults_only', adults_only, 'status', status, 'scheduled_at', scheduled_at, 'started_at', started_at, 'ended_at', ended_at,
                         'low_latency', low_latency, 'dvr_enabled', dvr_enabled, 'auto_archive', auto_archive, 'chat', chat,
                         'peak_viewer_count', peak_viewer_count, 'like_count', like_count, 'deleted_at', deleted_at,
                         'chat_message_count', chat_message_count, 'gift_coins', gift_coins, 'gift_net_coins', gift_net_coins,
@@ -277,7 +287,7 @@ impl DataExporter for LiveExporter {
             "clips": section(
                 "SELECT jsonb_build_object('id', id, 'short_id', short_id, 'title', title, 'channel_id', channel_id,
                         'stream_id', stream_id, 'video_id', video_id, 'start_seconds', start_seconds,
-                        'duration_seconds', duration_seconds, 'status', status, 'created_at', created_at)
+                        'duration_seconds', duration_seconds, 'status', status, 'adults_only', adults_only, 'created_at', created_at)
                  FROM live_clips WHERE creator_id = $1 ORDER BY id"
             ).await?,
             "overlays": section(

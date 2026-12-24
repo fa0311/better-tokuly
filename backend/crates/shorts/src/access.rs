@@ -18,6 +18,8 @@
 //!   above the viewer is in (and everything published for the owner);
 //! - *feeds* carry PUBLIC shorts, and the ones shared with an audience the
 //!   viewer is in;
+//! - a short marked for adults only is for its owner and for accounts of 18 and
+//!   over in every one of these (`tokuly_core::adults_only`);
 //! - hashtag pages, sound pages, remix lists and search carry `listed`
 //!   shorts only: PUBLIC, not suspended, owner not locked.
 //!
@@ -58,6 +60,8 @@ macro_rules! watchable {
         concat!(
             "((s.owner_id = $1 AND s.status <> 4) OR (s.status = 2 AND NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ",
             tokuly_video::reach!("s", "1, 2, 3"),
+            " AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
             "))"
         )
     };
@@ -69,6 +73,8 @@ macro_rules! listed {
         concat!(
             "(s.status = 2 AND (s.owner_id = $1 OR (NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ",
             tokuly_video::reach!("s", "1, 2"),
+            " AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
             ")))"
         )
     };
@@ -81,6 +87,8 @@ macro_rules! in_feed {
         concat!(
             "(s.status = 2 AND NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ",
             tokuly_video::reach!("s", "1"),
+            " AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
             ")"
         )
     };
@@ -91,7 +99,7 @@ macro_rules! in_feed {
 /// exactly "published, PUBLIC, not suspended, owner not locked".
 macro_rules! public {
     () => {
-        "(s.listed AND NOT (s.owner_id = ANY($3)))"
+        concat!("(s.listed AND NOT (s.owner_id = ANY($3)) AND ", tokuly_core::adults_only_shown!("s", "owner_id"), ")")
     };
 }
 
@@ -107,13 +115,18 @@ pub struct ShortFacts {
     pub suspended: bool,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    pub adults_only: bool,
 }
 
 impl ShortFacts {
     /// Published by an account in good standing that the viewer is not in a
-    /// block with: the precondition of everything a non-owner may see.
+    /// block with, and not marked for adults while they are none: the precondition of everything a non-owner may see.
     fn reachable(&self, viewer: &Viewer) -> bool {
-        self.status == PUBLISHED && !self.suspended && !viewer.hides(self.owner_id)
+        self.status == PUBLISHED && !self.suspended && !viewer.hides(self.owner_id) && self.mark_lets(viewer)
+    }
+
+    fn mark_lets(&self, viewer: &Viewer) -> bool {
+        viewer.may_see_marked(self.owner_id, self.adults_only)
     }
 
     /// Whether the viewer is in the short's audience, `open` naming the
@@ -160,7 +173,7 @@ pub fn feeds_carry(viewer: &Viewer, short: &ShortFacts) -> bool {
 /// Whether the short is shown to this viewer on pages for everyone
 /// ([`public!`]).
 pub fn sees_public(viewer: &Viewer, short: &ShortFacts) -> bool {
-    short.is_public() && !viewer.hides(short.owner_id)
+    short.is_public() && !viewer.hides(short.owner_id) && short.mark_lets(viewer)
 }
 
 /// Whether a moderator may look at a short that they could not watch as
@@ -177,7 +190,29 @@ mod tests {
     use super::*;
 
     fn facts(owner_id: Uuid, status: i32, visibility: i32) -> ShortFacts {
-        ShortFacts { owner_id, status, visibility, circle_id: None, suspended: false, owner_locked: false }
+        ShortFacts {
+            owner_id,
+            status,
+            visibility,
+            circle_id: None,
+            suspended: false,
+            owner_locked: false,
+            adults_only: false,
+        }
+    }
+
+    #[test]
+    fn a_short_for_adults_is_its_owners_and_adults() {
+        let owner = Uuid::now_v7();
+        let short = ShortFacts { adults_only: true, ..facts(owner, PUBLISHED, PUBLIC) };
+        let seen = |viewer: &Viewer| {
+            let seen = can_watch(viewer, &short);
+            assert_eq!(seen, sees_listed(viewer, &short) && feeds_carry(viewer, &short) && sees_public(viewer, &short));
+            seen
+        };
+        let someone = Viewer { user_id: Some(Uuid::now_v7()), following: vec![owner], ..Default::default() };
+        assert!(seen(&someone.of_age()) && seen(&Viewer { user_id: Some(owner), ..Default::default() }));
+        assert!(!seen(&someone) && !seen(&Viewer::anonymous()));
     }
 
     #[test]

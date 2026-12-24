@@ -166,7 +166,7 @@ the API as a visitor without an account, so nothing that needs an account, a fri
 it, and a hidden thing answers like one that does not exist. The same card is at `/oembed?url=<page>` for products
 that ask for oEmbed.
 
-A video, a short or a live stream listed for everyone (public or off the feed, not age-restricted) also plays on
+A video, a short or a live stream listed for everyone (public or off the feed, not for adults only) also plays on
 other sites: its card names its embed page (`/embed/watch/<id>`, `/embed/shorts/<id>`, `/embed/live/<id>`: X's
 player card, oEmbed's frame) and the MP4 file where there is one (Discord plays it inline), and its share menu has
 "Copy embed code". An embed needs no account and sets no cookie. What is not for everyone, or is gone, is a plain

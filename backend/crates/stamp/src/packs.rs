@@ -3,7 +3,12 @@
 use std::collections::{HashMap, HashSet};
 
 use sqlx::{PgExecutor, Postgres, Transaction};
-use tokuly_core::{ids::Ref, outbound, prelude::*};
+use tokuly_core::{
+    adults_only::{self, Marks},
+    ids::Ref,
+    outbound,
+    prelude::*,
+};
 use tokuly_proto::{
     common::{StampRef, SubjectType},
     stamp as pb,
@@ -21,6 +26,9 @@ use crate::{
 const PREVIEWS_PER_PACK: i64 = 5;
 /// The search index packs live in (`SearchDoc::kind`).
 const SEARCH_KIND: &str = "stamp_pack";
+
+/// Where a pack is marked as for adults only.
+pub const MARKS: Marks = Marks { table: "stamp_packs", owner: "creator_id", from_cases: true };
 
 fn not_found() -> AppError {
     AppError::not_found("PACK_NOT_FOUND", "stamp pack not found")
@@ -145,23 +153,24 @@ pub async fn holding(core: &Core, user_id: Option<Uuid>, pack_id: Uuid) -> AppRe
     Ok(holdings(core, user_id, &[pack_id]).await?.remove(&pack_id).unwrap_or_default())
 }
 
-/// What `user_id` holds of each pack. Packs they hold nothing of are absent.
+/// What `user_id` holds of each pack. Nothing for a visitor.
 pub async fn holdings(core: &Core, user_id: Option<Uuid>, pack_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Holding>> {
     let Some(user_id) = user_id else { return Ok(HashMap::new()) };
     if pack_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, bool, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, bool, bool, bool)> = sqlx::query_as(
         "SELECT pack.id,
                 EXISTS (SELECT 1 FROM stamp_pack_installs i WHERE i.pack_id = pack.id AND i.user_id = $1),
-                EXISTS (SELECT 1 FROM stamp_pack_purchases o WHERE o.pack_id = pack.id AND o.user_id = $1)
+                EXISTS (SELECT 1 FROM stamp_pack_purchases o WHERE o.pack_id = pack.id AND o.user_id = $1),
+                is_adult($1)
          FROM unnest($2::uuid[]) AS pack(id)",
     )
     .bind(user_id)
     .bind(pack_ids)
     .fetch_all(&core.db)
     .await?;
-    Ok(rows.into_iter().map(|(id, installed, owned)| (id, Holding { installed, owned })).collect())
+    Ok(rows.into_iter().map(|(id, installed, owned, of_age)| (id, Holding { installed, owned, of_age })).collect())
 }
 
 #[derive(sqlx::FromRow)]
@@ -273,10 +282,14 @@ impl Stamp {
     }
 
     /// The pack `pack_ref` names, if `viewer` may see it. Anything else is
-    /// `PACK_NOT_FOUND`, so the existence of private packs does not leak.
+    /// `PACK_NOT_FOUND`, so the existence of private packs does not leak; `ADULTS_ONLY`
+    /// when only its mark keeps it from them.
     pub(crate) async fn visible_pack(&self, viewer: &Viewer, pack_ref: &str) -> AppResult<(PackRow, Holding)> {
         let pack = find(&self.core, pack_ref).await?.ok_or_else(not_found)?;
         let holding = holding(&self.core, viewer.user_id, pack.id).await?;
+        if viewer.kept_by_age(&pack.facts(), holding) && Viewer::reaches(&pack.facts(), holding) {
+            return Err(adults_only::refused());
+        }
         ensure!(viewer.can_view(&pack.facts(), holding), not_found, "PACK_NOT_FOUND", "stamp pack not found");
         Ok((pack, holding))
     }
@@ -307,6 +320,13 @@ impl Stamp {
         ensure!(viewer.manages(&pack.facts()), not_found, "PACK_NOT_FOUND", "stamp pack not found");
         Ok(pack)
     }
+}
+
+/// Leaves out of a query on `stamp_packs p` what is for adults only and may
+/// not be shown to `viewer`.
+pub fn push_age_filter(query: &mut sqlx::QueryBuilder<Postgres>, viewer: Option<Uuid>) {
+    query.push(" AND (NOT p.adults_only OR p.creator_id = ").push_bind(viewer);
+    query.push(" OR is_adult(").push_bind(viewer).push("))");
 }
 
 /// Appends the store's price filter to a query on `stamp_packs p`.

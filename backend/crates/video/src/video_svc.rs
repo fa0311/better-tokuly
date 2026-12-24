@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
-use tokuly_core::{events as core_events, ids::Ref, prelude::*};
+use tokuly_core::{adults_only, ids::Ref, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{SubjectType, Visibility},
@@ -14,9 +14,8 @@ use tokuly_proto::{
 use crate::{
     Video,
     access::{self, Viewer, watchable},
-    analytics, channels,
-    events::VIDEO_RESTRICTED,
-    games, party, replace,
+    analytics, channels, games, party, replace,
+    subjects::MARKS,
     subtitles::{self, SubtitleEdit},
     validate,
     videos::{self, NewVideo, VideoRow, video_columns},
@@ -102,7 +101,7 @@ impl VideoService for Video {
                 visibility,
                 circle_id: parse_opt_id(&req.circle_id)?,
                 allow_link: req.allow_link,
-                age_restricted: req.age_restricted,
+                adults_only: req.adults_only,
                 comments_enabled: req.comments_enabled.unwrap_or(true),
                 notify_subscribers: req.notify_subscribers.unwrap_or(true),
                 thumbnail_asset_id: parse_opt_id(&req.thumbnail_asset_id)?,
@@ -170,10 +169,10 @@ impl VideoService for Video {
                 "UPDATE videos SET
                      title = COALESCE($2, title), description = COALESCE($3, description), tags = COALESCE($4, tags),
                      category = COALESCE($5, category), game = COALESCE($6, game), visibility = COALESCE($7, visibility),
-                     chapters = COALESCE($8, chapters), age_restricted = COALESCE($9, age_restricted),
-                     comments_enabled = COALESCE($10, comments_enabled), notify_subscribers = COALESCE($11, notify_subscribers),
-                     allow_link = COALESCE($12, allow_link) AND COALESCE($7, visibility) = 4,
-                     circle_id = CASE WHEN $13 THEN $14 ELSE circle_id END
+                     chapters = COALESCE($8, chapters), comments_enabled = COALESCE($9, comments_enabled),
+                     notify_subscribers = COALESCE($10, notify_subscribers),
+                     allow_link = COALESCE($11, allow_link) AND COALESCE($7, visibility) = 4,
+                     circle_id = CASE WHEN $12 THEN $13 ELSE circle_id END
                  WHERE id = $1",
             )
             .bind(video.id)
@@ -184,7 +183,6 @@ impl VideoService for Video {
             .bind(&game)
             .bind(visibility)
             .bind(chapters.as_deref().map(videos::chapters_json).transpose()?)
-            .bind(req.age_restricted)
             .bind(req.comments_enabled)
             .bind(req.notify_subscribers)
             .bind(allow_link)
@@ -192,6 +190,8 @@ impl VideoService for Video {
             .bind(circle_id.flatten())
             .execute(&mut *tx)
             .await?;
+            let kind = SubjectType::SUBJECT_TYPE_VIDEO;
+            adults_only::mark_by_owner(&mut tx, MARKS, kind, video.id, req.adults_only).await?;
             let viewers = videos::shown_to(video.status, visibility.unwrap_or(video.visibility));
             let shown = assets::Shown::as_admitted(viewers);
             if let Some(change) = thumbnail {
@@ -226,11 +226,6 @@ impl VideoService for Video {
             let row = videos::after_visible_change_in(core, &mut tx, video.is_public(), row, false).await?;
             if let Some((_, _, planned)) = &audience {
                 videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
-            }
-            if row.is_published() && row.age_restricted && !video.age_restricted {
-                let restricted = row.event(false);
-                core_events::emit(&mut *tx, VIDEO_RESTRICTED, Key::of("video", row.id), Some(user_id), &restricted)
-                    .await?;
             }
             tx.commit().await?;
             // Parties end when some of their members may no longer watch.

@@ -129,6 +129,7 @@ pub(crate) struct NewNote {
     pub audience: Option<Audience>,
     pub reply_to_id: Option<Uuid>,
     pub quote_of_id: Option<Uuid>,
+    pub adults_only: bool,
     pub content_warning: bool,
     pub content_warning_text: String,
     pub attachment_details: Vec<AttachmentDetailsInput>,
@@ -724,9 +725,9 @@ impl Notes {
             "INSERT INTO notes AS n (id, author_id, text, attachments, asset_ids, stamp_id, place_name, place_lat, place_lng, place_id,
                                      visibility, content_warning, reply_to_id, reply_to_author_id, quote_of_id, hashtags, mentions, link_url,
                                      circle_id, direct_user_ids, listed, channel_id, thread_root_id,
-                                     content_warning_text, attachment_details, body, language, draft_id)
+                                     content_warning_text, attachment_details, body, language, draft_id, adults_only)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
-                     $24, $25, $26, $27, $28)
+                     $24, $25, $26, $27, $28, $29)
              RETURNING {NOTE_COLUMNS}"
         );
         let note: NoteRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -758,6 +759,7 @@ impl Notes {
             .bind(to_json(&said.body)?)
             .bind(said.language)
             .bind(input.draft_id)
+            .bind(input.adults_only)
             .fetch_one(&mut *tx)
             .await
             .map_err(|e| match &e {
@@ -1347,6 +1349,7 @@ mod tests {
             circle_id: (visibility == visibility::CIRCLE).then(Uuid::now_v7),
             direct_user_ids: direct,
             listed: visibility == visibility::PUBLIC,
+            adults_only: false,
             content_warning: false,
             content_warning_text: String::new(),
             attachment_details: serde_json::json!([]),

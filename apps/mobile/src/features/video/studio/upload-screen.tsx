@@ -17,6 +17,7 @@ import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SelectField } from "#/components/form-rows";
@@ -402,6 +403,12 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
                 multiline
                 placeholder={t("studio.editor.descriptionPlaceholder")}
                 onChangeText={(description) => editVideoPost(id, { description })}
+              />
+            </View>
+            <View className="px-4 pb-4">
+              <AdultsOnlySwitch
+                value={details.adultsOnly}
+                onChange={(adultsOnly) => editVideoPost(id, { adultsOnly })}
               />
             </View>
           </Section>

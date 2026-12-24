@@ -48,6 +48,7 @@ pub struct MomentRow {
     pub retakes: i16,
     pub late_seconds: i64,
     pub audience: i16,
+    pub adults_only: bool,
     pub posted_at: Time,
     pub deleted_at: Option<Time>,
     pub region: String,
@@ -57,7 +58,7 @@ pub struct MomentRow {
 }
 
 pub const MOMENT_COLUMNS: &str = "m.id, m.user_id, m.day_id, m.back, m.front, m.caption, m.retakes,
-     m.late_seconds, m.audience, m.posted_at, m.deleted_at, d.region, d.date, d.announced_at";
+     m.late_seconds, m.audience, m.adults_only, m.posted_at, m.deleted_at, d.region, d.date, d.announced_at";
 
 impl MomentRow {
     pub fn back(&self) -> Image {

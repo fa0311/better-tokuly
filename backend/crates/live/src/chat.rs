@@ -265,7 +265,8 @@ pub async fn to_protos(core: &Core, stream: &StreamRow, rows: &[ChatRow]) -> App
     user_ids.dedup();
     let users: HashMap<Uuid, UserSummary> = tokuly_identity::summaries(core, &user_ids).await?;
     let stamp_ids: Vec<Uuid> = rows.iter().filter_map(|row| row.stamp_id).collect();
-    let stamps: HashMap<Uuid, StampRef> = tokuly_stamp::stamp_refs(core, &stamp_ids).await?;
+    let stamps: HashMap<Uuid, StampRef> =
+        tokuly_stamp::stamp_refs_in_public(core, stream.adults_only, &stamp_ids).await?;
     let channel: Option<ChannelSummary> = if rows.iter().any(|row| row.role == ROLE_OWNER) {
         channels::summaries(core, &[stream.channel_id]).await?.remove(&stream.channel_id)
     } else {
@@ -685,7 +686,7 @@ impl Live {
                     "STAMPS_DISABLED",
                     "stamps are off in this chat"
                 );
-                tokuly_stamp::ensure_usable(core, user_id, stamp_id).await?;
+                tokuly_stamp::ensure_usable_in_public(core, user_id, stamp_id, stream.adults_only).await?;
                 (KIND_STAMP, String::new(), Some(stamp_id))
             }
             None => {

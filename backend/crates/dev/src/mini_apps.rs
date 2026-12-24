@@ -14,7 +14,7 @@ use std::{
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::PgConnection;
 use tokuly_core::{
-    db,
+    adults_only, db,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -356,19 +356,14 @@ impl Dev {
         } else {
             row.shown().ok_or_else(not_found)?
         };
-        if manifest.adults_only && app.owner_id != user_id && self.adults_only_hidden_from(user_id).await? {
-            bail!(precondition, "MINI_APP_ADULTS_ONLY", "this mini app is for people who are 18 or older");
+        if manifest.adults_only && app.owner_id != user_id && !adults_only::may_see(&self.core, Some(user_id)).await? {
+            return Err(adults_only::refused());
         }
         let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
         let scopes = manifest.scopes.clone();
         let mini_app = mini_app(app_id, manifest, developer);
         let opened = Opened { app_id, draft, origin: mini_app.origin.clone(), scopes };
         Ok((mini_app, opened))
-    }
-
-    /// Whether what is for adults only is kept from `user_id`: under 18, or no birthdate.
-    async fn adults_only_hidden_from(&self, user_id: Uuid) -> AppResult<bool> {
-        tokuly_identity::age::is_minor(&self.core, user_id).await
     }
 
     /// What `user_id` granted the opened copy. A grant given for another
@@ -398,7 +393,7 @@ impl Dev {
     async fn shown_to(&self, user_id: Uuid, rows: Vec<MiniAppRow>) -> AppResult<Vec<MiniApp>> {
         let mut usable = Vec::with_capacity(rows.len());
         let any_for_adults = rows.iter().filter_map(MiniAppRow::shown).any(|manifest| manifest.adults_only);
-        let adults_only_hidden = any_for_adults && self.adults_only_hidden_from(user_id).await?;
+        let adults_only_hidden = any_for_adults && !adults_only::may_see(&self.core, Some(user_id)).await?;
         for row in rows {
             let Some(manifest) = row.shown() else { continue };
             let hidden = manifest.adults_only && adults_only_hidden;

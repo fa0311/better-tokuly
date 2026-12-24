@@ -389,6 +389,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
             description: pack.description,
             tags: summary.tags,
             price: summary.price,
+            adultsOnly: summary.adultsOnly,
           }}
           limits={profile}
           official={summary.official}

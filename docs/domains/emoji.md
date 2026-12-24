@@ -20,6 +20,10 @@ everywhere.
   announces a newer version or the app starts, keyed by emoji **ID** so a rename keeps it. Removals are remembered for
   a retention and then forgotten, which raises a floor version; a client below the floor, above the current version
   (another database) or at zero gets the whole catalogue (`full = true`).
+- **For adults only.** An emoji can be marked [for adults only](../develop/backend/cross-domain.md#content-for-adults-only)
+  with its submission or by a moderator. There are two catalogues, with the marked emoji and without; the version a
+  client is given is twice the database's, plus one for the catalogue with them, so a client that changes over (a
+  birthday, signing out) starts afresh with `full = true`.
 - **Cache.** Each process decodes the catalogue once per version and keeps it in memory, comparing the version in
   Valkey; keys carry an epoch created with the database so a shared Valkey never mixes catalogues. After a commit the
   version is raised and announced (bundled to at most about once a second); the maintenance worker repeats both every
@@ -34,7 +38,7 @@ everywhere.
   moderators only. Statistics days are Japan time.
 - **Import and export** use Misskey's pack format (ZIP: `meta.json` next to the images); reading is forgiving,
   writing produces every field Misskey writes, so an export imports into a Misskey server. Role-restricted
-  reactions are not carried over.
+  reactions are not carried over. An emoji for adults only leaves as `isSensitive`, the one mark the format has.
   - Import (`StartImport`, upload purpose `ASSET_PURPOSE_CHAT_FILE`): the job plans each entry (names lowered,
     `-`, `+`, `.` and spaces become `_`; a taken name is skipped or numbered by the import's policy), unpacks the
     pictures as uploads of the moderator, and settles an entry when media has processed its picture (the emoji is

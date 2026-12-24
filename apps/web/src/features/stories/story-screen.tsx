@@ -1,6 +1,7 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { isNotFound } from "@tokuly/api";
 import { useEffect, useRef } from "react";
+import { AdultsRating } from "#/components/adults-rating";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -44,6 +45,7 @@ export function StoryScreen({ storyId }: { storyId: string }) {
   if (story.isPending || loaded) {
     return (
       <Page title={t("page.title")} back="/notes">
+        <AdultsRating on={loaded?.adultsOnly} />
         <Skeleton className="mx-auto aspect-[9/16] max-h-[70dvh] rounded-[1.75rem]" />
       </Page>
     );

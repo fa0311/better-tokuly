@@ -277,6 +277,7 @@ impl Notes {
         sqlx::query("DELETE FROM hashtag_trends").execute(&mut *tx).await?;
         sqlx::query("DELETE FROM note_trends").execute(&mut *tx).await?;
         let floor = id_floor(since - chrono::Duration::hours(1));
+        // What is for adults only stays out: everybody gets the same trends.
         // Who counts (see `who_counts`): each use is counted for all notes
         // ('') and for its language, by person; a person's heat is their
         // latest use, halved every TREND_HALF_LIFE_HOURS.
@@ -287,7 +288,7 @@ impl Notes {
                  JOIN notes n ON n.id = nh.note_id
                  JOIN users u ON u.id = n.author_id
                  CROSS JOIN LATERAL (SELECT DISTINCT unnest(ARRAY['', n.language]) AS language) l
-                 WHERE nh.note_id >= $1 AND n.created_at > $2 AND n.listed AND {counts}
+                 WHERE nh.note_id >= $1 AND n.created_at > $2 AND n.listed AND NOT n.adults_only AND {counts}
                  GROUP BY 1, 2, 3
              ), scored AS (
                  SELECT hashtag_id, language, sum(notes)::bigint AS notes,
@@ -326,7 +327,7 @@ impl Notes {
              ), people AS (
                  SELECT a.note_id, l.language, {who} AS who, max(a.created_at) AS latest
                  FROM acts a
-                 JOIN notes t ON t.id = a.note_id AND t.listed AND t.reply_to_id IS NULL AND t.author_id <> a.user_id
+                 JOIN notes t ON t.id = a.note_id AND t.listed AND NOT t.adults_only AND t.reply_to_id IS NULL AND t.author_id <> a.user_id
                  JOIN users u ON u.id = a.user_id
                  CROSS JOIN LATERAL (SELECT DISTINCT unnest(ARRAY['', t.language]) AS language) l
                  WHERE {counts}

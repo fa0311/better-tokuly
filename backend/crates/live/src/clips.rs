@@ -40,7 +40,6 @@ use tokuly_proto::{
     common::{ChannelSummary, Image, SubjectType, UserSummary},
     live::{Clip, ClipStatus, live_event::Event},
     media::AssetPurpose,
-    video::PlaybackBlock,
 };
 use tokuly_social::graph::ContentAudience;
 use tokuly_video::{
@@ -96,6 +95,8 @@ pub struct ClipRow {
     /// `tokuly.common.v1.Image` as proto JSON.
     pub thumbnail: Option<serde_json::Value>,
     pub like_count: i64,
+    /// The creator's own mark (or a moderator's), beside the source's.
+    pub adults_only: bool,
     pub created_at: Time,
     pub updated_at: Time,
 }
@@ -103,7 +104,8 @@ pub struct ClipRow {
 macro_rules! clip_columns {
     () => {
         "c.id, c.short_id, c.creator_id, c.channel_id, c.owner_id, c.stream_id, c.video_id, c.title, c.start_seconds, \
-         c.duration_seconds, c.status, c.error, c.asset_id, c.thumbnail, c.like_count, c.created_at, c.updated_at"
+         c.duration_seconds, c.status, c.error, c.asset_id, c.thumbnail, c.like_count, c.adults_only, c.created_at, \
+         c.updated_at"
     };
 }
 pub(crate) use clip_columns;
@@ -245,22 +247,21 @@ pub struct Source {
     /// document is written from. Says nothing about today (`watchable` does):
     /// search asks about each hit of a clip.
     pub public: bool,
-    /// Who owns the source, and whether it is a video marked age-restricted
-    /// (a stream on air is never: the restriction is the video's).
+    /// Who owns the source, and whether it is for adults only.
     pub owner_id: Uuid,
-    pub age_restricted: bool,
+    pub adults_only: bool,
     /// Whom it reaches besides its owner by what is stored; nobody while it is
     /// not published or its owner is suspended.
     pub audience: ContentAudience,
 }
 
 impl Source {
-    /// Why `viewer` may not play a clip of this source, as for the source
-    /// itself ([`tokuly_video::access::age_block`]): the source's owner
-    /// always may, everyone else needs to be an adult when it is
-    /// age-restricted.
-    pub async fn playback_block(&self, core: &Core, viewer: &Viewer) -> AppResult<Option<PlaybackBlock>> {
-        tokuly_video::access::age_block(core, viewer, self.owner_id, self.age_restricted).await
+    /// Whether the marks for adults only, the source's and `clip`'s own, let
+    /// `viewer` play it. The owner of the source always may play that, and so
+    /// may whoever cut the clip a mark of their own.
+    fn plays_for(&self, viewer: &Viewer, clip: &ClipRow) -> bool {
+        viewer.may_see_marked(self.owner_id, self.adults_only)
+            && (viewer.is(self.owner_id) || viewer.may_see_marked(clip.creator_id, clip.adults_only))
     }
 }
 
@@ -273,9 +274,6 @@ pub struct Sources {
     streams: HashMap<Uuid, Option<StreamRow>>,
     /// Whether an owner is locked right now (`tokuly_video::access::locked_among`).
     locked: HashMap<Uuid, bool>,
-    /// Why the viewer may not play an age-restricted source of someone
-    /// else: that depends on the viewer alone, so it is asked once.
-    restricted: Option<Option<PlaybackBlock>>,
 }
 
 impl Sources {
@@ -298,7 +296,6 @@ impl Sources {
             videos: video_ids.into_iter().map(|id| (id, videos.remove(&id))).collect(),
             streams: stream_ids.into_iter().map(|id| (id, streams.remove(&id))).collect(),
             locked: asked.into_iter().map(|owner| (owner, locked.contains(&owner))).collect(),
-            restricted: None,
         })
     }
 
@@ -336,22 +333,6 @@ impl Sources {
         Ok(self.streams.get(&stream_id).cloned().flatten())
     }
 
-    /// [`Source::playback_block`] of one of these sources.
-    async fn playback_block(
-        &mut self,
-        core: &Core,
-        viewer: &Viewer,
-        source: &Source,
-    ) -> AppResult<Option<PlaybackBlock>> {
-        if !source.age_restricted || viewer.is(source.owner_id) {
-            return Ok(None);
-        }
-        Ok(match self.restricted {
-            Some(block) => block,
-            None => *self.restricted.insert(source.playback_block(core, viewer).await?),
-        })
-    }
-
     /// The source of `clip` as `viewer` sees it; `None` when it is gone.
     /// The video decides once there is one, the stream before that.
     pub async fn of(&mut self, core: &Core, viewer: &Viewer, clip: &ClipRow) -> AppResult<Option<Source>> {
@@ -370,7 +351,7 @@ impl Sources {
                     && self.reaches_now(core, viewer, video.lock_facts()).await?,
                 public: video.is_public(),
                 owner_id: video.owner_id,
-                age_restricted: video.age_restricted,
+                adults_only: video.adults_only,
                 audience: if video.is_published() && !video.suspended {
                     video.effective_audience()
                 } else {
@@ -386,7 +367,7 @@ impl Sources {
                 && self.reaches_now(core, viewer, stream.lock_facts()).await?,
             public: stream.visibility == access::PUBLIC && !stream.suspended && !stream.owner_locked,
             owner_id: stream.owner_id,
-            age_restricted: false,
+            adults_only: stream.adults_only,
             audience: if stream.suspended { ContentAudience::Private } else { stream.audience(stream.owner_locked) },
             stream_short_id: Some(stream.short_id),
             video_short_id: None,
@@ -400,9 +381,12 @@ pub async fn source_of(core: &Core, viewer: &Viewer, clip: &ClipRow) -> AppResul
 }
 
 /// Whether `viewer` may see `clip` given its source: its creator and the
-/// owner of the channel it was cut from always may (they manage it).
+/// owner of the channel it was cut from always may (they manage it), its
+/// media aside ([`Source::plays_for`]).
 fn visible(viewer: &Viewer, clip: &ClipRow, source: &Source) -> bool {
-    viewer.is(clip.creator_id) || viewer.is(clip.owner_id) || (source.watchable && !viewer.hides(clip.creator_id))
+    viewer.is(clip.creator_id)
+        || viewer.is(clip.owner_id)
+        || (source.watchable && !viewer.hides(clip.creator_id) && source.plays_for(viewer, clip))
 }
 
 async fn find_many(core: &Core, clip_ids: &[Uuid]) -> AppResult<Vec<ClipRow>> {
@@ -428,18 +412,18 @@ pub async fn open_among(core: &Core, viewer: &Viewer, clip_ids: &[Uuid]) -> AppR
 /// Clips as `viewer` may see them, in order: clips whose source is gone or
 /// not theirs to watch are left out, and so are clips that are not READY
 /// unless they are the viewer's own. A clip plays for whoever may play its
-/// source: `playback` is withheld with the source's [`PlaybackBlock`], from
-/// the clip's creator too (a clip is no way around an age restriction).
+/// source: from a source for adults only `playback` is withheld from the
+/// clip's creator too, if they are none ([`Source::plays_for`]).
 pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppResult<Vec<Clip>> {
     let mut sources = Sources::of_all(core, viewer, rows).await?;
-    let mut shown: Vec<(&ClipRow, Source, Option<PlaybackBlock>)> = Vec::new();
+    let mut shown: Vec<(&ClipRow, Source, bool)> = Vec::new();
     for row in rows {
         let Some(source) = sources.of(core, viewer, row).await? else { continue };
         if !(visible(viewer, row, &source) && (row.is_ready() || viewer.is(row.creator_id))) {
             continue;
         }
-        let block = sources.playback_block(core, viewer, &source).await?;
-        shown.push((row, source, block));
+        let plays = row.is_ready() && source.plays_for(viewer, row);
+        shown.push((row, source, plays));
     }
     let mut creator_ids: Vec<Uuid> = shown.iter().map(|(row, _, _)| row.creator_id).collect();
     creator_ids.sort_unstable();
@@ -449,15 +433,12 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
     channel_ids.sort_unstable();
     channel_ids.dedup();
     let channels: HashMap<Uuid, ChannelSummary> = channels::summaries(core, &channel_ids).await?;
-    let played: Vec<Uuid> = shown
-        .iter()
-        .filter(|(row, _, block)| row.is_ready() && block.is_none())
-        .filter_map(|(row, _, _)| row.asset_id)
-        .collect();
+    let played: Vec<Uuid> =
+        shown.iter().filter(|(_, _, plays)| *plays).filter_map(|(row, _, _)| row.asset_id).collect();
     let videos = assets::videos(core, &played).await?;
     Ok(shown
         .into_iter()
-        .map(|(row, source, block)| Clip {
+        .map(|(row, source, plays)| Clip {
             id: row.id.to_string(),
             short_id: row.short_id.clone(),
             title: row.title.clone(),
@@ -472,22 +453,17 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
             start_seconds: row.start_seconds,
             duration_seconds: row.duration_seconds,
             status: row.status.into(),
-            playback: row
-                .asset_id
-                .filter(|_| row.is_ready() && block.is_none())
-                .and_then(|id| videos.get(&id).cloned())
-                .into(),
-            playback_block: block.unwrap_or_default().into(),
+            playback: row.asset_id.filter(|_| plays).and_then(|id| videos.get(&id).cloned()).into(),
+            adults_only: row.adults_only || source.adults_only,
             thumbnail: row.thumbnail().into(),
             visibility: source.visibility.into(),
             like_count: row.like_count,
             created_at: ts(row.created_at),
             can_delete: viewer.is(row.creator_id) || viewer.is(row.owner_id),
-            // What posting it as a short takes; that is the creator's alone,
-            // and a short has no age restriction to carry over.
+            // What posting it as a short takes; that is the creator's alone.
             asset_id: row
                 .asset_id
-                .filter(|_| row.is_ready() && viewer.is(row.creator_id) && !source.age_restricted)
+                .filter(|_| plays && viewer.is(row.creator_id))
                 .map(|id| id.to_string())
                 .unwrap_or_default(),
             ..Default::default()
@@ -496,8 +472,8 @@ pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[ClipRow]) -> AppRes
 }
 
 /// Of `played` (a clip and the media something posted from it plays: a
-/// short), the media `viewer` may not play today: the clip's source is
-/// age-restricted ([`Source::playback_block`]), or the clip is gone (what
+/// short), the media `viewer` may not play today: the clip or its source is
+/// for adults only ([`Source::plays_for`]), or the clip is gone (what
 /// was posted from it goes with it, `live.clip.deleted`; until that has
 /// happened nobody plays footage whose source can no longer be asked). A
 /// clip that plays other media withholds nothing.
@@ -512,13 +488,8 @@ pub async fn withheld_media(core: &Core, viewer: &Viewer, played: &[(Uuid, Uuid)
         .collect();
     for row in &rows {
         let Some(asset_id) = row.asset_id.filter(|asset_id| played.contains(&(row.id, *asset_id))) else { continue };
-        // A source that is gone says nothing about its restriction either;
-        // its clips are about to go.
-        let Some(source) = sources.of(core, viewer, row).await? else {
-            withheld.insert(asset_id);
-            continue;
-        };
-        if sources.playback_block(core, viewer, &source).await?.is_some() {
+        // The clips of a source that is gone are about to go.
+        if !sources.of(core, viewer, row).await?.is_some_and(|source| source.plays_for(viewer, row)) {
             withheld.insert(asset_id);
         }
     }
@@ -574,15 +545,15 @@ pub struct ClipReach {
     /// Whom it does not reach in any case: a block between them and the
     /// source's owner.
     pub hidden: HashSet<Uuid>,
-    /// Only adults: its source is age-restricted.
+    /// Only adults: it or its source is marked so.
     pub adults_only: bool,
 }
 
 /// [`closed_to`] and [`withheld_media`] the other way round, for telling
 /// people about something posted from a clip: the source's audience (while its
 /// owner is locked, at most whoever is tied to them), its owner and whoever
-/// cut the clip; adults while the source is age-restricted; nobody once it is
-/// gone.
+/// cut the clip; adults while it or the source is marked for them; nobody once
+/// it is gone.
 pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
     let nobody = ClipReach { only: Some(HashSet::new()), ..Default::default() };
     let Some(clip) = find_by_id(core, clip_id).await? else { return Ok(nobody) };
@@ -601,13 +572,18 @@ pub async fn reach_now(core: &Core, clip_id: Uuid) -> AppResult<ClipReach> {
     Ok(ClipReach {
         only: members.map(|members| members.into_iter().chain(keepers).collect()),
         hidden,
-        adults_only: source.age_restricted,
+        adults_only: clip.adults_only || source.adults_only,
     })
 }
 
 /// One clip as `viewer` sees it (`CLIP_NOT_FOUND` when they may not).
 pub async fn to_proto(core: &Core, viewer: &Viewer, row: &ClipRow) -> AppResult<Clip> {
     to_protos(core, viewer, std::slice::from_ref(row)).await?.pop().ok_or_else(not_found)
+}
+
+/// Whether only a mark for adults only keeps `clip` from `viewer`.
+pub(crate) async fn kept_by_age(core: &Core, viewer: &Viewer, clip: &ClipRow) -> AppResult<bool> {
+    Ok(!viewer.adult && open_among(core, &viewer.of_age(), &[clip.id]).await?.contains(&clip.id))
 }
 
 /// Which clips a listing is about.
@@ -713,6 +689,7 @@ impl Live {
         title: &str,
         start_seconds: f64,
         duration_seconds: f64,
+        adults_only: bool,
     ) -> AppResult<ClipRow> {
         let core = &self.core;
         let title = validate_title(title)?;
@@ -733,18 +710,6 @@ impl Live {
             "CLIP_SOURCE_NOT_PUBLIC",
             "friends-only and private streams and videos cannot be clipped"
         );
-        // Nor is a clip a way around an age restriction: who may not play
-        // the video may not cut it.
-        if let NewSource::Video { video, .. } = &source {
-            let creator = Viewer { user_id: Some(creator_id), ..Default::default() };
-            let block = tokuly_video::access::age_block(core, &creator, video.owner_id, video.age_restricted).await?;
-            ensure!(
-                block.is_none(),
-                precondition,
-                "CLIP_SOURCE_AGE_RESTRICTED",
-                "this video is age-restricted, so it cannot be clipped"
-            );
-        }
         let (channel_id, owner_id, stream_id, video_id) = match &source {
             NewSource::Stream(stream) => {
                 ensure!(
@@ -780,8 +745,9 @@ impl Live {
         let clip_id = new_id();
         let mut tx = core.db.begin().await?;
         sqlx::query(
-            "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, stream_id, video_id, title, start_seconds, duration_seconds)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO live_clips (id, short_id, creator_id, channel_id, owner_id, stream_id, video_id, title, start_seconds,
+                                     duration_seconds, adults_only)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(clip_id)
         .bind(tokuly_core::ids::new_short_id())
@@ -793,6 +759,7 @@ impl Live {
         .bind(&title)
         .bind(start_seconds)
         .bind(duration_seconds)
+        .bind(adults_only)
         .execute(&mut *tx)
         .await?;
         jobs::enqueue(&mut tx, CutClip, &ClipJob { clip_id }, EnqueueOptions::default()).await?;

@@ -53,8 +53,8 @@ impl Moments {
         );
         let moment_id: Option<Uuid> = sqlx::query_scalar(
             "INSERT INTO moments (user_id, day_id, back, front, back_asset_id, front_asset_id, caption,
-                                  retakes, late_seconds, audience)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                                  retakes, late_seconds, audience, adults_only)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
              ON CONFLICT (user_id, day_id) DO NOTHING
              RETURNING id",
         )
@@ -68,6 +68,7 @@ impl Moments {
         .bind(retakes)
         .bind(late_seconds)
         .bind(audience)
+        .bind(request.adults_only)
         .fetch_optional(&mut *tx)
         .await?;
         let moment_id =
@@ -88,7 +89,7 @@ impl Moments {
         tx.commit().await?;
 
         let moment = self.find_moment(moment_id).await?.or_not_found("MOMENT_NOT_FOUND", "moment not found")?;
-        let audience_ids = self.audience_ids(user_id, audience).await?;
+        let audience_ids = self.shown_marked(moment.adults_only, self.audience_ids(user_id, audience).await?).await?;
         self.push(audience_ids, Push::FriendPosted(Box::new(moment_ref(&moment)))).await;
         Ok(moment)
     }

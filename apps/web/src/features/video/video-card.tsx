@@ -51,7 +51,7 @@ export function Thumbnail({
 
   const url = imageUrl(summary.thumbnail, sizes);
   const { withheld, onError } = useOwnPicture(summary.thumbnail, mine);
-  const canPreview = Boolean(summary.previewUrl) && !summary.ageRestricted;
+  const canPreview = Boolean(summary.previewUrl) && !summary.adultsOnly;
   const start = () => {
     if (!canPreview) return;
     clearTimeout(timer.current);
@@ -117,7 +117,7 @@ export function Thumbnail({
           {t("card.liveArchive")}
         </span>
       )}
-      {summary.ageRestricted && (
+      {summary.adultsOnly && (
         <span className="absolute top-1.5 right-1.5 rounded-md bg-danger px-1.5 text-[11px] leading-5 font-black text-white">
           18+
         </span>

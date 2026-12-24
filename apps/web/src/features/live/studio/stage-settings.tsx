@@ -5,6 +5,7 @@ import { deviceOptions } from "@tokuly/webrtc";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
@@ -242,6 +243,10 @@ export function StageSettings({
               value={draft.description}
               maxLength={5000}
               onChange={(event) => set({ description: event.target.value })}
+            />
+            <AdultsOnlySwitch
+              checked={draft.adultsOnly}
+              onChange={(adultsOnly) => set({ adultsOnly })}
             />
             {!ended && (
               <>

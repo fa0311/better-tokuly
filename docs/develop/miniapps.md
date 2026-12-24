@@ -107,10 +107,10 @@ A mini app is for adults only when its developer says so in the manifest (`adult
 with the rest) or when a moderator marks it (`MarkMiniApp`), which holds at once, whatever the
 manifest says, until a moderator takes it off; the developer is told (`dev.mini_app_marked`).
 
-- Whether somebody is an adult is `tokuly_identity::age`'s answer alone: under 18 and without a
-  birthdate are the same.
+- Whether somebody is an adult is the answer of [the rule every kind of content has](backend/cross-domain.md#content-for-adults-only):
+  under 18 and without a birthdate are the same.
 - For them it is not in the store, the picker or their own list. Its address, its card and every
-  call that opens it (a grant, handing over people, a sign-in) answer `MINI_APP_ADULTS_ONLY`; the
+  call that opens it (a grant, handing over people, a sign-in) answer `ADULTS_ONLY`; the
   screens say it in one line, without the name.
 - Its owner always has it. A sign-in given out before stays as it is: the mini app's server is
   told nothing about the person's age.

@@ -13,6 +13,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     ids::{Ref, Refs},
     prelude::*,
@@ -26,6 +27,9 @@ use crate::{
     channels, party, playlists,
     videos::{self, VideoRow},
 };
+
+/// Where a video is marked as for adults only.
+pub const MARKS: Marks = Marks { table: "videos", owner: "owner_id", from_cases: true };
 
 /// Registers the resolvers and the exporter. Called once from `Video::new`.
 pub fn register(core: &Core) {
@@ -155,6 +159,10 @@ impl VideoSubjects {
 
 #[async_trait]
 impl SubjectResolver for VideoSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(video) = videos::find_ref(&self.core, id).await? else { return Ok(None) };
         let viewer = Viewer::load(&self.core, viewer).await?;
@@ -311,7 +319,7 @@ impl DataExporter for VideoExporter {
                 "SELECT jsonb_build_object('id', v.id, 'short_id', v.short_id, 'channel_id', v.channel_id, 'title', v.title,
                         'description', v.description, 'tags', v.tags, 'category', v.category, 'game', v.game,
                         'chapters', v.chapters, 'visibility', v.visibility, 'status', v.status,
-                        'age_restricted', v.age_restricted, 'comments_enabled', v.comments_enabled,
+                        'adults_only', v.adults_only, 'comments_enabled', v.comments_enabled,
                         'duration_seconds', v.duration_seconds, 'view_count', v.view_count, 'like_count', v.like_count,
                         'dislike_count', v.dislike_count, 'comment_count', v.comment_count, 'thumbnail', v.thumbnail,
                         'created_at', v.created_at, 'published_at', v.published_at,

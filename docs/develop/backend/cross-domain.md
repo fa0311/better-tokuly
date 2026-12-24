@@ -89,11 +89,12 @@ Every domain handles `identity.user.deleted` by deleting or anonymizing that use
 ## Content made from other content
 
 A clip shows a stream or a video, a short posted from a clip shows the same footage. Such content reaches nobody its
-source does not reach *today*, and a source can be closed, narrowed or age-restricted without an event about what was
+source does not reach *today*, and a source can be closed, narrowed or marked for adults without an event about what was
 made from it. So a domain that keeps a copy (an activity entry, a search document, a notification) asks each time it
 shows one, for the whole page and with the reader:
-`core.subjects.withheld_by_source(subjects, viewer)` answers with the IDs to leave out. It never names one of the
-viewer's own, asks each domain at most once, and costs nothing for types that follow no source.
+`core.subjects.withheld(subjects, viewer)` answers with the IDs to leave out, those kept back by
+[a mark for adults](#content-for-adults-only) included. It never names one of the viewer's own, asks each domain at most
+once, and costs nothing for types that follow no source and have no mark.
 
 A domain whose content is made from another's says so in its `SubjectResolver`: `follows_a_source` returns true and
 `withheld_by_source` answers. Events still carry the rest: what the content's own owner changed, and deletion.
@@ -101,6 +102,33 @@ A domain whose content is made from another's says so in its `SubjectResolver`: 
 Whoever has shown such a copy and must take it back when the source closes follows the source's events and asks
 `core.subjects.made_from(source_type, source_id)` what was made from it (`SubjectResolver::made_from`; the source is a
 video, a stream, or an account for all its footage).
+
+## Content for adults only
+
+Whoever posts something may mark it as for adults only, and so may a moderator
+([the product rule](../../product.md#rules)). It is shown to its owner and to accounts of 18 and over by their own
+birthdate (a bot by its owner's); not to a younger account, one without a birthdate, or a visitor. The rule is
+`tokuly_core::adults_only`; nothing else compares a birthdate for it.
+
+- **Where the mark is.** On the row of the content: `adults_only`, and `adults_only_by_staff` for one its owner cannot
+  take off (`ADULTS_ONLY_BY_STAFF`). The domain names the table in `SubjectResolver::marks`. Notes, stories, videos,
+  shorts, live streams, clips, moments, vlogs, stamp packs, custom emoji and mini apps have one. A stamp goes by its
+  pack, a recording by its stream, a clip and a short from it by their own mark and their source's. A mini app's mark is
+  part of its reviewed manifest, with staff's beside it ([mini apps](../miniapps.md#adults-only)).
+- **Lists** leave it out and say nothing about it: `adults_only_shown!(alias, owner)` in SQL that has the viewer in `$1`,
+  `adults_only::may_see(core, viewer)` for rows already read.
+- **Copies** another domain keeps (search, notifications, the feed, the map, link cards) are left out by
+  `core.subjects.withheld(subjects, viewer)` and by `resolve`, which finds nothing.
+- **Its address** answers `ADULTS_ONLY` (`adults_only::refused()`) to whom only the mark keeps out; whoever could not
+  open it anyway gets the usual "not found". The apps show one line for it.
+- **Marking** goes through `adults_only::mark_by_owner` and `mark_by_staff`. A mark on something already posted emits
+  `subject.restricted` in the same transaction, for whoever has to take back what others have open.
+- **Other products** read the mark in the form they know. A web page of something marked, or one that refuses it, has
+  the [RTA label](https://www.rtalabel.org) in its `rating` tag (`AdultsRating`), which parental controls look for; an
+  emoji pack says `isSensitive`. A marked note goes to no other server: ActivityPub's `sensitive` asks for a warning
+  before a picture and says nothing about age.
+
+The screening of uploads sets no mark: it withholds a file or opens a case, as before.
 
 ## Events
 
@@ -264,10 +292,11 @@ fit their order; "new" is an entity the transaction creates.
 | `stamp.creator.trust_changed` | `user` | the creator |
 | `stamp.pack.deleted`, `stamp.pack.installed`, `stamp.pack.published`, `stamp.pack.purchased`, `stamp.pack.rejected`, `stamp.pack.removed`, `stamp.pack.submitted`, `stamp.pack.uninstalled`, `stamp.pack.unpublished` | `stamp_pack` | the pack |
 | `subject.deleted` | `subject` | the subject's row, deleted |
+| `subject.restricted` | `subject` | the subject's row, marked for adults only |
 | `video.channel.created`, `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed`, `video.channel.updated` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
-| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.restricted`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `video.video.created`, `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
 
 <!-- event-keys:end -->
@@ -371,6 +400,7 @@ These topics are requests to the generic domains, written through `tokuly_core::
 | `activity.recorded` | `outbound::activity` | feed |
 | `search.changed` | `outbound::index` / `unindex` | search |
 | `subject.deleted` | `outbound::subject_deleted` / `subjects_deleted` | engagement |
+| `subject.restricted` | `adults_only::mark_by_owner` / `mark_by_staff` | federation, feed, live, video |
 
 A domain emits `subject.deleted` in the transaction that deletes a subject for good, whoever deleted it, so
 that the generic domains drop what they attached to it:

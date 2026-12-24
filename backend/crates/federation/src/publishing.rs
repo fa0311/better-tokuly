@@ -19,8 +19,10 @@ use serde::{Deserialize, Serialize};
 use tokuly_core::{
     events::Event,
     jobs::{self, EnqueueOptions, JobKind, Kind},
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
 };
+use tokuly_proto::common::SubjectType;
 
 use crate::{
     Federation,
@@ -30,8 +32,13 @@ use crate::{
 };
 
 /// The notes events this domain follows.
-pub(crate) const NOTE_TOPICS: &[&str] =
-    &["notes.note.created", "notes.note.visibility_changed", "notes.note.edited", "notes.note.deleted"];
+pub(crate) const NOTE_TOPICS: &[&str] = &[
+    "notes.note.created",
+    "notes.note.visibility_changed",
+    "notes.note.edited",
+    "notes.note.deleted",
+    SUBJECT_RESTRICTED_TOPIC,
+];
 
 #[derive(Debug, Deserialize)]
 struct NoteEvent {
@@ -87,6 +94,13 @@ impl Federation {
         if publishes && !self.cfg.enabled {
             return Ok(());
         }
+        if event.topic == SUBJECT_RESTRICTED_TOPIC {
+            let restricted: SubjectDeleted = event.data()?;
+            return match restricted.subject_type == SubjectType::SUBJECT_TYPE_NOTE as i32 {
+                true => self.note_restricted(restricted.subject_id).await,
+                false => Ok(()),
+            };
+        }
         let Ok(payload) = event.data::<NoteEvent>() else {
             tracing::warn!(topic = %event.topic, "federation: unreadable notes event ignored");
             return Ok(());
@@ -114,9 +128,24 @@ impl Federation {
         self.publish(note_id, author_id, Publication::Again, None).await
     }
 
-    /// An edit of a published note goes out as an Update.
+    /// A note became for adults only: other servers do not know their readers'
+    /// ages, so it is nobody's there any more.
+    pub async fn note_restricted(&self, note_id: Uuid) -> AppResult<()> {
+        let author: Option<Uuid> = sqlx::query_scalar("SELECT author_id FROM federation_notes WHERE note_id = $1")
+            .bind(note_id)
+            .fetch_optional(&self.core.db)
+            .await?;
+        match author {
+            Some(author_id) => self.note_reach_changed(note_id, author_id).await,
+            None => Ok(()),
+        }
+    }
+
+    /// An edit of a published note goes out as an Update. One that is
+    /// everyone's again since goes out anew.
     pub async fn note_edited(&self, note_id: Uuid, author_id: Uuid, version: Option<i32>) -> AppResult<()> {
-        self.publish(note_id, author_id, Publication::Edit { version: version.unwrap_or_default() }, None).await
+        self.publish(note_id, author_id, Publication::Edit { version: version.unwrap_or_default() }, None).await?;
+        self.publish(note_id, author_id, Publication::Again, None).await
     }
 
     /// The body of the `federation.publish_note` job.

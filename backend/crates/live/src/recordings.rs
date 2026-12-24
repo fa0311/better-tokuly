@@ -30,7 +30,7 @@ use std::{
 };
 
 use tokuly_core::{
-    events as core_events,
+    adults_only, events as core_events,
     ids::Ref,
     jobs::{self, EnqueueOptions},
     prelude::*,
@@ -39,7 +39,12 @@ use tokuly_media::{
     assets,
     ffmpeg::{self, Args},
 };
-use tokuly_proto::{common::Visibility, live::live_event::Event, media::AssetPurpose, video::VideoOrigin};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    live::live_event::Event,
+    media::AssetPurpose,
+    video::VideoOrigin,
+};
 use tokuly_video::videos::{self, NewVideo};
 
 use crate::{
@@ -428,6 +433,7 @@ impl Live {
                 game: stream.game.clone(),
                 visibility,
                 circle_id: stream.circle_id,
+                adults_only: stream.adults_only,
                 // Subscribers were told when the stream went on air.
                 notify_subscribers: false,
                 thumbnail_asset_id,
@@ -457,10 +463,14 @@ impl Live {
         }
         // The video was prepared from the row read above. An edit since then (a narrower audience,
         // say) must not be lost: the job is tried again and reads it.
-        if locked.updated_at != stream.updated_at {
+        if locked.updated_at != stream.updated_at || locked.adults_only != stream.adults_only {
             return Err(AppError::internal(anyhow::anyhow!("the stream was edited while its archive was made")).into());
         }
         let video_id = video.insert_in(core, &mut tx).await?;
+        if locked.adults_only_by_staff {
+            let (marks, kind) = (tokuly_video::subjects::MARKS, SubjectType::SUBJECT_TYPE_VIDEO);
+            adults_only::mark_by_staff(&mut tx, marks, kind, video_id, true).await?;
+        }
         sqlx::query(
             "UPDATE live_streams SET archive_status = $2, archive_video_id = $3, archive_error = '', archive_changed_at = now()
              WHERE id = $1",

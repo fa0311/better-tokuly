@@ -74,19 +74,47 @@ struct RefRow {
 ///
 /// Stamps that were deleted, and stamps of a pack moderation took down, are
 /// absent from the result: render those as "this stamp is no longer
-/// available". No permission is checked — whoever can see the message can
-/// see the stamp in it.
-pub async fn stamp_refs(core: &Core, stamp_ids: &[Uuid]) -> AppResult<HashMap<Uuid, StampRef>> {
+/// available". So are the stamps of a pack for adults only, unless every one
+/// of `viewers`, the people this copy of the message is for, may see them
+/// (nobody named: a copy that goes to anybody). No other permission is
+/// checked: whoever can see the message can see the stamp in it.
+pub async fn stamp_refs(core: &Core, viewers: &[Uuid], stamp_ids: &[Uuid]) -> AppResult<HashMap<Uuid, StampRef>> {
+    load_refs(core, viewers, false, stamp_ids).await
+}
+
+/// [`stamp_refs`] for a place only adults get into, such as the chat of a
+/// live stream for adults (`among_adults`); for any other it is a copy that
+/// goes to anybody.
+pub async fn stamp_refs_in_public(
+    core: &Core,
+    among_adults: bool,
+    stamp_ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, StampRef>> {
+    load_refs(core, &[], among_adults, stamp_ids).await
+}
+
+async fn load_refs(
+    core: &Core,
+    viewers: &[Uuid],
+    among_adults: bool,
+    stamp_ids: &[Uuid],
+) -> AppResult<HashMap<Uuid, StampRef>> {
     if stamp_ids.is_empty() {
         return Ok(HashMap::new());
     }
     let rows: Vec<RefRow> = sqlx::query_as(
         "SELECT s.id, s.pack_id, s.name, s.image_url, s.animation_url, s.format, s.width, s.height
          FROM stamps s LEFT JOIN stamp_packs p ON p.id = s.pack_id
-         WHERE s.id = ANY($1) AND (s.pack_id IS NULL OR p.status <> $2)",
+         WHERE s.id = ANY($1) AND (s.pack_id IS NULL OR p.status <> $2)
+           AND (p.adults_only IS NOT TRUE OR $4
+                OR (cardinality($3::uuid[]) > 0
+                    AND NOT EXISTS (SELECT 1 FROM unnest($3) AS viewer
+                                    WHERE viewer IS DISTINCT FROM p.creator_id AND NOT is_adult(viewer))))",
     )
     .bind(stamp_ids)
     .bind(status::REMOVED)
+    .bind(viewers)
+    .bind(among_adults)
     .fetch_all(&core.db)
     .await?;
     Ok(rows
@@ -122,6 +150,25 @@ pub async fn ensure_usable(core: &Core, user_id: Uuid, stamp_id: Uuid) -> AppRes
             Err(AppError::precondition("STAMP_NOT_USABLE", "you cannot send this stamp; install or buy its pack first"))
         }
     }
+}
+
+/// [`ensure_usable`] where one copy of the message goes to everybody there:
+/// a stamp for adults only goes nowhere but among adults
+/// (`STAMP_FOR_ADULTS`).
+pub async fn ensure_usable_in_public(
+    core: &Core,
+    user_id: Uuid,
+    stamp_id: Uuid,
+    among_adults: bool,
+) -> AppResult<StampRef> {
+    let stamp = ensure_usable(core, user_id, stamp_id).await?;
+    ensure!(
+        !load_refs(core, &[], among_adults, &[stamp_id]).await?.is_empty(),
+        precondition,
+        "STAMP_FOR_ADULTS",
+        "this stamp is for adults only, and others are here too"
+    );
+    Ok(stamp)
 }
 
 #[derive(sqlx::FromRow)]

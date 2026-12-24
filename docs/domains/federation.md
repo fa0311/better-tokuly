@@ -100,6 +100,8 @@ are handled while the server's switch is off too, publications are not):
 
 - `notes.note.created` — published (`Create` to the followers' inboxes) if its
   author federates and everyone may see it.
+- `subject.restricted` — a published note that was marked for adults is
+  withdrawn (`Delete`).
 - `notes.note.visibility_changed` — a published note nobody outside its
   audience may see any more is withdrawn (`Delete`); a withdrawn one everyone
   may see again is published again.

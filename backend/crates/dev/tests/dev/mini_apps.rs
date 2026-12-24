@@ -1122,16 +1122,16 @@ async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() 
     for person in &young {
         assert!(!in_store(&ctx, person, &app_id).await);
         assert!(mine(&ctx, person).await.is_empty());
-        assert_eq!(open(&ctx, person, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
-        assert_eq!(use_it(&ctx, person, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
-        assert_eq!(grant(&ctx, person, &app_id, &["profile"]).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+        assert_eq!(open(&ctx, person, &app_id).await.unwrap_err().reason, "ADULTS_ONLY");
+        assert_eq!(use_it(&ctx, person, &app_id).await.unwrap_err().reason, "ADULTS_ONLY");
+        assert_eq!(grant(&ctx, person, &app_id, &["profile"]).await.unwrap_err().reason, "ADULTS_ONLY");
         let people = GetMiniAppPeopleRequest {
             app_id: app_id.clone(),
             user_ids: vec![person.id.to_string()],
             ..Default::default()
         };
         let refused = call::<_, GetMiniAppPeopleResponse>(&ctx, "GetMiniAppPeople", person, &people).await;
-        assert_eq!(refused.unwrap_err().reason, "MINI_APP_ADULTS_ONLY", "what was granted before opens nothing");
+        assert_eq!(refused.unwrap_err().reason, "ADULTS_ONLY", "what was granted before opens nothing");
     }
     // An adult, and whoever made it, have it as before.
     for person in [&adult, &dana] {
@@ -1153,7 +1153,7 @@ async fn staff_mark_a_mini_app_adults_only_whatever_its_manifest_says() {
 
     assert!(mark(&ctx, &mod_, &app_id, true).await.unwrap().marked_adults_only);
     mark(&ctx, &mod_, &app_id, true).await.expect("again changes nothing");
-    assert_eq!(open(&ctx, &teen, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+    assert_eq!(open(&ctx, &teen, &app_id).await.unwrap_err().reason, "ADULTS_ONLY");
     // The developer cannot take it off, and is told once that it is there.
     let edit =
         set(&ctx, &dana, &SetMiniAppManifestRequest { adults_only: Some(false), ..manifest(&app_id, LAUNCH_URL, &[]) })

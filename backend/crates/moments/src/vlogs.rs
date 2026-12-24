@@ -10,6 +10,8 @@
 //!   in SQL ([`Reader`]). A group's vlogs stay with it when their owner leaves.
 //! - **Where** it was taken belongs to it (`tokuly_core::wheres`): whoever may
 //!   see the vlog may see that, on it and on the map.
+//! - **For adults only** (`tokuly_core::adults_only`): someone else's marked
+//!   vlog is not shown under 18; its own address says why.
 //! - **The end** of the hours is announced once they are over ([`Expire`]), for
 //!   what shows a vlog without asking again: an open map.
 //!
@@ -24,7 +26,7 @@ use chrono::{Months, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 use sqlx::{Arguments as _, postgres::PgArguments};
 use tokuly_core::{
-    calendar, events,
+    adults_only, adults_only_shown, calendar, events,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     prelude::*,
     wheres::Where,
@@ -105,6 +107,7 @@ pub struct VlogRow {
     pub audience: i16,
     pub circle_id: Option<Uuid>,
     pub conversation_id: Option<Uuid>,
+    pub adults_only: bool,
     pub date: NaiveDate,
     pub hour: i16,
     pub posted_at: Time,
@@ -112,7 +115,7 @@ pub struct VlogRow {
 }
 
 pub const VLOG_COLUMNS: &str = "v.id, v.user_id, v.asset_id, v.poster, v.caption, v.audience, v.circle_id,
-     v.conversation_id, v.date, v.hour, v.posted_at, v.deleted_at";
+     v.conversation_id, v.adults_only, v.date, v.hour, v.posted_at, v.deleted_at";
 
 impl VlogRow {
     pub fn poster(&self) -> Option<Image> {
@@ -183,7 +186,7 @@ impl Reader {
     /// may see, as [`Moments::visible_vlog`] says it for one.
     fn sees() -> String {
         format!(
-            "({recent} AND v.user_id <> ALL($3) AND u.deleted_at IS NULL AND u.banned_at IS NULL
+            "({recent} AND v.user_id <> ALL($3) AND u.deleted_at IS NULL AND u.banned_at IS NULL AND {shown}
               AND ((v.user_id = ANY($2)
                     AND (v.audience = {friends}
                          OR (v.audience = {close} AND v.user_id = ANY($4))
@@ -192,6 +195,7 @@ impl Reader {
                        SELECT 1 FROM unnest($6::uuid[], $7::timestamptz[]) g (id, joined_at)
                        WHERE g.id = v.conversation_id AND v.posted_at >= g.joined_at))))",
             recent = recent(),
+            shown = adults_only_shown!("v", "user_id"),
             friends = audience::FRIENDS,
             close = audience::CLOSE_FRIENDS,
             circle = audience::CIRCLE,
@@ -249,8 +253,9 @@ impl Moments {
 
         let mut tx = core.db.begin().await?;
         let row: Option<(Uuid, Time)> = sqlx::query_as(
-            "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, audience, circle_id, conversation_id, date, hour)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "INSERT INTO moment_vlogs (user_id, asset_id, poster, caption, audience, circle_id, conversation_id, date, hour,
+                                       adults_only)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (asset_id) DO NOTHING
              RETURNING id, posted_at",
         )
@@ -263,6 +268,7 @@ impl Moments {
         .bind(conversation_id)
         .bind(local.date())
         .bind(local.hour() as i16)
+        .bind(request.adults_only)
         .fetch_optional(&mut *tx)
         .await?;
         let (vlog_id, posted_at) =
@@ -277,7 +283,7 @@ impl Moments {
         tx.commit().await?;
 
         let vlog = self.find_vlog(vlog_id).await?.or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
-        let mut told = self.vlog_audience_ids(&vlog).await?;
+        let mut told = self.shown_marked(vlog.adults_only, self.vlog_audience_ids(&vlog).await?).await?;
         // Their day is open on their other devices too.
         told.push(user_id);
         self.push(told, Push::VlogPosted(Box::new(vlog_ref(vlog.id, user_id)))).await;
@@ -382,6 +388,24 @@ impl Moments {
 
     /// The vlog if `viewer` may see it now, checked live.
     pub(crate) async fn visible_vlog(&self, viewer: Uuid, vlog_id: Uuid) -> AppResult<Option<VlogRow>> {
+        let Some(vlog) = self.reached_vlog(viewer, vlog_id).await? else { return Ok(None) };
+        let shown = !self.kept_by_age(viewer, vlog.user_id, vlog.adults_only).await?;
+        Ok(shown.then_some(vlog))
+    }
+
+    /// [`Self::visible_vlog`] or VLOG_NOT_FOUND; ADULTS_ONLY when only its
+    /// mark keeps it from them.
+    pub(crate) async fn require_visible_vlog(&self, viewer: Uuid, vlog_id: Uuid) -> AppResult<VlogRow> {
+        let reached = self.reached_vlog(viewer, vlog_id).await?;
+        let vlog = reached.or_not_found("VLOG_NOT_FOUND", "vlog not found")?;
+        if self.kept_by_age(viewer, vlog.user_id, vlog.adults_only).await? {
+            return Err(adults_only::refused());
+        }
+        Ok(vlog)
+    }
+
+    /// The vlog if it reaches `viewer`, whatever its mark says.
+    async fn reached_vlog(&self, viewer: Uuid, vlog_id: Uuid) -> AppResult<Option<VlogRow>> {
         let core = &self.core;
         let Some(vlog) = self.find_vlog(vlog_id).await? else { return Ok(None) };
         if vlog.deleted_at.is_some() {
@@ -605,6 +629,7 @@ impl Moments {
                     hour: i32::from(row.hour),
                     r#where: wheres.get(&row.id).map(Where::to_proto).into(),
                     mine,
+                    adults_only: row.adults_only,
                     audience: if mine { audience_enum(row.audience).into() } else { Default::default() },
                     circle_id: row.circle_id.filter(|_| mine).map(|id| id.to_string()).unwrap_or_default(),
                     conversation_id: row.conversation_id.map(|id| id.to_string()).unwrap_or_default(),

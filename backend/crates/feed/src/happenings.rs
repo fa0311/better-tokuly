@@ -95,7 +95,7 @@ impl Feed {
             .filter(|row| row.user_id != viewer)
             .filter_map(|row| row.subject_type.zip(row.subject_id))
             .collect();
-        let withheld = self.core.subjects.withheld_by_source(made, reader.viewer).await?;
+        let withheld = self.core.subjects.withheld(made, reader.viewer).await?;
         let logged: HashSet<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
         let others = wheres.iter().filter(|place| !logged.contains(&place.id)).filter_map(|place| place.subject);
         let mut unlogged = self.core.subjects.map_entries(others, viewer, reader.beyond_log.as_ref()).await?;

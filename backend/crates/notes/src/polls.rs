@@ -10,6 +10,7 @@ use std::{collections::HashMap, time::Duration};
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    adults_only,
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
@@ -281,6 +282,9 @@ impl Notes {
         allowed.retain(|id| people.contains(id) && *id != author && !hidden.contains(id));
         allowed.sort_unstable();
         allowed.dedup();
+        if note.adults_only {
+            allowed = adults_only::who_may_see(&core.db, &allowed).await?;
+        }
         tokuly_identity::users::filter_active(core, &allowed).await
     }
 }

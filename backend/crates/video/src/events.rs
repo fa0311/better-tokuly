@@ -10,7 +10,6 @@
 //! | `video.video.published` | [`VideoEvent`] | a video went live (first time or again) |
 //! | `video.video.unpublished` | [`VideoEvent`] | a published video went back to draft |
 //! | `video.video.visibility_changed` | [`VideoVisibilityChanged`] | a published video got another audience (it stays published), or its owner locked or unlocked their account |
-//! | `video.video.restricted` | [`VideoEvent`] | a published video became age-restricted: it keeps its audience, but what was made from it (a clip, a short from one) reaches adults only |
 //! | `video.video.deleted` | [`VideoEvent`] | a video is gone (owner, channel deletion, takedown, account deletion) |
 //! | `video.video.viewed` | [`VideoViewed`] | a signed-in non-owner viewer's view counted |
 //! | `video.owner.suspended` | [`OwnerSuspended`] | the videos of a suspended account are withheld from everyone else, and so is what was made from them |
@@ -30,7 +29,6 @@ pub const VIDEO_CREATED: &str = "video.video.created";
 pub const VIDEO_PUBLISHED: &str = "video.video.published";
 pub const VIDEO_UNPUBLISHED: &str = "video.video.unpublished";
 pub const VIDEO_VISIBILITY_CHANGED: &str = "video.video.visibility_changed";
-pub const VIDEO_RESTRICTED: &str = "video.video.restricted";
 pub const VIDEO_DELETED: &str = "video.video.deleted";
 pub const VIDEO_VIEWED: &str = "video.video.viewed";
 pub const OWNER_SUSPENDED: &str = "video.owner.suspended";

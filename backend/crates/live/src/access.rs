@@ -11,6 +11,8 @@
 //!   FOLLOWERS streams by followers and friends, FRIENDS by friends,
 //!   CLOSE_FRIENDS by the owner's close friends, CIRCLE by that circle's
 //!   members (shown to them as FOLLOWERS), PRIVATE by nobody else;
+//! - a stream marked for adults only is for its owner and for accounts of 18
+//!   and over in every one of these (`tokuly_core::adults_only`);
 //! - being *listed* is narrower: a channel page lists PUBLIC and NO_FEED
 //!   streams (plus the audiences above the viewer is in), the directories
 //!   ("live now", upcoming) PUBLIC ones of owners who are not locked, the
@@ -46,7 +48,13 @@ pub const ENDED: i32 = 3;
 /// (the owner's own view of their channel is a different query).
 macro_rules! listed {
     () => {
-        concat!("(NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ", tokuly_video::reach!("s", "1, 2"), ")")
+        concat!(
+            "(NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ",
+            tokuly_video::reach!("s", "1, 2"),
+            " AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
+            ")"
+        )
     };
 }
 
@@ -54,7 +62,13 @@ macro_rules! listed {
 /// (subscriptions, friends): public, or shared with an audience they are in.
 macro_rules! in_feed {
     () => {
-        concat!("(NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ", tokuly_video::reach!("s", "1"), ")")
+        concat!(
+            "(NOT s.suspended AND NOT (s.owner_id = ANY($3)) AND ",
+            tokuly_video::reach!("s", "1"),
+            " AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
+            ")"
+        )
     };
 }
 
@@ -62,7 +76,11 @@ macro_rules! in_feed {
 /// directories shown to everyone).
 macro_rules! public_stream {
     () => {
-        "(s.visibility = 1 AND NOT s.suspended AND NOT s.owner_locked AND NOT (s.owner_id = ANY($3)))"
+        concat!(
+            "(s.visibility = 1 AND NOT s.suspended AND NOT s.owner_locked AND NOT (s.owner_id = ANY($3)) AND ",
+            tokuly_core::adults_only_shown!("s", "owner_id"),
+            ")"
+        )
     };
 }
 
@@ -77,9 +95,16 @@ pub struct StreamFacts {
     pub suspended: bool,
     /// The owner's account is locked, as this domain's copy knows it.
     pub owner_locked: bool,
+    pub adults_only: bool,
 }
 
 impl StreamFacts {
+    /// Whether something keeps the stream from a viewer in its audience: a
+    /// suspension, a block, or its mark for adults only.
+    fn hidden_from(&self, viewer: &Viewer) -> bool {
+        self.suspended || viewer.hides(self.owner_id) || !viewer.may_see_marked(self.owner_id, self.adults_only)
+    }
+
     /// The owner, whether the stream is open to everyone with the link,
     /// and the copy of the owner's lock (for `Viewer::drop_locked`).
     pub fn lock_facts(&self) -> (Uuid, bool, bool) {
@@ -92,7 +117,7 @@ pub fn can_watch(viewer: &Viewer, stream: &StreamFacts) -> bool {
     if viewer.is(stream.owner_id) {
         return true;
     }
-    if stream.suspended || viewer.hides(stream.owner_id) {
+    if stream.hidden_from(viewer) {
         return false;
     }
     viewer.reaches(
@@ -112,7 +137,7 @@ pub async fn can_watch_now(core: &Core, viewer: &Viewer, stream: &StreamFacts) -
 
 /// Whether the stream is listed for the viewer on its channel page ([`listed!`]).
 pub fn sees_listed(viewer: &Viewer, stream: &StreamFacts) -> bool {
-    if stream.suspended || viewer.hides(stream.owner_id) {
+    if stream.hidden_from(viewer) {
         return false;
     }
     let open = matches!(stream.visibility, PUBLIC | NO_FEED);
@@ -185,7 +210,19 @@ mod tests {
     use super::*;
 
     fn facts(owner_id: Uuid, visibility: i32) -> StreamFacts {
-        StreamFacts { owner_id, visibility, circle_id: None, suspended: false, owner_locked: false }
+        StreamFacts { owner_id, visibility, circle_id: None, suspended: false, owner_locked: false, adults_only: false }
+    }
+
+    #[test]
+    fn a_stream_for_adults_is_its_owners_and_adults() {
+        let owner = Uuid::now_v7();
+        let stream = StreamFacts { adults_only: true, ..facts(owner, PUBLIC) };
+        let someone = Viewer { user_id: Some(Uuid::now_v7()), following: vec![owner], ..Default::default() };
+        assert!(can_watch(&someone.of_age(), &stream) && sees_listed(&someone.of_age(), &stream));
+        assert!(can_watch(&Viewer { user_id: Some(owner), ..Default::default() }, &stream));
+        for viewer in [someone, Viewer::anonymous()] {
+            assert!(!can_watch(&viewer, &stream) && !sees_listed(&viewer, &stream));
+        }
     }
 
     #[test]

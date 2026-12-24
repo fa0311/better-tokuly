@@ -257,7 +257,7 @@ impl Notify {
             }
             None => job,
         };
-        if !self.core.subjects.withheld_by_source(job.subject, Some(job.user_id)).await?.is_empty() {
+        if !self.core.subjects.withheld(job.subject, Some(job.user_id)).await?.is_empty() {
             // What it was made from closed or was restricted while the push waited.
             return Ok(report);
         }

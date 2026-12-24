@@ -61,7 +61,6 @@ fn video_doc(video: &VideoRow, channel: &ChannelRow) -> SearchDoc {
             "duration_seconds": video.duration_seconds,
             "category": video.category,
             "game": video.game,
-            "age_restricted": video.age_restricted,
             "origin": video.origin,
         }),
     }

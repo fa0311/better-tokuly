@@ -88,12 +88,12 @@ pub trait ClipDirectory: Send + Sync + 'static {
     async fn clip_of(&self, user_id: Uuid, clip_id: &str) -> AppResult<Option<ClipMedia>>;
 
     /// Of `played` (a clip and the media a short posted from it plays),
-    /// the media `viewer` (`None`: a guest) may not play today: the clip's
-    /// source is age-restricted and they are not an adult, or the clip is
-    /// gone (the short is about to go with it, `live.clip.deleted`). A
-    /// short has no age restriction of its own: it follows its clip at
-    /// every read. A clip that plays other media withholds nothing.
-    async fn withheld(&self, viewer: Option<Uuid>, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
+    /// the media `viewer` may not play today: the clip or its source is for
+    /// adults only and they are none, or the clip is gone (the short is about
+    /// to go with it, `live.clip.deleted`). Beside its own mark a short
+    /// follows its clip's at every read. A clip that plays other media
+    /// withholds nothing.
+    async fn withheld(&self, viewer: &access::Viewer, played: &[(Uuid, Uuid)]) -> AppResult<HashSet<Uuid>>;
 
     /// Of `clip_ids`, the clips whose source does not reach `viewer` right
     /// now: made private or narrowed since, its owner locked, suspended or in a block with them. A short that
@@ -122,7 +122,7 @@ pub struct ClipReach {
     /// Whom it does not reach in any case: a block between them and the
     /// source's owner.
     pub hidden: HashSet<Uuid>,
-    /// Only adults: its source is age-restricted.
+    /// Only adults: it or its source is marked so.
     pub adults_only: bool,
 }
 

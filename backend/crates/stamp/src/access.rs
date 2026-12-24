@@ -48,13 +48,17 @@ pub struct PackFacts {
     /// `None` for official packs.
     pub creator_id: Option<Uuid>,
     pub official: bool,
+    /// Marked as for adults only (`tokuly_core::adults_only`).
+    pub adults_only: bool,
 }
 
-/// What a viewer holds of a pack.
+/// What a viewer holds of a pack, and whether it may be shown to them for their age.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Holding {
     pub installed: bool,
     pub owned: bool,
+    /// 18 or over by their birthdate.
+    pub of_age: bool,
 }
 
 impl Viewer {
@@ -72,6 +76,11 @@ impl Viewer {
         self.manages(pack) || self.moderator
     }
 
+    /// Whether only the pack's mark as for adults keeps it from the viewer.
+    pub fn kept_by_age(&self, pack: &PackFacts, holding: Holding) -> bool {
+        pack.adults_only && !holding.of_age && !self.sees_unapproved(pack)
+    }
+
     /// May open the pack: published packs are public; anything else is for
     /// the people who manage or hold it, and for moderators. A pack that was
     /// taken down is gone for everyone but its managers and moderators.
@@ -79,6 +88,12 @@ impl Viewer {
         if self.sees_unapproved(pack) {
             return true;
         }
+        !self.kept_by_age(pack, holding) && Self::reaches(pack, holding)
+    }
+
+    /// Whether the pack is open to somebody who holds `holding` and does not
+    /// manage it, whatever its mark says.
+    pub fn reaches(pack: &PackFacts, holding: Holding) -> bool {
         match pack.status {
             status::PUBLISHED => true,
             status::REMOVED => false,
@@ -95,6 +110,9 @@ impl Viewer {
         if self.manages(pack) {
             return true;
         }
+        if self.kept_by_age(pack, holding) {
+            return false;
+        }
         let free_in_store = pack.status == status::PUBLISHED && pack.price == 0;
         approved && (free_in_store || holding.installed || holding.owned)
     }
@@ -103,6 +121,9 @@ impl Viewer {
     pub fn can_install(&self, pack: &PackFacts, holding: Holding) -> InstallCheck {
         if pack.status == status::REMOVED {
             return InstallCheck::Unavailable;
+        }
+        if self.kept_by_age(pack, holding) {
+            return InstallCheck::AdultsOnly;
         }
         if self.manages(pack) || holding.owned || holding.installed {
             return InstallCheck::Allowed;
@@ -122,6 +143,8 @@ pub enum InstallCheck {
     PurchaseRequired,
     /// Not in the store (or taken down) and not held by the viewer.
     Unavailable,
+    /// Marked as for adults only, and the viewer is not one.
+    AdultsOnly,
 }
 
 /// Listing and stamp text can change in every status but IN_REVIEW, so that
@@ -167,12 +190,12 @@ mod tests {
     use super::*;
 
     fn pack(pack_status: i32, price: i32, creator: Option<Uuid>) -> PackFacts {
-        PackFacts { status: pack_status, price, creator_id: creator, official: creator.is_none() }
+        PackFacts { status: pack_status, price, creator_id: creator, official: creator.is_none(), adults_only: false }
     }
 
-    const NOTHING: Holding = Holding { installed: false, owned: false };
-    const INSTALLED: Holding = Holding { installed: true, owned: false };
-    const OWNED: Holding = Holding { installed: false, owned: true };
+    const NOTHING: Holding = Holding { installed: false, owned: false, of_age: false };
+    const INSTALLED: Holding = Holding { installed: true, owned: false, of_age: false };
+    const OWNED: Holding = Holding { installed: false, owned: true, of_age: false };
 
     #[test]
     fn creators_manage_their_packs_and_admins_the_official_ones() {

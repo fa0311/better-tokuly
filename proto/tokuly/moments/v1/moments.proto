@@ -265,6 +265,8 @@ message Moment {
   MomentAudience audience = 16;
   // Where it was taken, when it says so (never while locked).
   tokuly.common.v1.Where where = 17;
+  // For adults only: shown to its owner and to accounts of 18 and over.
+  bool adults_only = 18;
 }
 
 message MomentReaction {
@@ -320,6 +322,8 @@ message PostMomentRequest {
   // where `PrivacySettings.share_posts_on_map` is; while that setting is off
   // nothing is recorded either way.
   bool on_map = 7;
+  // For adults only: others see it from 18 on (docs/product.md).
+  bool adults_only = 8;
 }
 
 message PostMomentResponse {
@@ -545,6 +549,8 @@ message Vlog {
   // With VLOG_AUDIENCE_GROUP: the group chat. Everyone who sees the vlog is in
   // it (its owner may have left).
   string conversation_id = 13;
+  // For adults only: shown to its owner and to accounts of 18 and over.
+  bool adults_only = 14;
 }
 
 message PostVlogRequest {
@@ -563,6 +569,8 @@ message PostVlogRequest {
   bool on_map = 6;
   // With VLOG_AUDIENCE_GROUP: a group chat the caller is in.
   string conversation_id = 7;
+  // For adults only: others see it from 18 on (docs/product.md).
+  bool adults_only = 8;
 }
 
 message PostVlogResponse {
