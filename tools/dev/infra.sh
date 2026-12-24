@@ -76,13 +76,13 @@ if [ "$PLATFORM" = darwin-arm64 ]; then
   BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
   : "${PG_BIN:=$BREW_PREFIX/opt/postgresql@18/bin}"
   PG_LOCALE=en_US.UTF-8
-  # macOS's System V semaphores are few; the backend's pools need far fewer.
-  PG_MAX_CONNECTIONS=100
 else
   : "${PG_BIN:=$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}"
   PG_LOCALE=C.UTF-8
-  PG_MAX_CONNECTIONS=300
 fi
+# Three quarters are for test runs, which share them out (backend/crates/testkit/src/machine.rs), the rest
+# for servers, each of which takes up to 22.
+PG_MAX_CONNECTIONS=500
 
 NATS_VERSION=2.15.3
 MEILI_VERSION=1.57.0
@@ -267,6 +267,7 @@ start() { # name command...
 # that took the PID since. Every kill is logged with who asked.
 stop() {
   local name="$1" pid started
+  if [ "$name" = postgres ]; then stop_postgres; return; fi
   [ -f "$RUN/$name.pid" ] || return 0
   pid="$(cat "$RUN/$name.pid")"; started="$(cat "$RUN/$name.start" 2>/dev/null || true)"
   if kill -0 "$pid" 2>/dev/null; then
@@ -297,6 +298,12 @@ postgres_alive() {
     || "$PG_BIN/pg_isready" -q -t 10 -h 127.0.0.1 -p "$P_POSTGRES"
 }
 
+stop_postgres() {
+  postgres_alive || return 0
+  echo "$(date '+%F %T') infra.sh stop postgres, asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
+  "$PG_BIN/pg_ctl" -D "$DATA/postgres" -m fast stop >/dev/null && echo "  stopped postgres"
+}
+
 up_postgres() {
   local dir="$DATA/postgres"
   if [ ! -f "$dir/PG_VERSION" ]; then
@@ -305,15 +312,20 @@ up_postgres() {
 port = $P_POSTGRES
 listen_addresses = '127.0.0.1'
 unix_socket_directories = '/tmp'
-max_connections = $PG_MAX_CONNECTIONS
 shared_buffers = 512MB
 EOF
   fi
   if ! postgres_alive; then
-    "$DETACHED" "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" -w start >/dev/null
+    # Given here and not in the file, so that a data directory of any age gets it. On macOS the server
+    # does not start in a shell that names no locale.
+    LC_ALL="$PG_LOCALE" "$DETACHED" "$PG_BIN/pg_ctl" -D "$dir" -l "$LOGS/postgres.log" \
+      -o "-c max_connections=$PG_MAX_CONNECTIONS" -w start >/dev/null
     echo "  started postgres"
   else
     echo "  postgres already running"
+    local has; has="$("$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "show max_connections" 2>/dev/null || true)"
+    [ "${has:-$PG_MAX_CONNECTIONS}" = "$PG_MAX_CONNECTIONS" ] \
+      || echo "  postgres allows $has connections, not $PG_MAX_CONNECTIONS: \`tools/dev/infra.sh restart postgres\` once nobody uses it"
   fi
   postgres_alive && protect "$(head -1 "$dir/postmaster.pid")"
   "$PG_BIN/psql" -h 127.0.0.1 -p "$P_POSTGRES" -U tokuly -d postgres -tAc "select 1 from pg_database where datname='tokuly'" | grep -q 1 \
@@ -454,11 +466,7 @@ up() {
 }
 
 down() {
-  for s in edge tiles livekit mediamtx mailpit meili clickhouse rustfs nats valkey; do stop "$s"; done
-  if postgres_alive; then
-    echo "$(date '+%F %T') infra.sh down: postgres, asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
-    "$PG_BIN/pg_ctl" -D "$DATA/postgres" -m fast stop >/dev/null && echo "  stopped postgres"
-  fi
+  for s in edge tiles livekit mediamtx mailpit meili clickhouse rustfs nats valkey postgres; do stop "$s"; done
 }
 
 status() {

@@ -51,10 +51,24 @@ RPC is called in-process through the real authentication middleware.
 Everything a module's tests create on the shared infrastructure (a PostgreSQL and a ClickHouse
 database, NATS subjects and streams, buckets, search indexes, the Valkey database) is named
 after its run, `<started unix time>_<random id>`, and removed when the binary exits, passed or
-panicked. Leftovers of killed runs are swept at the next start once they are six hours old;
-only names of that shape are ever touched, never a dev API's. Use the run's buckets through
+panicked. What a killed run left is removed by the next run that starts on the machine: each run holds a
+lock on a file that lists its names, and the system lets go of it when the process ends. Leftovers without
+such a file (another machine's) go once they are six hours old. Only names of that shape are ever touched,
+never a dev API's. Use the run's buckets through
 `app.core.storage` and give `search_index_prefix()` to the search config so the indexes are
 cleaned up with the rest.
+
+Any number of test runs may go at once on one machine: together they leave a quarter of PostgreSQL's
+`max_connections`, and fifty at least, to the servers beside them. A test takes one of the machine's seats in
+`TestApp::start`, before it connects. A seat is worth 16 connections, the most a test may hold (three cores),
+so there are 23 at the 500 of `tools/dev/infra.sh`. It is free again when the test has ended and its
+connections are closed, or when its process is gone, however it ended (`crates/testkit/src/machine.rs`).
+
+- A run needs no smaller pool, fewer threads or a turn agreed on with others. A test that waits longer than
+  twenty seconds for a seat says who has them, and one that held more than 16 connections is named.
+- When PostgreSQL refuses a connection all the same, the test's error says which databases have the others: a
+  server somebody left running, or runs of a branch from before the seats.
+
 The pre-PR self-check for a backend change is [`backend/checklist.md`](backend/checklist.md).
 
 ## Web

@@ -9,14 +9,14 @@
 //! (`places::a_place_is_saved` → `places`), which libtest gives the thread a
 //! test runs on; a binary whose tests are not in modules has one environment.
 //!
-//! - start-up: sweep what crashed runs left behind ([`run::STALE_AFTER`]),
-//!   once per process, then create the module's resources;
+//! - start-up: remove what killed runs left behind ([`crate::machine`]), once
+//!   per process, then create the module's resources;
 //! - exit: remove them again ([`run::at_exit`]), whether the tests passed or
 //!   panicked. Each removal is bounded by [`REMOVE_TIMEOUT`], so a service
 //!   that went away cannot hang the end of `cargo test`.
 use std::{
     collections::HashMap,
-    sync::{Mutex, Once, OnceLock},
+    sync::{Mutex, OnceLock},
     time::Duration,
 };
 
@@ -25,7 +25,9 @@ use futures::StreamExt as _;
 use tokuly_core::config::Config;
 
 use crate::{
-    buckets, clickhouse, nats, postgres,
+    buckets, clickhouse,
+    machine::{Gone, Machine, Presence},
+    nats, postgres,
     run::{self, Run},
     search_indexes, valkey,
 };
@@ -91,6 +93,17 @@ pub(crate) fn base_config() -> Config {
     EnvConfig::parse_from(args).core
 }
 
+/// The process among the others of this machine.
+static PRESENCE: tokio::sync::OnceCell<Presence> = tokio::sync::OnceCell::const_new();
+
+/// The machine whose server the tests of this process use.
+pub(crate) fn machine(base: &Config) -> &'static Machine {
+    static MACHINE: OnceLock<Machine> = OnceLock::new();
+    MACHINE.get_or_init(|| {
+        Machine::of(&base.database_url).expect("testkit: a directory that the test runs of this machine share")
+    })
+}
+
 /// The run of the calling test's module.
 pub(crate) fn run() -> &'static Run {
     &scope().run
@@ -109,17 +122,23 @@ pub(crate) fn get(migrations: &[&str]) -> &'static TestEnv {
     })
 }
 
-fn block_on<F: Future>(future: F) -> F::Output {
+pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread().enable_all().build().expect("testkit: runtime").block_on(future)
 }
 
 async fn set_up(migrations: Vec<String>, run: &Run) -> TestEnv {
-    static SWEPT: Once = Once::new();
     let base = base_config();
-    let mut first = false;
-    SWEPT.call_once(|| first = true);
-    if first {
-        sweep(&base).await;
+    let mut left = None;
+    let presence = PRESENCE
+        .get_or_init(async || {
+            let (presence, gone) = machine(&base).enter(run::unix_now()).await;
+            left = Some(gone);
+            presence
+        })
+        .await;
+    presence.owns(run);
+    if let Some(gone) = left {
+        sweep(&base, gone).await;
     }
     // Registered before anything exists, so a setup that panics half-way is
     // cleaned up too. (Only the first registration counts.)
@@ -150,27 +169,35 @@ async fn set_up(migrations: Vec<String>, run: &Run) -> TestEnv {
     TestEnv { cfg, clickhouse, buckets }
 }
 
-/// Removes leftovers of crashed runs. Best effort: a service that is down
-/// shows up when the run creates its own resources there.
-async fn sweep(base: &Config) {
-    let now = run::unix_now();
-    let _ = tokio::join!(
-        postgres::sweep(base, now),
-        nats::sweep(base, now),
-        clickhouse::sweep(base, now),
-        buckets::sweep(base, now),
-        search_indexes::sweep(base, now),
+/// Removes leftovers of killed runs. Best effort: a service that is down
+/// shows up when the run creates its own resources there, and the next run
+/// looks again.
+async fn sweep(base: &Config, gone: Gone) {
+    let (databases, streams, analytics, objects, indexes) = tokio::join!(
+        postgres::sweep(base, &gone),
+        nats::sweep(base, &gone),
+        clickhouse::sweep(base, &gone),
+        buckets::sweep(base, &gone),
+        search_indexes::sweep(base, &gone),
     );
+    if [databases, streams, analytics, objects, indexes].iter().all(Result::is_ok) {
+        gone.forget();
+    }
 }
 
 /// Removes what the modules of this process created.
 async fn remove(base: &Config) {
     // A few at a time: each removal is bounded, and a store asked to empty twenty buckets at
     // once takes longer than that over each.
-    futures::stream::iter(scopes()).for_each_concurrent(4, |scope| remove_scope(base, scope)).await;
+    let removed = futures::stream::iter(scopes()).map(|scope| remove_scope(base, scope)).buffer_unordered(4);
+    let all = removed.fold(true, async |all, removed| all && removed).await;
+    if all && let Some(presence) = PRESENCE.get() {
+        presence.leave();
+    }
 }
 
-async fn remove_scope(base: &Config, scope: &Scope) {
+/// Whether nothing of it is left.
+async fn remove_scope(base: &Config, scope: &Scope) -> bool {
     let run = &scope.run;
     // When setup panicked there is no environment: try everything.
     let env = scope.env.get();
@@ -181,11 +208,14 @@ async fn remove_scope(base: &Config, scope: &Scope) {
         bounded_if(env.is_none_or(|env| env.buckets), buckets::remove(base, run)),
         bounded(search_indexes::remove(base, run)),
     );
-    report("PostgreSQL database", database);
-    report("JetStream streams", streams);
-    report("ClickHouse database", analytics);
-    report("buckets", objects);
-    report("Meilisearch indexes", indexes);
+    let removed = [
+        report("PostgreSQL database", database),
+        report("JetStream streams", streams),
+        report("ClickHouse database", analytics),
+        report("buckets", objects),
+        report("Meilisearch indexes", indexes),
+    ];
+    removed.into_iter().all(|removed| removed)
 }
 
 async fn bounded_if(created: bool, removal: impl Future<Output = anyhow::Result<()>>) -> anyhow::Result<()> {
@@ -196,11 +226,9 @@ async fn bounded(removal: impl Future<Output = anyhow::Result<()>>) -> anyhow::R
     tokio::time::timeout(REMOVE_TIMEOUT, removal).await.unwrap_or_else(|_| Err(anyhow::anyhow!("timed out")))
 }
 
-fn report(what: &str, result: anyhow::Result<()>) {
-    if let Err(e) = result {
-        eprintln!(
-            "testkit: could not remove the test run's {what} ({e:#}); a run after {} h removes it",
-            run::STALE_AFTER.as_secs() / 3600
-        );
+fn report(what: &str, result: anyhow::Result<()>) -> bool {
+    if let Err(e) = &result {
+        eprintln!("testkit: could not remove the test run's {what} ({e:#}); the next run on this machine does");
     }
+    result.is_ok()
 }

@@ -4,10 +4,7 @@ use std::path::PathBuf;
 
 use tokuly_core::config::Config;
 
-use crate::{
-    postgres,
-    run::{self, Run},
-};
+use crate::{machine::Gone, postgres, run::Run};
 
 const HEAD: &str = "tokuly_test_";
 
@@ -62,13 +59,13 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Drops the databases of stale runs; returns how many.
-pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
+/// Drops the databases of runs that are gone; returns how many.
+pub(crate) async fn sweep(cfg: &Config, gone: &Gone) -> anyhow::Result<usize> {
     let server = server(cfg);
     let names: Vec<String> =
         server.query("SELECT name FROM system.databases WHERE startsWith(name, ?)").bind(HEAD).fetch_all().await?;
     let mut dropped = 0;
-    for name in names.iter().filter(|name| run::is_stale(name, HEAD, '_', now)) {
+    for name in names.iter().filter(|name| gone.has(name, HEAD, '_')) {
         if drop_database(&server, name).await.is_ok() {
             dropped += 1;
         }
@@ -79,7 +76,10 @@ pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::{env::base_config, run::STALE_AFTER};
+    use crate::{
+        env::base_config,
+        run::{self, STALE_AFTER},
+    };
 
     pub(crate) async fn exists(cfg: &Config, name: &str) -> bool {
         server(cfg)
@@ -115,7 +115,7 @@ pub(crate) mod tests {
         for name in [&stale, &live, &foreign] {
             create_empty(&cfg, name).await;
         }
-        sweep(&cfg, now).await.unwrap();
+        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
         assert!(!exists(&cfg, &stale).await);
         assert!(exists(&cfg, &live).await);
         assert!(exists(&cfg, &foreign).await);
