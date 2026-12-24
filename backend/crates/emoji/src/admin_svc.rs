@@ -270,6 +270,7 @@ impl EmojiAdminService for Emoji {
                 aliases,
                 license,
                 sensitive: request.sensitive,
+                adults_only: request.adults_only,
                 local_only: request.local_only,
                 author_id,
             };
@@ -299,6 +300,7 @@ impl EmojiAdminService for Emoji {
                 aliases: request.aliases.as_option().map(|list| validate::aliases(&list.aliases)).transpose()?,
                 license: request.license.as_deref().map(validate::license).transpose()?,
                 sensitive: request.sensitive,
+                adults_only: request.adults_only,
                 local_only: request.local_only,
                 ..Default::default()
             };
@@ -727,6 +729,7 @@ mod tests {
             aliases: aliases.iter().map(|alias| alias.to_string()).collect(),
             license: String::new(),
             sensitive: false,
+            adults_only: false,
             local_only: false,
             author_id: None,
             review_note: String::new(),

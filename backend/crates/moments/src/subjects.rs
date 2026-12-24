@@ -15,6 +15,7 @@ use std::{
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     outbound::Localized,
     prelude::*,
@@ -88,10 +89,18 @@ impl Moments {
     }
 }
 
+/// Where a moment and a vlog are marked as for adults only.
+const MOMENT_MARKS: Marks = Marks { table: "moments", owner: "user_id", from_cases: true };
+const VLOG_MARKS: Marks = Marks { table: "moment_vlogs", owner: "user_id", from_cases: true };
+
 struct MomentSubjects(Moments);
 
 #[async_trait]
 impl SubjectResolver for MomentSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(MOMENT_MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
         let Some(moment) = self.0.visible_moment(viewer, id).await? else { return Ok(None) };
@@ -210,6 +219,10 @@ struct VlogSubjects(Moments);
 
 #[async_trait]
 impl SubjectResolver for VlogSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(VLOG_MARKS)
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (Ok(id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
         Ok(self.0.visible_vlog(viewer, id).await?.as_ref().map(vlog_info))
@@ -265,7 +278,7 @@ impl DataExporter for MomentsExporter {
             "moments": section(
                 "SELECT jsonb_build_object('id', m.id, 'date', d.date, 'region', d.region, 'posted_at', m.posted_at,
                         'late_seconds', m.late_seconds, 'retakes', m.retakes, 'caption', m.caption,
-                        'audience', m.audience, 'back', m.back, 'front', m.front,
+                        'audience', m.audience, 'adults_only', m.adults_only, 'back', m.back, 'front', m.front,
                         'deleted_at', m.deleted_at)
                  FROM moments m JOIN moment_days d ON d.id = m.day_id
                  WHERE m.user_id = $1 ORDER BY m.posted_at"
@@ -282,7 +295,7 @@ impl DataExporter for MomentsExporter {
             "vlogs": section(
                 "SELECT jsonb_build_object('id', id, 'date', date, 'hour', hour, 'posted_at', posted_at,
                         'caption', caption, 'audience', audience, 'circle_id', circle_id,
-                        'conversation_id', conversation_id,
+                        'conversation_id', conversation_id, 'adults_only', adults_only,
                         'asset_id', asset_id, 'deleted_at', deleted_at)
                  FROM moment_vlogs WHERE user_id = $1 ORDER BY posted_at"
             ).await?,

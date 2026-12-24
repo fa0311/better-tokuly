@@ -62,25 +62,29 @@ impl HashtagRow {
 }
 
 /// What of each hashtag is hidden from `viewer`: the public shorts carrying
-/// it whose owner is in a block with them, as `(shorts, their views)`.
+/// it whose owner is in a block with them, or that are for adults only and
+/// the viewer may not see those, as `(shorts, their views)`.
 /// Taken off the counts a viewer is shown, so that a count never
-/// disagrees with the page behind it and gives a block away.
+/// disagrees with the page behind it and gives away what was left out.
 pub async fn hidden_uses(
     core: &Core,
     viewer: &Viewer,
     hashtag_ids: &[Uuid],
 ) -> AppResult<std::collections::HashMap<Uuid, (i64, i64)>> {
-    if viewer.blocked.is_empty() || hashtag_ids.is_empty() {
+    if (viewer.blocked.is_empty() && viewer.adult) || hashtag_ids.is_empty() {
         return Ok(Default::default());
     }
     let rows: Vec<(Uuid, i64, i64)> = sqlx::query_as(
         "SELECT u.hashtag_id, count(*), COALESCE(sum(s.view_count), 0)::bigint
          FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-         WHERE u.hashtag_id = ANY($1) AND s.owner_id = ANY($2)
+         WHERE u.hashtag_id = ANY($1)
+           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4))
          GROUP BY u.hashtag_id",
     )
     .bind(hashtag_ids)
     .bind(&viewer.blocked)
+    .bind(viewer.adult)
+    .bind(viewer.user_id)
     .fetch_all(&core.db)
     .await?;
     Ok(rows.into_iter().map(|(id, shorts, views)| (id, (shorts, views))).collect())
@@ -188,7 +192,8 @@ pub fn top_key(hashtag_id: Uuid) -> String {
 }
 
 /// Recomputes which hashtags trend. A hashtag's trend is the summed
-/// `trending` (decayed recent engagement) of the public shorts carrying it;
+/// `trending` (decayed recent engagement) of the public shorts carrying it
+/// that are not for adults only (everybody sees the same ranking);
 /// the top [`TRENDING_SIZE`] carried by at least [`TREND_MIN_CHANNELS`]
 /// channels are ranked. `view_count` is refreshed for every hashtag with
 /// active shorts. Returns how many hashtags trend.
@@ -206,7 +211,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
         "SELECT h.id FROM short_hashtags h
          WHERE h.trend_rank > 0 OR h.trend_score > 0
             OR EXISTS (SELECT 1 FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                       WHERE u.hashtag_id = h.id AND s.listed AND s.trending > 0)
+                       WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0)
          ORDER BY h.tag
          FOR UPDATE OF h",
     )
@@ -218,7 +223,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
          WHERE h.id = ANY($1)
            AND (h.trend_rank > 0 OR h.trend_score > 0)
            AND NOT EXISTS (SELECT 1 FROM short_hashtag_uses u JOIN shorts s ON s.id = u.short_id
-                           WHERE u.hashtag_id = h.id AND s.listed AND s.trending > 0)",
+                           WHERE u.hashtag_id = h.id AND s.listed AND NOT s.adults_only AND s.trending > 0)",
     )
     .bind(&rewritten)
     .execute(&mut *tx)
@@ -227,7 +232,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
         "WITH active AS (
              SELECT u.hashtag_id, sum(s.trending) AS trend, count(DISTINCT s.channel_id) AS channels
              FROM shorts s JOIN short_hashtag_uses u ON u.short_id = s.id
-             WHERE s.listed AND s.trending > 0
+             WHERE s.listed AND NOT s.adults_only AND s.trending > 0
              GROUP BY u.hashtag_id
          ), ranked AS (
              SELECT hashtag_id, trend,

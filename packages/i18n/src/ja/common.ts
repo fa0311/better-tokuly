@@ -24,6 +24,10 @@ export default {
     noPosition: "いまの場所がとどいてないよ",
     hidden: "ゴーストモード中だから、オフにしてあるよ",
   },
+  adultsOnly: {
+    label: "大人向け",
+    hint: "18歳未満の人と、誕生日を登録していない人には見えないよ",
+  },
   nav: {
     map: "マップ",
     chat: "チャット",

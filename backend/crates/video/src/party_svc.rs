@@ -15,7 +15,7 @@ use tokuly_proto::{
 
 use crate::{
     Video,
-    access::{self, Viewer},
+    access::Viewer,
     party::{self, Caller, MemberRow, PartyRow, ROLE_COHOST, ROLE_HOST, ROLE_MEMBER},
     playlists, validate,
     videos::{self, VideoRow},
@@ -29,8 +29,10 @@ fn member_not_found() -> AppError {
     AppError::not_found("PARTY_MEMBER_NOT_FOUND", "no such member in this watch party")
 }
 
-fn playback_blocked(message: &'static str) -> AppError {
-    AppError::denied("PLAYBACK_BLOCKED", message)
+/// Fails unless there is something to play yet.
+fn ensure_playable(video: &VideoRow) -> AppResult<()> {
+    ensure!(video.is_ready(), denied, "PLAYBACK_BLOCKED", "the video is not ready to play");
+    Ok(())
 }
 
 impl Video {
@@ -43,29 +45,13 @@ impl Video {
         }
     }
 
-    /// Fails unless `viewer` could press play on `video` right now.
-    async fn ensure_playable(&self, viewer: &Viewer, video: &VideoRow) -> AppResult<()> {
-        if !video.is_ready() {
-            return Err(playback_blocked("the video is not ready to play"));
-        }
-        match access::age_block(&self.core, viewer, video.owner_id, video.age_restricted).await? {
-            Some(_) => Err(playback_blocked("this video is age-restricted")),
-            None => Ok(()),
-        }
-    }
-
     /// Whether `viewer` may take a seat in a party playing `video_id`: they
     /// must be able to watch the video and to play it.
     async fn party_admission(&self, viewer: &Viewer, video_id: Uuid) -> AppResult<()> {
         let missing = || AppError::not_found("VIDEO_NOT_FOUND", "video not found");
         let video = videos::find_by_id(&self.core, video_id).await?.ok_or_else(missing)?;
-        ensure!(
-            viewer.can_watch_now(&self.core, &video.facts()).await?,
-            not_found,
-            "VIDEO_NOT_FOUND",
-            "video not found"
-        );
-        self.ensure_playable(viewer, &video).await
+        viewer.ensure_watches(&self.core, &video.facts()).await?;
+        ensure_playable(&video)
     }
 
     /// The party as `viewer` sees it. The video card is only filled in for
@@ -161,7 +147,7 @@ impl WatchPartyService for Video {
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let req = request.to_owned_message();
             let video = videos::find_watchable(core, &viewer, &req.video_id).await?;
-            self.ensure_playable(&viewer, &video).await?;
+            ensure_playable(&video)?;
             let playlist_id = match req.playlist_id.trim() {
                 "" => None,
                 reference => Some(playlists::resolve(core, &viewer, reference).await?.id),
@@ -511,7 +497,7 @@ impl WatchPartyService for Video {
             let req = request.to_owned_message();
             let party_id = Uuid::parse_str(req.party_id.trim()).map_err(|_| party::not_found())?;
             let video = videos::find_watchable(core, &viewer, &req.video_id).await?;
-            self.ensure_playable(&viewer, &video).await?;
+            ensure_playable(&video)?;
             // Unset keeps the playlist, an empty string clears it.
             let playlist_change = match req.playlist_id.as_deref().map(str::trim) {
                 None => None,

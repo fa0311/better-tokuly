@@ -3,6 +3,7 @@ import { isNotFound, type moments } from "@tokuly/api";
 import { whereQuery } from "@tokuly/core/map";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Suspense } from "react";
+import { AdultsRating } from "#/components/adults-rating";
 import { nameOf, UserName } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -44,6 +45,7 @@ export function MomentScreen({ momentId }: { momentId: string }) {
         )
       ) : (
         <div className="flex flex-col gap-4" data-testid="moment-detail">
+          <AdultsRating on={moment.adultsOnly} />
           <div className="flex items-center gap-2.5">
             <Avatar user={moment.author} size="md" />
             <p className="min-w-0 flex-1 truncate font-black">

@@ -1172,7 +1172,7 @@ service MiniAppService {
   // it: the approved copy, or with `draft` the caller's own draft. Errors:
   // MINI_APP_NOT_FOUND (never approved, deleted, its application is
   // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF,
-  // MINI_APP_ADULTS_ONLY (it is for adults only, and the caller is under 18
+  // ADULTS_ONLY (it is for adults only, and the caller is under 18
   // or has no birthdate; every call that opens one says so).
   rpc GetMiniApp(GetMiniAppRequest) returns (GetMiniAppResponse);
   // The approved mini apps people can open, most recently approved first:

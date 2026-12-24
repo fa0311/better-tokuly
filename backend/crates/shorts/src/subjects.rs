@@ -14,6 +14,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use tokuly_core::{
+    adults_only::Marks,
     export::DataExporter,
     ids::Refs,
     prelude::*,
@@ -28,6 +29,9 @@ use crate::{
     shorts::{self, ShortRow, short_columns},
     signals,
 };
+
+/// Where a short is marked as for adults only.
+pub const MARKS: Marks = Marks { table: "shorts", owner: "owner_id", from_cases: true };
 
 /// Registers the resolver and the exporter. Called once from `Shorts::new`.
 pub(crate) fn register(core: &Core, clips: Clips) {
@@ -60,6 +64,10 @@ impl ShortSubjects {
 
 #[async_trait]
 impl SubjectResolver for ShortSubjects {
+    fn marks(&self) -> Option<Marks> {
+        Some(MARKS)
+    }
+
     /// `id` is the short's UUID or short ID.
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
@@ -81,9 +89,9 @@ impl SubjectResolver for ShortSubjects {
     }
 
     /// A short stays reportable for whoever was told of a mention in it, and,
-    /// while the age restriction of the clip's source keeps it from them, for
-    /// whoever had it in front of them before. For anyone else there is no
-    /// such short: a report must not tell them that there is.
+    /// while only a mark as for adults keeps it from them, for whoever had it
+    /// in front of them before. For anyone else there is no such short: a
+    /// report must not tell them that there is.
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
         let was_told = viewer.is_some_and(|user_id| short.mentions_told.contains(&user_id));
@@ -91,7 +99,7 @@ impl SubjectResolver for ShortSubjects {
         let clips = self.clips.read().clone();
         let reportable = was_told
             || shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?
-            || (shorts::reaches_now(&self.core, clips.as_deref(), &viewer, &short).await?
+            || (shorts::can_watch_now(&self.core, clips.as_deref(), &viewer.of_age(), &short).await?
                 && signals::was_shown(&self.core, &viewer, short.id).await?);
         Ok(reportable.then(|| Self::info(&short, false)))
     }
@@ -203,7 +211,7 @@ impl DataExporter for ShortsExporter {
                 "SELECT jsonb_build_object('id', s.id, 'short_id', s.short_id, 'channel_id', s.channel_id,
                         'caption', s.caption, 'hashtags', s.hashtags,
                         'mentions', (SELECT COALESCE(jsonb_agg(m -> 'handle'), '[]') FROM jsonb_array_elements(s.mentions) m),
-                        'visibility', s.visibility, 'status', s.status, 'comments_enabled', s.comments_enabled,
+                        'visibility', s.visibility, 'adults_only', s.adults_only, 'status', s.status, 'comments_enabled', s.comments_enabled,
                         'allow_remix', s.allow_remix, 'allow_duet', s.allow_duet, 'cover', s.cover,
                         'duration_seconds', s.duration_seconds, 'width', s.width, 'height', s.height,
                         'sound', (SELECT jsonb_build_object('id', d.id, 'kind', d.kind, 'title', d.title, 'artist', d.artist)

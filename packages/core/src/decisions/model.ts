@@ -11,6 +11,7 @@ const TITLES: Partial<Record<admin.ModerationActionKind, string>> = {
   [Kind.SUSPEND]: "SUSPEND",
   [Kind.BAN]: "BAN",
   [Kind.HOLD]: "HOLD",
+  [Kind.MARK_ADULTS_ONLY]: "MARK_ADULTS_ONLY",
 };
 
 /** What was decided, as a key of the `decisions` strings. */

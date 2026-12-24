@@ -16,6 +16,7 @@ import { clipTitleRule } from "@tokuly/core/live/rules";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -99,14 +100,14 @@ function ClipForm({
 }: {
   defaultTitle: string;
   duration: number;
-  onSubmit(title: string): Promise<unknown>;
+  onSubmit(clip: { title: string; adultsOnly: boolean }): Promise<unknown>;
 }) {
   const { t } = useTranslation("live");
   const form = useAppForm({
-    defaultValues: { title: defaultTitle.slice(0, CLIP_TITLE_LENGTH) },
+    defaultValues: { title: defaultTitle.slice(0, CLIP_TITLE_LENGTH), adultsOnly: false },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await onSubmit(value.title.trim());
+        await onSubmit(value);
       } catch (error) {
         showRefusal(formApi, error, { CLIP_TITLE_INVALID: "title" }, "live");
       }
@@ -123,6 +124,16 @@ function ClipForm({
               maxLength={CLIP_TITLE_LENGTH}
               hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
             />
+          )}
+        </form.AppField>
+
+        <form.AppField name="adultsOnly">
+          {(field) => (
+            <field.Control>
+              {(adultsOnly: boolean, change) => (
+                <AdultsOnlySwitch checked={adultsOnly} onChange={change} />
+              )}
+            </field.Control>
           )}
         </form.AppField>
 
@@ -233,7 +244,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
       <ClipForm
         defaultTitle={video.summary?.title ?? ""}
         duration={end - start}
-        onSubmit={(title) => create.mutateAsync(clipRequest({ videoId }, title, { start, end }))}
+        onSubmit={(clip) => create.mutateAsync(clipRequest({ videoId }, clip, { start, end }))}
       />
     </>
   );
@@ -287,9 +298,7 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
       <ClipForm
         defaultTitle={summary.title}
         duration={range.end - range.start}
-        onSubmit={(title) =>
-          create.mutateAsync(clipRequest({ streamId: summary.id }, title, range))
-        }
+        onSubmit={(clip) => create.mutateAsync(clipRequest({ streamId: summary.id }, clip, range))}
       />
     </>
   );

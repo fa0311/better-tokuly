@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, isNotFound, live, video } from "@tokuly/api";
+import { common, isNotFound, live } from "@tokuly/api";
 import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
 import { clipTitleRule } from "@tokuly/core/live/rules";
-import { blockKind } from "@tokuly/core/video";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -116,6 +116,7 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
 
   return (
     <div data-testid="clip-page" data-status={clip.status}>
+      <AdultsRating on={clip.adultsOnly} />
       {clip.status === ClipStatus.READY && clip.playback ? (
         <VideoPlayer
           source={clip.playback}
@@ -124,8 +125,6 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
           autoPlay
           shortcuts
         />
-      ) : clip.playbackBlock !== video.PlaybackBlock.UNSPECIFIED ? (
-        <ClipBlocked clip={clip} />
       ) : (
         <div className="grid aspect-video w-full place-items-center rounded-2xl bg-surface-3 p-6 text-center">
           {clip.status === ClipStatus.FAILED ? (
@@ -266,26 +265,6 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
       />
-    </div>
-  );
-}
-
-/** What stands in for the player when the clip's source may not be played by the caller (an age-restricted video). */
-function ClipBlocked({ clip }: { clip: live.Clip }) {
-  const { t } = useTranslation("video");
-  const kind = blockKind({ playbackBlock: clip.playbackBlock, summary: undefined });
-  return (
-    <div
-      data-testid="clip-blocked"
-      className="grid aspect-video w-full place-items-center rounded-2xl bg-surface-3 p-6 text-center"
-    >
-      <div className="flex flex-col items-center gap-2 text-ink-soft">
-        <p className="text-4xl" aria-hidden>
-          🔞
-        </p>
-        <p className="font-black">{t(`watch.blocked.${kind}Title`)}</p>
-        <p className="text-sm">{t(`watch.blocked.${kind}Body`)}</p>
-      </div>
     </div>
   );
 }

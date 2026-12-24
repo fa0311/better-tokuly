@@ -1,4 +1,3 @@
-import { Switch } from "@base-ui/react/switch";
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
@@ -9,6 +8,7 @@ import {
 } from "@tokuly/core/map";
 import { MapPin } from "lucide-react";
 import { useState } from "react";
+import { PostSwitch } from "#/components/post-switch";
 import { reportFreshFix } from "#/features/map/own-location";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
@@ -57,37 +57,19 @@ export function OnTheMapSwitch({
   if (offered === false) return null;
   const closed = idle || Boolean(refused);
   return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the switch renders the control inside this label.
-    <label
+    <PostSwitch
       data-testid="on-the-map"
-      className={cn(
-        "flex min-h-12 items-center gap-3 rounded-2xl px-3 py-1.5",
-        dark ? "bg-white/15" : "bg-surface-2",
-        // Its room is there while that is read.
-        offered === undefined && "invisible",
-        closed && "opacity-50",
-        className,
+      icon={MapPin}
+      label={t("onTheMap.label")}
+      hint={t(
+        idle ? "onTheMap.later" : (refused ?? (startedOff ? "onTheMap.hidden" : "onTheMap.hint")),
       )}
-    >
-      <MapPin className={cn("size-5 shrink-0", dark ? "text-white" : "text-coral")} />
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block text-sm font-black">{t("onTheMap.label")}</span>
-        <span className={cn("block text-xs", dark ? "text-white/80" : "text-ink-soft")}>
-          {t(
-            idle
-              ? "onTheMap.later"
-              : (refused ?? (startedOff ? "onTheMap.hidden" : "onTheMap.hint")),
-          )}
-        </span>
-      </span>
-      <Switch.Root
-        checked={onMap && !idle}
-        onCheckedChange={choose}
-        disabled={closed || !offered}
-        className="relative h-7 w-12 shrink-0 rounded-full border-2 border-ink bg-surface-3 transition-colors data-[checked]:bg-lime"
-      >
-        <Switch.Thumb className="block size-5 translate-x-0.5 rounded-full border-2 border-ink bg-surface transition-transform duration-200 ease-bounce data-[checked]:translate-x-[1.35rem]" />
-      </Switch.Root>
-    </label>
+      checked={onMap && !idle}
+      onChange={choose}
+      disabled={closed || !offered}
+      dark={dark}
+      // Its room is there while that is read.
+      className={cn(offered === undefined && "invisible", className)}
+    />
   );
 }

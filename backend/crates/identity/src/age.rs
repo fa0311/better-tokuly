@@ -2,7 +2,7 @@
 //!
 //! An account's settings never start or change by its age. What the age still
 //! decides (`docs/product.md`, "One Tokuly for every age") follows the age
-//! today: [`is_minor`], [`minors_among`]. An account that has not given its
+//! today: [`is_minor`]. An account that has not given its
 //! birthdate yet counts as a minor until it does; a bot goes by its owner.
 //!
 //! Neither says who reaches whom: that is everybody's same rule, whatever the
@@ -14,11 +14,11 @@
 //! until that birthday, from midnight in the account's time zone: its
 //! sessions reach signing in and out, `GetMe` and the deletion of the
 //! account only (`tokuly_core::auth::reachable_while_too_young`).
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use chrono_tz::Tz;
-use sqlx::{PgConnection, PgExecutor};
+use sqlx::PgExecutor;
 use tokuly_core::{
     calendar::{day_of, start_of_day},
     prelude::*,
@@ -175,40 +175,8 @@ pub fn adult_if_born_by(today: NaiveDate) -> NaiveDate {
 /// Whether the limits for minors apply to `user_id` today. An unknown
 /// account counts as a minor.
 pub async fn is_minor(core: &Core, user_id: Uuid) -> AppResult<bool> {
-    let adults = adults_among(&core.db, &[user_id]).await?;
-    Ok(!adults.contains(&user_id))
-}
-
-/// The members of `user_ids` the limits for minors apply to today (unknown
-/// IDs included).
-pub async fn minors_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let adults = adults_among(&core.db, user_ids).await?;
-    Ok(user_ids.iter().copied().filter(|id| !adults.contains(id)).collect())
-}
-
-/// [`minors_among`] inside a transaction.
-pub async fn minors_among_in(conn: &mut PgConnection, user_ids: &[Uuid]) -> AppResult<HashSet<Uuid>> {
-    let adults = adults_among(conn, user_ids).await?;
-    Ok(user_ids.iter().copied().filter(|id| !adults.contains(id)).collect())
-}
-
-async fn adults_among<'e>(
-    executor: impl sqlx::Executor<'e, Database = sqlx::Postgres>,
-    user_ids: &[Uuid],
-) -> AppResult<HashSet<Uuid>> {
-    if user_ids.is_empty() {
-        return Ok(HashSet::new());
-    }
-    let adults: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT u.id FROM users u LEFT JOIN users owner ON owner.id = u.bot_owner_id
-         WHERE u.id = ANY($1)
-           AND CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END <= current_date - make_interval(years => $2)",
-    )
-    .bind(user_ids)
-    .bind(ADULT_AGE as i32)
-    .fetch_all(executor)
-    .await?;
-    Ok(adults.into_iter().collect())
+    let adult: bool = sqlx::query_scalar("SELECT is_adult($1)").bind(user_id).fetch_one(&core.db).await?;
+    Ok(!adult)
 }
 
 #[cfg(test)]

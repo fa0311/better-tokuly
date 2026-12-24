@@ -18,6 +18,7 @@ import {
 } from "@tokuly/core/stamps/rules";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
@@ -198,6 +199,15 @@ function PackFields({
               </div>
             )}
           </div>
+          <form.AppField name="adultsOnly">
+            {(field) => (
+              <field.Control>
+                {(checked: boolean, change) => (
+                  <AdultsOnlySwitch checked={checked} onChange={change} disabled={saving} />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
         </fieldset>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onCancel} disabled={saving}>

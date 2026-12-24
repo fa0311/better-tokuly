@@ -76,9 +76,12 @@ describe("what other sites may play", () => {
 
   it("is nothing for adults only, blocked, without playback or of another kind", () => {
     const visibility = "VISIBILITY_PUBLIC";
-    expect(readEmbed("video", video({ visibility, ageRestricted: true }))).toEqual(closed);
+    expect(readEmbed("video", video({ visibility, adultsOnly: true }))).toEqual(closed);
     expect(
-      readEmbed("video", video({ visibility }, { playbackBlock: "PLAYBACK_BLOCK_AGE_RESTRICTED" })),
+      readEmbed(
+        "video",
+        video({ visibility }, { playbackBlock: "PLAYBACK_BLOCK_SIGN_IN_REQUIRED" }),
+      ),
     ).toEqual(closed);
     expect(readEmbed("video", video({ visibility }, { playback: undefined }))).toEqual(closed);
     expect(readEmbed("short", short({ visibility, playback: undefined }))).toEqual(closed);

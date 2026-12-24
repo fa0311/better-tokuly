@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::{events, ids::new_short_id, prelude::*};
-use tokuly_proto::stamp::*;
+use tokuly_core::{adults_only, events, ids::new_short_id, prelude::*};
+use tokuly_proto::{common::SubjectType, stamp::*};
 
 use crate::{
     Stamp,
@@ -162,8 +162,9 @@ impl StampStudioService for Stamp {
                 );
             }
             let pack: PackRow = sqlx::query_as(concat!(
-                "INSERT INTO stamp_packs AS p (short_id, creator_id, official, name, description, tags, price)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ",
+                "INSERT INTO stamp_packs AS p (short_id, creator_id, official, name, description, tags, price,
+                                              adults_only)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ",
                 pack_columns!()
             ))
             .bind(new_short_id())
@@ -173,6 +174,7 @@ impl StampStudioService for Stamp {
             .bind(&description)
             .bind(&tags)
             .bind(price)
+            .bind(request.adults_only)
             .fetch_one(&mut *tx)
             .await?;
             // The draft goes straight into its creator's picker, so they can try
@@ -246,6 +248,8 @@ impl StampStudioService for Stamp {
             .bind(cover.flatten())
             .execute(&mut *tx)
             .await?;
+            let pack_type = SubjectType::SUBJECT_TYPE_STAMP_PACK;
+            adults_only::mark_by_owner(&mut tx, packs::MARKS, pack_type, pack.id, req.adults_only).await?;
             let pack = packs::refresh_derived(&mut tx, pack.id).await?;
             packs::index(&mut tx, &pack).await?;
             tx.commit().await?;

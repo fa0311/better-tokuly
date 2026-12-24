@@ -186,6 +186,12 @@ impl Dev {
             let (accounts, data) = match event_type.source {
                 Source::Topic { accounts, .. } => (accounts_in(&event.data, accounts), event.data.clone()),
                 Source::Notification { .. } => match event.data::<NotificationRequest>() {
+                    // As the inbox: nothing about what is kept from its recipient.
+                    Ok(request)
+                        if !self.core.subjects.withheld(request.subject, Some(request.user_id)).await?.is_empty() =>
+                    {
+                        continue;
+                    }
                     Ok(request) => (vec![request.user_id], notification_data(&request)),
                     // Not ours to fix; the notify domain reports malformed requests.
                     Err(_) => continue,

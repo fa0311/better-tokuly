@@ -21,6 +21,7 @@ use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
     ids::Ref,
     jobs::{self, EnqueueOptions, JobKind, Kind, Schedule, ServeOptions, Tick},
+    outbound::{SUBJECT_RESTRICTED_TOPIC, SubjectDeleted},
     prelude::*,
 };
 use tokuly_media::events::AssetEvent;
@@ -183,6 +184,7 @@ impl Live {
                     CIRCLE_DELETED,
                     FRIEND_REMOVED,
                     CONTENT_REMOVED,
+                    SUBJECT_RESTRICTED_TOPIC,
                     ASSET_PLAYABLE,
                     ASSET_READY,
                     ASSET_FAILED,
@@ -235,6 +237,13 @@ impl Live {
             }
             CIRCLE_MEMBERS_CHANGED | CIRCLE_DELETED => {
                 self.cut_lost_viewers(&[event.data::<CircleChanged>()?.owner_id]).await
+            }
+            SUBJECT_RESTRICTED_TOPIC => {
+                let restricted: SubjectDeleted = event.data()?;
+                match restricted.subject_type == streams::SUBJECT as i32 {
+                    true => self.after_marked(restricted.subject_id).await,
+                    false => Ok(()),
+                }
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             CHANNEL_DELETED => {

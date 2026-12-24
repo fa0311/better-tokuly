@@ -76,6 +76,7 @@ pub struct SoundRow {
     pub origin_suspended: Option<bool>,
     pub origin_circle_id: Option<Uuid>,
     pub origin_owner_locked: Option<bool>,
+    pub origin_adults_only: Option<bool>,
     pub origin_allow_remix: Option<bool>,
     pub origin_cover: Option<serde_json::Value>,
     /// The clip the origin short plays ([`ShortRow::clip_played`]).
@@ -92,7 +93,7 @@ macro_rules! sound_select {
         "SELECT d.id, d.kind, d.title, d.artist, d.use_count, d.origin_short_id, o.short_id AS origin_public_id, \
          o.channel_id AS origin_channel_id, o.owner_id AS origin_owner_id, o.status AS origin_status, \
          o.visibility AS origin_visibility, o.suspended AS origin_suspended, o.circle_id AS origin_circle_id, \
-         o.owner_locked AS origin_owner_locked, o.allow_remix AS origin_allow_remix, \
+         o.owner_locked AS origin_owner_locked, o.adults_only AS origin_adults_only, o.allow_remix AS origin_allow_remix, \
          o.cover AS origin_cover, CASE WHEN NOT o.owns_asset AND o.source_type = 8 THEN o.source_id END AS origin_clip_id, \
          o.asset_id AS origin_asset_id \
          FROM short_sounds d LEFT JOIN shorts o ON o.id = d.origin_short_id"
@@ -108,6 +109,7 @@ impl SoundRow {
             circle_id: self.origin_circle_id,
             suspended: self.origin_suspended?,
             owner_locked: self.origin_owner_locked?,
+            adults_only: self.origin_adults_only?,
         })
     }
 
@@ -199,18 +201,21 @@ pub async fn find_named(domain: &Shorts, viewer: &Viewer, reference: &str) -> Ap
 }
 
 /// How many of the public shorts using each sound are hidden from `viewer`
-/// (their owner is in a block with them): what to take off `use_count` so
+/// (their owner is in a block with them, or they are for adults only): what to take off `use_count` so
 /// that the number matches the list the viewer gets.
 pub async fn hidden_uses(core: &Core, viewer: &Viewer, sound_ids: &[Uuid]) -> AppResult<HashMap<Uuid, i64>> {
-    if viewer.blocked.is_empty() || sound_ids.is_empty() {
+    if (viewer.blocked.is_empty() && viewer.adult) || sound_ids.is_empty() {
         return Ok(HashMap::new());
     }
     let rows: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT s.sound_id, count(*) FROM shorts s
-         WHERE s.sound_id = ANY($1) AND s.listed AND s.owner_id = ANY($2) GROUP BY s.sound_id",
+         WHERE s.sound_id = ANY($1) AND s.listed
+           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4)) GROUP BY s.sound_id",
     )
     .bind(sound_ids)
     .bind(&viewer.blocked)
+    .bind(viewer.adult)
+    .bind(viewer.user_id)
     .fetch_all(&core.db)
     .await?;
     Ok(rows.into_iter().collect())
@@ -398,6 +403,7 @@ mod tests {
             origin_suspended: Some(false),
             origin_circle_id: None,
             origin_owner_locked: Some(false),
+            origin_adults_only: Some(false),
             origin_allow_remix: Some(allow_remix),
             origin_cover: None,
             origin_clip_id: None,

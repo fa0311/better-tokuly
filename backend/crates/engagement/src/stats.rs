@@ -416,7 +416,7 @@ impl Engagement {
         };
         let row = stats.of(key);
         let mut reactions = stats.reactions(key, &[]);
-        match Pictures::for_summaries(&self.core, &[&reactions]).await {
+        match Pictures::for_summaries(&self.core, None, &[&reactions]).await {
             Ok(pictures) => pictures.dress_summary(&mut reactions),
             Err(error) => {
                 tracing::warn!(%error, "counter push skipped");

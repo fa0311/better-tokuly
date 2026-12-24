@@ -64,7 +64,6 @@ export default {
     subscribers: "Subscribers: {{formatted}}",
     reply: "Reply",
     contentWarning: "Sensitive",
-    ageRestricted: "Age-restricted",
     official: "Official",
     stampCount: "Stamps: {{count}}",
     free: "Free",

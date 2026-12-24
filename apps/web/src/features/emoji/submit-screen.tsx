@@ -43,6 +43,7 @@ export function SubmitScreen() {
           aliases: value.aliases,
           license: value.license.trim(),
           sensitive: value.sensitive,
+          adultsOnly: value.adultsOnly,
         });
         sent = response.emoji;
       } catch (error) {
@@ -160,6 +161,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
           aliases: { aliases: value.aliases },
           license: value.license.trim(),
           sensitive: value.sensitive,
+          adultsOnly: value.adultsOnly,
         });
       } catch (error) {
         return showRefusal(formApi, error, EMOJI_FIELDS, "emoji");

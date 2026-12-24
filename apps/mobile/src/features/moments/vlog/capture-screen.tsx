@@ -20,6 +20,7 @@ import { RotateCcw } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { FullScreenModal } from "#/components/full-screen-modal";
@@ -66,6 +67,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
   const [audience, setAudience] = useState<VlogAudienceChoice>(group ? "group" : "friends");
   const [circleId, setCircleId] = useState("");
   const [conversationId, setConversationId] = useState(group ?? "");
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const map = useOnTheMap();
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -152,6 +154,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
         {
           assetId,
           caption: cleanVlogCaption(caption),
+          adultsOnly,
           onMap: map.onMap,
           ...vlogAudience(audience, { circleId, conversationId }),
         },
@@ -252,6 +255,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                   }))}
                 />
               ))}
+            <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={busy} />
             <OnTheMapSwitch place={map} disabled={busy} />
             <Button testID="vlog-post" block loading={busy} onPress={() => void post()}>
               {busy

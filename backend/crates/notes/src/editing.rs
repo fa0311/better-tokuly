@@ -6,13 +6,16 @@ use std::{collections::HashMap, time::Duration};
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{
-    events,
+    adults_only, events,
     jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
 };
-use tokuly_proto::notes::{
-    AttachmentDetailsInput, DraftContent, NoteEdit, NoteEdited, PollInput, RichText, notes_event::Event as Push,
+use tokuly_proto::{
+    common::SubjectType,
+    notes::{
+        AttachmentDetailsInput, DraftContent, NoteEdit, NoteEdited, PollInput, RichText, notes_event::Event as Push,
+    },
 };
 
 use crate::{
@@ -21,6 +24,7 @@ use crate::{
     hashtags,
     model::{NOTE_COLUMNS, NoteRow, note_topic, to_json},
     posting::{LinkPreview, LinkPreviewJob, Mentioned, save_mentions, search_doc},
+    subjects::NOTE_MARKS,
     visibility::Viewer,
 };
 
@@ -43,6 +47,8 @@ pub(crate) struct Edit {
     pub content_warning: bool,
     pub content_warning_text: String,
     pub attachment_details: Vec<AttachmentDetailsInput>,
+    /// `None`: as it is.
+    pub adults_only: Option<bool>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -125,6 +131,8 @@ impl Notes {
         .bind(&current.content_warning_text)
         .execute(&mut *tx)
         .await?;
+        let kind = SubjectType::SUBJECT_TYPE_NOTE;
+        adults_only::mark_by_owner(&mut tx, NOTE_MARKS, kind, current.id, edit.adults_only).await?;
         let mentions: Vec<tokuly_proto::notes::Mention> = mentioned.iter().map(Mentioned::to_proto).collect();
         let link_changed = link_url != current.link_url;
         let sql = format!(
@@ -247,6 +255,7 @@ impl Notes {
             visibility: note.visibility.into(),
             reply_to_id: note.reply_to_id.map(|id| id.to_string()).unwrap_or_default(),
             quote_of_id: note.quote_of_id.map(|id| id.to_string()).unwrap_or_default(),
+            adults_only: note.adults_only,
             content_warning: note.content_warning,
             circle_id: note.circle_id.map(|id| id.to_string()).unwrap_or_default(),
             direct_user_ids: note.direct_user_ids.iter().map(Uuid::to_string).collect(),

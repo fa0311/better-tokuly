@@ -5,6 +5,7 @@ import { type ShortSettings, VISIBILITIES, visibilityKey } from "@tokuly/core/sh
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useAccountLocked } from "#/features/friends/data";
 import { api } from "#/lib/api";
@@ -99,6 +100,10 @@ export function SettingsFields({
         hint={t("form.duetHint")}
         value={value.allowDuet}
         onChange={(allowDuet) => onChange({ ...value, allowDuet })}
+      />
+      <AdultsOnlySwitch
+        value={value.adultsOnly}
+        onChange={(adultsOnly) => onChange({ ...value, adultsOnly })}
       />
     </>
   );

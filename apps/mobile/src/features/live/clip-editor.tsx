@@ -20,6 +20,7 @@ import { Play, Scissors } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
@@ -255,10 +256,13 @@ function Publish({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
+  const [adultsOnly, setAdultsOnly] = useState(false);
   const create = useMutation({
     mutationFn: () =>
       asAccount((account) =>
-        account.api.service(live.ClipService).createClip(clipRequest(source, title, range)),
+        account.api
+          .service(live.ClipService)
+          .createClip(clipRequest(source, { title, adultsOnly }, range)),
       ),
     onSuccess: (answer) => {
       const clip = answer?.clip;
@@ -279,6 +283,7 @@ function Publish({
         onChangeText={setTitle}
         hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
       />
+      <AdultsOnlySwitch value={adultsOnly} onChange={setAdultsOnly} disabled={create.isPending} />
       <Button
         testID="clip-publish"
         block

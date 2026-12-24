@@ -23,6 +23,10 @@ reactions.
   statistics (installs, sends). The stamp maker removes a photo's background
   with the media domain's `MediaService.CutOutSubject`. A pack cover is
   always the picture of one of its stamps and is recomputed when they change.
+- A pack can be marked [for adults only](../develop/backend/cross-domain.md#content-for-adults-only):
+  its creator says so in the studio, and its stamps go by it. Who may not see it does not find it in the store,
+  cannot send its stamps, and sees none of them where somebody else used one. Where one copy goes to everybody (live
+  chat) such a stamp is refused unless what they watch is for adults itself (`STAMP_FOR_ADULTS`).
 - **Store**: featured, new, popular (installs and sends), search, by
   creator, pack detail with previews. **Library**: install and uninstall,
   reorder, favourites, recents, "save a stamp I received" (its pack, or a

@@ -490,6 +490,8 @@ test.describe("mini apps", () => {
     await page.screenshot({ path: testInfo.outputPath("store.png") });
     await row.click();
     await expect(page.getByTestId("mini-app-about")).toContainText("18+");
+    // The RTA label, which parental controls read.
+    await expect(page.locator('head meta[name="rating"]')).toHaveAttribute("content", /^RTA-/);
     await page.screenshot({ path: testInfo.outputPath("about.png") });
 
     const teen = await createAccount(request, "teen", {
@@ -501,7 +503,7 @@ test.describe("mini apps", () => {
     await expect(row).toHaveCount(0);
     for (const address of [`/miniapps/${appId}/about`, `/miniapps/${appId}`]) {
       await page.goto(address);
-      await expect(page.getByText("18歳以上向けのミニアプリだよ")).toBeVisible();
+      await expect(page.getByText("これは大人向けだから、見られないよ")).toBeVisible();
       await expect(page.getByText(name)).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`${address.split("/").length}.png`) });
     }

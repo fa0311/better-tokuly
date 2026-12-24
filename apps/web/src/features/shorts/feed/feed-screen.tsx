@@ -1,10 +1,11 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { shorts } from "@tokuly/api";
+import { forAdults, type shorts } from "@tokuly/api";
 import { type FeedContext, playbackSource } from "@tokuly/core/shorts";
 import { Bookmark, Clapperboard, Hash, LayoutGrid, Volume2, VolumeX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { AdultsRating } from "#/components/adults-rating";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
@@ -237,6 +238,16 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   const positionKey = JSON.stringify(options.queryKey);
 
   if (startId && start.isPending) return <Loading />;
+  if (startId && forAdults(start.error)) {
+    return (
+      <Message emoji="🔞" title={errorMessage(start.error, { namespace: "shorts" })}>
+        <AdultsRating on />
+        <Link to="/shorts" className={pill}>
+          {t("feed.toForYou")}
+        </Link>
+      </Message>
+    );
+  }
   if (startId && !start.data) {
     return (
       <Message emoji="🫥" title={t("feed.gone")} body={t("feed.goneBody")}>
@@ -258,25 +269,28 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
     );
   }
   return (
-    <ReadyFeed
-      key={positionKey}
-      context={context}
-      start={start.data}
-      entries={entries}
-      positionKey={positionKey}
-      pages={(query.data?.pages ?? []).map((page, index) => ({
-        param: query.data?.pageParams[index] as string,
-        length: page.entries.length,
-      }))}
-      hasMore={query.hasNextPage}
-      loadingMore={query.isFetchingNextPage || query.isPending}
-      loadMore={() => void query.fetchNextPage()}
-      hasEarlier={query.hasPreviousPage}
-      loadingEarlier={query.isFetchingPreviousPage}
-      loadEarlier={() => void query.fetchPreviousPage()}
-      skipSeen={skipSeen}
-      onShowSeen={canSkipSeen ? () => setSkipSeen(false) : undefined}
-    />
+    <>
+      <AdultsRating on={start.data?.adultsOnly} />
+      <ReadyFeed
+        key={positionKey}
+        context={context}
+        start={start.data}
+        entries={entries}
+        positionKey={positionKey}
+        pages={(query.data?.pages ?? []).map((page, index) => ({
+          param: query.data?.pageParams[index] as string,
+          length: page.entries.length,
+        }))}
+        hasMore={query.hasNextPage}
+        loadingMore={query.isFetchingNextPage || query.isPending}
+        loadMore={() => void query.fetchNextPage()}
+        hasEarlier={query.hasPreviousPage}
+        loadingEarlier={query.isFetchingPreviousPage}
+        loadEarlier={() => void query.fetchPreviousPage()}
+        skipSeen={skipSeen}
+        onShowSeen={canSkipSeen ? () => setSkipSeen(false) : undefined}
+      />
+    </>
   );
 }
 

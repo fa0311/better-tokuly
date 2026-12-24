@@ -145,7 +145,7 @@ impl Moments {
         }
         self.tell_reactions_changed(moment.id, moment.user_id).await?;
         let names = [(user_id, reactor)].into_iter().collect();
-        let stamps = self.stamps_of([&row]).await?;
+        let stamps = self.stamps_of(&[user_id], [&row]).await?;
         Ok(reaction_view(&row, &names, &stamps))
     }
 
@@ -207,7 +207,7 @@ impl Moments {
         let info = page.finish(&mut rows, |r| Cursor { created_at: r.created_at, id: r.id });
         let people: Vec<Uuid> = rows.iter().map(|r| r.user_id).collect();
         let names = tokuly_identity::summaries(core, &people).await?;
-        let stamps = self.stamps_of(&rows).await?;
+        let stamps = self.stamps_of(&[user_id], &rows).await?;
         Ok((rows.iter().map(|r| reaction_view(r, &names, &stamps)).collect(), info))
     }
 

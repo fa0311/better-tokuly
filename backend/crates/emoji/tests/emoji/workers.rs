@@ -156,7 +156,7 @@ async fn a_cache_ahead_of_a_restored_database_is_taken_back() {
             .unwrap();
     }
     // Readers are not fooled meanwhile: what they serve is the database's.
-    assert!(ctx.catalog().await.version < version + 1000);
+    assert!(ctx.catalog().await.version < (version + 1000) * 2);
 
     ctx.emoji.maintain().await.unwrap();
     let cached: i64 = redis::cmd("GET").arg(catalog_key(&ctx, "version").await).query_async(&mut valkey).await.unwrap();

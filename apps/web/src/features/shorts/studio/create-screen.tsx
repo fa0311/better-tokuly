@@ -277,6 +277,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
         commentsEnabled: settings.commentsEnabled,
         allowRemix: settings.allowRemix,
         allowDuet: settings.allowDuet,
+        adultsOnly: settings.adultsOnly,
         notifySubscribers: notify,
         onMap: map.onMap,
         cover: coverInput,

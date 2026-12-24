@@ -68,9 +68,9 @@ async fn viewer_marks(core: &Core, user_id: Uuid, rows: &[ShortRow]) -> AppResul
 /// channel no longer exists (it is being deleted) is left out.
 ///
 /// A short posted from a clip plays for whoever may play the clip
-/// ([`crate::ClipDirectory::withheld`]): while the clip's source is
-/// age-restricted it is left out for a guest and for an account under 18
-/// (as a remix's original too), and its owner, if one of them, keeps it
+/// ([`crate::ClipDirectory::withheld`]): while the clip or its source is for
+/// adults only it is left out for everybody else (as a remix's original too),
+/// and its owner, if one of them, keeps it
 /// without `playback` and without the asset ID, which would lead to the
 /// same media.
 ///
@@ -209,6 +209,7 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
                 comments_enabled: row.comments_enabled,
                 allow_remix: row.allow_remix,
                 allow_duet: row.allow_duet,
+                adults_only: row.adults_only,
                 sound: row
                     .sound_id
                     .and_then(|id| sound_rows.get(&id))
@@ -239,8 +240,8 @@ async fn hydrated(domain: &Shorts, viewer: &Viewer, rows: &[ShortRow], reviewing
 
 /// The shorts of `rows` (their IDs) that `viewer` may not see right now, card
 /// included, because of the clip they were posted from: its source does not
-/// reach them ([`ClipDirectory::closed_to`]), is age-restricted and they are
-/// not an adult, or the clip is gone ([`ClipDirectory::withheld`]). Their own
+/// reach them ([`ClipDirectory::closed_to`]), is for adults only and they are
+/// none, or the clip is gone ([`ClipDirectory::withheld`]). Their own
 /// are never among them. Every read of a short asks this; `viewer` is loaded.
 pub(crate) async fn withheld_by_clip(
     clips: Option<&dyn ClipDirectory>,
@@ -264,22 +265,8 @@ pub(crate) async fn withheld_clips(
     let Some(clips) = clips.filter(|_| !played.is_empty()) else { return Ok(HashSet::new()) };
     let clip_ids: Vec<Uuid> = played.iter().map(|(clip_id, _)| *clip_id).collect();
     let closed = clips.closed_to(viewer, &clip_ids).await?;
-    let media = clips.withheld(viewer.user_id, played).await?;
+    let media = clips.withheld(viewer, played).await?;
     Ok(played.iter().filter(|(clip_id, asset)| closed.contains(clip_id) || media.contains(asset)).copied().collect())
-}
-
-/// The clips played by `rows` whose source does not reach `viewer` right now
-/// ([`ClipDirectory::closed_to`]). Asks nothing when no short plays a clip.
-pub(crate) async fn closed_clips(
-    clips: Option<&dyn ClipDirectory>,
-    viewer: &Viewer,
-    rows: impl Iterator<Item = &ShortRow>,
-) -> AppResult<HashSet<Uuid>> {
-    let clip_ids: Vec<Uuid> = rows.filter_map(ShortRow::clip_played).collect();
-    match clips {
-        Some(clips) if !clip_ids.is_empty() => clips.closed_to(viewer, &clip_ids).await,
-        _ => Ok(HashSet::new()),
-    }
 }
 
 /// The media of `rows` that `viewer` may not play today because the clip a
@@ -292,24 +279,27 @@ async fn withheld_media(
 ) -> AppResult<HashSet<Uuid>> {
     let from_clips: Vec<(Uuid, Uuid)> = rows.filter_map(ShortRow::clip_media).collect();
     match domain.clip_directory() {
-        Some(clips) if !from_clips.is_empty() => clips.withheld(viewer.user_id, &from_clips).await,
+        Some(clips) if !from_clips.is_empty() => clips.withheld(viewer, &from_clips).await,
         _ => Ok(HashSet::new()),
     }
 }
 
 /// How many of the public remixes of each short are hidden from `viewer`
-/// (their owner is in a block with them).
+/// (their owner is in a block with them, or they are for adults only).
 async fn hidden_remixes(core: &Core, viewer: &Viewer, rows: &[ShortRow]) -> AppResult<HashMap<Uuid, i64>> {
     let remixed: Vec<Uuid> = rows.iter().filter(|row| row.remix_count > 0).map(|row| row.id).collect();
-    if viewer.blocked.is_empty() || remixed.is_empty() {
+    if (viewer.blocked.is_empty() && viewer.adult) || remixed.is_empty() {
         return Ok(HashMap::new());
     }
     let hidden: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT s.remix_of_id, count(*) FROM shorts s
-         WHERE s.remix_of_id = ANY($1) AND s.listed AND s.owner_id = ANY($2) GROUP BY s.remix_of_id",
+         WHERE s.remix_of_id = ANY($1) AND s.listed
+           AND (s.owner_id = ANY($2) OR (s.adults_only AND NOT $3 AND s.owner_id IS DISTINCT FROM $4)) GROUP BY s.remix_of_id",
     )
     .bind(&remixed)
     .bind(&viewer.blocked)
+    .bind(viewer.adult)
+    .bind(viewer.user_id)
     .fetch_all(&core.db)
     .await?;
     Ok(hidden.into_iter().collect())

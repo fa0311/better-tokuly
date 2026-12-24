@@ -48,6 +48,8 @@ export interface StoryDraft {
   audience: notes.StoryAudience;
   /** CLOSE_FRIENDS: who may see it. */
   audienceUserIds: string[];
+  /** For adults only. */
+  adultsOnly?: boolean;
   /** Whether it carries where its author was when they pressed "post". */
   onMap?: boolean;
 }
@@ -63,6 +65,8 @@ export interface ShortDraft {
   /** Unset is allowed, as the server's default. */
   allowRemix?: boolean;
   allowDuet?: boolean;
+  /** For adults only. */
+  adultsOnly?: boolean;
   /** Unset tells the subscribers when it first goes public, as the server's default. */
   notifySubscribers?: boolean;
   /** Whether it carries where its author was when they pressed "post". */
@@ -289,6 +293,7 @@ async function publish(
         audienceUserIds:
           draft.audience === notes.StoryAudience.CLOSE_FRIENDS ? draft.audienceUserIds : [],
         idempotencyKey: post.id,
+        adultsOnly: draft.adultsOnly,
         onMap: stillThere(draft.onMap, post.createdAt),
       },
       { signal },
@@ -347,6 +352,7 @@ async function publish(
         channelId: draft.channelId ?? "",
         allowRemix: draft.allowRemix,
         allowDuet: draft.allowDuet,
+        adultsOnly: draft.adultsOnly,
         notifySubscribers: draft.notifySubscribers,
         onMap: stillThere(draft.onMap, post.createdAt),
         sound: draft.sound && { sound: draft.sound },

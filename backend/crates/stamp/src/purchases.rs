@@ -22,6 +22,7 @@ use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
+    adults_only_shown,
     analytics::AnalyticsEvent,
     events,
     outbound::{self, Localized, NotificationRequest},
@@ -532,7 +533,9 @@ pub async fn list(core: &Core, user_id: Uuid, page: &Page) -> AppResult<(Vec<Pac
          FROM stamp_pack_purchases o JOIN stamp_packs p ON p.id = o.pack_id
          WHERE o.user_id = $1 AND p.status <> 5
            AND ($2::timestamptz IS NULL OR (o.purchased_at, o.pack_id) < ($2, $3))
-         ORDER BY o.purchased_at DESC, o.pack_id DESC
+           AND ",
+        adults_only_shown!("p", "creator_id"),
+        " ORDER BY o.purchased_at DESC, o.pack_id DESC
          LIMIT $4"
     ))
     .bind(user_id)

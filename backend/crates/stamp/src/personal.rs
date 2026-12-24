@@ -125,7 +125,7 @@ pub fn plan_save(view: &StampView, viewer: &Viewer) -> SavePlan {
         Some(pack) => match viewer.can_install(&pack, view.holding()) {
             InstallCheck::Allowed => SavePlan::InstallPack,
             InstallCheck::PurchaseRequired => SavePlan::PurchaseRequired,
-            InstallCheck::Unavailable => SavePlan::NotSavable,
+            InstallCheck::Unavailable | InstallCheck::AdultsOnly => SavePlan::NotSavable,
         },
     }
 }
@@ -256,6 +256,8 @@ mod tests {
             pack_price: pack.map(|(_, price, _)| price),
             pack_creator_id: pack.map(|(_, _, creator)| creator),
             pack_official: false,
+            pack_adults_only: false,
+            of_age: false,
             installed: false,
             owned: false,
             favorited: false,

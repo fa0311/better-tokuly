@@ -899,6 +899,7 @@ impl Emoji {
                 aliases: meta.aliases.clone(),
                 license: meta.license.clone(),
                 sensitive: meta.sensitive,
+                adults_only: false,
                 local_only: meta.local_only,
                 author_id: None,
             };

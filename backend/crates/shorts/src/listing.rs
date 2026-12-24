@@ -26,7 +26,7 @@
 //! is how a few concurrent requests stall everyone. What they need from
 //! other domains comes in as a [`Context`], loaded before the transaction.
 use tokuly_core::{
-    events as core_events,
+    adults_only, events as core_events,
     outbound::{self, SearchDoc},
     prelude::*,
     text::excerpt,
@@ -145,11 +145,9 @@ impl Context {
     ) -> AppResult<HashSet<Uuid>> {
         let mut reached: HashSet<Uuid> =
             user_ids.iter().copied().filter(|id| *id != row.owner_id && self.opens_for(row, *id)).collect();
-        if self.clip.adults_only && !reached.is_empty() {
+        if (self.clip.adults_only || row.adults_only) && !reached.is_empty() {
             let asked: Vec<Uuid> = reached.iter().copied().collect();
-            for minor in tokuly_identity::age::minors_among_in(conn, &asked).await? {
-                reached.remove(&minor);
-            }
+            reached = adults_only::who_may_see(conn, &asked).await?.into_iter().collect();
         }
         Ok(reached)
     }

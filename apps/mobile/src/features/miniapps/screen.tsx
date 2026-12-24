@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, errorReason } from "@tokuly/api";
+import { common, forAdults } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
@@ -142,7 +142,7 @@ export function MiniAppScreen({
       >
         <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
         <View className="flex-1 items-center justify-center gap-3 px-6">
-          {errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
+          {forAdults(query.error) ? (
             <Text className="text-center text-lg font-black text-ink">
               {errorMessage(query.error)}
             </Text>

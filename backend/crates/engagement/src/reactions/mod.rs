@@ -507,8 +507,8 @@ impl Engagement {
             .await?;
         // Everything that needs the pool, before the transaction holds a connection.
         let rules = self.rules_of_subject(subject).await?;
-        custom::check(&self.core, new, &rules).await?;
-        let pictures = Pictures::load(&self.core, [new.emoji.as_str()]).await?;
+        custom::check(&self.core, user_id, new, &rules).await?;
+        let pictures = Pictures::load(&self.core, Some(user_id), [new.emoji.as_str()]).await?;
         let owner_to_tell = subject.owner().filter(|owner_id| *owner_id != user_id && new.is_applause());
         // Reacting, taking it back and reacting again is not news twice.
         let notice_key = format!("engagement:liked:{user_id}:{}:{}", subject.key.kind, subject.key.id);
@@ -610,7 +610,7 @@ impl Engagement {
         };
         let mut summary = stats.reactions(key, &own);
         summary.rules = self.rules_of_subject(subject).await?.to_proto().into();
-        Pictures::for_summaries(&self.core, &[&summary]).await?.dress_summary(&mut summary);
+        Pictures::for_summaries(&self.core, viewer, &[&summary]).await?.dress_summary(&mut summary);
         Ok(summary)
     }
 

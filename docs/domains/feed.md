@@ -36,9 +36,10 @@ read that decides **when it is read** what the reader may see.
    may know it of them.
 6. An entry about content **made from other content** (a short from a clip) is
    shown only to whom that content reaches now: its source can be closed,
-   narrowed or age-restricted without an event about the content itself.
+   narrowed or marked for adults without an event about the content itself.
    `activity::Feed::learn_withheld` asks the domains once for the subjects in
-   the stretch being read (`Subjects::withheld_by_source`), and the condition
+   the stretch being read (`Subjects::withheld`; what is itself [for adults only](../develop/backend/cross-domain.md#content-for-adults-only)
+   is among them), and the condition
    every list shares (`push_not_involving`) leaves them out: lists, profiles,
    map stories, their tray and seen marks. A withheld entry takes no place on
    a page and joins no burst. The author keeps their own entries.
@@ -187,7 +188,7 @@ Consumed (durable consumer `feed`):
 - What may take a happening off somebody's map, besides the content events
   below: `geo.where.withdrawn`, `feed.activity.kind_hidden`,
   `ask.answer.published` (an answer may have another audience),
-  `video.video.restricted`, `video.owner.suspended`, `live.owner.suspended`,
+  `subject.restricted`, `video.owner.suspended`, `live.owner.suspended`,
   `identity.user.birthdate_given` (a correction to under 18: what is for adults goes),
   `social.user.blocked`, `social.follow.removed`,
   `social.circle.members_changed`, `social.circle.deleted`,

@@ -55,9 +55,6 @@ Every feature, in every app and every domain, follows these.
 
   A birthdate can be corrected by the person; only a correction across the minimum age or 18 is decided by a
   moderator. Nothing else happens on a correction.
-
-  The server still limits by age as the earlier rule had it until
-  [#2347](https://github.com/fa0311/better-tokuly/issues/2347) is done.
 - **A place on something belongs to that thing.** What a person puts on the map themselves (a post, a story, a
   moment, a check-in, a plan, a stream) is seen there by whoever may see the thing: its own audience, nothing else.
   Ghost mode is about the live position, not about what one chose to show; while a person hides their position from

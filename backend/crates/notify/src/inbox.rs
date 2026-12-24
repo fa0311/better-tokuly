@@ -243,7 +243,7 @@ pub async fn changed_since<'e, E: PgExecutor<'e>>(
 }
 
 /// The subjects of a user's entries that are kept from them right now because
-/// of what they were made from (`SubjectResolver::withheld_by_source`): every
+/// of what they were made from (`Subjects::withheld`): every
 /// statement about the inbox leaves their entries out ([`not_withheld!`]).
 #[derive(Debug, Clone, Default)]
 pub struct Withheld(Vec<Uuid>);
@@ -260,7 +260,7 @@ impl Withheld {
     }
 
     async fn ask(core: &Core, user_id: Uuid, unread: bool, about: Option<(i32, Uuid)>) -> AppResult<Self> {
-        let kinds: Vec<i32> = core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+        let kinds: Vec<i32> = core.subjects.asked_when_shown().into_iter().map(|kind| kind as i32).collect();
         if kinds.is_empty() {
             return Ok(Self::default());
         }
@@ -276,7 +276,7 @@ impl Withheld {
         .into_iter()
         .collect();
         subjects.extend(about);
-        Ok(Self(core.subjects.withheld_by_source(subjects, Some(user_id)).await?.into_iter().collect()))
+        Ok(Self(core.subjects.withheld(subjects, Some(user_id)).await?.into_iter().collect()))
     }
 
     pub fn contains(&self, subject_id: Option<Uuid>) -> bool {
@@ -295,7 +295,7 @@ const INBOXES_AT_ONCE: usize = 8;
 /// [`Withheld::of_unread`] of many users, as (user, subject): asks only for
 /// those with an unread entry something could be withheld of.
 pub(crate) async fn unread_withheld_among(core: &Core, users: &[Uuid]) -> AppResult<Vec<(Uuid, Uuid)>> {
-    let kinds: Vec<i32> = core.subjects.following_a_source().into_iter().map(|kind| kind as i32).collect();
+    let kinds: Vec<i32> = core.subjects.asked_when_shown().into_iter().map(|kind| kind as i32).collect();
     if kinds.is_empty() {
         return Ok(Vec::new());
     }

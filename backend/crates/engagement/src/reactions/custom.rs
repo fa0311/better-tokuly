@@ -34,10 +34,10 @@ pub(crate) fn custom_name(emoji: &str) -> Option<&str> {
 /// subject's rules. Unicode emoji pass. Reads Valkey only (and the
 /// database through the pool when the cached catalogue is stale), so it
 /// runs before the reaction's transaction opens.
-pub(crate) async fn check(core: &Core, reaction: &Stored, rules: &Rules) -> AppResult<()> {
+pub(crate) async fn check(core: &Core, user_id: Uuid, reaction: &Stored, rules: &Rules) -> AppResult<()> {
     let Some(name) = custom_name(&reaction.emoji) else { return Ok(()) };
     ensure!(rules.custom_emoji, precondition, "CUSTOM_EMOJI_NOT_ALLOWED", "custom emoji are turned off here");
-    let Some(emoji) = tokuly_emoji::catalog::lookup(core, &[name.to_owned()]).await?.remove(name) else {
+    let Some(emoji) = tokuly_emoji::catalog::lookup(core, Some(user_id), &[name.to_owned()]).await?.remove(name) else {
         return Err(AppError::precondition("EMOJI_UNAVAILABLE", "there is no such emoji, or it was taken down"));
     };
     ensure!(
@@ -83,14 +83,19 @@ pub(crate) struct Pictures(HashMap<String, ReactionEmoji>);
 
 impl Pictures {
     /// Looks up every custom emoji among `emoji` (reaction texts; Unicode
-    /// emoji and empty strings are skipped) in one catalogue read.
-    pub(crate) async fn load<'a>(core: &Core, emoji: impl IntoIterator<Item = &'a str>) -> AppResult<Self> {
+    /// emoji and empty strings are skipped) in one catalogue read, as
+    /// `viewer` gets it (`None`: a visitor, or one copy for many).
+    pub(crate) async fn load<'a>(
+        core: &Core,
+        viewer: Option<Uuid>,
+        emoji: impl IntoIterator<Item = &'a str>,
+    ) -> AppResult<Self> {
         let names: BTreeSet<&str> = emoji.into_iter().filter_map(custom_name).collect();
         if names.is_empty() {
             return Ok(Self::default());
         }
         let names: Vec<String> = names.into_iter().map(str::to_owned).collect();
-        let mut found = tokuly_emoji::catalog::lookup(core, &names).await?;
+        let mut found = tokuly_emoji::catalog::lookup(core, viewer, &names).await?;
         Ok(Self(
             names
                 .into_iter()
@@ -106,8 +111,12 @@ impl Pictures {
     }
 
     /// The pictures for every emoji named in `summaries`.
-    pub(crate) async fn for_summaries(core: &Core, summaries: &[&ReactionSummary]) -> AppResult<Self> {
-        Self::load(core, summaries.iter().flat_map(|summary| emoji_of(summary))).await
+    pub(crate) async fn for_summaries(
+        core: &Core,
+        viewer: Option<Uuid>,
+        summaries: &[&ReactionSummary],
+    ) -> AppResult<Self> {
+        Self::load(core, viewer, summaries.iter().flat_map(|summary| emoji_of(summary))).await
     }
 
     /// The picture of a custom emoji reaction text, if it is one.

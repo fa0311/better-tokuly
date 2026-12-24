@@ -119,6 +119,7 @@ impl NoteService for Notes {
                 audience: requested_audience(request.visibility, &request.circle_id, &request.direct_user_ids)?,
                 reply_to_id: parse_opt_id(&request.reply_to_id)?,
                 quote_of_id: parse_opt_id(&request.quote_of_id)?,
+                adults_only: request.adults_only,
                 content_warning: request.content_warning,
                 channel_id: parse_opt_id(&request.channel_id)?,
                 content_warning_text: request.content_warning_text,
@@ -428,9 +429,9 @@ impl NoteService for Notes {
         request: ServiceRequest<'_, ListTrendingHashtagsRequest>,
     ) -> ServiceResult<ListTrendingHashtagsResponse> {
         handle(async {
-            ctx.maybe_user_id()?;
             let (hashtags, computed_at) = hashtags::trending(
                 &self.core,
+                ctx.maybe_user_id()?,
                 trend_language(request.language)?,
                 clamp_limit(request.limit, TRENDING_LIMITS),
             )
@@ -446,7 +447,8 @@ impl NoteService for Notes {
         request: ServiceRequest<'_, SearchHashtagsRequest>,
     ) -> ServiceResult<SearchHashtagsResponse> {
         handle(async {
-            let caller = match ctx.maybe_user_id()? {
+            let viewer = ctx.maybe_user_id()?;
+            let caller = match viewer {
                 Some(user_id) => user_id.to_string(),
                 None => format!("ip:{}", ctx.client().ip),
             };
@@ -465,7 +467,7 @@ impl NoteService for Notes {
             let usable = prefix.chars().count() <= crate::text::MAX_HASHTAG_CHARS
                 && prefix.chars().all(|c| c.is_alphanumeric() || c == '_');
             let hashtags = if usable {
-                hashtags::complete(&self.core, &prefix, clamp_limit(request.limit, COMPLETION_LIMITS)).await?
+                hashtags::complete(&self.core, viewer, &prefix, clamp_limit(request.limit, COMPLETION_LIMITS)).await?
             } else {
                 Vec::new()
             };
@@ -487,6 +489,7 @@ impl NoteService for Notes {
                 content_warning: request.content_warning,
                 content_warning_text: request.content_warning_text,
                 attachment_details: request.attachment_details,
+                adults_only: request.adults_only,
             };
             let note = self.edit_note(user_id, parse_id(&request.note_id)?, edit).await?;
             ok(EditNoteResponse { note: self.hydrate_one(&viewer, &note).await?.into(), ..Default::default() })

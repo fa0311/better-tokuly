@@ -50,7 +50,7 @@ impl Engagement {
                 summary
             })
             .collect();
-        let pictures = Pictures::for_summaries(&self.core, &summaries.iter().collect::<Vec<_>>()).await?;
+        let pictures = Pictures::for_summaries(&self.core, viewer, &summaries.iter().collect::<Vec<_>>()).await?;
         summaries.iter_mut().for_each(|summary| pictures.dress_summary(summary));
         Ok(subjects
             .into_iter()

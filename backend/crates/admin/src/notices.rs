@@ -16,6 +16,7 @@ use crate::{actions::ActionRow, sanctions::Target};
 
 pub(crate) const KIND_WARNING: &str = "system.warning";
 pub(crate) const KIND_CONTENT_REMOVED: &str = "system.content_removed";
+pub(crate) const KIND_MARKED_ADULTS_ONLY: &str = "system.marked_adults_only";
 pub(crate) const KIND_CONTENT_HELD: &str = "system.content_held";
 pub(crate) const KIND_CONTENT_RELEASED: &str = "system.content_released";
 pub(crate) const KIND_BIRTHDATE_CORRECTED: &str = "system.birthdate_corrected";
@@ -134,6 +135,34 @@ pub(crate) fn content_removed(
     );
     // Set directly: the type arrives as a number from another domain and may
     // be newer than the enum this crate was built with.
+    request.subject = Some(subject);
+    request
+}
+
+/// "Your post is for adults only now" — inbox and push. `title` may be empty.
+pub(crate) fn marked_adults_only(
+    user_id: Uuid,
+    action_id: Uuid,
+    subject: (i32, Uuid),
+    title: &str,
+    reason: &str,
+) -> NotificationRequest {
+    let quoted = shorten(title.trim(), QUOTED_TITLE_CHARS);
+    let (what_ja, what_en) = if quoted.is_empty() {
+        ("あなたの投稿".to_owned(), "Your post".to_owned())
+    } else {
+        (format!("「{quoted}」"), format!("\"{quoted}\""))
+    };
+    let mut request = NotificationRequest::new(
+        user_id,
+        KIND_MARKED_ADULTS_ONLY,
+        Localized::new("投稿を18歳以上向けにしました", "Your post is for adults only now"),
+        Localized::new(
+            format!("{what_ja}は18歳以上の人だけに表示されます。理由: {reason}"),
+            format!("{what_en} is shown to people of 18 and over only. Reason: {reason}"),
+        ),
+        decision_path(action_id),
+    );
     request.subject = Some(subject);
     request
 }

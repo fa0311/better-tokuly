@@ -5,19 +5,29 @@ import { notesKeys } from "./keys";
 type Notes = ClientSource<typeof notes.NoteService>;
 
 /**
- * Editing a note, the same on every app: its words and its content warning
- * change within the hour after posting (the server says when with
+ * Editing a note, the same on every app: its words, its content warning
+ * and whether it is for adults only change within the hour after posting (the server says when with
  * `viewer.canEdit`); its pictures keep their alt texts and marks; every
  * earlier version is kept.
  */
 
-/** What `EditNote` takes: the new words and warning, the attachments as they are. */
-export function editRequest(note: notes.Note, text: string, warning: string) {
+/** What of a note its editor changes. */
+export interface NoteEdit {
+  text: string;
+  /** The words of its content warning. */
+  warning: string;
+  adultsOnly: boolean;
+}
+
+/** What `EditNote` takes: what was edited, the attachments as they are. */
+export function editRequest(note: notes.Note, { text, warning, adultsOnly }: NoteEdit) {
   return {
     noteId: note.id,
     text,
     contentWarning: note.contentWarning,
     contentWarningText: warning,
+    // Only when it was changed: a moderator's mark is not the author's to send back.
+    ...(adultsOnly !== note.adultsOnly && { adultsOnly }),
     attachmentDetails: note.attachmentDetails.map(({ assetId, altText, sensitive }) => ({
       assetId,
       altText,
@@ -27,8 +37,10 @@ export function editRequest(note: notes.Note, text: string, warning: string) {
 }
 
 /** Whether an edit changes anything. */
-export function editChanges(note: notes.Note, text: string, warning: string): boolean {
-  return text !== note.text || warning !== note.contentWarningText;
+export function editChanges(note: notes.Note, { text, warning, adultsOnly }: NoteEdit): boolean {
+  return (
+    text !== note.text || warning !== note.contentWarningText || adultsOnly !== note.adultsOnly
+  );
 }
 
 /** A note's earlier versions, newest first. */

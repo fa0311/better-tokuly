@@ -17,6 +17,8 @@ export interface UploadDetails {
   circleId: string;
   /** The person chose the audience; until then `visibility` is only what publishing offers first. */
   audienceChosen: boolean;
+  /** For adults only. */
+  adultsOnly: boolean;
   /** Published as soon as it can be. */
   publish: boolean;
   /** Whether it carries where its author was when they asked for that. */
@@ -37,6 +39,7 @@ export function newUploadDetails(): UploadDetails {
     visibility: common.Visibility.PUBLIC,
     circleId: "",
     audienceChosen: false,
+    adultsOnly: false,
     publish: false,
     onMap: false,
     askedAt: 0,
@@ -57,6 +60,7 @@ function draftFields(details: UploadDetails) {
   return {
     title: details.title.trim(),
     description: details.description.trim(),
+    adultsOnly: details.adultsOnly,
     ...(chosen && {
       visibility: details.visibility,
       circleId: circle ? details.circleId : "",
@@ -75,6 +79,7 @@ function draftChanges(saved: UploadDetails, now: UploadDetails) {
     // A draft that has a title keeps it: it cannot be taken away again.
     ...(after.title && after.title !== before.title && { title: after.title }),
     ...(after.description !== before.description && { description: after.description }),
+    ...(after.adultsOnly !== before.adultsOnly && { adultsOnly: after.adultsOnly }),
     ...(audience && { visibility: after.visibility, circleId: after.circleId }),
   };
   return Object.keys(changes).length > 0 ? changes : null;

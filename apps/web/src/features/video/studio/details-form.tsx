@@ -15,6 +15,7 @@ import {
 import { GAME_MAX, gameRule, videoDescriptionRule, videoTitleRule } from "@tokuly/core/video/rules";
 import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
+import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { FieldRow, TextField } from "#/components/ui/field";
@@ -191,11 +192,9 @@ export const DetailsForm = withForm({
               checked={draft.notifySubscribers}
               onChange={(value) => form.setFieldValue("notifySubscribers", value)}
             />
-            <SwitchRow
-              label={t("studio.editor.ageRestricted")}
-              hint={t("studio.editor.ageRestrictedHint")}
-              checked={draft.ageRestricted}
-              onChange={(value) => form.setFieldValue("ageRestricted", value)}
+            <AdultsOnlySwitch
+              checked={draft.adultsOnly}
+              onChange={(value) => form.setFieldValue("adultsOnly", value)}
             />
           </div>
         </FormSection>

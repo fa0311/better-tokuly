@@ -5,6 +5,7 @@ import { charCount, NOTE_MAX_CHARS, notesKeys } from "@tokuly/core/notes";
 import { ImagePlus, SendHorizontal } from "lucide-react";
 import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AdultsRating } from "#/components/adults-rating";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -103,6 +104,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const quoteCount = Number(note.counters?.quoteCount ?? 0n);
   return (
     <NotesPage title={t("thread.title")} back="/notes" onRefresh={() => thread.refetch()}>
+      <AdultsRating on={note.adultsOnly} />
       {ancestors.map((ancestor) => (
         <div key={ancestor.id}>
           <NoteCard note={ancestor} />

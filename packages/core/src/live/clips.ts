@@ -104,9 +104,14 @@ export function clipSourceOf(stream: live.Stream): ClipSource | undefined {
 }
 
 /** What `CreateClip` takes for a range somebody chose. */
-export const clipRequest = (source: ClipSource, title: string, range: ClipRange) => ({
+export const clipRequest = (
+  source: ClipSource,
+  { title, adultsOnly }: { title: string; adultsOnly: boolean },
+  range: ClipRange,
+) => ({
   ...source,
   title: title.trim(),
+  adultsOnly,
   startSeconds: range.start,
   durationSeconds: round1(range.end - range.start),
 });
