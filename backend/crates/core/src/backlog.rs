@@ -94,8 +94,7 @@ fn unavailable(e: impl std::fmt::Display) -> AppError {
 
 /// Measures the backlog now.
 pub async fn measure(db: &PgPool, bus: &Bus) -> AppResult<Backlog> {
-    let oldest: Option<DateTime<Utc>> =
-        sqlx::query_scalar("SELECT occurred_at FROM outbox ORDER BY seq LIMIT 1").fetch_optional(db).await?;
+    let oldest: Option<DateTime<Utc>> = sqlx::query_scalar("SELECT min(occurred_at) FROM outbox").fetch_one(db).await?;
     let mut measured = Vec::new();
     for stream in CONSUMED {
         measured.extend(consumers(db, bus, stream).await?);
