@@ -30,7 +30,7 @@ const picture = (name = "sky.png", size = 480) => discPicture(name, [79, 195, 25
 /** The editor, where the form has one: the picture as it is, or cut to the form's frame. */
 async function useIt(page: Page): Promise<void> {
   const editor = mediaEditor(page);
-  await editor.waitFor({ timeout: 5_000 }).catch(() => {});
+  await editor.or(page.getByTestId("upload-veil")).first().waitFor();
   if (!(await editor.isVisible())) return;
   if (await editor.getByRole("button", { name: "そのまま使う" }).isVisible()) await keepAsIs(page);
   else await cropToFrame(page);
@@ -59,10 +59,7 @@ const FORMS: Form[] = [
     async open(page, request, me) {
       const community = await createCommunity(request, me);
       await page.goto(`/g/${community.handle}?tab=events`);
-      await page
-        .getByRole("button", { name: /イベントを作る|イベントをつくる/ })
-        .first()
-        .click();
+      await page.getByRole("button", { name: "イベント作成" }).click();
       return { id: "media-library" };
     },
   },
@@ -112,6 +109,7 @@ const FORMS: Form[] = [
     async open(page, request, me) {
       await makeVideoChannel(request, me, "放送部");
       await page.goto("/studio/live/new");
+      await page.getByRole("button", { name: "設定", exact: true }).click();
       return { id: "media-library" };
     },
   },

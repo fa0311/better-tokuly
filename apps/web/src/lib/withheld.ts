@@ -75,19 +75,19 @@ export function useTakesLong(checking: boolean): boolean {
 
 /**
  * One of the viewer's own uploads as the server last told it, live while `assetId` is given.
- * `onEnd` runs once it is ready, failed or no longer told about.
+ * `onEnd` runs once it is ready, failed or no longer told about; its signal ends with the screen.
  */
 export function useWatchedAsset(
   assetId: string | undefined,
-  onEnd?: () => void,
+  onEnd?: (signal: AbortSignal) => void,
 ): media.Asset | undefined {
   const [asset, setAsset] = useState<media.Asset>();
-  const ended = useEffectEvent(() => onEnd?.());
+  const ended = useEffectEvent((signal: AbortSignal) => onEnd?.(signal));
   useEffect(() => {
     if (!assetId) return;
     const abort = new AbortController();
     const end = () => {
-      if (!abort.signal.aborted) ended();
+      if (!abort.signal.aborted) ended(abort.signal);
     };
     waitForAsset(assetId, setAsset, abort.signal).then(end, end);
     return () => abort.abort();
