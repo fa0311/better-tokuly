@@ -212,9 +212,50 @@ before the network answers, and at all without one:
 Error reports on their way (`src/platform/pending-reports.ts`, at most ten, already cleaned) belong to the phone and not to an
 account: an error that ends the app is written down first and sent at the next start.
 
+The home-screen widget keeps what it shows ([below](#the-home-screen-widget)).
+
 To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/core/src/query/persist.ts`
 and bump the number in `KEPT_VERSION` when a kept shape changes that is not the API's (the API's MAJOR is in it). An account's files go when it signs out; no
 account reads another's.
+
+## The home-screen widget
+
+Android only (`src/features/widget`, drawn with `react-native-android-widget`; its entry in the launcher's picker is in
+`app.config.ts` and `scripts/widget-words.js`): up to four friends of the account in use, as its map draws them.
+`src/platform/home-widget.android.ts` is `null` in a build without the library, and the feature then does nothing.
+
+What it shows comes from the same calls as the map and is chosen and worded by `@tokuly/core/map` (`friendsAtAGlance`,
+`placeWords`): it asks for nothing of its own and knows no rule of its own.
+
+| It is drawn again | from |
+|---|---|
+| while the app is open: when a shown friend leaves the map or sharing changes at once, else every 30 seconds while pins move, and as the app leaves the screen (`follow.ts`) | the app's own map |
+| when it is added, and when Android says so, at most every 30 minutes (`updatePeriodMillis`; `refresh.ts`) | the server |
+| when it is resized | what is kept |
+
+No push about a friend's place reaches a closed app, so it draws none. Ages are worked out when it is drawn, and a widget
+large enough for a heading says the time of that.
+
+What it keeps, in the app's own files (`src/platform/widget-files.ts`), and only while there is a widget:
+
+- `widget/shown.json`: the session it is of, whether the account shares, and of each shown friend the user ID, the name,
+  the place's words, whether it is blurred or paused, when they were there and the name of the picture's file;
+- `widget/faces/`: those friends' pictures;
+- `widget_images/`: the library's own, a picture of each widget as drawn, light and dark. Its preferences hold the
+  widgets' sizes and nothing of an account.
+
+`clearWidget()` removes all of it and draws the widget empty: when the account leaves (`forget`: a sign-out, a switch,
+another account added, one set aside), when the sweep finds its session no longer on the device or a start finds nobody
+in (`keepOnly`, `whileNobodyIn`), when a refresh hears that the server ended the session, and when the last widget is
+removed. An account that does not share its position from the phone gets a line that says so, and nobody is kept.
+
+The drawing functions are no React components (the library calls them): no hooks, and `"use no memo"` for the compiler.
+Sizes hang on the box and the text size the person chose (`layoutOf`), never on a friend's words, so a refresh moves
+nothing. The pictures in the picker (`assets/widget-preview-*.png`) are the widget itself with invented friends.
+
+On a development build, take the widget off the home screen before clearing the app's data (every flow does): the
+widget is drawn as soon as the app starts again, before the development client has a Metro to load from, and the app
+stays blank. A build that holds its bundle is not affected.
 
 ## What other apps share with Tokuly
 

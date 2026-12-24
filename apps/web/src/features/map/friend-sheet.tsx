@@ -9,8 +9,9 @@ import {
   ghostRuleFor,
   isBlurred,
   isMoving,
-  PLACE_LABEL_KEYS,
   pinState,
+  placeText,
+  placeWords,
   seeEachOther,
   stayMillis,
   TRAVEL_MODES,
@@ -53,19 +54,10 @@ import { Fact, MapSheet, SheetSection } from "./sheet";
 import { TRAVEL_ICONS } from "./trips";
 import { useMapUi } from "./ui-store";
 
-/** Where someone is, in words: the badge for home/work/school, a shared place, or the area. */
+/** Where someone is, in words (`placeWords`); empty while it is not known. */
 export function usePlaceText(): (location: geo.FriendLocation | undefined) => string {
   const { t } = useTranslation("map");
-  return (location) => {
-    if (!location) return "";
-    const label =
-      location.precision === geo.GhostMode.BLURRED
-        ? undefined
-        : PLACE_LABEL_KEYS[location.placeLabel];
-    if (label) return t(`place.${label}`);
-    if (location.placeName) return `${location.placeEmoji} ${location.placeName}`.trim();
-    return location.locality;
-  };
+  return (location) => (location ? placeText(placeWords(location), t) : "");
 }
 
 /** The panel for a friend: who, where, how they are doing, and everything you can do with them. */
@@ -82,7 +74,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
   const now = useNow(10_000);
-  const placeText = usePlaceText();
+  const whereabouts = usePlaceText();
   const { stack, back, close, push } = useMapUi();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
   const user = friend?.user;
@@ -120,7 +112,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const name = friendName(friend, user);
   const state = location ? pinState(location, now) : null;
   const blurred = Boolean(location && isBlurred(location));
-  const place = placeText(location);
+  const place = whereabouts(location);
   const stay = location ? stayMillis(location, now) : null;
   const status = location?.status ?? friend.status;
 

@@ -6,6 +6,8 @@ import "#/lib/intl";
 import "#/features/map/background-report";
 // So is the call push handler: a ringing call wakes a closed app the same way.
 import "#/features/chat/calls/ring-in-background";
+// And the home-screen widget's: Android asks for it to be drawn with no screen of the app open.
+import "#/features/widget/refresh";
 
 // A development build walked by Maestro or a reviewer (`dev.sh metro`): the warnings' toast sits
 // over the tab bar and takes its taps.

@@ -482,6 +482,15 @@ export default {
     emptyBody: "Pick Tokuly from another app's share menu",
     failed: "Couldn't read what was shared. Try again",
   },
+  widget: {
+    title: "Friends right now",
+    description: "See where your friends are, right on your home screen",
+    asOf: "As of {{time}}",
+    signedOut: "Sign in to see where your friends are",
+    sharingOff: "Location sharing is off. Turn it on to see where your friends are",
+    nobody: "No friends on the map right now",
+    waiting: "Open the app to see where your friends are",
+  },
   licenses: {
     title: "Open-source licences",
     lead: "Tokuly is built with {{count}} open-source packages. Thank you!",

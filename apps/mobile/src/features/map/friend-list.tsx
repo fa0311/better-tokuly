@@ -1,5 +1,5 @@
 import { type geo, type social, toMillis } from "@tokuly/api";
-import { byDistance, distanceTo, ghostRuleFor, seeEachOther } from "@tokuly/core/map";
+import { byDistance, distanceBetween, placeText, placeWords } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { Battery, BatteryCharging, Plus, Search, X } from "lucide-react-native";
 import { useState } from "react";
@@ -68,13 +68,11 @@ export function FriendList({
     .filter((location) => matches(location.userId))
     .map((location) => ({
       location,
-      distance: seeEachOther(location, ghostRuleFor(ghost, location.userId, now), now)
-        ? distanceTo(own, location)
-        : null,
+      distance: distanceBetween(own, location, ghost, now),
     }))
     .sort(
       (a, b) =>
-        (sort === "distance" ? byDistance(a, b) || 0 : 0) ||
+        (sort === "distance" ? byDistance(a, b) : 0) ||
         toMillis(b.location.recordedAt) - toMillis(a.location.recordedAt),
     );
   const unlocatedMatches = unlocated.filter(matches);
@@ -83,7 +81,7 @@ export function FriendList({
   const row = (userId: string, location?: geo.FriendLocation, distance?: number | null) => {
     const friend = friends[userId];
     const caption = location
-      ? [location.locality, pinLabel(location, now)].filter(Boolean).join(" · ")
+      ? [placeText(placeWords(location), t), pinLabel(location, now)].filter(Boolean).join(" · ")
       : null;
     const BatteryIcon = location?.charging ? BatteryCharging : Battery;
     return (

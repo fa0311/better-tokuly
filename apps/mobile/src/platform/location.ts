@@ -93,6 +93,16 @@ export async function currentPosition(): Promise<OwnPosition | null> {
   }
 }
 
+/** Where the phone was last known to be, without asking it to look; `null` when it does not say. */
+export async function lastPosition(): Promise<OwnPosition | null> {
+  try {
+    const last = await Location.getLastKnownPositionAsync();
+    return last && toOwnPosition(last);
+  } catch {
+    return null;
+  }
+}
+
 /** How old a fix may be to stand for where the phone is now. */
 export const RECENT_FIX_MS = 3 * 60_000;
 

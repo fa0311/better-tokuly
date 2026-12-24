@@ -1,4 +1,3 @@
-import { faceTint } from "@tokuly/core/identity";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -6,20 +5,10 @@ import { Pressable, Text, View } from "react-native";
 import { pictureUrl } from "#/lib/picture";
 import { sticker, useTheme } from "#/lib/theme";
 import { type IdentityProps, identityOf, nameOf, profileHref } from "./identity";
+import { faceRadius, initialColors, initialOf } from "./tint";
 
 const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
 export type FaceSize = keyof typeof PIXELS;
-
-/** Fallback tile colours, picked from the ID so a person keeps theirs (as on the web). */
-const TINTS = [
-  { bg: "bg-brand", text: "text-on-brand" },
-  { bg: "bg-lime", text: "text-[#17122b]" },
-  { bg: "bg-pink", text: "text-white" },
-  { bg: "bg-sky", text: "text-[#17122b]" },
-  { bg: "bg-sun", text: "text-[#17122b]" },
-  { bg: "bg-coral", text: "text-white" },
-  { bg: "bg-mint", text: "text-[#17122b]" },
-] as const;
 
 export interface UserFaceProps extends IdentityProps {
   size?: FaceSize;
@@ -71,13 +60,13 @@ export function UserFace({
   const picked = pictureUrl(identity?.image, pixels);
   const [failed, setFailed] = useState<string>();
   const url = picked === failed ? undefined : picked;
-  const tint = TINTS[faceTint(identity?.id || name, TINTS.length)] ?? TINTS[0];
-  const radius = Math.round(pixels * 0.27);
+  const tint = initialColors(identity?.id || name, colors);
+  const radius = faceRadius(pixels);
   const face = (
     <View style={{ width: pixels, height: pixels }} testID={link ? undefined : testID}>
       <View
         className={`items-center justify-center overflow-hidden ${
-          url ? "bg-surface-2" : deleted ? "bg-surface-3" : tint.bg
+          url ? "bg-surface-2" : deleted ? "bg-surface-3" : ""
         }`}
         style={[
           { width: pixels, height: pixels, borderRadius: radius },
@@ -85,6 +74,7 @@ export function UserFace({
           url && identity?.image?.dominantColor
             ? { backgroundColor: identity.image.dominantColor }
             : null,
+          url || deleted ? null : { backgroundColor: tint.fill },
           outlined ? sticker(colors, "sm") : null,
         ]}
       >
@@ -100,10 +90,13 @@ export function UserFace({
           />
         ) : (
           <Text
-            className={`font-black ${deleted ? "text-ink-faint" : tint.text}`}
-            style={{ fontSize: Math.round(pixels * 0.42) }}
+            className="font-black"
+            style={{
+              fontSize: Math.round(pixels * 0.42),
+              color: deleted ? colors["ink-faint"] : tint.ink,
+            }}
           >
-            {deleted ? "?" : Array.from(name)[0]?.toUpperCase()}
+            {deleted ? "?" : initialOf(name)}
           </Text>
         )}
         {over}

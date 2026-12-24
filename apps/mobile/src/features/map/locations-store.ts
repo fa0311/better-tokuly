@@ -16,6 +16,8 @@ import { create } from "zustand";
 interface LocationsStore extends LiveLocations {
   /** This device's own position, while it shares. */
   own: OwnPosition | null;
+  /** Whether the server has said where friends are: until then there are only the pins of the last run. */
+  heard: boolean;
   /** Notes that a snapshot is asked for; returns the ticket its answer is applied with. */
   askSnapshot(): number;
   setSnapshot(snapshot: geo.ListFriendLocationsResponse, ticket: number): void;
@@ -65,11 +67,15 @@ export const useLocations = create<LocationsStore>((set, get) => {
   return {
     ...NO_LOCATIONS,
     own: null,
+    heard: false,
     askSnapshot: () => {
       now(askedForSnapshot);
       return get().asked;
     },
-    setSnapshot: (snapshot, ticket) => now((live) => withSnapshot(live, snapshot, ticket)),
+    setSnapshot: (snapshot, ticket) => {
+      now((live) => withSnapshot(live, snapshot, ticket));
+      if (get().applied === ticket) set({ heard: true });
+    },
     showKept: (pins) => now((live) => withKeptPins(live, pins)),
     upsert: (location, removalSequence) =>
       soon((live) => withLocation(live, location, removalSequence)),
@@ -78,7 +84,7 @@ export const useLocations = create<LocationsStore>((set, get) => {
     setOnline: (userId, online) => soon((live) => withPresence(live, userId, online)),
     clear: () => {
       taken();
-      set((state) => ({ ...cleared(state), own: null }));
+      set((state) => ({ ...cleared(state), own: null, heard: false }));
     },
     setOwn: (own) => set({ own }),
   };

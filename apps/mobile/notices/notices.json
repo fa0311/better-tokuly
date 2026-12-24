@@ -12,5 +12,12 @@
     "license": "Apache-2.0",
     "url": "https://www.openssl.org",
     "textFile": "../modules/tokuly-trim/notices/Apache-2.0.txt"
+  },
+  {
+    "name": "AndroidSVG",
+    "version": "1.4",
+    "license": "Apache-2.0",
+    "url": "https://bigbadaboom.github.io/androidsvg/",
+    "textFile": "../modules/tokuly-trim/notices/Apache-2.0.txt"
   }
 ]
