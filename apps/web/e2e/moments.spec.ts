@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
-import { postMoment, promptReached } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment } from "./moments";
 import { droppableConnection } from "./races";
 import {
   type Account,

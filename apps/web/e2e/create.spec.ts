@@ -1,7 +1,8 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import type { Page } from "@playwright/test";
 import { notes } from "@tokuly/api";
-import { postMoment, promptReached } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment } from "./moments";
 import {
   type Account,
   befriend,

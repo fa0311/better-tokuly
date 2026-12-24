@@ -1,5 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { postMoment, postVlog, promptReached } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment, postVlog } from "./moments";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 /** The sheet of a place and of a point of the live map (`features/map/spot`). */
