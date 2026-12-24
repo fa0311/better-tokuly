@@ -33,6 +33,8 @@ request which items led to a change.
    voters, hidden members, ghost mode), nothing visible to the other side may move with that account's
    state. The same for errors: two different errors, or one before and another after a charge, answer a
    yes/no question about someone for free.
+   This is about what a feature promises to hide. What a person can see by looking at their own lists is not
+   a leak, and a fix here passes the [security bar](../../agents/review.md#the-security-bar) first.
 4. **An action that removes the handle the victim needs.** If the sender can withdraw, delete, edit or leave
    and the recipient then cannot block, mute or report what they received, harassment is free. Blocking and
    reporting work on anything that was delivered.
@@ -56,7 +58,7 @@ request which items led to a change.
 11. **Work that follows a commit.** No job is enqueued outside the transaction that causes it, and no interval
     loop does periodic domain work: both are [jobs](jobs.md).
 12. **A rule each service has to remember.** A rule that holds for every domain (who may open something to
-    everyone, who may reach whom, what an age may see, what a block hides) asked by a call in each service is
+    everyone, who may reach whom, what a block hides) asked by a call in each service is
     kept only where someone remembered the call, and the service that forgets still compiles and passes its
     tests. Put the rule where every writer and reader passes: a type that only the policy hands out and that
     the write needs, one function every reader calls, one consumer every document goes through. When you add

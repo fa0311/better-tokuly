@@ -21,7 +21,7 @@ request only when your assignment says so: then commit the fixes onto its branch
    IDs from the request checked against the caller; lists filtered by audience, blocks and bans; nothing in a
    response, event, notification, push, search document, log line or export the recipient must not learn,
    above all where the feature promises secrecy. When the change enforces a rule (who may publish, who may
-   reach whom, what an age may see): every other writer and reader of the same state in all domains, not only
+   reach whom): every other writer and reader of the same state in all domains, not only
    those in the diff (other RPCs, lists, cards, search documents, notifications, realtime topics, exports,
    transfers of ownership, defaults in the schema, what already exists), and whether the rule sits where they
    all pass ([`process.md`](process.md#a-rule-is-enforced-once)). Money atomic and idempotent. Rate and size limits where one
@@ -54,6 +54,28 @@ A security finding is a fix only if the attack works under realistic preconditio
 signed-in user, a remote server, an uploader…), what they need and what they gain. Anything less is a note,
 not a fix or a follow-up issue; hardening against attacks that cannot happen is technical debt and may be
 removed.
+
+## A read does not make the product stricter
+
+A read checks a change against the rules that exist. It never adds a rule, tightens one, or adds a limit, a
+disguise or a refusal that [`docs/product.md`](../product.md) does not ask for, and it does not edit that file.
+A reader who thinks the product needs a new rule writes it as an issue for the owner, in three lines (who is
+harmed today, how, what the rule would cost everybody else), and the change is judged without it.
+
+Before a finding about privacy or safety becomes a fix, the same bar as above, and three more questions:
+
+- **Does the rule it defends rest on what a person says about themselves** (an age, a school, a name)? Then
+  whoever means harm says something else, and a finer mesh catches honest people only: a note, not a fix.
+- **What does the fix cost the person the product is for** (a high-school student using Tokuly with friends: one
+  more refusal, one thing they cannot find, one more state on a screen)? Say it in the finding. A fix that costs
+  them more than the attack costs anybody is not made.
+- **Is the "attacker" somebody learning what they could learn by looking** (who follows them, what left their own
+  list)? That is not a leak.
+
+Reason: for weeks every read of a change near minors was told to hunt for ways around the limits, found one, and
+the fix was one more limit with one more disguise; the next read hunted in the result. The section of product.md
+grew to two thousand words that kept classmates apart, a tenth of all pull requests went into it, and nobody was
+safer. A rule that only ever grows by findings is a fault of the process, and the lead stops it here.
 
 ## Outside pull requests
 
