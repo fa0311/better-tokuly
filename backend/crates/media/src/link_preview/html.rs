@@ -10,6 +10,8 @@ use std::ops::ControlFlow;
 
 use encoding_rs::{Encoding, UTF_8};
 
+use super::oembed::is_discovery;
+
 /// Longest title / description kept (characters).
 const MAX_TITLE: usize = 300;
 const MAX_DESCRIPTION: usize = 500;
@@ -26,6 +28,9 @@ pub struct PageMeta {
     pub image_height: i32,
     /// As written in the page; may be relative.
     pub favicon: String,
+    /// The oEmbed endpoint the page names for itself ([`super::oembed`]), as
+    /// written in the page; may be relative.
+    pub oembed: String,
 }
 
 /// Decodes a page to text. The charset comes from the `Content-Type` header,
@@ -53,8 +58,10 @@ fn charset_of(text: &str) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-/// Collapses whitespace and limits the length (in characters).
+/// Collapses whitespace, drops other control characters (the database takes
+/// no NUL) and limits the length (in characters).
 fn tidy(text: &str, max_chars: usize) -> String {
+    let text: String = text.chars().filter(|c| c.is_whitespace() || !c.is_control()).collect();
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.chars().count() <= max_chars {
         return collapsed;
@@ -62,6 +69,16 @@ fn tidy(text: &str, max_chars: usize) -> String {
     let mut cut: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
     cut.push('…');
     cut
+}
+
+/// A title or a site's name as a preview shows it.
+pub(super) fn tidy_title(text: &str) -> String {
+    tidy(text, MAX_TITLE)
+}
+
+/// A description, or what stands in its place, as a preview shows it.
+pub(super) fn tidy_description(text: &str) -> String {
+    tidy(text, MAX_DESCRIPTION)
 }
 
 /// How good a `<link rel>` is as a favicon; higher wins.
@@ -114,6 +131,9 @@ pub fn extract(html: &str) -> PageMeta {
                 }
             }
             "link" => {
+                if is_discovery(tag.attr("rel").unwrap_or_default(), tag.attr("type").unwrap_or_default()) {
+                    set_if_empty(&mut plain.oembed, attribute("href"));
+                }
                 let rank = tag.attr("rel").map(favicon_rank).unwrap_or(0);
                 if rank > favicon_best
                     && let Some(href) = tag.attr("href").filter(|href| !href.trim().is_empty())
@@ -133,13 +153,14 @@ pub fn extract(html: &str) -> PageMeta {
     // Dimensions only describe the Open Graph image.
     let (image_width, image_height) = if !og.image.is_empty() { (og.image_width, og.image_height) } else { (0, 0) };
     PageMeta {
-        title: tidy(&pick([&og.title, &twitter.title, &plain.title]), MAX_TITLE),
-        description: tidy(&pick([&og.description, &twitter.description, &plain.description]), MAX_DESCRIPTION),
-        site_name: tidy(&pick([&og.site_name, &twitter.site_name, &plain.site_name]), MAX_TITLE),
+        title: tidy_title(&pick([&og.title, &twitter.title, &plain.title])),
+        description: tidy_description(&pick([&og.description, &twitter.description, &plain.description])),
+        site_name: tidy_title(&pick([&og.site_name, &twitter.site_name, &plain.site_name])),
         image,
         image_width,
         image_height,
         favicon: plain.favicon,
+        oembed: plain.oembed,
     }
 }
 
@@ -176,6 +197,7 @@ mod tests {
                 image_width: 1200,
                 image_height: 630,
                 favicon: "/favicon.png".into(),
+                oembed: String::new(),
             }
         );
     }
@@ -239,6 +261,13 @@ mod tests {
         }
         let late = format!("{}<meta property=og:title content=late>", "<div>".repeat(100_000));
         assert_eq!(extract(&late).title, "late");
+    }
+
+    /// A NUL cannot be stored: a title with one must not cost the preview.
+    #[test]
+    fn control_characters_are_dropped() {
+        assert_eq!(extract("<title>a\u{0}b\u{7}c\u{85}d\te</title>").title, "abc d e");
+        assert_eq!(extract("<title>\u{0}</title>").title, "");
     }
 
     #[test]

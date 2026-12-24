@@ -26,7 +26,7 @@ impl Chat {
     ///
     /// A page that was not read for a reason that may pass gets its plain link
     /// now and is looked at again later ([`tokuly_media::Looked::again`]).
-    /// What a later look finds is stored without telling the open chats: the
+    /// What a later look finds, if anything, is stored without telling the open chats: the
     /// messages would move under whoever reads them, minutes after they came.
     pub async fn resolve_link_preview(&self, job: LinkPreviewJob) -> AppResult<()> {
         let LinkPreviewJob { message_id, looks } = job;
@@ -58,6 +58,7 @@ impl Chat {
             tokuly_media::link_preview::plain_unasked(core, &url).unwrap_or(nothing)
         };
         let again = looked.again(looks);
+        let replaces = looks > 0 && looked.replaces(looks);
         let preview = looked
             .preview
             .map(|preview| serde_json::to_value(&preview))
@@ -75,7 +76,7 @@ impl Chat {
         .bind(message_id)
         .bind(preview)
         .bind(&url)
-        .bind(looks > 0)
+        .bind(replaces)
         .fetch_optional(&mut *tx)
         .await?;
         if let Some(after) = again {

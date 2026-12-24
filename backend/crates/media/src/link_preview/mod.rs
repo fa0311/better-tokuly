@@ -10,7 +10,10 @@
 //! 3. the `link_previews` table answers repeat lookups, including "nothing
 //!    to show" results, so a URL pasted into a busy chat is fetched once;
 //! 4. otherwise the page (or the provider's oEmbed document) is fetched
-//!    under the limits in [`fetch`] and the SSRF rules of `tokuly_core::egress`.
+//!    under the limits in [`fetch`] and the SSRF rules of `tokuly_core::egress`;
+//! 5. a page without a title or a picture that names an oEmbed endpoint
+//!    ([`oembed`]) has it asked, once, under the same limits and in what is
+//!    left of the page's time.
 //!
 //! A failed or refused fetch is not an error for the caller: the link then
 //! has the plain preview of [`plain`], its host and nothing else, and the
@@ -22,7 +25,6 @@
 //! preview tells the other site nothing about the viewer.
 use std::{sync::OnceLock, time::Duration};
 
-use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{host::site_name, prelude::*};
 use tokuly_proto::media::LinkPreview;
@@ -33,11 +35,14 @@ pub mod embed;
 pub mod fetch;
 pub mod html;
 pub mod image_proxy;
+mod oembed;
 
 use embed::Embed;
 use fetch::{FetchError, Page};
+use html::PageMeta;
+use oembed::OEmbed;
 use tokio::time::Instant;
-use tokuly_core::egress::Policy;
+use tokuly_core::{egress::Policy, host::Host};
 
 /// How long a found preview / a "nothing to show" result is reused.
 const POSITIVE_TTL_SECONDS: i64 = 7 * 24 * 3600;
@@ -55,6 +60,10 @@ const SECOND_LOOK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Cached rows older than this are deleted by the janitor.
 pub(crate) const CACHE_RETENTION_DAYS: i32 = 30;
 const MAX_URL_LENGTH: usize = 2048;
+/// Longest address of a picture or an endpoint that is kept, as written by a
+/// page. A picture's travels with every copy of the preview, and one much
+/// longer than this could not be asked for through [`image_proxy`] anyway.
+const MAX_REFERENCE_LENGTH: usize = 8 * 1024;
 /// Fetches per minute towards one server, across all users: we must not be
 /// usable as a traffic amplifier against someone else's site.
 const HOST_FETCHES_PER_MINUTE: u32 = 30;
@@ -107,6 +116,35 @@ impl Looked {
     /// passing reason would leave the link bare for good.
     pub fn again(&self, before: u8) -> Option<Duration> {
         LOOK_AGAIN_AFTER.get(usize::from(before)).copied().filter(|_| self.passing)
+    }
+
+    /// Whether whoever keeps the preview puts this one in the place of what
+    /// `before` earlier looks found. A later look is there to fill a gap: one
+    /// that brought no more than the bare link leaves what was found.
+    pub fn replaces(&self, before: u8) -> bool {
+        before == 0
+            || self.preview.as_ref().is_some_and(|preview| {
+                [&preview.title, &preview.description, &preview.image_url, &preview.embed_id]
+                    .iter()
+                    .any(|text| !text.is_empty())
+            })
+    }
+}
+
+/// The oEmbed endpoint of one preview, for both looks at its page: one is
+/// asked per preview, whatever its pages name.
+#[derive(Default)]
+struct Endpoint {
+    asked: bool,
+    /// It did not answer for a reason that may pass.
+    passing: bool,
+}
+
+impl Endpoint {
+    /// A preview that was made; one with a gap the endpoint may fill later does not stand.
+    fn looked(&self, preview: LinkPreview) -> Looked {
+        let gap = preview.title.is_empty() || preview.image_url.is_empty();
+        Looked { passing: self.passing && gap, preview: Some(preview) }
     }
 }
 
@@ -172,49 +210,49 @@ fn cache_key(url: &Url) -> String {
     hex::encode(Sha256::digest(url.as_str().as_bytes()))
 }
 
-/// The fields of an oEmbed response we use.
-#[derive(Debug, Default, Deserialize)]
-struct OEmbed {
-    #[serde(default)]
-    title: String,
-    #[serde(default)]
-    author_name: String,
-    #[serde(default)]
-    thumbnail_url: String,
-    #[serde(default)]
-    thumbnail_width: Option<i32>,
-    #[serde(default)]
-    thumbnail_height: Option<i32>,
+/// The server of `url`, as its allowances are counted: one, however its name
+/// is spelled.
+fn server(url: &Url) -> String {
+    let host = Host::of(url).map(|host| host.to_string()).unwrap_or_default();
+    format!("{host}:{}", url.port_or_known_default().unwrap_or(0))
 }
 
-/// An absolute http(s) URL for `reference` as found in `page`; empty when
-/// it is missing or points anywhere else (`data:`, `javascript:`…).
+/// An absolute http(s) URL for `reference` as found in `page`; empty when it
+/// is missing, too long or points anywhere else (`data:`, `javascript:`…).
 fn resolve_reference(page: &Url, reference: &str) -> String {
     let reference = reference.trim();
     if reference.is_empty() {
         return String::new();
     }
     match page.join(reference) {
-        Ok(url) if matches!(url.scheme(), "http" | "https") => url.into(),
+        Ok(url) if matches!(url.scheme(), "http" | "https") && url.as_str().len() <= MAX_REFERENCE_LENGTH => url.into(),
         _ => String::new(),
     }
 }
 
-/// The preview of an HTML page, or `None` when it offers nothing to show.
-fn preview_from_html(requested: &Url, page: &Page) -> Option<LinkPreview> {
-    let meta = html::extract(&html::decode(&page.body, &page.content_type));
+/// What `page` says of itself, its references resolved: a picture that is no
+/// http(s) address counts as none.
+fn page_meta(page: &Page) -> PageMeta {
+    let mut meta = html::extract(&html::decode(&page.body, &page.content_type));
+    meta.image = resolve_reference(&page.url, &meta.image);
+    let favicon = if meta.favicon.is_empty() { "/favicon.ico" } else { &meta.favicon };
+    meta.favicon = resolve_reference(&page.url, favicon);
+    meta
+}
+
+/// The preview of a page's metadata ([`page_meta`]), or `None` when it offers nothing to show.
+fn preview_from_meta(requested: &Url, page: &Url, meta: PageMeta) -> Option<LinkPreview> {
     if meta.title.is_empty() && meta.description.is_empty() && meta.image.is_empty() {
         return None;
     }
-    let favicon = if meta.favicon.is_empty() { "/favicon.ico" } else { &meta.favicon };
-    let site_name = if meta.site_name.is_empty() { site_name(&page.url) } else { meta.site_name };
+    let site_name = if meta.site_name.is_empty() { site_name(page) } else { meta.site_name };
     Some(LinkPreview {
         url: requested.to_string(),
         title: meta.title,
         description: meta.description,
         site_name,
-        image_url: resolve_reference(&page.url, &meta.image),
-        favicon_url: resolve_reference(&page.url, favicon),
+        image_url: meta.image,
+        favicon_url: meta.favicon,
         image_width: meta.image_width,
         image_height: meta.image_height,
         ..Default::default()
@@ -234,12 +272,12 @@ fn preview_from_image(requested: &Url, page: &Page) -> LinkPreview {
 }
 
 /// The preview of a recognised embed, from its oEmbed document when there is one.
-fn preview_from_oembed(requested: &Url, embed: &Embed, document: Option<OEmbed>) -> LinkPreview {
+fn preview_from_embed(requested: &Url, embed: &Embed, document: Option<OEmbed>) -> LinkPreview {
     let document = document.unwrap_or_default();
-    let image_url = if document.thumbnail_url.starts_with("https://") {
-        document.thumbnail_url
-    } else {
+    let image_url = if document.thumbnail_url.is_empty() {
         embed.fallback_image().unwrap_or_default()
+    } else {
+        document.thumbnail_url
     };
     LinkPreview {
         url: requested.to_string(),
@@ -247,8 +285,8 @@ fn preview_from_oembed(requested: &Url, embed: &Embed, document: Option<OEmbed>)
         description: document.author_name,
         site_name: embed.site_name().to_owned(),
         image_url,
-        image_width: document.thumbnail_width.unwrap_or(0).max(0),
-        image_height: document.thumbnail_height.unwrap_or(0).max(0),
+        image_width: document.thumbnail_width,
+        image_height: document.thumbnail_height,
         embed_provider: embed.provider.to_owned(),
         embed_id: embed.id.clone(),
         ..Default::default()
@@ -308,7 +346,7 @@ impl Previews {
 
         let found = match &embed {
             Some(embed) => self.fetch_embed(&url, embed).await,
-            None => self.fetch_page(&url).await,
+            None => self.fetch_page(core, &url).await,
         };
         self.store(core, &key, &url, &found).await?;
         Ok(or_plain(found))
@@ -317,45 +355,78 @@ impl Previews {
     /// Whether the server of `url` may get one more page request from us
     /// this minute (pictures have their own budget, see [`image_proxy`]).
     async fn may_fetch_from(&self, core: &Core, url: &Url) -> bool {
-        let server = format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0));
         core.cache
-            .rate_limit(&format!("media:preview-host:{server}"), HOST_FETCHES_PER_MINUTE, Duration::from_secs(60))
+            .rate_limit(
+                &format!("media:preview-host:{}", server(url)),
+                HOST_FETCHES_PER_MINUTE,
+                Duration::from_secs(60),
+            )
             .await
             .is_ok()
     }
 
     /// The preview of a page: asked as a crawler, and once more as a browser
     /// when that got nothing a second look could change.
-    async fn fetch_page(&self, url: &Url) -> Looked {
-        let first = match self.page_preview(&self.client, url, fetch::TOTAL_TIMEOUT).await {
-            Ok(preview) => return Looked { preview: Some(preview), passing: false },
+    async fn fetch_page(&self, core: &Core, url: &Url) -> Looked {
+        let mut endpoint = Endpoint::default();
+        let first = match self.page_preview(core, &self.client, url, fetch::TOTAL_TIMEOUT, &mut endpoint).await {
+            Ok(preview) => return endpoint.looked(preview),
             Err(reason) => reason,
         };
         if !first.worth_asking_as_a_browser() {
             log_no_preview(url, &first, None);
             return Looked { preview: None, passing: first.may_pass() };
         }
-        match self.page_preview(&self.browser, url, SECOND_LOOK_TIMEOUT).await {
-            Ok(preview) => Looked { preview: Some(preview), passing: false },
+        match self.page_preview(core, &self.browser, url, SECOND_LOOK_TIMEOUT, &mut endpoint).await {
+            Ok(preview) => endpoint.looked(preview),
             Err(second) => {
                 log_no_preview(url, &first, Some(&second));
-                Looked { preview: None, passing: first.may_pass() || second.may_pass() }
+                Looked { preview: None, passing: endpoint.passing || first.may_pass() || second.may_pass() }
             }
         }
     }
 
+    /// One look at a page, its oEmbed endpoint included, within `limit`.
     async fn page_preview(
         &self,
+        core: &Core,
         client: &reqwest::Client,
         url: &Url,
         limit: Duration,
+        asked: &mut Endpoint,
     ) -> Result<LinkPreview, NoPreview> {
         let deadline = Instant::now() + limit;
         let page = fetch::fetch_until(client, self.policy, url.clone(), HTML_ACCEPT, fetch::MAX_BODY_BYTES, deadline)
             .await
             .map_err(NoPreview::Fetch)?;
         if page.content_type.starts_with("text/html") || page.content_type.starts_with("application/xhtml") {
-            preview_from_html(url, &page).ok_or(NoPreview::NoMetadata)
+            let mut meta = page_meta(&page);
+            if (meta.title.is_empty() || meta.image.is_empty())
+                && !asked.asked
+                && let Some(endpoint) = oembed::endpoint(url, &page, &meta)
+                && !embed::is_own(&endpoint, core.cfg.public_url())
+            {
+                asked.asked = true;
+                // Its server has the same allowance as one whose page is
+                // linked, or pages naming somebody else's endpoint would lead
+                // around it.
+                let failed = if self.may_fetch_from(core, &endpoint).await {
+                    match self.ask_endpoint(client, &endpoint, deadline).await {
+                        Ok(document) => {
+                            document.unwrap_or_default().fill(&mut meta);
+                            None
+                        }
+                        Err(error) => Some(NoPreview::Fetch(error)),
+                    }
+                } else {
+                    Some(NoPreview::TooMany("oEmbed endpoint's host"))
+                };
+                if let Some(reason) = failed {
+                    asked.passing = reason.may_pass();
+                    log_no_preview(&endpoint, &reason, None);
+                }
+            }
+            preview_from_meta(url, &page.url, meta).ok_or(NoPreview::NoMetadata)
         } else if page.content_type.starts_with("image/") {
             Ok(preview_from_image(url, &page))
         } else {
@@ -363,23 +434,39 @@ impl Previews {
         }
     }
 
+    /// The document of an oEmbed endpoint, `None` when the answer is none:
+    /// under the rules and limits of a page, and at the latest at `deadline`.
+    async fn ask_endpoint(
+        &self,
+        client: &reqwest::Client,
+        endpoint: &Url,
+        deadline: Instant,
+    ) -> Result<Option<OEmbed>, FetchError> {
+        let answer =
+            fetch::fetch_until(client, self.policy, endpoint.clone(), JSON_ACCEPT, fetch::MAX_BODY_BYTES, deadline)
+                .await?;
+        Ok(OEmbed::read(&answer))
+    }
+
     /// Embeds always have a preview (the embed itself); the provider's
     /// oEmbed document only adds a title and thumbnail.
     async fn fetch_embed(&self, url: &Url, embed: &Embed) -> Looked {
         let mut passing = false;
         let document = match embed.oembed_url(url) {
-            Some(endpoint) => match fetch::fetch(&self.client, self.policy, endpoint, JSON_ACCEPT).await {
-                Ok(page) => serde_json::from_slice::<OEmbed>(&page.body).ok(),
-                Err(error) => {
-                    let reason = NoPreview::Fetch(error);
-                    log_no_preview(url, &reason, None);
-                    passing = reason.may_pass();
-                    None
+            Some(endpoint) => {
+                match self.ask_endpoint(&self.client, &endpoint, Instant::now() + fetch::TOTAL_TIMEOUT).await {
+                    Ok(document) => document,
+                    Err(error) => {
+                        let reason = NoPreview::Fetch(error);
+                        log_no_preview(url, &reason, None);
+                        passing = reason.may_pass();
+                        None
+                    }
                 }
-            },
+            }
             None => None,
         };
-        Looked { preview: Some(preview_from_oembed(url, embed, document)), passing }
+        Looked { preview: Some(preview_from_embed(url, embed, document)), passing }
     }
 
     /// `Some(result)` when the cache holds a fresh answer (which may be
@@ -519,9 +606,14 @@ mod tests {
         Page {
             url: Url::parse(url).unwrap(),
             content_type: content_type.to_owned(),
+            links: Vec::new(),
             body: bytes::Bytes::copy_from_slice(body.as_bytes()),
             truncated: false,
         }
+    }
+
+    fn from_html(requested: &Url, page: &Page) -> Option<LinkPreview> {
+        preview_from_meta(requested, &page.url, page_meta(page))
     }
 
     /// A name that leads inward is refused when it is resolved, by the client
@@ -531,9 +623,42 @@ mod tests {
         let previews = Previews::new(Policy::default(), "https://tokuly.example").unwrap();
         let url = Url::parse("http://localhost/").unwrap();
         for client in [&previews.client, &previews.browser] {
-            let refused = previews.page_preview(client, &url, fetch::TOTAL_TIMEOUT).await.unwrap_err();
-            assert!(matches!(refused, NoPreview::Fetch(FetchError::Refused(_))), "{refused}");
+            let refused = fetch::fetch(client, previews.policy, url.clone(), HTML_ACCEPT).await.unwrap_err();
+            assert!(matches!(refused, FetchError::Refused(_)), "{refused}");
         }
+    }
+
+    /// The address of an endpoint is a stranger's to write: it is refused
+    /// wherever a page's own would be, before anything is asked.
+    #[tokio::test]
+    async fn an_endpoint_that_leads_inward_is_refused() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let previews = Previews::new(Policy::default(), "https://tokuly.example").unwrap();
+        for address in [
+            format!("http://127.0.0.1:{port}/oembed"),
+            "http://127.0.0.1/oembed".to_owned(),
+            "https://localhost/oembed".to_owned(),
+            "http://[::1]/oembed".to_owned(),
+            "http://[::ffff:127.0.0.1]/oembed".to_owned(),
+            "http://10.0.0.1/oembed".to_owned(),
+            "http://192.168.1.1/oembed".to_owned(),
+            "http://169.254.169.254/latest/meta-data/".to_owned(),
+            "http://[fd00::1]/oembed".to_owned(),
+            "https://example.com:8443/oembed".to_owned(),
+            "https://user:password@example.com/oembed".to_owned(),
+            "ftp://example.com/oembed".to_owned(),
+            "file:///etc/passwd".to_owned(),
+        ] {
+            let endpoint = Url::parse(&address).unwrap();
+            for client in [&previews.client, &previews.browser] {
+                let deadline = Instant::now() + fetch::TOTAL_TIMEOUT;
+                let answer = previews.ask_endpoint(client, &endpoint, deadline).await;
+                assert!(matches!(answer, Err(FetchError::Refused(_))), "{address}: {answer:?}");
+            }
+        }
+        let nobody = tokio::time::timeout(Duration::from_millis(50), listener.accept()).await;
+        assert!(nobody.is_err(), "a refused address was connected to");
     }
 
     #[test]
@@ -562,7 +687,7 @@ mod tests {
             "text/html; charset=utf-8",
             r#"<title>記事</title><meta property="og:image" content="/img/cover.jpg"><link rel="icon" href="icon.png">"#,
         );
-        let preview = preview_from_html(&requested, &page).unwrap();
+        let preview = from_html(&requested, &page).unwrap();
         assert_eq!(preview.url, "https://short.example/x", "the preview is keyed by the requested URL");
         assert_eq!(preview.title, "記事");
         assert_eq!(preview.site_name, "example.com");
@@ -573,10 +698,9 @@ mod tests {
     #[test]
     fn pages_without_metadata_have_no_preview() {
         let requested = Url::parse("https://example.com/").unwrap();
-        assert!(preview_from_html(&requested, &page("https://example.com/", "text/html", "<p>hi</p>")).is_none());
+        assert!(from_html(&requested, &page("https://example.com/", "text/html", "<p>hi</p>")).is_none());
         // Without an explicit icon the conventional location is assumed.
-        let titled =
-            preview_from_html(&requested, &page("https://example.com/a/b", "text/html", "<title>T</title>")).unwrap();
+        let titled = from_html(&requested, &page("https://example.com/a/b", "text/html", "<title>T</title>")).unwrap();
         assert_eq!(titled.favicon_url, "https://example.com/favicon.ico");
     }
 
@@ -587,17 +711,43 @@ mod tests {
         assert_eq!(resolve_reference(&base, "data:image/png;base64,AAAA"), "");
         assert_eq!(resolve_reference(&base, "//cdn.example.com/x.png"), "https://cdn.example.com/x.png");
         assert_eq!(resolve_reference(&base, "  "), "");
+        // An address of a megabyte would travel with every copy of the message.
+        assert_eq!(resolve_reference(&base, &format!("/{}", "x".repeat(MAX_REFERENCE_LENGTH))), "");
+        assert_ne!(resolve_reference(&base, &format!("/{}", "x".repeat(4000))), "");
+    }
+
+    #[test]
+    fn a_server_has_one_allowance_however_it_is_spelled() {
+        for (address, counted) in [
+            ("https://とくりー.ゆき.com/oembed", "xn--y8j6b9ett.xn--w8j2f.com:443"),
+            ("https://XN--Y8J6B9ETT.xn--w8j2f.com./other", "xn--y8j6b9ett.xn--w8j2f.com:443"),
+            ("http://example.com./x", "example.com:80"),
+            ("http://127.0.0.1:8000/", "127.0.0.1:8000"),
+        ] {
+            assert_eq!(server(&Url::parse(address).unwrap()), counted, "{address}");
+        }
+    }
+
+    #[test]
+    fn a_later_look_replaces_only_with_something() {
+        let looked = |preview: LinkPreview| Looked { preview: Some(preview), passing: true };
+        let bare = looked(LinkPreview { site_name: "example.com".into(), ..Default::default() });
+        assert_eq!([0, 1, 2].map(|before| bare.replaces(before)), [true, false, false]);
+        assert!(looked(LinkPreview { title: "T".into(), ..Default::default() }).replaces(1));
+        assert!(looked(LinkPreview { embed_id: "x".into(), ..Default::default() }).replaces(1));
+        assert!(!Looked { preview: None, passing: false }.replaces(1));
     }
 
     #[test]
     fn embeds_use_oembed_with_a_fallback() {
         let requested = Url::parse("https://youtu.be/dQw4w9WgXcQ").unwrap();
         let embed = embed::recognise(&requested, "https://tokuly.example").unwrap();
-        let document: OEmbed = serde_json::from_str(
-            r#"{"title":"Never Gonna Give You Up","author_name":"Rick Astley","thumbnail_url":"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg","thumbnail_width":480,"thumbnail_height":360,"html":"<iframe></iframe>"}"#,
-        )
-        .unwrap();
-        let preview = preview_from_oembed(&requested, &embed, Some(document));
+        let answer = page(
+            "https://www.youtube.com/oembed",
+            "application/json",
+            r#"{"type":"video","title":"Never Gonna Give You Up","author_name":"Rick Astley","thumbnail_url":"https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg","thumbnail_width":480,"thumbnail_height":360,"html":"<iframe></iframe>"}"#,
+        );
+        let preview = preview_from_embed(&requested, &embed, OEmbed::read(&answer));
         assert_eq!((preview.embed_provider.as_str(), preview.embed_id.as_str()), ("youtube", "dQw4w9WgXcQ"));
         assert_eq!(
             (preview.title.as_str(), preview.description.as_str(), preview.site_name.as_str()),
@@ -606,7 +756,7 @@ mod tests {
         assert_eq!((preview.image_width, preview.image_height), (480, 360));
 
         // Provider unreachable: still an embed, with the predictable thumbnail.
-        let bare = preview_from_oembed(&requested, &embed, None);
+        let bare = preview_from_embed(&requested, &embed, None);
         assert_eq!(bare.image_url, "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
         assert_eq!(bare.embed_id, "dQw4w9WgXcQ");
     }

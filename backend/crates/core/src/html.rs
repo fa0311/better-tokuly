@@ -116,7 +116,7 @@ pub fn has_markup(text: &str) -> bool {
 }
 
 /// Decodes character references (`&amp;`, `&#12354;`, `&hellip;`).
-fn decode(text: &str) -> String {
+pub fn decode(text: &str) -> String {
     html_escape::decode_html_entities(text).into_owned()
 }
 

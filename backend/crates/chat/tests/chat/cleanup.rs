@@ -944,3 +944,55 @@ async fn a_link_that_could_not_be_looked_up_is_looked_at_again() {
     let job: LinkPreviewJob = serde_json::from_value(serde_json::json!({ "message_id": item.id })).unwrap();
     assert_eq!(job.looks, 0);
 }
+
+/// A later look fills what the first one left open. One that brings nothing leaves the title that
+/// was found.
+#[tokio::test]
+async fn a_later_look_that_fails_keeps_what_was_found() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    let url = format!("https://{host}/article");
+    for _ in 0..30 {
+        let (key, minute) = (format!("media:preview-host:{host}:443"), std::time::Duration::from_secs(60));
+        ctx.app.core.cache.rate_limit(&key, 30, minute).await.unwrap();
+    }
+    // Read but for its picture, whose server gave no answer in time.
+    let found = async |preview: serde_json::Value, passing: bool| {
+        sqlx::query(
+            "INSERT INTO link_previews (url_hash, url, preview, passing) VALUES (encode(sha256($1::bytea), 'hex'), $1, $2, $3)
+             ON CONFLICT (url_hash) DO UPDATE SET preview = EXCLUDED.preview, passing = EXCLUDED.passing",
+        )
+        .bind(&url)
+        .bind(preview)
+        .bind(passing)
+        .execute(db)
+        .await
+        .unwrap();
+    };
+    found(serde_json::json!({ "url": url, "title": "Half" }), true).await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let item = ctx.text(&taro, &direct.id, &url).await;
+    let message_id: Uuid = item.id.parse().unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 0 }).await.unwrap();
+    assert_eq!(
+        ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
+        "Half"
+    );
+
+    // Now the page cannot be asked either.
+    sqlx::query("DELETE FROM link_previews WHERE url = $1").bind(&url).execute(db).await.unwrap();
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 1 }).await.unwrap();
+    assert_eq!(
+        ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
+        "Half"
+    );
+
+    found(serde_json::json!({ "url": url, "title": "Whole" }), false).await;
+    ctx.chat.resolve_link_preview(LinkPreviewJob { message_id, looks: 2 }).await.unwrap();
+    assert_eq!(
+        ctx.message(&hanako, &item.id).await.link_preview.as_option().cloned().expect("a preview").title,
+        "Whole"
+    );
+}

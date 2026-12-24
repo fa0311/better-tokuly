@@ -644,3 +644,54 @@ async fn the_simulator_posts_notes_without_the_api() {
     assert_eq!(ctx.notes.post_note(seeded.id, "   ").await.unwrap_err().reason, "NOTE_EMPTY");
     assert_eq!(ctx.notes.post_note(seeded.id, &"あ".repeat(3001)).await.unwrap_err().reason, "NOTE_TOO_LONG");
 }
+
+/// A later look fills what the first one left open. One that brings nothing leaves the title that
+/// was found.
+#[tokio::test]
+async fn a_later_look_that_fails_keeps_what_was_found() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let host = format!("{}.example", Uuid::now_v7().simple());
+    let url = format!("https://{host}/article");
+    for _ in 0..30 {
+        let (key, minute) = (format!("media:preview-host:{host}:443"), std::time::Duration::from_secs(60));
+        ctx.app.core.cache.rate_limit(&key, 30, minute).await.unwrap();
+    }
+    // Read but for its picture, whose server gave no answer in time.
+    let found = async |preview: serde_json::Value, passing: bool| {
+        sqlx::query(
+            "INSERT INTO link_previews (url_hash, url, preview, passing) VALUES (encode(sha256($1::bytea), 'hex'), $1, $2, $3)
+             ON CONFLICT (url_hash) DO UPDATE SET preview = EXCLUDED.preview, passing = EXCLUDED.passing",
+        )
+        .bind(&url)
+        .bind(preview)
+        .bind(passing)
+        .execute(db)
+        .await
+        .unwrap();
+    };
+    found(serde_json::json!({ "url": url, "title": "Half" }), true).await;
+    let alice = ctx.member("alice").await;
+    let item = ctx.post(&alice, &url).await;
+    let note_id = id(&item.id);
+    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, looks: 0 }).await.unwrap();
+    assert_eq!(
+        ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
+        "Half"
+    );
+
+    // Now the page cannot be asked either.
+    sqlx::query("DELETE FROM link_previews WHERE url = $1").bind(&url).execute(db).await.unwrap();
+    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, looks: 1 }).await.unwrap();
+    assert_eq!(
+        ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
+        "Half"
+    );
+
+    found(serde_json::json!({ "url": url, "title": "Whole" }), false).await;
+    ctx.notes.resolve_link_preview(LinkPreviewJob { note_id, looks: 2 }).await.unwrap();
+    assert_eq!(
+        ctx.get_note(None, &item.id).await.unwrap().link_preview.as_option().cloned().expect("a preview").title,
+        "Whole"
+    );
+}
