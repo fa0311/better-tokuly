@@ -58,7 +58,9 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 
 A crate may only depend on crates listed for it (plus `core`, `proto`, `identity`). Everything else goes
 through events, so the graph stays acyclic and domains stay replaceable. `tools/ci/domain-boundaries.py`
-checks the dependencies and the SQL against this table: keep its three-column format.
+checks the dependencies against this table (keep its three-column format), and that no crate's SQL names a table of
+another domain, the ones listed for it included
+([the rule and its exceptions](../docs/develop/backend/database.md#other-domains-tables)).
 
 Video encoding belongs to one place: `crates/media/src/process/encode.rs` chooses the encoder and its
 arguments, and `tokuly_media::Ffmpeg` is the one wrapper that starts ffmpeg and ffprobe. A domain that cuts,
@@ -119,7 +121,7 @@ Left out, nothing breaks; builds are shared less. `.config/hakari.toml` holds it
 
 ```sh
 cargo test -p tokuly-<domain>         # needs the infrastructure and the env above
-tools/ci/domain-boundaries.py         # the domain table against Cargo.toml and SQL (repo root)
+tools/ci/domain-boundaries.py         # the domain table against Cargo.toml, and whose tables SQL names (repo root)
 tools/ci/test-modules.sh              # every test file is a module of its crate's one test program (repo root)
 buf lint                              # repo root
 ```
