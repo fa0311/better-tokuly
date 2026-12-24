@@ -4,6 +4,8 @@
 set -euo pipefail
 REPO=${TOKULY_REPO:-$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)}
 DETACHED=$REPO/tools/dev/detached
+# shellcheck source=tools/agent/machine/emulators.sh
+. "$(dirname "$(readlink -f "$0")")/emulators.sh"
 # macOS: Homebrew's ffmpeg has no WebP encoder and its ffmpeg-full is not linked. The API takes the first
 # one on its PATH, so it comes first here, whatever the shell that starts it has.
 [ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] && PATH=/opt/homebrew/opt/ffmpeg-full/bin:$PATH
@@ -65,25 +67,27 @@ build_gate() { # command...
   exec 8>&-
   return $status
 }
-# One extra development server of a kind (`web-here`'s Vite, `metro-here`'s Metro) besides the
+# Extra development servers of a kind (`web-here`'s Vite, `metro-here`'s Metro) besides the
 # shared one: each is 1.5 GB or more, and five agents each running their own filled the container's
-# memory. The next one waits for the one running (who holds it: run/<kind>-here.holder); the shared
-# server is never counted. Stopping the first (`*-here-stop`) lets the waiting one start.
+# memory. So there is one extra Vite, and one extra Metro for each emulator the machine may run (it
+# serves the app on one). The next one waits for one that runs to stop (`*-here-stop`); the shared
+# server is never counted.
 extra_server_gate() { # kind (web | metro), name: waits, then holds the lock while the caller starts it
-  local kind=$1 name=$2 f pid other said=
+  local kind=$1 name=$2 f pid others limit=1 said=
+  [ "$kind" = metro ] && limit=$(emulator_count)
   exec 7>"$RUN/$kind-here.lock"
   flock 7
   while :; do
-    other=
+    others=()
     for f in "$RUN/$kind"-*.pid; do
       [ -f "$f" ] || continue
       n=${f##*/"$kind"-}; n=${n%.pid}
       case "$n" in "$name" | build | *.*) continue ;; esac
       pid=$(cat "$f" 2>/dev/null) || continue
-      kill -0 "$pid" 2>/dev/null && ps -o args= -p "$pid" | grep -qE 'vite dev|expo start' && other=$n
+      kill -0 "$pid" 2>/dev/null && ps -o args= -p "$pid" | grep -qE 'vite dev|expo start' && others+=("$n")
     done
-    [ -z "$other" ] && break
-    [ -n "$said" ] || echo "$kind-here: ${other}'s server is the one extra $kind server allowed; waiting for it to stop ($kind-here-stop $other)" >&2
+    [ ${#others[@]} -lt "$limit" ] && break
+    [ -n "$said" ] || echo "$kind-here: $limit extra $kind allowed here, and running: ${others[*]}; waiting for one to stop ($kind-here-stop <name>)" >&2
     said=1; sleep 10
   done
 }
@@ -194,7 +198,7 @@ case "${1:-}" in
     for _ in $(seq 60); do grep -q 'Logs for your project' "$LOGS/metro.log" 2>/dev/null && break; sleep 1; done
     git -C "$REPO" checkout -q -- apps/mobile/tsconfig.json || true ;;
   metro-here)
-    # Metro for this worktree's JavaScript besides the shared one: one extra at a time (the next waits).
+    # Metro for this worktree's JavaScript besides the shared one: one extra per emulator (the next waits).
     #   dev.sh metro-here <name> <port>      stop: metro-here-stop <name>
     name=${2:?name}; port=${3:?port}; claim "$name"
     stop_one "metro-$name"

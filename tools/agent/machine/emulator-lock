@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
 # Stands in for adb and maestro (setup-android.sh puts it in their place, the real program
 # next to it as `<name>.real`), so that every agent's installs and Maestro runs take the
-# emulator's lock, however they are called: PATH from `android.sh env` or the SDK's absolute
-# path. What changes the device for everyone waits for the lock, as `android.sh use` does:
+# lock of the emulator they are for, however they are called: PATH from `android.sh env` or the
+# SDK's absolute path. The machine may run several emulators (machine/emulators.sh; `android.sh use`
+# gives one): which one a call is for says its -s or --device, else ANDROID_SERIAL, else it is the
+# first, emulator-5554; the real program is always told, since adb gives up and Maestro takes any
+# where several devices are connected. A phone on the cable has no lock.
+# What changes the device for everyone waits for the lock, as `android.sh use` does:
 #   adb install / install-multiple / install-multi-package / uninstall,
 #   adb shell pm … / shell cmd package …, adb emu kill / reboot,
 #   adb reverse (which server every app on the device reaches; not `--list`),
 #   adb shell setprop ctl.* (restarts a system service: `ctl.restart zygote` restarts the whole
 #   Android runtime), adb shell am force-stop, adb shell input (taps and keys in whatever is on
-#   screen), adb root / unroot / kill-server (they drop every agent's connection);
+#   screen), adb root / unroot (they drop every agent's connection);
 #   maestro test / record.
+# adb kill-server drops the connections and forwards of every emulator: it waits for all of them.
 # Whoever holds the lock writes who they are into the lock file (`android.sh status` shows it).
 # Anything else (adb devices, shell getprop, logcat, maestro --version) runs at once.
-# Inside `android.sh use` (or a call already holding it) the lock is held: TOKULY_EMULATOR_LOCK=held.
+# Inside `android.sh use` (or a call already holding it) the lock is held: TOKULY_EMULATOR_LOCK=held,
+# TOKULY_EMULATOR=<number> (none: the first). What would change another emulator from in there is refused.
 set -euo pipefail
 self=$(readlink -f "$0")
 real="$self.real"
@@ -37,7 +43,7 @@ changes_device() {
       done
       case "${1:-}" in
         install | install-multiple | install-multi-package | uninstall) return 0 ;;
-        reboot | root | unroot | kill-server) return 0 ;;
+        reboot | root | unroot) return 0 ;;
         emu) [ "${2:-}" = kill ] ;;
         reverse) [ "${2:-}" != --list ] ;;
         shell)
@@ -62,8 +68,57 @@ changes_device() {
   esac
 }
 
-lock=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/emulator.lock
-mkdir -p "${lock%/*}"
+run=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run
+mkdir -p "$run"
+
+# Which device the call is for (`serial`), and that the real program is told so.
+serial='' chosen='' subcommand='' previous=''
+case "${self##*/}" in
+  adb)
+    for arg in "$@"; do
+      case "$previous" in -s) serial=$arg; previous=; continue ;; -t | -H | -P | -L) previous=; continue ;; esac
+      case "$arg" in
+        -s | -H | -P | -L) previous=$arg ;;
+        -t) previous=$arg chosen=other ;;
+        -d) chosen=other ;; # the phone on the cable
+        -e) chosen=emulator ;; # the emulator that runs, where only one does
+        -*) ;;
+        *) subcommand=$arg; break ;;
+      esac
+    done
+    if [ -z "$serial$chosen" ]; then serial=${ANDROID_SERIAL:-emulator-5554}; export ANDROID_SERIAL=$serial; fi ;;
+  maestro)
+    host_port=
+    for arg in "$@"; do
+      case "$previous" in
+        --device | --udid) serial=$arg; previous=; continue ;;
+        -p | --platform) case "$arg" in [aA]ndroid) ;; *) chosen=other ;; esac; previous=; continue ;;
+      esac
+      case "$arg" in
+        --device | --udid | -p | --platform) previous=$arg ;;
+        --device=* | --udid=*) serial=${arg#*=} ;;
+        --platform=* | -p=*) case "${arg#*=}" in [aA]ndroid) ;; *) chosen=other ;; esac ;;
+        --driver-host-port*) host_port=given ;;
+        test | record | hierarchy | mcp) [ -n "$subcommand" ] || subcommand=$arg ;;
+      esac
+    done
+    if [ -n "$subcommand" ] && [ -z "$serial$chosen" ]; then
+      serial=${ANDROID_SERIAL:-emulator-5554}
+      set -- "--device=$serial" "$@"
+    fi ;;
+esac
+# The emulator's number, as machine/emulators.sh counts them; none for a phone.
+number=
+case "$serial" in
+  emulator-*[!0-9]* | emulator-) ;;
+  emulator-*) port=${serial#emulator-}; [ "$port" -lt 5554 ] || number=$(((port - 5552) / 2)) ;;
+esac
+# `maestro test` reaches the device through any free port of the machine, the others through a fixed one.
+case "${self##*/} $subcommand" in
+  "maestro record" | "maestro hierarchy" | "maestro mcp")
+    if [ "${number:-1}" -gt 1 ] && [ -z "$host_port" ]; then set -- "--driver-host-port=$((7000 + number))" "$@"; fi ;;
+esac
+lock_of() { if [ "$1" = 1 ]; then echo "$run/emulator.lock"; else echo "$run/emulator-$1.lock"; fi; }
 
 # Inside `android.sh use` the lock is held: `use` says so (TOKULY_EMULATOR_LOCK=held) and hands
 # its locked descriptor of the lock file down (every version of android.sh does; an older one
@@ -73,25 +128,52 @@ mkdir -p "${lock%/*}"
 # the one android.sh and this script lock.
 inherited=()
 if [ -d "/proc/$$/fd" ]; then
-  target=$(readlink -f "$lock")
+  real_run=$(readlink -f "$run")
   for fd in "/proc/$$/fd"/*; do
-    [ "$(readlink -f "$fd" 2>/dev/null)" = "$target" ] && inherited+=("${fd##*/}")
+    case "$(readlink -f "$fd" 2>/dev/null)" in "$real_run"/emulator*.lock) inherited+=("${fd##*/}") ;; esac
   done
 elif [ "${TOKULY_EMULATOR_LOCK:-}" = held ]; then
   inherited=(9)
 fi
 for fd in ${inherited[@]+"${inherited[@]}"}; do eval "exec $fd>&-"; done
-
+held=
 if [ "${TOKULY_EMULATOR_LOCK:-}" = held ] || [ ${#inherited[@]} -gt 0 ]; then
   # What it starts (Maestro's JVM, which closes inherited descriptors, starting adb) is inside too.
   export TOKULY_EMULATOR_LOCK=held
+  held=${TOKULY_EMULATOR:-1}
+fi
+
+if [ "${self##*/} $subcommand" = "adb kill-server" ]; then
+  fd=20
+  for lock in "$run"/emulator*.lock; do
+    { [ -e "$lock" ] && [ "$lock" != "$(lock_of "${held:-0}")" ]; } || continue
+    fd=$((fd + 1))
+    eval "exec $fd<>\"\$lock\""
+    flock -n "$fd" && continue
+    [ -z "$held" ] || { echo "adb kill-server: another agent uses an emulator (android.sh status), and this drops its connections too" >&2; exit 1; }
+    echo "emulator in use by another agent (android.sh use); waiting…" >&2; flock "$fd"
+  done
+  # Without the descriptors, as below.
+  (while [ "$fd" -gt 20 ]; do eval "exec $fd>&-"; fd=$((fd - 1)); done; exec "$real" "$@")
+  exit
+fi
+
+changes_device "$@" || exec "$real" "$@"
+case "$serial" in *,*) echo "${self##*/}: one device at a time, not $serial: each emulator has a lock of its own" >&2; exit 1 ;; esac
+[ "$chosen" != emulator ] || number=${held:-1}
+[ -n "$number" ] || exec "$real" "$@" # a phone, a simulator, a browser
+if [ -n "$held" ]; then
+  if [ "$number" != "$held" ]; then
+    echo "${self##*/}: this command holds emulator-$((5552 + 2 * held)), not $serial, which another agent may be using: leave the serial out (ANDROID_SERIAL is set)" >&2
+    exit 1
+  fi
   exec "$real" "$@"
 fi
-changes_device "$@" || exec "$real" "$@"
+lock=$(lock_of "$number")
 # Opened without truncating: a waiter must not wipe the holder's line.
 exec 9<>"$lock"
-flock -n 9 || { echo "emulator in use by another agent (android.sh use); waiting…" >&2; flock 9; }
-export TOKULY_EMULATOR_LOCK=held
+flock -n 9 || { echo "emulator-$((5552 + 2 * number)) in use by another agent (android.sh use); waiting…" >&2; flock 9; }
+export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$number
 printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" \
   "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "${self##*/} $*" >"$lock"
 # Maestro holds the lock itself, for exactly as long as its JVM runs: a `timeout` or Ctrl+C that

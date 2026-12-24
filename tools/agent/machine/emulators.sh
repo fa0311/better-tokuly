@@ -1,0 +1,43 @@
+# shellcheck shell=bash
+# The machine's Android emulators, for the scripts that source this (android.sh, pull-main.sh, dev.sh,
+# setup-android.sh, env-check.sh). How many it runs at most is the number in $TOKULY_DEV_HOME/emulators
+# (setup-android.sh writes it; 1 without the file, TOKULY_EMULATORS for one command). Emulator <n> has
+#   the serial emulator-<5552 + 2n>, the virtual device tokuly-<n>, run/emulator-<n>.lock and .pid,
+#   logs/emulator-<n>.log;
+# the first one goes without the number (tokuly, emulator.lock, …). Whoever changes something on an
+# emulator holds its lock; machine/emulator-lock, a copy next to adb and maestro, knows the same names.
+# Fits bash 3.2 (macOS).
+EMULATORS_HOME=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
+
+emulator_count() {
+  local n=${TOKULY_EMULATORS:-}
+  [ -n "$n" ] || n=$(cat "$EMULATORS_HOME/emulators" 2>/dev/null) || n=1
+  case "$n" in '' | *[!0-9]* | 0*) n=1 ;; esac
+  # adb looks for emulators on sixteen ports.
+  [ "$n" -le 16 ] || n=16
+  echo "$n"
+}
+emulator_name() { if [ "$1" = 1 ]; then echo emulator; else echo "emulator-$1"; fi; }
+emulator_avd() { if [ "$1" = 1 ]; then echo tokuly; else echo "tokuly-$1"; fi; }
+emulator_port() { echo $((5552 + 2 * $1)); }
+emulator_lock() { echo "$EMULATORS_HOME/run/$(emulator_name "$1").lock"; }
+emulator_pid() { echo "$EMULATORS_HOME/run/$(emulator_name "$1").pid"; }
+# Whether emulator <n> runs: the PID in the file is still an emulator on its port.
+emulator_running() {
+  local pid
+  pid=$(cat "$(emulator_pid "$1")" 2>/dev/null) && [ -n "$pid" ] || return 1
+  case "$(ps -ww -o args= -p "$pid" 2>/dev/null) " in *" -port $(emulator_port "$1") "*) ;; *) return 1 ;; esac
+}
+# How many a machine with <cores> and <memory in GB> on <Linux|Darwin> runs. One takes 5 GB, and with
+# the Maestro run and the Metro of whoever uses it 6 GB and two cores (measured: docs/agents/environments/mac.md).
+# What the machine needs for everything else comes first: on a Mac 16 GB, on a Linux box, where the shared
+# servers, the browsers, the models and the big Rust builds run, 60 GB (linux.md's memory budget).
+emulators_that_fit() { # cores GB system
+  local keep=60 n by_cores=$(($1 / 4))
+  [ "$3" = Darwin ] && keep=16
+  n=1; [ "$2" -gt "$keep" ] && n=$((1 + ($2 - keep) / 6))
+  [ "$n" -le "$by_cores" ] || n=$by_cores
+  [ "$n" -le 3 ] || n=3
+  [ "$n" -ge 1 ] || n=1
+  echo "$n"
+}

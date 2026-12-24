@@ -131,6 +131,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   and keeps the device's logcat, so a tap that seems lost shows how far it got.
 - A layout change also runs its flows on the smallest phone the app is laid out for,
   320x640 (`tools/agent/android.sh small <command…>`).
+- On a shared machine `tools/agent/android.sh use <command…>` gives a run an emulator of its own, so two agents' flows
+  run side by side ([`linux.md`](../agents/environments/linux.md#how-many-emulators)). `adb` and `maestro` inside it
+  reach that emulator without being told which.
 - Flows screenshot each main screen into the run's `--test-output-dir`
   (`apps/mobile/maestro/screenshots` with `pnpm e2e`, the `mobile-screenshots` artifact in CI).
 - What a flow cannot do is covered by component tests: the emulator has no camera (pictures are
@@ -181,7 +184,7 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   or never settled is photographed and marked, never skipped.
 - **The app's half** (`apps/mobile/screens`) has a catalogue of its own: every file under `apps/mobile/app` is a
   screen, with the web route it pairs with, or says why it is not one. `--check` is part of the app's `test`
-  script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device,
+  script, so a new screen file gets its entry in the same pull request. The command needs `adb` with one device (or `ANDROID_SERIAL`),
   the app installed on it and able to reach the world's server, and Maestro; a development build also needs
   `DEV_CLIENT_URL`, as the flows do. It clears the app's data, signs in as the main person, opens each screen by
   its `tokuly://` link and waits until it has settled: nothing on it changes but the field with the cursor, and

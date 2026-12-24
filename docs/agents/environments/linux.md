@@ -24,15 +24,15 @@ iOS and images belong to the Mac ([`mac.md`](mac.md)); Linux lanes wire finished
 - 3 to 5 agents at once, reviewers included, and never a sixth "because a slot looked free". An agent itself
   costs 0.3 GB; what it runs costs the rest: a web build with its server and four test browsers about 3 GB, a
   development server 1.5 to 2 GB, a Rust build several GB at its peak, the emulator 4 GB. So count the heavy
-  ones: at most 3 agents that run browsers, the emulator or a Rust build at the same time, of which 1 holds the
+  ones: at most 3 agents that run browsers, the emulator or a Rust build at the same time, of which 1 holds an
   emulator and 1 builds Android with Gradle; the others edit, run type checks, lint and unit tests, or review.
   The lead counts as one of them while it builds or runs browsers for a change it writes itself
   ([`process.md`](../process.md#who-writes-what)).
 - Hand an agent the issues of one area in sequence (it keeps its build, its server and its warm caches) rather
   than starting an agent per issue: five agents on five slices of the web each build the web.
 - An agent that changes a screen watches that screen work, once, on the emulator or in a browser
-  ([`delegate-brief.md`](../delegate-brief.md)): the emulator's lock is held for the minute or two that takes,
-  before merging through `dev.sh metro-here` when the extra Metro is free, otherwise right after merging through
+  ([`delegate-brief.md`](../delegate-brief.md)): an emulator is held for the minute or two that takes,
+  before merging through `dev.sh metro-here` when an extra Metro is free, otherwise right after merging through
   the shared Metro (`tools/agent/pull-main.sh` first). Walking the whole product is a separate job: one agent at
   a time, on main with the shared servers, filing what it finds (label `ui-walk`) for the agents that write.
 - While memguard has killed builds in the last hour, or the container's `oom_kill` count
@@ -71,8 +71,10 @@ Copy this section into each delegate's brief.
   scripts in `tools/` are bash and unaffected.
 - Stop only your own processes, by the PID you started or your own port, never `pkill -f` by pattern: other
   agents run the same servers and builds.
-- The emulator is shared: every APK install and Maestro run goes through `tools/agent/android.sh use <command…>`;
-  never change the system locale.
+- The emulators are shared: every APK install and Maestro run goes through `tools/agent/android.sh use <command…>`,
+  which gives the command one of its own (`ANDROID_SERIAL` names it; write no serial into a script) and waits when
+  all are in use ([below](#how-many-emulators)). Do everything that belongs together in one `use`: the next may get
+  another emulator, without your build and your `adb reverse`. Never change the system locale.
 - Browser tests from a worktree run against its production build, as CI's do:
   `dev.sh web-build-here <name> <port> [<api port>]` (stop: `dev.sh web-here-stop <name>`). The development
   server (`dev.sh web-here`) is for looking at changes; its first page load is often slower than tests wait.
@@ -83,19 +85,19 @@ Copy this section into each delegate's brief.
 - Specs and the screenshot gallery that read the mail or the database find the shared API's through
   `scratch.sh env` (`TOKULY_MAILPIT_URL`, `TOKULY_E2E_DATABASE_URL`); their defaults are the Compose stack's.
 - A browser test run waits for one of two machine-wide slots (`apps/web/e2e/machine-gate.ts`, through the
-  config: `waiting for one` names the holders) and runs with three workers, two while the emulator runs; `--workers` lowers that. Budget the
+  config: `waiting for one` names the holders) and runs with three workers, one less for every emulator that runs; `--workers` lowers that. Budget the
   wait in the `timeout` around it, and run only the specs your change touches. Production builds take turns too.
   Scripts that open a browser (`tools/dev/shot.mjs`, `icons.mjs`) take one of two slots of their own.
-- One extra development server of a kind besides the shared ones: `dev.sh web-here` (Vite) and `dev.sh metro-here <name> <port>`
-  (Metro) wait while another worktree's runs, and `keepalive.sh` stops one nobody has connected to for half an hour.
+- Besides the shared servers a machine runs one extra Vite (`dev.sh web-here`) and one extra Metro for each emulator it
+  may run (`dev.sh metro-here <name> <port>`): the next one waits for another worktree's to stop, and `keepalive.sh` stops one nobody has connected to for half an hour.
   `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving the main checkout.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
 - The shared Metro serves the main checkout, and a change to the app's files there reloads the app on the emulator:
   in the middle of a Maestro flow that ends it on the map. So the main checkout is pulled with
-  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which waits for the emulator's lock when the
-  pull changes `apps/mobile`, `packages` or the lockfile, and does not pull when a flow still holds it after
+  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which waits for the locks of all emulators when the
+  pull changes `apps/mobile`, `packages` or the lockfile, and does not pull when a flow still holds one after
   twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
   pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
   after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
@@ -104,7 +106,7 @@ Copy this section into each delegate's brief.
   package twice. Do not `git pull` or switch
   branches in the main checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
-- The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
+- An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
 
 ## After the container is recreated
 
@@ -198,9 +200,9 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 | The same crates rebuilt per agent | sccache behind the gate, shared across worktrees; what is not used for some hours is pushed out at 30 GiB: a machine with the disk for it gets more with `TOKULY_SCCACHE_GB=<n> setup-build.sh` |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per checkout (`scratch.sh env`; `rustc-gate` refuses another checkout's), deleted when its PR merges (`scratch.sh drop`); `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | Disk on a virtual machine (WSL2): `df /` shows the virtual disk's limit, not what the host's drive has left, and a deleted file's space does not go back to the host until the virtual disk is compacted with the machine stopped; a full host drive stops the whole machine | `~/tokuly-dev/diskguard.env` names the host's drive (`DISKGUARD_HOST_PATH=/mnt/<letter>`), the free space to keep (`DISKGUARD_THRESHOLD_GB`) and a limit for all build directories together (`DISKGUARD_TARGETS_MAX_GB`); before a large build look at `df -h` of the host's drive, not of `/`; write nothing large that is only deleted again |
-| One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs, `adb reverse` and Maestro runs wait for the lock |
+| A few Android emulators for everyone | `android.sh use` gives a command one that is free; `machine/emulator-lock` wraps adb and maestro: outside `use`, installs, `adb reverse` and Maestro runs wait for the lock of the emulator they name; one nobody has used for twenty minutes stops |
 | Gradle builds | `one-android-build.gradle` (in `init.d` of the Gradle home `android.sh env` names) runs one at a time |
-| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, three workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), three workers each (two while the emulator runs), one run with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time; `keepalive.sh` stops an emulator nobody has used for twenty minutes |
+| CPU: a hundred browsers from parallel Playwright runs starve every test | `e2e/machine-gate.ts` (from `playwright.config.ts`): two runs at a time, three workers each (`TOKULY_E2E_RUNS`, `TOKULY_E2E_WORKERS`, `$TOKULY_DEV_HOME/e2e-gate.json`), one worker less for every emulator that runs, one run with WebGL on the GPU instead of SwiftShader; `dev.sh web-build-here` builds one at a time |
 | PostgreSQL's connections: six test runs at once want more than two hundred | the testkit lets as many tests of the whole machine run at once as the server carries and keeps a quarter for servers, 22 each ([`testing.md`](../../develop/testing.md#backend)); `infra.sh up` says when a server started by an older script allows fewer than it should |
 | Test leftovers (NATS streams, databases) | testkit removes them at exit, and those of a killed run when the next one starts |
 | The shared services going down | they run detached, each in a session of its own, below builds in the OOM killer's order (`oom_score_adj`); `keepalive.sh` starts one again that stays down; every kill the tools make is in `logs/kills.log` with who asked (`stop_one` and `infra.sh` stop only the process they started) |
@@ -244,7 +246,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 - **Android** (needs `/dev/kvm`; with a card the emulator renders with `-gpu host`, 0.1 cores idle against 0.5 in SwiftShader, and
   `TOKULY_EMULATOR_GPU=swiftshader_indirect` goes back to software): `setup-android.sh` installs the JDK, SDK, CI's system image, the AVDs and
   Maestro under `$TOKULY_DEV_HOME`. `tools/agent/android.sh start`, then `android.sh use <command…>`; `small` and
-  `fold` run a command on a small phone or a foldable instead; `status` names who holds the lock. Nothing
+  `fold` run a command on a small phone or a foldable instead; `status` lists the emulators and who holds them. Nothing
   carries over between two `use`s. The device is en-US by default, as in CI; switch with
   `android.sh locale ja-JP` only after signing in, since ja-JP's keyboard turns typed text into kana. Against the
   local stack, build with `EXPO_PUBLIC_TOKULY_URL=http://localhost:<web port>` and `adb reverse` that port plus
@@ -282,8 +284,8 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   cp android/app/build/outputs/apk/debug/app-debug.apk $TOKULY_DEV_HOME/android/builds/tokuly-debug-$(git rev-parse --short=8 HEAD).apk
   ```
 
-  Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time; the
-  emulator's lock is not needed to build, only to install. Delete the older `tokuly-debug-*.apk` after.
+  Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time;
+  an emulator is not needed to build, only to install. Delete the older `tokuly-debug-*.apk` after.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
   `ssh-vm.sh '<command>'`.
 - **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
@@ -292,3 +294,15 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   in the repository, and use only public data or `tokuly news-training-export` output of the dev database.
 - **The Android release key** ([`release.md`](../release.md#the-android-release-key)): `android-release.p12`
   (PKCS12) and `android-release.env` in `$TOKULY_DEV_HOME/secrets/`, mode 600.
+
+### How many emulators
+
+A machine runs at most as many as the number in `$TOKULY_DEV_HOME/emulators` says. `setup-android.sh` writes it when it
+is missing, from the cores and the memory (`emulators_that_fit` in `machine/emulators.sh`): this box gets 1, since
+everything else here needs its memory. To change it, write another number there and run `setup-android.sh` again, which
+makes the missing virtual devices.
+
+Each emulator has its own virtual device, app and data. `android.sh use` takes one that runs and is free, starts another
+when there is none, forwards the shared servers' ports (and no others) to one that another checkout used before, and
+installs the newest debug build where the app is missing. When all are in use, commands wait in line. One Metro serves
+all of them.

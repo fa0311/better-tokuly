@@ -10,8 +10,7 @@
 # Where a systemd runs the user's processes that is a user service, `tokuly-keepalive`, which also comes up
 # with the machine (`journalctl` has nothing: the log is the file); elsewhere a detached process. Either
 # way it writes logs/keepalive.log. Again after pulling a change to this script: it takes over.
-# The Android emulator is stopped after TOKULY_EMULATOR_IDLE_MIN (20) minutes in which nobody held
-# its lock: idle, it still takes a core and more; `android.sh use` starts it again.
+# The Android emulators stop by themselves when nobody uses them (tools/agent/android.sh).
 # Services are also given a low OOM score every few looks where the container allows it (it does not
 # here: without CAP_SYS_RESOURCE a score cannot be lowered, every process starts at 800, and the
 # order is made by raising: compilations 900, test browsers 1000). Stale Playwright browsers (their
@@ -116,7 +115,7 @@ watched_pids() { # name pid, one per line
   pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
   for p in "$RUN"/*.pid; do
     n=${p##*/}; n=${n%.pid}
-    case "$n" in mediamtx-* | api-* | web-* | metro-* | rustc-* | emulator | keepalive) continue ;; esac
+    case "$n" in mediamtx-* | api-* | web-* | metro-* | rustc-* | emulator* | keepalive) continue ;; esac
     pid=$(cat "$p" 2>/dev/null) && [ -n "$pid" ] && echo "$n $pid"
   done
 }
@@ -165,22 +164,6 @@ check() { # name up? command...
   fails[$name]=$(( ${fails[$name]:-0} + 1 ))
   [ "${fails[$name]}" = 1 ] && say "$name does not answer ($(context))"
   [ "${fails[$name]}" -ge "$need" ] && restart "$name" "$@"
-}
-
-# Minutes the emulator's lock has been seen free (one look every fifteen seconds); reset when held.
-emulator_idle=0
-emulator_up() { [ -f "$RUN/emulator.pid" ] && kill -0 "$(cat "$RUN/emulator.pid")" 2>/dev/null; }
-stop_idle_emulator() {
-  if emulator_up && flock -n "$RUN/emulator.lock" true 2>/dev/null; then
-    emulator_idle=$((emulator_idle + 15))
-    if [ "$emulator_idle" -ge $((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) ]; then
-      say "stopping the emulator: nobody held its lock for $((emulator_idle / 60)) minutes ($(context))"
-      "$HERE/../android.sh" stop >>"$LOGS/keepalive-start.log" 2>&1 9>&- || say "stopping the emulator failed"
-      emulator_idle=0
-    fi
-  else
-    emulator_idle=0
-  fi
 }
 
 # Stale test browsers and orphaned crash handlers. A Playwright browser exits by itself when its runner
@@ -255,7 +238,6 @@ while :; do
   [ "$urgent" = 1 ] && need=1
 
   protect
-  stop_idle_emulator
   stop_idle_extras
   [ $((tick % 12)) -eq 0 ] && reap_stale_browsers
   # The infrastructure: one `up` brings back whatever is down (it leaves the rest alone).
