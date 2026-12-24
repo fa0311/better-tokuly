@@ -20,6 +20,7 @@ import {
 import { ChevronDown, SmilePlus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { FieldRow } from "#/components/ui/field";
 import { withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -85,7 +86,7 @@ export const PlanFields = withForm({
         <form.AppField name="emoji">
           {(emojiField) => (
             <>
-              <div className="flex items-end gap-3">
+              <FieldRow className="flex items-end gap-3">
                 <emojiField.Control>
                   {(emoji: string, change) => (
                     <EmojiPicker
@@ -114,7 +115,7 @@ export const PlanFields = withForm({
                     />
                   )}
                 </form.AppField>
-              </div>
+              </FieldRow>
               <emojiField.Control>
                 {(emoji: string, change) => (
                   <div className="scrollbar-none -mx-1 -mt-2 flex gap-1.5 overflow-x-auto px-1 py-1">
@@ -162,7 +163,7 @@ export const PlanFields = withForm({
             <p className="px-1 text-sm text-ink-soft">{t("plan.form.tbdHint")}</p>
           ) : (
             <div className="flex flex-col gap-3 rounded-card bg-surface-2 p-3">
-              <div className="grid grid-cols-2 gap-3">
+              <FieldRow className="grid grid-cols-2 gap-3">
                 <form.AppField
                   name="date"
                   validators={{
@@ -187,7 +188,7 @@ export const PlanFields = withForm({
                     {(field) => <field.TextField type="time" label={t("plan.form.time")} />}
                   </form.AppField>
                 )}
-              </div>
+              </FieldRow>
               <form.AppField name="hasEnd">
                 {(field) => (
                   <SwitchRow

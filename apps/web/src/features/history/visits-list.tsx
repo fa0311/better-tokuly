@@ -4,7 +4,7 @@ import { toDate } from "@tokuly/api";
 import { dayRange, formatDay, historyQueries } from "@tokuly/core/history";
 import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -71,7 +71,7 @@ export function VisitsList() {
           onChange={setPeriod}
         />
         {period === "custom" && (
-          <div className="grid grid-cols-2 gap-3">
+          <FieldRow className="grid grid-cols-2 gap-3">
             <TextField
               type="date"
               label={t("visits.from")}
@@ -87,7 +87,7 @@ export function VisitsList() {
               error={rangeValid ? undefined : t("delete.invalidRange")}
               onChange={(event) => setCustomTo(event.target.value)}
             />
-          </div>
+          </FieldRow>
         )}
         {(places.data?.places.length ?? 0) > 0 && (
           <SelectField

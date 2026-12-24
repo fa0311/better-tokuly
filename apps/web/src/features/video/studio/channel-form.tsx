@@ -21,7 +21,7 @@ import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -310,40 +310,42 @@ function ChannelForm({
               <>
                 {links.map((_, index) => (
                   <div key={index} className="flex items-start gap-2">
-                    <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
-                      <form.AppField
-                        name={`links[${index}].title`}
-                        validators={{
-                          onChangeListenTo: [`links[${index}].url`],
-                          onChange: linkPart(linkTitleRule, "url", index),
-                        }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            namespace="video"
-                            aria-label={t("studio.channel.linkTitle")}
-                            maxLength={LINK_TITLE_MAX}
-                            placeholder={t("studio.channel.linkTitle")}
-                          />
-                        )}
-                      </form.AppField>
-                      <form.AppField
-                        name={`links[${index}].url`}
-                        validators={{
-                          onChangeListenTo: [`links[${index}].title`],
-                          onChange: linkPart(linkUrlRule, "title", index),
-                        }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            namespace="video"
-                            aria-label={t("studio.channel.linkUrl")}
-                            type="url"
-                            inputMode="url"
-                            placeholder="https://"
-                          />
-                        )}
-                      </form.AppField>
+                    <div className="min-w-0 flex-1">
+                      <FieldRow className="grid gap-2 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                        <form.AppField
+                          name={`links[${index}].title`}
+                          validators={{
+                            onChangeListenTo: [`links[${index}].url`],
+                            onChange: linkPart(linkTitleRule, "url", index),
+                          }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              namespace="video"
+                              aria-label={t("studio.channel.linkTitle")}
+                              maxLength={LINK_TITLE_MAX}
+                              placeholder={t("studio.channel.linkTitle")}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField
+                          name={`links[${index}].url`}
+                          validators={{
+                            onChangeListenTo: [`links[${index}].title`],
+                            onChange: linkPart(linkUrlRule, "title", index),
+                          }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              namespace="video"
+                              aria-label={t("studio.channel.linkUrl")}
+                              type="url"
+                              inputMode="url"
+                              placeholder="https://"
+                            />
+                          )}
+                        </form.AppField>
+                      </FieldRow>
                     </div>
                     <Button
                       variant="ghost"

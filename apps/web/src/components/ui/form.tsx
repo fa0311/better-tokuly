@@ -11,13 +11,18 @@ import { errorReason } from "@tokuly/api";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import * as v from "valibot";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
-import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
 import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
-import { TextArea, type TextAreaProps, TextField, type TextFieldProps } from "./field";
+import {
+  FieldMessage,
+  TextArea,
+  type TextAreaProps,
+  TextField,
+  type TextFieldProps,
+} from "./field";
 import { NeedsScript } from "./needs-script";
 
 /**
@@ -80,6 +85,16 @@ function useFieldError(live: boolean, namespace: string | undefined): string | u
   return undefined;
 }
 
+/**
+ * What a text field in a form is told of its error: nothing when it has no rule, so that it keeps
+ * no line for one (`refuseFields` too names only fields with a rule).
+ */
+function useErrorProp(live: boolean, namespace: string | undefined): { error?: string } {
+  const field = useFieldContext<unknown>();
+  const error = useFieldError(live, namespace);
+  return field.options.validators || error ? { error } : {};
+}
+
 type ControlledProps = "value" | "onChange" | "onBlur" | "name" | "error";
 
 /**
@@ -114,7 +129,7 @@ function FormTextField({
   }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
-  const error = useFieldError(live, namespace);
+  const error = useErrorProp(live, namespace);
   const generated = useId();
   const id = props.id ?? generated;
   const change = (text: string) => field.handleChange(input ? input(text) : text);
@@ -131,7 +146,7 @@ function FormTextField({
       value={value}
       onChange={(event) => change(event.target.value)}
       onBlur={field.handleBlur}
-      error={error}
+      {...error}
     />
   );
 }
@@ -143,7 +158,7 @@ function FormTextArea({
 }: Omit<TextAreaProps, ControlledProps> & Namespaced & { live?: boolean }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
-  const error = useFieldError(live, namespace);
+  const error = useErrorProp(live, namespace);
   const generated = useId();
   const id = props.id ?? generated;
   useEarlyInput(
@@ -159,20 +174,8 @@ function FormTextArea({
       value={value}
       onChange={(event) => field.handleChange(event.target.value)}
       onBlur={field.handleBlur}
-      error={error}
+      {...error}
     />
-  );
-}
-
-/**
- * An error on a line that is there from the start, empty: what stands under it (the button about to
- * be pressed) stays where it is when the error comes and goes.
- */
-function ErrorLine({ className, children }: { className: string; children: ReactNode }) {
-  return (
-    <p role={children ? "alert" : undefined} className={cn("px-1 text-sm text-danger", className)}>
-      {children}
-    </p>
   );
 }
 
@@ -202,7 +205,7 @@ function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNod
         />
         <span>{children}</span>
       </label>
-      <ErrorLine className="min-h-5 font-normal">{error}</ErrorLine>
+      <FieldMessage error={error} />
     </div>
   );
 }
@@ -228,7 +231,11 @@ function FormControl<Value>({
  */
 function FormErrors({ namespace }: Namespaced) {
   const error = useFieldError(false, namespace);
-  return <ErrorLine className="mt-1.5 min-h-5 font-normal">{error}</ErrorLine>;
+  return (
+    <div className="mt-1.5">
+      <FieldMessage error={error} />
+    </div>
+  );
 }
 
 /** Resolves once no check of the form is running. */
@@ -366,7 +373,11 @@ function SubmitButton({ disabled, ...props }: Omit<ButtonProps, "type" | "loadin
  * two lines of it is kept over the button.
  */
 function FormError({ error }: { error: string | null | undefined }) {
-  return <ErrorLine className="min-h-10 font-bold">{error}</ErrorLine>;
+  return (
+    <p role={error ? "alert" : undefined} className="min-h-10 px-1 text-sm font-bold text-danger">
+      {error}
+    </p>
+  );
 }
 
 const hook = createFormHook({

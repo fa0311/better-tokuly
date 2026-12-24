@@ -48,7 +48,7 @@ import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
@@ -263,7 +263,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
   const row = (field: keyof ReturnType<typeof aboutAudiences>, control: ReactNode) => (
-    <div className="grid gap-2 sm:grid-cols-[1fr_11rem] sm:items-end">
+    <div className="grid gap-2 sm:grid-cols-[1fr_11rem] sm:items-start">
       {control}
       <form.AppField name={`visibility.${field}`}>
         {(audience) => (
@@ -328,7 +328,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
             )}
             {row(
               "zodiac",
-              <p className="px-1 pb-3 text-sm font-bold">
+              <p className="self-end px-1 pb-3 text-sm font-bold">
                 {t("about.zodiac")}{" "}
                 <span className="text-ink-soft">
                   {extras.zodiac
@@ -499,7 +499,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                           {(field) => (
                             <field.TextField
                               namespace={NS}
-                              className="mt-2"
+                              className="mt-3"
                               label={t("cards.question")}
                               maxLength={CARD_QUESTION_MAX}
                             />
@@ -513,14 +513,14 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                         {(field) => (
                           <field.TextArea
                             namespace={NS}
-                            className="mt-2"
+                            className="mt-3"
                             label={t("cards.answer")}
                             rows={2}
                             maxLength={CARD_ANSWER_MAX}
                           />
                         )}
                       </form.AppField>
-                      <div className="mt-2 grid gap-2 sm:grid-cols-2 sm:items-center">
+                      <div className="mt-3 grid gap-2 sm:grid-cols-2 sm:items-center">
                         <form.AppField name={`cards[${index}].audience`}>
                           {(field) => (
                             <field.Control>
@@ -651,64 +651,66 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
                   {oshi.map((o, index) => (
                     <li
                       key={o.id || `new-${index}`}
-                      className="flex flex-wrap items-end gap-2 rounded-2xl border-2 border-line p-3"
+                      className="rounded-2xl border-2 border-line p-3"
                     >
-                      <OshiImage
-                        imageUrl={o.imageUrl}
-                        onPicked={(assetId, url) => {
-                          form.setFieldValue(`oshi[${index}].imageAssetId`, assetId);
-                          form.setFieldValue(`oshi[${index}].imageUrl`, url);
-                        }}
-                      />
-                      <form.AppField
-                        name={`oshi[${index}].name`}
-                        validators={{ onChange: oshiNameRule }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            namespace={NS}
-                            className="min-w-40 flex-1"
-                            label={t("oshi.name")}
-                            maxLength={OSHI_NAME_MAX}
-                          />
-                        )}
-                      </form.AppField>
-                      <form.AppField
-                        name={`oshi[${index}].emoji`}
-                        validators={{ onChange: oshiEmojiRule }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            live
-                            namespace={NS}
-                            className="w-20"
-                            label={t("oshi.emoji")}
-                            maxLength={8}
-                          />
-                        )}
-                      </form.AppField>
-                      <form.AppField
-                        name={`oshi[${index}].url`}
-                        validators={{ onChange: oshiUrlRule }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            namespace={NS}
-                            className="min-w-48 flex-1"
-                            label={t("oshi.url")}
-                            type="url"
-                            placeholder="https://"
-                          />
-                        )}
-                      </form.AppField>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("oshi.delete")}
-                        onClick={() => list.removeValue(index)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                      <FieldRow className="flex flex-wrap items-end gap-2">
+                        <OshiImage
+                          imageUrl={o.imageUrl}
+                          onPicked={(assetId, url) => {
+                            form.setFieldValue(`oshi[${index}].imageAssetId`, assetId);
+                            form.setFieldValue(`oshi[${index}].imageUrl`, url);
+                          }}
+                        />
+                        <form.AppField
+                          name={`oshi[${index}].name`}
+                          validators={{ onChange: oshiNameRule }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              namespace={NS}
+                              className="min-w-40 flex-1"
+                              label={t("oshi.name")}
+                              maxLength={OSHI_NAME_MAX}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField
+                          name={`oshi[${index}].emoji`}
+                          validators={{ onChange: oshiEmojiRule }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              live
+                              namespace={NS}
+                              className="w-20"
+                              label={t("oshi.emoji")}
+                              maxLength={8}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField
+                          name={`oshi[${index}].url`}
+                          validators={{ onChange: oshiUrlRule }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              namespace={NS}
+                              className="min-w-48 flex-1"
+                              label={t("oshi.url")}
+                              type="url"
+                              placeholder="https://"
+                            />
+                          )}
+                        </form.AppField>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("oshi.delete")}
+                          onClick={() => list.removeValue(index)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </FieldRow>
                     </li>
                   ))}
                 </ul>
@@ -830,35 +832,37 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
         ))}
       </ul>
       <adder.AppForm>
-        <adder.Form className="mt-4 flex flex-wrap items-end gap-2">
-          <adder.AppField name="category">
-            {(field) => (
-              <field.Control>
-                {(value: Category, change) => (
-                  <SelectField<Category>
-                    className="w-40"
-                    label={t("tags.category")}
-                    value={value}
-                    onChange={change}
-                    options={CATEGORIES.map((c) => ({ value: c, label: t(`category.${c}`) }))}
-                  />
-                )}
-              </field.Control>
-            )}
-          </adder.AppField>
-          <adder.AppField name="name" validators={{ onChange: tagNameRule }}>
-            {(field) => (
-              <field.TextField
-                namespace={NS}
-                className="min-w-40 flex-1"
-                label={t("tags.name")}
-                maxLength={TAG_NAME_MAX}
-              />
-            )}
-          </adder.AppField>
-          <Button type="submit" variant="secondary" disabled={tags.length >= MAX_TAGS}>
-            {t("tags.add")}
-          </Button>
+        <adder.Form className="mt-4">
+          <FieldRow className="flex flex-wrap items-end gap-2">
+            <adder.AppField name="category">
+              {(field) => (
+                <field.Control>
+                  {(value: Category, change) => (
+                    <SelectField<Category>
+                      className="w-40"
+                      label={t("tags.category")}
+                      value={value}
+                      onChange={change}
+                      options={CATEGORIES.map((c) => ({ value: c, label: t(`category.${c}`) }))}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </adder.AppField>
+            <adder.AppField name="name" validators={{ onChange: tagNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace={NS}
+                  className="min-w-40 flex-1"
+                  label={t("tags.name")}
+                  maxLength={TAG_NAME_MAX}
+                />
+              )}
+            </adder.AppField>
+            <Button type="submit" variant="secondary" disabled={tags.length >= MAX_TAGS}>
+              {t("tags.add")}
+            </Button>
+          </FieldRow>
         </adder.Form>
       </adder.AppForm>
       {(suggestions?.suggestions.length ?? 0) > 0 && (
@@ -946,57 +950,59 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
               <>
                 <ul className="flex flex-col gap-3">
                   {links.map((link, index) => (
-                    <li key={`link-${index}`} className="flex flex-wrap items-end gap-2">
-                      <form.AppField
-                        name={`links[${index}].title`}
-                        validators={{ onChange: linkTitleRule }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            live
-                            namespace={NS}
-                            className="w-40"
-                            label={t("links.linkTitle")}
-                            maxLength={LINK_TITLE_MAX}
+                    <li key={`link-${index}`}>
+                      <FieldRow className="flex flex-wrap items-end gap-2">
+                        <form.AppField
+                          name={`links[${index}].title`}
+                          validators={{ onChange: linkTitleRule }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              live
+                              namespace={NS}
+                              className="w-40"
+                              label={t("links.linkTitle")}
+                              maxLength={LINK_TITLE_MAX}
+                            />
+                          )}
+                        </form.AppField>
+                        <form.AppField
+                          name={`links[${index}].url`}
+                          validators={{
+                            // A row left empty is dropped rather than refused.
+                            onChangeListenTo: [`links[${index}].title`],
+                            onChange: ({ value, fieldApi }) => {
+                              const title = fieldApi.form.getFieldValue(`links[${index}].title`);
+                              if (!value.trim() && !title.trim()) return undefined;
+                              return reasonOf(linkUrlRule, value);
+                            },
+                          }}
+                        >
+                          {(field) => (
+                            <field.TextField
+                              namespace={NS}
+                              className="min-w-48 flex-1"
+                              label={t("links.url")}
+                              type="url"
+                              placeholder="https://"
+                            />
+                          )}
+                        </form.AppField>
+                        {verified(link.url) && (
+                          <BadgeCheck
+                            className="mb-3 size-5 text-success"
+                            aria-label={t("links.verified")}
                           />
                         )}
-                      </form.AppField>
-                      <form.AppField
-                        name={`links[${index}].url`}
-                        validators={{
-                          // A row left empty is dropped rather than refused.
-                          onChangeListenTo: [`links[${index}].title`],
-                          onChange: ({ value, fieldApi }) => {
-                            const title = fieldApi.form.getFieldValue(`links[${index}].title`);
-                            if (!value.trim() && !title.trim()) return undefined;
-                            return reasonOf(linkUrlRule, value);
-                          },
-                        }}
-                      >
-                        {(field) => (
-                          <field.TextField
-                            namespace={NS}
-                            className="min-w-48 flex-1"
-                            label={t("links.url")}
-                            type="url"
-                            placeholder="https://"
-                          />
-                        )}
-                      </form.AppField>
-                      {verified(link.url) && (
-                        <BadgeCheck
-                          className="mb-3 size-5 text-success"
-                          aria-label={t("links.verified")}
-                        />
-                      )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("links.delete")}
-                        onClick={() => list.removeValue(index)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={t("links.delete")}
+                          onClick={() => list.removeValue(index)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </FieldRow>
                     </li>
                   ))}
                 </ul>

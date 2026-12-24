@@ -78,7 +78,6 @@ export function PasswordCard({ me }: { me: identity.Me }) {
                 namespace="settings"
                 label={t("account.password.new")}
                 hint={<NewPasswordHint owner={accountOwner(me)} />}
-                twoLines
                 autoComplete="new-password"
               />
             )}

@@ -177,7 +177,6 @@ function SignUp() {
                     )}
                   </form.Subscribe>
                 }
-                twoLines
                 type="password"
                 autoComplete="new-password"
               />

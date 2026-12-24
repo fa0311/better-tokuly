@@ -1,8 +1,10 @@
 import {
+  createContext,
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
   type TextareaHTMLAttributes,
+  use,
   useId,
 } from "react";
 import { cn } from "#/lib/cn";
@@ -16,33 +18,88 @@ interface FieldShellProps {
   label?: ReactNode;
   /** Help text under the control. */
   hint?: ReactNode;
-  /** Error text; also marks the control invalid. */
+  /**
+   * What is wrong; also marks the control invalid. A field given it, `undefined` while nothing is
+   * wrong, keeps a line for it from the start. A field that never has one leaves it out.
+   */
   error?: ReactNode;
-  /** Keeps room for two lines under the control: a text that comes, goes or grows there moves nothing. */
-  twoLines?: boolean;
   className?: string;
+}
+
+/**
+ * The room under a control: its hint, and what is wrong in the hint's place. What it takes is
+ * decided before anything is wrong (a line, or the hint's own lines when it has more), so nothing
+ * around it moves when an error comes or goes. An error that needs a second line writes it into
+ * the space before the next thing: 12 px (`gap-3`) are enough.
+ */
+export function FieldMessage({
+  id,
+  hint,
+  error,
+}: {
+  id?: string;
+  hint?: ReactNode;
+  error?: ReactNode;
+}) {
+  return (
+    <div className="relative min-h-5 px-1 text-xs">
+      {hint && (
+        <p id={id && `${id}-hint`} className={cn("text-ink-faint", error && "invisible")}>
+          {hint}
+        </p>
+      )}
+      {error && <FieldError id={id}>{error}</FieldError>}
+    </div>
+  );
+}
+
+/** Laid over the room kept for it, whose height it never decides. */
+function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p
+      id={id && `${id}-error`}
+      role="alert"
+      data-field-error=""
+      className="absolute inset-x-1 top-0 text-xs font-bold text-danger"
+    >
+      {children}
+    </p>
+  );
+}
+
+const InRow = createContext(false);
+
+/**
+ * Controls side by side of which one can be wrong: they share one line under all of them, as wide
+ * as the row, for the first error among them. A button beside the field stays level with it.
+ */
+export function FieldRow({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <InRow value={true}>
+      <div className="relative pb-6.5 [&_[data-field-error]]:top-auto [&_[data-field-error]]:bottom-0 [&_[data-field-error]]:h-5">
+        <div
+          className={cn(
+            "[&>:has([data-field-error])~*_[data-field-error]]:hidden",
+            className ?? "flex items-end gap-2",
+          )}
+        >
+          {children}
+        </div>
+      </div>
+    </InRow>
+  );
 }
 
 function FieldShell({
   label,
   hint,
   error,
-  twoLines,
+  fallible,
   className,
   id,
   children,
-}: FieldShellProps & { id: string; children: ReactNode }) {
-  const under = error ? (
-    <p id={`${id}-error`} role="alert" className="px-1 text-sm font-normal text-danger">
-      {error}
-    </p>
-  ) : (
-    hint && (
-      <p id={`${id}-hint`} className="px-1 text-xs text-ink-faint">
-        {hint}
-      </p>
-    )
-  );
+}: FieldShellProps & { id: string; fallible: boolean; children: ReactNode }) {
+  const inRow = use(InRow);
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label && (
@@ -51,7 +108,18 @@ function FieldShell({
         </label>
       )}
       {children}
-      {twoLines ? <div className="min-h-10">{under}</div> : under}
+      {fallible && !inRow ? (
+        <FieldMessage id={id} hint={hint} error={error} />
+      ) : (
+        <>
+          {hint && (
+            <p id={`${id}-hint`} className="px-1 text-xs text-ink-faint">
+              {hint}
+            </p>
+          )}
+          {error && <FieldError id={id}>{error}</FieldError>}
+        </>
+      )}
     </div>
   );
 }
@@ -66,17 +134,8 @@ export interface TextFieldProps
 }
 
 /** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
-export function TextField({
-  label,
-  hint,
-  error,
-  twoLines,
-  className,
-  trailing,
-  id,
-  autoFocus,
-  ...props
-}: TextFieldProps) {
+export function TextField(given: TextFieldProps) {
+  const { label, hint, error, className, trailing, id, autoFocus, ...props } = given;
   const generated = useId();
   const fieldId = id ?? generated;
   return (
@@ -84,7 +143,7 @@ export function TextField({
       label={label}
       hint={hint}
       error={error}
-      twoLines={twoLines}
+      fallible={"error" in given}
       className={className}
       id={fieldId}
     >
@@ -110,16 +169,8 @@ export interface TextAreaProps
     FieldShellProps {}
 
 /** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
-export function TextArea({
-  label,
-  hint,
-  error,
-  twoLines,
-  className,
-  id,
-  autoFocus,
-  ...props
-}: TextAreaProps) {
+export function TextArea(given: TextAreaProps) {
+  const { label, hint, error, className, id, autoFocus, ...props } = given;
   const generated = useId();
   const fieldId = id ?? generated;
   return (
@@ -127,7 +178,7 @@ export function TextArea({
       label={label}
       hint={hint}
       error={error}
-      twoLines={twoLines}
+      fallible={"error" in given}
       className={className}
       id={fieldId}
     >

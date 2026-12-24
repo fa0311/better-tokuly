@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import * as v from "valibot";
 import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
+import { FieldRow } from "#/components/ui/field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { BackButton, EmptyState, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -229,7 +230,7 @@ function CreateGroup({ onDone }: { onDone(conversationId: string): void }) {
   return (
     <form.AppForm>
       <form.Form className="flex flex-col gap-4">
-        <div className="flex items-center gap-4">
+        <FieldRow className="flex items-center gap-4">
           <GroupIconPicker
             imageUrl={icon?.url}
             onUploaded={(assetId, url) => setIcon({ assetId, url })}
@@ -245,7 +246,7 @@ function CreateGroup({ onDone }: { onDone(conversationId: string): void }) {
               />
             )}
           </form.AppField>
-        </div>
+        </FieldRow>
         <form.AppField
           name="members"
           validators={{ onChange: groupMembersRule<common.UserSummary>(room) }}
