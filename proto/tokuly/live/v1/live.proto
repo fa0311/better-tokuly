@@ -1067,13 +1067,14 @@ service LiveGiftService {
   // shown highlighted in chat. The coins move from the caller's wallet to
   // the streamer's earnings (minus the platform fee), exactly once per
   // `idempotency_key`: repeating a call with the same key returns the
-  // first gift and moves nothing, and a call that was cut off is finished
-  // by repeating it.
+  // first gift and moves nothing. A call that fails moved nothing, and one
+  // whose answer was lost is safe to repeat.
   //
   // The caller's wallet history shows the payment without naming the account
-  // behind the channel (`LedgerEntry.counterpart_hidden`). If the stream is
-  // deleted while the gift is being paid, the coins return to the wallet and
-  // there is no gift (GIFT_RETURNED).
+  // behind the channel (`LedgerEntry.counterpart_hidden`). GIFT_RETURNED
+  // answers only the repetition of a call an earlier release of the server
+  // left unfinished, when the stream is gone: the coins are in the wallet and
+  // there is no gift.
   //
   // Errors: STREAM_NOT_FOUND, STREAM_NOT_LIVE, GIFTS_DISABLED (the stream takes
   // no gifts, `Stream.gifts_enabled`: the streamer turned them off or cannot

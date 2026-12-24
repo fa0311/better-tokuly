@@ -39,7 +39,7 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob,
         ContentRemoved, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved,
-        JOB_ARCHIVE, JOB_CLIP, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED,
+        GIFT_SENT, GiftSent, JOB_ARCHIVE, JOB_CLIP, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED,
         USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
         VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
@@ -181,6 +181,7 @@ impl Live {
                     VIDEO_DELETED,
                     STREAM_STARTED,
                     STREAM_ENDED,
+                    GIFT_SENT,
                 ],
                 ConsumeOptions::default(),
                 live.core.shutdown.clone(),
@@ -236,6 +237,7 @@ impl Live {
             }
             STREAM_STARTED => self.start_announcing(event.data::<StreamEvent>()?.stream_id).await,
             STREAM_ENDED => self.on_stream_ended(event.data()?).await,
+            GIFT_SENT => self.show_gift(event.data::<GiftSent>()?.gift_id).await,
             _ => Ok(()),
         }
     }
@@ -344,6 +346,7 @@ impl Live {
     /// Gifts stay as bookkeeping, without the name.
     async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let core = &self.core;
+        self.settle_gifts_of(user_id).await?;
         for stream in self.streams_where("owner_id", user_id).await? {
             self.remove_stream(&stream, None, true, false).await?;
         }
@@ -382,11 +385,6 @@ impl Live {
             .execute(&mut *tx)
             .await?;
         sqlx::query("UPDATE live_polls SET created_by = NULL WHERE created_by = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await?;
-        // A gift that was never paid for is nothing; paid ones stay as bookkeeping, without the name.
-        sqlx::query("DELETE FROM live_gifts WHERE status IN (1, 3) AND (sender_id = $1 OR recipient_id = $1)")
             .bind(user_id)
             .execute(&mut *tx)
             .await?;

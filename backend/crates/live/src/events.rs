@@ -8,7 +8,7 @@
 //! | `live.stream.viewed` | [`StreamViewed`] | a signed-in non-streamer viewer joined the audience |
 //! | `live.stream.archived` | [`StreamArchived`] | the recording became a video |
 //! | `live.owner.suspended` | [`OwnerSuspended`] | the streams of a suspended account are withheld from everyone else, and so is what was made from them |
-//! | `live.gift.sent` | [`GiftSent`] | coins moved from a viewer to a streamer |
+//! | `live.gift.sent` | [`GiftSent`] | a gift was paid and given; consumed here too, to show it |
 //! | `live.clip.ready` | [`ClipEvent`] | a clip finished processing |
 //! | `live.clip.deleted` | [`ClipEvent`] | a clip is gone |
 use serde::{Deserialize, Serialize};

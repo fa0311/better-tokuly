@@ -94,6 +94,63 @@ async fn a_charge_and_its_refund_live_and_die_with_the_callers_transaction() {
 }
 
 #[tokio::test]
+async fn a_transfer_lives_and_dies_with_the_callers_transaction() {
+    let (app, _) = app().await;
+    let (fan, creator) = (app.user("fan").await, app.user("creator").await);
+    ledger::grant(&app.core, fan.id, 1_000, "test.fund", &key("fund"), no_memo()).await.unwrap();
+    let (gift, memo) = (key("gift"), no_memo());
+    let transfer = |amount| ledger_tx::Transfer {
+        from: fan.id,
+        to: creator.id,
+        amount,
+        fee_percent: 30,
+        reason: "live.gift",
+        key: &gift,
+        memo: &memo,
+        hide_recipient: true,
+    };
+    let balances = async || (ledger_balance(&app, &fan).await.coins, ledger_balance(&app, &creator).await.earnings);
+    let ceiling = ledger_tx::spending_ceiling(&app.core, fan.id).await.unwrap();
+
+    // Too dear: refused with nothing moved, and the caller's transaction goes on.
+    let mut tx = app.core.db.begin().await.unwrap();
+    let refused = ledger_tx::transfer(&mut tx, transfer(1_001), ceiling).await.unwrap_err();
+    assert_eq!(refused.reason, "INSUFFICIENT_COINS");
+    assert_eq!(ledger_tx::find_by_key(&mut tx, &gift).await.unwrap(), None);
+    let moved = ledger_tx::transfer(&mut tx, transfer(100), ceiling).await.unwrap();
+    assert_eq!((moved.applied, moved.fee, moved.net), (true, 30, 70));
+    assert_eq!(ledger_tx::find_by_key(&mut tx, &gift).await.unwrap().unwrap().entry_id, moved.entry_id);
+    tx.rollback().await.unwrap();
+    assert_eq!(balances().await, (1_000, 0), "the transfer went with the transaction");
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    let paid = ledger_tx::transfer(&mut tx, transfer(100), ceiling).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(balances().await, (900, 70));
+    // The same key on either ledger is the same transfer.
+    let again = ledger::transfer(&app.core, fan.id, creator.id, 100, 30, "live.gift", &gift, no_memo()).await.unwrap();
+    assert_eq!((again.entry_id, again.applied), (paid.entry_id, false));
+    let hidden: Option<Uuid> = sqlx::query_scalar("SELECT hidden_user_id FROM wallet_entries WHERE id = $1")
+        .bind(paid.entry_id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(hidden, Some(creator.id));
+
+    // The ceiling of a payer under 18 holds here too.
+    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
+        .bind(fan.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    ledger::grant(&app.core, fan.id, 100_000, "test.fund", &key("fund"), no_memo()).await.unwrap();
+    let ceiling = ledger_tx::spending_ceiling(&app.core, fan.id).await.unwrap();
+    let (other, mut tx) = (key("gift"), app.core.db.begin().await.unwrap());
+    let over = ledger_tx::Transfer { key: &other, ..transfer(100_000) };
+    assert_eq!(ledger_tx::transfer(&mut tx, over, ceiling).await.unwrap_err().reason, "SPENDING_LIMIT_REACHED");
+}
+
+#[tokio::test]
 async fn a_grant_lives_and_dies_with_the_callers_transaction() {
     let (app, _) = app().await;
     let user = app.user("granted").await;

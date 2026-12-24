@@ -320,7 +320,7 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     let lines = ctx.chat(None, &stream).await;
     assert_eq!(lines.iter().filter(|line| line.kind == ChatMessageKind::CHAT_MESSAGE_KIND_GIFT).count(), 1);
 
-    // A request that died after writing the gift down, before (or after) the wallet moved the coins.
+    // A gift an earlier release wrote down, whose request died before the wallet moved the coins.
     let db = &ctx.app.core.db;
     let stuck: Uuid = sqlx::query_scalar(
         "INSERT INTO live_gifts (stream_id, channel_id, recipient_id, sender_id, coins, tier, message, highlight_seconds, client_key, created_at)
@@ -340,9 +340,9 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
         .await
         .unwrap();
     assert_eq!(sent_before, 1);
-    // ...and the sweep (or the sender coming back) finishes them, once.
-    assert_eq!(ctx.live.settle_pending_gifts(None).await, 1);
-    assert_eq!(ctx.live.settle_pending_gifts(None).await, 0);
+    // ...and the sweep finishes them, once.
+    assert_eq!(ctx.live.settle_unfinished_gifts().await, 1);
+    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
     let settled = gifts::find_by_id(&ctx.app.core, stuck).await.unwrap().unwrap();
     assert!(settled.is_settled());
     assert_eq!(
@@ -356,7 +356,7 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     ctx.live.settle_gift(stuck).await.unwrap();
     assert_eq!(ctx.balance(&bob).await.0, 500);
     assert_eq!(ctx.row(&stream).await.gift_count, 2);
-    // Asking for the history is an entry point too: the client retrying with its key gets the settled gift.
+    // The client retrying with its key gets the settled gift.
     let retried = ctx.gift(&bob, &stream, 300, "途中で切れた", "gift-stuck-0001").await.unwrap();
     assert_eq!(retried.gift.as_option().unwrap().id, stuck.to_string());
     assert_eq!(ctx.balance(&bob).await.0, 500);
@@ -374,6 +374,7 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     .execute(db)
     .await
     .unwrap();
+    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
     let listed: ListSentGiftsResponse =
         ctx.call(GIFTS, "ListSentGifts", Some(&broke), &ListSentGiftsRequest::default()).await.unwrap();
     assert!(listed.gifts.is_empty());
@@ -384,8 +385,8 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
         .unwrap();
     assert_eq!(left, 0);
 
-    // A gift that was on its way when the stream was deleted: the coins come back, nothing is
-    // kept for a stream that is gone, and the streamer earns nothing from it.
+    // A gift that was on its way when the stream was deleted: nothing is charged or kept for a
+    // stream that is gone, and the streamer earns nothing from it.
     let short_lived = ctx.on_air(&alice, &channel, "すぐ消える配信").await;
     let lost: Uuid = sqlx::query_scalar(
         "INSERT INTO live_gifts (stream_id, channel_id, recipient_id, sender_id, coins, tier, message, highlight_seconds, client_key, created_at)
@@ -412,21 +413,18 @@ async fn gifts_settle_exactly_once_even_when_requests_race_or_die() {
     assert_eq!(ctx.live.settle_gift(lost).await.unwrap_err().reason, "GIFT_RETURNED");
     assert!(gifts::find_by_id(&ctx.app.core, lost).await.unwrap().is_none());
     assert_eq!((ctx.balance(&bob).await.0, ctx.balance(&alice).await.1), (coins_before, earnings_before));
-    // The sweep finds nothing left to do, and the payment and its return are both in the sender's history.
-    assert_eq!(ctx.live.settle_pending_gifts(None).await, 0);
-    let returned: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM wallet_entries WHERE reason = 'live.gift.returned' AND to_user_id = $1",
-    )
-    .bind(bob.id)
-    .fetch_one(db)
-    .await
-    .unwrap();
-    assert_eq!(returned, 1);
+    // The sweep finds nothing left to do, and the sender's history has no trace of it.
+    assert_eq!(ctx.live.settle_unfinished_gifts().await, 0);
+    let moved: i64 = sqlx::query_scalar("SELECT count(*) FROM wallet_entries WHERE memo ->> 'gift_id' = $1")
+        .bind(lost.to_string())
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(moved, 0);
 }
 
 /// Several settlers and the deletion of the stream at the same moment: the
-/// gift ends up either settled (and paid) or returned (and refunded), never
-/// both and never neither.
+/// gift ends up either settled and paid, or dropped and not charged.
 #[tokio::test]
 async fn a_gift_is_settled_or_returned_never_both() {
     let ctx = start().await;
@@ -464,9 +462,9 @@ async fn a_gift_is_settled_or_returned_never_both() {
         let _ = ctx.live.settle_gift(gift_id).await;
 
         let row = gifts::find_by_id(&ctx.app.core, gift_id).await.unwrap();
-        let (refunded, refunds): (bool, i64) = sqlx::query_as(
-            "SELECT e.refunded_at IS NOT NULL, (SELECT count(*) FROM wallet_entries r WHERE r.refund_of = e.id)
-             FROM wallet_entries e WHERE e.reason = 'live.gift' AND e.memo ->> 'gift_id' = $1",
+        let (charges, refunds): (i64, i64) = sqlx::query_as(
+            "SELECT count(*), count(e.refunded_at) FROM wallet_entries e
+             WHERE e.reason = 'live.gift' AND e.memo ->> 'gift_id' = $1",
         )
         .bind(gift_id.to_string())
         .fetch_one(db)
@@ -476,13 +474,13 @@ async fn a_gift_is_settled_or_returned_never_both() {
         match row {
             Some(gift) => {
                 assert!(gift.is_settled(), "round {round}: the gift is left in state {}", gift.status);
-                assert!(!refunded && refunds == 0, "round {round}: a settled gift was refunded");
+                assert!((charges, refunds) == (1, 0), "round {round}: a settled gift is paid once and not refunded");
                 assert_eq!((coins, earnings), (coins_before - 100, earnings_before + 100 - 100 * fee / 100));
                 assert!(outcomes.iter().all(|outcome| outcome.as_ref().is_ok_and(|gift| gift.is_settled())));
                 settled_rounds += 1;
             }
             None => {
-                assert!(refunded && refunds == 1, "round {round}: a dropped gift was not refunded exactly once");
+                assert!((charges, refunds) == (0, 0), "round {round}: a gift to a deleted stream was charged");
                 assert_eq!((coins, earnings), (coins_before, earnings_before));
                 // (A settler that came after the gift was dropped finds nothing.)
                 assert!(outcomes.iter().all(|outcome| {
@@ -1528,6 +1526,10 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
     })
     .await;
     assert_eq!(line.kind, ChatMessageKind::CHAT_MESSAGE_KIND_GIFT);
+    // The alert and the goal follow from the event, which may arrive twice: the alert plays once.
+    assert!(pushes(alert_topic.drain(QUIET).await).iter().all(|push| !matches!(push, Push::Alert(_))));
+    assert_eq!(ctx.deliver("live.gift.sent", bob.id).await, 1);
+    ctx.deliver("live.gift.sent", bob.id).await;
     let alert = wait_for(&mut alert_topic, |push| match push {
         Push::Alert(alert) => Some(alert),
         _ => None,
@@ -1583,8 +1585,9 @@ async fn overlays_are_configured_by_the_owner_and_opened_with_their_token() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    // The alert box did not get the chat.
-    assert!(pushes(alert_topic.drain(QUIET).await).iter().all(|push| !matches!(push, Push::ChatMessage(_))));
+    // The alert box did not get the chat, or the same gift again.
+    let more = pushes(alert_topic.drain(QUIET).await);
+    assert!(more.iter().all(|push| !matches!(push, Push::ChatMessage(_) | Push::Alert(_))));
 
     // A new subscriber is announced once, however often they come and go or the event arrives (checklist 10).
     ctx.subscribe(&bob, &channel, NotificationLevel::NOTIFICATION_LEVEL_ALL).await;

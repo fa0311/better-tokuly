@@ -79,9 +79,11 @@ impression rewards), `balance`, and `transfer_to_hidden_recipient`. `Wallet` add
 `platform_fee_percent`: take the fee from these rather than hard-coding it.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
 purchase, payout or adjustment commits with its entry. Another domain does the
-same (`ledger_tx::spend`, `ledger_tx::refund_by_key`) when what is paid for is a
-row of its own that must change with the coins, as a streak restore; it locks its
-own rows first and holds nothing slow while the account is locked.
+same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
+`refund_by_key`) when what is paid for is a row of its own that must change with
+the coins, as a streak restore or a live gift; it locks its own rows first and
+holds nothing slow while the account is locked. A transfer needs the payer's
+`ledger_tx::spending_ceiling`, read before the transaction opens.
 
 Rules for callers:
 
@@ -101,7 +103,8 @@ Rules for callers:
   parties of a transfer: put IDs for deep links there, nothing private.
 - **Hiding the recipient.** When the payer must not learn who is paid (a gift
   to a channel pays its owner, and a channel does not say who runs it) use
-  `transfer_with_fee_hiding_recipient` / `transfer_to_hidden_recipient`. The
+  `transfer_with_fee_hiding_recipient` / `transfer_to_hidden_recipient`, or
+  `hide_recipient` of `ledger_tx::Transfer`. The
   entry remembers the hidden party: the payer's history, balance push and data
   export carry no counterpart and `counterpart_hidden`, and so does a refund.
   The recipient sees the payer as usual and staff see both parties. A staff

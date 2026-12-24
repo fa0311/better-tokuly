@@ -3,38 +3,38 @@
 //!
 //! The coins move through the wallet: the payer's coins become the
 //! earnings of the channel's owner, minus the platform fee. The transfer
-//! hides its recipient (`Wallet::transfer_with_fee_hiding_recipient`): the
-//! sender's wallet history shows what was paid (the memo names the channel
-//! and the stream), never the account behind the channel.
+//! hides its recipient (`hide_recipient`): the sender's wallet history shows
+//! what was paid (the memo names the channel and the stream), never the
+//! account behind the channel.
 //!
-//! # Exactly once, and never lost
+//! # Paid and given in one step
 //!
-//! A gift is written down before any coin moves, and finished afterwards:
+//! A gift exists if and only if it was paid. [`Live::give_gift`] does all of
+//! it in one transaction: it locks the stream and looks again whether it takes
+//! gifts, writes the gift (unique per sender and idempotency key, so a
+//! repeated request finds the first one), has the wallet move the coins under
+//! the ledger key `live.gift:<gift id>`, and writes the chat line, the
+//! stream's counters, the event and the notification. Whatever fails, a
+//! refusal of the wallet or the process, leaves nothing behind; repeating the
+//! request with its key is safe.
 //!
-//! 1. **PENDING**: after validation the gift row is inserted with
-//!    everything the gift contains (coins, tier, message, highlight time,
-//!    decided now and never recomputed). The row is unique per sender and
-//!    idempotency key, so a repeated request finds it instead of making a
-//!    second one;
-//! 2. **the payment**: the wallet moves the coins under the ledger key
-//!    `live.gift:<gift id>`, at most once however often it is asked;
-//! 3. **SETTLED**: one transaction flips the row from PENDING to SETTLED
-//!    (`UPDATE … WHERE status = 1`, so only one caller gets to do it) and
-//!    with it writes the chat line, the stream's counters, the event and
-//!    the notification.
+//! What viewers see follows the commit. The chat line is pushed at once, and
+//! is in the chat for whoever loads it; the alert on the streamer's overlay is
+//! played by the consumer of `live.gift.sent`, which is tried until it
+//! succeeds ([`Live::show_gift`]).
 //!
-//! A request that dies between the steps leaves a PENDING row, and every
-//! later entry point finishes it by running steps 2 and 3 again
-//! ([`Live::settle_gift`]): the sender's next `SendGift` or
-//! `ListSentGifts`, and the worker's sweep. A payment the wallet refuses
-//! (not enough coins) removes the PENDING row: nothing happened.
+//! Locks, in this order: the stream, the gift, then the wallet's.
 //!
-//! A gift whose stream was deleted before step 3 is not a gift any more.
-//! Step 3 locks the stream and the gift and decides once: SETTLED when the
-//! stream is still there, otherwise **RETURNING**, after which the coins
-//! are refunded and the row is dropped (`GIFT_RETURNED`). However many
-//! settlers and a deletion race, a gift is either settled or returned,
-//! never both.
+//! # Unfinished gifts of an earlier release
+//!
+//! Releases before this one wrote a gift down first and paid for it in
+//! another transaction, so they may have left gifts that are not
+//! [`SETTLED`], paid or not. [`Live::settle_gift`] finishes one, from the
+//! sweep, a repeated request or the deletion of an account: the ledger says
+//! whether it was paid. With its stream there, it becomes a gift like any
+//! other, or is dropped if the wallet refuses. With its stream gone it is not
+//! charged any more, and what was paid goes back (`GIFT_RETURNED`). Only when
+//! the coins cannot go back does it stand, as bookkeeping without a chat line.
 //!
 //! # Who may receive gifts
 //!
@@ -46,6 +46,7 @@
 //! stay.
 use std::{collections::HashMap, time::Duration};
 
+use sqlx::Connection as _;
 use tokuly_core::{
     analytics::AnalyticsEvent,
     events as core_events,
@@ -57,6 +58,7 @@ use tokuly_proto::{
     live::{Alert, AlertKind, ChatRole, Gift, OverlayKind, Supporter, live_event::Event},
 };
 use tokuly_video::channels;
+use tokuly_wallet::ledger_tx;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
@@ -64,17 +66,20 @@ use crate::{
     chat::{self, ChatRow, NewMessage},
     events::{GIFT_SENT, GiftSent},
     overlays,
-    streams::{self, StreamRow},
+    streams::{self, StreamRow, Tx},
     tiers,
 };
 
-pub const PENDING: i32 = 1;
+/// A gift that was paid and given: every gift, but for those an earlier
+/// release left unfinished (1 and 3).
 pub const SETTLED: i32 = 2;
-/// Paid for a stream that was deleted meanwhile: the coins are on their way back.
-pub const RETURNING: i32 = 3;
 
-/// Pending gifts younger than this are left to the request that is making them.
+/// Unfinished gifts younger than this are left to the request that is making
+/// them, in a process of the earlier release that is still running.
 const RECOVERY_AGE_SECONDS: f64 = 15.0;
+
+/// How long an alert that was played is remembered: longer than its event is tried again.
+const SHOWN_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct GiftRow {
@@ -86,11 +91,11 @@ pub struct GiftRow {
     pub recipient_id: Option<Uuid>,
     /// `None` once the sender's account was deleted.
     pub sender_id: Option<Uuid>,
-    /// PENDING until the wallet has moved the coins.
+    /// [`SETTLED`], unless an earlier release left the gift unfinished.
     pub status: i32,
     pub coins: i64,
     pub fee: i64,
-    /// The wallet's entry of the payment, once it is known.
+    /// The wallet's entry of the payment (set when settled).
     pub ledger_entry_id: Option<Uuid>,
     pub tier: i32,
     pub message: String,
@@ -197,7 +202,7 @@ async fn find_by_key(core: &Core, sender_id: Uuid, client_key: &str) -> AppResul
     .await?)
 }
 
-/// A gift by ID, pending or settled.
+/// A gift by ID, settled or not.
 pub async fn find_by_id(core: &Core, gift_id: Uuid) -> AppResult<Option<GiftRow>> {
     Ok(sqlx::query_as(concat!("SELECT ", gift_columns!(), " FROM live_gifts g WHERE g.id = $1"))
         .bind(gift_id)
@@ -290,9 +295,22 @@ pub async fn top_supporters(core: &Core, stream_id: Uuid, limit: i64) -> AppResu
         .collect())
 }
 
-/// Whether the wallet's answer leaves it open if the coins moved (a
-/// crash, a timeout) as opposed to a clear refusal (not enough coins).
-fn outcome_unknown(error: &AppError) -> bool {
+/// The gift, locked for the rest of the transaction. The caller holds its stream.
+async fn lock(tx: &mut Tx<'_>, gift_id: Uuid) -> AppResult<Option<GiftRow>> {
+    Ok(sqlx::query_as(concat!("SELECT ", gift_columns!(), " FROM live_gifts g WHERE g.id = $1 FOR UPDATE OF g"))
+        .bind(gift_id)
+        .fetch_optional(&mut **tx)
+        .await?)
+}
+
+/// The key of a gift's payment in the ledger.
+fn ledger_key(gift_id: Uuid) -> String {
+    format!("live.gift:{gift_id}")
+}
+
+/// Whether the error is a failure, which another try may not meet, as
+/// opposed to a clear refusal (not enough coins).
+fn is_failure(error: &AppError) -> bool {
     use connectrpc::ErrorCode;
     matches!(
         error.code,
@@ -304,11 +322,78 @@ fn outcome_unknown(error: &AppError) -> bool {
     )
 }
 
+fn gone() -> AppError {
+    AppError::not_found("GIFT_NOT_FOUND", "gift not found")
+}
+
+fn returned() -> AppError {
+    AppError::precondition("GIFT_RETURNED", "the stream is gone; your coins were returned")
+}
+
+/// What was paid for a gift.
+struct Payment {
+    entry_id: Uuid,
+    fee: i64,
+}
+
+/// What giving a gift needs to know besides the locked rows. Read before the
+/// transaction opens: all of it takes other connections.
+struct Giver {
+    sender_id: Uuid,
+    name: String,
+    role: ChatRole,
+    dashboard_open: bool,
+    ceiling: ledger_tx::SpendingCeiling,
+}
+
+impl Giver {
+    async fn load(core: &Core, stream: &StreamRow, sender_id: Uuid, standing: access::Standing) -> AppResult<Self> {
+        let sender = tokuly_identity::summary(core, sender_id).await?;
+        let subscribed = channels::is_subscribed(core, sender_id, stream.channel_id).await?;
+        Ok(Self {
+            sender_id,
+            name: shown_name(&sender),
+            role: chat::role_from_standing(standing, subscribed),
+            dashboard_open: audience::dashboard_open(core, stream.id).await.unwrap_or(false),
+            ceiling: ledger_tx::spending_ceiling(core, sender_id).await?,
+        })
+    }
+}
+
+fn shown_name(user: &UserSummary) -> String {
+    if user.display_name.is_empty() { user.handle.clone() } else { user.display_name.clone() }
+}
+
+/// Marks a paid gift as given and tells the other domains, in the transaction that decided it.
+async fn mark_settled(tx: &mut Tx<'_>, gift: &GiftRow, payment: &Payment) -> AppResult<()> {
+    sqlx::query("UPDATE live_gifts SET status = $2, fee = $3, ledger_entry_id = $4, settled_at = now() WHERE id = $1")
+        .bind(gift.id)
+        .bind(SETTLED)
+        .bind(payment.fee)
+        .bind(payment.entry_id)
+        .execute(&mut **tx)
+        .await?;
+    if let (Some(sender_id), Some(recipient_id)) = (gift.sender_id, gift.recipient_id) {
+        let event = GiftSent {
+            gift_id: gift.id,
+            stream_id: gift.stream_id,
+            channel_id: gift.channel_id,
+            sender_id,
+            recipient_id,
+            coins: gift.coins,
+            net_coins: gift.coins - payment.fee,
+            tier: gift.tier,
+        };
+        core_events::emit(&mut **tx, GIFT_SENT, Key::of("gift", gift.id), Some(sender_id), &event).await?;
+    }
+    Ok(())
+}
+
 impl Live {
-    /// Sends a gift from `sender_id` to the streamer of `stream`. Returns
-    /// the gift and the chat line it produced (`None` when a moderator has
-    /// removed the line since). Repeating the call with the same key
-    /// returns the first gift.
+    /// Sends a gift from `sender_id` to the streamer of `stream`: paid and
+    /// given in one transaction, or not at all. Returns the gift and the chat
+    /// line it produced (`None` when a moderator has removed the line since).
+    /// Repeating the call with the same key returns the first gift.
     pub async fn give_gift(
         &self,
         stream: &StreamRow,
@@ -319,24 +404,25 @@ impl Live {
     ) -> AppResult<(GiftRow, Option<ChatRow>)> {
         let core = &self.core;
         let client_key = validate_idempotency_key(client_key)?;
-        // Unfinished business first: a gift of this sender whose payment was interrupted.
-        self.settle_pending_gifts(Some(sender_id)).await;
         if let Some(existing) = find_by_key(core, sender_id, client_key).await? {
-            let gift = self.settle_gift(existing.id).await?;
-            return Ok((gift.clone(), chat_row_of(core, gift.id).await?));
+            return self.given_before(existing).await;
         }
 
-        ensure!(stream.is_live(), precondition, "STREAM_NOT_LIVE", "gifts can be sent while the stream is on air");
         // Refused before anything is written down or paid, in the same words
         // (and after the same lookup) whether the streamer turned gifts off or
         // may not receive any.
         let may_receive = may_receive(core, stream.owner_id).await?;
-        ensure!(
-            stream.gifts_enabled && may_receive,
-            precondition,
-            "GIFTS_DISABLED",
-            "this stream does not accept gifts"
-        );
+        let takes_gifts = |stream: &StreamRow| {
+            ensure!(stream.is_live(), precondition, "STREAM_NOT_LIVE", "gifts can be sent while the stream is on air");
+            ensure!(
+                stream.gifts_enabled && may_receive,
+                precondition,
+                "GIFTS_DISABLED",
+                "this stream does not accept gifts"
+            );
+            AppResult::Ok(())
+        };
+        takes_gifts(stream)?;
         ensure!(sender_id != stream.owner_id, invalid, "GIFT_OWN_STREAM", "you cannot send a gift to your own stream");
         let tier = tiers::tier_for(coins).ok_or_else(|| {
             AppError::invalid(
@@ -371,13 +457,17 @@ impl Live {
             );
         }
         core.cache.rate_limit(&format!("live-gift:{sender_id}"), 30, Duration::from_secs(60)).await?;
+        let giver = Giver::load(core, stream, sender_id, standing).await?;
 
-        // Written down before any coin moves, with everything the gift contains.
-        let inserted: Option<Uuid> = sqlx::query_scalar(
-            "INSERT INTO live_gifts (stream_id, channel_id, recipient_id, sender_id, coins, tier, message, highlight_seconds, client_key)
+        let mut tx = core.db.begin().await?;
+        let stream = streams::lock(&mut tx, stream.id).await?.ok_or_else(streams::not_found)?;
+        // Everything the gift contains is decided here and never recomputed.
+        let written: Option<GiftRow> = sqlx::query_as(concat!(
+            "INSERT INTO live_gifts AS g (stream_id, channel_id, recipient_id, sender_id, coins, tier, message, highlight_seconds, client_key)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (sender_id, client_key) DO NOTHING RETURNING id",
-        )
+             ON CONFLICT (sender_id, client_key) DO NOTHING RETURNING ",
+            gift_columns!()
+        ))
         .bind(stream.id)
         .bind(stream.channel_id)
         .bind(stream.owner_id)
@@ -387,310 +477,301 @@ impl Live {
         .bind(&message)
         .bind(tier.highlight_seconds as i32)
         .bind(client_key)
-        .fetch_optional(&core.db)
+        .fetch_optional(&mut *tx)
         .await?;
-        let gift_id = match inserted {
-            Some(gift_id) => gift_id,
-            // The same request arrived twice at once: both finish the one gift.
-            None => {
-                find_by_key(core, sender_id, client_key).await?.or_not_found("GIFT_NOT_FOUND", "gift not found")?.id
-            }
+        let Some(gift) = written else {
+            // The same request arrived twice at once, and the other one has given the gift.
+            drop(tx);
+            return self.given_before(find_by_key(core, sender_id, client_key).await?.ok_or_else(gone)?).await;
         };
-        let gift = self.settle_gift(gift_id).await?;
-        Ok((gift.clone(), chat_row_of(core, gift.id).await?))
+        // The stream may have ended, or turned gifts off, since it was read.
+        takes_gifts(&stream)?;
+        let payment = self.pay(&mut tx, &gift, &stream, &giver).await?;
+        let (gift, line) = give_in(&mut tx, &gift, &stream, &giver, &payment).await?;
+        tx.commit().await?;
+        self.announce_gift(&gift, &stream, &giver, &line).await;
+        Ok((gift, Some(line)))
     }
 
-    /// Finishes a gift: has the wallet move its coins (once, however often
-    /// this runs) and makes the gift real. Returns the settled gift. A
-    /// payment the wallet refuses removes the pending gift and returns the
-    /// wallet's error (`INSUFFICIENT_COINS`).
+    /// The answer to a repeated request.
+    async fn given_before(&self, gift: GiftRow) -> AppResult<(GiftRow, Option<ChatRow>)> {
+        let gift = if gift.is_settled() { gift } else { self.settle_gift(gift.id).await? };
+        let line = chat_row_of(&self.core, gift.id).await?;
+        Ok((gift, line))
+    }
+
+    /// Has the wallet move the coins of a gift the caller holds.
+    async fn pay(&self, tx: &mut Tx<'_>, gift: &GiftRow, stream: &StreamRow, giver: &Giver) -> AppResult<Payment> {
+        let memo = serde_json::json!({ "gift_id": gift.id, "stream_id": stream.id, "channel_id": gift.channel_id });
+        let transfer = ledger_tx::Transfer {
+            from: giver.sender_id,
+            to: stream.owner_id,
+            amount: gift.coins,
+            fee_percent: self.wallet.platform_fee_percent(),
+            reason: "live.gift",
+            key: &ledger_key(gift.id),
+            memo: &memo,
+            hide_recipient: true,
+        };
+        let receipt = ledger_tx::transfer(tx, transfer, giver.ceiling).await?;
+        Ok(Payment { entry_id: receipt.entry_id, fee: receipt.fee })
+    }
+
+    /// What follows the commit of a gift to a stream.
+    async fn announce_gift(&self, gift: &GiftRow, stream: &StreamRow, giver: &Giver, line: &ChatRow) {
+        self.push_chat_message(stream, line).await;
+        self.core
+            .analytics
+            .track(
+                AnalyticsEvent::new("live.gift")
+                    .user(Some(giver.sender_id))
+                    .subject("live_stream", stream.id)
+                    .owner(stream.owner_id)
+                    .value(gift.coins as f64)
+                    .props(serde_json::json!({
+                        "channel_id": stream.channel_id, "tier": gift.tier, "net": gift.coins - gift.fee,
+                    })),
+            )
+            .await;
+    }
+
+    /// Shows a gift on the channel's widgets: the alert, while its stream is
+    /// on air and its line is in the chat, and the progress of coin goals. The
+    /// handler of `live.gift.sent`: a gift that was paid is shown even if the
+    /// process that took it stopped right after. An alert is remembered once
+    /// it was sent, so one can play twice only if this stops in between.
+    pub(crate) async fn show_gift(&self, gift_id: Uuid) -> AppResult<()> {
+        let core = &self.core;
+        let Some(gift) = find_by_id(core, gift_id).await?.filter(GiftRow::is_settled) else { return Ok(()) };
+        overlays::push_goal_progress(self, gift.channel_id).await;
+        let (Some(stream_id), Some(sender_id)) = (gift.stream_id, gift.sender_id) else { return Ok(()) };
+        let on_air = streams::find_by_id(core, stream_id).await?.is_some_and(|stream| stream.is_live());
+        let shown = format!("live:gift-shown:{gift_id}");
+        if !on_air || chat_row_of(core, gift_id).await?.is_none() || core.cache.exists(&shown).await? {
+            return Ok(());
+        }
+        let sender = tokuly_identity::summary(core, sender_id).await?;
+        let alert = Alert {
+            kind: AlertKind::ALERT_KIND_GIFT.into(),
+            name: shown_name(&sender),
+            avatar: sender.avatar,
+            coins: gift.coins,
+            tier: gift.tier,
+            message: gift.message,
+            ..Default::default()
+        };
+        self.push_to_overlays(gift.channel_id, &[OverlayKind::OVERLAY_KIND_ALERT_BOX], Event::Alert(Box::new(alert)))
+            .await;
+        core.cache.set_string(&shown, "1", Some(SHOWN_FOR)).await
+    }
+
+    /// Finishes a gift an earlier release left unfinished, in one
+    /// transaction, and returns it settled (at once, if it is). A gift the
+    /// wallet refuses is dropped, with the wallet's error
+    /// (`INSUFFICIENT_COINS`); one whose stream is gone is given back and
+    /// dropped (`GIFT_RETURNED`).
     pub async fn settle_gift(&self, gift_id: Uuid) -> AppResult<GiftRow> {
         let core = &self.core;
-        let gone = || AppError::not_found("GIFT_NOT_FOUND", "gift not found");
         let gift = find_by_id(core, gift_id).await?.ok_or_else(gone)?;
         if gift.is_settled() {
             return Ok(gift);
         }
-        if gift.status == RETURNING {
-            return self.return_gift(&gift).await;
-        }
-        let cancel = || async {
-            sqlx::query("DELETE FROM live_gifts WHERE id = $1 AND status = 1").bind(gift_id).execute(&core.db).await?;
-            AppResult::Ok(())
-        };
-        let (Some(sender_id), Some(recipient_id)) = (gift.sender_id, gift.recipient_id) else {
-            // One of the two accounts is gone: there is nobody to pay or to be paid.
-            cancel().await?;
-            return Err(gone());
-        };
-        let memo =
-            serde_json::json!({ "gift_id": gift.id, "stream_id": gift.stream_id, "channel_id": gift.channel_id });
-        let ledger_key = format!("live.gift:{}", gift.id);
-        let receipt = match self
-            .wallet
-            .transfer_with_fee_hiding_recipient(sender_id, recipient_id, gift.coins, "live.gift", &ledger_key, memo)
-            .await
-        {
-            Ok(receipt) => receipt,
-            // Whether the coins moved is unknown: the gift stays pending and is finished later.
-            Err(error) if outcome_unknown(&error) => return Err(error),
-            Err(error) => {
-                cancel().await?;
-                return Err(error);
-            }
-        };
-
-        // Everything the last step needs is read before its transaction.
         let stream = match gift.stream_id {
             Some(stream_id) => streams::find_by_id(core, stream_id).await?,
             None => None,
         };
-        let sender = tokuly_identity::summary(core, sender_id).await?;
-        let sender_name =
-            if sender.display_name.is_empty() { sender.handle.clone() } else { sender.display_name.clone() };
-        let role = match &stream {
-            Some(stream) => {
+        let giver = match (&stream, gift.sender_id) {
+            (Some(stream), Some(sender_id)) => {
                 let standing = access::standing(core, stream.channel_id, stream.owner_id, sender_id).await?;
-                chat::role_from_standing(standing, channels::is_subscribed(core, sender_id, stream.channel_id).await?)
+                Some(Giver::load(core, stream, sender_id, standing).await?)
             }
-            None => ChatRole::CHAT_ROLE_VIEWER,
-        };
-        let dashboard_open = match &stream {
-            Some(stream) => audience::dashboard_open(core, stream.id).await.unwrap_or(false),
-            None => true,
+            _ => None,
         };
 
         let mut tx = core.db.begin().await?;
-        // Whether the gift becomes real is decided here, once, with both rows
-        // locked (the stream first, as everywhere, then the gift): a stream
-        // that is being deleted waits for this transaction or has already
-        // won, and a second settler waits and then finds the decision made.
-        // (The lock is the one an UPDATE takes, not FOR SHARE: the stream's
-        // counters are written below, and two gifts sharing the row would
-        // each wait for the other to let go.)
         let stream = match stream {
-            Some(stream) => sqlx::query_scalar::<_, i32>(
-                "SELECT 1 FROM live_streams WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
-            )
-            .bind(stream.id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .map(|_| stream),
+            Some(stream) => streams::lock(&mut tx, stream.id).await?,
             None => None,
         };
-        let status: Option<i32> = sqlx::query_scalar("SELECT status FROM live_gifts WHERE id = $1 FOR UPDATE")
-            .bind(gift.id)
-            .fetch_optional(&mut *tx)
-            .await?;
-        if status != Some(PENDING) {
-            // Someone else decided: the gift is settled, being returned, or gone.
-            drop(tx);
-            let decided = find_by_id(core, gift_id).await?.ok_or_else(gone)?;
-            return if decided.status == RETURNING { self.return_gift(&decided).await } else { Ok(decided) };
+        let gift = lock(&mut tx, gift_id).await?.ok_or_else(gone)?;
+        if gift.is_settled() {
+            return Ok(gift);
         }
-        if stream.is_none() {
-            // The stream was deleted while the gift was on its way: there is
-            // no chat to show it in and nothing it was given for. The gift is
-            // marked as being returned (so nobody settles it any more), then
-            // the coins go back and the row is dropped.
-            let returning: GiftRow = sqlx::query_as(concat!(
-                "UPDATE live_gifts g SET status = 3, fee = $2, ledger_entry_id = $3 WHERE g.id = $1 RETURNING ",
-                gift_columns!()
-            ))
-            .bind(gift.id)
-            .bind(receipt.fee)
-            .bind(receipt.entry_id)
-            .fetch_one(&mut *tx)
-            .await?;
-            tx.commit().await?;
-            return self.return_gift(&returning).await;
+        let entry = ledger_tx::find_by_key(&mut tx, &ledger_key(gift.id)).await?;
+        if entry.as_ref().is_some_and(|entry| entry.refunded) {
+            drop_gift(tx, gift.id).await?;
+            return Err(returned());
         }
-        sqlx::query(
-            "UPDATE live_gifts SET status = 2, fee = $2, ledger_entry_id = $3, settled_at = now() WHERE id = $1",
-        )
-        .bind(gift.id)
-        .bind(receipt.fee)
-        .bind(receipt.entry_id)
-        .execute(&mut *tx)
-        .await?;
-        let mut line = None;
-        if let Some(stream) = &stream {
-            let inserted = chat::insert_in(
-                &mut tx,
-                NewMessage {
-                    stream_id: stream.id,
-                    user_id: Some(sender_id),
-                    kind: chat::KIND_GIFT,
-                    role,
-                    text: &gift.message,
-                    stamp_id: None,
-                    gift: Some((gift.id, gift.coins, gift.tier, i64::from(gift.highlight_seconds))),
-                    notice: None,
-                    about_user_id: None,
-                },
-            )
-            .await?;
-            sqlx::query("UPDATE live_gifts SET offset_ms = $2 WHERE id = $1")
-                .bind(gift.id)
-                .bind(inserted.offset_ms)
-                .execute(&mut *tx)
-                .await?;
-            sqlx::query(
-                "UPDATE live_streams SET gift_coins = gift_coins + $2, gift_net_coins = gift_net_coins + $3, gift_count = gift_count + 1
-                 WHERE id = $1",
-            )
-            .bind(stream.id)
-            .bind(gift.coins)
-            .bind(receipt.net)
-            .execute(&mut *tx)
-            .await?;
-            if !dashboard_open {
-                // The streamer is not looking at their dashboard: tell them.
-                let request = NotificationRequest::new(
-                    stream.owner_id,
-                    "live.gift",
-                    Localized::new("ギフトが届いたよ！", "You got a gift!"),
-                    Localized::new(
-                        format!("{sender_name}さんから{}コインのギフト！「{}」", gift.coins, stream.title),
-                        format!("{sender_name} sent {} coins on {}", gift.coins, stream.title),
-                    ),
-                    stream.path(),
-                )
-                .actor(sender_id)
-                .subject(crate::streams::SUBJECT, stream.id)
-                .collapse(format!("live.gift:{}", stream.id))
-                .data(serde_json::json!({
-                    "stream_id": stream.id, "short_id": stream.short_id, "gift_id": gift.id, "coins": gift.coins, "tier": gift.tier,
-                }));
-                outbound::notify(&mut *tx, &request).await?;
-            }
-            line = Some(inserted);
-        }
-        let event = GiftSent {
-            gift_id: gift.id,
-            stream_id: gift.stream_id,
-            channel_id: gift.channel_id,
-            sender_id,
-            recipient_id,
-            coins: gift.coins,
-            net_coins: receipt.net,
-            tier: gift.tier,
+        let paid = entry.map(|entry| Payment { entry_id: entry.entry_id, fee: entry.fee });
+        let (Some(stream), Some(giver)) = (stream, giver) else {
+            return self.give_back(tx, &gift, paid).await;
         };
-        core_events::emit(&mut *tx, GIFT_SENT, Key::of("gift", gift.id), Some(sender_id), &event).await?;
-        tx.commit().await?;
-
-        if let (Some(stream), Some(line)) = (&stream, &line) {
-            core.analytics
-                .track(
-                    AnalyticsEvent::new("live.gift")
-                        .user(Some(sender_id))
-                        .subject("live_stream", stream.id)
-                        .owner(stream.owner_id)
-                        .value(gift.coins as f64)
-                        .props(serde_json::json!({ "channel_id": stream.channel_id, "tier": gift.tier, "net": receipt.net })),
-                )
-                .await;
-            self.push_chat_message(stream, line).await;
-            let alert = Alert {
-                kind: AlertKind::ALERT_KIND_GIFT.into(),
-                name: sender_name,
-                avatar: sender.avatar.clone(),
-                coins: gift.coins,
-                tier: gift.tier,
-                message: gift.message.clone(),
-                ..Default::default()
-            };
-            self.push_to_overlays(
-                stream.channel_id,
-                &[OverlayKind::OVERLAY_KIND_ALERT_BOX],
-                Event::Alert(Box::new(alert)),
-            )
-            .await;
-        }
-        overlays::push_goal_progress(self, gift.channel_id).await;
-        find_by_id(core, gift_id).await?.ok_or_else(gone)
-    }
-
-    /// Gives back the coins of a gift whose stream was deleted before it
-    /// was settled (RETURNING) and drops the gift: `GIFT_RETURNED`. Safe to
-    /// repeat and to run twice at once: the refund happens once, and a gift
-    /// in this state is never settled as a gift to a stream. Only when the
-    /// coins cannot go back any more (the recipient's account is gone) does
-    /// the gift stand, as bookkeeping without a chat line.
-    async fn return_gift(&self, gift: &GiftRow) -> AppResult<GiftRow> {
-        let core = &self.core;
-        let gone = || AppError::not_found("GIFT_NOT_FOUND", "gift not found");
-        let entry_id = gift
-            .ledger_entry_id
-            .ok_or_else(|| AppError::internal(anyhow::anyhow!("a returning gift without a payment")))?;
-        match tokuly_wallet::ledger::refund(core, entry_id, "live.gift.returned").await {
-            Ok(()) => {
-                sqlx::query("DELETE FROM live_gifts WHERE id = $1 AND status = 3")
-                    .bind(gift.id)
-                    .execute(&core.db)
-                    .await?;
-                Err(AppError::precondition("GIFT_RETURNED", "the stream is gone; your coins were returned"))
-            }
-            Err(error) if error.reason == "REFUND_IMPOSSIBLE" => {
-                let mut tx = core.db.begin().await?;
-                let kept =
-                    sqlx::query("UPDATE live_gifts SET status = 2, settled_at = now() WHERE id = $1 AND status = 3")
-                        .bind(gift.id)
-                        .execute(&mut *tx)
-                        .await?
-                        .rows_affected()
-                        == 1;
-                if kept && let (Some(sender_id), Some(recipient_id)) = (gift.sender_id, gift.recipient_id) {
-                    let event = GiftSent {
-                        gift_id: gift.id,
-                        stream_id: gift.stream_id,
-                        channel_id: gift.channel_id,
-                        sender_id,
-                        recipient_id,
-                        coins: gift.coins,
-                        net_coins: gift.coins - gift.fee,
-                        tier: gift.tier,
-                    };
-                    core_events::emit(&mut *tx, GIFT_SENT, Key::of("gift", gift.id), Some(sender_id), &event).await?;
+        let payment = match paid {
+            Some(payment) => payment,
+            None => {
+                // A step of its own: what a refused payment touched is undone, and the gift is still held.
+                let mut step = tx.begin().await?;
+                match self.pay(&mut step, &gift, &stream, &giver).await {
+                    Ok(payment) => {
+                        step.commit().await?;
+                        payment
+                    }
+                    Err(error) if is_failure(&error) => return Err(error),
+                    Err(error) => {
+                        step.rollback().await?;
+                        drop_gift(tx, gift.id).await?;
+                        return Err(error);
+                    }
                 }
-                tx.commit().await?;
-                find_by_id(core, gift.id).await?.ok_or_else(gone)
             }
-            Err(error) => Err(error),
-        }
+        };
+        let (gift, line) = give_in(&mut tx, &gift, &stream, &giver, &payment).await?;
+        tx.commit().await?;
+        self.announce_gift(&gift, &stream, &giver, &line).await;
+        Ok(gift)
     }
 
-    /// Finishes the gifts whose payment was interrupted: those of one
-    /// sender (called when they come back) or everyone's (the worker's
-    /// sweep). Never fails the caller. Returns how many were settled.
-    pub async fn settle_pending_gifts(&self, sender_id: Option<Uuid>) -> u64 {
-        let pending: Vec<Uuid> = match sqlx::query_scalar(
-            "SELECT id FROM live_gifts
-             WHERE status IN (1, 3) AND created_at < now() - make_interval(secs => $2) AND ($1::uuid IS NULL OR sender_id = $1)
+    /// Ends an unfinished gift whose stream is gone, which `tx` holds: what
+    /// was paid goes back and the gift is dropped. When the coins cannot go
+    /// back (the recipient has used them or left) the gift stands.
+    async fn give_back(&self, mut tx: Tx<'_>, gift: &GiftRow, paid: Option<Payment>) -> AppResult<GiftRow> {
+        if let Some(payment) = paid {
+            let mut step = tx.begin().await?;
+            match ledger_tx::refund(&mut step, payment.entry_id, "live.gift.returned").await {
+                Ok(()) => step.commit().await?,
+                Err(error) if error.reason == "REFUND_IMPOSSIBLE" => {
+                    step.rollback().await?;
+                    mark_settled(&mut tx, gift, &payment).await?;
+                    tx.commit().await?;
+                    return find_by_id(&self.core, gift.id).await?.ok_or_else(gone);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        drop_gift(tx, gift.id).await?;
+        Err(returned())
+    }
+
+    /// Finishes the gifts an earlier release left unfinished. Never fails the
+    /// caller. Returns how many were settled.
+    pub async fn settle_unfinished_gifts(&self) -> u64 {
+        let unfinished: Vec<Uuid> = match sqlx::query_scalar(
+            "SELECT id FROM live_gifts WHERE status <> 2 AND created_at < now() - make_interval(secs => $1)
              ORDER BY id LIMIT 200",
         )
-        .bind(sender_id)
         .bind(RECOVERY_AGE_SECONDS)
         .fetch_all(&self.core.db)
         .await
         {
-            Ok(pending) => pending,
+            Ok(unfinished) => unfinished,
             Err(error) => {
                 tracing::warn!(%error, "could not look for unfinished gifts");
                 return 0;
             }
         };
         let mut settled = 0;
-        for gift_id in pending {
+        for gift_id in unfinished {
             match self.settle_gift(gift_id).await {
-                Ok(gift) if gift.is_settled() => settled += 1,
-                Ok(_) => {}
-                // Refused by the wallet (and removed), or still not possible: the next sweep looks again.
-                Err(error) => tracing::info!(%gift_id, %error, "an unfinished gift could not be settled"),
+                Ok(_) => settled += 1,
+                // Refused or returned (and dropped), or it failed: then the next sweep looks again.
+                Err(error) => tracing::info!(%gift_id, %error, "an unfinished gift was not settled"),
             }
         }
         settled
     }
+
+    /// Finishes the unfinished gifts from or to an account that was deleted,
+    /// before anything of it is erased: one that was paid stays in the books.
+    pub(crate) async fn settle_gifts_of(&self, user_id: Uuid) -> AppResult<()> {
+        let unfinished: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM live_gifts WHERE status <> 2 AND (sender_id = $1 OR recipient_id = $1) ORDER BY id",
+        )
+        .bind(user_id)
+        .fetch_all(&self.core.db)
+        .await?;
+        for gift_id in unfinished {
+            match self.settle_gift(gift_id).await {
+                Err(error) if is_failure(&error) => return Err(error),
+                // Settled, or dropped for the reason the error gives.
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Drops an unfinished gift that `tx` holds, and commits.
+async fn drop_gift(mut tx: Tx<'_>, gift_id: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM live_gifts WHERE id = $1").bind(gift_id).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Makes a paid gift real on its stream, in the transaction that holds both:
+/// the chat line, the counters, the event and the notification. Returns the
+/// gift as it is now and its line.
+async fn give_in(
+    tx: &mut Tx<'_>,
+    gift: &GiftRow,
+    stream: &StreamRow,
+    giver: &Giver,
+    payment: &Payment,
+) -> AppResult<(GiftRow, ChatRow)> {
+    let Giver { sender_id, name, role, dashboard_open, .. } = giver;
+    mark_settled(tx, gift, payment).await?;
+    let line = chat::insert_in(
+        tx,
+        NewMessage {
+            stream_id: stream.id,
+            user_id: Some(*sender_id),
+            kind: chat::KIND_GIFT,
+            role: *role,
+            text: &gift.message,
+            stamp_id: None,
+            gift: Some((gift.id, gift.coins, gift.tier, i64::from(gift.highlight_seconds))),
+            notice: None,
+            about_user_id: None,
+        },
+    )
+    .await?;
+    let given: GiftRow = sqlx::query_as(concat!(
+        "UPDATE live_gifts AS g SET offset_ms = $2 WHERE g.id = $1 RETURNING ",
+        gift_columns!()
+    ))
+    .bind(gift.id)
+    .bind(line.offset_ms)
+    .fetch_one(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE live_streams SET gift_coins = gift_coins + $2, gift_net_coins = gift_net_coins + $3, gift_count = gift_count + 1
+         WHERE id = $1",
+    )
+    .bind(stream.id)
+    .bind(gift.coins)
+    .bind(gift.coins - payment.fee)
+    .execute(&mut **tx)
+    .await?;
+    if !dashboard_open {
+        // The streamer is not looking at their dashboard: tell them.
+        let request = NotificationRequest::new(
+            stream.owner_id,
+            "live.gift",
+            Localized::new("ギフトが届いたよ！", "You got a gift!"),
+            Localized::new(
+                format!("{name}さんから{}コインのギフト！「{}」", gift.coins, stream.title),
+                format!("{name} sent {} coins on {}", gift.coins, stream.title),
+            ),
+            stream.path(),
+        )
+        .actor(*sender_id)
+        .subject(crate::streams::SUBJECT, stream.id)
+        .collapse(format!("live.gift:{}", stream.id))
+        .data(serde_json::json!({
+            "stream_id": stream.id, "short_id": stream.short_id, "gift_id": gift.id, "coins": gift.coins, "tier": gift.tier,
+        }));
+        outbound::notify(&mut **tx, &request).await?;
+    }
+    Ok((given, line))
 }
 
 #[cfg(test)]

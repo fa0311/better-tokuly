@@ -60,8 +60,6 @@ impl LiveGiftService for Live {
         handle(async {
             let core = &self.core;
             let user_id = ctx.user_id()?;
-            // A gift whose payment was interrupted is finished before the history is shown.
-            self.settle_pending_gifts(Some(user_id)).await;
             let page = Page::from_view(request.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows = gifts::list_sent(core, user_id, before, page.fetch()).await?;
