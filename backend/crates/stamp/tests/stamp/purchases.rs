@@ -153,6 +153,34 @@ async fn concurrent_purchases_of_the_same_pack_charge_once() {
     assert_eq!(ctx.notifications(&creator, "stamp.pack.sold").await.len(), 1);
 }
 
+/// The first tap's order is settled, and gone, between the second tap's attempt to place one and its
+/// look at the one that is there.
+#[tokio::test]
+async fn a_tap_whose_order_was_just_settled_by_another_gets_the_pack() {
+    let ctx = start().await;
+    let (creator, buyer) = (ctx.app.user("creator").await, ctx.app.user("buyer").await);
+    let id = id_of(&ctx.published(&creator, "すれちがい", 100, &[], 1).await);
+    ctx.grant_coins(&buyer, 500).await;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE FUNCTION settled_meanwhile() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+             INSERT INTO stamp_pack_purchases (user_id, pack_id, price, net, entry_id)
+                 VALUES (NEW.user_id, NEW.pack_id, 100, 70, gen_random_uuid());
+             RETURN NULL;
+         END $$;
+         CREATE TRIGGER settled_meanwhile BEFORE INSERT ON stamp_purchase_intents FOR EACH ROW
+             WHEN (NEW.user_id = '{}') EXECUTE FUNCTION settled_meanwhile();",
+        buyer.id
+    )))
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+
+    let bought = ctx.buy(&buyer, &id, 100).await;
+    assert_eq!(bought.charged, 0, "the other tap was charged");
+    assert!(bought.pack.viewer.owned && bought.pack.viewer.installed);
+    assert_eq!(ctx.balance(&buyer).await.coins, 500);
+}
+
 #[tokio::test]
 async fn official_paid_packs_are_paid_to_the_platform() {
     let ctx = start().await;
