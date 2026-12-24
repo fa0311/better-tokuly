@@ -91,6 +91,15 @@ impl AppError {
         self.code == ErrorCode::InvalidArgument
     }
 
+    /// Whether something the work needs (the database, the bus, another
+    /// service) did not answer, so that other work fails too until it is back.
+    /// Errors that say so by their code, or whose cause is a connection that
+    /// failed.
+    pub fn is_outage(&self) -> bool {
+        self.code == ErrorCode::Unavailable
+            || self.source.as_ref().is_some_and(|source| source.chain().any(is_connection_failure))
+    }
+
     pub fn is_not_found(&self) -> bool {
         self.code == ErrorCode::NotFound
     }
@@ -104,6 +113,42 @@ impl AppError {
     pub fn is_already_exists(&self) -> bool {
         self.code == ErrorCode::AlreadyExists
     }
+}
+
+fn is_connection_failure(cause: &(dyn std::error::Error + 'static)) -> bool {
+    use std::io::ErrorKind;
+
+    if let Some(e) = cause.downcast_ref::<sqlx::Error>() {
+        return match e {
+            sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::WorkerCrashed => true,
+            // Connection exceptions, too many connections, and a server that
+            // shuts down or starts.
+            sqlx::Error::Database(e) => {
+                e.code().is_some_and(|code| code.starts_with("08") || code.starts_with("57P") || code == "53300")
+            }
+            _ => false, // an I/O error is the next link of the chain
+        };
+    }
+    if let Some(e) = cause.downcast_ref::<redis::RedisError>() {
+        return e.is_io_error() || e.is_timeout() || e.is_connection_dropped() || e.is_connection_refusal();
+    }
+    if let Some(e) = cause.downcast_ref::<reqwest::Error>() {
+        return e.is_connect() || e.is_timeout();
+    }
+    cause.downcast_ref::<std::io::Error>().is_some_and(|e| {
+        matches!(
+            e.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionAborted
+                | ErrorKind::NotConnected
+                | ErrorKind::BrokenPipe
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::TimedOut
+                | ErrorKind::UnexpectedEof
+        )
+    })
 }
 
 /// For an answer several callers wait for: the copy keeps the cause as its text.
@@ -214,4 +259,26 @@ macro_rules! ensure {
             return Err($crate::error::AppError::$kind($reason, format!($($arg)+)).into());
         }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_outage_is_told_from_an_error_of_the_work_itself() {
+        let io = |kind| std::io::Error::new(kind, "io");
+        assert!(AppError::unavailable("DOWN", "down").is_outage());
+        assert!(AppError::from(sqlx::Error::PoolTimedOut).is_outage());
+        assert!(AppError::from(sqlx::Error::Io(io(std::io::ErrorKind::ConnectionReset))).is_outage());
+        assert!(AppError::from(redis::RedisError::from(io(std::io::ErrorKind::BrokenPipe))).is_outage());
+        let wrapped = anyhow::Error::new(io(std::io::ErrorKind::ConnectionRefused)).context("the engine");
+        assert!(AppError::internal(wrapped).is_outage(), "however deep the cause lies");
+
+        assert!(!AppError::from(io(std::io::ErrorKind::NotFound)).is_outage(), "a file that is missing");
+        assert!(!AppError::from(sqlx::Error::ColumnNotFound("n".into())).is_outage());
+        assert!(!AppError::from(sqlx::Error::RowNotFound).is_outage());
+        assert!(!AppError::internal(anyhow::anyhow!("a bug")).is_outage());
+        assert!(!AppError::invalid("BAD", "bad").is_outage());
+    }
 }

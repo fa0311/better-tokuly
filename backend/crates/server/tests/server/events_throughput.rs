@@ -12,7 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokuly_core::events::{self, ConsumeOptions, Event};
+use futures::future::join_all;
+use tokuly_core::events::{self, ConsumeOptions, Event, Key};
 use tokuly_testkit::TestApp;
 use uuid::Uuid;
 
@@ -27,18 +28,19 @@ async fn until(what: &str, mut done: impl AsyncFnMut() -> bool) {
 }
 
 /// `count` events emitted before the relay and the consumer start; the
-/// handler sleeps for `work`. All events are about `key`, or each has none and
-/// they spread over the partitions.
-async fn measure(app: &TestApp, name: &str, count: usize, key: Option<Uuid>, work: Duration) {
+/// handler sleeps for `work`. The events are about `keys` entities in turn.
+async fn measure(app: &TestApp, name: &str, count: usize, keys: usize, work: Duration) {
+    let keys: Vec<Uuid> = (0..keys).map(|_| Uuid::now_v7()).collect();
     let core = &app.core;
     let topic = format!("bench.{name}.happened");
     sqlx::query(
         "INSERT INTO outbox (topic, key, data)
-         SELECT $1, $3, jsonb_build_object('n', n) FROM generate_series(1, $2) AS n",
+         SELECT $1, ($3::uuid[])[1 + n % cardinality($3::uuid[])], jsonb_build_object('n', n)
+         FROM generate_series(1, $2) AS n",
     )
     .bind(&topic)
     .bind(count as i64)
-    .bind(key)
+    .bind(&keys)
     .execute(&core.db)
     .await
     .unwrap();
@@ -83,11 +85,59 @@ async fn measure(app: &TestApp, name: &str, count: usize, key: Option<Uuid>, wor
     let _ = tokio::join!(consumer, relay);
 }
 
+/// How fast `writers` transactions at a time, each with one event, commit.
+/// `keys` is how many entities they are about.
+async fn measure_writers(app: &TestApp, name: &str, writers: usize, keys: usize) {
+    const EACH: usize = 500;
+    let keys: Vec<Uuid> = (0..keys).map(|_| Uuid::now_v7()).collect();
+    let started = Instant::now();
+    join_all((0..writers).map(|writer| {
+        let (db, keys) = (app.core.db.clone(), keys.clone());
+        tokio::spawn(async move {
+            for n in 0..EACH {
+                let key = Key::of("thing", keys[(writer + n * 7) % keys.len()]);
+                let mut tx = db.begin().await.unwrap();
+                events::emit(&mut *tx, "bench.write.happened", key, None, &serde_json::json!({ "n": n }))
+                    .await
+                    .unwrap();
+                tx.commit().await.unwrap();
+            }
+        })
+    }))
+    .await
+    .into_iter()
+    .for_each(|writer| writer.unwrap());
+    println!("{name}: {:.0} transactions/s", (writers * EACH) as f64 / started.elapsed().as_secs_f64());
+    sqlx::query("DELETE FROM outbox").execute(&app.core.db).await.unwrap();
+}
+
+/// How long one statement that writes `count` events takes to commit.
+async fn measure_bulk(app: &TestApp, count: i32) {
+    let started = Instant::now();
+    sqlx::query(
+        "INSERT INTO outbox (topic, key, data) SELECT 'bench.bulk.happened', uuidv7(), '{}' FROM generate_series(1, $1)",
+    )
+    .bind(count)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    println!("one statement with {count} events: {:?}", started.elapsed());
+    sqlx::query("DELETE FROM outbox").execute(&app.core.db).await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "a measurement, run by hand"]
 async fn events_throughput() {
     let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
-    measure(&app, "idle", EVENTS, None, Duration::ZERO).await;
-    measure(&app, "five_ms", EVENTS / 4, None, Duration::from_millis(5)).await;
-    measure(&app, "one_key", EVENTS / 4, Some(Uuid::now_v7()), Duration::ZERO).await;
+    for run in 1..=3 {
+        println!("run {run}");
+        measure(&app, &format!("keys_1_{run}"), EVENTS / 4, 1, Duration::ZERO).await;
+        measure(&app, &format!("keys_100_{run}"), EVENTS, 100, Duration::ZERO).await;
+        measure(&app, &format!("keys_10000_{run}"), EVENTS, 10_000, Duration::ZERO).await;
+        measure(&app, &format!("keys_10000_five_ms_{run}"), EVENTS / 4, 10_000, Duration::from_millis(5)).await;
+        measure_writers(&app, "1 writer", 1, 10_000).await;
+        measure_writers(&app, "5 writers, 10,000 keys", 5, 10_000).await;
+        measure_writers(&app, "5 writers, 1 key", 5, 1).await;
+        measure_bulk(&app, 5_000).await;
+    }
 }

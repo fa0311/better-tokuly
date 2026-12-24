@@ -1,10 +1,13 @@
 //! The outbox relay of the worker process, against the dev infrastructure.
-use std::time::{Duration, Instant};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 use futures::StreamExt as _;
 use tokuly_core::{
     bus::{Bus, STREAM_EVENTS, StartAt},
-    events::{self, Event, Key},
+    events::{self, ConsumeOptions, Event, Key},
 };
 use tokuly_testkit::TestApp;
 use uuid::Uuid;
@@ -257,6 +260,122 @@ async fn transactions_that_overlap_keep_the_order_of_their_lock_and_none_is_skip
     assert_eq!(names(&all), ["first", "second", "early number, late commit"]);
     assert_eq!([&all[0], &all[1]].map(|event| event.data["n"].as_i64().unwrap()), [1, 2]);
     core.shutdown.cancel();
+}
+
+/// Transactions about one entity that lock nothing: whatever order they wrote
+/// their events in, a consumer gets them in the order they committed, and the
+/// events say so themselves.
+#[tokio::test(flavor = "multi_thread")]
+async fn events_arrive_in_the_order_of_the_commits_not_of_the_inserts() {
+    let _alone = RELAY.lock().await;
+    const TOPIC: &str = "committest.thing.changed";
+    const ROUNDS: i64 = 25;
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let core = &app.core;
+    let seen = Arc::new(Mutex::new(Vec::<Event>::new()));
+    let consumer = {
+        let (bus, stop, seen) = (core.bus.clone(), core.shutdown.clone(), seen.clone());
+        let options = ConsumeOptions { start: StartAt::All, ..Default::default() };
+        tokio::spawn(events::consume(bus, "commit-order", &[TOPIC], options, stop, move |event| {
+            seen.lock().unwrap().push(event);
+            async { Ok(()) }
+        }))
+    };
+    let thing = Key::of("thing", Uuid::now_v7());
+    // The first rounds wait for the relay together, the rest meet it at work.
+    for round in 0..ROUNDS {
+        if round == 10 {
+            tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
+        }
+        let mut transactions = Vec::new();
+        for n in 0..4 {
+            let mut tx = core.db.begin().await.unwrap();
+            // The last to write is the first to commit.
+            let data = serde_json::json!({ "n": round * 4 + 3 - n });
+            if n == 2 {
+                // As the release before partitions writes it, next to this one.
+                sqlx::query("INSERT INTO outbox (topic, actor_id, data) VALUES ($1, NULL, $2)")
+                    .bind("committest.thing.old")
+                    .bind(&data)
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
+            events::emit(&mut *tx, TOPIC, thing, None, &data).await.unwrap();
+            transactions.push(tx);
+        }
+        while let Some(tx) = transactions.pop() {
+            tx.commit().await.unwrap();
+        }
+    }
+    let started = Instant::now();
+    while seen.lock().unwrap().len() < ROUNDS as usize * 4 {
+        assert!(started.elapsed() < Duration::from_secs(30), "only {} arrived", seen.lock().unwrap().len());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let seen = seen.lock().unwrap().clone();
+    let numbers: Vec<i64> = seen.iter().map(|event| event.data["n"].as_i64().unwrap()).collect();
+    assert_eq!(numbers, (0..ROUNDS * 4).collect::<Vec<_>>());
+    assert!(seen.is_sorted_by(|a, b| a.id < b.id && a.committed_at() < b.committed_at()));
+    assert!(!seen.is_sorted_by_key(|event| event.occurred_at), "when they began is another order");
+    core.shutdown.cancel();
+    consumer.await.unwrap();
+}
+
+/// Writers that overlap at random: one that had committed before another
+/// began to commit comes before it, in every key and over all of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn writers_at_once_get_numbers_in_the_order_they_commit() {
+    let _alone = RELAY.lock().await;
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let db = &app.core.db;
+    let start = Instant::now();
+    let keys = [Uuid::now_v7(), Uuid::now_v7()];
+    let writers = (0..5_u64).map(|writer| {
+        let db = db.clone();
+        tokio::spawn(async move {
+            let mut commits = Vec::new();
+            for n in 0..60_u64 {
+                let name = writer * 1_000 + n;
+                let mut tx = db.begin().await.unwrap();
+                // Two events each, about both keys, in either order.
+                for key in [keys[(n % 2) as usize], keys[(1 - n % 2) as usize]] {
+                    let data = serde_json::json!({ "n": name });
+                    events::emit(&mut *tx, "racetest.thing.changed", Key::of("thing", key), None, &data).await.unwrap();
+                    tokio::time::sleep(Duration::from_micros((writer * 7 + n * 13) % 5 * 300)).await;
+                }
+                let asked = start.elapsed();
+                tx.commit().await.unwrap();
+                commits.push((name, asked, start.elapsed()));
+            }
+            commits
+        })
+    });
+    let commits: Vec<_> =
+        futures::future::join_all(writers).await.into_iter().flat_map(|commits| commits.unwrap()).collect();
+    let rows: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT (data->>'n')::bigint, seq FROM outbox WHERE topic = 'racetest.thing.changed' ORDER BY id",
+    )
+    .fetch_all(db)
+    .await
+    .unwrap();
+    assert_eq!(rows.len(), 600);
+    assert!(rows.is_sorted_by_key(|(_, seq)| *seq), "the IDs are in the same order");
+    let mut numbers = std::collections::HashMap::<u64, Vec<i64>>::new();
+    for (name, seq) in rows {
+        numbers.entry(name as u64).or_default().push(seq);
+    }
+    let mut compared = 0;
+    for (a, _, done) in &commits {
+        for (b, asked, _) in &commits {
+            if done < asked {
+                assert!(numbers[a].iter().max() < numbers[b].iter().min(), "{a} had committed before {b}");
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 1_000, "{compared}");
+    sqlx::query("DELETE FROM outbox WHERE topic = 'racetest.thing.changed'").execute(db).await.unwrap();
 }
 
 /// A notification for each follower of one stream: one after the other they

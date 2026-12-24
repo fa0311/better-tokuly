@@ -5,6 +5,7 @@ use async_nats::jetstream::{
     self, AckKind,
     consumer::{Consumer, pull},
 };
+use connectrpc::ErrorCode;
 use futures::{FutureExt as _, StreamExt as _};
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -20,27 +21,31 @@ use crate::{
 /// letter) is held before it is given up with a log line.
 const BURIAL_TRIES: i64 = 12;
 
-/// Tries of an event whose handler does not find something: about a minute.
-/// It is either a race that the next try sees settled (a row deleted between
-/// two steps, one another consumer has yet to write) or gone for good, and
-/// then the partition is not held for long.
-const NOT_FOUND_TRIES: i64 = 6;
+/// Tries of an event that fails by itself: about a minute. It is either a race
+/// that the next try sees settled (a deadlock, a row deleted between two
+/// steps, one another consumer has yet to write), or it fails until someone
+/// mends the cause. The rest of its partition does not wait for that.
+const OWN_TRIES: i64 = 6;
+
+/// Tries of an event whose handler ran into its time limit: each holds the
+/// partition for as long as the limit.
+const TIMED_OUT_TRIES: i64 = 2;
 
 /// Options for a durable event consumer.
 #[derive(Debug, Clone)]
 pub struct ConsumeOptions {
     /// How long one try of the handler may take: it is stopped then, and
-    /// the event counts as failed. A handler that hangs every time holds its
-    /// partition for `tries` times this long, so it is no longer than the
-    /// work needs.
+    /// the event counts as failed. A handler that hangs holds its partition
+    /// for twice this long, so it is no longer than the work needs.
     pub time_limit: Duration,
     /// How long a partition stays with an instance that has gone silent. A
     /// running handler renews it, so this is how long an event, and what comes
     /// after it, waits when the process that held it died, not how long a
     /// handler may take.
     pub lease: Duration,
-    /// Tries before the consumer gives up on an event whose error a retry
-    /// could cure, and buries it ([`crate::dead_letters`]).
+    /// Tries, at the most, before the consumer gives up on an event and buries
+    /// it ([`crate::dead_letters`]). Only an outage gets them all: an event
+    /// that fails by itself is given up on after about a minute.
     pub tries: i64,
     /// Where a consumer that does not exist yet starts: by default with the
     /// events published from now on.
@@ -85,8 +90,10 @@ pub(crate) fn parse_name(name: &str) -> (&str, Option<u8>) {
 /// committed ([`super::Key`]); up to [`PARTITIONS`] events are handled at a
 /// time. A failing event holds its partition: it is tried again with a
 /// growing delay, and nothing later of the partition is handed out until it
-/// is handled or buried. An error no retry cures ([`AppError::is_permanent`])
-/// buries it at once, "not found" after about a minute.
+/// is handled or buried. How long that takes depends on the error: one no
+/// retry cures ([`AppError::is_permanent`]) buries it at once, an outage
+/// ([`AppError::is_outage`]) after about twenty minutes, as the events behind
+/// it would fail too, everything else after about a minute.
 pub async fn consume<F, Fut>(
     bus: Bus,
     durable: &str,
@@ -202,13 +209,16 @@ where
 
 /// How many tries an event gets that failed with `error`.
 fn tries_for(error: &AppError, options: &ConsumeOptions) -> i64 {
-    if error.is_permanent() {
+    let most = if error.is_permanent() {
         1
-    } else if error.is_not_found() {
-        options.tries.min(NOT_FOUND_TRIES)
-    } else {
+    } else if error.is_outage() {
         options.tries
-    }
+    } else if error.code == ErrorCode::DeadlineExceeded {
+        TIMED_OUT_TRIES
+    } else {
+        OWN_TRIES
+    };
+    most.min(options.tries)
 }
 
 /// How long a failed event waits for its next try: 2 s, doubling up to 5
@@ -313,7 +323,10 @@ async fn attempt(
                 return done.unwrap_or_else(|_| Err(AppError::internal(anyhow::anyhow!("the event handler panicked"))));
             }
             _ = &mut limit => {
-                return Err(AppError::internal(anyhow::anyhow!("the event handler took longer than {time_limit:?}")));
+                return Err(AppError {
+                    code: ErrorCode::DeadlineExceeded,
+                    ..AppError::internal(anyhow::anyhow!("the event handler took longer than {time_limit:?}"))
+                });
             }
             _ = renew.tick() => {
                 if let Err(e) = message.ack_with(AckKind::Progress).await {
@@ -329,25 +342,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_failing_event_is_retried_for_about_twenty_minutes() {
+    fn the_error_decides_how_long_an_event_holds_its_partition() {
+        let options = ConsumeOptions::default();
+        let waits = |error: &AppError| -> Duration { (1..tries_for(error, &options)).map(retry_delay).sum() };
+        assert_eq!(waits(&AppError::invalid("BAD", "bad")), Duration::ZERO);
+        let outage = waits(&AppError::unavailable("DOWN", "down"));
+        assert!((Duration::from_secs(15 * 60)..Duration::from_secs(30 * 60)).contains(&outage), "{outage:?}");
+        for own in [
+            AppError::not_found("GONE", "gone"),
+            AppError::internal(anyhow::anyhow!("a bug")),
+            AppError::precondition("NOT_NOW", "not now"),
+        ] {
+            assert_eq!(waits(&own), Duration::from_secs(62), "{own}");
+        }
+        let hung = AppError { code: ErrorCode::DeadlineExceeded, ..AppError::internal(anyhow::anyhow!("too long")) };
+        assert_eq!(tries_for(&hung, &options), 2);
+        let few = ConsumeOptions { tries: 1, ..options };
+        assert_eq!(tries_for(&hung, &few), 1, "never more than the consumer allows");
+    }
+
+    #[test]
+    fn retries_come_quickly_at_first() {
         assert_eq!(retry_delay(1), Duration::from_secs(2));
         assert_eq!(retry_delay(8), Duration::from_secs(256));
         assert_eq!(retry_delay(9), Duration::from_secs(300));
         assert_eq!(retry_delay(40), Duration::from_secs(300));
-        let retries = 1..ConsumeOptions::default().tries;
-        let waited: Duration = retries.map(retry_delay).sum();
-        assert!((Duration::from_secs(15 * 60)..Duration::from_secs(30 * 60)).contains(&waited), "{waited:?}");
-    }
-
-    #[test]
-    fn the_error_decides_how_often_an_event_is_tried() {
-        let options = ConsumeOptions::default();
-        assert_eq!(tries_for(&AppError::invalid("BAD", "bad"), &options), 1);
-        assert_eq!(tries_for(&AppError::unavailable("DOWN", "down"), &options), options.tries);
-        let gone = AppError::not_found("GONE", "gone");
-        let waited: Duration = (1..tries_for(&gone, &options)).map(retry_delay).sum();
-        assert_eq!(waited, Duration::from_secs(62));
-        assert_eq!(tries_for(&gone, &ConsumeOptions { tries: 2, ..options }), 2, "never more than the consumer allows");
     }
 
     #[test]

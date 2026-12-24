@@ -202,7 +202,7 @@ tests:
               event: 0197a3b2-0000-7000-8000-000000000005
             exp_annotations:
               summary: "notify is held up by the event 0197a3b2-0000-7000-8000-000000000005 (notes.note.created)"
-              description: "This event fails and is tried again; every later event of partition 5 of this consumer waits for it. The worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
+              description: "This event fails and is tried again; every later event of partition 5 of this consumer waits for it. It is held this long only when something it needs (the database, the search engine) does not answer or its handler hangs: the worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
       - { eval_time: 40m, alertname: EventBlocked, exp_alerts: [] }
       - eval_time: 20m
         alertname: ScreeningStalled
