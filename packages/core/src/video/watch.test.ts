@@ -1,10 +1,10 @@
 import { common, create, video } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { chapterAt } from "./player";
 import { validateWatchSearch } from "./search";
 import {
   audienceKey,
   blockKind,
-  chapterAt,
   descriptionParts,
   nextInQueue,
   playlistTitle,

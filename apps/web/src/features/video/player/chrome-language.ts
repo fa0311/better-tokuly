@@ -1,5 +1,5 @@
+import type { i18n as I18n } from "i18next";
 import { addTranslation, setLanguage } from "media-chrome/dist/utils/i18n.js";
-import i18n from "#/lib/i18n";
 
 /**
  * media-chrome's controls speak the app's language, with the player's own
@@ -8,7 +8,8 @@ import i18n from "#/lib/i18n";
  */
 const registered = new Set<string>();
 
-export function speakAppLanguage(language: string): void {
+export function speakAppLanguage(i18n: I18n): void {
+  const { language } = i18n;
   if (!registered.has(language)) {
     const t = i18n.getFixedT(language, "video");
     const both = (words: string, label: string) => ({

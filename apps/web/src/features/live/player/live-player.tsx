@@ -31,9 +31,15 @@ export interface LivePlayerHandle {
   offsetSeconds(): number;
 }
 
+/** The parts of a stream's playback the player reads. */
+export type PlayerStream = Pick<
+  live.Playback,
+  "hlsUrl" | "whepUrl" | "dvrGetUrl" | "dvrWindowSeconds" | "token" | "hasLowerQualities"
+>;
+
 export interface LivePlayerProps {
   /** The latest playback URLs. A session that is playing keeps the ones it opened with. */
-  playback: live.Playback;
+  playback: PlayerStream;
   /** When the stream went on air (epoch milliseconds). */
   startedAtMs: number;
   /** The streamer's hint: start with WebRTC (sub-second) instead of HLS. */
@@ -42,6 +48,8 @@ export interface LivePlayerProps {
   poster?: string;
   /** Starts without sound (the streamer's own monitor). */
   muted?: boolean;
+  /** Stands over the top of the picture, and comes and goes with the controls. */
+  header?: ReactNode;
   /** The media session ended without being asked to: the page should read the stream again. */
   onSessionLost?(): void;
   ref?: Ref<LivePlayerHandle>;
@@ -49,6 +57,10 @@ export interface LivePlayerProps {
 }
 
 type Transport = "webrtc" | "hls";
+
+/** On wide screens what stands over the picture shows while the pointer or the focus is on it, or a menu of it is open. */
+const WITH_POINTER =
+  "transition-opacity focus-within:opacity-100 group-hover:opacity-100 group-has-[[data-popup-open]]:opacity-100 md:opacity-0 [@media(hover:none)]:opacity-100";
 
 /** Past this many seconds behind, the slider means "rewind" rather than "live". */
 const LIVE_EDGE_SECONDS = 4;
@@ -77,6 +89,7 @@ export function LivePlayer({
   title,
   poster,
   muted: startMuted = false,
+  header,
   onSessionLost,
   ref,
   className,
@@ -424,18 +437,27 @@ export function LivePlayer({
           <Spinner className="size-10 text-white" />
         </div>
       )}
+      {header && <div className={cn("absolute inset-x-0 top-0", WITH_POINTER)}>{header}</div>}
       {soundBlocked && (
         <button
           type="button"
           onClick={toggleSound}
-          className="pressable absolute top-3 left-1/2 flex h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-white px-4 text-sm font-black text-[#17122b]"
+          className={cn(
+            "pressable absolute left-1/2 flex h-10 -translate-x-1/2 items-center gap-2 rounded-full bg-white px-4 text-sm font-black whitespace-nowrap text-[#17122b]",
+            header ? "top-14" : "top-3",
+          )}
         >
           <VolumeX className="size-4" />
           {t("player.unmute")}
         </button>
       )}
 
-      <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2 transition-opacity focus-within:opacity-100 has-[[data-popup-open]]:opacity-100 group-hover:opacity-100 md:opacity-0 [@media(hover:none)]:opacity-100">
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 flex flex-col gap-1 bg-gradient-to-t from-black/75 to-transparent px-3 pt-8 pb-2",
+          WITH_POINTER,
+        )}
+      >
         {dvrSeconds >= 10 && (
           <input
             type="range"

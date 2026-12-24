@@ -81,6 +81,8 @@ Vertical videos on the channels of [video](video.md).
 - **Only accounts that have been around carry weight.** Visitors (counted
   per IPv4 address or IPv6 /64) and young accounts add to the shown view count
   and to nothing else: no hourly statistics, watch sample or share count.
+- An embed on another site (`/embed/shorts/<id>`) reports its stay as a visitor without an account, with the source
+  `SHARE_LINK`: it adds to the shown view count and does not rank.
 - **Candidates** for a viewer: newest public, best scored, newest from
   followed channels, newest from friends' channels (friends-only included) and
   best scored with a hashtag of shorts the viewer liked or saved recently.

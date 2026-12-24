@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
+  embedCode,
   engagementKeys,
   LINK_SURFACES,
   SHARE_TARGET,
@@ -10,7 +11,15 @@ import {
   subjectTypeKey,
 } from "@tokuly/core/engagement";
 import { router } from "expo-router";
-import { Link2, type LucideIcon, MessagesSquare, PenLine, Send, Upload } from "lucide-react-native";
+import {
+  CodeXml,
+  Link2,
+  type LucideIcon,
+  MessagesSquare,
+  PenLine,
+  Send,
+  Upload,
+} from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share } from "react-native";
@@ -18,7 +27,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { canCopy, copyText } from "#/lib/clipboard";
-import { webLink } from "#/lib/config";
+import { WEB_URL, webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 
@@ -44,6 +53,7 @@ const ICONS: Record<ShareSurface, LucideIcon> = {
   note: PenLine,
   thread: MessagesSquare,
   copy: Link2,
+  embed: CodeXml,
   system: Upload,
 };
 
@@ -52,6 +62,7 @@ const LABELS = {
   note: "share.note",
   thread: "share.thread",
   copy: "share.copy",
+  embed: "share.embed",
   system: "share.other",
 } as const satisfies Record<ShareSurface, string>;
 
@@ -61,8 +72,10 @@ const query = (params: Record<string, string | undefined>) =>
     .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
     .join("&");
 
-/** What each way does with the link. */
-const useWays = (title: string | undefined): Record<ShareSurface, (url: string) => unknown> => {
+/** What each way does with the link; the embed code is asked for before anything is counted. */
+const useWays = (
+  title: string | undefined,
+): Record<Exclude<ShareSurface, "embed">, (url: string) => unknown> => {
   const { t } = useTranslation("engagement");
   return {
     chat: (url) => router.push(`/share-chat?${query({ url, title })}` as never),
@@ -76,7 +89,7 @@ const useWays = (title: string | undefined): Record<ShareSurface, (url: string) 
   };
 };
 
-const canGo = (surface: ShareSurface) => surface !== "copy" || canCopy();
+const canGo = (surface: ShareSurface) => (surface !== "copy" && surface !== "embed") || canCopy();
 
 /** The sheet of `surfaces`, opened by its `open`. */
 function useWaysSheet(
@@ -117,7 +130,9 @@ function useWaysSheet(
 /** {@link useShareSheet} for a page of this app that is no thing of the server's: a point of the map. */
 export function useShareLink(path: string, title: string): ShareSheet {
   const go = useWays(title);
-  return useWaysSheet(LINK_SURFACES.filter(canGo), title, async (way) => go[way](webLink(path)));
+  return useWaysSheet(LINK_SURFACES.filter(canGo), title, async (way) => {
+    if (way !== "embed") await go[way](webLink(path));
+  });
 }
 
 /**
@@ -132,6 +147,7 @@ export function useShareLink(path: string, title: string): ShareSheet {
  *   {share.sheet}
  */
 export function useShareSheet(subject: Subject, { title, record }: ShareOptions = {}): ShareSheet {
+  const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const go = useWays(title);
 
@@ -147,6 +163,13 @@ export function useShareSheet(subject: Subject, { title, record }: ShareOptions 
     });
 
   return useWaysSheet(shareSurfaces(subjectTypeKey(subject.type), canGo), title, async (way) => {
+    if (way === "embed") {
+      const code = await embedCode(WEB_URL, subject);
+      if (!code) return void toast.error(t("share.notEmbeddable"));
+      await link(way);
+      await copyText(code);
+      return void toast.success(t("share.embedCopied"));
+    }
     const url = await link(way);
     if (url) await go[way](url);
   });

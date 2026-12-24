@@ -136,9 +136,13 @@ the API as a visitor without an account, so nothing that needs an account, a fri
 it, and a hidden thing answers like one that does not exist. The same card is at `/oembed?url=<page>` for products
 that ask for oEmbed.
 
-A video or short listed for everyone (public or off the feed, not age-restricted) also plays in place: its card names
-the MP4 file where there is one (Discord plays it inline) and its embed page, `/embed/watch/<id>` or
-`/embed/shorts/<id>` (X's player card, oEmbed's frame). Only those pages may be framed by other sites.
+A video, a short or a live stream listed for everyone (public or off the feed, not age-restricted) also plays on
+other sites: its card names its embed page (`/embed/watch/<id>`, `/embed/shorts/<id>`, `/embed/live/<id>`: X's
+player card, oEmbed's frame) and the MP4 file where there is one (Discord plays it inline), and its share menu has
+"Copy embed code". An embed needs no account and sets no cookie. What is not for everyone, or is gone, is a plain
+card there with a link to the server; on a server that shows nothing to visitors without an account every embed is.
+Only those pages, and the live area's OBS widgets, may be framed by other sites: a proxy in front of the web must
+not add an `X-Frame-Options` or a `Content-Security-Policy` of its own to `/embed/`.
 
 - `TOKULY_API_INTERNAL_URL` (web): where the web reaches the API inside the stack; `compose.yaml` sets it. The API
   must be configured with the same `TOKULY_PUBLIC_URL` the pages are served on. If the web cannot reach the API,

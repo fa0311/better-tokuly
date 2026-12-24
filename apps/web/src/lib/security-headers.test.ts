@@ -115,6 +115,11 @@ describe("contentSecurityPolicy", () => {
     expect(directive(policy, "connect-src")).toEqual(["'self'", "https://rt.tokuly.example:4433"]);
   });
 
+  it("lets an embeddable page frame nothing itself", () => {
+    const policy = contentSecurityPolicy(deployment, "n", { embeddable: true });
+    expect(directive(policy, "frame-src")).toEqual(["'none'"]);
+  });
+
   it("lets only embeddable pages be framed", () => {
     expect(directive(contentSecurityPolicy(deployment, "n"), "frame-ancestors")).toEqual([
       "'none'",

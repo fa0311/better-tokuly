@@ -1,0 +1,10 @@
+/*
+ * The styles of the players on other sites. Class names are collected from what an embed draws and from
+ * nothing else of the app. The device's own rounded typeface is used: the app's is a megabyte of files.
+ */
+@import "tailwindcss" source(none);
+@import "../look.css";
+@source "./*.{ts,tsx}";
+@source "../features/video/player/*.tsx";
+@source "../features/live/player/*.tsx";
+@source "../components/ui/{popover,sheet,spinner}.tsx";

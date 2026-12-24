@@ -76,6 +76,9 @@ export default {
     copied: "Link copied!",
     note: "Write in a note",
     thread: "Post to a community",
+    embed: "Copy embed code",
+    embedCopied: "Embed code copied!",
+    notEmbeddable: "Only what everyone can see can be embedded.",
   },
   report: {
     action: "Report",

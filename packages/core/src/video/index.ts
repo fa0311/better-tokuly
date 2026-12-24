@@ -85,6 +85,7 @@ export {
   syncAction,
 } from "./party-sync";
 export { PlaybackReporter, type PlaybackReporterDeps } from "./playback";
+export { chapterAt } from "./player";
 export {
   followReplacedFile,
   patchReplacedCards,
@@ -142,7 +143,6 @@ export {
   audienceKey,
   type BlockKind,
   blockKind,
-  chapterAt,
   type DescriptionPart,
   descriptionParts,
   nextInQueue,

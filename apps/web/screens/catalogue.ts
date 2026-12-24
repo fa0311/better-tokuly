@@ -341,13 +341,17 @@ export const WEB_SCREENS: Record<string, Entry> = {
     // Draws only what the app hands it: blank by itself.
     "overlay.preview.tsx": guest(),
     "overlay.$token.tsx": guest({ params: (w) => ({ token: w.live.overlayToken }) }),
-    "embed.watch.$videoId.tsx": guest({
+    "embed.watch.$videoId.ts": guest({
       params: (w) => ({ videoId: w.video.videoShortId }),
-      note: "the player alone, as a site a link was pasted into frames it",
+      note: "the player alone, as another site frames it",
     }),
-    "embed.shorts.$shortId.tsx": guest({
+    "embed.live.$streamId.ts": guest({
+      params: (w) => ({ streamId: w.live.stream }),
+      note: "the player alone, as another site frames it",
+    }),
+    "embed.shorts.$shortId.ts": guest({
       params: (w) => ({ shortId: w.shorts.shortId }),
-      note: "the player alone, as a site a link was pasted into frames it",
+      note: "the player alone, as another site frames it",
     }),
   }),
 

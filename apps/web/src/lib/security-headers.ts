@@ -125,9 +125,13 @@ function realtimeUrls(env: Env): string[] {
   return [webTransport, webSocket];
 }
 
+/** A new nonce, for one response. */
+export const cspNonce = (): string =>
+  Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
+
 /**
  * The `Content-Security-Policy` of a page. `embeddable` pages may be framed by
- * any site; `miniApp` is the one origin the mini-app page may frame, and then
+ * any site, and frame nothing themselves; `miniApp` is the one origin the mini-app page may frame, and then
  * the only one: the bridge answers that frame's window, so nothing but the
  * approved mini app may ever be in it (no link preview players there).
  */
@@ -151,7 +155,7 @@ export function contentSecurityPolicy(
     "media-src": ["'self'", "blob:", ...deployment.media, ...deployment.files, ...deployment.store],
     "connect-src": ["'self'", ...deployment.connect, ...deployment.files],
     "worker-src": ["'self'", "blob:"],
-    "frame-src": miniApp ? [miniApp] : EMBED_ORIGINS,
+    "frame-src": embeddable ? ["'none'"] : miniApp ? [miniApp] : EMBED_ORIGINS,
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
     // The app's code sends what forms hold; the browser never does by itself (scripting off, a press
@@ -210,8 +214,8 @@ const PLAYER_FEATURES = ["autoplay", "fullscreen", "picture-in-picture"];
 
 /**
  * The `Permissions-Policy` of a page. An `embeddable` page (an OBS widget)
- * only shows things: every feature is off. A `player` page (a public
- * video's embed page, framed by the product a link was pasted into) keeps
+ * only shows things: every feature is off. A `player` page (the embed page of a
+ * public video, short or stream, framed by another site) keeps
  * the player's own features for itself — the frame's `allow` attribute
  * decides whether the framing site lends them — and nothing else.
  */

@@ -1,8 +1,8 @@
-import type { video } from "@tokuly/api";
 import type { ReactElement, RefObject } from "react";
 import { type MenuSetting, menuSetting, SettingsMenu } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 import type { MediaState } from "./engine";
+import type { PlayerSubtitles } from "./player";
 import { RATES } from "./shortcuts";
 
 /** The value of "no subtitles" among the tracks' ids. */
@@ -50,7 +50,7 @@ export function PlayerSettings({
   ...menu
 }: {
   state: MediaState;
-  subtitles: video.SubtitleTrack[];
+  subtitles: PlayerSubtitles[];
   trackId: string | null;
   /** Speed is set by someone else (a watch party's host). */
   rateLocked: boolean;

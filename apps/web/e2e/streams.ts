@@ -1,0 +1,107 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { type Account, expect as check, rpc } from "./support";
+
+/** Live streams for the tests: made over the API, and put on air from the browser. */
+
+// Going live and the media server take a while on a busy machine.
+const expect = check.configure({ timeout: 20_000 });
+
+const STREAMS = "tokuly.live.v1.LiveStreamService";
+const CHANNELS = "tokuly.video.v1.ChannelService";
+
+const suffix = () =>
+  `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
+
+// Publishing from the browser uses the camera and the microphone. Chrome's fake devices stand in for
+// them (a test pattern, a beep) and no permission prompt appears. Launch options replace the ones of
+// the configuration as a whole, so its flags are repeated here.
+export const FAKE_CAMERA = {
+  permissions: ["geolocation", "notifications", "camera", "microphone"],
+  launchOptions: {
+    args: [
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--ignore-gpu-blocklist",
+      "--enable-webgl",
+      "--disable-dev-shm-usage",
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
+  },
+};
+
+export interface Stream {
+  id: string;
+  shortId: string;
+  status: string;
+  title?: string;
+  scheduledAt?: string;
+}
+
+export interface StreamPage {
+  summary: Stream;
+  archiveStatus?: string;
+  archiveVideoId?: string;
+}
+
+export async function createChannel(request: APIRequestContext, owner: Account): Promise<string> {
+  const response = await rpc<{ channel: { summary: { id: string } } }>(
+    request,
+    `${CHANNELS}/CreateChannel`,
+    { handle: `live_${suffix()}`, name: `${owner.displayName} ch` },
+    owner,
+  );
+  return response.channel.summary.id;
+}
+
+export async function createStream(
+  request: APIRequestContext,
+  owner: Account,
+  fields: Record<string, unknown> = {},
+): Promise<Stream> {
+  const response = await rpc<{ stream: StreamPage }>(
+    request,
+    `${STREAMS}/CreateStream`,
+    { title: `配信テスト ${suffix()}`, ...fields },
+    owner,
+  );
+  return response.stream.summary;
+}
+
+export async function getStream(
+  request: APIRequestContext,
+  streamId: string,
+  as?: Account,
+): Promise<StreamPage> {
+  return (await rpc<{ stream: StreamPage }>(request, `${STREAMS}/GetStream`, { streamId }, as))
+    .stream;
+}
+
+/**
+ * Goes live from the control room with Chrome's fake camera: one press sends the test pattern over
+ * WebRTC (WHIP) and puts the stream on air.
+ */
+export async function goLiveFromBrowser(
+  page: Page,
+  request: APIRequestContext,
+  owner: Account,
+  stream: Stream,
+): Promise<void> {
+  await page.goto(`/studio/live/${stream.shortId}`);
+  await expect(page.getByTestId("publish-preview")).toBeVisible();
+  await page.getByRole("button", { name: "配信をはじめる" }).click();
+  await expect(page.getByTestId("stage")).toHaveAttribute("data-action", "end", {
+    timeout: 45_000,
+  });
+  await expect(async () => {
+    check((await getStream(request, stream.id, owner)).summary.status).toBe("STREAM_STATUS_LIVE");
+  }).toPass({ timeout: 45_000 });
+  await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "live");
+}
+
+/** Ends the stream from its control room, after the confirmation. */
+export async function endStream(page: Page): Promise<void> {
+  await page.getByTestId("stage-action").click();
+  await page.getByRole("dialog").getByRole("button", { name: "配信を終了する" }).click();
+  await expect(page.getByTestId("stream-status")).toHaveAttribute("data-status", "ended");
+}

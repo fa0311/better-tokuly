@@ -1,4 +1,4 @@
-import { type Connection, startBandwidth } from "@tokuly/core/media";
+import { type Connection, startBandwidth } from "@tokuly/core/media/playback";
 import type Hls from "hls.js";
 import type { HlsConfig } from "hls.js";
 import { useEffect, useMemo, useRef } from "react";

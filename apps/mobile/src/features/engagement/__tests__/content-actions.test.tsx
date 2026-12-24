@@ -7,6 +7,7 @@ import { Share } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { copyText } from "#/lib/clipboard";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../content-actions";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 
 const SUBJECT = { type: common.SubjectType.NEWS_ARTICLE, id: "n1" };
@@ -154,6 +156,40 @@ describe("ContentActions", () => {
         request: expect.objectContaining({ target: engagement.ShareTarget.EXTERNAL }),
       }),
     ]);
+  });
+
+  it("copies the embed code the server gives, and counts nothing where there is none", async () => {
+    const { sent } = server();
+    const video = { type: common.SubjectType.VIDEO, id: "v1" };
+    const oembed = jest
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({ ok: false, status: 404 } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ type: "video", html: "<iframe></iframe>" }),
+      } as Response);
+    await show(<ShareAction subject={video} title="動画" testID="share" />);
+    const press = async () => {
+      await act(() => fireEvent.press(screen.getByTestId("share")));
+      await act(async () => fireEvent.press(await screen.findByText("埋め込みコードをコピー")));
+    };
+    await press();
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith("埋め込めるのは、みんなに公開しているものだけだよ"),
+    );
+    expect(oembed).toHaveBeenCalledWith(expect.stringMatching(/\/oembed\?path=%2Fwatch%2Fv1$/));
+    expect(sent).toEqual([]);
+    expect(copyText).not.toHaveBeenCalled();
+    await press();
+    await waitFor(() => expect(copyText).toHaveBeenCalledWith("<iframe></iframe>"));
+    expect(sent).toEqual([
+      expect.objectContaining({
+        method: "recordShare",
+        request: expect.objectContaining({ target: engagement.ShareTarget.LINK_COPY }),
+      }),
+    ]);
+    oembed.mockRestore();
   });
 
   it("opens the note composer with the link", async () => {
