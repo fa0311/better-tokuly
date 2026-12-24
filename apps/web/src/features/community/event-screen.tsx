@@ -13,6 +13,7 @@ import {
   isMember,
   placesLeft,
 } from "@tokuly/core/community";
+import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/community/rules";
 import {
   Ban,
   CalendarClock,
@@ -38,7 +39,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -354,22 +355,30 @@ function JoinFirst({ community: c, slot }: { community: community.Community; slo
   );
 }
 
+const digitsOnly = (text: string) => text.replace(/\D/g, "");
+
 /** Check-in: the organiser shows a code that changes every minute; whoever is going types it in. */
 function CheckIn({ event }: { event: community.CalendarEvent }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [code, setCode] = useState("");
   const [showing, setShowing] = useState(false);
   const open = checkInOpen(event, Date.now());
   const viewer = event.viewer;
-  const checkIn = useMutation({
-    mutationFn: () => eventClient().checkIn({ eventId: event.id, code: code.trim() }),
-    onSuccess: ({ event: next }) => {
-      if (next) queryClient.setQueryData(communityKeys.event(event.id), next);
-      setCode("");
-      toast.success(t("checkIn.welcome"), { icon: "🎉" });
+  const form = useAppForm({
+    defaultValues: { code: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { event: next } = await eventClient().checkIn({
+          eventId: event.id,
+          code: value.code,
+        });
+        if (next) queryClient.setQueryData(communityKeys.event(event.id), next);
+        formApi.reset();
+        toast.success(t("checkIn.welcome"), { icon: "🎉" });
+      } catch (error) {
+        showRefusal(formApi, error, { CODE_INVALID: "code" }, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   if (!open) return null;
   const going = viewer?.status === A.GOING;
@@ -378,33 +387,33 @@ function CheckIn({ event }: { event: community.CalendarEvent }) {
     <section className="mt-4 rounded-card bg-surface p-4">
       <h3 className="font-black">{t("checkIn.title")}</h3>
       {going && !viewer?.checkedInAt && (
-        <form
-          method="post"
-          className="mt-2 flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (code.trim()) checkIn.mutate();
-          }}
-        >
-          <TextField
-            className="min-w-0 flex-1"
-            label={t("checkIn.code")}
-            hint={t("checkIn.codeHint")}
-            value={code}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={6}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          />
-          <Button
-            type="submit"
-            className="mb-6"
-            loading={checkIn.isPending}
-            disabled={code.length < 6}
-          >
-            {t("checkIn.action")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form className="mt-2">
+            <div className="flex items-end gap-2">
+              <form.AppField name="code" validators={{ onChange: checkInCodeRule }}>
+                {(field) => (
+                  <field.TextField
+                    className="min-w-0 flex-1"
+                    namespace="community"
+                    label={t("checkIn.code")}
+                    hint={t("checkIn.codeHint")}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={CHECK_IN_DIGITS}
+                    input={digitsOnly}
+                  />
+                )}
+              </form.AppField>
+              <form.Subscribe selector={(state) => state.values.code.length < CHECK_IN_DIGITS}>
+                {(short) => (
+                  <form.SubmitButton className="mb-6" disabled={short}>
+                    {t("checkIn.action")}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </div>
+          </form.Form>
+        </form.AppForm>
       )}
       {viewer?.canManage && (
         <Button
@@ -574,7 +583,6 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
       refresh();
       toast(t("event.cancelDone"));
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   const remove = useMutation({
     mutationFn: () => eventClient().deleteEvent({ eventId: event.id }),
@@ -630,8 +638,7 @@ function EventActions({ event }: { event: community.CalendarEvent }) {
         title={t("event.cancelTitle")}
         description={t("event.cancelBody")}
         confirmLabel={t("event.cancel")}
-        loading={cancel.isPending}
-        onConfirm={(reason) => cancel.mutate(reason)}
+        onConfirm={(reason) => cancel.mutateAsync(reason)}
       />
       <ConfirmDialog
         open={deleting}

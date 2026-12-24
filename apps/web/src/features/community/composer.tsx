@@ -1,26 +1,36 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community, errorReason } from "@tokuly/api";
 import {
   can,
   communityKeys,
   emptyThreadPoll,
-  pollReady as isPollReady,
   POLL_DEADLINES,
   POLL_MAX_OPTIONS,
   POLL_OPTION_MAX_CHARS,
   parseTags,
   pollInput,
   pseudonymName,
+  THREAD_BODY_LENGTH,
+  THREAD_TAGS_MAX,
+  THREAD_TITLE_LENGTH,
   type ThreadPollDraft,
   upsertReply,
 } from "@tokuly/core/community";
+import {
+  communityTitleRule,
+  threadBodyRule,
+  threadPollRule,
+  threadTagsRule,
+} from "@tokuly/core/community/rules";
 import { BarChart3, Plus, Smile, Sticker, Trash2, VenetianMask, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker, recordEmojiUse, shortcodesIn } from "#/features/emoji";
@@ -214,6 +224,15 @@ function announcePost(
   else toast.success(t(what === "thread" ? "compose.posted" : "compose.replied"));
 }
 
+/** Where the server's word about a thread goes. */
+export const THREAD_FIELDS = {
+  TITLE_INVALID: "title",
+  BODY_TOO_LONG: "body",
+  THREAD_EMPTY: "body",
+  TAG_INVALID: "tags",
+  TOO_MANY_TAGS: "tags",
+} as const;
+
 /** Starting a thread: where, a title, and at least one of text, pictures, a stamp or a poll. */
 export function ThreadComposer({
   community: c,
@@ -237,209 +256,261 @@ export function ThreadComposer({
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const postable = channels.filter((channel) => channel.canPost);
-  const [chosen, setChosen] = useState("");
-  const channel =
-    postable.find((each) => each.id === (chosen || channelId)) ?? postable[0] ?? undefined;
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState(share ?? "");
-  const [tags, setTags] = useState("");
-  const [stamp, setStamp] = useState<common.StampRef>();
-  const [poll, setPoll] = useState<ThreadPollDraft>();
   const attachments = useImageAttachments(4);
-  const wait = useSlowWait(channel?.id);
-
-  const reset = () => {
-    setTitle("");
-    setBody("");
-    setTags("");
-    setStamp(undefined);
-    setPoll(undefined);
-    attachments.reset();
-  };
-
-  const pollReady = !poll || isPollReady(poll);
-  const hasContent =
-    Boolean(body.trim()) || attachments.assetIds.length > 0 || Boolean(stamp) || Boolean(poll);
-  const ready =
-    Boolean(channel) && Boolean(title.trim()) && hasContent && pollReady && !attachments.uploading;
-
-  const create = useMutation({
-    mutationFn: () =>
-      boardClient().createThread({
-        channelId: channel?.id ?? "",
-        title: title.trim(),
-        body: body.trim(),
-        assetIds: attachments.assetIds,
-        stampId: stamp?.id ?? "",
-        tags: parseTags(tags, 5),
-        poll: poll ? pollInput(poll) : undefined,
-      }),
-    onSuccess: ({ thread }) => {
-      if (!thread || !channel) return;
-      recordEmojiUse(shortcodesIn(`${title} ${body}`));
-      if (slowApplies(c, channel)) noteSlowPost(channel.id, channel.slowModeSeconds);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
-      queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
-      announcePost(t, thread.state, "thread");
-      reset();
-      onOpenChange(false);
-      onCreated(thread);
+  const form = useAppForm({
+    defaultValues: {
+      channelId: "",
+      title: "",
+      body: share ?? "",
+      tags: "",
+      stamp: undefined as common.StampRef | undefined,
+      poll: undefined as ThreadPollDraft | undefined,
     },
-    onError: (error) => {
-      if (errorReason(error) === "SLOW_MODE" && channel)
-        noteSlowPost(channel.id, channel.slowModeSeconds);
-      toast.error(errorMessage(error, { namespace: NS }));
+    onSubmit: async ({ value, formApi }) => {
+      if (!channel) return;
+      try {
+        const { thread } = await boardClient().createThread({
+          channelId: channel.id,
+          title: value.title.trim(),
+          body: value.body.trim(),
+          assetIds: attachments.assetIds,
+          stampId: value.stamp?.id ?? "",
+          tags: parseTags(value.tags, THREAD_TAGS_MAX),
+          poll: value.poll && pollInput(value.poll),
+        });
+        if (!thread) return;
+        recordEmojiUse(shortcodesIn(`${value.title} ${value.body}`));
+        if (slowApplies(c, channel)) noteSlowPost(channel.id, channel.slowModeSeconds);
+        void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
+        void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
+        void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
+        queryClient.setQueryData(communityKeys.thread(thread.shortId), thread);
+        announcePost(t, thread.state, "thread");
+        formApi.reset();
+        attachments.reset();
+        onOpenChange(false);
+        onCreated(thread);
+      } catch (error) {
+        if (errorReason(error) === "SLOW_MODE") noteSlowPost(channel.id, channel.slowModeSeconds);
+        showRefusal(formApi, error, THREAD_FIELDS, NS);
+      }
     },
   });
+  const [chosen, written] = useStore(form.store, ({ values }) => [
+    values.channelId,
+    Boolean(values.body.trim() || values.stamp || values.poll),
+  ]);
+  const channel =
+    postable.find((each) => each.id === (chosen || channelId)) ?? postable[0] ?? undefined;
+  const wait = useSlowWait(channel?.id);
+  const hasContent = written || attachments.assetIds.length > 0;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("compose.threadTitle")}
-      footer={
-        <Button
-          loading={create.isPending}
-          disabled={!ready || wait > 0}
-          onClick={() => create.mutate()}
-          labels={[t("slow.button", { count: 88 }), t("compose.post")]}
-        >
-          {wait > 0 ? t("slow.button", { count: wait }) : t("compose.post")}
-        </Button>
-      }
-    >
-      {!channel ? (
-        <Notice>{t("compose.noChannel")}</Notice>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {postable.length > 1 && (
-            <SelectField
-              label={t("compose.channel")}
-              value={channel.id}
-              onChange={setChosen}
-              options={postable.map((each) => ({
-                value: each.id,
-                label: `${each.emoji ? `${each.emoji} ` : ""}${each.name}`,
-                hint: each.anonymous ? t("anonymous.chip") : undefined,
-              }))}
-            />
-          )}
-          {channel.anonymous && <AnonymousNotice />}
-          <TextField
-            label={t("compose.title")}
-            value={title}
-            maxLength={100}
-            placeholder={t("compose.titlePlaceholder")}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-          <PostTextArea
-            label={t("compose.body")}
-            placeholder={t("compose.bodyPlaceholder")}
-            value={body}
-            onChange={setBody}
-            maxLength={5000}
-            rows={5}
-            toolbar={
-              <>
-                <ImagePickButton
-                  label={t("compose.addImage")}
-                  disabled={attachments.full}
-                  room={attachments.room}
-                  onPick={attachments.add}
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        keepTyped
+        title={t("compose.threadTitle")}
+        submitLabel={wait > 0 ? t("slow.button", { count: wait }) : t("compose.post")}
+        submitProps={{
+          disabled: !channel || !hasContent || attachments.uploading || wait > 0,
+          labels: [t("slow.button", { count: 88 }), t("compose.post")],
+        }}
+        cancelLabel={false}
+      >
+        {!channel ? (
+          <Notice>{t("compose.noChannel")}</Notice>
+        ) : (
+          <>
+            {postable.length > 1 && (
+              <form.AppField name="channelId">
+                {(field) => (
+                  <field.Control>
+                    {(_value: string, change) => (
+                      <SelectField
+                        label={t("compose.channel")}
+                        value={channel.id}
+                        onChange={change}
+                        options={postable.map((each) => ({
+                          value: each.id,
+                          label: `${each.emoji ? `${each.emoji} ` : ""}${each.name}`,
+                          hint: each.anonymous ? t("anonymous.chip") : undefined,
+                        }))}
+                      />
+                    )}
+                  </field.Control>
+                )}
+              </form.AppField>
+            )}
+            {channel.anonymous && <AnonymousNotice />}
+            <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="community"
+                  label={t("compose.title")}
+                  maxLength={THREAD_TITLE_LENGTH}
+                  placeholder={t("compose.titlePlaceholder")}
                 />
-                <StampButton onPick={setStamp} />
-                <button
-                  type="button"
-                  aria-label={t("poll.add")}
-                  aria-pressed={Boolean(poll)}
-                  onClick={() => setPoll(poll ? undefined : emptyThreadPoll())}
-                  className={cn(
-                    "grid size-10 place-items-center rounded-full hover:bg-surface-2",
-                    poll ? "text-brand" : "text-ink-soft",
-                  )}
-                >
-                  <BarChart3 className="size-5" />
-                </button>
-              </>
-            }
-          />
-          <ImageAttachmentRow images={attachments.images} onRemove={attachments.remove} />
-          {stamp && <PickedStamp stamp={stamp} onRemove={() => setStamp(undefined)} />}
-          {poll && (
-            <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
-              <legend className="px-1 text-sm font-black">{t("poll.title")}</legend>
-              {poll.options.map((option, index) => (
-                <div key={index} className="flex items-center gap-2">
-                  <TextField
-                    className="min-w-0 flex-1"
-                    aria-label={t("poll.option", { index: index + 1 })}
-                    placeholder={t("poll.option", { index: index + 1 })}
-                    value={option}
-                    maxLength={POLL_OPTION_MAX_CHARS}
-                    onChange={(event) =>
-                      setPoll({
-                        ...poll,
-                        options: poll.options.map((each, at) =>
-                          at === index ? event.target.value : each,
-                        ),
-                      })
+              )}
+            </form.AppField>
+
+            <form.AppField name="body" validators={{ onChange: threadBodyRule }}>
+              {(field) => (
+                <div>
+                  <PostTextArea
+                    label={t("compose.body")}
+                    placeholder={t("compose.bodyPlaceholder")}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    maxLength={THREAD_BODY_LENGTH}
+                    rows={5}
+                    toolbar={
+                      <>
+                        <ImagePickButton
+                          label={t("compose.addImage")}
+                          disabled={attachments.full}
+                          room={attachments.room}
+                          onPick={attachments.add}
+                        />
+                        <StampButton onPick={(stamp) => form.setFieldValue("stamp", stamp)} />
+                        <form.Subscribe selector={(state) => state.values.poll}>
+                          {(poll) => (
+                            <button
+                              type="button"
+                              aria-label={t("poll.add")}
+                              aria-pressed={Boolean(poll)}
+                              onClick={() =>
+                                form.setFieldValue("poll", poll ? undefined : emptyThreadPoll())
+                              }
+                              className={cn(
+                                "grid size-10 place-items-center rounded-full hover:bg-surface-2",
+                                poll ? "text-brand" : "text-ink-soft",
+                              )}
+                            >
+                              <BarChart3 className="size-5" />
+                            </button>
+                          )}
+                        </form.Subscribe>
+                      </>
                     }
                   />
-                  {poll.options.length > 2 && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("poll.removeOption", { index: index + 1 })}
-                      onClick={() =>
-                        setPoll({ ...poll, options: poll.options.filter((_, at) => at !== index) })
-                      }
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  )}
+                  <field.Errors namespace={NS} />
                 </div>
-              ))}
-              {poll.options.length < POLL_MAX_OPTIONS && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="self-start"
-                  icon={<Plus className="size-4" />}
-                  onClick={() => setPoll({ ...poll, options: [...poll.options, ""] })}
-                >
-                  {t("poll.addOption")}
-                </Button>
               )}
-              <SwitchRow
-                label={t("poll.multiple")}
-                checked={poll.multiple}
-                onChange={(multiple) => setPoll({ ...poll, multiple })}
-              />
-              <SelectField
-                label={t("poll.deadline")}
-                value={String(poll.hours)}
-                onChange={(hours) => setPoll({ ...poll, hours: Number(hours) })}
-                options={POLL_DEADLINES.map(({ hours, key }) => ({
-                  value: String(hours),
-                  label: t(`poll.deadlines.${key}`),
-                }))}
-              />
-              {!pollReady && <p className="px-1 text-xs text-danger">{t("poll.needOptions")}</p>}
-            </fieldset>
-          )}
+            </form.AppField>
+            <ImageAttachmentRow images={attachments.images} onRemove={attachments.remove} />
+            <form.AppField name="stamp">
+              {(field) =>
+                field.state.value && (
+                  <PickedStamp
+                    stamp={field.state.value}
+                    onRemove={() => field.handleChange(undefined)}
+                  />
+                )
+              }
+            </form.AppField>
+            <form.AppField name="poll" validators={{ onChange: threadPollRule }}>
+              {(field) =>
+                field.state.value && (
+                  <PollFields
+                    poll={field.state.value}
+                    onChange={field.handleChange}
+                    problem={<field.Errors namespace={NS} />}
+                  />
+                )
+              }
+            </form.AppField>
+            <form.AppField name="tags" validators={{ onChange: threadTagsRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="community"
+                  label={t("compose.tags")}
+                  hint={t("compose.tagsHint")}
+                  placeholder={t("examples.threadTags")}
+                />
+              )}
+            </form.AppField>
+
+            <SlowModeLine channel={channel} wait={wait} />
+          </>
+        )}
+      </FormDialog>
+    </form.AppForm>
+  );
+}
+
+/** The poll of a new thread: two to six options, whether more than one may be picked, when it ends. */
+function PollFields({
+  poll,
+  onChange,
+  problem,
+}: {
+  poll: ThreadPollDraft;
+  onChange(poll: ThreadPollDraft): void;
+  /** What is wrong with it, on its line. */
+  problem: ReactNode;
+}) {
+  const { t } = useTranslation(NS);
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-2xl border-2 border-line p-3">
+      <legend className="px-1 text-sm font-black">{t("poll.title")}</legend>
+      {poll.options.map((option, index) => (
+        <div key={index} className="flex items-center gap-2">
           <TextField
-            label={t("compose.tags")}
-            hint={t("compose.tagsHint")}
-            value={tags}
-            placeholder={t("examples.threadTags")}
-            onChange={(event) => setTags(event.target.value)}
+            className="min-w-0 flex-1"
+            aria-label={t("poll.option", { index: index + 1 })}
+            placeholder={t("poll.option", { index: index + 1 })}
+            value={option}
+            maxLength={POLL_OPTION_MAX_CHARS}
+            onChange={(event) =>
+              onChange({
+                ...poll,
+                options: poll.options.map((each, at) => (at === index ? event.target.value : each)),
+              })
+            }
           />
-          <SlowModeLine channel={channel} wait={wait} />
+          {poll.options.length > 2 && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("poll.removeOption", { index: index + 1 })}
+              onClick={() =>
+                onChange({ ...poll, options: poll.options.filter((_, at) => at !== index) })
+              }
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          )}
         </div>
+      ))}
+      {poll.options.length < POLL_MAX_OPTIONS && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          icon={<Plus className="size-4" />}
+          onClick={() => onChange({ ...poll, options: [...poll.options, ""] })}
+        >
+          {t("poll.addOption")}
+        </Button>
       )}
-    </Dialog>
+      <SwitchRow
+        label={t("poll.multiple")}
+        checked={poll.multiple}
+        onChange={(multiple) => onChange({ ...poll, multiple })}
+      />
+      <SelectField
+        label={t("poll.deadline")}
+        value={String(poll.hours)}
+        onChange={(hours) => onChange({ ...poll, hours: Number(hours) })}
+        options={POLL_DEADLINES.map(({ hours, key }) => ({
+          value: String(hours),
+          label: t(`poll.deadlines.${key}`),
+        }))}
+      />
+      {problem}
+    </fieldset>
   );
 }
 

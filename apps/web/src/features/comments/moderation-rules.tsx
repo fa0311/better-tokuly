@@ -6,11 +6,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { create, engagement, toDate } from "@tokuly/api";
+import { blockedWordsRule, newWords, parseBlockedWords } from "@tokuly/core/engagement/rules";
 import { Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf, UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -19,14 +21,10 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { commentKeys, moderationClient } from "./api";
 
-const MAX_WORDS = 200;
-const MAX_WORD_LENGTH = 50;
-
 /** The owner's screening rules: hold everything, hold links, and the words that send a comment to review. */
 export function Rules() {
   const { t } = useTranslation("comments");
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
   const rules = useQuery({
     queryKey: commentKeys.rules,
     queryFn: async () =>
@@ -46,9 +44,8 @@ export function Rules() {
     onSuccess: ({ settings }) => {
       if (settings) queryClient.setQueryData(commentKeys.rules, settings);
     },
-    onError: (error, _settings, context) => {
+    onError: (_error, _settings, context) => {
       queryClient.setQueryData(commentKeys.rules, context?.previous);
-      toast.error(errorMessage(error, { namespace: "comments" }));
     },
   });
 
@@ -59,26 +56,10 @@ export function Rules() {
     );
   const settings = rules.data;
   const change = (patch: Partial<engagement.ModerationSettings>) =>
-    save.mutate({ ...settings, ...patch });
-
-  const addWords = () => {
-    // Several words can be typed at once, separated by commas or new lines.
-    const words = draft
-      .split(/[,、\n]/)
-      .map((word) => word.trim().slice(0, MAX_WORD_LENGTH))
-      .filter(
-        (word) =>
-          word &&
-          !settings.blockedWords.some((existing) => existing.toLowerCase() === word.toLowerCase()),
-      );
-    setDraft("");
-    if (words.length === 0) return;
-    if (settings.blockedWords.length + words.length > MAX_WORDS) {
-      toast.error(t("rules.tooMany", { count: MAX_WORDS }));
-      return;
-    }
-    change({ blockedWords: [...settings.blockedWords, ...new Set(words)] });
-  };
+    save.mutate(
+      { ...settings, ...patch },
+      { onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })) },
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,30 +86,12 @@ export function Rules() {
         <h2 className="px-1 text-lg font-black">{t("rules.wordsTitle")}</h2>
         <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{t("rules.wordsLead")}</p>
         <div className="sticker mt-3 rounded-card bg-surface p-4">
-          <form
-            method="post"
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addWords();
-            }}
-          >
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder={t("rules.wordPlaceholder")}
-              aria-label={t("rules.wordPlaceholder")}
-              className="h-11 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              icon={<Plus className="size-4" />}
-              disabled={!draft.trim()}
-            >
-              {t("rules.addWord")}
-            </Button>
-          </form>
+          <AddWords
+            held={settings.blockedWords}
+            onAdd={(words) =>
+              save.mutateAsync({ ...settings, blockedWords: [...settings.blockedWords, ...words] })
+            }
+          />
           {settings.blockedWords.length === 0 ? (
             <p className="mt-3 text-sm text-ink-faint">{t("rules.noWords")}</p>
           ) : (
@@ -158,6 +121,59 @@ export function Rules() {
         </div>
       </section>
     </div>
+  );
+}
+
+/** Adds blocked words, several at once if they are separated by commas or new lines. */
+function AddWords({
+  held,
+  onAdd,
+}: {
+  held: readonly string[];
+  /** Rejects when the server refuses them. */
+  onAdd(words: string[]): Promise<unknown>;
+}) {
+  const { t } = useTranslation("comments");
+  const form = useAppForm({
+    defaultValues: { words: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const words = newWords(parseBlockedWords(value.words), held);
+      try {
+        if (words.length > 0) await onAdd(words);
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, { BLOCKED_WORDS_INVALID: "words" }, "comments");
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <form.Form>
+        <FieldRow>
+          <form.AppField name="words" validators={{ onChange: blockedWordsRule(held) }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="comments"
+                placeholder={t("rules.wordPlaceholder")}
+                aria-label={t("rules.wordPlaceholder")}
+              />
+            )}
+          </form.AppField>
+          <form.Subscribe selector={(state) => state.values.words.trim() === ""}>
+            {(empty) => (
+              <form.SubmitButton
+                variant="secondary"
+                icon={<Plus className="size-4" />}
+                disabled={empty}
+              >
+                {t("rules.addWord")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

@@ -17,7 +17,6 @@ export const INVITE_EXPIRIES = [0, 3600, 86_400, 7 * 86_400, 30 * 86_400] as con
 export const INVITE_EXPIRY_DEFAULT = 7 * 86_400;
 /** How many people an invite lets in; 0 is anyone. */
 export const INVITE_USES = [0, 1, 5, 10, 50, 100] as const;
-export const INVITE_NOTE_LENGTH = 100;
 
 /** How long a member waits between two posts of a channel, in seconds; 0 is off. */
 export const SLOW_MODES = [0, 10, 30, 60, 300, 900, 3600, 21_600] as const;
@@ -25,11 +24,6 @@ export const SLOW_MODES = [0, 10, 30, 60, 300, 900, 3600, 21_600] as const;
 export const AUTO_HIDE_REPORTS = [0, 2, 3, 5, 10, 20] as const;
 
 export const MUTED_WORDS_MAX = 200;
-export const MUTED_WORD_LENGTH = 40;
-export const CHANNEL_NAME_LENGTH = 30;
-export const CHANNEL_DESCRIPTION_LENGTH = 200;
-/** The letters of a reason (a removal, a ban, looking up an author). */
-export const STAFF_REASON_LENGTH = 300;
 
 /** The numbers a setting offers, with the stored one among them when another client set it. */
 export function offeredWith(offered: readonly number[], stored: number): number[] {

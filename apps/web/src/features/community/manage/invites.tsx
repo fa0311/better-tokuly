@@ -8,6 +8,7 @@ import {
   INVITE_USES,
   inviteHref,
 } from "@tokuly/core/community";
+import { inviteNoteRule } from "@tokuly/core/community/rules";
 import { Copy, Plus, QrCode, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
@@ -17,7 +18,8 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -156,63 +158,79 @@ function CreateInviteDialog({
   const { t } = useTranslation(NS);
   const durationLabel = useDurationLabel();
   const queryClient = useQueryClient();
-  const [expiry, setExpiry] = useState(String(INVITE_EXPIRY_DEFAULT));
-  const [uses, setUses] = useState("0");
-  const [note, setNote] = useState("");
-  const create = useMutation({
-    mutationFn: () =>
-      communityClient().createInvite({
-        communityId,
-        expiresInSeconds: Number(expiry),
-        maxUses: Number(uses),
-        note: note.trim(),
-      }),
-    onSuccess: ({ invite }) => {
-      void queryClient.invalidateQueries({ queryKey: communityKeys.invites(communityId) });
-      onClose();
-      if (invite) onCreated(invite);
+  const form = useAppForm({
+    defaultValues: { expiry: String(INVITE_EXPIRY_DEFAULT), uses: "0", note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { invite } = await communityClient().createInvite({
+          communityId,
+          expiresInSeconds: Number(value.expiry),
+          maxUses: Number(value.uses),
+          note: value.note.trim(),
+        });
+        void queryClient.invalidateQueries({ queryKey: communityKeys.invites(communityId) });
+        onClose();
+        if (invite) onCreated(invite);
+      } catch (error) {
+        showRefusal(formApi, error, { NOTE_TOO_LONG: "note" }, NS);
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("invite.create")}
-      footer={
-        <Button loading={create.isPending} onClick={() => create.mutate()}>
-          {t("invite.createAction")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <SelectField
-          label={t("invite.expiry")}
-          value={expiry}
-          onChange={setExpiry}
-          options={INVITE_EXPIRIES.map((value) => ({
-            value: String(value),
-            label: value === 0 ? t("invite.noExpiry") : durationLabel(value),
-          }))}
-        />
-        <SelectField
-          label={t("invite.maxUses")}
-          value={uses}
-          onChange={setUses}
-          options={INVITE_USES.map((value) => ({
-            value: String(value),
-            label: value === 0 ? t("invite.unlimited") : t("invite.people", { count: value }),
-          }))}
-        />
-        <TextField
-          label={t("invite.note")}
-          hint={t("invite.noteHint")}
-          value={note}
-          maxLength={INVITE_NOTE_LENGTH}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </div>
-    </Dialog>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("invite.create")}
+        submitLabel={t("invite.createAction")}
+        cancelLabel={false}
+      >
+        <form.AppField name="expiry">
+          {(field) => (
+            <field.Control>
+              {(value: string, change) => (
+                <SelectField
+                  label={t("invite.expiry")}
+                  value={value}
+                  onChange={change}
+                  options={INVITE_EXPIRIES.map((seconds) => ({
+                    value: String(seconds),
+                    label: seconds === 0 ? t("invite.noExpiry") : durationLabel(seconds),
+                  }))}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="uses">
+          {(field) => (
+            <field.Control>
+              {(value: string, change) => (
+                <SelectField
+                  label={t("invite.maxUses")}
+                  value={value}
+                  onChange={change}
+                  options={INVITE_USES.map((uses) => ({
+                    value: String(uses),
+                    label: uses === 0 ? t("invite.unlimited") : t("invite.people", { count: uses }),
+                  }))}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <form.AppField name="note" validators={{ onChange: inviteNoteRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("invite.note")}
+              hint={t("invite.noteHint")}
+              maxLength={INVITE_NOTE_LENGTH}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
