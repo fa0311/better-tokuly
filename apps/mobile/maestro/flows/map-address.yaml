@@ -28,14 +28,15 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: map-address-02-friend
 
-# A point is marked with nothing open over the map. (Markers are not in the accessibility tree.)
+# A point has a sheet too. (Its mark is a marker: not in the accessibility tree.)
 - openLink: "tokuly://map?at=35.6586,139.7454"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    notVisible: { id: "map-sheet" }
+    visible: { id: "point-spot" }
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: map-address-03-point
+- tapOn: { id: "map-sheet-close" }
 
 # A place of a friend that is for nobody, and someone who is no friend: the same line.
 - openLink: "tokuly://map?place=${output.hidden}"

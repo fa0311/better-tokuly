@@ -23,7 +23,7 @@ two versions drift apart and the difference is what people notice.
   own.
 - Other named things go through `components/named-links.tsx` of each app, under the same names: `PlaceLink`,
   `CommunityLink`, `HashtagLink` (with the `scope` whose tag page it opens), `SoundLink`, `PlaylistLink`,
-  `MiniAppLink` and `PlanLink`. A name with no page (a place nobody picked from the map) is plain text, never a
+  `MiniAppLink` and `PlanLink`. A name with no page (a place nobody put on the map) is plain text, never a
   chip.
 - A deleted account is plain text with the deleted look, never a link.
 - The components, under the same names in both apps: `UserFace` (the picture), `UserName` (the name with its
@@ -146,7 +146,10 @@ profile and their conversation alike, and never asks again who is meant.
   menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation starts a
   voice call at once; a video call is the first entry of its menu.
 - **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
-- **From the map, everything is within two taps**: the pin, then the action.
+- **From the map, everything is within two taps**: the pin, the place or a press on the map, then the action.
+- **Where something is leads to the map**: a line that names a place (`PlaceLink`) opens the place's sheet there, or the
+  point's when nobody picked a place; the place's own page is one tap further.
+- **An action that is switched on and off** (saving a place) keeps its name and is filled while it is on (`Slot.on`).
 - **What a person has just been told leads on.** A finished action and a notification each have one next step,
   an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
   The step after an action is the button of its toast (`useNextStep` of `features/engagement/next-step`); a form that
