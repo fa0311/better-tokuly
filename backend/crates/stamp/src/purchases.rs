@@ -187,10 +187,10 @@ impl Stamp {
             // under its own key — the ledger lets one movement through, also
             // if an earlier attempt is still paying it. An earlier order at
             // another price only finishes if it was paid already.
-            let (order, pay) = match find_order(&core.db, user_id, pack.id).await? {
+            let open = match find_order(&core.db, user_id, pack.id).await? {
                 Some(order) => {
                     let pay = order.price == expected_price;
-                    (order, pay)
+                    Some((order, pay))
                 }
                 None => {
                     // No order: either there never was one, or another settler (the worker, a
@@ -200,26 +200,28 @@ impl Stamp {
                     if holding.owned {
                         continue;
                     }
-                    (self.place_order(user_id, pack, expected_price).await?, true)
+                    self.place_order(user_id, pack, expected_price).await?.map(|order| (order, true))
                 }
             };
-            // To its end, also when the buyer hangs up: the lease would keep
-            // them from the order they come back for.
-            let (stamp, pack_now) = (self.clone(), pack.clone());
-            let settled = to_end(async move {
-                if !claim(&stamp.core.db, &order).await? {
-                    return Ok(None);
+            if let Some((order, pay)) = open {
+                // To its end, also when the buyer hangs up: the lease would keep
+                // them from the order they come back for.
+                let (stamp, pack_now) = (self.clone(), pack.clone());
+                let settled = to_end(async move {
+                    if !claim(&stamp.core.db, &order).await? {
+                        return Ok(None);
+                    }
+                    stamp.settle_claimed(&order, &pack_now, pay, true).await.map(Some)
+                })
+                .await?;
+                match settled {
+                    Some(Settled::Bought(charged)) => return Ok(charged),
+                    Some(Settled::Ended) if !pay => continue,
+                    Some(Settled::Ended) => return Err(not_for_sale()),
+                    None => {}
                 }
-                stamp.settle_claimed(&order, &pack_now, pay, true).await.map(Some)
-            })
-            .await?;
-            match settled {
-                Some(Settled::Bought(charged)) => return Ok(charged),
-                Some(Settled::Ended) if !pay => continue,
-                Some(Settled::Ended) => return Err(not_for_sale()),
-                None => {}
             }
-            // Someone else (a second tap) is settling it: wait for them.
+            // Someone else (a second tap) is settling it, or just has: wait for them, and look again.
             tries += 1;
             ensure!(tries < BUSY_TRIES, unavailable, "PURCHASE_IN_PROGRESS", "the purchase is still being processed");
             tokio::time::sleep(BUSY_WAIT).await;
@@ -228,8 +230,9 @@ impl Stamp {
     }
 
     /// Writes a new order at today's price, after the checks a new purchase
-    /// needs. When a concurrent call placed one first, that one is returned.
-    async fn place_order(&self, user_id: Uuid, pack: &PackRow, expected_price: i32) -> AppResult<Order> {
+    /// needs. When a concurrent call placed one first, that one is returned; `None`
+    /// when it was settled, and with that is gone, before it could be read.
+    async fn place_order(&self, user_id: Uuid, pack: &PackRow, expected_price: i32) -> AppResult<Option<Order>> {
         ensure!(
             pack.is_published() && pack.price > 0,
             precondition,
@@ -243,7 +246,6 @@ impl Stamp {
             "the price changed to {} coins; confirm the new price",
             pack.price
         );
-        let gone = || AppError::not_found("PACK_NOT_FOUND", "stamp pack not found");
         sqlx::query(
             "INSERT INTO stamp_purchase_intents (user_id, pack_id, price, payment_key) VALUES ($1, $2, $3, $4)
              ON CONFLICT (user_id, pack_id) DO NOTHING",
@@ -256,10 +258,10 @@ impl Stamp {
         .await
         .map_err(|e| match AppError::from(e) {
             // A foreign key failure: the pack was deleted a moment ago.
-            e if e.is_not_found() => gone(),
+            e if e.is_not_found() => AppError::not_found("PACK_NOT_FOUND", "stamp pack not found"),
             e => e,
         })?;
-        find_order(&self.core.db, user_id, pack.id).await?.ok_or_else(gone)
+        find_order(&self.core.db, user_id, pack.id).await
     }
 
     /// Settles an order this caller holds. `pack` is the pack as it is now.
