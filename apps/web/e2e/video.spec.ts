@@ -509,6 +509,77 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   expect(await currentTime(page)).toBeGreaterThanOrEqual(30);
 });
 
+/** Lets the first piece of a stream through and holds the others until `release` is called. */
+async function holdStream(page: Page): Promise<() => void> {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(/\/media\/video\/.*\/seg_(?!00000)/, async (route) => {
+    await released;
+    await route.continue().catch(() => {});
+  });
+  return release;
+}
+
+test("a video narrowed while it is open: trying again plays it on for a friend, and says it is gone to anybody else", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const { owner, video } = await makeCreator(request, `とちゅうで友だちだけ ${suffix()}`);
+  await befriend(request, owner, me);
+  const stranger = await secondBrowser(
+    browser,
+    page,
+    baseURL,
+    await createAccount(request, "other"),
+  );
+  const releases = [];
+  for (const viewer of [page, stranger]) {
+    releases.push(await holdStream(viewer));
+    await viewer.goto(`/watch/${video.shortId}`);
+    await expect.poll(() => currentTime(viewer), { timeout: 30_000 }).toBeGreaterThan(1);
+  }
+
+  const address = async () => {
+    const answer = await rpc<{ video: { playback: { hlsUrl: string } } }>(
+      request,
+      "tokuly.video.v1.VideoService/GetVideo",
+      { videoId: video.id },
+      owner,
+    );
+    return new URL(answer.video.playback.hlsUrl, page.url()).toString();
+  };
+  const before = await address();
+  await rpc(
+    request,
+    "tokuly.video.v1.VideoService/UpdateVideo",
+    { videoId: video.id, visibility: "VISIBILITY_FRIENDS" },
+    owner,
+  );
+  // The files leave the address everyone had, and the open players run into it.
+  await expect
+    .poll(async () => (await request.get(before)).status(), { timeout: 60_000 })
+    .toBe(404);
+  expect(await address()).not.toBe(before);
+  for (const release of releases) release();
+  for (const viewer of [page, stranger])
+    await expect(player(viewer)).toHaveAttribute("data-state", "failed", { timeout: 60_000 });
+
+  const stoppedAt = await currentTime(page);
+  await page.getByRole("button", { name: "もう一度ためす" }).click();
+  await expectPlaying(page);
+  await expect.poll(() => currentTime(page)).toBeGreaterThan(stoppedAt);
+
+  await stranger.getByRole("button", { name: "もう一度ためす" }).click();
+  await expect(stranger.getByText("この動画は見られないよ")).toBeVisible();
+  await expect(player(stranger)).toHaveCount(0);
+  await stranger.context().close();
+});
+
 test("the gear is a menu: keys walk it and pick, and nothing of the player or the page moves", async ({
   page,
   request,

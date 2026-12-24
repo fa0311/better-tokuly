@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
-import { video } from "@tokuly/api";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { type live, video } from "@tokuly/api";
 import { videoKeys } from "@tokuly/core/video";
 import { api } from "#/lib/api";
 import { useGuest } from "#/stores/session";
+import type { ReadAgain } from "./player/engine";
 
 /** Keys, cache edits and paging are `@tokuly/core/video`; this file wires them to the web's API client. */
 export { nextCursor } from "@tokuly/core/query";
@@ -39,4 +40,11 @@ export function useVideo(videoId: string) {
     queryFn: async () => (await videoClient().getVideo({ videoId })).video!,
     enabled: videoId !== "",
   });
+}
+
+/** Reads a video or a clip again for a player that could not go on (`VideoPlayer`'s `readAgain`). */
+export function playbackAgain(
+  query: Pick<UseQueryResult<Pick<video.Video | live.Clip, "playback"> | null>, "refetch">,
+): ReadAgain {
+  return async () => (await query.refetch({ throwOnError: true })).data?.playback;
 }

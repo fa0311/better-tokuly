@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { video } from "@tokuly/api";
+import { isNotFound, video } from "@tokuly/api";
 import {
   differsFromShared,
   PARTY_END_REASON_KEYS,
@@ -31,7 +31,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { partyClient, useVideo } from "../api";
+import { partyClient, playbackAgain, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { useReplacedFile } from "../use-replaced-file";
 import { ChangeVideoDialog } from "./change-video";
@@ -89,7 +89,7 @@ export function PartyRoomView({
   const details = useVideo(videoId);
   // A replaced file is read again; keeping in step with the party puts the player back where it was.
   useReplacedFile(videoId || undefined, videoId);
-  const playback = details.data?.playback;
+  const playback = isNotFound(details.error) ? undefined : details.data?.playback;
 
   const local = () => {
     const handle = player.current;
@@ -262,6 +262,7 @@ export function PartyRoomView({
               key={`${videoId}:${playback.hlsUrl}`}
               ref={player}
               source={playback}
+              readAgain={playbackAgain(details)}
               title={party.video?.title}
               chapters={details.data?.chapters}
               subtitles={details.data?.subtitles}

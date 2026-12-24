@@ -26,7 +26,7 @@ import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useVideo } from "../api";
+import { playbackAgain, useVideo } from "../api";
 import { useAccountLocked } from "../audience";
 import { AudienceFields } from "./audience-fields";
 import { FormSection } from "./shared";
@@ -185,7 +185,8 @@ function Upload({ job }: { job: UploadJob }) {
   const [discarding, setDiscarding] = useState(false);
   const shortId = job.draft?.shortId ?? "";
   // Read again while it is processed: its thumbnail arrives, and it becomes ready.
-  const item = useVideo(shortId).data ?? undefined;
+  const query = useVideo(shortId);
+  const item = query.data ?? undefined;
   const asset = useProcessing(item, shortId);
   const stage = uploadStage({
     failed: job.failed !== undefined,
@@ -355,7 +356,7 @@ function Upload({ job }: { job: UploadJob }) {
       </FormSection>
 
       <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-        <ThumbnailField video={item} videoKey={shortId} />
+        <ThumbnailField video={item} videoKey={shortId} readAgain={playbackAgain(query)} />
       </FormSection>
 
       <div

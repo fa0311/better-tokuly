@@ -50,7 +50,7 @@ import { useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
 import { speakAppLanguage } from "./chrome-language";
 import { type CueNode, cuePlainText } from "./cue-rich-text";
-import { useMediaEngine } from "./engine";
+import { type ReadAgain, useMediaEngine } from "./engine";
 import { scriptUrl } from "./media-url";
 import { PlayerSettings } from "./settings-menu";
 import {
@@ -89,6 +89,8 @@ export type PlayerSubtitles = Pick<
 export interface VideoPlayerProps {
   /** The processed upload: streams, poster, seek-preview track. */
   source: PlayerSource;
+  /** For "try again" after a failure; a changed answer also has to arrive as `source`. */
+  readAgain: ReadAgain;
   /** Shown over the picture in fullscreen. */
   title?: string;
   chapters?: PlayerChapter[];
@@ -151,6 +153,7 @@ function storedCaptions(): string | null {
  */
 export function VideoPlayer({
   source,
+  readAgain,
   title,
   chapters = [],
   subtitles = [],
@@ -175,7 +178,7 @@ export function VideoPlayer({
   speakAppLanguage(i18n);
   const container = useRef<MediaControllerElement>(null);
   const element = useRef<HTMLVideoElement>(null);
-  const [state, controls] = useMediaEngine(element, source, { startAt, autoPlay });
+  const [state, controls] = useMediaEngine(element, source, readAgain, { startAt, autoPlay });
   const locked = Boolean(lockedReason);
 
   const [active, setActive] = useState(true);
@@ -533,16 +536,18 @@ export function VideoPlayer({
       {state.failed && (
         <div
           role="alert"
-          className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center"
+          // Clear of the bar under it, as below.
+          className="absolute inset-0 grid place-items-center bg-black/80 px-6 pt-2 pb-18 text-center"
         >
           <div>
             <p className="font-black">{t("player.failed")}</p>
             <button
               type="button"
               className="pressable mt-4 inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 font-bold text-[#17122b]"
+              disabled={state.retrying}
               onClick={controls.retry}
             >
-              <RotateCcw className="size-4" />
+              {state.retrying ? <Spinner className="size-4" /> : <RotateCcw className="size-4" />}
               {t("player.retry")}
             </button>
           </div>
@@ -580,8 +585,9 @@ export function VideoPlayer({
       <div
         data-testid="player-controls"
         className={cn(
-          "absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 pt-10 pb-1 transition-opacity duration-200 sm:px-3",
-          visible ? "opacity-100" : "pointer-events-none opacity-0",
+          // The fade above the controls takes no press from what it lies over.
+          "pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-2 pt-10 pb-1 transition-opacity duration-200 sm:px-3",
+          visible ? "opacity-100 *:pointer-events-auto" : "opacity-0",
         )}
       >
         <MediaTimeRange
