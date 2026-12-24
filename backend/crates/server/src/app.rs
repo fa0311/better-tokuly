@@ -43,7 +43,10 @@ use tower_http::{
     trace::TraceLayer,
 };
 
-use crate::settings::{ApiConfig, ModelsConfig, WorkerConfig};
+use crate::{
+    health,
+    settings::{ApiConfig, ModelsConfig, WorkerConfig},
+};
 
 /// Domain-specific settings, flattened into the command line.
 #[derive(Args, Clone)]
@@ -415,41 +418,11 @@ async fn readyz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value
     (status, Json(serde_json::json!({ "ready": ready, "postgres": postgres, "valkey": valkey, "nats": nats })))
 }
 
-/// How long the relay may go without a round before the worker counts as unhealthy.
-const RELAY_STALE_AFTER: Duration = Duration::from_secs(30);
-
-/// The worker's health: is the outbox relay of this process running?
-async fn worker_healthz() -> (StatusCode, Json<serde_json::Value>) {
-    let relay = events::relay_running(RELAY_STALE_AFTER);
-    let status = if relay { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
-    (status, Json(serde_json::json!({ "relay": relay })))
-}
-
-pub fn worker_health_router() -> axum::Router {
-    axum::Router::new().route("/healthz", get(worker_healthz))
-}
-
-/// How long a process with jobs may go without taking jobs of all its kinds
-/// before it counts as unhealthy (it says so every ten seconds).
-const JOBS_STALE_AFTER: Duration = Duration::from_secs(45);
-
-/// The health of the media and the models role: does this process take the
-/// jobs it is for (a role without any does as long as it can say so)?
-async fn jobs_healthz(State(core): State<Core>) -> (StatusCode, Json<serde_json::Value>) {
-    let jobs = core.jobs.running(JOBS_STALE_AFTER);
-    let status = if jobs { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE };
-    (status, Json(serde_json::json!({ "jobs": jobs })))
-}
-
-pub fn jobs_health_router(core: Core) -> axum::Router {
-    axum::Router::new().route("/healthz", get(jobs_healthz)).with_state(core)
-}
-
 /// Answers the processes that ask the models, and the health check, until shutdown.
 pub async fn serve_models(core: Core, models: ModelsConfig) -> anyhow::Result<()> {
     // "Busy" and "still loading" are answers like any other: who asked logs what it makes of them.
     let trace = TraceLayer::new_for_http().on_failure(());
-    let router = jobs_health_router(core.clone()).merge(core.models.router()).layer(trace);
+    let router = health::jobs_router(core.clone()).merge(core.models.router()).layer(trace);
     serve(core, models.listen, "TOKULY_MODELS_LISTEN", router).await
 }
 
@@ -635,26 +608,6 @@ mod tests {
             routes,
             [(None, 2), (Some("/healthz".to_owned()), 1), (Some("/tokuly.demo.v1.DemoService/Ping".to_owned()), 1)]
         );
-    }
-
-    /// The worker is healthy once its outbox relay goes round, and only then.
-    #[tokio::test]
-    async fn the_worker_is_healthy_while_its_relay_runs() {
-        use tower::ServiceExt as _;
-        let status = || async {
-            let request = axum::http::Request::get("/healthz").body(axum::body::Body::empty()).unwrap();
-            worker_health_router().oneshot(request).await.unwrap().status()
-        };
-        assert_eq!(status().await, StatusCode::SERVICE_UNAVAILABLE, "no relay yet");
-        let app = tokuly_testkit::TestApp::start(MIGRATIONS, |_, _, router| router).await;
-        let core = app.core.clone();
-        tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
-        let started = std::time::Instant::now();
-        while status().await != StatusCode::OK {
-            assert!(started.elapsed() < Duration::from_secs(10), "the relay never went round");
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-        core.shutdown.cancel();
     }
 
     /// The API's router holds callers to the overall limits of the settings:
