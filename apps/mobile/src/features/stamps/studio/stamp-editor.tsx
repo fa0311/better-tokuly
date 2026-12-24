@@ -22,7 +22,6 @@ export function StampEditor({
   packId,
   openAs,
   locked,
-  fixed,
   isCover,
   allPending,
   onClose,
@@ -33,8 +32,6 @@ export function StampEditor({
   openAs: string;
   /** The pack is in review: nothing can be changed. */
   locked: boolean;
-  /** Published by someone the store takes nothing from: the stamp can only be taken out. */
-  fixed: boolean;
   isCover: boolean;
   /** Every stamp of the pack awaits review, so saying it of this one tells nothing. */
   allPending: boolean;
@@ -130,28 +127,26 @@ export function StampEditor({
             {t("studio.pack.stampPending")}
           </Text>
         )}
-        {(locked || fixed) && (
+        {locked && (
           <Text className="pb-4 text-center text-sm font-bold text-ink-soft">
-            {t(locked ? "studio.pack.lockedInReview" : "studio.pack.lockedKept")}
+            {t("studio.pack.lockedInReview")}
           </Text>
         )}
         {/* Nothing is typed while an answer is awaited: the sheet closes with it. */}
-        {!locked && !fixed && form.fields(!busy)}
+        {!locked && form.fields(!busy)}
         {!locked && (
           <View className="flex-row flex-wrap justify-center gap-2">
-            {!fixed && (
-              <Button
-                testID="stamp-cover"
-                size="sm"
-                variant="ghost"
-                icon={<Crown size={16} color={colors.ink} />}
-                disabled={isCover || busy}
-                loading={cover.isPending}
-                onPress={() => cover.mutate()}
-              >
-                {t(isCover ? "studio.pack.isCover" : "studio.pack.setCover")}
-              </Button>
-            )}
+            <Button
+              testID="stamp-cover"
+              size="sm"
+              variant="ghost"
+              icon={<Crown size={16} color={colors.ink} />}
+              disabled={isCover || busy}
+              loading={cover.isPending}
+              onPress={() => cover.mutate()}
+            >
+              {t(isCover ? "studio.pack.isCover" : "studio.pack.setCover")}
+            </Button>
             <Button
               testID="stamp-remove"
               size="sm"
@@ -166,7 +161,7 @@ export function StampEditor({
             </Button>
           </View>
         )}
-        {!locked && !fixed && (
+        {!locked && (
           <Button
             testID="stamp-save"
             block

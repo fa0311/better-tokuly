@@ -4,7 +4,6 @@ import { common, video } from "@tokuly/api";
 import { beingChecked } from "@tokuly/core/media";
 import {
   formatCount,
-  offeredVisibilities,
   STUDIO_FILTERS,
   type StudioFilter,
   VIDEO_VISIBILITIES,
@@ -23,7 +22,6 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
-import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { useWatchedAsset } from "#/lib/withheld";
 import { alertError, useVideo } from "../data";
@@ -202,8 +200,6 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
   const [menuFor, setMenuFor] = useState<video.VideoSummary | null>(null);
   /** The video being published: for whom is asked first. */
   const [publishing, setPublishing] = useState<video.VideoSummary | null>(null);
-  // Under 16 nothing open to everyone is offered.
-  const limited = useMe()?.publicPostingLimited ?? false;
   const list = useStudioVideos(channelId, filter);
   const actions = useStudioActions();
   const videos = studioVideos(list.data);
@@ -356,7 +352,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       <ActionSheet
         visible={publishing !== null}
         title={t("studio.editor.audience")}
-        actions={offeredVisibilities(VIDEO_VISIBILITIES, (option) => option.value, limited)
+        actions={VIDEO_VISIBILITIES
           // A circle needs one chosen: that is the editor's.
           .filter((option) => option.value !== common.Visibility.CIRCLE)
           .map((option) => ({

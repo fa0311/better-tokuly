@@ -2,8 +2,8 @@ import { type community, errorReason, media } from "@tokuly/api";
 import {
   type ArtDraft as ArtChange,
   CATEGORIES,
+  COMMUNITY_VISIBILITIES,
   type CommunityDraft,
-  communityVisibilityLimited,
   draftOf,
   draftProblems,
   draftRowProblems,
@@ -11,7 +11,6 @@ import {
   emptyDraft,
   FIELD_OF_REASON,
   keepTyped,
-  offeredCommunityVisibilities,
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -35,7 +34,6 @@ import { Section } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { useHandleCheck } from "#/features/session/handle-check";
-import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME, BANNER_FRAME } from "#/features/settings/profile-image";
 import { reasonText } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
@@ -60,9 +58,8 @@ const artOf = (current: community.Community | undefined): Record<"icon" | "banne
  * pictures, and what is wrong with it. `current` is the community being changed.
  */
 export function useCommunityForm(current?: community.Community) {
-  const limited = communityVisibilityLimited(useMe(), current);
   // What the form was filled with: only what differs from it is a change.
-  const [before, setBefore] = useState(() => (current ? draftOf(current) : emptyDraft(limited)));
+  const [before, setBefore] = useState(() => (current ? draftOf(current) : emptyDraft()));
   const [typed, setTyped] = useState<CommunityDraft>(before);
   const [art, setArt] = useState(() => artOf(current));
   const [refused, setRefused] = useState<Partial<Record<FieldName, string>>>({});
@@ -85,18 +82,13 @@ export function useCommunityForm(current?: community.Community) {
         ? { handle: free.reason || "HANDLE_INVALID" }
         : {}),
   };
-  const offered = offeredCommunityVisibilities(limited);
   return {
     before,
-    limited,
     draft,
     art,
     tried,
     uploading,
     free: free.status === "available",
-    /** What it is now stays among the choices, also when it could not be chosen today. */
-    visibilities:
-      current && !offered.includes(current.visibility) ? [current.visibility, ...offered] : offered,
     /** What is wrong with a field, once it was touched. */
     problem(field: FieldName) {
       const reason = problems[field];
@@ -217,9 +209,8 @@ export function CommunityFields({ form }: { form: ReturnType<typeof useCommunity
         <SelectField
           testID="community-visibility"
           label={t("form.visibility")}
-          hint={form.limited ? t("form.visibilityLimited") : undefined}
           value={String(draft.visibility)}
-          options={form.visibilities.map((value) => ({
+          options={COMMUNITY_VISIBILITIES.map((value) => ({
             value: String(value),
             label: t(`visibility.${VISIBILITY_KEYS[value]}`),
             hint: t(`visibility.${VISIBILITY_KEYS[value]}Hint`),

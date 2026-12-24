@@ -173,7 +173,6 @@ impl EmojiSubmissionService for Emoji {
             let mut tx = self.core.db.begin().await?;
             let mut fx = Effects::default();
             emojis::serialize_submissions(&mut tx, submitter.user_id).await?;
-            tokuly_identity::age::require_everyone_in(&mut tx, submitter.user_id).await?;
             let category = categories::resolve(&mut tx, &request.category).await?;
             let admission = if self.skips_review(&mut tx, &submitter).await? {
                 Admission::Catalog(AddedVia::Trusted)
@@ -245,7 +244,6 @@ impl EmojiSubmissionService for Emoji {
             let (mut emoji, _) = emojis::edit(&mut tx, &mut fx, &current, edit).await?;
             // Changing a rejected emoji is how its author submits it again.
             if emoji.state == state::REJECTED {
-                tokuly_identity::age::require_everyone_in(&mut tx, submitter.user_id).await?;
                 let trusted = self.skips_review(&mut tx, &submitter).await?;
                 if !trusted {
                     self.ensure_room_in_queue(&mut tx, submitter.user_id).await?;

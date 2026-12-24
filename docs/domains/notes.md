@@ -14,13 +14,7 @@ Posts and stories:
 - Notes grow to a few thousand characters with server-parsed markup (`tokuly_notes::markup`, pure: bold, italic,
   strike, code, quotes, links, mentions, hashtags, custom emoji, a safe subset of animated effects). The server
   returns the parsed tree as `Note.body`; clients render it and never parse text. Images with alt text, or one
-  video, an optional stamp, place tag, poll and content warning. Under 18 (and without a birthdate,
-  `reach::may_tag_place_publicly`) a note everyone sees carries no place: CreateNote and SetNoteVisibility refuse
-  it with `PLACE_NOT_PUBLIC` instead of dropping the place; under 16 a public note is posted for followers and keeps
-  it. What is shown follows the author's age on the day it is read (`Context::place` in `hydrate.rs`,
-  `reach::public_place_taggers_among`): a place on a public note of an author who is under 18 today, or has no
-  birthdate, is withheld from every reader but the author, and nothing is removed, so it shows again from 18; the feed
-  withholds the location of the note's activity entry by the same rule ([`feed.md`](feed.md)).
+  video, an optional stamp, place tag, poll and content warning.
 - Replies (threads), likes, renotes, quote notes, edits within a window with readable history, delete and redraft,
   server drafts and scheduled notes, pinned notes, per-author analytics, a first-use rules agreement (raising
   `RULES_VERSION` in `tokuly_notes::rules` asks everyone to agree again before their next note).
@@ -28,17 +22,6 @@ Posts and stories:
   `results_visibility` and never move when a voter's account is deleted.
 - Stories: a title and items, visible to friends (or a chosen subset, close friends) while live, then the owner's
   archive by day; viewer list, reactions (replies are DMs), highlights on the profile.
-- Under 16 (and without a birthdate) a note reaches followers at most: a public one is posted for followers
-  (`tokuly_social::reach::may_post_publicly`, by the age today; `Me.public_posting_limited` tells the composers,
-  which offer no public audience). Notes posted publicly before keep their audience, but the global and hashtag
-  timelines and trending notes show them to the author, followers and friends only, asked once per page after it
-  is cut (`Viewer::keep_for_everyone`), so a page can be short while more follows; hashtag counts still include them. A
-  scheduled draft is settled when it is posted, not when it was saved. A limited author's unlock lists none of their
-  public notes again; giving a birthdate, or asking for public again from 16, does. The same rule for what else
-  the domain can open to everyone: a list or a clip asked to be public is stored for its owner alone, on creation
-  and on every change, and there is no channel to open or to open again (`CHANNEL_NOT_ALLOWED`: a channel is found
-  in search, read by guests and posted into by anyone, with its owner named). They take the owner's
-  `tokuly_identity::age::Everyone` ([cross-domain](../develop/backend/cross-domain.md#opening-something-to-everyone)).
 - Timelines: friends, following, global, per user, per hashtag, mentions, lists, antennas, channels, clips. Trends
   (hashtags and notes, per language) count each person once, by their latest use, halved over time; accounts too young
   count for nothing, same-day new accounts count as one person, suspended accounts and the author's own reactions do
@@ -167,9 +150,7 @@ Consumed by durable consumer `notes` (`Notes::handle_event`), every handler idem
 - `media.asset.deleted` — safety net for forced deletions: the upload leaves every note and story showing it; a note
   left with nothing and a story left without items are deleted (`media_deleted`).
 - `social.follow.settings_changed` — re-reads whether the account is locked and re-lists its public notes (search,
-  hashtag counts, global timeline), one `visibility_changed` per note that changed. An author who may not post publicly
-  has none re-listed.
-- `identity.user.birthdate_given` — the same reading again, now that the age is known.
+  hashtag counts, global timeline), one `visibility_changed` per note that changed.
 - `social.user.blocked` — removes the one standing grant between the two (the chosen friends of a close-friends story);
   every read already asks social who is blocked.
 

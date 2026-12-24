@@ -25,12 +25,12 @@ use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
 };
-use tokuly_identity::{age::Open, users::pick};
+use tokuly_identity::users::pick;
 use tokuly_proto::{
     common::{PageInfo, UserSummary},
     notes::{NoteList, TimelineEntry},
 };
-use tokuly_social::{graph, reach};
+use tokuly_social::graph;
 
 use crate::{
     Notes, channels,
@@ -250,22 +250,12 @@ impl Notes {
         Ok(self.lists_to_proto(viewer, std::slice::from_ref(row)).await?.pop().expect("one list in, one out"))
     }
 
-    /// Whether a list or clip of `owner` is stored as shown to everyone:
-    /// what was asked, kept only when the minors' rule lets `owner` open
-    /// things to everyone (under 16 it is stored for the owner alone,
-    /// silently, as a note is posted for followers).
-    pub(crate) async fn settle_open(&self, owner: Uuid, wanted: bool) -> AppResult<Open> {
-        let proof = if wanted { reach::everyone(&self.core, owner).await? } else { None };
-        Ok(Open::settle(owner, wanted, proof))
-    }
-
     /// Creates a list of `owner`'s (at most [`MAX_LISTS`]).
     pub(crate) async fn create_list(&self, owner: Uuid, input: ListInput) -> AppResult<ListRow> {
         self.core
             .cache
             .rate_limit(&format!("notes:list-create:{owner}"), CREATES_PER_HOUR, Duration::from_secs(3600))
             .await?;
-        let open = self.settle_open(owner, input.public).await?;
         let mut tx = self.core.db.begin().await?;
         lock_owner_lists(&mut tx, owner).await?;
         let count: i64 = sqlx::query_scalar("SELECT count(*) FROM note_lists WHERE owner_id = $1")
@@ -280,7 +270,7 @@ impl Notes {
             .bind(owner)
             .bind(&input.name)
             .bind(&input.description)
-            .bind(open.get())
+            .bind(input.public)
             .fetch_one(&mut *tx)
             .await?;
         tx.commit().await?;
@@ -299,8 +289,7 @@ impl Notes {
             .await?;
         let before = self.require_own_list(owner, list_id).await?;
         // Read before the transaction: the social domain's helpers use the pool.
-        let open = self.settle_open(owner, input.public).await?;
-        let not_allowed = if open.get() && !before.public {
+        let not_allowed = if input.public && !before.public {
             let members: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM note_list_members WHERE list_id = $1")
                 .bind(list_id)
                 .fetch_all(&self.core.db)
@@ -323,7 +312,7 @@ impl Notes {
             .bind(owner)
             .bind(&input.name)
             .bind(&input.description)
-            .bind(open.get())
+            .bind(input.public)
             .fetch_optional(&mut *tx)
             .await?;
         let row = row.or_not_found("LIST_NOT_FOUND", "list not found")?;

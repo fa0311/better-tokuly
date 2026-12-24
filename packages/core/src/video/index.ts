@@ -119,7 +119,6 @@ export {
   draftToUpdate,
   FILTER_STATUS,
   MAX_TAGS,
-  offeredVisibilities,
   publishesWhenReady,
   STUDIO_FILTERS,
   type StudioFilter,

@@ -188,7 +188,7 @@ const StoredPost = v.pipe(
     const post = stored as unknown as Post;
     // One kept by a version that asked only for a title and a description.
     return post.videoDraft
-      ? { ...post, videoDraft: { ...newUploadDetails(true), ...post.videoDraft } }
+      ? { ...post, videoDraft: { ...newUploadDetails(), ...post.videoDraft } }
       : post;
   }),
 );

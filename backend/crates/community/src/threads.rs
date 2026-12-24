@@ -45,9 +45,7 @@ pub fn thread_not_found() -> AppError {
 }
 
 /// The search document of a thread. Only visible threads of public
-/// communities are public, and only those whose author could post publicly
-/// then ([`ThreadRow::listed`]); an anonymous thread has no owner in the
-/// index.
+/// communities are public; an anonymous thread has no owner in the index.
 pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
     SearchDoc {
         kind: "thread".into(),
@@ -56,7 +54,7 @@ pub fn search_doc(community: &CommunityRow, thread: &ThreadRow) -> SearchDoc {
         text: thread.body.clone(),
         tags: thread.tags.clone(),
         owner_id: (!thread.anonymous).then_some(thread.author_id),
-        public: community.is_public() && community.deleted_at.is_none() && thread.is_visible() && thread.listed,
+        public: community.is_public() && community.deleted_at.is_none() && thread.is_visible(),
         image_url: thread.image_url(),
         path: thread.path(community),
         created_at: thread.created_at.timestamp(),
@@ -288,17 +286,15 @@ impl Community {
             };
             let staff = if visible { Vec::new() } else { self.staff_ids(community.id).await? };
             let speaker = self.speaker(thread_id, author, channel.anonymous).await?;
-            // Under 16 nothing a person posts is listed (the reach policy).
-            let listed = tokuly_social::reach::may_post_publicly(core, author).await?;
             let readers = assets::Audience::OPEN.unnamed_if(channel.anonymous);
             let shown = assets::admit(core, &images.asset_ids, readers).await?;
             let mut tx = core.db.begin().await?;
             let thread: ThreadRow = sqlx::query_as(concat!(
                 "INSERT INTO community_threads AS t
                      (short_id, community_id, channel_id, author_id, anonymous, title, body, mentions, images,
-                      asset_ids, stamp_id, tags, state, hidden_reason, hidden_at, hot_score, id, listed)
+                      asset_ids, stamp_id, tags, state, hidden_reason, hidden_at, hot_score, id)
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                         CASE WHEN $13 = 2 THEN now() END, community_hot_score(0, 0, 0, now(), now(), now()), $15, $16)
+                         CASE WHEN $13 = 2 THEN now() END, community_hot_score(0, 0, 0, now(), now(), now()), $15)
                  RETURNING ",
                 thread_columns!()
             ))
@@ -317,7 +313,6 @@ impl Community {
             .bind(post_state)
             .bind(hidden_reason)
             .bind(thread_id)
-            .bind(listed)
             .fetch_one(&mut *tx)
             .await?;
             for asset_id in &images.asset_ids {

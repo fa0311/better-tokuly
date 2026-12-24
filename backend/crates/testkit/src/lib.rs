@@ -297,6 +297,13 @@ impl TestApp {
         .unwrap();
     }
 
+    /// A user of that age, as [`Self::aged`] makes one.
+    pub async fn user_aged(&self, name: &str, years: Option<i32>) -> TestUser {
+        let user = self.user(name).await;
+        self.aged(&user, years).await;
+        user
+    }
+
     /// A user holding the given roles (e.g. `"admin"`, `"moderator"`).
     pub async fn user_with_roles(&self, name: &str, roles: &[&str]) -> TestUser {
         let user = self.user(name).await;

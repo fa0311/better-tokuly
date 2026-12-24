@@ -188,7 +188,7 @@ impl DataExporter for ShortsExporter {
                 let mut rows: Vec<(serde_json::Value, Uuid, Uuid, i32, bool)> =
                     viewer.query_as(sql).fetch_all(db).await?;
                 viewer
-                    .drop_closed(&self.core, &mut rows, |(_, _, owner_id, visibility, locked)| {
+                    .drop_locked(&self.core, &mut rows, |(_, _, owner_id, visibility, locked)| {
                         (*owner_id, tokuly_video::access::is_open(*visibility), *locked)
                     })
                     .await?;

@@ -15,12 +15,7 @@ reactions.
   draft, in review, published or rejected (trusted creators publish without
   review; a taken-down pack is `REMOVED` until its creator fixes and
   resubmits it, always reviewed). Stamps are static (WebP/PNG), animated
-  (animated WebP/APNG) or Lottie (dotLottie). Under 16, and without a birthdate, a pack is not submitted
-  (`PUBLISHING_NOT_ALLOWED`, `tokuly_identity::age::require_everyone_in`): the store names its creator to everyone.
-  A published pack is not edited either (`UpdatePack`, `AddStamps`, `UpdateStamp`, `ReorderStamps`: each changes what
-  the store offers); removing a stamp, unpublishing and deleting stay possible.
-  A moderator cannot approve one submitted earlier either. Official packs name nobody and are not asked.
-  Both apps' studios then say so instead of offering to submit (`keptFromStore` in `@tokuly/core/stamps`).
+  (animated WebP/APNG) or Lottie (dotLottie).
   Saving a listing or a stamp's text sends only what was changed in the form (`packChanges`,
   `stampTextChanges`), so a price set elsewhere meanwhile is not put back.
 - **Creator studio**: create and edit packs, add stamps from uploaded assets

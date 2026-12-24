@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import {
-  keptFromStore,
   netEarnings,
   type PackListing,
   packChanged,
@@ -22,7 +21,6 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { toast } from "#/components/toast";
-import { useMe } from "#/features/session/store";
 import { errorMessage, notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, usePack } from "../data";
@@ -187,12 +185,9 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const { review } = pack;
-  // Under 16 the store takes no pack: it says so instead of offering what would be refused.
-  const kept = keptFromStore(useMe(), summary.official);
   const { status, declined, submittable, inReview, live, pendingStamps } = packState(
     pack,
     undefined,
-    kept,
   );
   const submitted = toDate(review?.submittedAt);
   const failed = (error: unknown) => {
@@ -231,9 +226,7 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const askUnpublish = () =>
     void confirm({
       title: t("studio.pack.unpublishTitle"),
-      description: kept
-        ? `${t("studio.pack.unpublishBody")} ${t("studio.keptFromStore")}`
-        : t("studio.pack.unpublishBody"),
+      description: t("studio.pack.unpublishBody"),
       confirmLabel: t("studio.pack.unpublish"),
       onConfirm: () => withdraw.mutate(),
     });
@@ -242,10 +235,8 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
   const coloured = inReview || live;
   const words = coloured ? "text-[#17122b]" : "text-ink-soft";
   const lead =
-    kept && !live
-      ? "studio.keptFromStore"
-      : (LEADS[status] ??
-        (review?.needsReview ? "studio.pack.draftLead" : "studio.pack.draftLeadTrusted"));
+    LEADS[status] ??
+    (review?.needsReview ? "studio.pack.draftLead" : "studio.pack.draftLeadTrusted");
   return (
     <Card
       testID="pack-status"
@@ -276,28 +267,26 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
           {t("studio.pack.pendingStamps", { count: pendingStamps })}
         </Text>
       )}
-      {submittable && !kept && summary.stampCount === 0 && (
+      {submittable && summary.stampCount === 0 && (
         <Text className="text-xs font-bold text-ink-soft">{t("studio.pack.needStamps")}</Text>
       )}
       <View className="flex-row flex-wrap items-center gap-3">
         {submittable ? (
-          !kept && (
-            <Button
-              testID="pack-submit"
-              icon={<Send size={16} color={colors["on-brand"]} />}
-              loading={submit.isPending}
-              disabled={summary.stampCount === 0}
-              onPress={() => submit.mutate()}
-            >
-              {t(
-                declined
-                  ? "studio.pack.resubmit"
-                  : review?.needsReview
-                    ? "studio.pack.submit"
-                    : "studio.pack.publish",
-              )}
-            </Button>
-          )
+          <Button
+            testID="pack-submit"
+            icon={<Send size={16} color={colors["on-brand"]} />}
+            loading={submit.isPending}
+            disabled={summary.stampCount === 0}
+            onPress={() => submit.mutate()}
+          >
+            {t(
+              declined
+                ? "studio.pack.resubmit"
+                : review?.needsReview
+                  ? "studio.pack.submit"
+                  : "studio.pack.publish",
+            )}
+          </Button>
         ) : (
           <Button
             testID="pack-withdraw"
@@ -334,11 +323,7 @@ function Listing({ pack, summary, openAs }: PackProps) {
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState(false);
-  const { editable } = packState(
-    pack,
-    profile ?? undefined,
-    keptFromStore(useMe(), summary.official),
-  );
+  const { editable } = packState(pack, profile ?? undefined);
   const save = async (_: PackListing, changes: ReturnType<typeof packChanges>) => {
     const answer = await write((account) =>
       account.api.service(stamp.StampStudioService).updatePack({ packId: summary.id, ...changes }),
@@ -421,10 +406,9 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   const queryClient = useQueryClient();
   const profile = useCreatorProfile().data;
   const [editing, setEditing] = useState<stamp.Stamp>();
-  const { inReview, live, fixed, editable, canAdd, max, room, coverId, allPending } = packState(
+  const { inReview, live, editable, canAdd, max, room, coverId, allPending } = packState(
     pack,
     profile ?? undefined,
-    keptFromStore(useMe(), summary.official),
   );
   const reorder = useMutation({
     mutationFn: (ordered: stamp.Stamp[]) =>
@@ -450,13 +434,11 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   const cell = Math.floor((width - 2 * (16 + 10) - (COLUMNS - 1) * 4) / COLUMNS);
   const hint = inReview
     ? "studio.pack.lockedInReview"
-    : fixed
-      ? "studio.pack.lockedKept"
-      : live && !canAdd
-        ? "studio.pack.lockedLive"
-        : pack.stamps.length > 1
-          ? "studio.pack.stampsHint"
-          : "studio.pack.filesHint";
+    : live && !canAdd
+      ? "studio.pack.lockedLive"
+      : pack.stamps.length > 1
+        ? "studio.pack.stampsHint"
+        : "studio.pack.filesHint";
   return (
     <View className="gap-3">
       <View className="flex-row items-baseline gap-2 px-1">
@@ -505,7 +487,6 @@ function Stamps({ pack, summary, openAs }: PackProps) {
           packId={summary.id}
           openAs={openAs}
           locked={inReview}
-          fixed={fixed}
           isCover={editing.stampRef?.id === coverId}
           allPending={allPending}
           onClose={() => setEditing(undefined)}

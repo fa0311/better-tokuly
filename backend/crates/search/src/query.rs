@@ -9,11 +9,9 @@
 //! A document matches when it contains every word of the query (the last
 //! word may be a prefix, and longer words may be misspelt).
 //!
-//! Four filters are applied on our side of the engine, whatever it returns:
+//! Three filters are applied on our side of the engine, whatever it returns:
 //! content of users hidden from the caller by a block, content of suspended
-//! or deleted owners, and content of owners who may not open things to
-//! everyone today (the minors' rule, `tokuly_identity::age::Everyone`; a
-//! place of theirs, from 18 only, `tokuly_social::reach`), and what follows
+//! or deleted owners, what follows
 //! something of a third person (`SubjectResolver::follows_a_source`: a clip
 //! its stream or video, a short the clip it was posted from) that is not open
 //! to everyone today or is kept from the caller (an age limit), and accounts
@@ -471,15 +469,6 @@ impl Search {
         let known = tokuly_identity::summaries(&self.core, &owner_ids).await?;
         let active: HashSet<Uuid> =
             tokuly_identity::users::filter_active(&self.core, &owner_ids).await?.into_iter().collect();
-        // A place tells where its owner goes: its owner may show it to
-        // everyone only from 18 (as `PendingRow::findable`).
-        let openers = tokuly_social::reach::public_posters_among(&self.core, &owner_ids).await?;
-        let place_owners: Vec<Uuid> =
-            hits.iter().filter(|hit| hit.doc.kind == kinds::PLACE).filter_map(|hit| hit.doc.owner_id).collect();
-        let place_openers = tokuly_social::reach::public_place_taggers_among(&self.core, &place_owners).await?;
-        let may_open = |kind: &Kind, owner_id: &Uuid| {
-            if kind.name == kinds::PLACE { place_openers.contains(owner_id) } else { openers.contains(owner_id) }
-        };
         let people: Vec<Uuid> = hits.iter().filter(|hit| hit.doc.kind == kinds::USER).map(|hit| hit.doc.id).collect();
         let findable = self.findable(caller, &people).await?;
         let mut by_kind: HashMap<&str, Vec<Uuid>> = HashMap::new();
@@ -503,11 +492,6 @@ impl Search {
             let owner = match hit.doc.owner_id {
                 Some(owner_id) if hidden.contains(&owner_id) => continue,
                 Some(owner_id) if known.contains_key(&owner_id) && !active.contains(&owner_id) => continue,
-                Some(owner_id)
-                    if kind.name != kinds::USER && known.contains_key(&owner_id) && !may_open(kind, &owner_id) =>
-                {
-                    continue;
-                }
                 Some(owner_id) if caller != Some(owner_id) && kinds::hides_owner(kind.name, &hit.doc.extra) => None,
                 Some(owner_id) => known.get(&owner_id).cloned(),
                 None => None,

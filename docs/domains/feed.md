@@ -26,10 +26,7 @@ read that decides **when it is read** what the reader may see.
    (`subject` of type user, `with_user_ids`), because its summary carries their
    name.
 4. Entries of banned or deleted accounts are not shown to others.
-5. While the owner is under 16 or without a birthdate, the log on their profile is
-   for friends only, `Public` entries included (`reach::public_posters_among`).
-   Nothing is removed, so it opens again from 16.
-6. **Where** it happened is a row of the geo domain; the entry has its ID. Every
+5. **Where** it happened is a row of the geo domain; the entry has its ID. Every
    list asks `Geo::seen_wheres` with the reader, which applies
    [ghost mode](geo.md#where-things-happened), and an entry shown without its
    `where` does not say so. An entry that *is* a position (`needs_where`:
@@ -37,11 +34,7 @@ read that decides **when it is read** what the reader may see.
    lists put `Geo::sighted` into their queries, so it takes no place on a page
    and joins no burst, and the people it names are shown only to readers who
    may know it of them.
-7. A named place on an entry everyone may see (a public note with a place tag)
-   is shown to others only while its author is 18 or over
-   (`reach::public_place_taggers_among`). Nothing is removed, so it shows again
-   from 18.
-8. An entry about content **made from other content** (a short from a clip) is
+6. An entry about content **made from other content** (a short from a clip) is
    shown only to whom that content reaches now: its source can be closed,
    narrowed or age-restricted without an event about the content itself.
    `activity::Feed::learn_withheld` asks the domains once for the subjects in

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
 import {
+  AUDIENCES,
   type AudienceName,
   audienceName,
   audiencesOf,
@@ -10,7 +11,6 @@ import {
   type ExtrasAudiences,
   type ExtrasPatch,
   newCardDraft,
-  offeredAudiences,
   saveProfileExtras,
 } from "@tokuly/core/profile";
 import {
@@ -150,14 +150,13 @@ function AudienceSelect({
   label: string;
 }) {
   const { t } = useTranslation(NS);
-  const limited = useMe()?.publicPostingLimited ?? false;
   const current = audienceName(value);
   return (
     <SelectField<AudienceName>
       label={label}
       value={current}
       onChange={(next) => onChange(common.Visibility[next])}
-      options={offeredAudiences(limited, current).map((name) => ({
+      options={AUDIENCES.map((name) => ({
         value: name,
         label: t(`audience.${name}`),
       }))}
@@ -192,10 +191,7 @@ export function ProfileBookGroups() {
       <h2 id="profile-book-title" className="px-1 text-2xl font-black">
         {t("title")}
       </h2>
-      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">
-        {t("lead")}
-        {me.publicPostingLimited && ` ${t("limited")}`}
-      </p>
+      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {fresh.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48" />)
       ) : fresh.isError ? (
@@ -404,7 +400,6 @@ const cardValues = (extras: identity.ProfileExtras) => ({
 
 function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   const { t, i18n } = useTranslation(NS);
-  const limited = useMe()?.publicPostingLimited ?? false;
   const { base, save } = usePart(extras);
   const { data: prompts } = useQuery({
     queryKey: ["identity", "profile-prompts"],
@@ -438,8 +433,8 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
   };
   const used = new Set(cards.map((c) => c.promptId));
   const available = (prompts?.prompts ?? []).filter((p) => !used.has(p.id));
-  const audienceOptions = (current: string) => [
-    ...offeredAudiences(limited, current).map((name) => ({
+  const audienceOptions = [
+    ...AUDIENCES.map((name) => ({
       value: name,
       label: t(`audience.${name}`),
     })),
@@ -534,7 +529,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                                   label={t("whoSees")}
                                   value={audience}
                                   onChange={change}
-                                  options={audienceOptions(audience)}
+                                  options={audienceOptions}
                                 />
                               )}
                             </field.Control>
@@ -573,7 +568,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
                     icon={<Plus className="size-4" />}
                     disabled={cards.length >= MAX_CARDS}
                     onClick={() => {
-                      list.pushValue(newCardDraft(picking, limited));
+                      list.pushValue(newCardDraft(picking));
                       setPicking("");
                     }}
                   >

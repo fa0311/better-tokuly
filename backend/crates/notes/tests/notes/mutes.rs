@@ -208,13 +208,6 @@ async fn trends_resist_fresh_accounts_and_split_by_language() {
         listed.notes.into_iter().map(|n| n.text).filter(|t| t.contains(&stem)).collect::<Vec<_>>()
     };
     assert_eq!(trending().await, vec![hot.text.clone()]);
-    // An author under 16 is not shown to everyone, whatever the ranking still holds.
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
-        .bind(a.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    assert!(trending().await.is_empty());
 }
 
 #[tokio::test]

@@ -55,13 +55,6 @@ async fn requested_audience(
                 .await?;
         return Ok(Some((video.visibility, video.circle_id, planned)));
     };
-    // A video keeps the audience it has (edits resend it); only a change is
-    // settled.
-    let visibility = if visibility == video.visibility {
-        visibility
-    } else {
-        access::settled_visibility(core, video.owner_id, visibility).await?
-    };
     let circle_id = access::chosen_circle(core, video.owner_id, visibility, parse_opt_id(circle_id)?).await?;
     let allow_link = allow_link.unwrap_or(video.allow_link);
     let planned = videos::PlannedAudience::read(core, video, visibility, circle_id, allow_link).await?;
@@ -143,14 +136,8 @@ impl VideoService for Video {
             let category = req.category.map(validate::category).transpose()?;
             let game = req.game.as_deref().map(validate::game).transpose()?;
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
-            // As with the visibility, only a change is settled for the owner's age.
-            let allow_link = match req.allow_link {
-                Some(true) if !video.allow_link => Some(access::settled_open(core, video.owner_id, true).await?),
-                asked => asked,
-            };
+            let allow_link = req.allow_link;
             let audience = requested_audience(core, &video, visibility, &req.circle_id, allow_link).await?;
-            // As settled for the owner's age (under 16: never public).
-            let visibility = visibility.and(audience.as_ref().map(|(visibility, _, _)| *visibility));
             let circle_id = audience.as_ref().map(|(_, circle_id, _)| *circle_id);
             let duration = video.is_ready().then_some(video.duration_seconds);
             let chapters = req.chapters.into_option().map(|list| validate::chapters(&list.chapters, duration)).transpose()?;
@@ -267,7 +254,6 @@ impl VideoService for Video {
             let visibility = req.visibility.map(explicit_visibility).transpose()?;
             let audience = requested_audience(core, &video, visibility, &req.circle_id, None).await?;
             let publish_at = req.publish_at.as_option().map(from_ts);
-            let proof = access::publishing_proof(core, video.owner_id).await?;
             let shown = match &audience {
                 Some((visibility, _, _)) => {
                     let viewers = assets::Audience::with_visibility(*visibility);
@@ -310,7 +296,7 @@ impl VideoService for Video {
                     videos::announce_visibility_in(&mut tx, &video, &row, planned).await?;
                 }
             } else {
-                videos::request_publish_in(core, &mut tx, &row, publish_at, proof).await?;
+                videos::request_publish_in(core, &mut tx, &row, publish_at).await?;
             }
             tx.commit().await?;
             if narrowed {
@@ -455,7 +441,7 @@ impl VideoService for Video {
                 .bind(&short_ids)
                 .fetch_all(&self.core.db)
                 .await?;
-            viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
+            viewer.drop_locked(&self.core, &mut rows, VideoRow::lock_facts).await?;
             let order = |row: &VideoRow| {
                 references
                     .iter()

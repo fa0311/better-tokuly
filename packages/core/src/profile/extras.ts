@@ -52,17 +52,6 @@ export function audiencesOf(extras: identity.ProfileExtras | undefined): ExtrasA
   ) as ExtrasAudiences;
 }
 
-/**
- * The audiences someone may choose. Under 16 (`Me.publicPostingLimited`) what is stored as "everyone"
- * reaches only followers and friends, so it is not offered; one already chosen stays.
- */
-export function offeredAudiences(
-  publicPostingLimited: boolean,
-  current: AudienceName | string,
-): readonly AudienceName[] {
-  return AUDIENCES.filter((name) => !publicPostingLimited || name !== "PUBLIC" || name === current);
-}
-
 /** A question card's audience as one value of a select: an audience name, or `circle:<id>`. */
 export function cardAudienceValue(audience: common.AudienceRef | undefined): string {
   return audience?.visibility === common.Visibility.CIRCLE && audience.circleId
@@ -104,14 +93,14 @@ export function cardDraftOf(card: identity.ProfileQaCard): CardDraft {
   };
 }
 
-/** A card just added; under 16 it starts with followers, as nothing goes to everyone. */
-export function newCardDraft(promptId: string, publicPostingLimited: boolean): CardDraft {
+/** A card just added. */
+export function newCardDraft(promptId: string): CardDraft {
   return {
     id: "",
     promptId,
     question: "",
     answer: "",
-    audience: publicPostingLimited ? "FOLLOWERS" : "PUBLIC",
+    audience: "PUBLIC",
     hidden: false,
   };
 }

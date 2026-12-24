@@ -30,7 +30,7 @@ const changes = (patch: Partial<StreamForm>, status = StreamStatus.UPCOMING, str
 };
 
 describe("the form of a stream", () => {
-  it("starts a new one for everyone, for followers under 16, at the next full hour", () => {
+  it("starts a new one for everyone, at the next full hour", () => {
     const now = Date.UTC(2026, 11, 23, 9, 40);
     const form = streamForm(undefined, ZONE, { now });
     expect(form).toMatchObject({
@@ -40,9 +40,6 @@ describe("the form of a stream", () => {
       time: "20:00",
       autoArchive: true,
     });
-    expect(streamForm(undefined, ZONE, { limited: true, now }).visibility).toBe(
-      Visibility.FOLLOWERS,
-    );
     expect(streamToCreate(form, ZONE).scheduledAt).toBeUndefined();
     expect(streamToCreate({ ...form, scheduled: true }, ZONE).scheduledAt).toEqual(
       timestampFromMs(Date.UTC(2026, 11, 23, 11)),

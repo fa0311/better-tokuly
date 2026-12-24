@@ -84,7 +84,7 @@ describe("what a save of the profile book sends", () => {
   });
 
   it("one card for a question of the bank answered on both devices", async () => {
-    const draft = { ...newCardDraft("dream", false), answer: "mine" };
+    const draft = { ...newCardDraft("dream"), answer: "mine" };
     const { request } = await sent(
       extrasOf({}),
       { qaCards: cardList([draft]) },

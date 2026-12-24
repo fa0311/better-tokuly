@@ -30,12 +30,11 @@ export function askToPublish(onMap: boolean): Partial<UploadDetails> {
   return { publish: true, onMap, askedAt: Date.now() };
 }
 
-export function newUploadDetails(limited: boolean): UploadDetails {
+export function newUploadDetails(): UploadDetails {
   return {
     title: "",
     description: "",
-    // Under 16 nothing is open to everyone.
-    visibility: limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC,
+    visibility: common.Visibility.PUBLIC,
     circleId: "",
     audienceChosen: false,
     publish: false,

@@ -227,7 +227,7 @@ impl ShortService for Shorts {
                     rows.push(row);
                 }
             }
-            viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+            viewer.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
             ok(BatchGetShortsResponse { shorts: hydrate::shorts(self, &viewer, &rows).await?, ..Default::default() })
         })
         .await

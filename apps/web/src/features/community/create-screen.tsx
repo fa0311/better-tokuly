@@ -14,7 +14,6 @@ import { toast } from "sonner";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { communityClient, NS, useMyCommunities } from "./api";
 import { CommunityFields } from "./community-form";
 import { Notice } from "./parts";
@@ -26,10 +25,9 @@ export function CreateCommunityScreen() {
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
   const atLimit = mine.maxOwned > 0 && mine.ownedCount >= mine.maxOwned;
-  const limited = useMe()?.publicPostingLimited ?? false;
 
   const form = useAppForm({
-    defaultValues: emptyDraft(limited),
+    defaultValues: emptyDraft(),
     onSubmit: async ({ value, formApi }) => {
       try {
         const { community } = await communityClient().createCommunity({
@@ -54,9 +52,7 @@ export function CreateCommunityScreen() {
 
   return (
     <Page title={t("create.title")} back="/communities">
-      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">
-        {t(limited ? "create.leadLimited" : "create.lead")}
-      </p>
+      <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("create.lead")}</p>
       {atLimit && (
         <Notice tone="warn" className="mb-4">
           {t("create.limit", { count: mine.maxOwned })}

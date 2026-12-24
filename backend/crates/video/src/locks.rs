@@ -12,7 +12,7 @@
 //! search documents follow, and every published open video whose reach
 //! changed gets a `video.video.visibility_changed`, so notifications and
 //! feed entries of people outside the new audience are withdrawn. Reads do
-//! not wait for this: they ask whether the owner is closed
+//! not wait for this: they ask whether the owner is locked
 //! ([`crate::access::Viewer::reaches_now`]), which covers the time until the
 //! copy catches up.
 //!

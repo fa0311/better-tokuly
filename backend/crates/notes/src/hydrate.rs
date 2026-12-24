@@ -13,17 +13,15 @@ use tokuly_proto::{
     common::{Image, StampRef, UserSummary},
     media::Attachment,
     notes::{
-        ChannelRef, Note, NoteViewerState, PlaceTag, Poll, QuotedNote, RenoteInfo, ReplyTarget, RichText,
-        TimelineEntry, text_inline::Inline,
+        ChannelRef, Note, NoteViewerState, Poll, QuotedNote, RenoteInfo, ReplyTarget, RichText, TimelineEntry,
+        text_inline::Inline,
     },
 };
-
-use tokuly_social::reach;
 
 use crate::{
     Notes, channels, editing, markup,
     model::{NOTE_COLUMNS, NoteRow},
-    visibility::{CIRCLE, FOLLOWERS, PRIVATE, PUBLIC, Viewer, sees_note},
+    visibility::{CIRCLE, FOLLOWERS, PRIVATE, Viewer, sees_note},
 };
 
 /// Whether `viewer` may renote `note` (which they can see): anyone a note
@@ -63,8 +61,6 @@ struct Context<'a> {
     referenced: HashMap<Uuid, NoteRow>,
     liked: HashSet<Uuid>,
     renoted: HashSet<Uuid>,
-    /// Authors among the shown notes whose place tag everyone may see.
-    place_taggers: HashSet<Uuid>,
     /// What the shown notes carry, as it is now.
     attachments: HashMap<Uuid, Vec<Attachment>>,
 }
@@ -91,15 +87,6 @@ impl Context<'_> {
             _ => {}
         });
         body
-    }
-
-    /// The note's place tag as the viewer gets it. On a note everyone may
-    /// see it is shown only while the author may tag a place publicly
-    /// (the reach policy, from 18); the author always sees their own.
-    fn place(&self, row: &NoteRow) -> Option<PlaceTag> {
-        let shown =
-            row.visibility != PUBLIC || self.viewer.is(row.author_id) || self.place_taggers.contains(&row.author_id);
-        row.place().filter(|_| shown)
     }
 
     /// `row` as a `Note`. `with_quote` is false for a note shown inside
@@ -133,7 +120,7 @@ impl Context<'_> {
             text: row.text.clone(),
             attachments: self.attachments.get(&row.id).cloned().unwrap_or_default(),
             stamp: row.stamp_id.and_then(|id| self.stamps.get(&id).cloned()).into(),
-            place: self.place(row).into(),
+            place: row.place().into(),
             // Members of a custom circle are never told about it.
             visibility: if row.visibility == CIRCLE && !self.viewer.is(row.author_id) {
                 FOLLOWERS.into()
@@ -255,14 +242,7 @@ impl Notes {
         let mut emoji_names: Vec<String> = shown.iter().flat_map(|row| markup::facts(&row.body()).emoji).collect();
         emoji_names.sort();
         emoji_names.dedup();
-        let mut place_authors: Vec<Uuid> = shown
-            .iter()
-            .filter(|row| row.visibility == PUBLIC && row.place_name.is_some() && !viewer.is(row.author_id))
-            .map(|row| row.author_id)
-            .collect();
-        place_authors.sort();
-        place_authors.dedup();
-        let (users, stamps, channels, polls, emoji, muted_threads, place_taggers) = tokio::try_join!(
+        let (users, stamps, channels, polls, emoji, muted_threads) = tokio::try_join!(
             tokuly_identity::summaries(core, &user_ids),
             tokuly_stamp::stamp_refs(core, &stamp_ids),
             channels::refs(core, &channel_ids),
@@ -274,7 +254,6 @@ impl Notes {
                 tokuly_emoji::catalog::resolve(core, &emoji_names).await
             },
             self.muted_thread_roots(viewer, &shown),
-            reach::public_place_taggers_among(core, &place_authors),
         )?;
         let (liked, renoted) = match viewer.id {
             Some(user_id) => {
@@ -307,7 +286,6 @@ impl Notes {
             referenced,
             liked,
             renoted,
-            place_taggers,
             attachments,
         })
     }

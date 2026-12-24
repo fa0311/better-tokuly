@@ -926,7 +926,6 @@ impl Spaces {
         self.visible_space(Some(host), space_id).await?;
         self.limit(Limit::Moderate, host).await?;
         // Asked before the transaction; the room's audience is read under its lock.
-        let may_host_publicly = self.may_host_publicly(target).await?;
         let handed: AppResult<SpaceRow> = async {
             let mut tx = self.core.db.begin().await?;
             let space = lock_space(&mut tx, space_id).await?;
@@ -951,13 +950,6 @@ impl Spaces {
             }
             if !rules::on_stage(successor.role) && space.speaker_count >= self.cfg.max_speakers {
                 return Err(stage_full());
-            }
-            // A room everyone can find is hosted by someone who may open one.
-            if space.is_public() && !may_host_publicly {
-                return Err(AppError::denied(
-                    "NEW_HOST_NOT_ALLOWED",
-                    "this person cannot host a room that is open to everyone",
-                ));
             }
             let handed = self.hand_over(&mut tx, &space, target).await?;
             tx.commit().await?;

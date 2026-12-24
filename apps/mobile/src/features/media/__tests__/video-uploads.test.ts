@@ -77,7 +77,7 @@ function signIn(sessionId: string, apiObject: object) {
 }
 
 const words = { title: "文化祭", description: "1日目" };
-const draft = { channelId: "ch1", ...newUploadDetails(false), ...words };
+const draft = { channelId: "ch1", ...newUploadDetails(), ...words };
 const refuse = (reason: string) => () => {
   throw new ConnectError(reason, Code.InvalidArgument, new Headers({ "x-tokuly-error": reason }));
 };
@@ -134,7 +134,7 @@ describe("a video upload", () => {
         }),
     );
     const id = await submitPost(
-      { kind: "video", videoDraft: { channelId: "ch1", ...newUploadDetails(false) } },
+      { kind: "video", videoDraft: { channelId: "ch1", ...newUploadDetails() } },
       [file],
     );
     await settled();

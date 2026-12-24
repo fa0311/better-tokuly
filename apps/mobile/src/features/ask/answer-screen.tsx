@@ -3,9 +3,9 @@ import type { ask } from "@tokuly/api";
 import {
   ANSWER_AUDIENCES,
   ANSWER_MAX,
-  answerAudiences,
   charCount,
   dropFromInbox,
+  firstAnswerAudience,
   refreshAnswers,
 } from "@tokuly/core/ask";
 import { router } from "expo-router";
@@ -60,9 +60,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const { offered, initial } = answerAudiences(limited, existing?.audience);
-  const [audience, setAudience] = useState(initial);
+  const [audience, setAudience] = useState(firstAnswerAudience(existing?.audience));
   const [sending, setSending] = useState(false);
   const map = useOnTheMap();
   const attached = Boolean(existing?.image || existing?.stamp);
@@ -125,7 +123,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
           accessibilityRole="radiogroup"
           className="flex-row gap-1 rounded-full bg-surface-3 p-1"
         >
-          {offered.map(({ key }) => {
+          {ANSWER_AUDIENCES.map(({ key }) => {
             const active = key === audience;
             return (
               <Pressable
@@ -151,11 +149,6 @@ function AnswerForm({ question }: { question: ask.Question }) {
           })}
         </View>
         <Text className="px-2 text-xs text-ink-soft">{t(`answer.audiences.${audience}Hint`)}</Text>
-        {limited && (
-          <Text testID="ask-audience-limited" className="px-2 text-xs text-ink-faint">
-            {t("answer.audiences.limited")}
-          </Text>
-        )}
       </Field>
       {/* Where it was given is where it is first given: an edit moves nothing. */}
       {!existing && <OnTheMapSwitch place={map} disabled={sending} />}

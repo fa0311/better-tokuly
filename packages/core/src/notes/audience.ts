@@ -32,28 +32,6 @@ export const AUDIENCE_OPTIONS: readonly AudienceOption[] = [
 ];
 
 /**
- * The audiences someone may choose: under 16 (`Me.publicPostingLimited`) a
- * note reaches followers at most, so "public" is not offered.
- */
-export function audienceOptionsFor(publicPostingLimited: boolean): readonly AudienceOption[] {
-  return publicPostingLimited
-    ? AUDIENCE_OPTIONS.filter((candidate) => candidate.key !== "public")
-    : AUDIENCE_OPTIONS;
-}
-
-/**
- * Whether a note may carry a place tag: under 18 (`Me.minor`) a note everyone sees carries none
- * (the server refuses it). Under 16 a public note is posted for followers, so it keeps the place.
- * `me` unknown yet counts as a minor.
- */
-export function placeOffered(
-  me: { minor: boolean; publicPostingLimited: boolean } | null | undefined,
-  publicNote: boolean,
-): boolean {
-  return !publicNote || (me ? !me.minor || me.publicPostingLimited : false);
-}
-
-/**
  * Whether what is written goes into a channel, where every note is public and the audience chosen
  * does not apply: posted from the channel, or answering a note in one (the server keeps the reply there).
  */

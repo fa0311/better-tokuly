@@ -43,16 +43,9 @@ export const ANSWER_AUDIENCES = [
 ] as const;
 export type AnswerAudienceKey = (typeof ANSWER_AUDIENCES)[number]["key"];
 
-/**
- * The audiences someone may choose for an answer, and the one the form starts with: under 16
- * (`Me.publicPostingLimited`) an answer for everyone is stored for friends, on every save, so it is
- * not offered, also for an answer that was public before.
- */
-export function answerAudiences(publicPostingLimited: boolean, current?: ask.AnswerAudience) {
-  const offered = ANSWER_AUDIENCES.filter(({ key }) => !publicPostingLimited || key !== "public");
-  const initial = offered.find(({ value }) => value === current) ?? offered[0];
-  return { offered, initial: (initial?.key ?? "private") as AnswerAudienceKey };
-}
+/** The audience the form of an answer starts with: the answer's own, or everyone. */
+export const firstAnswerAudience = (current?: ask.AnswerAudience): AnswerAudienceKey =>
+  ANSWER_AUDIENCES.find(({ value }) => value === current)?.key ?? "public";
 
 /** The public page of a box on `origin`: what a share link and the image card point at. */
 export function boxShareUrl(handle: string, origin: string): string {

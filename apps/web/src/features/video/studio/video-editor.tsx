@@ -37,7 +37,7 @@ import {
 import { toLocalInput } from "../format";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
-import { type Audience, AudienceFields, useFirstAudience } from "./audience-fields";
+import { type Audience, AudienceFields } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
 import { FormSection, ProcessingProgress, VideoStateChips } from "./shared";
@@ -483,7 +483,7 @@ function PublishDialog({
   onPublished(updated: video.Video | undefined): void;
 }) {
   const { t } = useTranslation("video");
-  const first = useFirstAudience();
+  const first = common.Visibility.PUBLIC;
   const map = useOnTheMap();
   // "Publish" on a video that is still private means: show it to people.
   const [audience, setAudience] = useState<Audience>({

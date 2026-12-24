@@ -1,13 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { stamp } from "@tokuly/api";
-import {
-  keptFromStore,
-  PACK_FILTERS,
-  type PackFilter,
-  type PackListing,
-  stampKeys,
-} from "@tokuly/core/stamps";
+import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -155,7 +149,6 @@ function CreatorCard({
   loading: boolean;
 }) {
   const { t } = useTranslation("stamps");
-  const kept = keptFromStore(useMe());
   if (loading || !profile) {
     // The card of someone who has made nothing yet, so what is under it stays where it is.
     return (
@@ -206,11 +199,7 @@ function CreatorCard({
             {profile.trusted ? t("studio.trusted") : t("studio.reviewed")}
           </p>
           <p className="text-sm leading-snug text-ink-soft">
-            {kept
-              ? t("studio.keptFromStore")
-              : profile.trusted
-                ? t("studio.trustedHint")
-                : t("studio.reviewedHint")}
+            {profile.trusted ? t("studio.trustedHint") : t("studio.reviewedHint")}
           </p>
         </div>
       </div>

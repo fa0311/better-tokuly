@@ -9,7 +9,6 @@ import { Dialog } from "#/components/ui/dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
 
@@ -35,10 +34,7 @@ export function StartPartyDialog({
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  // Under 16 a host lets no guests in, so there is nothing to choose.
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const [guests, setGuests] = useState(true);
-  const allowGuests = guests && !limited;
+  const [allowGuests, setGuests] = useState(true);
 
   const start = useMutation({
     mutationFn: () =>
@@ -84,18 +80,14 @@ export function StartPartyDialog({
         <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
         <p className="line-clamp-2 min-w-0 flex-1 text-sm font-black">{summary.title}</p>
       </div>
-      {limited ? (
-        <p className="mt-3 text-xs text-ink-soft">{t("party.guestsLimited")}</p>
-      ) : (
-        <div className="mt-3">
-          <SwitchRow
-            label={t("party.allowGuests")}
-            hint={t("party.allowGuestsHint")}
-            checked={allowGuests}
-            onChange={setGuests}
-          />
-        </div>
-      )}
+      <div className="mt-3">
+        <SwitchRow
+          label={t("party.allowGuests")}
+          hint={t("party.allowGuestsHint")}
+          checked={allowGuests}
+          onChange={setGuests}
+        />
+      </div>
     </Dialog>
   );
 }

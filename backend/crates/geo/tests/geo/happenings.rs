@@ -195,15 +195,8 @@ async fn a_place_somebody_named_follows_the_thing() {
     assert_eq!((shown.source, shown.place_name.as_str()), (WhereSource::WHERE_SOURCE_NAMED_PLACE.into(), "喫茶店"));
     assert!(at(spot_of(&seen[0]), venue));
 
-    // Everyone sees a public note; its place only when its author is of age.
     let public = named(ActivityAudience::Public).await;
     assert_eq!(ctx.on_map(&ren).await, [public, friends]);
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
-        .bind(aoi.id)
-        .execute(&core.db)
-        .await
-        .unwrap();
-    assert_eq!(ctx.on_map(&ren).await, [friends]);
 }
 
 #[tokio::test]

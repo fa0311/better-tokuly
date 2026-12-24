@@ -4,9 +4,9 @@ import {
   ANSWER_AUDIENCES,
   ANSWER_MAX,
   type AnswerAudienceKey,
-  answerAudiences,
   charCount,
   dropFromInbox,
+  firstAnswerAudience,
   refreshAnswers,
 } from "@tokuly/core/ask";
 import { Globe, Lock, Smile, Users, X } from "lucide-react";
@@ -18,7 +18,6 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { boxClient } from "./api";
 import {
   Counter,
@@ -46,9 +45,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const queryClient = useQueryClient();
   const existing = question.answer;
   const [text, setText] = useState(existing?.text ?? "");
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const { offered, initial } = answerAudiences(limited, existing?.audience);
-  const [audience, setAudience] = useState(initial);
+  const [audience, setAudience] = useState(firstAnswerAudience(existing?.audience));
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.
   const [keepImage, setKeepImage] = useState(Boolean(existing?.image));
@@ -198,16 +195,13 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
             label={t("answer.audience")}
             value={audience}
             onChange={setAudience}
-            options={offered.map(({ key }) => ({
+            options={ANSWER_AUDIENCES.map(({ key }) => ({
               value: key,
               label: t(`answer.audiences.${key}`),
               hint: t(`answer.audiences.${key}Hint`),
               icon: AUDIENCE_ICONS[key],
             }))}
           />
-          {limited && (
-            <p className="mt-1 px-2 text-xs text-ink-faint">{t("answer.audiences.limited")}</p>
-          )}
         </div>
         {/* Where it was given is where it is first given: an edit moves nothing. */}
         {!existing && <OnTheMapSwitch place={map} />}

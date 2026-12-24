@@ -55,16 +55,12 @@ that `live` and `shorts` build on.
   reference parser, `@tokuly/core/video` `parseCues`), both into the same
   `CueNode` tree; any other tag is dropped and its text kept. Both start on
   the language chosen last on the device or browser, else the default track.
-- Playlists are public, unlisted, for followers or private. Their audience is
-  settled by the rule of videos ([Audiences](#audiences)): under 16, and without
-  a birthdate, a public or unlisted one is stored for followers. A channel's page
+- Playlists are public, unlisted, for followers or private. Their audience
+  follows the rule of videos ([Audiences](#audiences)). A channel's page
   lists its public playlists, and those for followers to followers. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
 - Watch parties: host-controlled synchronized playback with party chat, a
-  seat limit and guests by link (a host under 16, or without a birthdate, cannot
-  let guests in: `access::settled_open`, as `allow_link`; a party that passes to
-  such a host closes to guests in the same transaction, and who is in stays:
-  `party::close_to_guests_in`). A party ends when its video's audience
+  seat limit and guests by link. A party ends when its video's audience
   narrows, when the host is gone, or after its lifetime.
 - Creator analytics describe an audience only above a minimum number of
   distinct viewers, so reports cannot be compared to expose one person.
@@ -79,47 +75,33 @@ block and never content of a suspended account.
 
 | Visibility | Who besides the owner may watch |
 |---|---|
-| `PUBLIC`, `NO_FEED`, `UNLISTED` | everyone with the link; for a **closed** owner only followers and friends |
+| `PUBLIC`, `NO_FEED`, `UNLISTED` | everyone with the link; for a **locked** owner only followers and friends |
 | `FOLLOWERS` | followers and friends |
-| `FRIENDS` | friends; with `allow_link` anyone with the link (a closed owner's: followers and friends) |
+| `FRIENDS` | friends; with `allow_link` anyone with the link (a locked owner's: followers and friends) |
 | `CLOSE_FRIENDS` | the owner's close friends who still are a friend or follower |
 | `CIRCLE` (`circle_id`) | members of that circle; to everyone but the owner it reads as `FOLLOWERS`, so members never learn about the circle |
 | `PRIVATE` | nobody |
 
-- An owner is **closed** while their account is locked, or while they may not post publicly today (under 16, or no
-  birthdate). It is asked at every read (`tokuly_social::graph::closed_among`), one question for all owners on a
-  page, and only about what a viewer reaches as anyone would: a tie to the owner answers without it. The lock is also
-  copied to the rows (`owner_locked`) for the SQL of listings; the owner's limit is stored nowhere, so content from
-  before the rule opens again by itself with a birthdate or at 16. Listings, single reads by ID or link, the
+- Whether an owner is **locked** is asked at every read (`tokuly_social::graph::locked_among`), one question for all
+  owners on a page, and only about what a viewer reaches as anyone would: a tie to the owner answers without it. The
+  lock is also copied to the rows (`owner_locked`) for the SQL of listings. Listings, single reads by ID or link, the
   channel's page and its sections, playlists, link cards and share pages (the subject resolver), announcements to
   subscribers, clips and shorts posted from clips all follow it. A notification delivered while the content was open
-  stays in the inbox (a lock withdraws it, by its event); it opens nothing.
-- Under 16 (and without a birthdate) nothing an owner posts is open to everyone: `PUBLIC`, `NO_FEED` and `UNLISTED`
-  are stored as `FOLLOWERS` when a video, short or stream is created or its visibility changes
-  (`access::settled_visibility`, by `tokuly_social::reach::may_post_publicly` and the age today), silently, so older
-  app builds keep posting; `allow_link` of a `FRIENDS` video is not turned on (`access::settled_open`). Content
-  keeps the audience it is stored with (an edit that resends it changes nothing), which reaches followers and friends
-  while the owner is limited, as above; `Me.public_posting_limited` tells
-  the studios, which offer no open audience. Turning 16 lifts it.
-- The same rule applies again when something goes out: a scheduled video, "publish now", an upload that becomes READY
-  (`access::visibility_at_publishing!`; the age is read before the transaction as `access::publishing_proof`, and the
-  statement compares it with the row's owner).
-- Trending, home, related and recommended channels leave out public content of closed owners, for their followers too,
+  is withdrawn by the lock's event.
+- Trending, home, related and recommended channels leave out public content of locked owners, for their followers too,
   asked once per batch (`access::keep_for_everyone`). Followers and friends still get it in their own feeds; a
   subscription is not a tie, so a subscriber who does not follow loses it.
-- While the owner is limited, a channel's `description` and `links` are empty for everyone but the owner, followers and
-  friends (`channels::to_proto`), as the profile's fields are.
 - A circle must be one of the owner's when the content is saved
   (`CIRCLE_NOT_FOUND`, `CIRCLE_REQUIRED`); a deleted circle reaches nobody.
 - Only content of unlocked owners is in search, trending, recommendations
   and other lists for everyone. A lock applies at the next read; an unlock
   when `social.follow.settings_changed` is handled.
-- The channel of a closed owner stays visible but looks empty to anyone
+- The channel of a locked owner stays visible but looks empty to anyone
   who is neither owner, follower nor friend: no videos, shorts, streams,
   trailer, playlists or video count, and it is not recommended. View and
   subscriber counts stay real (a fixed 0 would mark it). A stranger who
   subscribed keeps the subscription and hears of nothing until it opens.
-- Public and unlisted playlists of a closed owner reach only followers and
+- Public and unlisted playlists of a locked owner reach only followers and
   friends and leave search.
 
 ## For other domains

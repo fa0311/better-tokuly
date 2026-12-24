@@ -16,20 +16,20 @@ use tokuly_core::{
     prelude::*,
     presence,
     subject::MapEntry,
-    wheres::{MapLayer, Source, SubjectKey, Where},
+    wheres::{MapLayer, SubjectKey, Where},
 };
 use tokuly_geo::wheres::Nearby;
 use tokuly_proto::{
     common::SubjectType,
     feed::{feed_event::Event as Push, *},
 };
-use tokuly_social::{graph, reach};
+use tokuly_social::graph;
 
 use crate::{
     Feed,
     activity::{
-        AUDIENCE_FRIENDS, AUDIENCE_PRIVATE, AUDIENCE_PUBLIC, ActivityRow, Reader, activity_columns, author_active,
-        kind_shown, push_not_involving, to_activity,
+        AUDIENCE_FRIENDS, AUDIENCE_PRIVATE, ActivityRow, Reader, activity_columns, author_active, kind_shown,
+        push_not_involving, to_activity,
     },
     activity_svc::time_range,
 };
@@ -94,9 +94,6 @@ impl Feed {
             .filter_map(|row| row.subject_type.zip(row.subject_id))
             .collect();
         let withheld = self.core.subjects.withheld_by_source(made, reader.viewer).await?;
-        let open: Vec<Uuid> =
-            rows.iter().filter(|row| row.audience == AUDIENCE_PUBLIC).map(|row| row.user_id).collect();
-        let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
         let logged: HashSet<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
         let others = wheres.iter().filter(|place| !logged.contains(&place.id)).filter_map(|place| place.subject);
         let mut unlogged = self.core.subjects.map_entries(others, viewer, reader.beyond_log.as_ref()).await?;
@@ -116,7 +113,6 @@ impl Feed {
                 let entry = unlogged.remove(&place.subject?)?;
                 Some(OnMap { row: only_on_map(&place, entry), place })
             })
-            .filter(|item| shown_on(&item.row, &item.place, viewer, &taggers))
             .collect())
     }
 
@@ -218,14 +214,14 @@ impl Feed {
     }
 
     /// The reader's own reel is what friends see of it: nothing without a
-    /// friend, and without a place they may not tag for everyone.
+    /// friend.
     async fn keep_shown_to_friends(&self, reader: &Reader, items: &mut Vec<OnMap>) -> AppResult<()> {
         let Some(viewer) = reader.viewer.filter(|viewer| items.iter().any(|item| item.row.user_id == *viewer)) else {
             return Ok(());
         };
-        let seen = !graph::friend_ids(&self.core, viewer).await?.is_empty();
-        let taggers = reach::public_place_taggers_among(&self.core, &[viewer]).await?;
-        items.retain(|item| item.row.user_id != viewer || (seen && shown_to_friends(&item.row, &item.place, &taggers)));
+        if graph::friend_ids(&self.core, viewer).await?.is_empty() {
+            items.retain(|item| item.row.user_id != viewer);
+        }
         Ok(())
     }
 
@@ -341,18 +337,6 @@ fn only_on_map(place: &Where, entry: MapEntry) -> ActivityRow {
         data: serde_json::Value::Null,
         occurred_at: place.at,
     }
-}
-
-/// Whether an entry's place goes with it: a place named on an entry everyone
-/// may see only while its author may tag one publicly (the reach policy,
-/// from 18). The author always has their own.
-pub(crate) fn shown_on(row: &ActivityRow, place: &Where, viewer: Uuid, public_taggers: &HashSet<Uuid>) -> bool {
-    row.user_id == viewer || shown_to_friends(row, place, public_taggers)
-}
-
-/// [`shown_on`] for everyone but the author.
-fn shown_to_friends(row: &ActivityRow, place: &Where, public_taggers: &HashSet<Uuid>) -> bool {
-    place.source != Source::NamedPlace || row.audience != AUDIENCE_PUBLIC || public_taggers.contains(&row.user_id)
 }
 
 #[protovalidate_buffa::connect_impl]

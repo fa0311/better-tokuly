@@ -6,8 +6,6 @@ use std::time::Duration;
 
 use common::*;
 use pb::{CommunityEvent, RemoveMemberRequest, RemoveMemberResponse};
-use tokuly_community::Sweep;
-use tokuly_core::jobs::Kind as _;
 use tokuly_realtime::testing::TestGateway;
 
 const PROMPTLY: Duration = Duration::from_secs(1);
@@ -81,42 +79,4 @@ async fn a_closed_community_lets_everyone_go() {
     let _: pb::DeleteCommunityResponse =
         ctx.call("CommunityService", "DeleteCommunity", Some(&owner), &delete).await.unwrap();
     assert_eq!(guest.unsubscribed(&topic, PROMPTLY).await.as_deref(), Some("TOPIC_CLOSED"));
-}
-
-#[tokio::test]
-async fn a_community_hidden_by_its_new_owners_age_lets_outsiders_and_search_go() {
-    let ctx = start().await;
-    let gateway = TestGateway::start(&ctx.app.core).await;
-    let owner = ctx.app.user("Owner").await;
-    let community = ctx.public(&owner).await;
-    let young = ctx.member(&owner, &community, "Young").await;
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
-        .bind(young.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let general = ctx.general(&owner, &community).await;
-    let thread = ctx.thread(&owner, &general, "みんなのスレ", "本文").await;
-    assert!(!ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null());
-    let topic = format!("community:{}", community.id);
-    let mut guest = gateway.client(None).await;
-    guest.subscribe(&[&topic]).await.unwrap();
-
-    // The owner's account is deleted; the member who inherits is under 16.
-    ctx.deliver("identity.user.deleted", Some(owner.id), serde_json::json!({ "user_id": owner.id })).await;
-    assert_eq!(guest.unsubscribed(&topic, PROMPTLY).await.as_deref(), Some("TOPIC_FORBIDDEN"));
-
-    // The sweep that takes its threads out of search was queued.
-    let stop = ctx.app.core.shutdown.child_token();
-    ctx.app.core.jobs.start_kind(Sweep::KIND, &stop);
-    let mut unlisted = false;
-    for _ in 0..50 {
-        unlisted = ctx.search_changes("thread", &thread.id).await.last().unwrap()["doc"].is_null();
-        if unlisted {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    stop.cancel();
-    assert!(unlisted, "threads of a hidden community are not found");
 }

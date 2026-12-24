@@ -158,7 +158,7 @@ impl Shorts {
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |kept| (kept.kept_at, kept.short.id));
-        viewer.drop_closed(&self.core, &mut rows, |kept| kept.short.lock_facts()).await?;
+        viewer.drop_locked(&self.core, &mut rows, |kept| kept.short.lock_facts()).await?;
         Ok((rows.into_iter().map(|kept| kept.short).collect(), info))
     }
 
@@ -182,7 +182,7 @@ impl Shorts {
             .fetch_all(&self.core.db)
             .await?;
         let info = page.finish(&mut rows, |kept| (kept.kept_at, kept.short.id));
-        viewer.drop_closed(&self.core, &mut rows, |kept| kept.short.lock_facts()).await?;
+        viewer.drop_locked(&self.core, &mut rows, |kept| kept.short.lock_facts()).await?;
         Ok((rows.into_iter().map(|kept| kept.short).collect(), info))
     }
 

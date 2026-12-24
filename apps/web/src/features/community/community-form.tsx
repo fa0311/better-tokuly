@@ -3,10 +3,9 @@ import { type common, community, media } from "@tokuly/api";
 import {
   type ArtDraft,
   CATEGORIES,
-  communityVisibilityLimited,
+  COMMUNITY_VISIBILITIES,
   emptyDraft,
   imageUrl,
-  offeredCommunityVisibilities,
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -34,7 +33,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { communityClient, NS } from "./api";
 import { SectionTitle } from "./parts";
 
@@ -59,11 +57,6 @@ export const CommunityFields = withForm({
   render: function CommunityFieldsRender({ form, current }) {
     const { t } = useTranslation(NS);
     const handle = useHandleValidators(current?.handle, communityHandle);
-    // Under 16 only a hidden community is offered (the server stores the others hidden); what it is now stays shown.
-    const limited = communityVisibilityLimited(useMe(), current);
-    const offered = offeredCommunityVisibilities(limited);
-    const visibilities =
-      current && !offered.includes(current.visibility) ? [current.visibility, ...offered] : offered;
     const [category, visibility] = useStore(form.store, (state) => [
       state.values.category,
       state.values.visibility,
@@ -156,7 +149,7 @@ export const CommunityFields = withForm({
                 {t("form.visibility")}
               </legend>
               <div className="flex flex-col gap-2">
-                {visibilities.map((value) => (
+                {COMMUNITY_VISIBILITIES.map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -178,9 +171,6 @@ export const CommunityFields = withForm({
                   </button>
                 ))}
               </div>
-              {limited && (
-                <p className="px-1 pt-1.5 text-sm text-ink-soft">{t("form.visibilityLimited")}</p>
-              )}
             </fieldset>
           )}
         </form.AppField>

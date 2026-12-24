@@ -191,9 +191,9 @@ describe("a new stream", () => {
     });
   });
 
-  it("is for followers where nothing may be posted to everyone, and never too long a title", () => {
-    const form = newStreamForm(null, "あ".repeat(120), ZONE, { limited: true });
-    expect(form.visibility).toBe(Visibility.FOLLOWERS);
+  it("is for everyone, and never too long a title", () => {
+    const form = newStreamForm(null, "あ".repeat(120), ZONE);
+    expect(form.visibility).toBe(Visibility.PUBLIC);
     expect(form.title).toHaveLength(100);
     expect(newStreamChat(null).audience).toBe(ChatAudience.EVERYONE);
     expect(audienceMissing({ ...form, visibility: Visibility.CIRCLE })).toBe(true);

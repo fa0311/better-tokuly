@@ -428,7 +428,7 @@ pub async fn open_among(
     let visitor = Viewer::anonymous();
     let mut rows = find_many(core, short_ids).await?;
     rows.retain(|row| access::can_watch(&visitor, &row.facts()));
-    visitor.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+    visitor.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
     let closed = hydrate::closed_clips(clips, &visitor, rows.iter()).await?;
     Ok(rows
         .iter()
@@ -458,7 +458,7 @@ pub(crate) async fn watchable_of(
     mut rows: Vec<ShortRow>,
 ) -> AppResult<Vec<ShortRow>> {
     rows.retain(|row| access::can_watch(viewer, &row.facts()));
-    viewer.drop_closed(core, &mut rows, ShortRow::lock_facts).await?;
+    viewer.drop_locked(core, &mut rows, ShortRow::lock_facts).await?;
     let withheld = hydrate::withheld_by_clip(clips, viewer, rows.iter()).await?;
     rows.retain(|row| !withheld.contains(&row.id));
     Ok(rows)
@@ -622,10 +622,9 @@ struct Media {
 impl Shorts {
     /// Creates a short and returns its ID. A short whose asset is already
     /// READY is published before this returns.
-    pub async fn create(&self, mut new: NewShort) -> AppResult<Uuid> {
+    pub async fn create(&self, new: NewShort) -> AppResult<Uuid> {
         let core = &self.core;
         let owner_id = new.channel.owner_id;
-        new.visibility = tokuly_video::access::settled_visibility(core, owner_id, new.visibility).await?;
         let owner = Viewer::load(core, Some(owner_id)).await?;
         let caption = validate_caption(&new.caption)?;
         let parsed = text::parse(&caption);
@@ -968,25 +967,21 @@ impl Shorts {
     async fn apply_ready(&self, short: &ShortRow, asset: &AssetRow, info: &VideoInfo) -> AppResult<()> {
         let core = &self.core;
         let context = listing::Context::load(self, short).await?;
-        // The audience is settled again as the short goes out.
-        let proof = tokuly_video::access::publishing_proof(core, short.owner_id).await?;
         let mut tx = core.db.begin().await?;
         // Until a cover of the creator's choosing exists, the poster stands in.
-        let updated: Option<Uuid> = sqlx::query_scalar(concat!(
+        let updated: Option<Uuid> = sqlx::query_scalar(
             "UPDATE shorts SET status = 2, processing_error = '', poster = $2, duration_seconds = $3, width = $4,
                     height = $5, published_at = now(),
-                    cover = CASE WHEN cover_asset_id IS NULL THEN $6 ELSE cover END, visibility = ",
-            tokuly_video::visibility_at_publishing!("$7"),
-            " WHERE id = $1 AND status = 1
+                    cover = CASE WHEN cover_asset_id IS NULL THEN $6 ELSE cover END
+             WHERE id = $1 AND status = 1
              RETURNING id",
-        ))
+        )
         .bind(short.id)
         .bind(&asset.image)
         .bind(info.duration_seconds)
         .bind(info.width)
         .bind(info.height)
         .bind(&asset.image)
-        .bind(proof.map(|proof| proof.user()))
         .fetch_optional(&mut *tx)
         .await?;
         if updated.is_none() {
@@ -1111,13 +1106,8 @@ pub struct ShortEdit {
 
 impl Shorts {
     /// Applies `edit` to a short of its owner and returns the new row.
-    pub async fn edit(&self, short: &ShortRow, mut edit: ShortEdit) -> AppResult<ShortRow> {
+    pub async fn edit(&self, short: &ShortRow, edit: ShortEdit) -> AppResult<ShortRow> {
         let core = &self.core;
-        // A short keeps the audience it has (edits resend it); only a change
-        // is settled.
-        if let Some(visibility) = edit.visibility.filter(|visibility| *visibility != short.visibility) {
-            edit.visibility = Some(tokuly_video::access::settled_visibility(core, short.owner_id, visibility).await?);
-        }
         let caption = edit.caption.as_deref().map(validate_caption).transpose()?;
         let rewritten = match &caption {
             Some(caption) => {

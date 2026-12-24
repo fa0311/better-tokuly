@@ -9,11 +9,9 @@ import { StartPartySheet } from "../party/start-sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
-/** Whether the person may not post publicly (under 16). */
-let mockLimited = false;
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
-  useMe: () => ({ user: { id: "me" }, publicPostingLimited: mockLimited }),
+  useMe: () => ({ user: { id: "me" } }),
 }));
 
 const summary = create(video.VideoSummarySchema, {
@@ -47,11 +45,5 @@ async function start() {
 }
 
 it("lets guests in unless the host turns it off", async () => {
-  mockLimited = false;
   expect(await start()).toEqual({ offered: true, allowed: true });
-});
-
-it("offers no guests under 16", async () => {
-  mockLimited = true;
-  expect(await start()).toEqual({ offered: false, allowed: false });
 });

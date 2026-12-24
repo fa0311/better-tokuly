@@ -88,8 +88,6 @@ export default {
     first: "コミュニティをつくる",
     title: "コミュニティをつくる",
     lead: "クラスでも、部活でも、推しでも。みんなが集まる場所をつくろう！あとからぜんぶ変えられるよ。",
-    /** Under 16, or without a birthdate: who gets in cannot be changed later. */
-    leadLimited: "クラスでも、部活でも、推しでも。みんなが集まる場所をつくろう！",
     action: "コミュニティをつくる！",
     done: "コミュニティができたよ！",
     limit:
@@ -107,8 +105,6 @@ export default {
     school: "学校のなまえ",
     schoolHint: "空っぽなら、プロフィールの学校になるよ",
     visibility: "だれが入れる？",
-    visibilityLimited:
-      "16歳になるまでと、誕生日を入れていないあいだは、招待した人だけの場所になるよ",
     tags: "タグ",
     tagsHint: "スペースで区切って10個まで",
     icon: "アイコン",

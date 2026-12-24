@@ -177,7 +177,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     assert_eq!(asked.state.waiting.reason, "ほんとは15歳です");
 
     let now = me(&app, &user).await;
-    assert!(now.minor && now.public_posting_limited);
+    assert!(now.minor);
     assert_eq!(now.birthdate, aged(30).to_string(), "what is on record is what is shown");
     assert_eq!(band(&app, &user).await, AgeBand::Child13To15);
     let settings = privacy(&app, &user).await;

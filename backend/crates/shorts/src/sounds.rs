@@ -161,11 +161,11 @@ pub async fn find(domain: &Shorts, viewer: &Viewer, sound_id: Uuid) -> AppResult
     Ok(find_many(domain, viewer, &[sound_id]).await?.remove(&sound_id))
 }
 
-/// Sound rows whose origin's owner reads as locked while they are closed
-/// right now (`tokuly_social::graph::closed_among`): such an owner's short is
+/// Sound rows whose origin's owner reads as locked while they are locked
+/// right now, whatever the copy says: such an owner's short is
 /// shown behind a sound to their followers and friends only. An origin posted
 /// from a clip is held to the clip as well, for `viewer`.
-async fn settle_closed(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
+async fn settle_locked(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>) -> AppResult<Vec<SoundRow>> {
     let core = &domain.core;
     let played_by = |row: &SoundRow| row.origin_clip_id.zip(row.origin_asset_id);
     let played: Vec<(Uuid, Uuid)> = rows.iter().filter_map(played_by).collect();
@@ -183,9 +183,9 @@ async fn settle_closed(domain: &Shorts, viewer: &Viewer, mut rows: Vec<SoundRow>
     if doubtful.is_empty() {
         return Ok(rows);
     }
-    let closed = tokuly_video::access::closed_among(core, doubtful).await?;
+    let locked = tokuly_video::access::locked_among(core, doubtful).await?;
     for row in &mut rows {
-        if row.origin_owner_id.is_some_and(|owner| closed.contains(&owner)) {
+        if row.origin_owner_id.is_some_and(|owner| locked.contains(&owner)) {
             row.origin_owner_locked = Some(true);
         }
     }
@@ -223,7 +223,7 @@ pub async fn find_many(domain: &Shorts, viewer: &Viewer, ids: &[Uuid]) -> AppRes
     }
     let rows: Vec<SoundRow> =
         sqlx::query_as(concat!(sound_select!(), " WHERE d.id = ANY($1)")).bind(ids).fetch_all(&domain.core.db).await?;
-    Ok(settle_closed(domain, viewer, rows).await?.into_iter().map(|row| (row.id, row)).collect())
+    Ok(settle_locked(domain, viewer, rows).await?.into_iter().map(|row| (row.id, row)).collect())
 }
 
 fn title_invalid(message: &'static str) -> AppError {
@@ -346,7 +346,7 @@ pub async fn suggest(domain: &Shorts, viewer: &Viewer, query: &str, limit: i64) 
     .bind(limit * 3)
     .fetch_all(&domain.core.db)
     .await?;
-    let rows = settle_closed(domain, viewer, rows).await?;
+    let rows = settle_locked(domain, viewer, rows).await?;
     Ok(rows.into_iter().filter(|sound| sound.reusable_by(viewer)).take(limit as usize).collect())
 }
 

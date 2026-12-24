@@ -39,7 +39,6 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::live::{EndReason, live_event::Event};
-use tokuly_social::graph::ContentAudience;
 use tokuly_video::channels;
 
 use crate::{
@@ -53,7 +52,7 @@ use crate::{
 };
 
 /// Whether the row says that anyone may watch the stream right now; whether
-/// its owner is closed today is not in it.
+/// its owner locked their account since is not in it.
 fn open_on_air(stream: &StreamRow) -> bool {
     stream.is_live() && access::open_to_everyone(stream.visibility, stream.owner_locked)
 }
@@ -148,41 +147,23 @@ pub(crate) struct Finished {
 impl Live {
     /// Puts an UPCOMING stream on air. Returns the stream when this call
     /// did it, `None` when it was not upcoming (any more).
-    ///
-    /// Its audience is settled now, not when it was scheduled: a stream open
-    /// to everyone of an owner who may not post publicly goes on air for
-    /// their followers.
     pub async fn go_live(&self, stream_id: Uuid) -> AppResult<Option<StreamRow>> {
         let core = &self.core;
         // Read before the transaction: while it holds the stream's row,
         // nothing asks the pool for a second connection.
         let Some(known) = streams::find_by_id(core, stream_id).await? else { return Ok(None) };
         let channel = channels::find_by_id(core, known.channel_id).await?;
-        let proof = tokuly_video::access::publishing_proof(core, known.owner_id).await?;
-        let followers = match proof {
-            Some(_) => None,
-            None => streams::audience_members(core, known.owner_id, ContentAudience::Followers).await?,
-        };
         let spot = core.wheres.here(known.owner_id, now(), known.on_map).await?;
         let mut tx = core.db.begin().await?;
         let Some(scheduled) = streams::lock(&mut tx, stream_id).await? else { return Ok(None) };
         if !scheduled.is_upcoming() {
             return Ok(None);
         }
-        sqlx::query(concat!(
-            "UPDATE live_streams SET status = 2, started_at = now(), encoder_lost_at = NULL, visibility = ",
-            tokuly_video::visibility_at_publishing!("$2"),
-            " WHERE id = $1"
-        ))
-        .bind(scheduled.id)
-        .bind(proof.map(|proof| proof.user()))
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("UPDATE live_streams SET status = 2, started_at = now(), encoder_lost_at = NULL WHERE id = $1")
+            .bind(scheduled.id)
+            .execute(&mut *tx)
+            .await?;
         let stream = streams::lock(&mut tx, stream_id).await?.ok_or_else(streams::not_found)?;
-        if stream.visibility != scheduled.visibility {
-            let visible_to = core_events::bounded_audience(followers.unwrap_or_default(), None);
-            streams::emit_visibility_changed_in(&mut tx, &stream, Some(visible_to)).await?;
-        }
         core_events::emit(
             &mut *tx,
             STREAM_STARTED,
@@ -447,7 +428,7 @@ impl Live {
                     // One question for the owners of all that is open by what
                     // the rows say, so that open streams cost nothing more.
                     let open = read.iter().filter(|stream| open_on_air(stream)).map(|stream| stream.owner_id);
-                    let closed = tokuly_video::access::closed_among(&self.core, open).await?;
+                    let closed = tokuly_video::access::locked_among(&self.core, open).await?;
                     for stream in read.iter().filter(|stream| !open_on_air(stream) || closed.contains(&stream.owner_id))
                     {
                         // The chat of a stream nothing told us is closed goes with it.

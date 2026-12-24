@@ -173,8 +173,7 @@ impl WatchPartyService for Video {
                 "the start position is outside the video"
             );
             core.cache.rate_limit(&format!("video-party-create:{user_id}"), 20, Duration::from_secs(3600)).await?;
-            // Guests are anyone with the link: not for a host under 16.
-            let allow_guests = access::settled_open(core, user_id, req.allow_guests.unwrap_or(true)).await?;
+            let allow_guests = req.allow_guests.unwrap_or(true);
 
             let mut tx = core.db.begin().await?;
             // One at a time per host, so the limit holds.
@@ -445,9 +444,6 @@ impl WatchPartyService for Video {
             let departure = party::remove_member_in(&mut tx, &row, &seat).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_LEFT).await;
-            if departure.closed_to_guests {
-                self.push_party_updated(party_id).await?;
-            }
             ok(LeavePartyResponse::default())
         })
         .await
@@ -600,11 +596,7 @@ impl WatchPartyService for Video {
                     .await?;
                 changed.push(target.id);
             }
-            let closed_to_guests = role == ROLE_HOST && party::close_to_guests_in(&mut tx, party_id, &target).await?;
             tx.commit().await?;
-            if closed_to_guests {
-                self.push_party_updated(party_id).await?;
-            }
 
             let seats = party::members(core, party_id).await?;
             let members = party::member_protos(core, &seats).await?;
@@ -667,9 +659,6 @@ impl WatchPartyService for Video {
             let departure = party::remove_member_in(&mut tx, &row, &target).await?;
             tx.commit().await?;
             party::announce_departure(core, &departure, PartyLeaveReason::PARTY_LEAVE_REASON_REMOVED).await;
-            if departure.closed_to_guests {
-                self.push_party_updated(party_id).await?;
-            }
             ok(RemovePartyMemberResponse::default())
         })
         .await
@@ -685,11 +674,7 @@ impl WatchPartyService for Video {
             let user_id = ctx.user_id()?;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let party_id = Uuid::parse_str(request.party_id.trim()).map_err(|_| party::not_found())?;
-            // A host under 16 cannot let guests in: the party stays as it is.
-            let wanted = match request.allow_guests {
-                Some(true) => access::settled_open(core, user_id, true).await?.then_some(true),
-                asked => asked,
-            };
+            let wanted = request.allow_guests;
             let mut tx = core.db.begin().await?;
             party::lock_open(&mut tx, party_id).await?;
             let me = party::seat_in(&mut tx, core, party_id, &Caller::User(user_id))

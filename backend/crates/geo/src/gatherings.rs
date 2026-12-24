@@ -25,13 +25,13 @@ use tokuly_core::{
     prelude::*,
 };
 use tokuly_proto::geo::{Gathering, GatheringMember, geo_event::Event};
-use tokuly_social::{InteractionKind, graph, reach};
+use tokuly_social::{InteractionKind, graph};
 
 use crate::{
     Geo,
     ctx::OwnerCtx,
     math::{self, Point},
-    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, StoredPlace, known_to_sql},
+    places::{LABEL_CUSTOM, PLACE_COLUMNS, PUBLIC, PlaceRow, known_to_sql},
     visibility,
 };
 
@@ -548,12 +548,11 @@ impl Geo {
                AND ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) <= p.radius_m + {PLACE_ALLOWANCE_M}
                AND p.label = {LABEL_CUSTOM} AND {}
              ORDER BY ST_Distance(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography) / p.radius_m LIMIT 1",
-            known_to_sql("$3", "$4")
+            known_to_sql("$3")
         )))
         .bind(row.lat)
         .bind(row.lng)
         .bind(&ids)
-        .bind(reach::public_places_of_born_by())
         .fetch_optional(&self.core.db)
         .await?;
         (row.place_id, row.place_name) = match place {
@@ -588,22 +587,19 @@ impl Geo {
             });
         }
         // Every named place around: a view picks its own by where its members are.
-        let around: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        let around: Vec<PlaceRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {PLACE_COLUMNS} FROM geo_places p
              WHERE ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography, 1500)
                AND p.label = {LABEL_CUSTOM} AND {}
              ORDER BY p.id LIMIT 50",
-            known_to_sql("$3", "$4")
+            known_to_sql("$3")
         )))
         .bind(row.lat)
         .bind(row.lng)
         .bind(&ids)
-        .bind(reach::public_places_of_born_by())
         .fetch_all(&self.core.db)
         .await?;
-        let places = self
-            .shown_places(around)
-            .await?
+        let places = around
             .into_iter()
             .map(|place| ScenePlace {
                 name: place.name.clone(),

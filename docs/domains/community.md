@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migrations `2300_community.sql` to `2305_community_withdrawn_uploads.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2306_community_threads_all_listed.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -12,16 +12,7 @@ community's own safety tools. Discovery by category, tag, trend, and from friend
 ## Behaviour
 
 - **Visibility.** Public: anyone reads and joins. Restricted: anyone sees the front page; joining takes the staff's
-  approval or an invite (link, QR, code). Hidden: exists only for its members; invite only. Under 16 (and without a
-  birthdate, `reach::may_post_publicly`) an owner's community is stored hidden, on creation and on every edit
-  (`UpdateCommunity`, whoever of the staff makes it and whatever it changes: the profile, handle, pictures, rules,
-  questions, switches). Safety settings, slow mode, channels, members, posts and a picture taken down are not edits of
-  the community and leave its visibility alone. A
-  community opened before keeps its visibility until edited, and the directory, trending and school communities leave
-  it out (`reach::retain_public_posters`; popular tags still count it). A listed community is not handed to such a member
-  (`NEW_OWNER_NOT_ALLOWED`, `may_own_listed`); when it passes to one because its owner's account is deleted, it
-  becomes hidden (`set_owner`). A thread posted under 16 carries `listed = false`,
-  decided at posting and never recomputed, and stays out of search even in a public community.
+  approval or an invite (link, QR, code). Hidden: exists only for its members; invite only.
 - **Roles.** Owner, admin, moderator, member. Who may do what is one table in `crates/community/src/permissions.rs`;
   a member only ever acts on members of a lower role. Responses with a `viewer` block tell the client what the caller
   may do.

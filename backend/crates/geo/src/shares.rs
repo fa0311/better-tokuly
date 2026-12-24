@@ -209,8 +209,7 @@ impl Geo {
         let state = self.load_state(owner).await?;
         let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let subject = Subject { id: owner, pin, ctx: &ctx, online: false, weather: None };
-        let public_owners = self.public_owners_in(pin.into_iter()).await?;
-        Ok(visibility::share_view(&self.view_env(Utc::now(), &public_owners), &subject, ja))
+        Ok(visibility::share_view(&self.view_env(Utc::now()), &subject, ja))
     }
 
     /// Public: what a share link shows. `client_ip` rate-limits lookups and

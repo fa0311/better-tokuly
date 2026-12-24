@@ -1,13 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import {
-  keptFromStore,
-  PACK_FILTERS,
-  type PackFilter,
-  type PackListing,
-  stampKeys,
-} from "@tokuly/core/stamps";
+import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { router } from "expo-router";
 import { BadgeCheck, ChevronRight, Plus, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
@@ -207,7 +201,6 @@ function PackCard({ pack }: { pack: stamp.PackSummary }) {
 function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
   const { t, i18n } = useTranslation(NS);
   const count = (value: bigint) => compactCount(Number(value), i18n.language);
-  const kept = keptFromStore(useMe());
   const Icon = profile.trusted ? BadgeCheck : ShieldCheck;
   return (
     <Card className="gap-4 p-4">
@@ -222,13 +215,7 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
             {t(profile.trusted ? "studio.trusted" : "studio.reviewed")}
           </Text>
           <Text className="text-sm leading-snug text-ink-soft">
-            {t(
-              kept
-                ? "studio.keptFromStore"
-                : profile.trusted
-                  ? "studio.trustedHint"
-                  : "studio.reviewedHint",
-            )}
+            {t(profile.trusted ? "studio.trustedHint" : "studio.reviewedHint")}
           </Text>
         </View>
       </View>

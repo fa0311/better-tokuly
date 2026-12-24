@@ -16,7 +16,6 @@ import {
   notesKeys,
   type PlaceStart,
   type PollDraft,
-  placeOffered,
   placeTag,
   pollInput,
   pollReady,
@@ -59,7 +58,6 @@ import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { sentState } from "#/features/media/upload-stage";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
@@ -388,18 +386,12 @@ function Composer({
   const usual = useDefaultAudience().data;
   const wanted = chosen ?? usual;
   const shownAudience = wanted ? replyAudience(wanted, answered) : undefined;
-  // Under 18 a note everyone sees carries no place: the place is kept here but not offered or
-  // sent. An audience not known yet counts as everyone.
+  // An audience not known yet counts as everyone.
   const everyone = inChannel
     ? "fixed"
     : !shownAudience || isOpenAudience(shownAudience)
       ? "chosen"
       : undefined;
-  const placeAllowed = placeOffered(
-    useMe(),
-    inChannel || !shownAudience || shownAudience.key === "public",
-  );
-  const sentPlace = placeAllowed ? place : undefined;
 
   const length = charCount(text.trim());
   const over = length > NOTE_MAX_CHARS;
@@ -429,7 +421,7 @@ function Composer({
     contentWarning: warning,
     contentWarningText: warning ? warningText : "",
     poll: poll ? pollInput(poll) : undefined,
-    place: placeTag(sentPlace, everyone !== undefined),
+    place: placeTag(place, everyone !== undefined),
     channelId,
   });
 
@@ -683,21 +675,16 @@ function Composer({
               onRemove={() => setPoll(undefined)}
             />
           )}
-          {sentPlace && !placing && (
+          {place && !placing && (
             <PlaceChip
-              name={sentPlace.name}
+              name={place.name}
               onRemove={() => {
                 setPlace(undefined);
                 setTouched(true);
               }}
             />
           )}
-          {place && !placeAllowed && (
-            <Text testID="note-place-withheld" className="text-sm font-bold text-ink-soft">
-              {t("compose.placeWithheld", { place: place.name })}
-            </Text>
-          )}
-          {placeAllowed && placing && (
+          {placing && (
             <PlaceForm
               onCancel={() => setPlacing(false)}
               onSave={(next) => {
@@ -782,18 +769,16 @@ function Composer({
           >
             <TriangleAlert color={warning ? colors.coral : colors.brand} size={22} />
           </Pressable>
-          {placeAllowed && (
-            <Pressable
-              testID="note-add-place"
-              accessibilityRole="button"
-              accessibilityLabel={t("compose.addPlace")}
-              accessibilityState={{ selected: Boolean(place) || placing }}
-              onPress={() => setPlacing(!placing)}
-              className={`rounded-full p-2.5 ${place || placing ? "bg-brand-soft" : ""}`}
-            >
-              <MapPin color={colors.brand} size={22} />
-            </Pressable>
-          )}
+          <Pressable
+            testID="note-add-place"
+            accessibilityRole="button"
+            accessibilityLabel={t("compose.addPlace")}
+            accessibilityState={{ selected: Boolean(place) || placing }}
+            onPress={() => setPlacing(!placing)}
+            className={`rounded-full p-2.5 ${place || placing ? "bg-brand-soft" : ""}`}
+          >
+            <MapPin color={colors.brand} size={22} />
+          </Pressable>
           {!replyTo && (
             <Pressable
               testID="note-add-schedule"

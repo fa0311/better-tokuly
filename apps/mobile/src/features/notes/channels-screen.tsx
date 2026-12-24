@@ -52,8 +52,6 @@ export function ChannelsScreen() {
   const { colors } = useTheme();
   const me = useMe();
   const signedIn = Boolean(me?.user);
-  // A channel is open to everyone, so under 16 there is none to open.
-  const mayCreate = signedIn && !me?.publicPostingLimited;
   const [tab, setTab] = useState<ChannelTab>("featured");
   const [typed, setTyped] = useState("");
   // The request follows the typing a moment later.
@@ -81,7 +79,7 @@ export function ChannelsScreen() {
               className="h-11 rounded-full border-2 border-line bg-surface px-4 text-base text-ink"
             />
           </View>
-          {mayCreate && (
+          {signedIn && (
             <Button
               testID="channels-create"
               size="sm"

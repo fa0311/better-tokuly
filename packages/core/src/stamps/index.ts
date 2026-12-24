@@ -18,7 +18,6 @@ export { type ShelfFilter, stampQueries } from "./queries";
 export {
   carryPackEdits,
   isStampFile,
-  keptFromStore,
   LISTING_FIELDS,
   nameFromFile,
   netEarnings,

@@ -162,9 +162,9 @@ impl Live {
         } else {
             HashSet::new()
         };
-        // Who is in the stream's audience (whether its owner is closed right now, not the copy).
-        let closed = tokuly_video::access::is_closed_now(core, stream.owner_id).await?;
-        let members: Option<HashSet<Uuid>> = streams::audience_members(core, stream.owner_id, stream.audience(closed))
+        // Who is in the stream's audience (whether its owner is locked right now, not the copy).
+        let locked = tokuly_video::access::is_locked_now(core, stream.owner_id).await?;
+        let members: Option<HashSet<Uuid>> = streams::audience_members(core, stream.owner_id, stream.audience(locked))
             .await?
             .map(|members| members.into_iter().collect());
         // Who of a batch may be told at all.
