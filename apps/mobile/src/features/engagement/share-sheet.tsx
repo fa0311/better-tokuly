@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { engagement } from "@tokuly/api";
 import {
   engagementKeys,
+  LINK_SURFACES,
   SHARE_TARGET,
   type ShareSurface,
   type Subject,
@@ -17,6 +18,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { canCopy, copyText } from "#/lib/clipboard";
+import { webLink } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 
@@ -52,6 +54,64 @@ const query = (params: Record<string, string | undefined>) =>
     .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
     .join("&");
 
+/** What each way does with the link. */
+const useWays = (title: string | undefined): Record<ShareSurface, (url: string) => unknown> => {
+  const { t } = useTranslation("engagement");
+  return {
+    chat: (url) => router.push(`/share-chat?${query({ url, title })}` as never),
+    note: (url) => router.push(`/notes/compose?${query({ text: url })}` as never),
+    thread: (url) => router.push(`/share-thread?${query({ url })}` as never),
+    copy: async (url) => {
+      await copyText(url);
+      toast.success(t("share.copied"));
+    },
+    system: (url) => Share.share({ url, message: title ? `${title}\n${url}` : url }),
+  };
+};
+
+const canGo = (surface: ShareSurface) => surface !== "copy" || canCopy();
+
+/** The sheet of `surfaces`, opened by its `open`. */
+function useWaysSheet(
+  surfaces: readonly ShareSurface[],
+  title: string | undefined,
+  share: (way: ShareSurface) => Promise<unknown>,
+): { open(): void; sheet: ReactNode } {
+  const { t } = useTranslation("engagement");
+  const { colors } = useTheme();
+  const [visible, setVisible] = useState(false);
+  const actions = surfaces.map((surface): SheetAction => {
+    const Icon = ICONS[surface];
+    return {
+      key: surface,
+      label: t(LABELS[surface]),
+      icon: <Icon size={20} color={colors.ink} />,
+      onPress: () =>
+        void share(surface).catch((error: unknown) => {
+          toast.error(errorMessage(error, { namespace: "engagement" }));
+        }),
+    };
+  });
+  return {
+    open: () => setVisible(true),
+    sheet: (
+      <ActionSheet
+        visible={visible}
+        title={t("share.label")}
+        description={title}
+        actions={actions}
+        onClose={() => setVisible(false)}
+      />
+    ),
+  };
+}
+
+/** {@link useShareSheet} for a page of this app that is no thing of the server's: a point of the map. */
+export function useShareLink(path: string, title: string): { open(): void; sheet: ReactNode } {
+  const go = useWays(title);
+  return useWaysSheet(LINK_SURFACES.filter(canGo), title, async (way) => go[way](webLink(path)));
+}
+
 /**
  * Sharing, one sheet everywhere, as the web's `useShareEntries`: the places
  * the thing's kind can go to (`shareSurfaces`: a chat, a note, a community
@@ -67,10 +127,8 @@ export function useShareSheet(
   subject: Subject,
   { title, record }: ShareOptions = {},
 ): { open(): void; sheet: ReactNode } {
-  const { t } = useTranslation("engagement");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [visible, setVisible] = useState(false);
+  const go = useWays(title);
 
   /** Records the share for the account that asked, and answers with the link. */
   const link = (way: ShareWay) =>
@@ -83,49 +141,8 @@ export function useShareSheet(
       return answer.url;
     });
 
-  const go: Record<ShareSurface, (url: string) => unknown> = {
-    chat: (url) => router.push(`/share-chat?${query({ url, title })}` as never),
-    note: (url) => router.push(`/notes/compose?${query({ text: url })}` as never),
-    thread: (url) => router.push(`/share-thread?${query({ url })}` as never),
-    copy: async (url) => {
-      await copyText(url);
-      toast.success(t("share.copied"));
-    },
-    system: (url) => Share.share({ url, message: title ? `${title}\n${url}` : url }),
-  };
-
-  const share = async (way: ShareWay) => {
-    try {
-      const url = await link(way);
-      if (url) await go[way](url);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
-  };
-
-  const actions = shareSurfaces(
-    subjectTypeKey(subject.type),
-    (surface) => surface !== "copy" || canCopy(),
-  ).map((surface): SheetAction => {
-    const Icon = ICONS[surface];
-    return {
-      key: surface,
-      label: t(LABELS[surface]),
-      icon: <Icon size={20} color={colors.ink} />,
-      onPress: () => void share(surface),
-    };
+  return useWaysSheet(shareSurfaces(subjectTypeKey(subject.type), canGo), title, async (way) => {
+    const url = await link(way);
+    if (url) await go[way](url);
   });
-
-  return {
-    open: () => setVisible(true),
-    sheet: (
-      <ActionSheet
-        visible={visible}
-        title={t("share.label")}
-        description={title}
-        actions={actions}
-        onClose={() => setVisible(false)}
-      />
-    ),
-  };
 }

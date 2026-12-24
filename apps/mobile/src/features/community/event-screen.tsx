@@ -124,6 +124,7 @@ export function EventScreen({
                   <PlaceLink
                     testID="event-place"
                     placeId={event.place?.placeId}
+                    location={event.place?.location}
                     name={event.place?.name}
                     className="font-bold text-ink"
                   />

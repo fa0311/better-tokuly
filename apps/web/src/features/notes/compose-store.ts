@@ -13,6 +13,17 @@ export interface ComposeContext {
   share?: string;
   /** The channel to post into (channel notes are public). */
   channelId?: string;
+  /** The place it is about: tagged already, and taken off like any other. */
+  place?: PlaceDraft;
+}
+
+/** A place a note is tagged with. */
+export interface PlaceDraft {
+  /** Set when it is a place of the map's directory. */
+  placeId?: string;
+  name: string;
+  lat: number;
+  lng: number;
 }
 
 interface ComposeStore {

@@ -1,0 +1,218 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+
+/** The sheet of a place and of a point of the live map (`features/map/spot`). */
+
+/** Where the browser is (the Playwright config's geolocation): Shibuya crossing. */
+const HERE = { lat: 35.6595, lng: 139.7005 };
+const NOTES = "tokuly.notes.v1.NoteService";
+
+async function openMap(page: Page, path = "/map") {
+  await page.goto(path);
+  const pin = page.getByTestId("own-pin");
+  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
+  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
+  if (await turnOn.isVisible()) await turnOn.click();
+  await expect(pin).toBeVisible({ timeout: 30_000 });
+}
+
+async function report(request: APIRequestContext, who: Account, at: { lat: number; lng: number }) {
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/ReportLocations",
+    { samples: [{ position: at, accuracyMeters: 10, recordedAt: new Date().toISOString() }] },
+    who,
+  );
+}
+
+async function createPlace(
+  request: APIRequestContext,
+  who: Account,
+  name: string,
+  visibility: string,
+  center = HERE,
+): Promise<string> {
+  const { place } = await rpc<{ place: { id: string } }>(
+    request,
+    "tokuly.geo.v1.PlaceService/CreatePlace",
+    { name, label: "PLACE_LABEL_CUSTOM", center, visibility },
+    who,
+  );
+  return place.id;
+}
+
+async function agree(request: APIRequestContext, who: Account) {
+  const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, who);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version: rules.version }, who);
+}
+
+/** Where the map is: what must not change when a sheet opens or closes over it. */
+const camera = (page: Page) =>
+  page.evaluate((at) => {
+    type Projecting = {
+      project(at: [number, number]): { x: number; y: number };
+      getZoom(): number;
+    };
+    const holder = document.querySelector("[data-map-frame] .maplibregl-map") as
+      | (Element & { tokulyMap?: Projecting })
+      | null;
+    const point = holder?.tokulyMap?.project([at.lng, at.lat]);
+    return [point?.x ?? 0, point?.y ?? 0, holder?.tokulyMap?.getZoom() ?? 0].map((value) =>
+      Math.round(value),
+    );
+  }, HERE);
+
+/** The same place, give or take the pixel that rounding costs. */
+function expectSame(now: number[], before: number[]) {
+  for (const [index, value] of now.entries())
+    expect(Math.abs(value - before[index]!), `${now} was ${before}`).toBeLessThanOrEqual(1);
+}
+
+/** The map once it no longer moves. */
+async function rested(page: Page) {
+  let before = await camera(page);
+  await expect(async () => {
+    await page.waitForTimeout(300);
+    const now = await camera(page);
+    const still = now.join() === before.join();
+    before = now;
+    expect(still).toBe(true);
+  }).toPass({ timeout: 15_000 });
+  return before;
+}
+
+test("a place on the map opens its sheet: what friends did there, and what can be done", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.slow();
+  const hina = await createAccount(request, "Hina");
+  const stranger = await createAccount(request, "Stranger");
+  await befriend(request, me, hina);
+  // Hers, for everyone; saved by me, so that it is on my map.
+  const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC", {
+    lat: HERE.lat - 0.002,
+    lng: HERE.lng,
+  });
+  await rpc(request, "tokuly.geo.v1.PlaceService/SavePlace", { placeId: place }, me);
+  for (const who of [hina, stranger]) {
+    await report(request, who, { lat: HERE.lat - 0.002, lng: HERE.lng });
+    await rpc(
+      request,
+      "tokuly.geo.v1.PlaceService/CheckIn",
+      { placeId: place, message: `${who === hina ? "ともだち" : "しらない人"}のチェックイン` },
+      who,
+    );
+  }
+
+  await openMap(page);
+  const before = await rested(page);
+  await page.locator(`[data-testid="place-pin"][data-place-id="${place}"]`).click();
+  const sheet = page.getByTestId("place-sheet");
+  await expect(sheet.getByRole("heading", { name: "たまり場カフェ" })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/map\\?place=${place}$`));
+  expectSame(await rested(page), before);
+
+  // The actions of the model, in its order, in reach without scrolling.
+  const tiles = sheet
+    .getByTestId("action-tiles")
+    .getByRole("button")
+    .or(sheet.getByTestId("action-tiles").getByRole("link"));
+  await expect(tiles).toHaveText([
+    "チェックイン",
+    /ノート/,
+    /予定/,
+    "向かう",
+    "保存する",
+    "シェアする",
+  ]);
+  for (const tile of await tiles.all()) await expect(tile).toBeInViewport({ ratio: 1 });
+  await expect(tiles.nth(4)).toHaveAttribute("aria-pressed", "true");
+
+  const happened = sheet.getByTestId("happened-here");
+  await expect(happened.getByTestId("happening-row")).toHaveCount(1);
+  await expect(happened).toContainText("Hina");
+  await expect(happened).not.toContainText("Stranger");
+
+  // Mine joins it, without anything above it moving.
+  const top = (await tiles.first().boundingBox())?.y;
+  await tiles.first().click();
+  await page.getByRole("dialog").getByRole("button", { name: "チェックイン！" }).click();
+  await expect(happened.getByTestId("happening-row")).toHaveCount(2);
+  expect((await tiles.first().boundingBox())?.y).toBe(top);
+
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
+  expectSame(await rested(page), before);
+});
+
+test("pressing the map opens the point there, with a note, a plan and a place filled in", async ({
+  page,
+  me,
+  request,
+  hasTouch,
+}) => {
+  test.slow();
+  await agree(request, me);
+  await openMap(page);
+  const before = await rested(page);
+  const canvas = page.locator("[data-map-frame] canvas.maplibregl-canvas");
+  const box = (await canvas.boundingBox())!;
+  // Beside my own pin, and above where a sheet would come.
+  const at = { x: Math.round(box.width * 0.55), y: Math.round(box.height * 0.4) };
+  if (hasTouch) {
+    const touch = { identifier: 1, clientX: box.x + at.x, clientY: box.y + at.y };
+    await canvas.dispatchEvent("touchstart", {
+      touches: [touch],
+      changedTouches: [touch],
+      targetTouches: [touch],
+    });
+    await expect(page.getByTestId("point-sheet")).toBeVisible();
+    await canvas.dispatchEvent("touchend", {
+      touches: [],
+      changedTouches: [touch],
+      targetTouches: [],
+    });
+  } else await canvas.click({ button: "right", position: at });
+  const sheet = page.getByTestId("point-sheet");
+  await expect(sheet).toBeVisible();
+  await expect(page.getByTestId("linked-point")).toBeVisible();
+  await expect(page).toHaveURL(/\/map\?at=/);
+  expectSame(await rested(page), before);
+  await expect(sheet.getByTestId("happened-here")).toContainText("まだ何も起きてないよ");
+
+  const address = new URL(page.url()).searchParams.get("at") ?? "";
+  const tiles = sheet.getByTestId("action-tiles");
+  await expect(tiles.getByRole("link", { name: "予定" })).toHaveAttribute(
+    "href",
+    new RegExp(encodeURIComponent(address).replace(/\./g, "\\.")),
+  );
+  await expect(tiles.getByRole("link", { name: "場所" })).toHaveAttribute(
+    "href",
+    /\/places\/new\?/,
+  );
+
+  // A note with the point on it already; what others read of it names where it was.
+  await tiles.getByRole("button", { name: /ノート/ }).click();
+  const composer = page.getByTestId("composer");
+  await composer.getByRole("textbox").first().fill("ここ好き");
+  const posted = page.waitForRequest(/CreateNote$/);
+  await page.getByRole("button", { name: "ノートする" }).click();
+  await posted;
+  await expect(composer).toHaveCount(0);
+  const timeline = await rpc<object>(
+    request,
+    "tokuly.notes.v1.NoteService/GetUserTimeline",
+    { userId: me.userId },
+    me,
+  );
+  const [lat, lng] = address.split(",").map(Number);
+  expect(JSON.stringify(timeline)).toContain(`"lat":${lat},"lng":${lng}`);
+
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
+  expectSame(await rested(page), before);
+});

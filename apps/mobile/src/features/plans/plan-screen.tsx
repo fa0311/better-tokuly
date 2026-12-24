@@ -233,6 +233,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
             <PlaceLink
               testID="plan-place"
               placeId={plan.place.placeId}
+              location={plan.place.location}
               name={plan.place.name}
               className="font-bold text-ink"
             />

@@ -1,3 +1,4 @@
+import { type Whereabouts, wherePath } from "@tokuly/core/map";
 import { type Href, router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
@@ -7,7 +8,7 @@ import { Text } from "react-native";
  * docs/develop/ui.md, "People and other named things"): a place, a community, a hashtag, a sound,
  * a playlist, a mini app, a plan. A person or a channel is `#/components/identity`. Each is a
  * `Text`, so it sits inside a sentence too; `link={false}` inside a row that is one control, and
- * without a page (a place nobody picked from the map) it is plain text, never a chip.
+ * without a page (a place nobody put on the map) it is plain text, never a chip.
  */
 
 interface NamedProps {
@@ -47,9 +48,12 @@ function Named({
   );
 }
 
-/** A place: its page when it was picked from the map's directory (`placeId`), plain text otherwise. */
-export function PlaceLink({ placeId, ...props }: NamedProps & { placeId?: string }) {
-  return <Named href={placeId ? `/places/${placeId}` : null} {...props} />;
+/**
+ * A place: its sheet on the map, or the point's when it was not picked from the map's directory;
+ * plain text for a name nobody put on the map.
+ */
+export function PlaceLink({ placeId, location, ...props }: NamedProps & Whereabouts) {
+  return <Named href={wherePath({ placeId, location }) as Href | null} {...props} />;
 }
 
 export function CommunityLink({ handle, ...props }: NamedProps & { handle: string }) {

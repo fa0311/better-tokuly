@@ -1,4 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import { common, isNotFound } from "@tokuly/api";
+import { whereQuery } from "@tokuly/core/map";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { Flag } from "lucide-react";
 import { Suspense, useState } from "react";
@@ -78,12 +80,24 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           )}
           {moment.where?.point && (
             <Suspense fallback={<Skeleton className="aspect-video" />}>
-              <StaticMapPreview
-                lat={moment.where.point.lat}
-                lng={moment.where.point.lng}
-                label={t("card.place")}
-                className="aspect-video w-full rounded-2xl"
-              />
+              <Link
+                to="/map"
+                search={
+                  whereQuery({
+                    placeId: moment.where.placeId,
+                    location: moment.where.point,
+                  }) ?? {}
+                }
+                className="block rounded-2xl"
+                data-testid="moment-place"
+              >
+                <StaticMapPreview
+                  lat={moment.where.point.lat}
+                  lng={moment.where.point.lng}
+                  label={t("card.place")}
+                  className="aspect-video w-full rounded-2xl"
+                />
+              </Link>
             </Suspense>
           )}
           {reactionBlocker(moment) === null && <ReactionPicker moment={moment} />}

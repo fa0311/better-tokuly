@@ -65,6 +65,8 @@ export interface Slot {
   path?: string;
   /** Why it is refused right now. */
   dimmed?: Reason;
+  /** It is done already, and another press takes it back (a saved place); unset for one that is no switch. */
+  on?: boolean;
 }
 
 export interface Offers {
@@ -109,7 +111,13 @@ export function offers<K extends SubjectKind>(
     const slot = slotOf(action, subject, client);
     const answer = action.allowed?.(said, subject) ?? true;
     if (!slot || answer === "never") return [];
-    return [answer === true ? slot : { ...slot, dimmed: answer }];
+    return [
+      {
+        ...slot,
+        ...(answer !== true && { dimmed: answer }),
+        ...(action.on && { on: action.on(said) }),
+      },
+    ];
   });
   const buttons = slots.filter((slot) => !own.includes(slot.id));
   const inMenu = menu && buttons.findIndex((slot) => menu.includes(slot.id));

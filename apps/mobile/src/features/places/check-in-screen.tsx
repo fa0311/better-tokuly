@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, maxItems } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import { historyKeys } from "@tokuly/core/history";
+import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, nearbyPlaces, placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { Check, UserPlus } from "lucide-react-native";
@@ -12,6 +14,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useNextStep } from "#/features/engagement/next-step";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { GazetteerCredit } from "#/features/history/parts";
 import { errorMessage } from "#/lib/errors";
@@ -54,6 +57,7 @@ export function CheckInScreen({ placeId }: { placeId?: string }) {
 function CheckInForm({ place, children }: { place?: geo.Place; children?: React.ReactNode }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const next = useNextStep(AFTER.checkedIn);
   const [message, setMessage] = useState("");
   const [tagged, setTagged] = useState<common.UserSummary[]>([]);
   const [picking, setPicking] = useState(false);
@@ -74,7 +78,12 @@ function CheckInForm({ place, children }: { place?: geo.Place; children?: React.
       if (!answer) return;
       void queryClient.invalidateQueries({ queryKey: placeKeys.all });
       void queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      toast.success(t("checkIn.done"));
+      void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
+      const { place: at, center } = answer.visit ?? {};
+      toast.success(
+        t("checkIn.done"),
+        next(at ? { place: at } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
+      );
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

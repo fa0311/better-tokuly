@@ -3,12 +3,13 @@ import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
-import { followOverlays } from "#/lib/overlay-history";
+import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
   const queryClient = createQueryClient();
+  if (typeof document !== "undefined") hearBackFirst();
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient },

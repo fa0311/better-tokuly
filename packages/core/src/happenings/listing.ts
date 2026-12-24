@@ -1,3 +1,4 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
 import type { feed, geo } from "@tokuly/api";
 import { mapKeys } from "../map/keys";
@@ -30,6 +31,8 @@ const PAGE = 100;
  * view keeps its newest; nearer, the same number reaches further back.
  */
 const PAGES = 3;
+/** How far back the past of one spot reaches: the server answers for a month at most. */
+const PAST_MS = 30 * 24 * 60 * 60_000;
 /** The smallest side of an area, in degrees (under a kilometre): closer than this nothing is read again. */
 const SMALLEST = 2 ** -7;
 
@@ -60,6 +63,33 @@ export function areaOf(view: Area): Area | undefined {
 
 type Happenings = ClientSource<typeof feed.HappeningService>;
 
+/** What happened in a piece of the ground since `since` (without one, as far back as the map shows). */
+async function readArea(
+  client: Happenings,
+  { south, west, north, east }: Area,
+  signal: AbortSignal,
+  since?: number,
+): Promise<Listing> {
+  const bounds = {
+    southWest: { lat: south, lng: west },
+    northEast: { lat: north, lng: east },
+  };
+  const from = since === undefined ? undefined : timestampFromMs(since);
+  const found: feed.Happening[] = [];
+  let cursor: string | undefined = "";
+  for (let page = 0; page < PAGES && cursor !== undefined; page++) {
+    const answer = await client().listHappenings(
+      { bounds, from, page: { limit: PAGE, cursor } },
+      { signal },
+    );
+    found.push(...answer.happenings);
+    cursor = nextCursor(answer);
+  }
+  return found;
+}
+
+const keyOf = ({ south, west, north, east }: Area) => [south, west, north, east].join();
+
 export const happeningQueries = {
   /** What happened lately, wherever: who is live, what was just posted. */
   newest: (client: Happenings) => ({
@@ -72,31 +102,22 @@ export const happeningQueries = {
 
   /** What happened where the map looks, further back. */
   within: (client: Happenings, area: Area | undefined) => ({
-    queryKey: mapKeys.happeningsIn(
-      area ? [area.south, area.west, area.north, area.east].join() : "nowhere",
-    ),
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> => {
-      if (!area) return [];
-      const bounds = {
-        southWest: { lat: area.south, lng: area.west },
-        northEast: { lat: area.north, lng: area.east },
-      };
-      const found: feed.Happening[] = [];
-      let cursor: string | undefined = "";
-      for (let page = 0; page < PAGES && cursor !== undefined; page++) {
-        const answer = await client().listHappenings(
-          { bounds, page: { limit: PAGE, cursor } },
-          { signal },
-        );
-        found.push(...answer.happenings);
-        cursor = nextCursor(answer);
-      }
-      return found;
-    },
+    queryKey: mapKeys.happeningsIn(area ? keyOf(area) : "nowhere"),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Listing> =>
+      area ? readArea(client, area, signal) : [],
     persister: journal,
     staleTime: 60_000,
     // What was there stays until the new ground is read.
     placeholderData: (before: Listing | undefined) => before,
+  }),
+
+  /** What happened in one small piece of the ground in the last month (`./here`). */
+  past: (client: Happenings, area: Area) => ({
+    queryKey: mapKeys.happeningsIn(`past:${keyOf(area)}`),
+    queryFn: ({ signal }: { signal: AbortSignal }): Promise<Listing> =>
+      readArea(client, area, signal, Date.now() - PAST_MS),
+    persister: journal,
+    staleTime: 60_000,
   }),
 };
 

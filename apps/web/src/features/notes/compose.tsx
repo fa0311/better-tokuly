@@ -29,6 +29,7 @@ import {
   EyeOff,
   ImagePlus,
   MapPin,
+  MapPinned,
   Smile,
   X,
 } from "lucide-react";
@@ -44,6 +45,7 @@ import {
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { nameOf, UserHandle, UserName } from "#/components/identity";
+import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -66,12 +68,19 @@ import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { draftClient, useHashtagSearch, useTrendingHashtags } from "./api";
 import { PollEditor, ScheduleField } from "./compose-extras";
-import { type ComposeContext, closeCompose } from "./compose-store";
+import { type ComposeContext, closeCompose, type PlaceDraft } from "./compose-store";
 import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import { RulesAgreement, useNoteRules } from "./rules";
 import { UploadTile, useUploads } from "./uploads";
 import { AUDIENCE_ICONS, VisibilityChoices } from "./visibility";
+
+// The places somebody can choose from: with the first look at them.
+const PickPlaceDialog = onDemand(
+  () => import("#/features/places").then((module) => module.PickPlaceDialog),
+  "toast",
+  "nothing",
+);
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -81,11 +90,13 @@ const MAX_IMAGES = 10;
 /** The count of characters shows only near the end: a quick note stays quick. */
 const COUNT_FROM = NOTE_MAX_CHARS - 200;
 
-interface PlaceDraft {
-  name: string;
-  lat: number;
-  lng: number;
-}
+/** The tag as the server takes it. */
+const placeTag = (place: PlaceDraft | undefined) =>
+  place && {
+    name: place.name,
+    location: { lat: place.lat, lng: place.lng },
+    placeId: place.placeId ?? "",
+  };
 
 /** What the composer offers while a `#tag` or `@handle` is being typed. */
 interface Suggestion {
@@ -167,7 +178,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState<number>();
   const [stamp, setStamp] = useState<common.StampRef>();
-  const [place, setPlace] = useState<PlaceDraft>();
+  const [place, setPlace] = useState(context.place);
   const [placeOpen, setPlaceOpen] = useState(false);
   const [restored, setRestored] = useState(Boolean(draft));
   // Only what the person wrote is worth keeping as a draft, not the text the composer opened with.
@@ -268,9 +279,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     text: text.trim(),
     assetIds: uploads.assetIds,
     stampId: stamp?.id ?? "",
-    place: sentPlace
-      ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
-      : undefined,
+    place: placeTag(sentPlace),
     // A channel note is public: the chosen audience does not apply there.
     visibility: inChannel
       ? common.Visibility.UNSPECIFIED
@@ -311,9 +320,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         text: text.trim(),
         assetIds: uploads.assetIds,
         stampId: stamp?.id ?? "",
-        place: sentPlace
-          ? { name: sentPlace.name, location: { lat: sentPlace.lat, lng: sentPlace.lng } }
-          : undefined,
+        place: placeTag(sentPlace),
         // A channel note is public: the chosen audience does not apply there.
         visibility: inChannel
           ? common.Visibility.UNSPECIFIED
@@ -650,6 +657,11 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </button>
             </p>
           )}
+          {place && !placeAllowed && (
+            <p className="mt-3 text-sm font-bold text-ink-soft" data-testid="place-withheld">
+              {t("compose.placeWithheld", { place: place.name })}
+            </p>
+          )}
           {placeAllowed && placeOpen && (
             <PlaceForm
               onCancel={() => setPlaceOpen(false)}
@@ -825,6 +837,7 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
   const { t } = useTranslation("notes");
   const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
   // Cancelled while the device was looking: what it finds tags nothing.
   const open = useRef(true);
   useEffect(() => {
@@ -882,7 +895,16 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
         />
       </label>
       <p className="mt-1.5 px-1 text-xs text-ink-faint">{t("compose.placeHint")}</p>
-      <div className="mt-2 flex justify-end gap-2">
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mr-auto"
+          icon={<MapPinned className="size-4" />}
+          onClick={() => setPicking(true)}
+        >
+          {t("compose.pickPlace")}
+        </Button>
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t("compose.cancel")}
         </Button>
@@ -896,6 +918,14 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: PlaceDraft): void; onCa
           {t("compose.placeSave")}
         </Button>
       </div>
+      {picking && (
+        <PickPlaceDialog
+          onClose={() => setPicking(false)}
+          onPick={({ placeId, name: picked, location }) =>
+            location && onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
+          }
+        />
+      )}
     </div>
   );
 }

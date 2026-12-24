@@ -351,7 +351,7 @@ test("checking in says that it looks for the position, and can look again when i
   await expect(submit).toBeEnabled();
 });
 
-test("checking in here uses the current position and lands in today's history", async ({
+test("checking in here uses the current position and shows on the map and in today's history", async ({
   page,
   request,
   me,
@@ -376,9 +376,14 @@ test("checking in here uses the current position and lands in today's history", 
   expect(visits![0]!.checkIn).toBe(true);
   expect(metersBetween(DEVICE, visits![0]!.center!)).toBeLessThan(100);
 
-  // The toast leads to the day it belongs to.
-  await pressInToast(page.getByRole("button", { name: "履歴を見る" }));
-  await expect(page).toHaveURL(/\/history\/\d{4}-\d{2}-\d{2}$/);
+  // The toast leads to the spot on the map, where the check-in is what happened.
+  await pressInToast(page.getByRole("button", { name: "マップで見る" }));
+  await expect(page).toHaveURL(/\/map/);
+  await expect(page.getByTestId("happened-here").getByTestId("happening-row")).toHaveCount(1);
+
+  // And it is in the history of the day.
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" }).format(new Date());
+  await page.goto(`/history/${today}`);
   await expect(page.getByTestId("day-timeline").getByRole("listitem")).toHaveCount(1);
 });
 

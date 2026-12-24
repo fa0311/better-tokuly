@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { geo, maxItems, toDate } from "@tokuly/api";
+import { geo, maxItems } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
+import { mapKeys } from "@tokuly/core/map";
 import { checkInWhere, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
 import { Check } from "lucide-react";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
 import { Spinner } from "#/components/ui/spinner";
+import { useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -19,7 +21,6 @@ import {
   FRIENDS_KEY,
   type LatLng,
   loadFriends,
-  localDate,
   placeClient,
   placeKeys,
   refusedPosition,
@@ -52,7 +53,7 @@ export function CheckInDialog({
 }) {
   const { t, i18n } = useTranslation("places");
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const next = useNextStep(AFTER.checkedIn);
   const [message, setMessage] = useState("");
   const [tagged, setTagged] = useState<string[]>([]);
   const [pickedPlaceId, setPickedPlaceId] = useState<string | null>(null);
@@ -95,17 +96,16 @@ export function CheckInDialog({
     },
     onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ["geo"] });
+      void queryClient.invalidateQueries({ queryKey: mapKeys.happenings });
       onOpenChange(false);
       setMessage("");
       setTagged([]);
       setPickedPlaceId(null);
-      const date = localDate(toDate(response.visit?.arrivedAt) ?? new Date());
-      toast.success(t("checkIn.done"), {
-        action: {
-          label: t("checkIn.seeDay"),
-          onClick: () => void navigate({ to: "/history/$date", params: { date } }),
-        },
-      });
+      const { place, center } = response.visit ?? {};
+      toast.success(
+        t("checkIn.done"),
+        next(place ? { place } : center ? { point: { lat: center.lat, lng: center.lng } } : {}),
+      );
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "places" })),
   });

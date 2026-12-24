@@ -1138,16 +1138,27 @@ test("the map's address opens a friend, a gathering, a place or a point", async 
   await expect(page.getByTestId("gathering-sheet").getByText("Kai", { exact: true })).toBeVisible();
   await expect(page.getByTestId("gathering-pin")).toBeInViewport();
 
-  await openMap(page, `/map?place=${await place("VISIBILITY_FRIENDS")}`);
+  const spot = await place("VISIBILITY_FRIENDS");
+  await openMap(page, `/map?place=${spot}`);
   await expect(
     page.getByTestId("place-sheet").getByRole("link", { name: /たまり場/ }),
   ).toBeVisible();
   await expect(page.getByTestId("linked-point")).toBeInViewport();
+  // The sheet's address: a reload comes back to it, and the plain map is what is left without it.
+  await expect(page).toHaveURL(new RegExp(`/map\\?place=${spot}$`));
+  await page.reload();
+  await expect(page.getByTestId("place-sheet")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("place-sheet").getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByTestId("place-sheet")).toHaveCount(0);
   await expect(page).toHaveURL(/\/map$/);
 
   await openMap(page, `/map?at=${HERE.lat + 0.05},${HERE.lng}`);
   await expect(page.getByTestId("linked-point")).toBeInViewport();
-  await expect(page.getByTestId("place-sheet")).toHaveCount(0);
+  await expect(page.getByTestId("point-sheet")).toBeVisible();
+  await expect(page).toHaveURL(/\/map\?at=/);
+  await page.goBack();
+  await expect(page.getByTestId("point-sheet")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/map$/);
 
   await openMap(page, `/map?friend=${hina.userId}`);
   await expect(

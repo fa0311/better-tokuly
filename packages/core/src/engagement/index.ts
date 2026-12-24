@@ -32,6 +32,7 @@ export {
   withViewerReaction,
 } from "./model";
 export {
+  LINK_SURFACES,
   SHARE_SURFACES,
   SHARE_TARGET,
   type ShareSurface,

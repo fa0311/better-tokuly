@@ -69,6 +69,9 @@ const SHARE_TABLE: Record<SubjectTypeKey, readonly ShareSurface[]> = {
   other: ["copy", "system"],
 };
 
+/** Where an address goes that is no thing of the server's (a point of the map): no share of it is counted. */
+export const LINK_SURFACES: readonly ShareSurface[] = ["chat", "copy", "system"];
+
 /**
  * Where a thing of `kind` can be shared, in menu order. `can` leaves out what
  * the device or the session lacks (no share sheet in this browser, no

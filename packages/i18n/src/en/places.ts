@@ -75,7 +75,6 @@ export default {
     audience: "Goes to the friends who can see your location right now",
     submit: "Check in!",
     done: "Checked in!",
-    seeDay: "See history",
   },
   place: {
     notFound: "This place was not found",

@@ -1,4 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import { type Whereabouts, whereQuery } from "@tokuly/core/map";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 
@@ -52,9 +53,13 @@ function Named({
   );
 }
 
-/** A place: its page when it was picked from the map's directory (`placeId`), plain text otherwise. */
-export function PlaceLink({ placeId, ...props }: NamedProps & { placeId?: string }) {
-  return <Named to={placeId ? { to: "/places/$placeId", params: { placeId } } : null} {...props} />;
+/**
+ * A place: its sheet on the map, or the point's when it was not picked from the map's directory;
+ * plain text for a name nobody put on the map.
+ */
+export function PlaceLink({ placeId, location, ...props }: NamedProps & Whereabouts) {
+  const search = whereQuery({ placeId, location });
+  return <Named to={search && { to: "/map", search }} {...props} />;
 }
 
 export function CommunityLink({ handle, ...props }: NamedProps & { handle: string }) {

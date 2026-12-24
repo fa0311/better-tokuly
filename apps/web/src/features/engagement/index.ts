@@ -93,6 +93,7 @@ export {
   type ShareWay,
   useCopySubjectLink,
   useShareEntries,
+  useShareLink,
   useShareToChat,
 } from "./sharing";
 export { GenericSubjectCard, registerSubjectCard, type SubjectCardProps } from "./subject-card";
