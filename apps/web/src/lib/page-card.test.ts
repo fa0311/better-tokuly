@@ -453,6 +453,26 @@ describe("the frame of an oEmbed answer", () => {
     ).toMatchObject({ author_name: "放送部", author_url: "https://tokuly.test/c/housou" });
   });
 
+  it("offers a picture no larger than asked for, with its size", () => {
+    const whole = cardOf(1920, 1080).image;
+    expect(
+      oembedOf(cardOf(1920, 1080), "Tokuly", undefined, { maxWidth: 300, maxHeight: 400 }),
+    ).toMatchObject({
+      thumbnail_url: `${whole}?width=300&height=158`,
+      thumbnail_width: 300,
+      thumbnail_height: 158,
+    });
+    const person = (imageUrl: string) =>
+      pageCard("/u/mio", site, { kind: "user", kindLabel: "ユーザー", title: "みお", imageUrl });
+    expect(oembedOf(person("/media/face/m1.webp"), "Tokuly", "mio")).toMatchObject({
+      thumbnail_url: expect.stringMatching(/\/card-image\/[\w-]+\?width=400&height=400$/),
+      thumbnail_width: 400,
+      thumbnail_height: 400,
+    });
+    // Without a picture of its own there is none to name a size of.
+    expect(oembedOf(person(""), "Tokuly", "mio")).not.toHaveProperty("thumbnail_url");
+  });
+
   it("names the size of its picture, and gives the web's own page the small one", () => {
     expect(oembedOf(cardOf(1920, 1080), "Tokuly")).toMatchObject({
       thumbnail_url: expect.stringContaining("/api/media/card-image/"),

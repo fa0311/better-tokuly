@@ -12,7 +12,8 @@
 //!
 //! where `target` is, in base64url, the URL of a picture in this instance's
 //! own public media (`TOKULY_MEDIA_URL`); the route answers it cropped to
-//! fill 1200 × 630, as a JPEG. Only own public media is ever read (the URL
+//! fill 1200 × 630, or the smaller size that `?width=&height=` names (oEmbed's
+//! thumbnail in the room its asker has), as a JPEG. Only own public media is ever read (the URL
 //! must start with the media URL and names the object's key), so the route
 //! shows nothing that is not already public by that URL and fetches nothing
 //! from elsewhere. Nothing is kept: a picture that was deleted or taken
@@ -23,7 +24,7 @@ use std::{io::Cursor, time::Duration};
 
 use axum::{
     Extension, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -47,6 +48,20 @@ const CACHE_SECONDS: u64 = 3600;
 const PER_MINUTE_PER_CLIENT: u32 = 60;
 const SLOT_WAIT: Duration = Duration::from_secs(5);
 
+/// The size asked for; without one, or past the card's own, that of the card.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+struct Size {
+    width: Option<u32>,
+    height: Option<u32>,
+}
+
+impl Size {
+    fn bounded(self) -> (u32, u32) {
+        let within = |asked: Option<u32>, most: u32| asked.unwrap_or(most).clamp(1, most);
+        (within(self.width, WIDTH), within(self.height, HEIGHT))
+    }
+}
+
 /// The route; mount it on the API's HTTP router.
 pub fn routes(media: Media) -> Router {
     Router::new().route(&format!("{ROUTE}/{{target}}"), get(serve)).with_state(media)
@@ -66,10 +81,11 @@ fn object_key(core: &Core, url: &str) -> Option<String> {
 async fn serve(
     State(media): State<Media>,
     Path(target): Path<String>,
+    Query(size): Query<Size>,
     client: Option<Extension<ClientMeta>>,
 ) -> Response {
     let client_ip = client.map(|Extension(meta)| meta.ip).unwrap_or_default();
-    match picture(&media, &target, &client_ip).await {
+    match picture(&media, &target, size.bounded(), &client_ip).await {
         Ok(jpeg) => {
             let mut response = jpeg.into_response();
             let headers = response.headers_mut();
@@ -91,7 +107,12 @@ async fn serve(
     }
 }
 
-async fn picture(media: &Media, target: &str, client_ip: &str) -> Result<Vec<u8>, StatusCode> {
+async fn picture(
+    media: &Media,
+    target: &str,
+    (width, height): (u32, u32),
+    client_ip: &str,
+) -> Result<Vec<u8>, StatusCode> {
     let core = &media.core;
     let key = keys::b64url_decode(target)
         .and_then(|bytes| String::from_utf8(bytes).ok())
@@ -116,7 +137,7 @@ async fn picture(media: &Media, target: &str, client_ip: &str) -> Result<Vec<u8>
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err(StatusCode::NOT_FOUND);
     }
-    match tokio::task::spawn_blocking(move || render(&bytes)).await {
+    match tokio::task::spawn_blocking(move || render(&bytes, width, height)).await {
         Ok(Some(jpeg)) => Ok(jpeg),
         Ok(None) => Err(StatusCode::NOT_FOUND),
         Err(e) => {
@@ -126,11 +147,11 @@ async fn picture(media: &Media, target: &str, client_ip: &str) -> Result<Vec<u8>
     }
 }
 
-/// Decodes a picture, crops it to fill the card and encodes it as JPEG, on
+/// Decodes a picture, crops it to fill `width` × `height` and encodes it as JPEG, on
 /// white where it was transparent. `None` when it is not a picture we decode.
-pub(crate) fn render(bytes: &[u8]) -> Option<Vec<u8>> {
-    let image = image_proxy::decode(bytes)?.resize_to_fill(WIDTH, HEIGHT, FilterType::Lanczos3).into_rgba8();
-    let mut flat = RgbImage::from_pixel(WIDTH, HEIGHT, image::Rgb([255, 255, 255]));
+pub(crate) fn render(bytes: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let image = image_proxy::decode(bytes)?.resize_to_fill(width, height, FilterType::Lanczos3).into_rgba8();
+    let mut flat = RgbImage::from_pixel(width, height, image::Rgb([255, 255, 255]));
     for (to, from) in flat.pixels_mut().zip(image.pixels()) {
         let alpha = u16::from(from.0[3]);
         for channel in 0..3 {
@@ -155,11 +176,19 @@ mod tests {
             DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(width, height, image::Rgba([200, 30, 30, 128])))
                 .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
                 .unwrap();
-            let jpeg = render(&png).expect("rendered");
+            let jpeg = render(&png, WIDTH, HEIGHT).expect("rendered");
             assert_eq!(image::guess_format(&jpeg).unwrap(), image::ImageFormat::Jpeg);
             let card = image::load_from_memory(&jpeg).unwrap();
             assert_eq!((card.width(), card.height()), (WIDTH, HEIGHT), "{width}x{height}");
         }
-        assert!(render(b"<svg xmlns='http://www.w3.org/2000/svg'/>").is_none());
+        assert!(render(b"<svg xmlns='http://www.w3.org/2000/svg'/>", WIDTH, HEIGHT).is_none());
+    }
+
+    #[test]
+    fn another_size_is_one_within_the_card_s() {
+        let size = |width, height| Size { width, height }.bounded();
+        assert_eq!(size(None, None), (WIDTH, HEIGHT));
+        assert_eq!(size(Some(300), Some(158)), (300, 158));
+        assert_eq!(size(Some(9_000), Some(0)), (WIDTH, 1));
     }
 }
