@@ -162,6 +162,14 @@ export default {
     call: {
       choose: "どっちでかける？",
       flip: "カメラを切りかえる",
+      audio: {
+        title: "どこから音を出す？",
+        now: "音の出るところ：{{route}}",
+        speaker: "スピーカー",
+        earpiece: "耳にあてて聞く",
+        headset: "イヤホン",
+        bluetooth: "Bluetooth",
+      },
       microphoneWhy: "通話で、あなたの声を相手に届けるのに使うよ。話しているときだけ！",
       withoutIncoming: "通話には出られないけど、断ってトークで返事できるよ。",
       withoutStarting: "通話はできないけど、トークで話せるよ。",
@@ -264,7 +272,7 @@ export default {
     use: "Bluetoothのイヤホンをつかう",
     title: "Bluetoothのイヤホンをつなげてもいい？",
     body: "通話やルームの音を、つながっているイヤホンで聞けるようになるよ！",
-    fallback: "スマホのスピーカーで聞けるから大丈夫！",
+    fallback: "スマホからそのまま聞けるから大丈夫！",
   },
   spaces: {
     stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",

@@ -29,6 +29,9 @@ jest.mock("@livekit/react-native", () => ({
     configureAudio: jest.fn(async () => {}),
     startAudioSession: jest.fn(async () => {}),
     stopAudioSession: jest.fn(async () => {}),
+    getAudioOutputs: jest.fn(async () => []),
+    selectAudioOutput: jest.fn(async () => {}),
+    setAppleAudioConfiguration: jest.fn(async () => {}),
   },
 }));
 
@@ -93,7 +96,9 @@ jest.mock("react-native-callkeep", () => ({
   __esModule: true,
   default: {
     setup: jest.fn(async () => {}),
-    addEventListener: jest.fn(),
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    getAudioRoutes: jest.fn(async () => []),
+    setAudioRoute: jest.fn(async () => {}),
     displayIncomingCall: jest.fn(),
     endCall: jest.fn(),
     backToForeground: jest.fn(),

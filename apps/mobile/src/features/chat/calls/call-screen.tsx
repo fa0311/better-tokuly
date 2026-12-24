@@ -14,14 +14,16 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HeadsetButton } from "#/components/headset-button";
 import { UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
+import type { AudioRoute } from "#/platform/audio-route";
 import { useConversation } from "../data";
 import { useLive } from "../live";
 import { titleOf } from "../text";
+import { otherRoute, startRoute, useAudioRoute } from "./audio-route";
+import { AudioRouteIcon, AudioRouteSheet } from "./audio-route-sheet";
 import {
   type ActiveCall,
   currentRoom,
@@ -68,6 +70,7 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
     .flatMap((participant) => (participant.user ? [participant.user] : []))
     .filter((user) => user.id !== myId);
   const line = callLine(active, call);
+  const audio = useAudioRoute(active.phase === "connected" || active.phase === "reconnecting");
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
@@ -159,19 +162,36 @@ export function CallScreen({ active, myId }: { active: ActiveCall; myId: string 
         >
           <Minimize2 size={20} color="#ffffff" />
         </Control>
-        <HeadsetButton color="#ffffff" className="size-14 bg-white/20" />
       </View>
-      <Controls active={active} bottom={insets.bottom + 24} />
+      <Controls active={active} audio={audio} bottom={insets.bottom + 24} />
     </View>
   );
 }
 
-function Controls({ active, bottom }: { active: ActiveCall; bottom: number }) {
+function Controls({
+  active,
+  audio,
+  bottom,
+}: {
+  active: ActiveCall;
+  audio: ReturnType<typeof useAudioRoute>;
+  bottom: number;
+}) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
+  // The list of outputs, while it is open: the ones it opened with.
+  const [listed, setListed] = useState<AudioRoute[] | null>(null);
+  const { outputs, choose } = audio;
+  const route = outputs ? outputs.inUse : startRoute(active.video);
+  const press = () => {
+    if (!outputs) return;
+    const other = otherRoute(outputs);
+    if (other) void choose(other);
+    else setListed(outputs.routes);
+  };
   return (
     <View
-      className="absolute inset-x-0 flex-row items-center justify-center gap-4"
+      className="absolute inset-x-0 w-full max-w-sm flex-row items-center justify-between self-center px-4"
       style={{ bottom }}
     >
       <Control
@@ -181,6 +201,18 @@ function Controls({ active, bottom }: { active: ActiveCall; bottom: number }) {
         onPress={() => void toggleMicrophone()}
       >
         {active.micOn ? <Mic size={24} color="#ffffff" /> : <MicOff size={24} color="#17122b" />}
+      </Control>
+      <Control
+        testID="call-audio"
+        label={
+          route
+            ? tm("chat.call.audio.now", { route: tm(`chat.call.audio.${route}`) })
+            : tm("chat.call.audio.title")
+        }
+        disabled={!outputs || outputs.routes.length < 2}
+        onPress={press}
+      >
+        <AudioRouteIcon route={route} size={24} color="#ffffff" />
       </Control>
       <Control
         testID="call-camera"
@@ -204,6 +236,14 @@ function Controls({ active, bottom }: { active: ActiveCall; bottom: number }) {
         <SwitchCamera size={24} color="#ffffff" />
       </Control>
       <HangUp />
+      {listed && outputs && (
+        <AudioRouteSheet
+          opened={listed}
+          outputs={outputs}
+          onChoose={(chosen) => void choose(chosen)}
+          onClose={() => setListed(null)}
+        />
+      )}
     </View>
   );
 }
@@ -223,6 +263,8 @@ function Control({
   onPress(): void;
   children: ReactNode;
 }) {
+  // Five in a row: on the narrowest phones each is a little smaller.
+  const { width } = useWindowDimensions();
   return (
     <Pressable
       testID={testID}
@@ -231,7 +273,7 @@ function Control({
       accessibilityState={disabled ? { disabled } : undefined}
       disabled={disabled}
       onPress={onPress}
-      className={`size-14 items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
+      className={`${width < 360 ? "size-12" : "size-14"} items-center justify-center rounded-full ${selected ? "bg-white" : "bg-white/20"} ${disabled ? "opacity-40" : ""}`}
     >
       {children}
     </Pressable>

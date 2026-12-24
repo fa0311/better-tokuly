@@ -1,12 +1,13 @@
 import { AndroidAudioTypePresets, AudioSession, registerGlobals } from "@livekit/react-native";
 import { Room } from "livekit-client";
+import { Platform } from "react-native";
 
 /**
  * The phone's side of LiveKit, for rooms and calls alike: WebRTC's globals,
  * registered the first time a connection opens (not at start-up), and the
- * system's audio session around each connection — voice chat with the
- * loudspeaker as the default output, a Bluetooth headset first where the
- * person lets the app reach it (`components/headset-button.tsx` asks).
+ * system's audio session around each connection — voice chat, on headphones
+ * where there are any (a Bluetooth headset once the person lets the app reach
+ * it), else on the output the connection asks for.
  *
  * The phone has one microphone and one audio session: whoever opens a
  * connection takes them, and the one that held them is told to let go first
@@ -48,15 +49,21 @@ export function giveBackVoice(owner: VoiceHolder): void {
   if (holder?.name === owner.name) holder = null;
 }
 
-/** A new connection for `owner`, its audio session started; whoever held the voice lets go first. */
-export async function openRoom(owner: VoiceHolder): Promise<Room> {
+/**
+ * A new connection for `owner`, its audio session started; whoever held the voice lets go first.
+ * Without headphones the sound starts on `output`.
+ */
+export async function openRoom(
+  owner: VoiceHolder,
+  output: "speaker" | "earpiece" = "speaker",
+): Promise<Room> {
   await takeVoice(owner);
   await AudioSession.configureAudio({
     android: {
-      preferredOutputList: ["bluetooth", "headset", "speaker"],
+      preferredOutputList: ["bluetooth", "headset", output],
       audioTypeOptions: AndroidAudioTypePresets.communication,
     },
-    ios: { defaultOutput: "speaker" },
+    ios: { defaultOutput: output },
   });
   await AudioSession.startAudioSession();
   return new Room({ adaptiveStream: false, dynacast: false });
@@ -65,7 +72,18 @@ export async function openRoom(owner: VoiceHolder): Promise<Room> {
 /** Lets go of a connection and, with it, the audio session. */
 export async function closeRoom(room: Room): Promise<void> {
   await room.disconnect().catch(() => {});
-  await AudioSession.stopAudioSession().catch(() => {});
+  await stopSession().catch(() => {});
+}
+
+/**
+ * Stops the audio session, and waits until it has: Android stops it later, on another thread, and
+ * a start that comes before that is lost, as when a call takes over from a room.
+ */
+async function stopSession(): Promise<void> {
+  await AudioSession.stopAudioSession();
+  if (Platform.OS !== "android") return;
+  for (let tries = 0; tries < 50 && (await AudioSession.getAudioOutputs()).length > 0; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 /**
@@ -74,6 +92,6 @@ export async function closeRoom(room: Room): Promise<void> {
  */
 export async function takeHeadset(): Promise<void> {
   if (!holder) return;
-  await AudioSession.stopAudioSession();
+  await stopSession();
   await AudioSession.startAudioSession();
 }

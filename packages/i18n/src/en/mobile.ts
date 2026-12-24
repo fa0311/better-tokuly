@@ -162,6 +162,14 @@ export default {
     call: {
       choose: "How do you want to call?",
       flip: "Switch camera",
+      audio: {
+        title: "Where should the sound play?",
+        now: "Sound: {{route}}",
+        speaker: "Speaker",
+        earpiece: "Hold to your ear",
+        headset: "Headphones",
+        bluetooth: "Bluetooth",
+      },
       microphoneWhy: "So the others hear you in the call. Only while you talk!",
       withoutIncoming: "You can't take the call, but you can decline it and answer in the chat.",
       withoutStarting: "You can't call, but you can talk in the chat.",
@@ -264,7 +272,7 @@ export default {
     use: "Use Bluetooth headphones",
     title: "Use your Bluetooth headphones?",
     body: "Lets you hear calls and rooms on the headphones that are connected!",
-    fallback: "The sound plays on your phone's speaker.",
+    fallback: "The sound keeps playing on your phone.",
   },
   spaces: {
     stageEmpty: "Nobody is on stage yet. Waiting for the host to come back…",
