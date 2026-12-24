@@ -67,9 +67,26 @@ export function useFlyToUser(): (userId: string) => void {
   };
 }
 
+/** Moves the map so that all of these points are in view. */
+export function useFlyToPoints(): (
+  points: readonly { lng: number; lat: number }[],
+  maxZoom?: number,
+) => void {
+  const map = useMap();
+  return (points, maxZoom = 16) => {
+    const target = {
+      points: points.map(({ lng, lat }) => ({ lng, lat })),
+      maxZoom,
+      animate: !reducedMotion(),
+    };
+    aim = { ...target, at: performance.now() };
+    fitMapToPoints(map, target.points, target, AIMED);
+  };
+}
+
 /** Moves the map so that every one of these friends who has a pin is in view. */
 export function useFlyToUsers(): (userIds: readonly string[]) => void {
-  const map = useMap();
+  const flyToPoints = useFlyToPoints();
   const flyToUser = useFlyToUser();
   return (userIds) => {
     const { friends } = useLocations.getState();
@@ -80,9 +97,6 @@ export function useFlyToUsers(): (userIds: readonly string[]) => void {
       position ? [{ lng: position.lng, lat: position.lat }] : [],
     );
     // As for one friend: what stands for an area is not looked at more closely than that.
-    const maxZoom = seen.some(isBlurred) ? 12.5 : 15;
-    const target = { points, maxZoom, animate: !reducedMotion() };
-    aim = { ...target, at: performance.now() };
-    fitMapToPoints(map, points, target, AIMED);
+    flyToPoints(points, seen.some(isBlurred) ? 12.5 : 15);
   };
 }

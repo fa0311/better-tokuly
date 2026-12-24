@@ -10,7 +10,7 @@ import { useMapUi } from "../ui-store";
 
 /**
  * Opens what a happening is, over the map: a friend's story plays, any other post and a plan's or an
- * event's flag have their card, with everything that can be done with it. Anything else is a page of its own.
+ * event's flag have their card, with everything that can be done with it, a trip has its recap. Anything else is a page of its own.
  */
 export function useOpenHappening(): (thing: Happening) => void {
   const viewerId = useMe()?.user?.id;
@@ -22,6 +22,10 @@ export function useOpenHappening(): (thing: Happening) => void {
     if (thing.flag) {
       push({ kind: "flag", flag: thing.flag });
       if (thing.at !== "pin") flyTo(thing.at.lng, thing.at.lat);
+      return;
+    }
+    if (thing.way) {
+      push({ kind: "recap", thing });
       return;
     }
     const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray);

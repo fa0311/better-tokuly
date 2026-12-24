@@ -3,3 +3,4 @@ export { PostCard } from "./card";
 export { findPostHere } from "./find";
 export { HappeningsLayer } from "./layer";
 export { HappeningsPanel } from "./panel";
+export { RecapSheet } from "./recap";

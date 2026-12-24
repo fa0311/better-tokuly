@@ -1,7 +1,15 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { promptReached } from "./moment-prompt";
 import { postMoment, postVlog } from "./moments";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createSharingAccount,
+  expect,
+  rpc,
+  shareLocation,
+  test,
+} from "./support";
 
 /** The sheet of a place and of a point of the live map (`features/map/spot`). */
 
@@ -104,14 +112,16 @@ async function restedOnMe(page: Page) {
   return rested(page);
 }
 
+test.beforeEach(({ request, me }) => shareLocation(request, me));
+
 test("a place on the map opens its sheet: what friends did there, and what can be done", async ({
   page,
   me,
   request,
 }) => {
   test.slow();
-  const hina = await createAccount(request, "Hina");
-  const stranger = await createAccount(request, "Stranger");
+  const hina = await createSharingAccount(request, "Hina");
+  const stranger = await createSharingAccount(request, "Stranger");
   await befriend(request, me, hina);
   // Hers, for everyone; saved by me, so that it is on my map.
   const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC", {
@@ -177,7 +187,7 @@ test("a friend's moment of today is among what happened at a place, once mine is
   request,
 }) => {
   test.slow();
-  const hina = await createAccount(request, "Hina");
+  const hina = await createSharingAccount(request, "Hina");
   await befriend(request, me, hina);
   const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC");
   promptReached([me, hina]);
@@ -208,7 +218,7 @@ test("a friend's vlog joins what happened at a place, opens its page, and goes w
   browser,
 }) => {
   test.slow();
-  const hina = await createAccount(request, "Hina");
+  const hina = await createSharingAccount(request, "Hina");
   await befriend(request, me, hina);
   const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC");
   await report(request, hina, HERE);

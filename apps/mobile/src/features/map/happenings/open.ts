@@ -12,17 +12,20 @@ export interface OpensOnMap {
   onPost(thing: Happening): void;
   /** The card of the plan or event a flag stands for. */
   onFlag(thing: Happening): void;
+  /** The recap of a trip. */
+  onRecap(thing: Happening): void;
   /** Something without a screen of its own plays in this person's reel. */
   onReel(userId: string): void;
 }
 
 /**
  * Opens what a happening is, as on the web: a friend's story plays, any other post and a plan's or an
- * event's flag have their card, with everything that can be done with it. Anything else has a screen of its own.
+ * event's flag have their card, with everything that can be done with it, a trip has its recap. Anything else has a screen of its own.
  */
 export function useOpenHappening({
   onPost,
   onFlag,
+  onRecap,
   onReel,
 }: OpensOnMap): (thing: Happening) => void {
   const queryClient = useQueryClient();
@@ -38,6 +41,7 @@ export function useOpenHappening({
     if (plays) router.push({ pathname: "/stories/[userId]", params: { userId: user.id } });
     else if (thing.post && thing.where) onPost(thing);
     else if (thing.flag) onFlag(thing);
+    else if (thing.way) onRecap(thing);
     else if (thing.path) router.push(hrefOf(thing.path) as never);
     else if (user) onReel(user.id);
   };

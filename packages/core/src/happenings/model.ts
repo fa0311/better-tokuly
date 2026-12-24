@@ -21,6 +21,15 @@ export interface FlagSubject {
   id: string;
 }
 
+/** The way somebody went, for a trip that is over: from where it began to where it led. */
+export interface Way {
+  points: readonly Point[];
+  startedAt?: number;
+  endedAt?: number;
+  /** What they posted on it, where they did, the first first. */
+  along: readonly Happening[];
+}
+
 /** One thing that happens, drawn on the live map. */
 export interface Happening {
   /** Stable for the life of the thing: `live:<stream id>`, `activity:<entry id>`. */
@@ -53,6 +62,8 @@ export interface Happening {
   flag?: FlagSubject;
   /** The ID of the thing itself (the story, the note), where it has one. */
   subjectId?: string;
+  /** A trip's recap: opened, the map draws it. */
+  way?: Way;
   /** Which post it is, for what is one: what can be done with it is the post's. */
   post?: PostRef;
   /** What it is in one glyph. */

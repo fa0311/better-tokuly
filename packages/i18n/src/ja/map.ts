@@ -53,6 +53,11 @@ export default {
       other: "おしらせ",
     },
   },
+  recap: {
+    title: "{{name}}のおでかけ",
+    along: "とちゅうで投稿したもの",
+    nothing: "とちゅうの投稿はないよ",
+  },
   cluster: { label: "{{count}}人がこのあたり。タップで広げる" },
   controls: {
     label: "マップの操作",

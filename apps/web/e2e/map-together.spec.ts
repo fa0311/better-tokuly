@@ -1,6 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { createCommunity, join } from "./communities";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  createSharingAccount,
+  expect,
+  rpc,
+  shareLocation,
+  signInAs,
+  test,
+} from "./support";
 
 // What friends plan and do together, from the map: the card of a plan's and of an event's flag, a
 // gathering, and the friends in a group chat.
@@ -34,8 +44,8 @@ async function openMap(page: Page, path = "/map") {
 
 /** Two friends of mine side by side for four minutes (the server wants two). */
 async function gather(request: APIRequestContext, me: Account): Promise<[Account, Account]> {
-  const hina = await createAccount(request, "Hina");
-  const kai = await createAccount(request, "Kai");
+  const hina = await createSharingAccount(request, "Hina");
+  const kai = await createSharingAccount(request, "Kai");
   await befriend(request, me, hina);
   await befriend(request, me, kai);
   await befriend(request, hina, kai);
@@ -49,6 +59,8 @@ async function gather(request: APIRequestContext, me: Account): Promise<[Account
   }
   return [hina, kai];
 }
+
+test.beforeEach(({ request, me }) => shareLocation(request, me));
 
 test("a plan's flag opens its card, where it is answered", async ({
   page,
@@ -158,10 +170,10 @@ test("a group's friends are seen on the map, and nobody else in it", async ({
   me,
   request,
 }, testInfo) => {
-  const near = await createAccount(request, "Hina");
-  const far = await createAccount(request, "Kai");
-  const outside = await createAccount(request, "Mei");
-  const stranger = await createAccount(request, "Sora");
+  const near = await createSharingAccount(request, "Hina");
+  const far = await createSharingAccount(request, "Kai");
+  const outside = await createSharingAccount(request, "Mei");
+  const stranger = await createSharingAccount(request, "Sora");
   for (const friend of [near, far, outside]) await befriend(request, me, friend);
   await befriend(request, near, stranger);
   await befriend(request, near, far);

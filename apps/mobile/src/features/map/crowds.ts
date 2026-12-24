@@ -74,7 +74,13 @@ export function gatheringCrowds(
 
 /** `[west, south, east, north]` around these pins, for the camera. */
 export function boundsOf(pins: readonly geo.FriendLocation[]): [number, number, number, number] {
-  const points = pins.flatMap(({ position }) => (position ? [position] : []));
+  return boundsOfPoints(pins.flatMap(({ position }) => (position ? [position] : [])));
+}
+
+/** `[west, south, east, north]` around these points. */
+export function boundsOfPoints(
+  points: readonly { lng: number; lat: number }[],
+): [number, number, number, number] {
   const lngs = points.map(({ lng }) => lng);
   const lats = points.map(({ lat }) => lat);
   return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];

@@ -110,6 +110,11 @@ const PostCard = onDemand(
   "toast",
   "nothing",
 );
+const RecapSheet = onDemand(
+  () => import("./happenings").then((module) => module.RecapSheet),
+  "toast",
+  "nothing",
+);
 
 // A place or a point of the map, with the places feature behind them: with the first one opened.
 const PlaceSheet = onDemand(
@@ -1119,5 +1124,7 @@ function PanelHost() {
       return <FlagSheet key={panel.flag.id} flag={panel.flag} />;
     case "happenings":
       return <HappeningsPanel key={panel.ids.join()} ids={panel.ids} />;
+    case "recap":
+      return <RecapSheet key={panel.thing.id} thing={panel.thing} />;
   }
 }

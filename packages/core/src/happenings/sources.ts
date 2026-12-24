@@ -2,7 +2,8 @@ import {
   chat,
   common,
   type community,
-  type feed,
+  create,
+  feed,
   live,
   type moments,
   type notes,
@@ -20,7 +21,7 @@ import { addDays, combine } from "../plans/dates";
 import { storyCover } from "../stories/cache";
 import { BUBBLE_POINTS } from "./layout";
 import type { Listing } from "./listing";
-import { type Flight, type Happening, type HappeningKind, STORY_LASTS_MS } from "./model";
+import { type Flight, type Happening, type HappeningKind, STORY_LASTS_MS, type Way } from "./model";
 
 const { WhereSource } = common;
 
@@ -42,6 +43,9 @@ const ENTRY_KINDS: Record<string, HappeningKind> = {
   "story.posted": "story",
   "live.started": "live",
 };
+
+/** A trip that is over, with its way and what was posted on it. */
+const RECAP = "geo.trip";
 
 /** Entries of the viewer's own log whose plan or event already stands there as a flag. */
 const FLAGGED = new Set(["plans.created", "plans.attended", "community.event_attended"]);
@@ -71,9 +75,11 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
   const stories = new Map(
     standing.reels.flatMap((reel) => reel.stories.map((story) => [story.id, story] as const)),
   );
-  return listing.flatMap(({ activity }) => {
+  return listing.flatMap(({ activity, along }) => {
     const thing = entryHappening(activity);
     if (!activity || !thing) return [];
+    const way = wayOf(activity, along, standing);
+    if (way) return [{ ...thing, way }];
     const subjectId = activity.subject?.id ?? "";
     const mine = thing.user?.id === standing.viewerId;
     if (thing.kind === "live") {
@@ -105,13 +111,32 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
   });
 }
 
+/** The way of a trip's recap with what was posted on it; none for anything else. */
+function wayOf(
+  { kind, where }: feed.Activity,
+  along: readonly feed.Activity[],
+  standing: Standing,
+): Way | undefined {
+  const { route } = where ?? {};
+  if (kind !== RECAP || !route || route.points.length < 2) return undefined;
+  return {
+    points: route.points.map(({ lat, lng }) => ({ lat, lng })),
+    startedAt: route.startedAt && toMillis(route.startedAt),
+    endedAt: route.endedAt && toMillis(route.endedAt),
+    along: listedHappenings(
+      along.map((activity) => create(feed.HappeningSchema, { activity })),
+      standing,
+    ),
+  };
+}
+
 /** One entry of the server's list as it is, whatever became of the thing since; none for one with no place. */
 export function entryHappening(entry: feed.Activity | undefined): Happening | null {
   if (!entry) return null;
   const { actor, where } = entry;
   if (!actor || !where?.point || FLAGGED.has(entry.kind)) return null;
   // A trip's recap is news where it led.
-  const spot = (entry.kind === "geo.trip" && where.route?.points.at(-1)) || where.point;
+  const spot = (entry.kind === RECAP && where.route?.points.at(-1)) || where.point;
   const kind = ENTRY_KINDS[entry.kind];
   return {
     id: `activity:${entry.id}`,
