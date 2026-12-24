@@ -122,10 +122,6 @@ pub(crate) fn secret_invitation(
     .data(serde_json::json!({ "conversation_id": conversation_id }))
 }
 
-fn prefixed(prefix: &str, text: &Localized) -> Localized {
-    Localized::new(format!("{prefix}{}", text.ja), format!("{prefix}{}", text.en))
-}
-
 /// The notification for a message that reached `recipient`.
 ///
 /// `kind` is `chat.message`, `chat.mention` or `chat.request`. Direct
@@ -141,26 +137,25 @@ pub(crate) fn message(
     image_url: Option<String>,
 ) -> NotificationRequest {
     let sender_name = name_of(sender);
-    let said = teaser(row);
-    let (title, body) = match kind {
+    let (title, lead) = match kind {
         // A request is kept in the inbox, which outlives the message (an
         // unsend, a takedown) and is shown before the recipient chose to
         // hear from this person at all: it does not quote them.
         KIND_REQUEST => (
-            Localized::same(sender_name.clone()),
+            Localized::same(sender_name),
             Localized::new("メッセージリクエストが届きました！", "Message request: sent you a message"),
         ),
         KIND_MENTION => (
             Localized::same(conv.name.clone()),
             Localized::new(
-                format!("{sender_name}さんがあなたをメンションしました: {}", said.ja),
-                format!("{sender_name} mentioned you: {}", said.en),
+                format!("{sender_name}さんがあなたをメンションしました: "),
+                format!("{sender_name} mentioned you: "),
             ),
         ),
-        _ if conv.is_group() => (Localized::same(conv.name.clone()), prefixed(&format!("{sender_name}: "), &said)),
-        _ => (Localized::same(sender_name), said),
+        _ if conv.is_group() => (Localized::same(conv.name.clone()), Localized::same(format!("{sender_name}: "))),
+        _ => (Localized::same(sender_name), Localized::same("")),
     };
-    let mut request = NotificationRequest::new(recipient, kind, title, body, conversation_path(conv.id))
+    let request = NotificationRequest::new(recipient, kind, title, lead, conversation_path(conv.id))
         .actor(sender_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
         .collapse(conversation_collapse_key(conv.id))
@@ -168,20 +163,25 @@ pub(crate) fn message(
     if kind == KIND_REQUEST {
         return request;
     }
-    request = while_it_stays(request.push_only(), row);
-    if let Some(url) = image_url {
-        request = request.image(url);
-    }
-    request
+    quoting(request, row, image_url)
 }
 
-/// A push that quotes a message is not delivered once the message has
-/// disappeared, however long the phone was offline.
-fn while_it_stays(request: NotificationRequest, row: &MessageRow) -> NotificationRequest {
-    match row.expires_at {
-        Some(at) => request.ttl(u32::try_from((at - now()).num_seconds()).unwrap_or(0).max(1)),
-        None => request,
+/// The push whose body so far is what comes before the words of `row`.
+///
+/// Requests and push jobs are kept for days after they were handled. So the
+/// words of a message with an end, and its picture, are not in the request:
+/// they are read when the push is sent, and it is not delivered once the
+/// message has disappeared, however long the phone was offline.
+fn quoting(mut request: NotificationRequest, row: &MessageRow, image_url: Option<String>) -> NotificationRequest {
+    if let Some(at) = row.expires_at {
+        let lead = std::mem::replace(&mut request.body, Localized::new("メッセージがあります", "There is a message"));
+        let left = u32::try_from((at - now()).num_seconds()).unwrap_or(0).max(1);
+        return request.quoting_subject(lead).ttl(left);
     }
+    let said = teaser(row);
+    request.body = Localized::new(request.body.ja + &said.ja, request.body.en + &said.en);
+    request.image_url = image_url;
+    request.push_only()
 }
 
 /// "A reacted to your message".
@@ -194,19 +194,15 @@ pub(crate) fn reaction(
     emoji: &str,
 ) -> NotificationRequest {
     let name = name_of(reactor);
-    let said = teaser(row);
     let title = if conv.is_group() { Localized::same(conv.name.clone()) } else { Localized::same(name.clone()) };
-    let body = Localized::new(
-        format!("{name}さんが{emoji}でリアクションしました: {}", said.ja),
-        format!("{name} reacted {emoji} to: {}", said.en),
-    );
-    let request = NotificationRequest::new(recipient, KIND_REACTION, title, body, conversation_path(conv.id))
+    let lead =
+        Localized::new(format!("{name}さんが{emoji}でリアクションしました: "), format!("{name} reacted {emoji} to: "));
+    let request = NotificationRequest::new(recipient, KIND_REACTION, title, lead, conversation_path(conv.id))
         .actor(reactor_id)
         .subject(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, row.id)
         .collapse(format!("chat-reaction:{}", row.id))
-        .push_only()
         .data(serde_json::json!({ "conversation_id": conv.id, "message_id": row.id, "emoji": emoji }));
-    while_it_stays(request, row)
+    quoting(request, row, None)
 }
 
 /// Someone holding an invite asked to join a group that approves joiners.
@@ -531,6 +527,28 @@ mod tests {
         assert!(request.inbox && request.push);
         assert!(request.body.en.starts_with("Message request"));
         assert!(!request.body.ja.contains("やっほー"), "a request does not quote the stranger");
+    }
+
+    #[test]
+    fn a_push_about_a_message_with_an_end_is_stored_without_its_words() {
+        let sender = user("たろう");
+        let mut row = row(msg::TEXT, "ひみつの話", vec![]);
+        row.expires_at = Some(now() + chrono::Duration::hours(1));
+        let group = conversation(kind::GROUP, "放課後");
+        let picture = Some("https://media.example/img/a.webp".to_owned());
+        for kind in [KIND_MESSAGE, KIND_MENTION] {
+            let request = message(new_id(), kind, &sender, new_id(), &group, &row, picture.clone());
+            let stored = serde_json::to_string(&request).unwrap();
+            assert!(!stored.contains("ひみつ") && !stored.contains("media.example"), "{stored}");
+            assert!(request.quoting.unwrap().ja.contains("たろう"));
+            assert!(!request.inbox && request.ttl_seconds.is_some_and(|ttl| ttl <= 3600));
+        }
+        let reacted = reaction(new_id(), &sender, new_id(), &group, &row, "👍");
+        assert!(!serde_json::to_string(&reacted).unwrap().contains("ひみつ"));
+        assert_eq!(reacted.quoting.unwrap().en, "たろう reacted 👍 to: ");
+        row.expires_at = None;
+        let kept = reaction(new_id(), &sender, new_id(), &group, &row, "👍");
+        assert!(kept.quoting.is_none() && kept.body.en.ends_with("to: ひみつの話"));
     }
 
     #[test]

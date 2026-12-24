@@ -262,7 +262,7 @@ async fn serve(
 /// The one range a viewer asked for, as passed on: `bytes=start-` or
 /// `bytes=start-end`; anything else (several ranges, a suffix) is not
 /// passed on, and the whole file is served (as HTTP allows).
-fn single_range(request: &HeaderMap) -> Option<Range> {
+pub(crate) fn single_range(request: &HeaderMap) -> Option<Range> {
     // A suffix (`bytes=-500`) needs the length to mean anything: not passed on.
     let raw = request.get(header::RANGE)?.to_str().ok()?;
     if raw.split_once('=').is_none_or(|(_, specs)| specs.trim_start().starts_with('-')) {

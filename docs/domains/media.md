@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0403_media_screening_attached.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0410_media_to_move_index.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -136,6 +136,7 @@ let shown = tokuly_media::assets::admit_held_by(core, "notes:note:<id>", &[], au
 
 tokuly_media::assets::attach(&mut *tx, asset_id, "notes:note:<id>", shown)  // idempotent
 tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // chosen people: no gate
+tokuly_media::assets::attach_until(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN, ends_at) // over at a moment
 tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", shown)          // its new audience
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
@@ -178,9 +179,9 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 ### Withdrawn assets
 
 What a public URL serves is served to whoever has it. Content that is over for good while its files are still kept (a
-message that [disappeared](chat.md#behaviour) and can still be reported, or was) calls `withdraw` with its holder: that
-holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and once no other holder
-shows the asset it is withdrawn (`media_assets.withdrawn_at`).
+chat message that was unsent or [disappeared](chat.md#behaviour), and is reported or still can be) calls `withdraw`
+with its holder: that holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and
+once no other holder shows the asset it is withdrawn (`media_assets.withdrawn_at`).
 
 - Its objects are put away under `held/` like those of a [held](#screening) asset, so every URL stops answering; the
   worker does it within seconds, the job `media.screening` within a minute if that failed.
@@ -189,6 +190,38 @@ shows the asset it is withdrawn (`media_assets.withdrawn_at`).
 - Evidence can still `keep` it, and the moderators of its case open it as they open a held one.
 - When its last holder lets go the janitor deletes it at its next sweep, without the lifetime of an unused upload; one
   that waits for its screening gets that first.
+
+### Uploads with an end
+
+Content that is shown until some time ([messages that disappear](chat.md#behaviour)) takes its uploads with it at that
+moment, whether or not a job has run. Nothing in the public bucket can end by the clock: the edge serves it without
+asking anybody. So:
+
+- The holder says until when it shows the asset (`attach_until`, `media_asset_holders.ends_at`). While everything that
+  shows an asset has an end, the asset is *timed* (`media_assets.timed`, kept by a trigger on the holders) and its
+  objects are put away under `held/`. A worker moves them within seconds, by the event of the hold, and the job
+  `media.screening` if that failed; until then the route finds them in the public bucket. A move copies, then deletes,
+  and only then writes down that it is done: one that is cut off is begun again, and no file is ever in neither place.
+  Something else that shows the asset without an end brings its objects back. Whoever hands out their public addresses
+  then calls `settle_files`, which waits for that move, five seconds at most and three at a time in a process.
+- What shows it hands out addresses that carry the end, `…/media/until/{end}/{signature}/{key}`
+  (`crates/media/src/timed.rs`), instead of the stored URLs: `refresh_attachments_until` for attachments,
+  `address_until` for a single picture. The route asks the database each time whether the end is ahead and something
+  still shows the asset, so a withdrawn or held one answers nothing either. The signature covers the asset and the end;
+  a player finds what a playlist lists beside it. Browsers keep a file for five minutes at most and never past the end;
+  shared caches keep nothing.
+- An address is given only to who may read the message, and then works for whoever has it, a member who left included,
+  until the end or until the message is unsent. That is the rule of every upload in a chat (a public URL has no end at
+  all, a file's presigned one an hour), and never more than it. Whatever is wrong with an address, and whatever was there
+  before, the answer is the same 404.
+- The bytes pass through the API process, one short database query per request and no connection while they stream. A process
+  has 40 of them open at once, 12 for one address (`crate::paced`); who finds no room waits up to 10 seconds, then gets
+  `503`. A reader that takes nothing for 30 seconds is cut off, and a player goes on with a range. The storage has to serve
+  more reads than all API processes open together: RustFS refuses the ones beyond its limit.
+- The uploader is given such addresses too. Whoever else asks for the asset by its ID gets nothing.
+- Files (`ASSET_KIND_FILE`) are never public. Their presigned addresses are signed for no longer than the content has
+  left.
+- Processing goes on: what the second step of a video writes follows the rest before the video is READY.
 
 ### Screening
 
@@ -414,7 +447,7 @@ None. The domains that own the content notify about it.
 ## Registrations
 
 - Object layout. Private bucket (presigned access only):
-  `originals/{asset_id}/…`, and `held/` with the renditions of held and withdrawn assets. Public media bucket: `img/`, `anim/`, `video/`
+  `originals/{asset_id}/…`, and `held/` with the renditions of held, withdrawn and timed assets. Public media bucket: `img/`, `anim/`, `video/`
   (HLS ladder, storyboard, preview, clip), `audio/`, `file/` under
   `{asset_id}/`; other domains write a few objects of their own (subtitles
   under `subtitles/<video_id>/`, official stamp art under `stamps/official/`)
@@ -444,6 +477,9 @@ A player that fetched the short list goes on playing its rung and finds the othe
 - The edge (`infra/caddy/Caddyfile`) serves `/media/*` with these headers and tags
   every object of an asset with `Cache-Tag` and `Surrogate-Key`
   `asset-<asset_id>`.
+
+Uploads [with an end](#uploads-with-an-end) are under `/api/media/until/`, `private`: no CDN may keep them, so a rule that
+caches by file extension or ignores `Cache-Control` has to leave `/api/` out.
 
 A CDN that honours these headers needs nothing else. One that caches
 `/media/*` for longer, or pulls straight from the bucket, keeps serving

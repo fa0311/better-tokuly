@@ -34,7 +34,7 @@ use crate::{
     edits::{self, Current},
     inbox, preferences, preview,
     push::{PushMessage, PushOutcome, PushPriority},
-    warnings, withdraw,
+    sanitize, warnings, withdraw,
 };
 
 /// The job that sends a notification to the devices of its recipient.
@@ -131,6 +131,10 @@ pub struct PushJob {
     /// asked when the push is sent.
     #[serde(default)]
     pub tells_where: Option<TellsWhere>,
+    /// What comes before the subject's words, which are read when the push is
+    /// sent (`NotificationRequest::quoting`).
+    #[serde(default)]
+    pub quoting: Option<Localized>,
     pub created_at: Time,
 }
 
@@ -278,6 +282,16 @@ impl Notify {
         let tells = job.tells_where.take();
         inbox::settle_place(&self.core, job.user_id, tells.as_ref(), &mut job.title, &mut job.body, &mut job.path)
             .await?;
+        if let Some(lead) = job.quoting.take() {
+            let words = match job.subject {
+                Some(subject) => self.core.subjects.words(subject, job.user_id).await?,
+                None => None,
+            };
+            // Gone, or not theirs to read any more.
+            let Some(words) = words else { return Ok(report) };
+            job.body = sanitize::clean_body(&Localized::new(lead.ja + &words.text.ja, lead.en + &words.text.en));
+            job.image_url = words.image_url;
+        }
         let job = &job;
         let account_locale = inbox::locale_of(&self.core, job.user_id).await?;
         // Read now rather than when the push was queued: a change to what
@@ -508,6 +522,7 @@ mod tests {
             call: None,
             ttl_seconds: None,
             tells_where: None,
+            quoting: None,
             created_at: now(),
         }
     }

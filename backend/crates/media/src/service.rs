@@ -27,7 +27,7 @@ const WATCH_POLL: Duration = Duration::from_secs(5);
 /// those they may know of ([`AssetRow::is_shown_to_others`]).
 async fn visible_to(core: &Core, row: AssetRow, viewer: Uuid) -> AppResult<Option<Asset>> {
     if row.owner_id == viewer {
-        return Ok(Some(screening::placement::viewable(core, row).await?.to_proto()));
+        return Ok(Some(screening::placement::for_owner(core, row).await?.to_proto()));
     }
     Ok((row.is_shown_to_others() && row.is_playable()).then(|| row.to_public_proto()))
 }
@@ -241,7 +241,7 @@ impl Watch {
             };
             watch.last_sent = Some((row.status, row.progress, row.check()));
             watch.settled = is_settled(&row);
-            let row = match screening::placement::viewable(&watch.core, row).await {
+            let row = match screening::placement::for_owner(&watch.core, row).await {
                 Ok(row) => row,
                 Err(e) => {
                     watch.settled = true;

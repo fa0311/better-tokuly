@@ -74,7 +74,7 @@
 //! # Withdrawn assets
 //!
 //! Content that is over for good while its files are still kept (a message
-//! that disappeared, and waits for a report on its way) is not to be fetched by
+//! that disappeared or was unsent, and is reported) is not to be fetched by
 //! somebody who kept its address. Its domain says so with [`withdraw`]: the
 //! holder only keeps the files from then on, and once no other holder shows the
 //! asset it is withdrawn. Its objects are put away like those of a held one, it
@@ -86,6 +86,16 @@
 //! [`attach`], [`detach`] and [`detach_holder`] take a connection, so
 //! they join the caller's transaction: a reference and its hold are stored
 //! or rolled back together. All three are idempotent.
+//!
+//! # Uploads with an end
+//!
+//! Content that is shown until some time ([`attach_until`]) takes its uploads
+//! with it at that moment, not when a job gets to it. While everything that
+//! shows an asset has an end, its objects are put away too, and its stored
+//! URLs answer nothing. Whoever shows it hands out addresses that end with the
+//! content instead: [`refresh_attachments_until`], [`address_until`]
+//! (`crate::timed`). They look at the clock and at the holders each time. What
+//! else shows the asset without an end brings its objects back.
 //!
 //! # Private files
 //!
@@ -105,11 +115,12 @@ use tokuly_proto::{
 
 pub use crate::gate::{Audience, Shown, admit, admit_held_by, admit_opened};
 pub use crate::holders::{
-    attach, detach, detach_holder, detach_holders, hand_over, is_attached, keep, set_shown, withdraw,
+    attach, attach_until, detach, detach_holder, detach_holders, hand_over, is_attached, keep, set_shown, withdraw,
 };
 pub use crate::lifecycle::delete;
 pub use crate::screening::{Evidence, Screening, evidence, holders_of, view};
 use crate::store;
+pub use crate::timed::address_until;
 
 /// How long the presigned download URL of a private file stays valid.
 pub const PRIVATE_URL_TTL: Duration = Duration::from_secs(3600);
@@ -146,6 +157,8 @@ pub struct AssetRow {
     pub held: bool,
     /// Its content is over and nobody is shown it any more (module documentation).
     pub(crate) withdrawn: bool,
+    /// Everything that shows it has an end (module documentation, "Uploads with an end").
+    pub(crate) timed: bool,
     /// Its files are made and it is not let out yet: only its check is left.
     pub made: bool,
     /// Its score forbids open content (`crate::gate`), whether or not somebody tried.
@@ -161,7 +174,7 @@ macro_rules! asset_columns {
             "id, owner_id, purpose, kind, status, content_type, size_bytes, file_name, sha256, original_key, multipart_id, \
              part_size, part_count, progress, error, attempts, ",
             $results,
-            ", holder_count, held_at IS NOT NULL AS held, withdrawn_at IS NOT NULL AS withdrawn, \
+            ", holder_count, held_at IS NOT NULL AS held, withdrawn_at IS NOT NULL AS withdrawn, timed, \
              status = 2 AND processed_at IS NOT NULL AS made, \
              EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
             $crate::gate::score_forbids!(),
@@ -195,6 +208,11 @@ impl AssetRow {
 
     /// Whether its objects belong out of everyone's reach (`crate::screening::placement`).
     pub(crate) fn is_put_away(&self) -> bool {
+        self.is_withheld() || self.timed
+    }
+
+    /// Whether it is there for nobody but its owner and moderators, or for nobody.
+    pub(crate) fn is_withheld(&self) -> bool {
         self.held || self.withdrawn
     }
 
@@ -269,7 +287,7 @@ impl AssetRow {
     /// shown, or from the start where it is shown without waiting for its
     /// check. A held one is not there for them, nor one that may not be shown
     /// openly and that nothing uses yet, nor location history to import, not
-    /// even that it exists.
+    /// even that it exists. One with an end is for what shows it to hand out.
     pub(crate) fn is_shown_to_others(&self) -> bool {
         let purpose = self.asset_purpose();
         !self.is_put_away()
@@ -346,11 +364,15 @@ impl AssetRow {
         }
     }
 
-    /// Gives a ready private file its temporary download URL. One that is put away gets none.
+    /// Gives a ready private file its temporary download URL. One that is withheld gets none.
     pub(crate) async fn sign_private_url(&mut self, core: &Core) -> AppResult<()> {
-        if self.is_ready() && self.is_private_file() && !self.is_put_away() {
+        self.sign_private_url_for(core, PRIVATE_URL_TTL).await
+    }
+
+    async fn sign_private_url_for(&mut self, core: &Core, valid: Duration) -> AppResult<()> {
+        if self.is_ready() && self.is_private_file() && !self.is_withheld() {
             self.url = store::presigner(core)
-                .presign_download(&self.original_key, &self.file_name, &self.content_type, PRIVATE_URL_TTL)
+                .presign_download(&self.original_key, &self.file_name, &self.content_type, valid)
                 .await?;
         }
         Ok(())
@@ -518,24 +540,84 @@ pub async fn refresh_attachments<'a>(
     core: &Core,
     attachments: impl IntoIterator<Item = &'a mut Attachment>,
 ) -> AppResult<()> {
-    let mut changing: Vec<(Uuid, &mut Attachment)> = attachments
-        .into_iter()
-        .filter(|a| a.kind == AssetKind::ASSET_KIND_FILE || a.kind == AssetKind::ASSET_KIND_VIDEO)
-        .filter_map(|a| Some((Uuid::parse_str(&a.asset_id).ok()?, a)))
-        .collect();
-    let mut ids: Vec<Uuid> = changing.iter().map(|(id, _)| *id).collect();
+    let attachments = attachments.into_iter().map(|attachment| (attachment, None)).collect();
+    refresh_attachments_until(core, attachments).await
+}
+
+/// [`refresh_attachments`] for content with an end: each attachment with when
+/// what shows it is over (as in [`attach_until`]; `None`: never). Every address in it, those of
+/// pictures and voice messages too, stops answering then.
+pub async fn refresh_attachments_until(
+    core: &Core,
+    attachments: Vec<(&mut Attachment, Option<DateTime<Utc>>)>,
+) -> AppResult<()> {
+    let mut changing: Vec<(Uuid, &mut Attachment, Option<DateTime<Utc>>)> = Vec::with_capacity(attachments.len());
+    for (attachment, end) in attachments {
+        if attachment.kind == AssetKind::ASSET_KIND_FILE || attachment.kind == AssetKind::ASSET_KIND_VIDEO {
+            if let Ok(id) = Uuid::parse_str(&attachment.asset_id) {
+                changing.push((id, attachment, end));
+            }
+        } else if let Some(end) = end {
+            crate::timed::address_attachment(core, attachment, end);
+        }
+    }
+    let mut ids: Vec<Uuid> = changing.iter().map(|(id, ..)| *id).collect();
     ids.sort_unstable();
     ids.dedup();
     let now: HashMap<Uuid, AssetRow> = find_many(core, &ids).await?.into_iter().map(|row| (row.id, row)).collect();
-    for (id, attachment) in &mut changing {
-        let Some(row) = now.get(id) else { continue };
-        if row.has_kind(AssetKind::ASSET_KIND_VIDEO) {
-            **attachment = row.to_attachment();
-        } else if row.is_private_file() {
-            attachment.url.clone_from(&row.url);
+    for (id, attachment, end) in &mut changing {
+        let row = now.get(id);
+        match row {
+            Some(row) if row.has_kind(AssetKind::ASSET_KIND_VIDEO) => **attachment = row.to_attachment(),
+            Some(row) if row.is_private_file() => match end {
+                None => attachment.url.clone_from(&row.url),
+                Some(end) => {
+                    let left = (*end - Utc::now()).to_std().unwrap_or_default().min(PRIVATE_URL_TTL);
+                    let mut row = row.clone();
+                    row.url.clear();
+                    // The storage counts whole seconds, and takes no zero.
+                    if left.as_secs() > 0 {
+                        row.sign_private_url_for(core, Duration::from_secs(left.as_secs())).await?;
+                    }
+                    attachment.url = row.url;
+                }
+            },
+            _ => {}
+        }
+        if let Some(end) = end {
+            crate::timed::address_attachment(core, attachment, *end);
         }
     }
     Ok(())
+}
+
+/// Moves of files that requests of this process wait for at once. Each has a
+/// database connection to itself while the storage copies, and the pool is everybody's.
+static SETTLING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+
+/// How long a request waits for its files; a long video is thousands of objects.
+const SETTLE_LIMIT: Duration = Duration::from_secs(5);
+
+/// Has the files of `asset_ids` be where they belong now: call it after the
+/// commit that attached without an end what was only shown until one
+/// ([`attach_until`]), before its public addresses are handed out. They are there when
+/// this returns, unless that takes more than a few seconds: the event of the
+/// hold, which does the same in a worker, finishes it then.
+pub async fn settle_files(core: &Core, asset_ids: &[Uuid]) {
+    if asset_ids.is_empty() {
+        return;
+    }
+    let settle = async {
+        let _turn = SETTLING.acquire().await;
+        for asset_id in asset_ids {
+            if let Err(error) = crate::screening::placement::place_now(core, *asset_id).await {
+                tracing::warn!(%asset_id, %error, "the files of an upload are moved a little later");
+            }
+        }
+    };
+    if tokio::time::timeout(SETTLE_LIMIT, settle).await.is_err() {
+        tracing::info!(?asset_ids, "the files of an upload take long to move; a worker finishes it");
+    }
 }
 
 /// The uploaded bytes of an asset, for domains that parse small uploads

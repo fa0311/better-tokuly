@@ -24,6 +24,20 @@ use crate::{
     error::{AppError, AppResult},
 };
 
+/// What [`Storage::open`] found.
+pub enum OpenObject {
+    Found {
+        content_type: String,
+        /// Of `body`.
+        length: i64,
+        /// Which part of the object `body` is (a `Content-Range` header); `None` for all of it.
+        content_range: Option<String>,
+        body: Box<dyn tokio::io::AsyncRead + Send + Unpin>,
+    },
+    /// The object has nothing at the range asked for.
+    OutOfRange,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bucket {
     Media,
@@ -229,6 +243,27 @@ impl Storage {
             .map_err(|e| s3_err("get", format!("{e:?}")))?;
         let data = out.body.collect().await.map_err(|e| s3_err("read", e))?;
         Ok(data.into_bytes())
+    }
+
+    /// An object as it is served to a client: its bytes as they arrive, or the
+    /// part of them that `range` (a `Range` header of one range) names. `None`
+    /// when it does not exist.
+    pub async fn open(&self, bucket: Bucket, key: &str, range: Option<String>) -> AppResult<Option<OpenObject>> {
+        let request = self.internal.get_object().bucket(self.bucket_name(bucket)).key(key).set_range(range);
+        let out = match request.send().await {
+            Ok(out) => out,
+            Err(e) if e.as_service_error().is_some_and(|s| s.is_no_such_key()) => return Ok(None),
+            Err(e) if e.raw_response().is_some_and(|r| r.status().as_u16() == 416) => {
+                return Ok(Some(OpenObject::OutOfRange));
+            }
+            Err(e) => return Err(s3_err("open", format!("{e:?}"))),
+        };
+        Ok(Some(OpenObject::Found {
+            content_type: out.content_type.unwrap_or_default(),
+            length: out.content_length.unwrap_or_default(),
+            content_range: out.content_range,
+            body: Box::new(out.body.into_async_read()),
+        }))
     }
 
     /// Downloads an object to a local file (streamed).

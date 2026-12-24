@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0620`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0621`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -75,6 +75,8 @@ writing assistant and Tokuly Bot.
     on, and turning it off is always allowed to whoever may set it. When somebody joins with whom the person who
     turned it on could not have, or a birthdate given or corrected later says so of somebody in it, it goes off by
     itself, with a line that names nobody and no reason. What was sent with an end keeps it.
+  - A join and the turning off are one transaction, under the lock on the conversation (`chat_conversations`,
+    `FOR UPDATE`) that every send takes too and reads the time from: a message stored after the join has no end.
   - **At its end nobody can read it.** Every query reads the view `chat_live_messages`, which leaves it out by the
     clock, so it does not matter when the job runs: messages, search, pins, shared media, the list's preview, quotes
     ("not available"), what an AI is sent, exports. A source test fails on a query of `chat_messages` without a reason.
@@ -84,10 +86,15 @@ writing assistant and Tokuly Bot.
     request it was; `chat.message.deleted` withdraws its notifications and a push still waiting) and ten minutes later
     **erases** it: the row with its earlier versions, and the hold on its uploads, which media then deletes within
     minutes.
-  - **Its uploads.** Pictures, videos and voice messages have addresses that anyone who has one can fetch, and files
-    get one for an hour. Settling the message [withdraws](media.md#withdrawn-assets) them: these addresses answer
-    nothing from some seconds after the end, unless another message (a forward) still shows the same upload. A copy in
-    a browser's own cache lasts up to five minutes more.
+  - **Its uploads** go by the clock like the text ([uploads with an end](media.md#uploads-with-an-end)): their
+    addresses carry the message's end and answer nothing after it, whenever the job runs. A forward to a conversation
+    without a time is a message of its own and shows the same upload on. Settling the message
+    [withdraws](media.md#withdrawn-assets) them, and so does unsending any message: from then on only the moderators of a
+    case that keeps them can open them.
+  - **Its notifications.** The event stream keeps requests for notifications for 7 days and queued or failed jobs stay up to 14.
+    A push about such a message says there that there is a message, and no more (`quoting`): its words and picture are read
+    when it is sent, and nothing is sent once the message is gone. What a push service or a phone was already given
+    cannot be taken back, and the setting says so.
   - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
     its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
     that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
@@ -295,7 +302,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   messages off where they could not be turned on any more.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
-- `chat.member.joined` — turns disappearing messages off where the new member does not allow them (see Behaviour).
+- `chat.member.joined` — asks once more whether disappearing messages may stay on with the new member, for an age that
+  became known while they joined (the join itself turns them off, see Behaviour).
 - `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
@@ -381,8 +389,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
   invite, sent messages, reactions, calls, POV requests, AI
   settings and which own API keys exist (provider and last four characters, never the key). Messages that disappeared
   are not in it.
-- Asset holders `chat:message:<id>` (every upload a message shows, released when the message is deleted for everyone,
-  a POV answer expires or the group goes) and `chat:icon:<id>`.
+- Asset holders `chat:message:<id>` (every upload a message shows, until the message's end if it has one; withdrawn and
+  released when the message is deleted for everyone, a POV answer expires or the group goes) and `chat:icon:<id>`.
 - LiveKit room `tokuly-call-<call id>`: created when the call starts, deleted when it ends; join tokens grant that
   room only and are short-lived.
 

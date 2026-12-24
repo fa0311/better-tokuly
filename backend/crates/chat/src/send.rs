@@ -22,7 +22,7 @@
 use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     analytics::AnalyticsEvent,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
@@ -81,6 +81,16 @@ const MAX_GROUP_INTERACTIONS: usize = 10;
 /// The asset holder of a message's uploads (see `tokuly_media::assets`).
 pub(crate) fn message_holder(message_id: Uuid) -> String {
     format!("chat:message:{message_id}")
+}
+
+/// What these messages showed is over: nobody fetches their uploads from their
+/// addresses any more, not even while a report or a case still keeps the files
+/// (`tokuly_media::assets`, "Withdrawn assets").
+pub(crate) async fn release_uploads(conn: &mut PgConnection, message_ids: &[Uuid]) -> AppResult<()> {
+    let holders: Vec<String> = message_ids.iter().copied().map(message_holder).collect();
+    assets::withdraw(&mut *conn, &holders).await?;
+    assets::detach_holders(&mut *conn, &holders).await?;
+    Ok(())
 }
 
 /// What the notification rules need to know about the sender and the
@@ -337,7 +347,7 @@ impl Chat {
             .bind(asset.kind as i16)
             .execute(&mut **tx)
             .await?;
-            assets::attach(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN).await?;
+            assets::attach_until(&mut **tx, asset.id, &holder, assets::Shown::CHOSEN, row.expires_at).await?;
         }
 
         sqlx::query(
@@ -406,8 +416,18 @@ impl Chat {
 
         if let (Notify::Standard(context), Some(sender_id)) = (&draft.notify, draft.sender_id) {
             let first_request = draft.is_request && before.as_ref().is_some_and(|before| before.request_messages == 0);
-            request_message_notifications(tx, context, conv, &row, sender_id, &recipients, &mentioned, first_request)
-                .await?;
+            request_message_notifications(
+                &self.core,
+                tx,
+                context,
+                conv,
+                &row,
+                sender_id,
+                &recipients,
+                &mentioned,
+                first_request,
+            )
+            .await?;
         }
 
         let read_skipped = before.as_ref().is_some_and(|before| before.read_seq < seq - 1);
@@ -428,6 +448,7 @@ impl Chat {
         }
         let row = &posted.row;
         let conv = &posted.conv;
+        self.settle_files(row).await;
         self.push_message_created(row).await;
         let Some(sender_id) = row.sender_id else { return };
         if posted.read_skipped {
@@ -442,6 +463,18 @@ impl Chat {
         if let Err(e) = self.report_message(posted, sender_id).await {
             tracing::warn!(message_id = %row.id, error = %e, "reporting a chat message to other domains failed");
         }
+    }
+
+    /// Has the uploads of a forward that stays back in the public bucket before
+    /// it is shown: what it forwards may disappear. Those of a message that
+    /// disappears leave it by the event of their hold; its addresses lead to
+    /// them wherever they are.
+    async fn settle_files(&self, row: &MessageRow) {
+        if row.expires_at.is_some() || !row.forwarded {
+            return;
+        }
+        let ids: Vec<Uuid> = row.attachments().iter().filter_map(|a| Uuid::parse_str(&a.asset_id).ok()).collect();
+        assets::settle_files(&self.core, &ids).await;
     }
 
     /// The side effects of a message outside the chat domain.
@@ -499,6 +532,7 @@ impl Chat {
 /// Decides, member by member, who is told about a new message, and requests
 /// those notifications in the message's transaction.
 async fn request_message_notifications(
+    core: &Core,
     tx: &mut Transaction<'_, Postgres>,
     context: &NotifyContext,
     conv: &ConversationRow,
@@ -508,7 +542,7 @@ async fn request_message_notifications(
     mentioned: &[Uuid],
     first_request: bool,
 ) -> AppResult<()> {
-    let image = render::thumbnail_of(row, &Default::default());
+    let image = render::thumbnail_of(core, row, &Default::default());
     for recipient in recipients {
         let kind = if recipient.request_state == request::PENDING {
             // A message request announces itself once, not with every message.

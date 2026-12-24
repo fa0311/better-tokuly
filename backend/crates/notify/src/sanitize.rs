@@ -44,6 +44,10 @@ pub fn sanitize(mut request: NotificationRequest) -> Option<NotificationRequest>
     if let Some(tells) = &mut request.tells_where {
         tells.title = clean_text(&tells.title, MAX_TITLE_CHARS);
     }
+    if request.quoting.is_some() {
+        // An entry would keep what the push only passes on.
+        request.inbox = false;
+    }
     request.image_url = request.image_url.filter(|url| {
         let web = url.starts_with("https://") || url.starts_with("http://") || is_app_path(url);
         // Browsers drop tabs and newlines from URLs: `/\t/evil` is `//evil`.

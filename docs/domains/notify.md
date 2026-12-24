@@ -29,6 +29,11 @@ events with the same collapse key handled out of order discard the older one. Te
 English and picked when read: `users.locale` for inbox and realtime, the device's locale (else the account's) for
 push.
 
+**Pushes that quote what may not be kept** (`NotificationRequest::quoting_subject`: a chat message that disappears).
+Requests stay in the event stream and push jobs in the queue for days, so neither has the words: the job asks the
+subject for them (`SubjectResolver::words`) when it sends the push, and sends nothing when the subject is gone or not the
+recipient's to read. There is no inbox entry.
+
 **Urgent requests** (`NotificationRequest::urgent()`: incoming calls, SOS) skip rule 4 and the recipient's cap
 (they have a per-sender budget of their own): pushed during quiet hours and pauses, at the highest priority of every
 channel, with `urgent = true` on the inbox entry. Rules 2 and 3 still apply.

@@ -148,6 +148,7 @@ impl PushService for Notify {
                 call: None,
                 ttl_seconds: None,
                 tells_where: None,
+                quoting: None,
                 created_at: now(),
             };
             let mut tx = self.core.db.begin().await?;

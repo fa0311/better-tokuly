@@ -1247,6 +1247,7 @@ async fn marking_and_reading_from_two_devices_at_once_agree_on_the_last_state() 
     let conversation = ctx.direct(&taro, &hanako).await;
     let id = conversation.id.as_str();
     ctx.text(&hanako, id, "はじめ").await;
+    ctx.mark_read(&taro, id).await; // each round starts with everything read
     for round in 0..8 {
         let mut devices = ctx.listen(&taro).await;
         let (marked, read, sent) = tokio::join!(

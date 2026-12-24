@@ -942,3 +942,34 @@ async fn a_picture_that_may_not_be_shown_openly_gets_no_link() {
     let stranger = ctx.app.user("stranger").await;
     assert!(ctx.preview(&stranger, &invite.code).await.icon.as_option().is_none_or(|icon| icon.url.is_empty()));
 }
+
+/// Both ways in by an invite turn disappearing messages off in the transaction
+/// of the join, when they could not have been on with whom it lets in.
+#[tokio::test]
+async fn a_join_by_invite_turns_disappearing_messages_off_at_once() {
+    let ctx = start().await;
+    for approval in [false, true] {
+        let (group, owner, members) = ctx.group_of("部活", 1).await;
+        let day =
+            SetDisappearingRequest { conversation_id: group.id.clone(), after_seconds: 86_400, ..Default::default() };
+        let _: SetDisappearingResponse = ctx.call("Conversation", "SetDisappearing", &owner, &day).await.unwrap();
+        ctx.approval(&owner, &group.id, approval).await;
+        let invite = ctx.invite(&owner, &group.id, 0).await;
+        let left = async || ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds;
+
+        let (adult, minor) = (ctx.app.user("adult").await, ctx.minor("minor").await);
+        // Everybody's friend, so that the invite lets them in.
+        for friend in [&owner, &members[0], &adult] {
+            ctx.friends_already(friend, &minor).await;
+        }
+        for (user, expected) in [(&adult, 86_400), (&minor, 0)] {
+            ctx.join(user, &invite.code).await;
+            if approval {
+                assert_eq!(left().await, 86_400, "asking is not joining");
+                assert_eq!(ctx.respond(&owner, &group.id, user, true).await, "");
+            }
+            assert!(ctx.is_member(user, &group.id).await);
+            assert_eq!(left().await, expected);
+        }
+    }
+}

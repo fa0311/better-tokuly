@@ -48,7 +48,7 @@ use super::{
     ladder::{self, Rung},
     storyboard,
 };
-use crate::{Media, assets::AssetRow, lifecycle::Processed, recipe, store};
+use crate::{Media, assets::AssetRow, lifecycle::Processed, recipe, screening::placement, store};
 
 /// Clips up to this length also get a progressive MP4.
 const MP4_MAX_SECONDS: f64 = 60.0;
@@ -543,11 +543,17 @@ impl Media {
             let dir = hls_dir.join(name);
             tokio::fs::create_dir_all(&dir).await?;
             let prefix = format!("{}hls/{name}/", store::video_prefix(asset.id));
-            let keys = storage.list_prefix(Bucket::Media, &prefix).await?;
+            // Wherever they are, or on the way to: one that is copied is in its new place before it leaves the old one.
+            let held = placement::held_key(&prefix);
+            let shown = storage.list_prefix(Bucket::Media, &prefix).await?.into_iter().map(|key| (Bucket::Media, key));
+            let shown: Vec<_> = shown.collect();
+            let put_away = storage.list_prefix(Bucket::Private, &held).await?;
+            let keys = shown.into_iter().chain(put_away.into_iter().map(|key| (Bucket::Private, key)));
             futures::stream::iter(keys)
-                .map(|key| {
-                    let path = dir.join(key.strip_prefix(&prefix).unwrap_or(&key));
-                    async move { storage.download(Bucket::Media, &key, &path).await }
+                .map(|(bucket, key)| {
+                    let name = key.strip_prefix(&held).or_else(|| key.strip_prefix(&prefix)).unwrap_or(&key);
+                    let path = dir.join(name);
+                    async move { storage.download(bucket, &key, &path).await }
                 })
                 .buffer_unordered(UPLOAD_CONCURRENCY)
                 .try_collect::<Vec<u64>>()

@@ -52,6 +52,7 @@ mod ingest;
 mod janitor;
 mod lifecycle;
 pub mod link_preview;
+mod paced;
 mod process;
 mod recipe;
 pub mod remote_av;
@@ -59,6 +60,7 @@ pub mod screening;
 mod service;
 mod store;
 pub mod testing;
+mod timed;
 mod upload;
 mod weights;
 
@@ -108,6 +110,8 @@ pub struct MediaInner {
     pub(crate) ffmpeg: Arc<Ffmpeg>,
     pub(crate) previews: Previews,
     pub(crate) streams: remote_av::Streams,
+    /// Uploads with an end that are being read through this process (`timed`).
+    pub(crate) paced: paced::Paced,
     /// Animations are decoded into memory frame by frame; processing one at
     /// a time keeps a burst of large GIFs from exhausting the process.
     pub(crate) animation_slot: tokio::sync::Semaphore,
@@ -155,6 +159,7 @@ impl Media {
             ffmpeg,
             previews,
             streams,
+            paced: Default::default(),
             animation_slot: tokio::sync::Semaphore::new(1),
             screening_slot: tokio::sync::Semaphore::new(1),
             cutout,
@@ -215,12 +220,14 @@ impl Media {
     }
 
     /// The plain HTTP routes of this domain: the pictures of link previews
-    /// (`link_preview::image_proxy`). Mount them inside the auth layer, which
+    /// (`link_preview::image_proxy`), what other servers have to play
+    /// (`remote_av`), and uploads with an end (`timed`). Mount them inside the auth layer, which
     /// tells them the client's address.
     pub fn http_routes(&self) -> axum::Router {
         link_preview::image_proxy::routes(self.clone())
             .merge(link_preview::card_image::routes(self.clone()))
             .merge(remote_av::routes(self.clone()))
+            .merge(timed::routes(self.clone()))
     }
 
     /// Finds out which encoder encodes video, by trial encodes, and logs it

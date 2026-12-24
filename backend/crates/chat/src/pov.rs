@@ -16,7 +16,6 @@ use std::{collections::HashSet, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{outbound, prelude::*};
-use tokuly_media::assets;
 use tokuly_proto::{chat as pb, media::AssetPurpose};
 use tokuly_social::graph;
 
@@ -26,7 +25,7 @@ use crate::{
     content,
     model::{MessageRow, POV, PovRow, msg, pov, request},
     notices::{self, PovNotice},
-    send::{Draft, message_holder},
+    send::{Draft, release_uploads},
 };
 
 /// Longest note of a request, in characters.
@@ -489,7 +488,7 @@ impl Chat {
                     .bind(reply_id)
                     .execute(&mut *tx)
                     .await?;
-                assets::detach_holder(&mut *tx, &message_holder(reply_id)).await?;
+                release_uploads(&mut tx, &[reply_id]).await?;
             }
             tx.commit().await?;
             self.push_pov_messages(&gone, true).await;

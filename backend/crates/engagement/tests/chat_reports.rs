@@ -8,7 +8,7 @@ use std::{sync::Arc, time::Duration};
 use sqlx::PgConnection;
 use tokuly_admin::{Admin, AdminConfig, ReportEvidence};
 use tokuly_chat::{Chat, ChatConfig};
-use tokuly_core::AppResult;
+use tokuly_core::{AppResult, storage::Bucket};
 use tokuly_engagement::{Engagement, EngagementConfig, reports::report_holder};
 use tokuly_media::{Media, MediaConfig, assets};
 use tokuly_proto::{
@@ -385,4 +385,57 @@ async fn the_reporters_own_list_keeps_no_text_of_a_message_that_disappeared() {
         .await
         .unwrap();
     assert_eq!(mine.reports[0].subject_title, "メッセージ");
+}
+
+/// A photo that was reported and then unsent is the case's: whoever kept its
+/// address gets nothing, before and after the report has become a case.
+#[tokio::test]
+async fn an_unsent_photo_is_reachable_only_through_its_case() {
+    let _turn = TURN.lock().await;
+    let (app, domains) = start().await;
+    let core = &app.core;
+    core.storage.ensure_buckets().await.unwrap();
+    let (taro, hanako) = (app.user("taro").await, app.user("hanako").await);
+    befriend(&app, &taro, &hanako).await;
+    let open = OpenDirectRequest { user_id: hanako.id.to_string(), ..Default::default() };
+    let opened: OpenDirectResponse =
+        app.call("tokuly.chat.v1.ConversationService/OpenDirect", Some(&taro), &open).await.unwrap();
+    let (image, kind) = (AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE, AssetKind::ASSET_KIND_IMAGE);
+    let photo = tokuly_media::testing::ready_asset(core, taro.id, image, kind).await.unwrap();
+    let key = core.storage.media_key(&photo.image().unwrap().url).unwrap().to_owned();
+    core.storage.put(Bucket::Media, &key, "picture", "image/webp").await.unwrap();
+    let send = SendMessageRequest {
+        conversation_id: opened.conversation.id.clone(),
+        client_id: Uuid::now_v7().to_string(),
+        attachment_asset_ids: vec![photo.id.to_string()],
+        ..Default::default()
+    };
+    let sent: SendMessageResponse =
+        app.call("tokuly.chat.v1.MessageService/SendMessage", Some(&taro), &send).await.unwrap();
+    let filed = report(&app, &hanako, &sent.message.id).await;
+    let is_public = async || core.storage.head(Bucket::Media, &key).await.unwrap().is_some();
+    assert!(is_public().await);
+
+    let delete = DeleteMessageRequest { message_id: sent.message.id.clone(), ..Default::default() };
+    let _: DeleteMessageResponse =
+        app.call("tokuly.chat.v1.MessageService/DeleteMessage", Some(&taro), &delete).await.unwrap();
+    // What the unsend announced, handled.
+    for event in app.events("media.asset.hold_changed").await {
+        domains.media.on_hold_event(event).await.unwrap();
+    }
+    assert!(!is_public().await);
+    assert!(assets::find(core, photo.id).await.unwrap().is_none(), "its sender included");
+    domains.media.sweep().await.unwrap();
+
+    let read = async |holder: String| {
+        let seen = assets::view(core, &[holder], photo.id).await.unwrap().expect("the report has it");
+        reqwest::get(seen.image().unwrap().url).await.unwrap().bytes().await.unwrap()
+    };
+    let holder = report_holder(filed.report.id.parse().unwrap());
+    assert_eq!(read(holder.clone()).await, "picture");
+    let mut conn = core.db.acquire().await.unwrap();
+    assets::hand_over(&mut conn, &holder, "admin:case:1").await.unwrap();
+    domains.media.sweep().await.unwrap();
+    assert_eq!(read("admin:case:1".to_owned()).await, "picture");
+    assert!(!is_public().await);
 }

@@ -16,6 +16,7 @@ mod maintenance;
 mod mutes;
 mod preferences;
 mod preview;
+mod quoting;
 mod remote;
 mod takeover;
 mod wheres;
