@@ -150,6 +150,8 @@ async fn takedowns_go_on_and_what_a_reversed_one_made_public_is_put_away() {
     for asset_id in [unsent, reused, added] {
         s.taken_down(upload, asset_id, asset_id, "", true).await;
     }
+    // An ID holds whole milliseconds: made in the takedown's own, it would read as older.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     let newer = format!("chat:message:{}", Uuid::now_v7());
     s.show(unsent, &gone, Shown::CHOSEN).await;
     s.show(reused, &gone_too, Shown::CHOSEN).await;
