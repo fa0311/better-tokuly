@@ -28,7 +28,7 @@ export interface Person {
   id: string;
   /** Their display name. */
   name: string;
-  /** Empty for a minor and for people without a picture. */
+  /** Empty for people without a picture. */
   avatarUrl: string;
 }
 

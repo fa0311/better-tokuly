@@ -107,7 +107,7 @@ function fifteenYearsAgo() {
 }
 
 // `me` and two friends: `yui`, who sent the card of the sample 割り勘 app into our chat, and
-// `kid`, who is 15 (listed in the picker, never handed to a mini app). The mini app is
+// `kid`, who is 15 (picked like everybody else). The mini app is
 // approved; nothing is granted to it yet. Where the API refuses a loopback launch URL (CI's
 // stack, like the browser tests there) or no sample runs, the flow is skipped.
 function arrange() {
