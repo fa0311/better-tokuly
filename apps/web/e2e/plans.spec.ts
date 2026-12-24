@@ -634,3 +634,21 @@ test("a poll deleted while its link loads does not come back", async ({ page, re
   await expect(page.getByText("この日程調整は見つからなかったよ")).toBeVisible();
   await expect(page.getByRole("heading", { name: "遊園地いつ？" })).toHaveCount(0);
 });
+
+test("sending a plan without a title shows the field and its label, clear of the header", async ({
+  page,
+  me: _me,
+}) => {
+  await page.goto("/plans/new");
+  const title = page.locator("input[name=title]");
+  await expect(title).toBeVisible();
+  await page.locator("main").locator("button[type=submit]").click();
+  await expect(title).toBeFocused();
+  await expect
+    .poll(async () => {
+      const header = await page.locator("[data-page-header]").boundingBox();
+      const field = await title.boundingBox();
+      return (field?.y ?? 0) - ((header?.y ?? 0) + (header?.height ?? 0));
+    })
+    .toBeGreaterThanOrEqual(0);
+});

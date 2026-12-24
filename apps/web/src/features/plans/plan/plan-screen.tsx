@@ -13,6 +13,7 @@ import {
   toUpdateRequest,
   untilText,
 } from "@tokuly/core/plans";
+import { CANCEL_REASON_MAX, cancelReasonRule } from "@tokuly/core/plans/rules";
 import {
   BellRing,
   CalendarClock,
@@ -33,8 +34,8 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
-import { refuseFields, useAppForm } from "#/components/ui/form";
+import { refuseFields, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -111,7 +112,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   /** The form as it was when editing began: what the update is told changed against. */
   const [editing, setEditing] = useState<PlanFormValue>();
   const [cancelling, setCancelling] = useState(false);
-  const [reason, setReason] = useState("");
   const [leaving, setLeaving] = useState(false);
   const [reporting, setReporting] = useState(false);
 
@@ -128,19 +128,6 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
   const next = useNextStep(AFTER.planMade, runs);
   useJustMade(plan.id, t("plan.created"), () => next({ plan: planSubject(plan) }));
 
-  const cancel = useMutation({
-    mutationFn: () =>
-      answerPlan(
-        queryClient,
-        plan.id,
-        planClient().cancelPlan({ planId: plan.id, reason: reason.trim() }),
-      ),
-    onSuccess: () => {
-      setCancelling(false);
-      toast(t("plan.cancelledToast"));
-    },
-    onError,
-  });
   const leave = useMutation({
     mutationFn: () => planClient().leavePlan({ planId: plan.id }),
     onSuccess: () => {
@@ -340,24 +327,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
       {editing && (
         <PlanEditDialog plan={plan} before={editing} onClose={() => setEditing(undefined)} />
       )}
-      <ConfirmDialog
-        open={cancelling}
-        onOpenChange={setCancelling}
-        title={t("plan.cancelTitle")}
-        description={t("plan.cancelBody")}
-        confirmLabel={t("plan.cancelConfirm")}
-        danger
-        loading={cancel.isPending}
-        onConfirm={() => cancel.mutate()}
-      >
-        <TextField
-          label={t("plan.cancelReason")}
-          placeholder={t("plan.cancelReasonPlaceholder")}
-          value={reason}
-          maxLength={200}
-          onChange={(event) => setReason(event.target.value)}
-        />
-      </ConfirmDialog>
+      <CancelDialog planId={plan.id} open={cancelling} onOpenChange={setCancelling} />
       <ConfirmDialog
         open={leaving}
         onOpenChange={setLeaving}
@@ -376,6 +346,59 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
         label={plan.title}
       />
     </Page>
+  );
+}
+
+/** Calls a plan off, with a word to those invited when there is one. */
+function CancelDialog({
+  planId,
+  open,
+  onOpenChange,
+}: {
+  planId: string;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+}) {
+  const { t } = useTranslation("plans");
+  const queryClient = useQueryClient();
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await answerPlan(
+          queryClient,
+          planId,
+          planClient().cancelPlan({ planId, reason: value.reason.trim() }),
+        );
+        onOpenChange(false);
+        toast(t("plan.cancelledToast"));
+      } catch (error) {
+        showRefusal(formApi, error, { REASON_TOO_LONG: "reason" }, "plans");
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("plan.cancelTitle")}
+        description={t("plan.cancelBody")}
+        submitLabel={t("plan.cancelConfirm")}
+        danger
+      >
+        <form.AppField name="reason" validators={{ onChange: cancelReasonRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              label={t("plan.cancelReason")}
+              placeholder={t("plan.cancelReasonPlaceholder")}
+              maxLength={CANCEL_REASON_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

@@ -57,6 +57,7 @@ export const PLAN_DESCRIPTION_MAX = 2000;
 export const PLACE_NAME_MAX = 80;
 export const PLACE_ADDRESS_MAX = 200;
 export const CAPACITY_MAX = 10_000;
+export const CANCEL_REASON_MAX = 200;
 
 /** A one-line text of at most `max` graphemes as stored (`input::line`); empty is fine. */
 const line = (max: number, reason: string) =>
@@ -82,6 +83,15 @@ export const planDescriptionRule = v.pipe(
 export const placeNameRule = line(PLACE_NAME_MAX, "PLACE_INVALID");
 export const placeAddressRule = line(PLACE_ADDRESS_MAX, "PLACE_INVALID");
 
+/** The same, where something must be written. */
+const requiredLine = (max: number, missing: string, tooLong: string) =>
+  v.pipe(
+    v.string(),
+    v.transform((text) => cleaned(text, false)),
+    v.minGraphemes(1, missing),
+    v.maxGraphemes(max, tooLong),
+  );
+
 /** Empty for no limit, or a whole number of people from 1 to 10,000 (`capacity`). */
 export const capacityRule = v.pipe(
   v.string(),
@@ -92,3 +102,44 @@ export const capacityRule = v.pipe(
     "CAPACITY_INVALID",
   ),
 );
+
+// ── What people write around a plan ──
+
+export const CHECKLIST_TEXT_MAX = 100;
+export const EXPENSE_TITLE_MAX = 80;
+/** With an answer to a plan or a poll (`participants.rs`, `polls.rs`). */
+export const ANSWER_COMMENT_MAX = 140;
+export const COUNTDOWN_TITLE_MAX = 60;
+export const ANNIVERSARY_TITLE_MAX = 40;
+
+export const checklistTextRule = requiredLine(CHECKLIST_TEXT_MAX, "TEXT_REQUIRED", "TEXT_TOO_LONG");
+export const expenseTitleRule = requiredLine(EXPENSE_TITLE_MAX, "TITLE_REQUIRED", "TITLE_TOO_LONG");
+export const answerCommentRule = line(ANSWER_COMMENT_MAX, "COMMENT_TOO_LONG");
+export const countdownTitleRule = requiredLine(
+  COUNTDOWN_TITLE_MAX,
+  "TITLE_REQUIRED",
+  "TITLE_TOO_LONG",
+);
+/** Empty for the name the counter has by itself. */
+export const anniversaryTitleRule = line(ANNIVERSARY_TITLE_MAX, "TITLE_TOO_LONG");
+
+/** The day something started (`YYYY-MM-DD`): `today` or before; empty is fine unless `required`. */
+export const startedDayRule = (today: string, required = false) =>
+  v.pipe(
+    v.string(),
+    v.check((day) => (day === "" ? !required : day <= today), "DATE_INVALID"),
+  );
+
+// ── ひま！ (`free.rs`) ──
+
+export const FREE_NOTE_MAX = 60;
+export const FREE_AREA_MAX = 40;
+/** あそぼ！ with a few words. */
+export const FREE_ANSWER_MAX = 100;
+
+export const freeNoteRule = line(FREE_NOTE_MAX, "NOTE_TOO_LONG");
+export const freeAreaRule = line(FREE_AREA_MAX, "AREA_NAME_TOO_LONG");
+export const freeAnswerRule = line(FREE_ANSWER_MAX, "MESSAGE_TOO_LONG");
+
+/** Why a plan is called off, when somebody says. */
+export const cancelReasonRule = line(CANCEL_REASON_MAX, "REASON_TOO_LONG");
