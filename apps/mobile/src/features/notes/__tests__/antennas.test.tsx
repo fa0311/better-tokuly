@@ -5,11 +5,17 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import "#/lib/i18n";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { AntennaScreen } from "../antenna-screen";
 import { AntennasScreen } from "../antennas-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
+}));
+// The antenna's page is its card here: the notes under it are the timeline's own tests.
+jest.mock("../timeline", () => ({ Timeline: ({ header }: { header: unknown }) => header }));
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
@@ -19,13 +25,18 @@ jest.mock("#/features/session/account", () => ({
 }));
 
 const createAntenna = jest.fn();
+const updateAntenna = jest.fn();
+const deleteAntenna = jest.fn();
 
-const show = async (antennas: notes.Antenna[]) => {
+const show = async (antennas: notes.Antenna[], page = <AntennasScreen />) => {
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listAntennas: async () => ({ antennas }),
-      listLists: async () => ({ lists: [] }),
+      getAntenna: async () => ({ antenna: antennas[0] }),
+      listLists: async () => ({ lists: [{ id: "l1", name: "バンド仲間" }] }),
       createAntenna,
+      updateAntenna,
+      deleteAntenna,
     }),
   } as never);
   await render(
@@ -35,9 +46,7 @@ const show = async (antennas: notes.Antenna[]) => {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
-        <AntennasScreen />
-      </QueryClientProvider>
+      <QueryClientProvider client={testQueryClient()}>{page}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 };
@@ -81,4 +90,53 @@ test("a new antenna is made with the form, which says what is missing, and opens
       source: notes.AntennaSource.EVERYONE,
     }),
   });
+});
+
+const live = () =>
+  create(notes.AntennaSchema, {
+    id: "a1",
+    name: "ライブの話",
+    source: notes.AntennaSource.EVERYONE,
+    keywords: [{ words: ["ライブ"] }],
+  });
+
+test("changing an antenna starts from what it is, and its page shows what was saved", async () => {
+  await show([live()], <AntennaScreen antennaId="a1" />);
+  await fireEvent.press(await screen.findByTestId("antenna-menu"));
+  await fireEvent.press(screen.getByTestId("sheet-edit"));
+  expect(screen.getByTestId("antenna-name")).toHaveProp("value", "ライブの話");
+  await fireEvent.changeText(screen.getByTestId("antenna-name"), "バンドの話");
+  await fireEvent.press(screen.getByText("リストのメンバー"));
+  await fireEvent.press(await screen.findByText("バンド仲間"));
+  updateAntenna.mockResolvedValue({
+    antenna: create(notes.AntennaSchema, { ...live(), name: "バンドの話" }),
+  });
+  await fireEvent.press(screen.getByTestId("antenna-save"));
+  expect(await screen.findByText("バンドの話")).toBeOnTheScreen();
+  expect(updateAntenna).toHaveBeenCalledWith({
+    antennaId: "a1",
+    antenna: expect.objectContaining({
+      name: "バンドの話",
+      source: notes.AntennaSource.LIST,
+      listId: "l1",
+      keywords: [{ words: ["ライブ"] }],
+    }),
+  });
+  await waitFor(() => expect(screen.queryByTestId("antenna-editor")).toBeNull());
+});
+
+test("deleting an antenna asks first, then leaves its page", async () => {
+  deleteAntenna.mockResolvedValue({});
+  await show([live()], <AntennaScreen antennaId="a1" />);
+  const askToDelete = async () => {
+    await fireEvent.press(await screen.findByTestId("antenna-menu"));
+    await fireEvent.press(screen.getByTestId("sheet-delete"));
+  };
+  await askToDelete();
+  await answerNextConfirm(false);
+  expect(deleteAntenna).not.toHaveBeenCalled();
+  await askToDelete();
+  await answerNextConfirm(true);
+  await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+  expect(deleteAntenna).toHaveBeenCalledWith({ antennaId: "a1" });
 });
