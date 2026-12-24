@@ -77,7 +77,7 @@ posts with a position on the way.
 |---|---|
 | PRECISE | the true pin, minus what `share_battery`, `share_activity`, `share_online_status`, `share_place_labels` withhold |
 | BLURRED | a stand-in point for the ~5 km² H3 cell (resolution 7) the person is in. It depends only on (owner, viewer, cell): stable inside the cell, different per viewer, not reversible. Coarse accuracy; no speed, heading, activity, sleep, time on the spot, place, trip or weather |
-| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy |
+| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy, and what they saw the person post before stays on their map until that pin is too old to be live ([below](#where-things-happened)) |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
 Rules are a default for everyone plus per-friend overrides, optionally timed. A minor (no birthdate counts as one; a bot
@@ -125,7 +125,7 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   changes, links that are not allowed any more end at once without looking at anyone's position (proximity trackers and gathering
   views are recomputed).
 - Known limits: freezing mid-trip or mid-gathering is detectable (the person leaves that gathering or trip view at
-  that instant), which tells the viewer that something was switched off, not where the person is; a buzz towards a
+  that instant, and so does the place of a stream that runs along the trip), which tells the viewer that something was switched off, not where the person is; a buzz towards a
   frozen friend answers `NOT_NEARBY` immediately.
 
 ### Where things happened
@@ -140,9 +140,13 @@ is decided on every read, by its source:
 | the owner's **own position** | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map`, the position is live and some friend sees it precisely | the owner; a friend for whom both halves of the ghost rule hold (below) |
 | a **place they named** (a venue, a place tag) | whatever the setting: it is not their position | whoever may see the thing it is on; one everyone could see is withheld while the author is under 18 |
 
-**The ghost rule has two halves, and an own position needs both**: the viewer sees the author's precise, live position
-*now* (`visibility::sees_live`), *and* did when it was recorded (the stored `Audience`, and they were friends by then).
-Hiding takes effect on what was posted before, at the next read. Lifting ghost mode, unfreezing, unblurring, becoming
+**The ghost rule has two halves, and an own position needs both**: the viewer has the author's precise, live pin on
+their map *now* (`visibility::has_live_pin`), *and* saw them precisely when it was recorded (the stored `Audience`, and
+they were friends by then). Blurring, stopping, the end of a friendship and a block take effect on what was posted
+before, at the next read. **Freezing does not say that it happened**: the frozen pin counts as the pin the viewer has,
+so what they saw before stays until that pin is older than the live window (five minutes), as with a phone that went
+silent, and goes then. It tells them nothing new: they had it, and nothing posted after the freeze is ever added.
+Were it withdrawn at the freeze, things that vanish under a pin that stays would be the one sign of it. Lifting ghost mode, unfreezing, unblurring, becoming
 friends or being unblocked never reveals what was posted meanwhile. The property test (`ghost_property.rs`) holds both
 halves for every kind of thing.
 
@@ -159,7 +163,9 @@ Everyone else gets the thing without a word that a position exists. Recording no
   the traveller was 200 m outside their private places (home, work and school always are) to where they last were, and
   from a hidden destination likewise: a route does not lead to the door.
 - **On a trip**, what is recorded carries the trip, shown only to those who see it. A stream's `Where` is *ongoing*:
-  while it runs on a trip its route is read from the trip; there is no second live position.
+  while it runs on a trip its route is read from the trip; there is no second live position. Whoever is shut out while
+  it runs on a trip loses it at that moment (`Geo::narrow_ongoing`), not at its end: there it would tell whether the
+  traveller moved after the freeze.
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
   on the way, while `record_history` and the setting are on. As a whole it is the traveller's position: for the friends
   who could see the trip, and for the traveller alone when it led to a friend or a private place. It goes with the trip
@@ -174,8 +180,9 @@ Everyone else gets the thing without a word that a position exists. Recording no
 ### What leaves a map says so
 
 Two events of the feed domain (`FeedEvent`) take happenings off an open map: `gone_where_id`, one of them, and
-`gone_user_id`, everything of a person. Each is the ID and nothing else, the same bytes whatever the cause, so neither
-tells a block from a deleted post.
+`gone_user_id`, everything of a person. Each is the ID and nothing else, the same bytes whatever the cause. A block
+between friends sends what the end of a friendship sends; what goes besides are friends' things that name the other
+person or were made from their videos, which the list withholds from both as well.
 
 **They go to who holds the happening, and to nobody else.** After a change nobody can work out who could see a thing
 before it (the post is deleted, the friendship over), and an event about something its receiver never had would tell
@@ -183,19 +190,27 @@ them that it existed. So what is handed out, by `ListHappenings` (what is `along
 is remembered in Valkey for three days (`crates/geo/src/holders.rs`). A page read while something of the same people
 was being withdrawn is read again, so no withdrawal misses a reader.
 
+What is remembered is a record about people itself: which `Where` IDs of whom were handed to whom, and when. It holds no
+position and no kind, no RPC, staff tool or export reads it, and it needs no job to end: an ID is dropped at the
+viewer's next read once it was last handed out three days ago, and everything of a pair three days after their last
+read. What is deleted (`RemoveWhere`, `DeleteHistory`, the thing) is forgotten for everybody with the event about it,
+and a deleted account on both sides (`Geo::forget_holding`). Whoever has not read their map for three days is told
+nothing: the list refuses all the same, and an app that was away reads before it shows.
+
 | Cause | Event |
 |---|---|
-| ghost mode (frozen, blurred), a timed exception or an SOS that ends, sharing stopped | `gone_user_id`, to who holds an own position of the person and does not see them precisely any more |
+| the pin blurred (by a rule, or when an SOS ends), sharing stopped, a timed exception to a stricter default that ends | `gone_user_id`, to who holds an own position of the person and lost the precise pin |
+| the pin frozen, by a rule or when an SOS ends | nothing: what was seen stays as long as the pin is live |
 | the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's (who loses the pin with it) | `gone_user_id`, to who holds anything of the person |
-| `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people, its kind hidden in the log, a stream's route that not everybody saw all of | `gone_where_id` |
+| `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people, its kind hidden in the log, a stream along a trip whose owner somebody no longer sees | `gone_where_id` |
 | what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
 | a friend's entry that names somebody the viewer is in a block with; the viewer's own birthdate corrected to a minor's | `gone_where_id` |
 | more than 20 of one person's at once | `gone_user_id` instead |
 
 - **Between two people** one function moves everything: `Geo::update_maps` shows or removes the pin and withdraws the
   happenings, and every change to who sees whom comes through it. The coarse event is used there because it costs one
-  command per 200 friends however many positions there are. Who holds only places the person named keeps them through
-  a freeze, and hears nothing of it.
+  command per 200 friends however many positions there are. Who holds only places the person named keeps them when the
+  person hides, and hears nothing of it.
 - **About one thing** the feed asks again: `Feed::recheck` repeats the list's own reading for those who hold it, and
   tells who lost it. No other domain knows of these events. Every statement that deletes a `Where`, or gives it to
   fewer people, emits `geo.where.withdrawn` in its transaction; the rest follows events that existed.
@@ -205,10 +220,9 @@ was being withdrawn is read again, so no withdrawal misses a reader.
   back into focus. On `gone_where_id` they drop that item, `along` a recap too; on `gone_user_id` they drop everything
   of that person and read again. Both go through the read journal, and an ID they do not know is ignored.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
-  or when a pin grows stale: that is time passing, which the client sees by itself.
+  or when a pin grows stale, frozen or not: that is time passing, which the client sees by itself. It drops a person's
+  own positions when their pin is older than the live window.
 
-Known limits: whoever has a person's happenings on an open map when that person freezes sees them go while the pin
-stays, as they would at their next read; it looks like a deleted history, and nothing is said to whoever has none.
 Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened.
 
 ### The happenings layer: what friends do, on the live map

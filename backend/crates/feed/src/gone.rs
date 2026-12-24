@@ -132,24 +132,27 @@ impl Feed {
     /// who lost some. `among`: only these people.
     ///
     /// Only an open app is told: every other one reads its map when it opens.
+    /// Of what was deleted nothing is remembered about anybody.
     pub(crate) async fn recheck(
         &self,
         owner: Uuid,
         where_ids: Option<&[Uuid]>,
         among: Option<&[Uuid]>,
     ) -> AppResult<()> {
-        let mut held = self.geo.held(owner, where_ids, among).await?;
-        let viewers: Vec<Uuid> = held.iter().map(|(viewer, _)| *viewer).collect();
-        let online: HashSet<Uuid> = presence::online_among(&self.core.cache, &viewers).await?.into_iter().collect();
-        held.retain(|(viewer, _)| online.contains(viewer));
+        let held = self.geo.held(owner, where_ids, among).await?;
         if held.is_empty() {
             return Ok(());
         }
+        let viewers: Vec<Uuid> = held.iter().map(|(viewer, _)| *viewer).collect();
+        let online: HashSet<Uuid> = presence::online_among(&self.core.cache, &viewers).await?.into_iter().collect();
         // What was deleted is asked about once, not for each person.
         let all: HashSet<Uuid> = held.iter().flat_map(|(_, ids)| ids).copied().collect();
         let left: HashSet<Uuid> = self.geo.wheres_left(&Vec::from_iter(all)).await?.into_iter().collect();
+        let (open, mut away): (Vec<_>, Vec<_>) = held.into_iter().partition(|(viewer, _)| online.contains(viewer));
+        away.iter_mut().for_each(|(_, ids)| ids.retain(|id| !left.contains(id)));
+        self.geo.let_go(owner, &away).await?;
         let people: Vec<_> =
-            held.into_iter().map(|(viewer, ids)| self.recheck_one(owner, viewer, ids, &left)).collect();
+            open.into_iter().map(|(viewer, ids)| self.recheck_one(owner, viewer, ids, &left)).collect();
         stream::iter(people).buffer_unordered(AT_ONCE).try_collect().await
     }
 

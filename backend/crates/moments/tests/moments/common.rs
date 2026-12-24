@@ -221,11 +221,11 @@ impl Ctx {
             .expect("report a location");
     }
 
-    /// `owner` freezes their pin for `viewers` (none: for everyone).
-    pub async fn freeze(&self, owner: &TestUser, viewers: &[&TestUser]) {
+    /// `owner` blurs their pin for `viewers` (none: for everyone).
+    pub async fn blur(&self, owner: &TestUser, viewers: &[&TestUser]) {
         let request = SetGhostModeRequest {
             user_ids: viewers.iter().map(|viewer| viewer.id.to_string()).collect(),
-            mode: GhostMode::GHOST_MODE_FROZEN.into(),
+            mode: GhostMode::GHOST_MODE_BLURRED.into(),
             ..Default::default()
         };
         let _: SetGhostModeResponse = self

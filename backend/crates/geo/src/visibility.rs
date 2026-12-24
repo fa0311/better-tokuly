@@ -23,7 +23,9 @@
 //!   stays live (online halo, status), exactly like a phone that stopped
 //!   reporting. Everything asked on the viewer's behalf afterwards (distance
 //!   on a profile, directions, a trip towards the person) is answered from
-//!   that copy, as it would be for a stale pin.
+//!   that copy, as it would be for a stale pin; and what the viewer saw the
+//!   person post before stays on their map as long as it would under a stale
+//!   pin ([`has_live_pin`]).
 //! - An active **SOS** shows the people it alerted the precise, live pin with
 //!   nothing withheld, whatever the ghost rules say.
 //!
@@ -414,14 +416,37 @@ pub fn is_live(pin: &Pin, now: DateTime<Utc>) -> bool {
     pin.sharing && now.timestamp_millis() - pin.recorded_ms <= LIVE_WINDOW.num_milliseconds()
 }
 
-/// Whether `viewer` sees the subject's precise position live on their map
-/// this moment: the condition for being shown where the subject was when
-/// they posted something ([`crate::wheres`]). Stricter than
-/// [`sees_precisely`] by the pin's age: under FROZEN a person looks like one
-/// whose phone stopped reporting, so what is shown must not tell the two
-/// apart. Callers make sure the two are friends.
-pub fn sees_live(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
-    sees_precisely(ctx, viewer, now) && pin.is_some_and(|pin| is_live(pin, now))
+/// The precise pin `viewer` has of the subject: the true one while they see
+/// it, and under FROZEN the copy they were left with, if that was precise.
+/// Callers make sure the two are friends.
+fn precise_pin<'a>(ctx: &'a OwnerCtx, pin: Option<&'a Pin>, viewer: Uuid, now: DateTime<Utc>) -> Option<&'a Pin> {
+    if !ctx.active {
+        return None;
+    }
+    match sight(ctx, viewer, now) {
+        Sight::Precise { .. } => pin,
+        Sight::Frozen(Some(copy)) if copy.base == PRECISE => Some(&copy.pin),
+        _ => None,
+    }
+}
+
+/// Whether `viewer` has the subject's precise pin on their map, and it is
+/// live: the condition for still being shown where the subject was when they
+/// posted something that the viewer saw them post ([`crate::wheres`]). A
+/// frozen pin counts until it is as old as any pin that is not live: a person
+/// who freezes looks like one whose phone stopped reporting, whose things
+/// leave the map with the pin's last freshness and not at that moment.
+/// Nothing the person does after freezing changes the answer.
+pub fn has_live_pin(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
+    precise_pin(ctx, pin, viewer, now).is_some_and(|pin| is_live(pin, now))
+}
+
+/// Whether `viewer` openly lost the subject's precise pin (blurred, paused,
+/// off the map), so that what they have of the subject's happenings may be
+/// said to be gone. Not when it is only frozen, and not when it is old
+/// either: then nothing may be said, since that is what gives a freeze away.
+pub fn lost_precise_pin(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
+    !precise_pin(ctx, pin, viewer, now).is_some_and(|pin| pin.sharing)
 }
 
 /// The friends who see someone's true, live position at one moment: the

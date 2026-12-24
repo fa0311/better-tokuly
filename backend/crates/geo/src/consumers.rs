@@ -192,6 +192,10 @@ impl Geo {
     /// A banned account disappears from its friends' maps.
     async fn hide_user(&self, user_id: Uuid) -> AppResult<()> {
         self.invalidate_ctx(&[user_id]).await;
+        // The event came late: the account is back, and so is what it shows.
+        if self.ctx_of(user_id).await?.active {
+            return Ok(());
+        }
         let friends = tokuly_social::graph::friend_ids(&self.core, user_id).await?;
         self.update_maps(user_id, PinNews::Removed(&friends)).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
@@ -414,6 +418,7 @@ impl Geo {
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
+        self.forget_holding(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
         affected.push(user_id);

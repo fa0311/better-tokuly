@@ -10,10 +10,11 @@
 //! - its owner, always;
 //! - a place the owner **named**: whoever may see the thing it is on, which
 //!   the caller has decided;
-//! - the owner's **own position**: a friend who sees the owner's precise,
-//!   live position at the moment of reading ([`visibility::sees_live`]), and
-//!   already did when it was recorded: the stored [`Audience`], and they were
-//!   friends by then. Lifting ghost mode, or becoming friends (again), does
+//! - the owner's **own position**: a friend who has the owner's precise,
+//!   live pin on their map at the moment of reading
+//!   ([`visibility::has_live_pin`]: a frozen one until it is too old), and
+//!   saw them precisely when it was recorded: the stored [`Audience`], and
+//!   they were friends by then. Lifting ghost mode, or becoming friends (again), does
 //!   not reveal what was posted meanwhile. Everyone else gets the thing
 //!   without it, exactly as if nothing had been recorded.
 //!
@@ -230,8 +231,8 @@ const WHERES: &str = "geo_wheres w LEFT JOIN geo_trips t ON t.id = w.trip_id";
 /// [`WhereRow::began`] in SQL.
 const BEGAN: &str = "LEAST(w.at, w.route_started_at)";
 
-/// The friends whose precise, live position a viewer sees right now, each
-/// with since when the two are friends.
+/// The friends whose precise, live pin a viewer has right now, each with
+/// since when the two are friends.
 type SeenLive = HashMap<Uuid, DateTime<Utc>>;
 
 impl WhereRow {
@@ -314,7 +315,7 @@ pub struct Found {
 
 impl Geo {
     /// Those of `owners` who are friends of `viewer` and whose precise, live
-    /// position the viewer sees right now.
+    /// pin the viewer has right now.
     async fn seen_live(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<SeenLive> {
         if owners.iter().all(|owner| *owner == viewer) {
             return Ok(SeenLive::new());
@@ -334,9 +335,9 @@ impl Geo {
             .into_iter()
             .zip(states)
             .filter(|(friend, state)| {
-                contexts
-                    .get(friend)
-                    .is_some_and(|ctx| visibility::sees_live(ctx, state.as_ref().map(|state| &state.pin), viewer, now))
+                contexts.get(friend).is_some_and(|ctx| {
+                    visibility::has_live_pin(ctx, state.as_ref().map(|state| &state.pin), viewer, now)
+                })
             })
             .map(|(friend, _)| (friend, since[&friend]))
             .collect())
@@ -514,7 +515,7 @@ impl Geo {
             .copied()
             .filter(|friend| {
                 since.get(friend).is_some_and(|since| row.was_seen_by(*friend, *since))
-                    && visibility::sees_live(&ctx, pin, *friend, now)
+                    && visibility::has_live_pin(&ctx, pin, *friend, now)
             })
             .collect())
     }
@@ -789,6 +790,45 @@ impl Geo {
         Ok(())
     }
 
+    /// Who sees `owner` precisely has changed. What is going on along a trip
+    /// becomes a way at its end, which is for those who saw all of it: whoever
+    /// is shut out now will not have it, and loses it at once, as they lose
+    /// the trip. Left to the end ([`Self::add_route`]), it would go or stay by
+    /// whether the owner moved after that.
+    pub(crate) async fn narrow_ongoing(&self, owner: Uuid) -> AppResult<()> {
+        let mut tx = self.core.db.begin().await?;
+        let ongoing: Vec<Ongoing> = sqlx::query_as(
+            "SELECT id, owner_id, trip_id, at, audience, audience_ids FROM geo_wheres
+             WHERE owner_id = $1 AND ongoing AND trip_id IS NOT NULL FOR UPDATE",
+        )
+        .bind(owner)
+        .fetch_all(&mut *tx)
+        .await?;
+        if ongoing.is_empty() {
+            return Ok(());
+        }
+        let seen_by = Audience::of(&self.ctx_of(owner).await?, Utc::now());
+        let mut narrowed = Vec::new();
+        for thing in &ongoing {
+            let before = Audience::from_stored(thing.audience, &thing.audience_ids);
+            let audience = before.clone().and(&seen_by);
+            if audience == before {
+                continue;
+            }
+            let (audience, audience_ids) = audience.to_stored();
+            sqlx::query("UPDATE geo_wheres SET audience = $2, audience_ids = $3 WHERE id = $1")
+                .bind(thing.id)
+                .bind(audience)
+                .bind(audience_ids)
+                .execute(&mut *tx)
+                .await?;
+            narrowed.push(thing.id);
+        }
+        withdrawn_from_some(&mut tx, owner, &narrowed).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Gives something that lasted the way its owner went meanwhile. It is
     /// then for those who saw the whole of it.
     async fn add_route(&self, conn: &mut PgConnection, thing: &Ongoing) -> AppResult<()> {
@@ -882,11 +922,13 @@ impl Whereabouts for Geo {
         if now - acted_at > geoindex::LIVE_WINDOW {
             return Ok(None);
         }
+        // The position before the rules: whoever these let see it saw it then.
+        // The other way round a freeze and a step in between would show it.
+        let Some(state) = self.load_state(owner).await? else { return Ok(None) };
         let ctx = self.ctx_of(owner).await?;
         if !ctx.active || !ctx.privacy.share_posts_on_map {
             return Ok(None);
         }
-        let Some(state) = self.load_state(owner).await? else { return Ok(None) };
         if state.mocked || !visibility::is_live(&state.pin, now) {
             return Ok(None);
         }

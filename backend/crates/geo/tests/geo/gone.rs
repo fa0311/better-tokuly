@@ -3,7 +3,7 @@
 //! loses it, one who keeps what they have and one who never had it.
 use crate::common;
 
-use std::{collections::HashSet, slice::from_ref};
+use std::slice::from_ref;
 
 use chrono::Utc;
 use common::*;
@@ -12,16 +12,12 @@ use tokuly_core::outbound::{self, ActivityAudience, ActivityEntry, Localized};
 use tokuly_geo::holders::Held;
 use tokuly_proto::{
     common::SubjectType,
-    feed::{FeedEvent, Happening, feed_event::Event as FeedPush},
+    feed::{FeedEvent, feed_event::Event as FeedPush},
     geo::*,
     realtime::{Event as Packed, ServerFrame, server_frame::Body},
 };
 use tokuly_testkit::{FrameListener, TestUser};
 use uuid::Uuid;
-
-fn where_of(happening: &Happening) -> Uuid {
-    happening.activity.as_option().unwrap().r#where.as_option().expect("a place").id.parse().unwrap()
-}
 
 /// A person with an open app.
 struct Reader {
@@ -111,61 +107,27 @@ impl Scene {
     }
 }
 
-/// Hands every event to every domain here, once and in order, as the relay does.
-#[derive(Default)]
-struct Relay(HashSet<Uuid>);
-
-impl Relay {
-    async fn run(&mut self, ctx: &Ctx) {
-        loop {
-            let mut new = ctx.app.events("").await;
-            new.retain(|event| self.0.insert(event.id));
-            if new.is_empty() {
-                return;
-            }
-            for event in new {
-                ctx.social.handle_event(&event).await.expect("social takes it");
-                ctx.geo.handle_event(&event).await.expect("geo takes it");
-                ctx.feed.handle_event(event).await.expect("the feed takes it");
-            }
-        }
-    }
-
-    /// Tells every domain about `user` on the identity domain's behalf.
-    async fn say(&mut self, ctx: &Ctx, topic: &str, user: Uuid, data: Value) {
-        let mut conn = ctx.app.core.db.acquire().await.unwrap();
-        let key = tokuly_core::events::Key::of("user", user);
-        tokuly_core::events::emit(&mut *conn, topic, key, Some(user), &data).await.unwrap();
-        self.run(ctx).await;
-    }
-}
-
-async fn sql(ctx: &Ctx, statement: &'static str, id: Uuid) {
-    sqlx::query(statement).bind(id).execute(&ctx.app.core.db).await.unwrap();
-}
-
 /// Everything between two people: the coarse event, the same whatever it was.
 #[tokio::test]
 async fn losing_sight_of_a_person_takes_all_they_did_off_the_map() {
     let ctx = start().await;
     let relay = &mut Relay::default();
 
-    // Ghost mode, for one friend or for all.
-    for mode in [GhostMode::GHOST_MODE_FROZEN, GhostMode::GHOST_MODE_BLURRED] {
-        let mut scene = Scene::set(&ctx, relay).await;
-        ctx.ghost(&scene.author, &[&scene.loses.user], mode, 0).await.unwrap();
-        let gone = scene.all_of_them();
-        scene.told("a ghost rule for one", from_ref(&gone), &[]).await;
-        ctx.ghost(&scene.author, &[], mode, 0).await.unwrap();
-        scene.told("and then for everyone", &[], &[gone]).await;
-        // Lifted: nothing is said, and what is seen again is read again.
-        for viewers in [vec![&scene.loses.user], vec![]] {
-            ctx.ghost(&scene.author, &viewers, GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-        }
-        relay.run(&ctx).await;
-        scene.told("lifted", &[], &[]).await;
-        assert_eq!(ctx.on_map(&scene.loses.user).await, [scene.note]);
+    // Blurred, for one friend or for all.
+    let blurred = GhostMode::GHOST_MODE_BLURRED;
+    let mut scene = Scene::set(&ctx, relay).await;
+    ctx.ghost(&scene.author, &[&scene.loses.user], blurred, 0).await.unwrap();
+    let gone = scene.all_of_them();
+    scene.told("a ghost rule for one", from_ref(&gone), &[]).await;
+    ctx.ghost(&scene.author, &[], blurred, 0).await.unwrap();
+    scene.told("and then for everyone", &[], &[gone]).await;
+    // Lifted: nothing is said, and what is seen again is read again.
+    for viewers in [vec![&scene.loses.user], vec![]] {
+        ctx.ghost(&scene.author, &viewers, GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     }
+    relay.run(&ctx).await;
+    scene.told("lifted", &[], &[]).await;
+    assert_eq!(ctx.on_map(&scene.loses.user).await, [scene.note]);
 
     // The author stops sharing.
     let mut scene = Scene::set(&ctx, relay).await;
@@ -242,7 +204,9 @@ async fn sight_that_was_lent_for_a_while_ends_with_the_same_event() {
 
     let resolve = ResolveSosRequest { sos_id: sos.sos.as_option().unwrap().id.clone(), ..Default::default() };
     let _: ResolveSosResponse = ctx.safety("ResolveSos", &author, &resolve).await.unwrap();
-    told(&mut readers, "the SOS is over", [1, 0, 0]).await;
+    // Frozen from here on, with what they last saw.
+    told(&mut readers, "the SOS is over", [0, 0, 0]).await;
+    assert_eq!(ctx.on_map(&readers[0].user).await, [note]);
 
     sql(&ctx, "UPDATE geo_ghost_rules SET until = now() WHERE owner_id = $1 AND until IS NOT NULL", author.id).await;
     // (The context of a minute ago still has the rule's old end.)
@@ -401,11 +365,12 @@ async fn a_named_place_does_not_go_with_the_sight_of_a_person() {
     let ctx = start().await;
     let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);
     ctx.befriend(&aoi, &ren).await;
+    ctx.at(&aoi, somewhere()).await;
     let mut app = Reader { app: ctx.open_app(&ren).await, user: ren };
     let held = Held { owner: aoi.id, where_id: Uuid::now_v7(), named: true };
     let since = ctx.geo.withdrawals(&[aoi.id]).await.unwrap();
     assert!(ctx.geo.hold(app.user.id, &[held], Some(&since)).await.unwrap());
-    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
     assert_eq!(app.told().await, []);
     ctx.unfriend(&aoi, &app.user).await;
     assert_eq!(app.told().await, [FeedPush::GoneUserId(aoi.id.to_string())]);
@@ -429,9 +394,9 @@ async fn a_read_that_a_withdrawal_overtook_is_read_again() {
 }
 
 /// The way of a stream is for who saw all of it: whoever lost sight of its
-/// owner on the way and got it back has it until the stream ends.
+/// owner on the way has none of it from then on.
 #[tokio::test]
-async fn a_route_that_narrows_a_thing_takes_it_from_who_missed_a_part() {
+async fn a_route_that_narrows_a_thing_takes_it_from_who_is_shut_out_on_the_way() {
     let ctx = start().await;
     let relay = &mut Relay::default();
     let mut scene = Scene::set(&ctx, relay).await;
@@ -454,6 +419,8 @@ async fn a_route_that_narrows_a_thing_takes_it_from_who_missed_a_part() {
             .happened_at(where_id);
     outbound::activity(&mut *tx, &entry).await.unwrap();
     tx.commit().await.unwrap();
+    relay.run(&ctx).await;
+    assert!(ctx.on_map(&scene.loses.user).await.contains(&stream));
     for (mode, meters) in [
         (GhostMode::GHOST_MODE_PRECISE, 300.0),
         (GhostMode::GHOST_MODE_FROZEN, 600.0),
@@ -463,22 +430,117 @@ async fn a_route_that_narrows_a_thing_takes_it_from_who_missed_a_part() {
         ctx.at(&scene.author, offset(start_at, 0.0, meters)).await;
     }
     relay.run(&ctx).await;
-    assert!(
-        ctx.on_map(&scene.loses.user).await.contains(&stream) && ctx.on_map(&scene.keeps.user).await.contains(&stream)
-    );
-    scene.loses.told().await; // (the freeze)
+    // Known at the freeze already: at the end it would tell whether the
+    // author moved in between.
+    scene.told("frozen on the way", &[FeedPush::GoneWhereId(where_id.unwrap().to_string())], &[]).await;
+    assert!(!ctx.on_map(&scene.loses.user).await.contains(&stream));
+    assert!(ctx.on_map(&scene.keeps.user).await.contains(&stream));
     let mut tx = core.db.begin().await.unwrap();
     core.wheres.finish(&mut tx, scene.author.id, subject).await.unwrap();
     tx.commit().await.unwrap();
     relay.run(&ctx).await;
-    scene.told("the stream ended", &[FeedPush::GoneWhereId(where_id.unwrap().to_string())], &[]).await;
+    scene.told("the stream ended", &[], &[]).await;
 }
 
-/// What a freeze costs (`cargo test ... -- --ignored`): a person whose 1,000
+/// A person who freezes looks like one whose phone went silent: what a friend
+/// has of them stays until the pin is too old, without a word at the freeze
+/// or then, and nothing the person does in between shows.
+#[tokio::test]
+async fn a_freeze_looks_like_a_phone_that_went_silent() {
+    let ctx = start().await;
+    let relay = &mut Relay::default();
+    let ren = ctx.app.user("ren").await;
+    let mut app = Reader { app: ctx.open_app(&ren).await, user: ren };
+    let (silent, still, roams) =
+        (ctx.app.user("silent").await, ctx.app.user("still").await, ctx.app.user("roams").await);
+    let last_fix = Utc::now() - chrono::Duration::seconds(270);
+    let mut notes = Vec::new();
+    for author in [&silent, &still, &roams] {
+        ctx.befriend(author, &app.user).await;
+        let spot = somewhere();
+        ctx.report(author, vec![sample(spot, last_fix)]).await;
+        notes.push((spot, ctx.note(author).await));
+    }
+    relay.run(&ctx).await;
+    let before = ctx.on_map(&app.user).await;
+    assert_eq!(before.len(), 3);
+    app.app.drain(QUIET).await;
+
+    for author in [&still, &roams] {
+        ctx.ghost(author, &[&app.user], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    }
+    // One goes elsewhere, posts there, pauses, changes the status.
+    ctx.at(&roams, offset(notes[2].0, 0.0, 3000.0)).await;
+    ctx.note(&roams).await;
+    ctx.set_privacy(&roams, |privacy| privacy.share_battery = Some(false)).await;
+    let _: StopSharingResponse = ctx.location("StopSharing", &roams, &StopSharingRequest::default()).await.unwrap();
+    relay.run(&ctx).await;
+    assert_eq!(ctx.on_map(&app.user).await, before, "as before the freeze");
+    assert_eq!(app.told().await, []);
+    assert!(Utc::now() < last_fix + chrono::Duration::minutes(5), "too slow to say anything");
+
+    let old = (last_fix + chrono::Duration::seconds(301) - Utc::now()).to_std().unwrap();
+    tokio::time::sleep(old).await;
+    assert!(ctx.on_map(&app.user).await.is_empty(), "all three at the same moment");
+    ctx.at(&roams, offset(notes[2].0, 0.0, 5000.0)).await;
+    ctx.note(&roams).await;
+    relay.run(&ctx).await;
+    assert_eq!(app.told().await, []);
+}
+
+/// What is remembered of who was shown what goes with the thing, also of
+/// those who are away, and with either account.
+#[tokio::test]
+async fn nothing_is_remembered_of_what_is_deleted() {
+    let ctx = start().await;
+    let relay = &mut Relay::default();
+    let keys = async |user: Uuid| -> Vec<String> {
+        let mut conn = ctx.app.core.cache.conn();
+        let keys: Vec<String> =
+            redis::cmd("KEYS").arg(format!("*geo:h*{}*", user.simple())).query_async(&mut conn).await.unwrap();
+        // (How often something of theirs was withdrawn names nobody else.)
+        let who = |key: &String| {
+            (key.contains("geo:held:") || key.contains("geo:holding:")) && !key.ends_with(":withdrawals")
+        };
+        keys.into_iter().filter(who).collect()
+    };
+    let scene = Scene::set(&ctx, relay).await;
+    let away = ctx.app.user("away").await;
+    ctx.befriend(&scene.author, &away).await;
+    let note = ctx.note(&scene.author).await;
+    relay.run(&ctx).await;
+    assert_eq!(ctx.on_map(&away).await, [note]);
+    let where_id = where_of(&ctx.happenings(&away).await[0]);
+    assert!(ctx.geo.holds(scene.author.id, away.id, where_id).await.unwrap());
+    for key in keys(away.id).await {
+        let mut conn = ctx.app.core.cache.conn();
+        let ttl: i64 = redis::cmd("TTL").arg(&key).query_async(&mut conn).await.unwrap();
+        assert!((1..=3 * 24 * 3600).contains(&ttl), "{key}: {ttl}");
+    }
+    let _: DeleteHistoryResponse =
+        ctx.history("DeleteHistory", &scene.author, &DeleteHistoryRequest::default()).await.unwrap();
+    relay.run(&ctx).await;
+    assert!(!ctx.geo.holds(scene.author.id, away.id, where_id).await.unwrap());
+
+    // The viewer's account, then the author's.
+    ctx.note(&scene.author).await;
+    relay.run(&ctx).await;
+    for reader in [&away, &scene.keeps.user] {
+        assert_eq!(ctx.on_map(reader).await.len(), 1);
+    }
+    for user in [away.id, scene.author.id] {
+        assert!(!keys(user).await.is_empty());
+        sql(&ctx, "UPDATE users SET deleted_at = now() WHERE id = $1", user).await;
+        relay.say(&ctx, "identity.user.deleted", user, json!({ "user_id": user })).await;
+        assert_eq!(keys(user).await, Vec::<String>::new());
+    }
+}
+
+/// What a freeze and a blur cost (`cargo test ... -- --ignored`): a person whose 1,000
 /// friends each hold 500 of their positions.
 #[tokio::test]
 #[ignore = "a measurement"]
-async fn a_freeze_before_a_thousand_friends() {
+async fn a_ghost_rule_before_a_thousand_friends() {
     let ctx = start().await;
     let aoi = ctx.app.user("aoi").await;
     ctx.at(&aoi, somewhere()).await;
@@ -500,10 +562,57 @@ async fn a_freeze_before_a_thousand_friends() {
     }
     println!("held: {:?} per page of 500", set.elapsed() / 1000);
     let mut one = ctx.app.listen_user(friends[999]).await;
-    for (what, mode) in [("freeze", GhostMode::GHOST_MODE_FROZEN), ("freeze again", GhostMode::GHOST_MODE_FROZEN)] {
+    for (what, mode) in [("freeze", GhostMode::GHOST_MODE_FROZEN), ("blur", GhostMode::GHOST_MODE_BLURRED)] {
         let begun = std::time::Instant::now();
         ctx.ghost(&aoi, &[], mode, 0).await.unwrap();
         println!("{what}: {:?}", begun.elapsed());
     }
     assert_eq!(one.events::<FeedEvent>(SOON).await.len(), 1);
+}
+
+/// What looking again at one thing costs (`cargo test ... -- --ignored`):
+/// 5,000 friends with an open map hold it, more than an account may have.
+#[tokio::test]
+#[ignore = "a measurement"]
+async fn a_thing_that_five_thousand_hold() {
+    let ctx = start().await;
+    let relay = &mut Relay::default();
+    let aoi = ctx.app.user("aoi").await;
+    ctx.at(&aoi, somewhere()).await;
+    let friends: Vec<Uuid> = sqlx::query_scalar(
+        "WITH new AS (INSERT INTO users (handle, display_name)
+             SELECT ('m' || i || '_' || left(md5($1::text), 8))::citext, 'm' FROM generate_series(1, 5000) i RETURNING id),
+         a AS (INSERT INTO friendships (user_id, friend_id) SELECT id, $1 FROM new),
+         b AS (INSERT INTO friendships (user_id, friend_id) SELECT $1, id FROM new)
+         SELECT id FROM new",
+    )
+    .bind(aoi.id)
+    .fetch_all(&ctx.app.core.db)
+    .await
+    .unwrap();
+    for cause in ["it stays", "narrowed", "deleted"] {
+        let note = ctx.note(&aoi).await;
+        relay.run(&ctx).await;
+        let where_id = where_of(&ctx.happenings(&aoi).await[0]);
+        for friend in &friends {
+            tokuly_core::presence::mark_online(&ctx.app.core.cache, *friend).await.unwrap();
+            let held = [Held { owner: aoi.id, where_id, named: false }];
+            assert!(ctx.geo.hold(*friend, &held, None).await.unwrap());
+        }
+        let mut one = ctx.app.listen_user(friends[4999]).await;
+        let withdrawn = json!({ "owner_id": aoi.id, "where_ids": [where_id] });
+        match cause {
+            "narrowed" => {
+                let narrow = "UPDATE activities SET audience = 1 WHERE subject_id = $1";
+                sql(&ctx, narrow, note).await;
+            }
+            "deleted" => sql(&ctx, "DELETE FROM geo_wheres WHERE id = $1", where_id).await,
+            _ => {}
+        }
+        let begun = std::time::Instant::now();
+        relay.say(&ctx, "geo.where.withdrawn", aoi.id, withdrawn).await;
+        println!("{cause}: {:?}", begun.elapsed());
+        let told = one.events::<FeedEvent>(SOON).await.len();
+        assert_eq!(told, usize::from(cause != "it stays"), "{cause}");
+    }
 }

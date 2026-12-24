@@ -90,7 +90,8 @@ pub(crate) enum PinNews<'a> {
     Removed(&'a [Uuid]),
     /// Friends get it as they see it now.
     Shown(Recipients<'a>, Cause),
-    /// Nothing is said about it: a pin that is being frozen must not twitch.
+    /// Nothing is said about it: a pin that is being frozen must not twitch,
+    /// and nor must what the viewers have of the person's happenings.
     Still,
 }
 
@@ -169,8 +170,7 @@ impl Geo {
             PinNews::Shown(recipients, cause) => self.fan_out(owner, pin, &ctx, recipients, cause).await,
             _ => Ok(()),
         };
-        let sharing = pin.is_some_and(|pin| pin.sharing);
-        self.lose_happenings(owner, Losing::OutOfSight { ctx: &ctx, sharing }).await;
+        self.lose_happenings(owner, Losing::OutOfSight { ctx: &ctx, pin }).await;
         shown
     }
 

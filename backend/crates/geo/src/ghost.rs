@@ -15,6 +15,7 @@ use crate::{
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
     footprints::FootprintSnapshot,
+    holders::Losing,
     state::Pin,
     visibility::{self, Sight},
 };
@@ -516,11 +517,18 @@ impl Geo {
     async fn end_ghost_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
         let default_ended = viewers.iter().any(Uuid::is_nil);
         let lock = self.lock_user(owner).await?;
-        let stored: AppResult<u64> = async {
+        let stored: AppResult<(u64, Vec<Uuid>)> = async {
             let now = Utc::now();
             let ctx = self.ctx_of(owner).await?;
             let state = self.load_state(owner).await?;
             let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+            // Friends whose exception to a stricter default is over get the
+            // default's pin, which is an older one than they had.
+            let sent_back: Vec<Uuid> = viewers
+                .iter()
+                .copied()
+                .filter(|viewer| ctx.ghost.overrides.get(viewer).is_some_and(|rule| rule.mode == PRECISE))
+                .collect();
             let default = ctx.ghost.default_rule(now.timestamp_millis()).filter(|rule| rule.mode != PRECISE);
             let mut tx = self.core.db.begin().await?;
             let mut ended = 0;
@@ -591,17 +599,20 @@ impl Geo {
                 .await?;
             }
             tx.commit().await?;
-            Ok(ended)
+            Ok((ended, sent_back))
         }
         .await;
         self.invalidate_ctx(&[owner]).await;
         self.unlock_user(lock).await;
-        let ended = stored?;
+        let (ended, mut sent_back) = stored?;
 
         let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
         if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
             tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
         }
+        let (ctx, now) = (self.ctx_of(owner).await?, Utc::now());
+        sent_back.retain(|viewer| !visibility::sees_precisely(&ctx, *viewer, now));
+        self.lose_happenings(owner, Losing::Sight(&sent_back)).await;
         Ok(ended)
     }
 

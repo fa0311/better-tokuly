@@ -73,13 +73,13 @@ async fn the_location_follows_the_ghost_rules_of_the_map() {
     };
     assert!(seen_by(b).await && seen_by(c).await);
 
-    // Frozen for b: b sees no location, c still does.
-    ctx.freeze(a, &[b]).await;
+    // Blurred for b: b sees no location, c still does.
+    ctx.blur(a, &[b]).await;
     assert!(!seen_by(b).await && seen_by(c).await);
 
     // Ghost for everyone: nobody.
-    ctx.freeze(a, &[]).await;
-    ctx.freeze(a, &[c]).await;
+    ctx.blur(a, &[]).await;
+    ctx.blur(a, &[c]).await;
     assert!(!seen_by(b).await && !seen_by(c).await);
     assert!(seen_by(a).await, "the owner keeps theirs");
     let listed = ctx.friend_moments(b).await;

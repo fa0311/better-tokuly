@@ -526,3 +526,41 @@ pub async fn meet(ctx: &Ctx, a: &TestUser, b: &TestUser, spot: Point, t: DateTim
     seen_at(ctx, b, beside, t, &[110]).await; // two minutes later for b: together
     seen_at(ctx, a, spot, t, &[60]).await; // and for a
 }
+
+/// The ID of where a happening was.
+pub fn where_of(happening: &Happening) -> Uuid {
+    happening.activity.as_option().unwrap().r#where.as_option().expect("a place").id.parse().unwrap()
+}
+
+pub async fn sql(ctx: &Ctx, statement: &'static str, id: Uuid) {
+    sqlx::query(statement).bind(id).execute(&ctx.app.core.db).await.unwrap();
+}
+
+/// Hands every event to every domain here, once and in order, as the relay does.
+#[derive(Default)]
+pub struct Relay(std::collections::HashSet<Uuid>);
+
+impl Relay {
+    pub async fn run(&mut self, ctx: &Ctx) {
+        loop {
+            let mut new = ctx.app.events("").await;
+            new.retain(|event| self.0.insert(event.id));
+            if new.is_empty() {
+                return;
+            }
+            for event in new {
+                ctx.social.handle_event(&event).await.expect("social takes it");
+                ctx.geo.handle_event(&event).await.expect("geo takes it");
+                ctx.feed.handle_event(event).await.expect("the feed takes it");
+            }
+        }
+    }
+
+    /// Tells every domain about `user` on the identity domain's behalf.
+    pub async fn say(&mut self, ctx: &Ctx, topic: &str, user: Uuid, data: serde_json::Value) {
+        let mut conn = ctx.app.core.db.acquire().await.unwrap();
+        let key = tokuly_core::events::Key::of("user", user);
+        tokuly_core::events::emit(&mut *conn, topic, key, Some(user), &data).await.unwrap();
+        self.run(ctx).await;
+    }
+}

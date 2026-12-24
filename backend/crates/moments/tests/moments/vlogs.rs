@@ -220,7 +220,7 @@ async fn the_location_is_the_owners_unless_the_viewer_sees_them_live() {
     let vlog = ctx.try_vlog(a, request(true).await).await.unwrap();
     assert!(vlog.r#where.is_set(), "the owner sees where they took it");
     assert!(ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(), "a friend who sees them live does too");
-    ctx.freeze(a, &[b]).await;
+    ctx.blur(a, &[b]).await;
     assert!(
         !ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(),
         "a friend who does not see them live gets none"

@@ -577,6 +577,7 @@ impl Geo {
     /// say about the pin.
     pub(crate) async fn sight_changed(&self, owner: Uuid, pin: PinNews<'_>) -> AppResult<()> {
         self.cut_lost_links(owner).await?;
+        self.narrow_ongoing(owner).await?;
         self.update_maps(owner, pin).await
     }
 
