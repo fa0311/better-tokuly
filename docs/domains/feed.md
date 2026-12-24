@@ -189,7 +189,7 @@ Consumed (durable consumer `feed`):
   below: `geo.where.withdrawn`, `feed.activity.kind_hidden`,
   `ask.answer.published` (an answer may have another audience),
   `subject.restricted`, `video.owner.suspended`, `live.owner.suspended`,
-  `identity.user.birthdate_given` (a correction to under 18: what is for adults goes),
+  `identity.user.birthdate_given` (under 18 by it: what is for adults goes),
   `social.user.blocked`, `social.follow.removed`,
   `social.circle.members_changed`, `social.circle.deleted`,
   `moments.moment.deleted` (friends' moments lock again for who deleted their

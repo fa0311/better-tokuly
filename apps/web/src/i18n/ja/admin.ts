@@ -498,7 +498,7 @@ export default {
       locale: "言語",
       birthdate: "生年月日",
       birthdateAge: "{{date}}（{{age}}歳）",
-      birthdateMissing: "未登録（13〜15歳として扱うよ）",
+      birthdateMissing: "未登録（18歳未満として扱うよ）",
       sessionCount: "{{count}}台でログイン中",
       deletionAt: "削除予定日",
       deletedAt: "削除日",
@@ -586,7 +586,7 @@ export default {
       noteMissing: "根拠を書いてね",
       effects: {
         tooYoung:
-          "{{age}}歳になるよ。このアカウントは、13歳の誕生日まで、理由を読むことと自分を削除することしかできなくなるよ。ほかのサーバーからは見えなくなって、そこのフォロワーは年齢を戻しても戻らないよ。",
+          "{{age}}歳になるよ。このアカウントは、13歳の誕生日まで、理由を読むことと自分を削除することしかできなくなるよ。",
         under18:
           "{{age}}歳になるよ。18歳以上向けのものは出てこなくなって、ひと月に使える金額に上限がつくよ。いまの設定は変わらないよ。",
         adult:

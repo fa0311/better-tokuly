@@ -243,12 +243,9 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   `settings::{privacy_of, privacy_of_many}` (the stored settings; how far they
   reach toward whom is `tokuly_social::reach`'s),
   `settings::{findable_by_anyone, findable_by_friends_of_friends}`.
-- **Minors** (`age`): limits by the age today: `is_minor(core, id)`,
-  `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
-  `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
-  `band`, `AgeBand::on`.
+- **Minors** (`age`): limits by the age today: `is_minor(core, id)`, `minor_on(birthdate, today)`.
   `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a
-  bot goes by its owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Who reaches whom goes by none of these: ask
+  bot goes by its owner, `ADULT_AGE` is 18. Who reaches whom goes by none of these: ask
   `tokuly_social::reach`. `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`; what is
   shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
@@ -353,8 +350,8 @@ Emitted:
 - `identity.user.created` — a person signed up (never a bot). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
   (`SetBirthdate`), it changed or a change of it began or stopped waiting
-  ([changing a birthdate](#changing-a-birthdate); `replaces` is the band whose limits applied until then, `minor` and
-  `band` go by the stricter date). End nothing that others have with the account. Emitted with `identity.user.privacy_changed`.
+  ([changing a birthdate](#changing-a-birthdate)). `minor`: under 18, by the stricter date. End nothing that others
+  have with the account.
 - `identity.birthdate.asked` — the person asked for a change that a moderator decides; the moderation console opens
   the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,
@@ -365,7 +362,7 @@ Emitted:
   what it may show, audiences applying.
 - `identity.user.status_changed`, `identity.user.privacy_changed` (a privacy
   setting got another value, who sees the birthday included, also when plans
-  changed it; or the birthdate was given), `identity.user.deletion_requested`,
+  changed it), `identity.user.deletion_requested`,
   `identity.user.email_verified` (verification, a password reset that confirmed
   the address, change or undo of a change).
 - `identity.user.deleted` — the account was erased: every domain removes that

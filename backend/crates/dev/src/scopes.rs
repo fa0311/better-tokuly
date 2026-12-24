@@ -331,9 +331,8 @@ pub fn find(scope: &str) -> Option<ScopeInfo> {
 
 /// Domains a bot may write to. A bot answers to its owner: a block between
 /// the owner and someone else stands between the bot and them wherever
-/// blocks are checked (the social domain resolves a bot to its owner), and
-/// minors are kept from it by the reach policy, which goes by the owner's
-/// age. Closed: the wallet (below), location (`geo`), school timetables and
+/// blocks are checked (the social domain resolves a bot to its owner).
+/// Closed: the wallet (below), location (`geo`), school timetables and
 /// rooms, and federation, which publish a person rather than a program.
 ///
 /// The bots of the demo simulator write everywhere but the wallet (`demo`

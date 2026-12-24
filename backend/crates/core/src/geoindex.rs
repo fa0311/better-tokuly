@@ -52,7 +52,7 @@ pub struct Sight {
     #[serde(default)]
     pub alerted: Vec<Uuid>,
     /// Without a rule for everyone in force nobody sees the precise location
-    /// (a minor who has not turned sharing on). `everyone` says it as well
+    /// (an account that has not turned sharing on). `everyone` says it as well
     /// where it can; this covers the end of a timed rule.
     #[serde(default)]
     pub hidden_by_default: bool,
@@ -283,8 +283,8 @@ mod tests {
         // A rule for everyone that ended hides nobody; an SOS shows the people alerted everything.
         let ended = Sight { everyone: Some(SightRule { precise: false, until_ms: Some(10) }), ..Default::default() };
         assert!(ended.precise_for(ren, 10));
-        let minor = Sight { hidden_by_default: true, ..ended };
-        assert!(!minor.precise_for(ren, 10), "back to the default a minor starts with");
+        let unshared = Sight { hidden_by_default: true, ..ended };
+        assert!(!unshared.precise_for(ren, 10), "back to the default an account starts with");
         let alarm = Sight { everyone: Some(hidden), alerted: vec![ren], ..Default::default() };
         assert!(alarm.precise_for(ren, 0) && !alarm.precise_for(kai, 0));
     }

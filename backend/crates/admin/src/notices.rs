@@ -63,8 +63,8 @@ pub(crate) fn birthdate_corrected(user_id: Uuid) -> NotificationRequest {
         KIND_BIRTHDATE_CORRECTED,
         Localized::new("生年月日が修正されました", "Your date of birth was corrected"),
         Localized::new(
-            "運営が登録内容を確認し、生年月日を修正しました。年齢に応じて、使える機能や公開範囲が変わることがあります。",
-            "The Tokuly team reviewed your account and corrected your date of birth. What you can use and who sees your posts may change with your age.",
+            "運営が登録内容を確認し、生年月日を修正しました。年齢に応じて、表示される内容や、ひと月に使える金額の上限が変わることがあります。",
+            "The Tokuly team reviewed your account and corrected your date of birth. What you are shown and how much you may spend a month may change with your age.",
         ),
         INBOX_PATH,
     )

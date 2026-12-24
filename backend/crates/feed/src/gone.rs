@@ -125,7 +125,7 @@ impl Feed {
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                if given.replaces.is_some() && given.minor { self.recheck_minor(given.user_id).await } else { Ok(()) }
+                if given.minor { self.recheck_minor(given.user_id).await } else { Ok(()) }
             }
             // Who a source reaches may hang on who follows its owner, or is
             // in a circle of theirs. (What friends post reaches friends.)
@@ -311,8 +311,8 @@ impl Feed {
         Ok(())
     }
 
-    /// A moderator found that `user` is a minor: what is for adults goes for
-    /// them.
+    /// `user` is a minor by the birthdate they have now: what is for adults
+    /// goes for them.
     async fn recheck_minor(&self, user: Uuid) -> AppResult<()> {
         for friend in graph::friend_ids(&self.core, user).await? {
             self.drop_all_of(friend, Some(&[user])).await?;

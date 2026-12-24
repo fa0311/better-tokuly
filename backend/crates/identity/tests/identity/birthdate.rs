@@ -1,10 +1,7 @@
 //! Changing a birthdate: what the person does alone, what a moderator decides,
 //! and what applies meanwhile.
 use chrono::{Months, NaiveDate, Utc};
-use tokuly_identity::{
-    age::{self, AgeBand},
-    maintenance::BirthdateGiven,
-};
+use tokuly_identity::{age, maintenance::BirthdateGiven};
 use tokuly_proto::identity::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
@@ -70,8 +67,8 @@ async fn given(app: &TestApp, user: &TestUser) -> Vec<BirthdateGiven> {
     events.iter().map(|event| event.data().unwrap()).collect()
 }
 
-async fn band(app: &TestApp, user: &TestUser) -> AgeBand {
-    age::band(&app.core, user.id).await.unwrap()
+async fn is_minor(app: &TestApp, user: &TestUser) -> bool {
+    age::is_minor(&app.core, user.id).await.unwrap()
 }
 
 /// A moderator's answer to the change that waits for `user`.
@@ -110,7 +107,7 @@ async fn a_person_corrects_their_birthdate() {
     assert!(done.state.waiting.is_unset());
     assert_eq!(privacy(&app, &user).await, before, "no limit turned, no setting either");
     let told = given(&app, &user).await;
-    assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, false, Some(AgeBand::Adult)));
+    assert_eq!((told.len(), told[0].minor), (1, false));
     assert!(app.events_by("identity.birthdate.asked", user.id).await.is_empty(), "nobody has to decide");
 
     // As often as it is wrong.
@@ -133,7 +130,7 @@ async fn the_first_one_can_be_corrected() {
         async move { app.call::<_, SetBirthdateResponse>(&format!("{ACCOUNT}/SetBirthdate"), Some(user), &request).await }
     };
     set(aged(20)).await.unwrap();
-    assert_eq!(given(&app, &user).await[0].replaces, None);
+    assert!(!given(&app, &user).await[0].minor);
     assert_eq!(set(aged(21)).await.unwrap_err().reason, "BIRTHDATE_ALREADY_SET");
     assert_eq!(change(&app, &user, aged(21), "").await.unwrap().route, CORRECTION);
 }
@@ -167,7 +164,7 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
     }
 }
 
-/// An adult who says they are fifteen has the limits of fifteen at once.
+/// An adult who says they are fifteen has the limits under 18 at once.
 #[tokio::test]
 async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     let app = app().await;
@@ -180,17 +177,17 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     let now = me(&app, &user).await;
     assert!(now.minor);
     assert_eq!(now.birthdate, aged(30).to_string(), "what is on record is what is shown");
-    assert_eq!(band(&app, &user).await, AgeBand::Child13To15);
+    assert!(is_minor(&app, &user).await);
     assert_eq!(privacy(&app, &user).await, before, "no setting follows the age");
     let told = given(&app, &user).await;
-    assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, true, Some(AgeBand::Adult)));
+    assert_eq!((told.len(), told[0].minor), (1, true));
 
     // One at a time.
     assert_eq!(change(&app, &user, aged(14), "x").await.unwrap_err().reason, "BIRTHDATE_REQUEST_WAITING");
 
     // Refused: an adult again, whose settings are theirs to open.
     decide(&app, &user, false).await;
-    assert_eq!(band(&app, &user).await, AgeBand::Adult);
+    assert!(!is_minor(&app, &user).await);
     assert_eq!(privacy(&app, &user).await, before);
     let after = state(&app, &user).await;
     assert!(after.waiting.is_unset() && after.next_request_at.is_set());
@@ -204,7 +201,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
         .unwrap();
     change(&app, &user, aged(15), "もう一度").await.unwrap();
     decide(&app, &user, true).await;
-    assert_eq!(band(&app, &user).await, AgeBand::Child13To15);
+    assert!(is_minor(&app, &user).await);
     assert_eq!(me(&app, &user).await.birthdate, aged(15).to_string());
 }
 
@@ -214,11 +211,11 @@ async fn becoming_an_adult_opens_nothing_by_itself() {
     let app = app().await;
     let user = person(&app, Some(aged(17))).await;
     let mut tx = app.core.db.begin().await.unwrap();
-    // (With the defaults of a minor, as after signing up.)
-    let minors = serde_json::json!({ "defaultNoteVisibility": "VISIBILITY_FOLLOWERS", "nearbyDiscoverable": false });
+    // (Narrower than the defaults.)
+    let narrow = serde_json::json!({ "defaultNoteVisibility": "VISIBILITY_FOLLOWERS", "nearbyDiscoverable": false });
     sqlx::query("UPDATE users SET privacy = privacy || $2 WHERE id = $1")
         .bind(user.id)
-        .bind(minors)
+        .bind(narrow)
         .execute(&mut *tx)
         .await
         .unwrap();
@@ -227,17 +224,16 @@ async fn becoming_an_adult_opens_nothing_by_itself() {
 
     change(&app, &user, aged(19), "登録のときにまちがえた").await.unwrap();
     assert!(me(&app, &user).await.minor);
-    assert_eq!(band(&app, &user).await, AgeBand::Teen16To17);
+    assert!(is_minor(&app, &user).await);
 
     decide(&app, &user, true).await;
     let now = me(&app, &user).await;
     assert!(!now.minor);
     assert_eq!(now.birthdate, aged(19).to_string());
-    assert_eq!(band(&app, &user).await, AgeBand::Adult);
+    assert!(!is_minor(&app, &user).await);
     assert_eq!(privacy(&app, &user).await, before);
     let told = given(&app, &user).await;
     assert_eq!(told.iter().map(|given| given.minor).collect::<Vec<_>>(), [true, false]);
-    assert!(told.iter().all(|given| given.replaces == Some(AgeBand::Teen16To17)));
 }
 
 /// Somebody who mistyped the year is held as too young; the way out is a moderator.

@@ -6,9 +6,7 @@
 //! - A follow is one way and independent of friendship: becoming friends
 //!   follows nobody, unfollowing unfriends nobody. Both count as a tie for
 //!   circles and as an audience (see [`crate::audience`]).
-//! - A **locked** account approves its followers. Accounts of
-//!   13–15-year-olds are stored as locked when they are created (never
-//!   derived from the date, so a birthday changes nothing visible). Declining a request
+//! - A **locked** account approves its followers. Declining a request
 //!   is silent: the requester keeps seeing it as pending. Unlocking drops the
 //!   declined ones and has a job approve those still waiting, in batches
 //!   ([`Social::approve_waiting`]), where the reach policy lets each through.

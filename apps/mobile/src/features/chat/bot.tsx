@@ -181,7 +181,7 @@ export function BotMentionHint({ text }: { text: string }) {
 
 /**
  * "Talk to Tokuly Bot" at the top of a new chat: opens the conversation
- * with the bot, or offers the switch while it is off (the default under 18).
+ * with the bot, or offers the switch while it is off.
  * Nothing where the bot does not work.
  */
 export function TalkToBotCard() {

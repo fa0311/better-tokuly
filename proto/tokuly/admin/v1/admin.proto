@@ -886,10 +886,9 @@ service UserAdminService {
   // Errors: USER_NOT_FOUND, NOTE_INVALID, TARGET_IS_STAFF.
   rpc SetUserVerified(SetUserVerifiedRequest) returns (SetUserVerifiedResponse);
   // Corrects the account's date of birth, also where none is stored. The
-  // limits for the new age apply at once, a minor gets the defaults for
-  // minors unless they chose otherwise themselves, an adult keeps every
-  // setting (a correction opens nothing), and a date under the minimum age
-  // holds the account as too young until that birthday. The person is told
+  // limits for the new age apply at once, no setting changes, and a date
+  // under the minimum age holds the account as too young until that birthday.
+  // The person is told
   // (notification kind `system.birthdate_corrected`, without the date). The
   // same date again changes nothing. Role: `moderator`; the birthdate of a
   // staff account (the caller's own included) only an admin changes.

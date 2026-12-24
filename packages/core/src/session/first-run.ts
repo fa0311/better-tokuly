@@ -3,8 +3,8 @@ import * as v from "valibot";
 /**
  * The first run after signing up (`docs/develop/ui.md`, "Permissions and the
  * first run"): one step a screen, in this order. Each can be skipped, and each
- * stays in the settings afterwards; none changes a default by itself (a minor's
- * stay as sign-up set them), it only offers what the person may turn on.
+ * stays in the settings afterwards; none changes a default by itself, it only offers what the
+ * person may turn on.
  */
 export const FIRST_RUN_STEPS = ["profile", "location", "notifications", "friends"] as const;
 

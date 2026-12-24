@@ -6,19 +6,14 @@
 //! birthdate yet counts as a minor until it does; a bot goes by its owner.
 //!
 //! Neither says who reaches whom: that is everybody's same rule, whatever the
-//! two ages (`tokuly_social::reach`). The [`AgeBand`] today (13–15, 16–17, 18
-//! and over, or unknown) is what one account's own limits turn by
-//! ([`bands_among`]).
+//! two ages (`tokuly_social::reach`).
 //!
 //! An account under the minimum age ([`too_young_on`]) cannot use the app
 //! until that birthday, from midnight in the account's time zone: its
 //! sessions reach signing in and out, `GetMe` and the deletion of the
 //! account only (`tokuly_core::auth::reachable_while_too_young`).
-use std::collections::HashMap;
-
 use chrono::{Datelike, Months, NaiveDate, Utc};
 use chrono_tz::Tz;
-use sqlx::PgExecutor;
 use tokuly_core::{
     calendar::{day_of, start_of_day},
     prelude::*,
@@ -26,90 +21,6 @@ use tokuly_core::{
 
 /// The age from which the limits for minors no longer apply.
 pub const ADULT_AGE: u32 = 18;
-
-/// The age from which the limits of the youngest band (13–15) no longer
-/// apply: [`AgeBand::Teen16To17`].
-pub const TEEN_AGE: u32 = 16;
-
-/// How old an account is today, in the bands the product's rules use.
-/// Too young accounts (under the minimum age) are in the youngest band: they
-/// cannot act anyway.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AgeBand {
-    /// Under 16.
-    Child13To15,
-    /// 16 or 17.
-    // `teen_or_adult`: a band that is gone, still named by events not yet handled.
-    #[serde(alias = "teen_or_adult")]
-    Teen16To17,
-    /// 18 and over.
-    Adult,
-    /// No birthdate (yet): protected like the youngest band.
-    Unknown,
-}
-
-impl AgeBand {
-    /// Every band, in order.
-    pub const ALL: [AgeBand; 4] = [Self::Child13To15, Self::Teen16To17, Self::Adult, Self::Unknown];
-
-    /// The band of someone born on `birthdate`, on `today`.
-    pub fn on(birthdate: Option<NaiveDate>, today: NaiveDate) -> Self {
-        let Some(born) = birthdate else { return Self::Unknown };
-        match today.years_since(born) {
-            Some(age) if age >= ADULT_AGE => Self::Adult,
-            Some(age) if age >= TEEN_AGE => Self::Teen16To17,
-            _ => Self::Child13To15,
-        }
-    }
-
-    /// The limits for minors apply (unknown included, as [`is_minor`]).
-    pub fn is_minor(self) -> bool {
-        self != Self::Adult
-    }
-
-    /// The name used in docs and the console.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Child13To15 => "13–15",
-            Self::Teen16To17 => "16–17",
-            Self::Adult => "18+",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-/// The [`AgeBand`] of each of `user_ids` today, by the birthdate (a bot by
-/// its owner's). Unknown IDs and accounts without a birthdate are
-/// [`AgeBand::Unknown`].
-pub async fn bands_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeBand>> {
-    bands_on(&core.db, user_ids).await
-}
-
-async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeBand>> {
-    if user_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let rows: Vec<(Uuid, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END
-         FROM users u LEFT JOIN users owner ON owner.id = u.bot_owner_id
-         WHERE u.id = ANY($1)",
-    )
-    .bind(user_ids)
-    .fetch_all(executor)
-    .await?;
-    let today = Utc::now().date_naive();
-    let mut bands: HashMap<Uuid, AgeBand> = user_ids.iter().map(|id| (*id, AgeBand::Unknown)).collect();
-    for (id, birthdate) in rows {
-        bands.insert(id, AgeBand::on(birthdate, today));
-    }
-    Ok(bands)
-}
-
-/// The [`AgeBand`] of `user_id` today.
-pub async fn band(core: &Core, user_id: Uuid) -> AppResult<AgeBand> {
-    Ok(bands_among(core, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown))
-}
 
 /// Under [`ADULT_AGE`] on `today`; no birthdate counts as under.
 pub fn minor_on(birthdate: Option<NaiveDate>, today: NaiveDate) -> bool {
@@ -192,19 +103,6 @@ mod tests {
         let born = day(2008, 11, 27);
         assert!(minor_on(Some(born), day(2026, 11, 26)));
         assert!(!minor_on(Some(born), day(2026, 11, 27)));
-    }
-
-    #[test]
-    fn bands_turn_at_sixteen_and_eighteen() {
-        let born = day(2010, 6, 1);
-        assert_eq!(AgeBand::on(Some(born), day(2026, 5, 31)), AgeBand::Child13To15);
-        assert_eq!(AgeBand::on(Some(born), day(2026, 6, 1)), AgeBand::Teen16To17);
-        assert_eq!(AgeBand::on(Some(born), day(2028, 5, 31)), AgeBand::Teen16To17);
-        assert_eq!(AgeBand::on(Some(born), day(2028, 6, 1)), AgeBand::Adult);
-        assert_eq!(AgeBand::on(None, day(2026, 6, 1)), AgeBand::Unknown);
-        for band in AgeBand::ALL {
-            assert_eq!(band.is_minor(), band != AgeBand::Adult);
-        }
     }
 
     #[test]

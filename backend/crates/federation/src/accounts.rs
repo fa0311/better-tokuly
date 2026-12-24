@@ -3,9 +3,8 @@
 //!
 //! An account federates while all of these hold, checked whenever it is
 //! served or something of it is sent: the server federates, the owner
-//! turned it on, the account is in good standing (not suspended, not
-//! deleted) and its owner is an adult today (a bot goes by its owner;
-//! `tokuly_identity::age`). Turning it off — or erasing the account — tells
+//! turned it on, and the account is in good standing (not suspended, not
+//! deleted). Turning it off — or erasing the account — tells
 //! the followers' servers the actor is gone (`Delete(Person)`, which takes
 //! its notes with it there); the key stays until that is delivered.
 use std::{sync::Arc, time::Duration};

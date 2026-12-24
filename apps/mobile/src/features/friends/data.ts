@@ -23,8 +23,8 @@ export const friendClient = () => api().service(social.FriendService);
 export const followClient = () => api().service(social.FollowService);
 
 /**
- * Whether the account in use is locked (鍵アカウント; accounts of minors are
- * created locked): what it shares publicly reaches only its followers and friends.
+ * Whether the account in use is locked (鍵アカウント): what it shares publicly reaches only its
+ * followers and friends.
  */
 export function useAccountLocked(): boolean {
   const settings = useQuery({

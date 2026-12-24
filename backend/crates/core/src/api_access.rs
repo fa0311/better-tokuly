@@ -316,7 +316,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetAiMessageConsent", Session, SignedIn),
         ("PutOffAiMessageQuestion", Session, SignedIn),
         ("OpenBotConversation", Write, SignedIn),
-        // A minors' default, like the consent.
+        // The person's own answer, like the consent.
         ("SetBotEnabled", Session, SignedIn),
         ("SetBotToolAllowed", Session, SignedIn),
         ("GetBotInstructions", Read, SignedIn),
@@ -723,7 +723,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("SetStatus", Write, SignedIn),
         ("GetSettings", Read, SignedIn),
         ("UpdateSettings", Write, SignedIn),
-        // Decides once and for good which protections for minors apply.
+        // The person's own answer, which decides what they are shown and may spend.
         ("SetBirthdate", Session, SignedIn),
         ("GetBirthdate", Session, SignedIn),
         ("PreviewBirthdateChange", Session, SignedIn),

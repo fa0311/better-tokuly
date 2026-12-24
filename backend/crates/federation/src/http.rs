@@ -9,8 +9,8 @@
 //! - `GET /.well-known/nodeinfo`, `GET /nodeinfo/2.1` — NodeInfo (`nodeinfo`)
 //!
 //! While the server does not federate, all of them answer 404; so does
-//! everything of an account that does not federate (off, suspended, deleted,
-//! a minor), exactly as for an account that does not exist.
+//! everything of an account that does not federate (off, suspended,
+//! deleted), exactly as for an account that does not exist.
 use std::time::Duration;
 
 use axum::{
