@@ -111,6 +111,11 @@ impl SubjectResolver for MomentSubjects {
         Ok(moments.into_iter().map(|moment| (moment.id, map_entry(&moment))).collect())
     }
 
+    /// As every read of friends' moments (`tokuly_core::api_access`).
+    fn map_scope(&self) -> Option<&'static str> {
+        Some("moments:read")
+    }
+
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (Ok(moment_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
         if let Some(found) = self.resolve(id, Some(viewer)).await? {

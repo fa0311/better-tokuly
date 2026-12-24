@@ -20,6 +20,7 @@ use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
 
 use crate::{
+    api_tokens::Scopes,
     error::{AppError, AppResult},
     outbound::Localized,
     time::Time,
@@ -159,9 +160,17 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// on more than an entry's audience (a moment is locked until the viewer
     /// has posted theirs, and gone with its day). The answer goes to the
     /// viewer: a domain that remembers what it showed to whom does so here.
-    /// The owner has all of their own.
+    /// The owner has all of their own. Asked only of a domain that names a
+    /// [`Self::map_scope`].
     async fn map_entries(&self, _ids: &[Uuid], _viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
         Ok(HashMap::new())
+    }
+
+    /// The scope an API token needs before a map gives it any of
+    /// [`Self::map_entries`]: the one the domain's own reads take, so that the
+    /// map opens nothing they keep shut. `None`: there are none.
+    fn map_scope(&self) -> Option<&'static str> {
+        None
     }
 
     /// The subjects of this type made from this source: a video, a stream, or
@@ -395,11 +404,13 @@ impl Subjects {
 
     /// Of `subjects` (type and ID, as stored), what a map gives `viewer` of
     /// those that keep no entry in the activity log (see
-    /// [`SubjectResolver::map_entries`]).
+    /// [`SubjectResolver::map_entries`]). `scopes`: of the API token that
+    /// asks; `None` for the viewer themselves.
     pub async fn map_entries(
         &self,
         subjects: impl IntoIterator<Item = (i32, Uuid)>,
         viewer: Uuid,
+        scopes: Option<&Scopes>,
     ) -> AppResult<HashMap<(i32, Uuid), MapEntry>> {
         let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
         for (kind, id) in subjects {
@@ -408,7 +419,8 @@ impl Subjects {
         let mut entries = HashMap::new();
         for (kind, ids) in asked {
             let resolver = self.resolvers.read().get(&kind).cloned();
-            if let Some(resolver) = resolver {
+            let open = |scope| scopes.is_none_or(|scopes| scopes.allows(scope));
+            if let Some(resolver) = resolver.filter(|resolver| resolver.map_scope().is_some_and(open)) {
                 let shown = resolver.map_entries(&Vec::from_iter(ids), viewer).await?;
                 entries.extend(shown.into_iter().map(|(id, entry)| ((kind, id), entry)));
             }

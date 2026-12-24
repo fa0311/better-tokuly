@@ -76,7 +76,8 @@ coming back on a redelivery.
   has the thing says for each reader what the map gives them of it
   (`SubjectResolver::map_entries`), because who sees a moment hangs on more than
   an audience ([moments](moments.md#who-sees-what)). Nothing is stored here, and it is in no
-  log, feed or map story.
+  log, feed or map story. An API token gets it only with the scope that domain's own reads take
+  (`SubjectResolver::map_scope`, here `moments:read`).
 - **Whether a post is on somebody's map** is asked with the post:
   `SubjectEngagement.where_id` is set exactly when `ListHappenings` gives the
   caller that note, story, short, video or stream, by the same reading. The

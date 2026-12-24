@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
+    api_tokens::Scopes,
     prelude::*,
     presence,
     subject::MapEntry,
@@ -58,8 +59,6 @@ const POSTS: [SubjectType; 5] = [
 #[derive(Debug, Clone)]
 pub(crate) struct OnMap {
     pub row: ActivityRow,
-    /// Whether the activity log has it; a moment is only on the map.
-    pub logged: bool,
     pub place: Where,
 }
 
@@ -101,7 +100,7 @@ impl Feed {
         let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
         let logged: HashSet<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
         let others = wheres.iter().filter(|place| !logged.contains(&place.id)).filter_map(|place| place.subject);
-        let mut unlogged = self.core.subjects.map_entries(others, viewer).await?;
+        let mut unlogged = self.core.subjects.map_entries(others, viewer, reader.beyond_log.as_ref()).await?;
         let mut by_where: HashMap<Uuid, ActivityRow> = rows
             .into_iter()
             .filter(|row| row.user_id == viewer || row.subject_id.is_none_or(|id| !withheld.contains(&id)))
@@ -111,10 +110,10 @@ impl Feed {
             .into_iter()
             .filter_map(|place| {
                 if let Some(row) = by_where.remove(&place.id) {
-                    return Some(OnMap { row, logged: true, place });
+                    return Some(OnMap { row, place });
                 }
                 let entry = unlogged.remove(&place.subject?)?;
-                Some(OnMap { row: only_on_map(&place, entry), logged: false, place })
+                Some(OnMap { row: only_on_map(&place, entry), place })
             })
             .filter(|item| shown_on(&item.row, &item.place, viewer, &taggers))
             .collect())
@@ -221,8 +220,10 @@ impl Feed {
             after: None,
             limit: BATCH,
         };
-        // A moment has a lock that a reel would have to keep too: it is seen by itself.
-        let in_reels = |item: &OnMap| item.logged && item.row.audience > AUDIENCE_PRIVATE;
+        // A moment has a lock that a reel would have to keep too: it is seen by
+        // itself, and not asked for here (asked for, it would count as shown).
+        let reader = &Reader { beyond_log: Some(Scopes::default()), ..reader.clone() };
+        let in_reels = |item: &OnMap| item.row.audience > AUDIENCE_PRIVATE;
         let mut items = self.happened(reader, query, limit, in_reels).await?;
         self.keep_seen_by_friends(reader, &mut items).await?;
         Ok(items)
@@ -376,7 +377,8 @@ impl HappeningService for Feed {
         request: ServiceRequest<'_, ListHappeningsRequest>,
     ) -> ServiceResult<ListHappeningsResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
             let request = request.to_owned_message();
             let (from, to) = time_range(request.from.as_option(), request.to.as_option())?;
             let to = to.unwrap_or_else(|| now() + chrono::Duration::minutes(1));
@@ -400,7 +402,8 @@ impl HappeningService for Feed {
             let mut rounds = 0;
             loop {
                 let since = self.geo.withdrawals(&people).await?;
-                let reader = self.reader_for(user_id).await?;
+                let mut reader = self.reader_for(user_id).await?;
+                reader.beyond_log = auth.scopes().cloned();
                 let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
                 match only {
                     Some(only) => {

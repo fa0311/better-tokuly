@@ -1,10 +1,12 @@
 //! Moments in the list of what happened where: each friend finds one there
 //! only while they may see the moment itself (its audience, its lock, its
 //! day) and where its owner was then (`tokuly_geo::wheres`).
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
+use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
+use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
 use tokuly_media::testing::ready_image;
@@ -195,6 +197,25 @@ impl World {
     }
 }
 
+/// Takes `tkl_test,<scopes>` for a token of this account with those scopes.
+struct TokensOf(Uuid);
+
+#[async_trait]
+impl ApiTokenVerifier for TokensOf {
+    async fn verify(&self, token: &str) -> Result<ApiToken, TokenRejection> {
+        let scopes = token.strip_prefix("tkl_test,").ok_or(TokenRejection::Invalid)?;
+        Ok(ApiToken {
+            kind: ApiTokenKind::Personal,
+            id: Uuid::now_v7(),
+            user_id: self.0,
+            app_id: None,
+            scopes: Scopes::new(scopes.split(',')),
+            expires_at: None,
+            rate: RateTier { name: "test".into(), per_minute: 0 },
+        })
+    }
+}
+
 fn id_of(moment: &str) -> Uuid {
     moment.parse().expect("an ID")
 }
@@ -335,4 +356,79 @@ async fn a_moment_leaves_the_maps_of_those_who_may_not_have_it() {
         assert!(!gone.is_empty(), "{what}: an open map is not told");
         assert_eq!(told(&mut others).await.1.is_empty(), what != "deleted", "{what}: another friend's open map");
     }
+}
+
+/// Moments are read with `moments:read` everywhere: a token that may only
+/// list what happened does not find them there, nor hears that there are any.
+#[tokio::test]
+async fn a_token_finds_moments_only_with_the_scope_of_moments() {
+    let world = World::start().await;
+    world.post(&world.friend, "MOMENT_AUDIENCE_FRIENDS").await;
+    let moment = world.post(&world.author, "MOMENT_AUDIENCE_FRIENDS").await;
+    world.app.core.api_tokens.register(Arc::new(TokensOf(world.friend.id)));
+    let with = |scopes: &str| TestUser { token: format!("tkl_test,{scopes}"), ..world.friend.clone() };
+
+    // (Their own moment too: a token reads that with the scope as well.)
+    let without = with("feed:read,geo:read");
+    assert!(world.map_of(&without).await.is_empty());
+    assert!(!world.sees(&without, &moment).await);
+    let shown: i64 = sqlx::query_scalar("SELECT count(*) FROM moment_deliveries WHERE moment_id = $1")
+        .bind(id_of(&moment))
+        .fetch_one(&world.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(shown, 0, "nothing was shown, so nothing is noted as shown");
+
+    assert!(world.sees(&with("feed:read,geo:read,moments:read"), &moment).await);
+    assert!(world.sees(&with("feed:read,geo:read,moments:write"), &moment).await, "writing includes reading");
+    assert!(world.sees(&world.friend, &moment).await, "their own session");
+}
+
+/// Where the author was goes by what each friend saw when the moment was
+/// taken, not by what they see when they look.
+#[tokio::test]
+async fn a_moment_taken_out_of_sight_stays_off_the_map() {
+    let world = World::start().await;
+    for viewer in [&world.friend, &world.close, &world.far] {
+        world.post(viewer, "MOMENT_AUDIENCE_FRIENDS").await;
+    }
+    world.ghost("GHOST_MODE_BLURRED", &world.friend).await;
+    let moment = world.post(&world.author, "MOMENT_AUDIENCE_FRIENDS").await;
+    for viewer in [&world.friend, &world.far] {
+        world.ghost("GHOST_MODE_PRECISE", viewer).await;
+        assert!(!world.sees(viewer, &moment).await, "in sight again only now");
+    }
+    assert!(world.sees(&world.close, &moment).await);
+
+    // Taken off the map, it is still a moment, and nowhere on one.
+    let place = world.app.core.wheres.of_subjects(world.author.id, MOMENT, &[id_of(&moment)]).await.unwrap();
+    let request = json!({ "whereId": place[&id_of(&moment)].id });
+    world.call(&world.author, "geo.v1.WhereService/RemoveWhere", request).await;
+    assert!(!world.sees(&world.close, &moment).await && !world.sees(&world.author, &moment).await);
+    let read = world.call(&world.close, "moments.v1.MomentService/GetMoment", json!({ "momentId": moment })).await;
+    assert_eq!(read["moment"]["caption"], CAPTION);
+}
+
+/// What a moderator takes down, and all of a suspended account, is gone.
+#[tokio::test]
+async fn a_moment_taken_down_or_of_a_suspended_account_is_not_listed() {
+    let world = World::start().await;
+    world.post(&world.friend, "MOMENT_AUDIENCE_FRIENDS").await;
+    let moment = world.post(&world.author, "MOMENT_AUDIENCE_FRIENDS").await;
+    assert!(world.sees(&world.friend, &moment).await);
+    let db = &world.app.core.db;
+    let banned = async |at: &str| {
+        let sql = format!("UPDATE users SET banned_at = {at} WHERE id = $1");
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(world.author.id).execute(db).await.unwrap();
+    };
+    banned("now()").await;
+    assert!(!world.sees(&world.friend, &moment).await, "suspended");
+    banned("NULL").await;
+    assert!(world.sees(&world.friend, &moment).await);
+
+    let removed = json!({ "subject_type": MOMENT as i32, "subject_id": moment, "owner_id": world.author.id });
+    let mut event = world.app.events("moments.moment.posted").await.pop().expect("an event");
+    (event.topic, event.data) = ("admin.content.removed".into(), removed);
+    world.moments.handle_event(&event).await.expect("taken down");
+    assert!(!world.sees(&world.friend, &moment).await, "taken down");
 }

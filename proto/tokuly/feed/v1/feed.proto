@@ -263,6 +263,7 @@ service HappeningService {
   // Moments (`moment.posted`, SUBJECT_TYPE_MOMENT) are included under the rules
   // of tokuly.moments.v1 as well: a friend's only on its day, for its audience
   // and once the caller has posted theirs; before that nothing says it exists.
+  // An API token gets them, the caller's own too, only with moments:read as well.
   // They are in no activity log, so `Activity.id` is the moment's own and
   // ActivityService does not know it.
   // New items arrive as FeedEvent.happened; what the caller may not have any
