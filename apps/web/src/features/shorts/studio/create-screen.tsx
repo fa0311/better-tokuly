@@ -37,6 +37,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useHoldPage } from "#/lib/page-held";
 import { uploadAndProcess, uploadFile } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -197,6 +198,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const next = useNextStep(AFTER.shortPosted);
   const handedOver = useRef(false);
   const atRisk = () => source !== null && !handedOver.current;
+  useHoldPage(source !== null);
   const blocker = useBlocker({
     shouldBlockFn: atRisk,
     enableBeforeUnload: atRisk,

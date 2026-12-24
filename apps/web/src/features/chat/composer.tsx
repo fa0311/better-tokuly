@@ -37,6 +37,7 @@ import { MiniAppPicker } from "#/features/miniapps";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
+import { useHoldPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
@@ -107,6 +108,7 @@ export function Composer({
   const [text, setText] = useState(() => loadDraft(me.id, conversation.id));
   const [caret, setCaret] = useState(0);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
+  useHoldPage(files.length > 0);
   const [onceChosen, setOnceChosen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [sharingPlace, setSharingPlace] = useState(false);

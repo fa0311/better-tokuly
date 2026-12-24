@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 
 /** Response header/trailer carrying the machine-readable error reason. */
-const REASON_HEADER = "x-tokuly-error";
+export const ERROR_REASON_HEADER = "x-tokuly-error";
 
 /**
  * The machine-readable reason of an API error (e.g. `HANDLE_TAKEN`), used to
@@ -11,7 +11,7 @@ export function errorReason(error: unknown): string | undefined {
   if (!(error instanceof ConnectError)) return undefined;
   // The server sends the reason as a header and again as a trailer, and the
   // metadata joins repeated values ("HANDLE_TAKEN, HANDLE_TAKEN"): take one.
-  const reason = error.metadata.get(REASON_HEADER)?.split(",")[0]?.trim();
+  const reason = error.metadata.get(ERROR_REASON_HEADER)?.split(",")[0]?.trim();
   return reason || undefined;
 }
 

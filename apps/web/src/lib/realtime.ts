@@ -37,6 +37,7 @@ export function realtime(): RealtimeClient {
       appVersion: "web",
       deviceId: deviceId(),
     });
+    client.onVersionMismatch((mismatch) => api().versionGate.close(mismatch));
     // First of all that listen: whoever reacts to a welcome asks what time it is.
     client.onFrame(({ body }) => {
       if (body.case === "welcome" || body.case === "pong")

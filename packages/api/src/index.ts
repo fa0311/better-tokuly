@@ -42,3 +42,4 @@ export * from "./server-check.js";
 export * from "./session.js";
 export * from "./time.js";
 export * from "./version.js";
+export * from "./version-gate.js";

@@ -68,6 +68,19 @@ describe("what this browser keeps of the account", () => {
     expect(await restored(next, "haru")).toEqual({ total: 3n });
   });
 
+  it("is gone for a page of another MAJOR of the API", async () => {
+    await kept.rememberAccount(account("haru"), true);
+    vi.doMock("@tokuly/api/version", async (original) => {
+      const version = await original<typeof import("@tokuly/api/version")>();
+      return { ...version, API_MAJOR: version.API_MAJOR + 1 };
+    });
+    const next = await newPage();
+    vi.doUnmock("@tokuly/api/version");
+    expect(await next.rememberedAccount()).toBeUndefined();
+    await next.rememberAccount(account("haru"), true);
+    expect(await next.rememberedAccount()).toMatchObject({ sessionId: "s-haru" });
+  });
+
   it("is never read as another account, and goes when that one enters", async () => {
     await kept.rememberAccount(account("haru"), true);
     await keepUnread(kept, "haru", 3n);

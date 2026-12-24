@@ -137,6 +137,16 @@ export default {
     moreFailed: "Couldn't load the rest…",
     rereadFailed: "Couldn't load the latest. Showing what was loaded before.",
   },
+  // The page or app and its server are of different versions, and nothing goes through.
+  version: {
+    // `oldPage` and `oldServer` stand where "You're offline" does: no longer than that.
+    oldPage: "Reload needed",
+    oldPageBody: "Tokuly was updated! Copy anything you're writing, then reload to go on.",
+    oldServer: "Server updating",
+    oldServerBody: "This server is still being updated. Reload in a little while.",
+    reload: "Reload",
+    later: "Later",
+  },
   reorder: {
     hint: "Drag, or use the arrow keys, to reorder",
     picked: "Picked up item {{position}}",

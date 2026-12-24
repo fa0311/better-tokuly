@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { holdPage } from "#/lib/page-held";
 import { uploadFile } from "#/lib/upload";
 import { storeVideo, videoClient, videoKeys } from "../api";
 
@@ -63,6 +64,9 @@ const TOAST = "upload";
 /** Whether closing the tab would lose something. */
 const atRisk = (job: UploadJob) => !job.failed && uploadUnsaved(job.draft?.saved, job.details);
 
+/** Until the job is let go of, the page does not reload by itself. */
+let held: (() => void) | null = null;
+
 function onBeforeUnload(event: BeforeUnloadEvent) {
   const job = current();
   if (job && atRisk(job)) event.preventDefault();
@@ -78,6 +82,7 @@ export function startUpload(
   abort?.abort();
   around = surroundings;
   window.addEventListener("beforeunload", onBeforeUnload);
+  held ??= holdPage();
   set({ file, channelId, details, progress: 0, settling: false });
   void run();
 }
@@ -95,6 +100,8 @@ export function editUpload(patch: Partial<UploadDetails>): void {
 function letGo(): void {
   abort = null;
   window.removeEventListener("beforeunload", onBeforeUnload);
+  held?.();
+  held = null;
   set(null);
 }
 

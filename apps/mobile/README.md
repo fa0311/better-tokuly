@@ -199,7 +199,7 @@ Error reports on their way (`src/platform/pending-reports.ts`, at most ten, alre
 account: an error that ends the app is written down first and sent at the next start.
 
 To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/core/src/query/persist.ts`
-and bump `KEPT_VERSION` when a kept shape changes. An account's files go when it signs out; no
+and bump the number in `KEPT_VERSION` when a kept shape changes that is not the API's (the API's MAJOR is in it). An account's files go when it signs out; no
 account reads another's.
 
 ## What other apps share with Tokuly

@@ -112,7 +112,10 @@ const isKept = (page: Page, text: string) =>
 const appIsKept = (page: Page) =>
   expect
     .poll(() =>
-      page.evaluate(async () => (await (await caches.open("tokuly-app-v1")).keys()).length),
+      page.evaluate(async () => {
+        const app = (await caches.keys()).find((name) => name.startsWith("tokuly-app-"));
+        return app ? (await (await caches.open(app)).keys()).length : 0;
+      }),
     )
     .toBe(1);
 

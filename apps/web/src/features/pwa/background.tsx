@@ -6,7 +6,6 @@ import { useAppBadge } from "./app-badge";
 import { useInstall } from "./install";
 import { InstallBanner } from "./install-banner";
 import { OfflineStatus } from "./offline-status";
-import { useProtocolWatch } from "./protocol";
 import { keepAppForOffline, startServiceWorker, useWorker } from "./service-worker";
 import "./standalone.css";
 import { useThemeColor } from "./theme-color";
@@ -38,7 +37,6 @@ export default function PwaBackground() {
   useAppBadge();
   useThemeColor();
   useUpdateToast();
-  useProtocolWatch();
 
   // Said once, when it happens: not again when the language changes.
   useEffect(() => {

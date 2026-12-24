@@ -139,6 +139,16 @@ export default {
     moreFailed: "つづきを読み込めなかった…",
     rereadFailed: "最新の内容を読み込めなかった… いまは前の内容を表示しているよ",
   },
+  // The page or app and its server are of different versions, and nothing goes through.
+  version: {
+    // `oldPage` and `oldServer` stand where 「オフラインだよ」 does: no longer than that.
+    oldPage: "ページが古いよ",
+    oldPageBody: "Tokulyが新しくなったよ！書きかけのものはコピーしてから、読み込みなおしてね",
+    oldServer: "サーバー更新中",
+    oldServerBody: "サーバーを新しくしているところだよ。少し待ってから、読み込みなおしてね",
+    reload: "読み込みなおす",
+    later: "あとで",
+  },
   reorder: {
     hint: "ドラッグか矢印キーで並べかえ",
     picked: "{{position}}番目をつかんだよ",

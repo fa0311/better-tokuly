@@ -11,6 +11,7 @@ import {
 } from "@tokuly/webrtc";
 import { useEffect, useRef, useState } from "react";
 import { type CameraAccess, useCameraAccess } from "#/features/media";
+import { useHoldPage } from "#/lib/page-held";
 import { permissionState } from "#/lib/permissions";
 import { streamClient } from "../api";
 
@@ -70,6 +71,7 @@ export function useBroadcast({
   const [problem, setProblem] = useState<CaptureProblem | null>(null);
   const [muted, setMuted] = useState(false);
   const [sending, setSending] = useState(false);
+  useHoldPage(sending);
   const [sentHere, setSentHere] = useState(false);
   /** Taps that asked for a picture; a screen needs one, the camera only to try again. */
   const [asked, setAsked] = useState(0);

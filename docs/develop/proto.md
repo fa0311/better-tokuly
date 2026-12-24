@@ -58,6 +58,12 @@ version before anything else runs, the token included (`backend/crates/server/sr
 
 The refusal is never cached (`no-store`), and says nothing about the session: a client keeps its tokens.
 
+A client that is refused stops: `VersionGate` (`packages/api/src/version-gate.ts`), which every `Api` has and the realtime
+connection tells too, fails its later calls with the same reason and sends none. Each app follows the
+gate in one place and says what to do: the web in `apps/web/src/lib/deploy.ts`
+([its README](../../apps/web/README.md)). What an app keeps of the API's messages on the device
+carries the MAJOR in its version (`API_MAJOR` of `@tokuly/api/version`): another one starts without it.
+
 Who else names no version is outside the rule and is served: other servers, crawlers, webhooks, the player inside other
 sites, and programs written against the API (bots, API tokens, the SDKs, a `curl` by hand), which keep to its version
 themselves by reading it in the answers. A test or a script that calls as the web (`x-tokuly-client: web`) names the

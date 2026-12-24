@@ -11,6 +11,7 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isStaleToken } from "./errors.js";
 import { type RefreshTokenStore, Session } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
+import { VersionGate } from "./version-gate.js";
 
 export interface ApiOptions {
   /** Origin of the API, e.g. `https://tokuly.example` or `http://localhost:8081`. */
@@ -31,11 +32,15 @@ export interface ApiOptions {
    * answers nor refuses it. Without it the platform decides.
    */
   answerLimitMs?: number;
+  /** Shared by the `Api`s of one server (an app with several accounts); its own by default. */
+  versionGate?: VersionGate;
 }
 
 export interface Api {
   readonly session: Session;
   readonly transport: Transport;
+  /** Whether the server still takes this build's version of the API. */
+  readonly versionGate: VersionGate;
   /** A typed client for any generated service: `api.service(FriendService)`. */
   service<T extends DescService>(service: T): Client<T>;
 }
@@ -44,8 +49,8 @@ export interface Api {
  * Creates the API entry point: an authenticated Connect transport plus the
  * session that feeds it tokens.
  *
- * Every call says the version of the API this build was made for, and carries the
- * current access token. A call rejected because the
+ * Every call says the version of the API this build was made for (once the server
+ * refused it for that, none goes out: `VersionGate`), and carries the current access token. A call rejected because the
  * token went stale is retried once after a refresh, so callers never see
  * token expiry. (A stream cannot be sent again from here: it fails, and the
  * token is replaced for whoever opens it anew.) One refused because the account is too young
@@ -56,12 +61,23 @@ export function createApi(options: ApiOptions): Api {
   const withCredentials: typeof globalThis.fetch = (input, init) =>
     baseFetch(input, { ...init, credentials: "include" });
 
-  const common: Interceptor = (next) => (request) => {
+  const versionGate = options.versionGate ?? new VersionGate();
+  const common: Interceptor = (next) => async (request) => {
+    versionGate.check();
     request.header.set(API_VERSION_HEADER, API_VERSION);
     if (options.client === "web") request.header.set("x-tokuly-client", "web");
     const language = options.language?.();
     if (language) request.header.set("accept-language", language);
-    return next(request);
+    const notice = (error: unknown) => versionGate.notice(error);
+    try {
+      const response = await next(request);
+      return response.stream
+        ? { ...response, message: noticing(response.message, notice) }
+        : response;
+    } catch (error) {
+      notice(error);
+      throw error;
+    }
   };
 
   const bare = createConnectTransport({
@@ -113,6 +129,7 @@ export function createApi(options: ApiOptions): Api {
   return {
     session,
     transport,
+    versionGate,
     service<T extends DescService>(service: T): Client<T> {
       let client = clients.get(service);
       if (!client) {
@@ -153,7 +170,7 @@ function withAnswerLimit(transport: Transport, limitMs: number): Transport {
 /** `messages`, telling `notice` of the error they end with, if any. */
 async function* noticing<T>(
   messages: AsyncIterable<T>,
-  notice: (error: unknown) => Promise<void>,
+  notice: (error: unknown) => Promise<void> | void,
 ): AsyncGenerator<T> {
   try {
     yield* messages;

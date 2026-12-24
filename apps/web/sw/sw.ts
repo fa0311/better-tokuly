@@ -19,6 +19,7 @@
  *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
  */
+import { API_MAJOR } from "@tokuly/api/version";
 import { hasEnded } from "@tokuly/core/notifications/ended";
 import { ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
@@ -126,7 +127,8 @@ function bypassWorker(event: RoutingInstallEvent): void {
  */
 const OFFLINE_URL = "/offline.html";
 const SHELL_CACHE = "tokuly-shell-v1";
-const APP_CACHE = "tokuly-app-v1";
+/** The app calls the API: one built for another MAJOR of it is not opened. */
+const APP_CACHE = `tokuly-app-${API_MAJOR}`;
 const ASSETS_CACHE = "tokuly-assets-v1";
 const MAP_CACHE = "tokuly-map-v1";
 const DAY_MS = 24 * 60 * 60_000;

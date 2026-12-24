@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 const listeners = new Set<(frame: ServerFrame) => void>();
 vi.mock("@tokuly/realtime", () => ({
   RealtimeClient: class {
+    onVersionMismatch() {}
     onFrame(listener: (frame: ServerFrame) => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);

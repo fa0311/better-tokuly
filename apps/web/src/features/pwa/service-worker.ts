@@ -1,12 +1,13 @@
 import type { Workbox } from "workbox-window";
 import { create } from "zustand";
+import { isLeaving } from "#/lib/deploy";
 import { loadModule } from "#/lib/load-module";
 import { forgetKept } from "#/stores/session";
 
 /**
  * The page's side of the service worker (`sw/sw.ts`), through `workbox-window`:
- * registering it, noticing that a newer version is waiting, and handing that
- * version over when the person asks for it. The worker never replaces a
+ * registering it and noticing that a newer version is waiting. Whoever loads the
+ * new build lets that version in (`loadNewBuild`, `lib/deploy.ts`). The worker never replaces a
  * running version by itself, so nobody's page changes underneath them.
  */
 
@@ -32,20 +33,17 @@ interface WorkerState {
   updateReady: boolean;
   /** Another tab accepted an update: the new worker runs, but this page is still the old app. */
   replaced: boolean;
-  /** The server speaks a newer version of the API than this page was built for (see `protocol.ts`). */
-  outdated: boolean;
 }
 
 export const useWorker = create<WorkerState>(() => ({
   status: "starting",
   updateReady: false,
   replaced: false,
-  outdated: false,
 }));
 
 /** Whether this page runs an older app than the one it could be running: a reload is due. */
 export function pageIsBehind(state: WorkerState): boolean {
-  return state.updateReady || state.replaced || state.outdated;
+  return state.updateReady || state.replaced;
 }
 
 let workbox: Workbox | null = null;
@@ -53,8 +51,6 @@ let workbox: Workbox | null = null;
 let windowLibrary: typeof import("workbox-window") | null = null;
 let registration: ServiceWorkerRegistration | null = null;
 let started = false;
-/** The person asked for the update on this page: reload when the new worker takes over. */
-let reloadOnTakeover = false;
 let lastUpdateCheck = 0;
 
 function refresh(): void {
@@ -89,10 +85,8 @@ export function startServiceWorker(): void {
   // A page that already had a worker and gets another one was updated from elsewhere.
   let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (reloadOnTakeover) {
-      window.location.reload();
-      return;
-    }
+    // The new worker was let in for the reload that follows.
+    if (isLeaving()) return;
     // The first worker taking this page changes nothing for it. An update accepted in
     // another tab does: this page still runs the old app, so it offers a reload too.
     if (controlled) useWorker.setState({ replaced: true });
@@ -162,19 +156,6 @@ export async function checkForUpdate(): Promise<boolean> {
   }
   refresh();
   return useWorker.getState().updateReady;
-}
-
-/** Switches to the waiting version and reloads the page into it. */
-export function applyUpdate(): void {
-  if (!registration?.waiting || !workbox) {
-    // Another tab already switched: a reload is all this page needs.
-    window.location.reload();
-    return;
-  }
-  reloadOnTakeover = true;
-  workbox.messageSkipWaiting();
-  // Should the takeover never be announced, the reload still happens.
-  window.setTimeout(() => window.location.reload(), 4000);
 }
 
 /** Posts `message` to the worker and resolves to its `{ ok }` answer (false when it does not answer). */

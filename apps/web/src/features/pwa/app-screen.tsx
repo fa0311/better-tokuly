@@ -20,6 +20,7 @@ import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
+import { loadNewBuild, useVersionNotice } from "#/lib/deploy";
 import { useTranslation } from "#/lib/use-translation";
 import {
   hasGuide,
@@ -33,13 +34,7 @@ import {
 import { PREFER_PWA } from "./install-offer";
 import { OpenInApp } from "./open-in-app";
 import { isIos } from "./platform";
-import {
-  applyUpdate,
-  checkForUpdate,
-  clearOfflineData,
-  pageIsBehind,
-  useWorker,
-} from "./service-worker";
+import { checkForUpdate, clearOfflineData, pageIsBehind, useWorker } from "./service-worker";
 import { offlineData, storageUse, usedPercent } from "./storage";
 
 /** Everything this page reads about the device; refetched after an action that changes it. */
@@ -324,7 +319,9 @@ function OfflineRow() {
 function VersionRow() {
   const { t } = useTranslation("pwa");
   const status = useWorker((state) => state.status);
-  const updateReady = useWorker(pageIsBehind);
+  const behind = useWorker(pageIsBehind);
+  const refused = useVersionNotice((state) => state.mismatch === "CLIENT_OUTDATED");
+  const updateReady = behind || refused;
   const [checking, setChecking] = useState(false);
 
   const check = async () => {
@@ -348,7 +345,7 @@ function VersionRow() {
       }
       trailing={
         updateReady ? (
-          <Button size="sm" onClick={applyUpdate}>
+          <Button size="sm" onClick={() => void loadNewBuild()}>
             {t("status.version.apply")}
           </Button>
         ) : (
