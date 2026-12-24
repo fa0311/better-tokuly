@@ -254,7 +254,9 @@ impl Live {
             if let Some(start) = param("start") {
                 // Clients name times in milliseconds, so the first moment they can ask for is
                 // `started_at` without its microseconds.
-                let earliest = started_at.trunc_subsecs(3).max(now() - Duration::seconds(self.cfg.dvr_window_seconds + DVR_SLACK_SECONDS));
+                let earliest = started_at
+                    .trunc_subsecs(3)
+                    .max(now() - Duration::seconds(self.cfg.dvr_window_seconds + DVR_SLACK_SECONDS));
                 match DateTime::parse_from_rfc3339(start) {
                     Ok(start) if start.with_timezone(&Utc) >= earliest => {}
                     _ => return Ok(Err(Refusal::OutsideDvrWindow)),
