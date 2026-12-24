@@ -583,13 +583,7 @@ impl AuthService for Identity {
                 )
                 .await;
             } else if let Some(token) = cookie_value(&meta.cookies, REFRESH_COOKIE) {
-                let row: Option<(Uuid, Uuid)> = sqlx::query_as(
-                    "SELECT id, user_id FROM sessions WHERE refresh_hash = ANY($1) AND revoked_at IS NULL",
-                )
-                .bind(self.core.keys.token_hashes(token))
-                .fetch_optional(&self.core.db)
-                .await?;
-                if let Some((session_id, user_id)) = row {
+                for (session_id, user_id) in self.sessions_behind(&[token.to_owned()]).await? {
                     self.revoke_session(user_id, session_id).await?;
                 }
             }
@@ -600,16 +594,9 @@ impl AuthService for Identity {
                 } else {
                     request.parked_refresh_tokens.iter().take(16).map(|t| t.to_string()).collect()
                 };
-                for session in self.live_sessions(&parked).await? {
-                    self.revoke_session(session.user_id, session.id).await?;
-                    self.log_security_event(
-                        session.user_id,
-                        "SIGN_OUT",
-                        &meta,
-                        "",
-                        serde_json::json!({ "all": false }),
-                    )
-                    .await;
+                for (session_id, user_id) in self.sessions_behind(&parked).await? {
+                    self.revoke_session(user_id, session_id).await?;
+                    self.log_security_event(user_id, "SIGN_OUT", &meta, "", serde_json::json!({ "all": false })).await;
                 }
             }
             let response = Response::new(SignOutResponse::default());
