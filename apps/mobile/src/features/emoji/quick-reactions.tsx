@@ -10,13 +10,16 @@ import { choiceOf, type EmojiOffer, offers } from "./picker";
 
 /**
  * The emoji a reaction row offers in one tap (`quickEmoji`), only what `offer` takes; `undefined`
- * until the deck is read.
+ * until the deck is read and the offer is known.
  */
-function useQuickEmoji(offer: EmojiOffer, selected: readonly string[]): string[] | undefined {
+function useQuickEmoji(
+  offer: EmojiOffer | undefined,
+  selected: readonly string[],
+): string[] | undefined {
   const catalog = useCatalog();
   const deck = useDeck();
   const recent = useRecentEmoji();
-  if (deck.isPending || recent.isPending) return undefined;
+  if (!offer || deck.isPending || recent.isPending) return undefined;
   return quickEmoji({
     selected,
     deck: deck.data?.items,
@@ -44,7 +47,8 @@ export function QuickReactions({
   tone = "light",
   disabled = false,
 }: {
-  offer: EmojiOffer;
+  /** `undefined` while what it depends on is read: the row waits rather than offer what is refused. */
+  offer: EmojiOffer | undefined;
   selected?: readonly string[];
   onPick(emoji: string): void;
   onMore(): void;
@@ -64,7 +68,7 @@ export function QuickReactions({
     } ${disabled ? "opacity-50" : "active:opacity-70"}`;
   return (
     <View testID="quick-reactions" className="flex-row justify-around px-2 pb-2">
-      {/* The row keeps its places while the deck is read. */}
+      {/* The row keeps its places until it knows what to offer. */}
       {!quick &&
         Array.from({ length: QUICK_COUNT }, (_, index) => (
           <View key={index} className={cell(false)} />
