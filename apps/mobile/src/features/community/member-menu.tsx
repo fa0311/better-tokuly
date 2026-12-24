@@ -33,7 +33,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { nameOf } from "#/components/identity";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { messageFriend } from "#/features/friends/relation";
+import { messageFriend } from "#/features/friends/message";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";

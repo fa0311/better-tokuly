@@ -1,10 +1,8 @@
 import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
 import { type ReactNode, useRef } from "react";
-import { Button } from "#/components/ui/button";
-import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
-import { openCompose } from "./compose-store";
 import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
 import { TrendingHashtags, TrendingNotes } from "./trending";
@@ -27,11 +25,6 @@ export function NotesScreen({
   const { t } = useTranslation("notes");
   const timeline = useRef<TimelineHandle>(null);
   useNotesFrom();
-  const writeFirst = (
-    <Button variant="lime" onClick={() => openCompose()}>
-      {t("empty.write")}
-    </Button>
-  );
 
   return (
     <NotesPage
@@ -64,14 +57,7 @@ export function NotesScreen({
           ref={timeline}
           source={{ kind: "home" }}
           live
-          empty={
-            <EmptyState
-              emoji="📝"
-              title={t("empty.home")}
-              body={t("empty.homeBody")}
-              action={writeFirst}
-            />
-          }
+          empty={<Nothing of="notesHome" />}
         />
       )}
       {tab === "following" && (
@@ -80,9 +66,7 @@ export function NotesScreen({
           ref={timeline}
           source={{ kind: "following" }}
           live
-          empty={
-            <EmptyState emoji="👀" title={t("empty.following")} body={t("empty.followingBody")} />
-          }
+          empty={<Nothing of="notesFollowing" />}
         />
       )}
       {tab === "global" && (
@@ -90,14 +74,7 @@ export function NotesScreen({
           key="global"
           ref={timeline}
           source={{ kind: "global" }}
-          empty={
-            <EmptyState
-              emoji="🌏"
-              title={t("empty.global")}
-              body={t("empty.globalBody")}
-              action={writeFirst}
-            />
-          }
+          empty={<Nothing of="notesEveryone" />}
         />
       )}
       {tab === "mentions" && (
@@ -106,9 +83,7 @@ export function NotesScreen({
           ref={timeline}
           source={{ kind: "mentions" }}
           live
-          empty={
-            <EmptyState emoji="💬" title={t("empty.mentions")} body={t("empty.mentionsBody")} />
-          }
+          empty={<Nothing of="mentions" />}
         />
       )}
     </NotesPage>

@@ -1,8 +1,8 @@
 import type { common } from "@tokuly/api";
-import type { MeNow } from "@tokuly/core/actions";
+import type { ActionId, MeNow } from "@tokuly/core/actions";
 import { createContext, useContext, useEffect, useEffectEvent } from "react";
 import { create } from "zustand";
-import type { ComposeContext } from "#/features/notes/compose-store";
+import { type ComposeContext, openCompose } from "#/features/notes/compose-store";
 
 /** What a page is about, for what is made from it: at most one of these. */
 export interface PageSubject extends Pick<MeNow, "here" | "group" | "community"> {
@@ -12,6 +12,9 @@ export interface PageSubject extends Pick<MeNow, "here" | "group" | "community">
   note?: ComposeContext;
 }
 
+/** What is made with a form that opens over the page. */
+export type FormOver = "story" | "checkIn" | "hangout";
+
 type Read = () => PageSubject;
 
 interface CreateStore {
@@ -20,6 +23,8 @@ interface CreateStore {
   open: boolean;
   /** The button that was pressed: where the list hangs on a wide screen. */
   anchor: HTMLElement | null;
+  /** The form that is open. */
+  form?: FormOver;
   /** What the page was about when it was pressed. */
   subject: PageSubject;
 }
@@ -34,11 +39,33 @@ export const useCreate = create<CreateStore>(() => ({
 /** Whether the pages in here speak for the whole screen; not on the deck, where several stand side by side. */
 export const CreateSubjectContext = createContext(true);
 
+/** What the page on screen is about right now. */
+const subjectNow = (): PageSubject => useCreate.getState().pages.at(-1)?.() ?? {};
+
 /** Opens the create sheet with what the page on screen is about. */
 export function openCreate(anchor: HTMLElement): void {
-  const { pages } = useCreate.getState();
-  useCreate.setState({ open: true, anchor, subject: pages.at(-1)?.() ?? {} });
+  useCreate.setState({ open: true, anchor, subject: subjectNow() });
 }
+
+/**
+ * What the actions of `me` that are no address do, each starting with what `about` says: the
+ * create sheet with what the page was about when its button was pressed.
+ */
+export const making = (about: () => PageSubject) => {
+  const form = (over: FormOver) => () => useCreate.setState({ form: over, subject: about() });
+  return {
+    note: () => {
+      const { note, here } = about();
+      openCompose({ ...note, place: here });
+    },
+    story: form("story"),
+    checkIn: form("checkIn"),
+    hangout: form("hangout"),
+  } satisfies Partial<Record<ActionId, () => void>>;
+};
+
+/** The same from an empty page, with what the page on screen is about. */
+export const MAKING = making(subjectNow);
 
 /**
  * Says what this page is about, for the create button of the frame around it. `read` is asked when

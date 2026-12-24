@@ -1,0 +1,26 @@
+diff --git a/lib/module/toast-button.js b/lib/module/toast-button.js
+index 96acc9ca862176bb6b811fa0d9722d8eed5d5444..73bd0d740cecbf92f5fc61c96b9f9ae79622e5ca 100644
+--- a/lib/module/toast-button.js
++++ b/lib/module/toast-button.js
+@@ -1,7 +1,8 @@
+ "use strict";
+ 
+ import * as React from 'react';
+-import { Pressable, Text } from 'react-native';
++import { Text } from 'react-native';
++import { Pressable } from 'react-native-gesture-handler';
+ import { jsx as _jsx } from "react/jsx-runtime";
+ // A labeled action/cancel button rendered from a ToastAction.
+ export const ToastButton = ({
+diff --git a/src/toast-button.tsx b/src/toast-button.tsx
+index 4f10c1799b6b5db973e658c81f062305f30fbb5c..089e18e7efb65d4f9082c1a4a9d2b99bd51fd6b0 100644
+--- a/src/toast-button.tsx
++++ b/src/toast-button.tsx
+@@ -1,5 +1,6 @@
+ import * as React from 'react';
+-import { Pressable, Text } from 'react-native';
++import { Text } from 'react-native';
++import { Pressable } from 'react-native-gesture-handler';
+ import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
+ import type { ToastAction } from './types';
+ 

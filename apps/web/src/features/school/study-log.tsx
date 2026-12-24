@@ -19,7 +19,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
@@ -56,7 +56,7 @@ export function StudyLog() {
       {query.isPending ? (
         <RowsSkeleton />
       ) : sessions.length === 0 ? (
-        <EmptyState emoji="📖" title={t("log.empty")} body={t("log.emptyBody")} />
+        <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (
         <ul className="flex flex-col gap-1.5" aria-label={t("log.title")}>
           {sessions.map((session) => {

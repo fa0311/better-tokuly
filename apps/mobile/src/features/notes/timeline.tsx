@@ -12,7 +12,7 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
+import { ListSkeleton, LoadFailed } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -75,7 +75,8 @@ const NONE: readonly notes.Note[] = [];
 
 export interface TimelineProps {
   source: TimelineSource;
-  empty: { emoji: string; title: string; body?: string };
+  /** Drawn when the read came back empty. */
+  empty: ReactElement;
   /** Above the first note, from the start: also while the notes are read, and when they could not be. */
   header?: ReactElement;
   /** Notes between the header and the timeline's own (what is talked about right now). */
@@ -264,10 +265,10 @@ export function Timeline({
         keyExtractor={rowKey}
         renderItem={({ item }) => <TimelineRowView row={item} />}
         ListHeaderComponent={header}
-        ListEmptyComponent={<EmptyState {...empty} />}
+        ListEmptyComponent={empty}
         ListFooterComponent={
           <>
-            {above.length > 0 && entries.length === 0 && <EmptyState {...empty} />}
+            {above.length > 0 && entries.length === 0 && empty}
             <LoadMore query={timeline} />
           </>
         }

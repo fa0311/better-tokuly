@@ -1,17 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { offers } from "@tokuly/core/actions";
 import { startPeople } from "@tokuly/core/plans";
-import { useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { MenuAt } from "#/components/ui/menu";
-import { type ActionRuns, useSlotMenu } from "#/features/engagement/action-tiles";
+import { useSlotMenu } from "#/features/engagement/action-tiles";
 import { useToday } from "#/features/moments/api";
-import { openCompose } from "#/features/notes/compose-store";
 import { useHangouts, useSpacesConfig } from "#/features/spaces/api";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { type PageSubject, useCreate } from "./store";
+import { making, type PageSubject, useCreate } from "./store";
 
 const CreateStoryDialog = onDemand(
   () => import("#/features/stories/create").then((module) => module.CreateStoryDialog),
@@ -32,9 +30,8 @@ const HangoutForm = onDemand(
 /** Everything the viewer can make now (`me` of `@tokuly/core/actions`), and the forms with no page of their own. */
 export function CreateSheet() {
   const { t } = useTranslation("common");
-  const { open, anchor, subject } = useCreate();
-  const [form, setForm] = useState<"story" | "checkIn" | "hangout">();
-  const { here, group, community, friend, note } = subject;
+  const { open, anchor, form, subject } = useCreate();
+  const { here, group, community, friend } = subject;
 
   const today = useToday().data;
   const hangouts = useHangouts().data?.hangouts;
@@ -52,14 +49,11 @@ export function CreateSheet() {
     },
     { surface: "createSheet", client: "web" },
   );
-  const runs: ActionRuns = {
-    note: () => openCompose({ ...note, place: here }),
-    story: () => setForm("story"),
-    checkIn: () => setForm("checkIn"),
-    hangout: () => setForm("hangout"),
-  };
-  const actions = useSlotMenu(front, runs);
-  const done = () => setForm(undefined);
+  const actions = useSlotMenu(
+    front,
+    making(() => subject),
+  );
+  const done = () => useCreate.setState({ form: undefined });
   return (
     <>
       <MenuAt

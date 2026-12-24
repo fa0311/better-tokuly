@@ -112,6 +112,11 @@
  * which the session's own calls are defined beside, and one route. Its screens and rules load when
  * opened. The root is at 270.2 kB (269.4 on main); its budget is the next 5 kB: 275 kB. The map
  * carries the root: with that and what main has it is at 1095.7 kB, and its budget is 1100 kB.
+ * The empty pages (#2229) are one table with one component (`features/create/nothing.tsx`, 3.8 kB with
+ * all their emoji, keys and actions), which every page that can be empty loads, the map for somebody
+ * without friends among them: a strip that loaded later would move what stands above it. The frame
+ * does not carry it. With them and with the cards of plans, events and gatherings (#2227) the map is at
+ * 1102.5 kB; its budget is the next 5 kB: 1105 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

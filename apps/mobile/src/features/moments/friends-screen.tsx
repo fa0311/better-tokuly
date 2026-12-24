@@ -10,7 +10,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -82,13 +83,7 @@ export function MomentFriendsScreen() {
             )}
           </View>
         }
-        ListEmptyComponent={
-          <EmptyState
-            emoji="🌤️"
-            title={t("today.friendsEmpty")}
-            body={t("today.friendsEmptyBody")}
-          />
-        }
+        ListEmptyComponent={<Nothing of="friendsMoments" />}
         ListFooterComponent={
           friends.isFetchingNextPage ? (
             <Spinner />
@@ -99,11 +94,7 @@ export function MomentFriendsScreen() {
               </Button>
             </View>
           ) : mine && friendItems.length === 0 ? (
-            <EmptyState
-              emoji="🌤️"
-              title={t("today.friendsEmpty")}
-              body={t("today.friendsEmptyBody")}
-            />
+            <Nothing of="friendsMoments" />
           ) : null
         }
         onEndReached={() => loadMore(friends)}

@@ -5,6 +5,7 @@ export default {
   tabs: { featured: "おすすめ", followed: "フォロー中", managed: "管理中" },
   search: "チャンネルをさがす",
   create: "チャンネルをつくる",
+  find: "チャンネルをさがす",
   empty: {
     featured: "まだチャンネルがないよ",
     featuredBody: "最初のチャンネルをつくってみよう！",

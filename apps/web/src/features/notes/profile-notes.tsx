@@ -2,6 +2,7 @@ import { notes, toMillis } from "@tokuly/api";
 import { groupByDay } from "@tokuly/core/format";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityRow } from "./feed/activity-card";
 import { useUserActivity } from "./feed/api";
@@ -18,6 +19,14 @@ const FILTERS: Record<Exclude<ProfileNotesTab, "activity">, notes.UserTimelineFi
   likes: notes.UserTimelineFilter.LIKES,
 };
 
+/** What one's own tab invites to while it is empty. */
+const OWN = {
+  notes: "ownNotes",
+  replies: "ownReplies",
+  media: "ownMedia",
+  likes: "ownLikes",
+} as const;
+
 export interface ProfileNotesProps {
   userId: string;
   /** The profile is the viewer's own: empty states invite them to post, and `N` writes one. */
@@ -33,7 +42,6 @@ export interface ProfileNotesProps {
  */
 export function ProfileNotes({ userId, isSelf, tab }: ProfileNotesProps) {
   const { t } = useTranslation("notes");
-  const who = isSelf ? "self" : "other";
   return (
     <section aria-label={t("profile.title")}>
       {tab === "activity" ? (
@@ -43,10 +51,14 @@ export function ProfileNotes({ userId, isSelf, tab }: ProfileNotesProps) {
           key={tab}
           source={{ kind: "user", userId, filter: FILTERS[tab] }}
           empty={
-            <EmptyState
-              emoji={tab === "likes" ? "💗" : tab === "media" ? "🖼️" : "📝"}
-              title={t(`profile.empty.${tab}.${who}`)}
-            />
+            isSelf ? (
+              <Nothing of={OWN[tab]} />
+            ) : (
+              <EmptyState
+                emoji={tab === "likes" ? "💗" : tab === "media" ? "🖼️" : "📝"}
+                title={t(`profile.empty.${tab}.other`)}
+              />
+            )
           }
         />
       )}

@@ -5,9 +5,9 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { usePurchases } from "./data";
 import { coinText } from "./parts";
@@ -85,16 +85,7 @@ export function PurchasesScreen() {
           ) : list.isLoadingError ? (
             <LoadFailed error={list.error} namespace="wallet" retry={() => void list.refetch()} />
           ) : (
-            <EmptyState
-              emoji="🧾"
-              title={t("wallet:purchases.empty")}
-              body={t("wallet:purchases.emptyBody")}
-              action={
-                <Button variant="secondary" onPress={() => router.push("/wallet/buy")}>
-                  {t("wallet:purchases.emptyAction")}
-                </Button>
-              }
-            />
+            <Nothing of="purchases" />
           )
         }
         ListFooterComponent={<LoadMore query={list} />}

@@ -18,6 +18,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
   place: [{ id: "s1" }],
   point: [{ ...AT, name: "駅" }],
   me: [{}],
+  start: [{}],
   post: POSTS.flatMap((kind) =>
     [false, true].map((channel) => ({
       kind,

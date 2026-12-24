@@ -20,6 +20,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit, toLatLng } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
@@ -185,11 +186,11 @@ export function DayScreen({ date }: { date: string }) {
             )}
           >
             {empty ? (
-              <EmptyState
-                emoji="🛋️"
-                title={t("day.emptyTitle")}
-                body={date === today ? t("day.emptyToday") : t("day.emptyBody")}
-              />
+              date === today ? (
+                <Nothing of="historyToday" />
+              ) : (
+                <EmptyState emoji="🛋️" title={t("day.emptyTitle")} body={t("day.emptyBody")} />
+              )
             ) : (
               <>
                 <ul className="flex flex-wrap gap-2" aria-label={t("day.summary")}>

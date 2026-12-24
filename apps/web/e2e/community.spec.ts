@@ -55,7 +55,7 @@ test("the hub leads to communities, and an empty list points at the directory", 
   await page.getByRole("main").getByRole("link", { name: "コミュニティ" }).click();
   await expect(page).toHaveURL(/\/communities$/);
   await expect(page.getByText("まだどこにも入ってないよ")).toBeVisible();
-  await page.getByRole("main").getByRole("button", { name: "さがす" }).click();
+  await page.getByRole("main").getByRole("link", { name: "コミュニティをさがす" }).click();
   await expect(page).toHaveURL(/tab=discover/);
   await expect(page.getByPlaceholder("なまえ、キーワードでさがす")).toBeVisible();
 });
@@ -106,7 +106,7 @@ test("create a community, post a thread with a poll; a friend joins by invite co
 
   // A thread with a poll.
   test.slow();
-  await page.getByRole("button", { name: "スレッド作成" }).click();
+  await page.getByTestId("action-tiles").getByRole("button", { name: "スレッド作成" }).click();
   const composer = page.getByRole("dialog");
   await composer.getByLabel("タイトル").fill("次の集まり、いつにする？");
   await composer.getByLabel("本文").fill("みんなの都合を教えて！");
@@ -217,7 +217,9 @@ test("a restricted community shows its front door; a join request is answered an
 
   // The requester's page opens up by itself.
   await expect(page.getByRole("link", { name: "メンバーだけのひみつ" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "スレッド作成" })).toBeVisible();
+  await expect(
+    page.getByTestId("action-tiles").getByRole("button", { name: "スレッド作成" }),
+  ).toBeVisible();
   await staff.context().close();
 });
 
@@ -526,7 +528,7 @@ test("an event fills up, the next person is waitlisted and moves up when a place
 test("an organiser creates an event from the calendar tab", async ({ page, me, request }) => {
   const community = await createCommunity(request, me);
   await page.goto(`/g/${community.handle}?tab=events`);
-  await page.getByRole("button", { name: "イベント作成" }).click();
+  await page.getByTestId("action-tiles").getByRole("button", { name: "イベント作成" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("イベント名").fill("ねこカフェオフ会");
   await form.getByLabel("場所のなまえ").fill("駅前のねこカフェ");

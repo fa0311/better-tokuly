@@ -76,7 +76,6 @@ export default {
     highlighted: "ハイライト",
     empty: "記憶はまだないよ",
     emptyBody: "のこした記憶は24時間たってもここに残るよ。あとから見返そう！",
-    first: "最初の記憶をのこす",
   },
   highlights: {
     title: "ハイライト",

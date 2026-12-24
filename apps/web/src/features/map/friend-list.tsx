@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/map";
 import { Search } from "lucide-react";
@@ -6,6 +5,7 @@ import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { TextField } from "#/components/ui/field";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { FreeFriendsStrip } from "#/features/plans";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
@@ -137,18 +137,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
       onClose={stack.length > 0 ? close : undefined}
     >
       {!friendsKnown ? null : total === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-8 text-center">
-          <span className="animate-float text-5xl">🫡</span>
-          <p className="font-black text-balance">{t("noFriendsTitle")}</p>
-          <p className="max-w-64 text-sm text-balance text-ink-soft">{t("noFriendsBody")}</p>
-          <Link
-            to="/friends"
-            search={{ tab: "find" }}
-            className="pressable sticker-sm mt-2 flex h-11 items-center justify-center rounded-full bg-lime px-6 text-sm font-black text-[#17122b]"
-          >
-            {t("addFriends")}
-          </Link>
-        </div>
+        <Nothing of="mapFriends" />
       ) : (
         <>
           {/* Who is free right now, and "ひま！" for oneself. */}

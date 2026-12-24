@@ -132,6 +132,7 @@ export default {
     makeOwn: "Make your own question box",
   },
   inbox: {
+    open: "See my questions",
     title: "Inbox",
     tabs: { inbox: "New", answered: "Answered", archived: "Archived", filtered: "Filtered" },
     empty: {
@@ -337,7 +338,6 @@ export default {
     notEnough: "You need a few more friends",
     notEnoughBody:
       "A poll needs four friends who take part in compliment polls (each with at least three friends of their own)",
-    findFriends: "Find friends",
     unavailable: "Polls are taking a break",
     unavailableBody: "Come back a little later",
   },

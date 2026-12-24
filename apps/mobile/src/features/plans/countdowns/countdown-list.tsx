@@ -4,7 +4,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { BirthdaysSection, CountersSection } from "../anniversaries/counters";
 import { useCountdowns } from "../data";
@@ -41,11 +42,7 @@ export function CountdownList() {
           </View>
         ))
       ) : (
-        <EmptyState
-          emoji="⏳"
-          title={t("plans:countdown.empty")}
-          body={t("plans:countdown.emptyBody")}
-        />
+        <Nothing of="countdowns" runs={{ countdown: () => setMaking(true) }} />
       )}
       <CountersSection />
       <BirthdaysSection />

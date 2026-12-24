@@ -7,6 +7,7 @@ import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -96,11 +97,11 @@ export function BoxScreen({ handle }: { handle: string }) {
       {answers.isPending ? (
         <Spinner />
       ) : questions.length === 0 ? (
-        <EmptyState
-          emoji="🫧"
-          title={t("box.answersEmpty")}
-          body={isSelf ? undefined : t("box.answersEmptyBody")}
-        />
+        isSelf ? (
+          <Nothing of="answers" />
+        ) : (
+          <EmptyState emoji="🫧" title={t("box.answersEmpty")} body={t("box.answersEmptyBody")} />
+        )
       ) : (
         <>
           {questions.map((question) => (

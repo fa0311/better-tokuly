@@ -100,18 +100,32 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     expect(routeOf(hrefOf(to).replace(/[?#].*$/, ""))).toBeDefined();
   });
 
+  /** The screens whose tab an address names. */
+  const TABBED: Record<string, string[]> = {
+    "start: findCommunities": ["community", "communities-screen.tsx"],
+    "start: findPlaces": ["places", "places-screen.tsx"],
+    "start: readNotes": ["notes", "notes-screen.tsx"],
+  };
+
   it("hands a new plan what it starts from, a new place its spot and the map its subject", () => {
     // The addresses that carry something: kept on the way, and read by the screen.
     const carried = LEADS.filter(({ to }) => to.includes("?"));
     expect([...new Set(carried.map(({ name }) => name))]).toEqual([
       "friend: plan",
+      "friend: showOnMap",
       "place: happened",
       "place: plan",
       "place: showOnMap",
       "point: plan",
       "point: addPlace",
       "point: showOnMap",
+      "start: findFriends",
+      "start: findCommunities",
+      "start: findPlaces",
+      "start: readNotes",
       "post: showOnMap",
+      "plan: showOnMap",
+      "event: showOnMap",
       "community: plan",
       "group: plan",
       "group: showOnMap",
@@ -130,6 +144,16 @@ describe("where the actions of @tokuly/core/actions lead", () => {
         "utf8",
       );
     for (const { name, to } of carried) {
+      // Adding a friend has a screen of its own; the other pages turn to the tab asked for.
+      if (name.startsWith("start: ")) {
+        const screen = TABBED[name];
+        if (screen)
+          expect(readFileSync(path.join("src", "features", ...screen), "utf8")).toMatch(
+            /useTabParam\(\w+, "\w+"\)/,
+          );
+        else expect(hrefOf(to)).toBe("/add-friend?tab=find");
+        continue;
+      }
       const query = to.slice(to.indexOf("?"));
       expect(hrefOf(to)).toContain(query);
       if (/: (showOnMap|happened)$/.test(name)) continue;

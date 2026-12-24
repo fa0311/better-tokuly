@@ -9,6 +9,7 @@ import { Coins } from "#/components/ui/coins";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { Fact, LinkButton } from "./parts";
@@ -73,16 +74,7 @@ export function PurchasesScreen() {
           <LoadMore query={query} showEnd />
         </>
       ) : (
-        <EmptyState
-          emoji="🧾"
-          title={t("purchases.empty")}
-          body={t("purchases.emptyBody")}
-          action={
-            <LinkButton to="/wallet/buy" variant="lime">
-              {t("purchases.emptyAction")}
-            </LinkButton>
-          }
-        />
+        <Nothing of="purchases" />
       )}
     </Page>
   );

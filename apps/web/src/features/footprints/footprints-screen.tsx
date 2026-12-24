@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { Code, errorReason, geo, isApiError } from "@tokuly/api";
 import {
   explorerLevel,
@@ -16,6 +15,7 @@ import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useMap } from "#/features/map";
 import {
   DEFAULT_CENTER,
@@ -130,18 +130,8 @@ function MyFootprints() {
           {stats.isPending ? (
             <Skeleton className="h-44" />
           ) : total === 0 ? (
-            <div className="sticker rounded-card bg-surface p-5 text-center">
-              <div className="animate-float text-6xl" aria-hidden>
-                👣
-              </div>
-              <p className="mt-3 text-lg font-black">{t("empty.title")}</p>
-              <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("empty.body")}</p>
-              <Link
-                to="/map"
-                className="pressable sticker-sm mt-4 inline-flex h-11 items-center rounded-full bg-lime px-5 font-black text-[#17122b]"
-              >
-                {t("empty.action")}
-              </Link>
+            <div className="sticker rounded-card bg-surface">
+              <Nothing of="footprints" />
             </div>
           ) : (
             <section className="sticker rounded-card bg-surface p-5" aria-label={t("hero.label")}>

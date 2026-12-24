@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, social } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
 import {
   findPeople,
   friendKeys,
@@ -19,7 +18,7 @@ import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
-import { useNextStep } from "#/features/engagement/next-step";
+import { Nothing } from "#/features/create/nothing";
 import { reportFreshFix } from "#/features/map/own-location";
 import { requestAnswered } from "#/lib/announced";
 import { api, profileClient } from "#/lib/api";
@@ -32,6 +31,7 @@ import { FollowRequests } from "./follow-requests";
 import { FollowSuggestions } from "./follow-suggestions";
 import { FriendButton } from "./friend-button";
 import { InviteCard } from "./invite-card";
+import { useNewFriend } from "./new-friend";
 import { RowsSkeleton, SearchInput, SectionTitle } from "./parts";
 import { ScanDialog } from "./scan-dialog";
 import type { FriendsTab } from "./tabs";
@@ -69,7 +69,6 @@ export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: Frie
             setWanted(name);
             onTab("find");
           }}
-          onInvite={() => onTab("invite")}
         />
       )}
       {tab === "requests" && <Requests />}
@@ -81,7 +80,7 @@ export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: Frie
   );
 }
 
-function FriendList({ onFind, onInvite }: { onFind(name: string): void; onInvite(): void }) {
+function FriendList({ onFind }: { onFind(name: string): void }) {
   const { t } = useTranslation("friends");
   const [filter, setFilter] = useState("");
   const { data, error, isLoadingError, refetch } = useQuery(
@@ -91,24 +90,7 @@ function FriendList({ onFind, onInvite }: { onFind(name: string): void; onInvite
 
   if (isLoadingError && !filter) return <LoadFailed error={error} retry={() => void refetch()} />;
   const view = friendListView(filter, data?.friends);
-  if (view === "none")
-    return (
-      <EmptyState
-        emoji="🫡"
-        title={t("list.empty")}
-        body={t("list.emptyBody")}
-        action={
-          <div className="flex flex-wrap justify-center gap-3">
-            <Button icon={<Search className="size-4" />} onClick={() => onFind("")}>
-              {t("find.label")}
-            </Button>
-            <Button variant="secondary" icon={<Send className="size-4" />} onClick={onInvite}>
-              {t("find.byInvite")}
-            </Button>
-          </div>
-        }
-      />
-    );
+  if (view === "none") return <Nothing of="friends" />;
   return (
     <div className="flex flex-col gap-2">
       {/* Whether there is anybody to filter is not known yet: the field's place is kept. */}
@@ -172,14 +154,13 @@ function Requests() {
   const outgoing = useQuery(friendQueries.outgoing(friendClient));
   const refresh = () => queryClient.invalidateQueries({ queryKey: friendKeys.all });
 
-  const next = useNextStep(AFTER.friendAccepted);
+  const next = useNewFriend();
   const respond = useMutation({
     mutationFn: ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
-    onSuccess: (_, input) => {
+    onSuccess: ({ friend }, input) => {
       requestAnswered("friend", input.request.from?.id);
-      const user = input.request.from;
-      if (input.accept) toast.success(t("toast.accepted"), user && next({ friend: user }));
+      if (input.accept) toast.success(t("toast.accepted"), next(input.request.from, friend?.reach));
       return refresh();
     },
     onError: (error) => toast.error(errorMessage(error)),

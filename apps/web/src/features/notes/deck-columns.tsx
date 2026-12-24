@@ -7,6 +7,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { type DeckParams, useDeckColumnTitle } from "#/seams/deck";
 import { useTrendingHashtags } from "./api";
@@ -44,46 +45,21 @@ interface ColumnProps {
 }
 
 export function HomeColumn() {
-  const { t } = useTranslation("notes");
-  return (
-    <TimelineColumn
-      source={{ kind: "home" }}
-      live
-      empty={<EmptyState emoji="📝" title={t("empty.home")} body={t("empty.homeBody")} />}
-    />
-  );
+  return <TimelineColumn source={{ kind: "home" }} live empty={<Nothing of="notesHome" />} />;
 }
 
 export function FollowingColumn() {
-  const { t } = useTranslation("notes");
   return (
-    <TimelineColumn
-      source={{ kind: "following" }}
-      live
-      empty={<EmptyState emoji="👀" title={t("empty.following")} body={t("empty.followingBody")} />}
-    />
+    <TimelineColumn source={{ kind: "following" }} live empty={<Nothing of="notesFollowing" />} />
   );
 }
 
 export function GlobalColumn() {
-  const { t } = useTranslation("notes");
-  return (
-    <TimelineColumn
-      source={{ kind: "global" }}
-      empty={<EmptyState emoji="🌏" title={t("empty.global")} body={t("empty.globalBody")} />}
-    />
-  );
+  return <TimelineColumn source={{ kind: "global" }} empty={<Nothing of="notesEveryone" />} />;
 }
 
 export function MentionsColumn() {
-  const { t } = useTranslation("notes");
-  return (
-    <TimelineColumn
-      source={{ kind: "mentions" }}
-      live
-      empty={<EmptyState emoji="💬" title={t("empty.mentions")} body={t("empty.mentionsBody")} />}
-    />
-  );
+  return <TimelineColumn source={{ kind: "mentions" }} live empty={<Nothing of="mentions" />} />;
 }
 
 export function HashtagColumn({ params }: ColumnProps) {

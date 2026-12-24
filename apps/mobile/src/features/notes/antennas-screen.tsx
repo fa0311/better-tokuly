@@ -7,7 +7,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { EmptyState, NotRead } from "#/components/page";
+import { NotRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { AntennaEditor } from "./antenna-editor";
@@ -44,16 +45,7 @@ export function AntennasScreen() {
         {!antennas.data ? (
           <NotRead query={antennas} namespace="notelists" />
         ) : antennas.data.length === 0 ? (
-          <EmptyState
-            emoji="📡"
-            title={t("antennas.empty")}
-            body={t("antennas.emptyBody")}
-            action={
-              <Button testID="antennas-create" onPress={() => setCreating(true)}>
-                {t("antennas.create")}
-              </Button>
-            }
-          />
+          <Nothing of="antennas" runs={{ antenna: () => setCreating(true) }} />
         ) : (
           antennas.data.map((antenna) => <AntennaCard key={antenna.id} antenna={antenna} />)
         )}

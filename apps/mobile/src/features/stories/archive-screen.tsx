@@ -14,7 +14,8 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { mediaUrl } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -233,16 +234,7 @@ export function StoryArchiveScreen() {
               retry={() => void archive.refetch()}
             />
           ) : (
-            <EmptyState
-              emoji="📷"
-              title={t("archive.empty")}
-              body={t("archive.emptyBody")}
-              action={
-                <Button testID="story-archive-first" onPress={create}>
-                  {t("archive.first")}
-                </Button>
-              }
-            />
+            <Nothing of="stories" />
           )
         }
         ListFooterComponent={<LoadMore query={archive} />}

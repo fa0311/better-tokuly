@@ -2,6 +2,7 @@ import { notes } from "@tokuly/api";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { EmptyState } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { Timeline } from "./timeline";
@@ -36,7 +37,7 @@ export function UserNotesScreen({ userId }: { userId: string }) {
         {(page) => (
           <Timeline
             source={{ kind: "user", userId, filter: FILTERS[page] }}
-            empty={{ emoji: "📝", title: t(`profile.empty.${page}.${who}`) }}
+            empty={<EmptyState emoji="📝" title={t(`profile.empty.${page}.${who}`)} />}
           />
         )}
       </TabPages>

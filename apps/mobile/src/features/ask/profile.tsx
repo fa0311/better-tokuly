@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
 import { useHold } from "#/components/show-together";
+import { Nothing } from "#/features/create/nothing";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useAnswers, useBox } from "./data";
 import { QaCard } from "./parts";
@@ -29,12 +30,13 @@ function ProfileAskLink({ user, isSelf }: ProfileSectionProps) {
 }
 
 /** The newest answers a person published: the profile's Q&A tab. */
-function ProfileAnswers({ user }: ProfileSectionProps) {
+function ProfileAnswers({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const answers = useAnswers(user.id);
   const questions = answers.data?.pages[0]?.questions ?? [];
   if (notRead(answers)) return <NotRead query={answers} />;
-  if (questions.length === 0) return <EmptyState emoji="💌" title={t("profile.empty")} />;
+  if (questions.length === 0)
+    return isSelf ? <Nothing of="answers" /> : <EmptyState emoji="💌" title={t("profile.empty")} />;
   const more = questions.length > SHOWN || Boolean(answers.hasNextPage);
   return (
     <View testID="profile-answers" className="gap-3">

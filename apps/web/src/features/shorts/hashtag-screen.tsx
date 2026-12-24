@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { compactCount } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
@@ -109,7 +110,7 @@ export function TrendingTagsScreen() {
       ) : query.isError ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : query.data.length === 0 ? (
-        <EmptyState emoji="🌱" title={t("tags.empty")} body={t("tags.emptyBody")} />
+        <Nothing of="shortTags" />
       ) : (
         <ol className="flex flex-col gap-1">
           {query.data.map((hashtag, index) => (

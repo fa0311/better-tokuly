@@ -16,6 +16,7 @@ import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { ArticleRow } from "./article-row";
@@ -93,7 +94,7 @@ export function NewsScreen({
               }
             />
           ) : (
-            <EmptyState emoji="📰" title={t("empty.title")} body={t("empty.body")} />
+            <Nothing of="news" />
           )
         }
         ListFooterComponent={<LoadMore query={list} />}

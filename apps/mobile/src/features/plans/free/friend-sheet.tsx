@@ -12,7 +12,7 @@ import { nameOf, UserFace } from "#/components/identity";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { messageFriend } from "#/features/friends/relation";
+import { messageFriend } from "#/features/friends/message";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";

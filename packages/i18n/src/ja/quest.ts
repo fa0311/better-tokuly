@@ -84,6 +84,7 @@ export default {
     claimedState: "受け取りずみ",
     expired: "時間ぎれ",
     go: "やりにいく",
+    open: "ミッションを見る",
     bonus: "ぜんぶクリアでボーナス！",
     bonusGranted: "コンプリートボーナス ゲット！",
     bonusProgress: "受け取り {{claimed}} / {{required}}",

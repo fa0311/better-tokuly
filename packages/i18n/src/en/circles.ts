@@ -6,6 +6,7 @@ export default {
   closeFriends: "Close friends",
   custom: "My lists",
   create: "New",
+  first: "Make a list",
   members: "{{count}} people",
   moveUp: "Move {{name}} up",
   moveDown: "Move {{name}} down",

@@ -80,6 +80,7 @@ export default {
     gamePlaceholder: "Search by game title",
     gameClear: "Clear the game filter",
     goLive: "Go live",
+    watch: "Watch live streams",
     emptyNowTitle: "Nobody is live right now",
     emptyGameTitle: "Nobody is streaming “{{game}}” right now",
     emptyNowBody: "Why not be the first one on air?",

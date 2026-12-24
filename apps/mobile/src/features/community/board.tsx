@@ -1,9 +1,12 @@
 import { community } from "@tokuly/api";
+import { isMember } from "@tokuly/core/community";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
+import { useMakeHere } from "./community-actions";
 import { NS, useChannels, useThreads } from "./data";
 import { ThreadCard } from "./parts";
 
@@ -94,14 +97,24 @@ export function boardRows(board: Board): community.Thread[] {
   return [...pinned, ...(board.threads.threads ?? []).filter((each) => !pinnedIds.has(each.id))];
 }
 
-export function BoardEmpty({ board, member }: { board: Board; member: boolean }) {
+export function BoardEmpty({
+  board,
+  community: c,
+}: {
+  board: Board;
+  community: community.Community;
+}) {
   const { t } = useTranslation(NS);
+  const make = useMakeHere(c, "thread", board.channelId);
+  const channels = useChannels(c.id).data;
   if (notRead(board.threads)) return <NotRead query={board.threads} />;
+  const chosen = channels?.find((channel) => channel.id === board.channelId);
+  if (make && (chosen?.canPost ?? true)) return <Nothing of="threads" {...make} />;
   return (
     <EmptyState
       emoji="🪧"
       title={t("thread.empty")}
-      body={member ? t("thread.emptyBody") : t("thread.emptyJoin")}
+      body={isMember(c) ? undefined : t("thread.emptyJoin")}
     />
   );
 }

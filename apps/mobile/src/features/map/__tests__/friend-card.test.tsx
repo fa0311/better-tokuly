@@ -4,7 +4,7 @@ import { common, create, fromDate, geo, social } from "@tokuly/api";
 import { tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { startCall } from "#/features/chat/calls/session";
-import { messageFriend } from "#/features/friends/relation";
+import { messageFriend } from "#/features/friends/message";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { said } from "#/testing/overlays";
@@ -26,7 +26,7 @@ jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
   useGhostSettings: () => ({ data: undefined }),
 }));
-jest.mock("#/features/friends/relation", () => ({ messageFriend: jest.fn() }));
+jest.mock("#/features/friends/message", () => ({ messageFriend: jest.fn() }));
 jest.mock("#/features/chat/calls/session", () => ({
   startCall: jest.fn(),
   useCallSession: (pick: (state: { active: null }) => unknown) => pick({ active: null }),

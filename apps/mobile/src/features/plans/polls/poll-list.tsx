@@ -3,7 +3,8 @@ import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { usePlanZone, usePolls } from "../data";
 import { PollCard } from "./poll-card";
@@ -42,7 +43,7 @@ export function PollList() {
           )}
         </>
       ) : (
-        <EmptyState emoji="🗳️" title={t("plans:poll.empty")} body={t("plans:poll.emptyBody")} />
+        <Nothing of="datePolls" />
       )}
     </View>
   );

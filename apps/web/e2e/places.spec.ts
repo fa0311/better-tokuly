@@ -49,7 +49,7 @@ const MAP_TIMEOUT = 40_000;
 test("a place is created by dragging a pin, renamed and deleted", async ({ page, request, me }) => {
   test.slow();
   await page.goto("/places");
-  await page.getByRole("link", { name: "場所を追加" }).click();
+  await page.getByTestId("nothing-myPlaces").getByRole("link", { name: "場所を追加" }).click();
   await expect(page).toHaveURL(/\/places\/new$/);
 
   // The pin starts where the device is; drag it somewhere else.

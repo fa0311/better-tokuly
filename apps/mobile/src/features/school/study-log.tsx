@@ -18,11 +18,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { EmptyState, ErrorNote, LoadFailed, Spinner } from "#/components/page";
+import { ErrorNote, LoadFailed, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
@@ -61,7 +62,7 @@ export function StudyLog() {
       ) : query.error && !query.data ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : sessions.length === 0 ? (
-        <EmptyState emoji="📖" title={t("log.empty")} body={t("log.emptyBody")} />
+        <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (
         <View testID="study-log" accessibilityLabel={t("log.title")} className="gap-1.5">
           {sessions.map((session) => {

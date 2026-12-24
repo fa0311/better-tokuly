@@ -4,13 +4,13 @@ import { uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
 import { LedgerList } from "./ledger";
-import { LinkButton } from "./parts";
 
 type Filter = "all" | "coins" | "earnings";
 
@@ -53,22 +53,9 @@ export function HistoryScreen() {
           <LoadMore query={query} showEnd />
         </>
       ) : filter === "earnings" ? (
-        <EmptyState
-          emoji="🌱"
-          title={t("history.emptyEarnings")}
-          body={t("history.emptyEarningsBody")}
-        />
+        <Nothing of="earnings" />
       ) : (
-        <EmptyState
-          emoji="🪙"
-          title={t("history.empty")}
-          body={t("history.emptyBody")}
-          action={
-            <LinkButton to="/wallet" variant="lime">
-              {t("history.emptyAction")}
-            </LinkButton>
-          }
-        />
+        <Nothing of="coinHistory" />
       )}
     </Page>
   );

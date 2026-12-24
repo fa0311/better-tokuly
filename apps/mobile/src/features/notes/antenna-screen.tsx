@@ -8,6 +8,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { notThere } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { useDeleteAntenna } from "./antenna-actions";
@@ -36,11 +37,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
     <View className="flex-1 bg-bg" testID="antenna-screen">
       <Timeline
         source={{ kind: "antenna", antennaId }}
-        empty={{
-          emoji: "📡",
-          title: t("antennas.emptyTimeline"),
-          body: t("antennas.emptyTimelineBody"),
-        }}
+        empty={<Nothing of="antennaNotes" />}
         header={<AntennaHeader antenna={antenna.data} />}
       />
     </View>

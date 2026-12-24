@@ -6,7 +6,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -83,9 +84,7 @@ export function MomentYearScreen() {
         />
       ) : (
         <>
-          {posted === 0 && (
-            <EmptyState emoji="📷" title={t("recap.empty.title")} body={t("recap.empty.body")} />
-          )}
+          {posted === 0 && <Nothing of="momentsYear" />}
           <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
             {Array.from({ length: 12 }, (_, index) => (
               <MonthTile

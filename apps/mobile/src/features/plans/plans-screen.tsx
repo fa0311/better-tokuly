@@ -1,6 +1,6 @@
 import { plans } from "@tokuly/api";
 import { router } from "expo-router";
-import { CalendarDays, Plus } from "lucide-react-native";
+import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { CountdownList } from "./countdowns/countdown-list";
 import { usePlanList, usePlanZone, usePolls } from "./data";
@@ -22,7 +23,6 @@ const FILTERS: Record<Filter, plans.PlanListFilter> = {
   invited: plans.PlanListFilter.INVITED,
   past: plans.PlanListFilter.PAST,
 };
-const EMPTY_EMOJI: Record<Filter, string> = { upcoming: "🎈", invited: "💌", past: "📼" };
 
 /**
  * "あそぶ": who is free right now, then the viewer's plans or their date
@@ -72,7 +72,6 @@ export function PlansScreen() {
  */
 function PlanList() {
   const { t } = useTranslation(["plans", "mobile"]);
-  const { colors } = useTheme();
   const zone = usePlanZone();
   const [filter, setFilter] = useState<Filter>("upcoming");
   const invited = usePlanList(plans.PlanListFilter.INVITED);
@@ -113,23 +112,14 @@ function PlanList() {
             </Button>
           )}
         </View>
-      ) : (
+      ) : filter === "invited" ? (
         <EmptyState
-          emoji={EMPTY_EMOJI[filter]}
-          title={t(`plans:plan.empty.${filter}`)}
-          body={t(`plans:plan.emptyBody.${filter}`)}
-          action={
-            filter === "upcoming" && (
-              <Button
-                testID="plans-new"
-                icon={<Plus size={18} color={colors["on-brand"]} />}
-                onPress={() => router.push("/plans/new")}
-              >
-                {t("plans:plan.new")}
-              </Button>
-            )
-          }
+          emoji="💌"
+          title={t("plans:plan.empty.invited")}
+          body={t("plans:plan.emptyBody.invited")}
         />
+      ) : (
+        <Nothing of={filter === "past" ? "plansPast" : "plans"} />
       )}
     </View>
   );

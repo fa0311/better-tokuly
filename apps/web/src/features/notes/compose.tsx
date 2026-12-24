@@ -2,6 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, errorReason, media, type notes, social } from "@tokuly/api";
+import { AFTER, noteThings } from "@tokuly/core/actions";
 import { withSharedLink } from "@tokuly/core/engagement";
 import {
   type Audience,
@@ -54,6 +55,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
+import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { placeClient, placeKeys } from "#/features/places/api";
 import { useSettings } from "#/features/settings";
@@ -335,6 +337,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
 
+  const next = useNextStep(AFTER.notePosted);
   const post = useMutation({
     mutationFn: () =>
       postNote(queryClient, {
@@ -361,12 +364,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     onSuccess: (note) => {
       discardDraft(user.id, key);
       closeCompose();
-      toast.success(t(context.replyTo ? "toast.replied" : "toast.posted"), {
-        action: {
-          label: t("toast.view"),
-          onClick: () => void navigate({ to: "/notes/$noteId", params: { noteId: note.id } }),
-        },
-      });
+      toast.success(t(context.replyTo ? "toast.replied" : "toast.posted"), next(noteThings(note)));
     },
     onError: (error) => {
       // The rules changed since they were agreed to: the agreement comes up again.

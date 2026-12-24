@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, identity, social } from "@tokuly/api";
+import { type common, create, identity, social } from "@tokuly/api";
 import {
   FOLLOW_PUSHES,
   FRIEND_PUSHES,
@@ -17,6 +17,7 @@ import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { forgetUser } from "#/seams/forget-user";
+import { useNewFriend } from "./new-friend";
 
 export const friendClient = () => api().service(social.FriendService);
 export const followClient = () => api().service(social.FollowService);
@@ -61,48 +62,55 @@ const t = (key: string, options?: Record<string, unknown>) =>
  */
 function useSocialMutation<T, R>(
   run: (input: T) => Promise<R>,
-  done: (input: T, result: R) => string | null,
+  done: (input: T, result: R) => void,
 ) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: T) => asAccount(() => run(input)),
     onSuccess: (result, input) => {
-      if (result === undefined) return;
-      const message = done(input, result);
-      if (message) toast(message);
+      if (result !== undefined) done(input, result);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "friends" })),
     onSettled: () => queryClient.invalidateQueries({ queryKey: friendKeys.all }),
   });
 }
 
-export const useRespond = () =>
-  useSocialMutation(
-    ({ requestId, accept }: { requestId: string; accept: boolean }) =>
-      friendClient().respondFriendRequest({ requestId, accept }),
-    ({ accept }) => (accept ? t("toast.accepted") : null),
+export function useRespond() {
+  const next = useNewFriend();
+  return useSocialMutation(
+    ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
+      friendClient().respondFriendRequest({ requestId: request.id, accept }),
+    ({ request, accept }, { friend }) => {
+      if (accept) toast.success(t("toast.accepted"), next(request.from, friend?.reach));
+    },
   );
+}
 
 export const useCancelRequest = () =>
   useSocialMutation(
     (requestId: string) => friendClient().cancelFriendRequest({ requestId }),
-    () => t("toast.cancelled"),
+    () => toast(t("toast.cancelled")),
   );
 
-export const useSendRequest = () =>
-  useSocialMutation(
+export function useSendRequest() {
+  const next = useNewFriend();
+  return useSocialMutation(
     // `inviteCode`: the person's QR code or invite link, which lets the
     // request through whatever their request settings (met in person).
-    (target: { userId: string; source: social.FriendSource; inviteCode?: string }) =>
+    (target: { user: common.UserSummary; source: social.FriendSource; inviteCode?: string }) =>
       friendClient().sendFriendRequest({
-        target: { case: "userId", value: target.userId },
+        target: { case: "userId", value: target.user.id },
         source: target.source,
         inviteCode: target.inviteCode ?? "",
       }),
     // A request to someone who had asked first makes friends at once.
-    (_, result) =>
-      result.relationship === identity.Relationship.FRIENDS ? t("toast.accepted") : t("toast.sent"),
+    ({ user }, result) => {
+      if (result.relationship === identity.Relationship.FRIENDS)
+        toast.success(t("toast.accepted"), next(user));
+      else toast(t("toast.sent"));
+    },
   );
+}
 
 /**
  * Requests arrive and are answered while the app is open: the lists follow

@@ -23,6 +23,7 @@ export default {
   },
   empty: {
     write: "Write a note",
+    everyone: "See everyone's notes",
     home: "Your timeline is quiet…",
     homeBody: "What are you up to? Liven it up with your first note!",
     global: "Nobody has posted yet",

@@ -5,6 +5,7 @@ import { Loader, Scissors, TriangleAlert } from "lucide-react";
 import { nameOf } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
@@ -130,12 +131,10 @@ export function ClipGrid({ kind, id, mine }: { kind: ClipFilter; id: string; min
       </div>
     );
   if (clips.length === 0)
-    return (
-      <EmptyState
-        emoji="✂️"
-        title={t(mine ? "clip.emptyMineTitle" : "clip.emptyTitle")}
-        body={t(mine ? "clip.emptyMineBody" : "clip.emptyBody")}
-      />
+    return mine ? (
+      <Nothing of="ownClips" />
+    ) : (
+      <EmptyState emoji="✂️" title={t("clip.emptyTitle")} body={t("clip.emptyBody")} />
     );
   return (
     <>

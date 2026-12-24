@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { InlineFriendPicker } from "#/components/friend-picker";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -62,7 +63,7 @@ export function FriendPicker({
         selected={selected.map((user) => user.id)}
         onChange={(_, user) => toggle(user)}
         search={t("picker.search")}
-        empty={`${t("picker.noFriends")} ${t("picker.noFriendsBody")}`}
+        empty={<Nothing of="groupPeople" />}
         noMatch={t("picker.noMatch")}
         exclude={excludeIds}
         limit={limit}

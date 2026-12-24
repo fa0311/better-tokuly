@@ -14,7 +14,7 @@ import { RecapScreen } from "../recap/recap-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), setParams: jest.fn() },
+  router: { push: jest.fn(), navigate: jest.fn(), setParams: jest.fn() },
   Stack: { Screen: () => null },
 }));
 jest.mock("../recap/picture", () => ({
@@ -148,7 +148,7 @@ describe("the recap", () => {
     await show("2026-09");
     expect(await screen.findByText("2026年9月のまとめはまだまっしろ")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("recap-to-notes"));
-    expect(router.push).toHaveBeenCalledWith("/notes");
+    expect(router.navigate).toHaveBeenCalledWith("/notes");
   });
 
   it("offers to read again when the recap cannot be read", async () => {

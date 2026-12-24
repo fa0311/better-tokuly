@@ -22,6 +22,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { openHref } from "#/features/navigation/tabs-under";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -194,7 +195,7 @@ function InboxList({ tab }: { tab: Tab }) {
           tab === "unread" ? (
             <EmptyState emoji="✨" title={t("empty.unreadTitle")} body={t("empty.unreadBody")} />
           ) : (
-            <EmptyState emoji="🔔" title={t("empty.title")} body={t("empty.body")} />
+            <Nothing of="notifications" />
           )
         }
       />

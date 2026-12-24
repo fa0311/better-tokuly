@@ -18,6 +18,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -149,10 +150,14 @@ function FollowList({
       ) : list.isError ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="follows" />
       ) : entries.length === 0 ? (
-        <EmptyState
-          emoji={tab === "followers" ? "🌱" : "👀"}
-          title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
-        />
+        isSelf && !query && (tab === "followers" || tab === "following") ? (
+          <Nothing of={tab} />
+        ) : (
+          <EmptyState
+            emoji={tab === "followers" ? "🌱" : "👀"}
+            title={query ? t("list.noMatch") : t(`list.empty.${tab}`)}
+          />
+        )
       ) : (
         <>
           <p className="px-3 pt-1 text-xs font-bold text-ink-faint">

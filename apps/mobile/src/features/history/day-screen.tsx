@@ -22,6 +22,7 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -118,14 +119,15 @@ export function DayScreen({ date }: { date: string }) {
       {header}
       {date === today && <RecordingOff />}
       {empty ? (
-        <EmptyState
-          emoji="🛋️"
-          title={t("day.emptyTitle")}
-          // "Head out and it lands here" is only true while history is kept.
-          body={
-            date !== today ? t("day.emptyBody") : recordingOff ? undefined : t("day.emptyToday")
-          }
-        />
+        date === today && !recordingOff ? (
+          <Nothing of="historyToday" />
+        ) : (
+          <EmptyState
+            emoji="🛋️"
+            title={t("day.emptyTitle")}
+            body={date === today ? undefined : t("day.emptyBody")}
+          />
+        )
       ) : (
         <>
           <DayMap path={path} stops={stops} />

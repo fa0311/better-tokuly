@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
   distanceTo,
@@ -43,6 +43,7 @@ import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
+import { NothingStrip } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -1001,7 +1002,6 @@ function MapButtons() {
 /** On phones, with no sheet open: the row of friends to fly to — or the invitation to add some. */
 function BottomChrome() {
   const formatDistance = useFormatDistance();
-  const { t } = useTranslation("map");
   const wide = useIsWide();
   const sheetOpen = useMapUi((state) => state.stack.length > 0);
   const friends = useFriendsById();
@@ -1045,24 +1045,7 @@ function BottomChrome() {
           className="glass sticker flex w-full max-w-sm items-center gap-3 rounded-3xl p-3"
           data-testid="map-empty"
         >
-          <span className="animate-float text-4xl" aria-hidden>
-            🫡
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm leading-snug font-black [word-break:keep-all]">
-              {t("noFriendsTitle")}
-            </p>
-            <p className="text-xs leading-snug text-ink-soft [word-break:keep-all]">
-              {t("noFriendsBody")}
-            </p>
-          </div>
-          <Link
-            to="/friends"
-            search={{ tab: "find" }}
-            className="pressable sticker-sm flex h-10 shrink-0 items-center justify-center rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
-          >
-            {t("addFriends")}
-          </Link>
+          <NothingStrip of="mapFriends" />
         </div>
       </div>
     );

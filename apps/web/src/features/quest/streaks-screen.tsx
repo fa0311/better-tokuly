@@ -23,6 +23,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
+import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { BalancePill, useBalance } from "#/features/wallet";
 import { useAccountNow, useAccountTimeZone } from "#/lib/account-time";
@@ -111,20 +112,7 @@ export function StreaksScreen() {
           }
         />
       ) : streaks.length === 0 ? (
-        <EmptyState
-          emoji="🔥"
-          title={t("streaks.empty")}
-          body={t("streaks.emptyBody")}
-          action={
-            <Link
-              to="/chat"
-              className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              <MessageCircle className="size-4" />
-              {t("streaks.startChat")}
-            </Link>
-          }
-        />
+        <Nothing of="streaks" />
       ) : (
         <>
           {lost.length > 0 && (

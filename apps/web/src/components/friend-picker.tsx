@@ -2,12 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
 import { Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useAllFriends } from "#/lib/friends";
@@ -84,6 +85,13 @@ function useFriendSearch(query: string, enabled: boolean) {
   });
 }
 
+const Said = ({ children }: { children: ReactNode }) =>
+  typeof children === "string" ? (
+    <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{children}</p>
+  ) : (
+    children
+  );
+
 /**
  * Ticks friends in place, in a form; `empty` is said when the person has no friends yet.
  * With `search` (the field's placeholder), a search field asks the server, for lists too long
@@ -105,7 +113,8 @@ export function InlineFriendPicker({
   selected: string[];
   /** The new choice, and the person whose row was tapped. */
   onChange(userIds: string[], user: common.UserSummary): void;
-  empty: string;
+  /** A sentence, or the way to the first friend where nothing in the form is lost by leaving it. */
+  empty: ReactNode;
   search?: string;
   noMatch?: string;
   /** Friends left out of the list (already members). */
@@ -146,9 +155,7 @@ export function InlineFriendPicker({
   const rows = friends.isPending ? (
     <Skeleton className="h-14" />
   ) : people.length === 0 ? (
-    <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-      {searching ? (noMatch ?? empty) : empty}
-    </p>
+    <Said>{searching ? (noMatch ?? empty) : empty}</Said>
   ) : (
     <FriendChecklist
       className={className}
@@ -265,7 +272,7 @@ export function FriendPicker({
           <Skeleton className="h-14" />
         </div>
       ) : users.length === 0 ? (
-        <EmptyState emoji="🫥" title={t("picker.empty")} body={t("picker.emptyBody")} />
+        <Nothing of="invitePeople" />
       ) : (
         <>
           {users.length > 6 && (

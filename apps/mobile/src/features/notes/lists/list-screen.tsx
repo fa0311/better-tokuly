@@ -48,7 +48,13 @@ export function ListScreen({ listId }: { listId: string }) {
       {tab === "timeline" ? (
         <Timeline
           source={{ kind: "list", listId }}
-          empty={{ emoji: "📭", title: t("list.emptyTimeline"), body: t("list.emptyTimelineBody") }}
+          empty={
+            <EmptyState
+              emoji="📭"
+              title={t("list.emptyTimeline")}
+              body={t("list.emptyTimelineBody")}
+            />
+          }
           header={header}
         />
       ) : (

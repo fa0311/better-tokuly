@@ -1,14 +1,13 @@
 import { skipToken, useQuery } from "@tanstack/react-query";
 import type { geo, social } from "@tokuly/api";
 import { byDistance, distanceTo, ghostRuleFor, pinState, seeEachOther } from "@tokuly/core/map";
-import { router } from "expo-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
-import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { OfflineLine, useOnline } from "#/components/offline-note";
+import { NothingStrip } from "#/features/create/nothing";
 import { placeClient } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -100,24 +99,13 @@ export function FriendCarousel({
   now: number;
   onPick(userId: string): void;
 }) {
-  const { t } = useTranslation("map");
   const formatDistance = useFormatDistance();
   const { colors } = useTheme();
   const own = useLocations((locations) => locations.own);
   if (Object.keys(friends).length === 0) {
     return (
-      <View
-        className="mx-4 flex-row items-center gap-2 rounded-card bg-surface/90 p-3"
-        style={sticker(colors)}
-      >
-        <Text className="text-2xl">🫡</Text>
-        <View className="min-w-0 flex-1">
-          <Text className="text-sm font-black text-ink">{t("noFriendsTitle")}</Text>
-          <Text className="text-xs text-ink-soft">{t("noFriendsBody")}</Text>
-        </View>
-        <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
-          {t("addFriends")}
-        </Button>
+      <View className="mx-4 rounded-card bg-surface/90 p-3" style={sticker(colors)}>
+        <NothingStrip of="mapFriends" />
       </View>
     );
   }

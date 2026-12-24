@@ -118,6 +118,7 @@ patchedDependencies:
   expo@58.1.3: patches/expo@58.1.3.patch
   react-native-screens@4.30.1: patches/react-native-screens@4.30.1.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
+  sonner-native@0.28.0: patches/sonner-native@0.28.0.patch
 
 # Advisories `pnpm audit` does not fail for, each with why it cannot be reached.
 auditConfig:

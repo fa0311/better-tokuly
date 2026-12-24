@@ -14,6 +14,6 @@ export default [
     slot: "tab",
     order: 60,
     label: "ask:profile.title",
-    Component: ({ user }) => <ProfileAnswers user={user} />,
+    Component: ({ user, isSelf }) => <ProfileAnswers user={user} isSelf={isSelf} />,
   },
 ] satisfies ProfileSection[];

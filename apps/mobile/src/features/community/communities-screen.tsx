@@ -8,9 +8,11 @@ import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-na
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
+import { useTabParam } from "#/lib/tab-param";
 import { useTheme } from "#/lib/theme";
 import {
   itemsOf,
@@ -24,13 +26,13 @@ import {
 import { EventCard } from "./event-card";
 import { CommunityIcon, CommunityRow } from "./parts";
 
-type Tab = "my" | "find";
+const TABS = ["my", "discover"] as const;
 
 /** `/communities`: the caller's communities, and finding more. */
 export function CommunitiesScreen() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const [tab, setTab] = useState<Tab>("my");
+  const [tab, setTab] = useTabParam(TABS, "my");
   return (
     <View className="flex-1 bg-bg" testID="communities">
       <View className="flex-row items-center justify-between gap-2 px-4 pt-3 pb-2">
@@ -38,7 +40,7 @@ export function CommunitiesScreen() {
           testID="communities-tab"
           items={[
             { value: "my", label: t("discover.my") },
-            { value: "find", label: t("discover.find") },
+            { value: "discover", label: t("discover.find") },
           ]}
           value={tab}
           onChange={setTab}
@@ -53,8 +55,8 @@ export function CommunitiesScreen() {
           {t("create.short")}
         </Button>
       </View>
-      <TabPages values={["my", "find"] as const} value={tab} onChange={setTab}>
-        {(page) => (page === "my" ? <Mine onFind={() => setTab("find")} /> : <Find />)}
+      <TabPages values={TABS} value={tab} onChange={setTab}>
+        {(page) => (page === "my" ? <Mine onFind={() => setTab("discover")} /> : <Find />)}
       </TabPages>
     </View>
   );
@@ -127,14 +129,7 @@ function Mine({ onFind }: { onFind(): void }) {
           </View>
         ) : undefined
       }
-      ListEmptyComponent={
-        <EmptyState
-          emoji="🏕️"
-          title={t("discover.myEmpty")}
-          body={t("discover.myEmptyBody")}
-          action={<Button onPress={onFind}>{t("discover.find")}</Button>}
-        />
-      }
+      ListEmptyComponent={<Nothing of="communities" runs={{ findCommunities: onFind }} />}
       ListFooterComponent={
         <View className="gap-6 pt-4 pb-12">
           <MyEvents communities={mine.communities ?? []} />
@@ -289,13 +284,7 @@ function Find() {
           </Text>
         </View>
       }
-      ListEmptyComponent={
-        directory.isPending ? (
-          <Spinner />
-        ) : (
-          <EmptyState emoji="🔭" title={t("discover.none")} body={t("discover.noneBody")} />
-        )
-      }
+      ListEmptyComponent={directory.isPending ? <Spinner /> : <Nothing of="communitiesFound" />}
       ListFooterComponent={
         <View className="pb-12">{directory.isFetchingNextPage && <Spinner />}</View>
       }

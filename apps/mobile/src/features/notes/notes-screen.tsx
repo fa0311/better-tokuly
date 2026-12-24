@@ -1,10 +1,20 @@
+import type { EmptyId } from "@tokuly/core/actions/empty";
 import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
-import { type ReactElement, useState } from "react";
+import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
+import { useTabParam } from "#/lib/tab-param";
 import { Timeline } from "./timeline";
 import { EveryonesTimeline } from "./trending";
+
+const EMPTY = {
+  home: "notesHome",
+  following: "notesFollowing",
+  global: "notesEveryone",
+  mentions: "mentions",
+} as const satisfies Record<NotesTab, EmptyId>;
 
 /**
  * The notes home, as the web's: the friends' timeline with their stories
@@ -22,7 +32,7 @@ export function NotesScreen({
   over?: ReactElement;
 }) {
   const { t } = useTranslation("notes");
-  const [tab, setTab] = useState<NotesTab>("home");
+  const [tab, setTab] = useTabParam(NOTES_TABS, "home");
   return (
     <View className="flex-1 bg-bg" testID="notes-screen">
       <View className="px-4 pt-3 pb-2">
@@ -35,11 +45,7 @@ export function NotesScreen({
       </View>
       <TabPages testID="notes-pages" values={NOTES_TABS} value={tab} onChange={setTab}>
         {(page) => {
-          const empty = {
-            emoji: page === "mentions" ? "📮" : "📝",
-            title: t(`empty.${page}`),
-            body: t(`empty.${page}Body`),
-          };
+          const empty = <Nothing of={EMPTY[page]} runs={{ readNotes: () => setTab("global") }} />;
           return (
             <View className="flex-1">
               {page === "global" ? (

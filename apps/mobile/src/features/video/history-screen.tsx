@@ -5,6 +5,7 @@ import { Switch, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useForget, useHistory, useHistorySettings } from "./data";
 import { VideoCard } from "./video-card";
 
@@ -68,7 +69,7 @@ export function HistoryScreen() {
               body={t("history.emptyPausedBody")}
             />
           ) : (
-            <EmptyState emoji="🕰️" title={t("history.empty")} body={t("history.emptyBody")} />
+            <Nothing of="watchHistory" />
           )
         }
         renderItem={({ item }) =>

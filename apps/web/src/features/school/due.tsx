@@ -19,7 +19,6 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -331,17 +330,5 @@ export function AssignmentDialog({
         onConfirm={() => remove.mutate()}
       />
     </>
-  );
-}
-
-export function AssignmentsEmpty({ action }: { action?: React.ReactNode }) {
-  const { t } = useTranslation("school");
-  return (
-    <EmptyState
-      emoji="🎒"
-      title={t("assignments.empty")}
-      body={t("assignments.emptyBody")}
-      action={action}
-    />
   );
 }

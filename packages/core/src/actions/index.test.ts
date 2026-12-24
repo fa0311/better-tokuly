@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { community, geo, identity, moments, plans } from "@tokuly/api";
+import { community, geo, identity, moments, type notes, plans } from "@tokuly/api";
 import * as languages from "@tokuly/i18n";
 import { SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { describe, expect, it } from "vitest";
+import { EMPTY, type EmptyId, emptyOf } from "./empty";
 import {
   ABOUT,
   ACTIONS,
@@ -14,7 +15,9 @@ import {
   chatAdds,
   gatheringOffers,
   messageTo,
+  momentThings,
   nextStep,
+  noteThings,
   offers,
   type Said,
   SUBJECT_ACTIONS,
@@ -77,6 +80,7 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   place: { subject: { id: "s1" }, said: { named: true, shared: true, own: HERE } },
   point: { subject: { ...HERE, name: "駅" }, said: { own: HERE } },
   me: { subject: {}, said: {} },
+  start: { subject: {}, said: {} },
   post: { subject: post("note"), said: { mine: false, comments: true, reach: TAKES } },
   plan: {
     subject: { id: "l1", at: HERE },
@@ -135,6 +139,8 @@ describe("the actions of each subject", () => {
       point: "note plan wayThere share addPlace showOnMap",
       me: "note story short live moment checkIn plan hangout video",
       post: "react answer comments share save showOnMap place author open takeOff delete report",
+      start:
+        "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",
       plan: "join wayThere comments share showOnMap",
       event: "joinCommunity join wayThere comments share showOnMap",
       community: "joinCommunity thread event plan invite share report",
@@ -188,10 +194,9 @@ describe("words", () => {
 });
 
 describe("what waits", () => {
-  it("names the issue that builds it", () => {
+  it("is nothing now: every action has its screen in both apps", () => {
     for (const client of CLIENTS)
-      for (const { waits, subject, action } of leads(client))
-        if (waits !== undefined) expect(waits, `${subject} ${action}`).toBe(2229);
+      expect(leads(client).filter(({ waits }) => waits !== undefined)).toEqual([]);
   });
 
   it("is on no surface", () => {
@@ -444,12 +449,13 @@ describe("offers", () => {
     for (const client of CLIENTS) {
       const plan = { page: all("plan", "page", client), row: all("plan", "row", client) };
       expect(plan.page.own.map((slot) => slot.id)).toEqual(["join"]);
-      expect(plan.page.front.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+      const inFront = ["wayThere", "comments", "share", "showOnMap"];
+      expect(plan.page.front.map((slot) => slot.id)).toEqual(inFront);
       expect(plan.row.front.map((slot) => slot.id)).toEqual(["join"]);
-      expect(plan.row.more.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+      expect(plan.row.more.map((slot) => slot.id)).toEqual(inFront);
       const event = all("event", "page", client);
       expect(event.own.map((slot) => slot.id)).toEqual(["join"]);
-      expect(event.front.map((slot) => slot.id)).toEqual(["wayThere", "comments", "share"]);
+      expect(event.front.map((slot) => slot.id)).toEqual(inFront);
     }
   });
 
@@ -665,15 +671,76 @@ describe("next steps", () => {
   });
 
   it("fall back to what the thing at hand has", () => {
-    // A note that is on the map leads there; any other to its page.
-    expect(nextStep(AFTER.notePosted, { post: post("note") }, "web")?.path).toBe(
-      "/map?post=note%3Ap1",
-    );
-    expect(
-      nextStep(AFTER.notePosted, { post: { ...post("note"), onMap: false } }, "web")?.path,
-    ).toBe("/notes/p1");
+    // A moment the server put on the map leads there; a note to the place it was tagged with.
+    const moment = { id: "p1", where: { point: HERE } } as moments.Moment;
+    const note = { id: "p1", place: { placeId: "", location: HERE } } as unknown as notes.Note;
+    for (const client of CLIENTS) {
+      expect(nextStep(AFTER.momentPosted, momentThings(moment), client)?.path).toBe(
+        "/map?post=moment%3Ap1",
+      );
+      expect(nextStep(AFTER.notePosted, noteThings(note), client)?.path).toBe(
+        "/map?at=35.68%2C139.76",
+      );
+      expect(nextStep(AFTER.notePosted, { post: post("note") }, client)?.path).toBe(
+        "/map?post=note%3Ap1",
+      );
+      expect(nextStep(AFTER.notePosted, noteThings({ id: "p1" } as notes.Note), client)?.path).toBe(
+        "/notes/p1",
+      );
+      expect(
+        nextStep(AFTER.momentPosted, momentThings({ id: "p1" } as moments.Moment), client)?.path,
+      ).toBe("/moments/p1");
+      expect(nextStep(AFTER.storyPosted, { post: post("story") }, client)?.path).toBe(
+        "/stories/p1",
+      );
+      expect(nextStep(AFTER.shortPosted, { post: post("short") }, client)?.path).toBe("/shorts/p1");
+    }
     expect(nextStep(AFTER.planMade, { plan: { id: "l1" } }, "web")?.id).toBe("share");
     expect(nextStep(AFTER.planMade, { plan: { id: "l1", at: HERE } }, "app")?.id).toBe("wayThere");
+  });
+
+  it("write to a new friend who takes messages, and else show them on the map", () => {
+    for (const client of CLIENTS) {
+      const step = (reach?: { messages: boolean; calls: boolean }) =>
+        nextStep(AFTER.friendAccepted, { friend, reach }, client);
+      expect(step({ messages: true, calls: false })?.id).toBe("message");
+      expect(step({ messages: false, calls: true })?.path).toBe("/map?friend=u1");
+      // The server did not say: nothing is offered that it may refuse.
+      expect(step()?.path).toBe("/map?friend=u1");
+    }
+  });
+
+  it("call people to a stream on air, and lead to its recording where there is one", () => {
+    expect(nextStep(AFTER.wentLive, { post: post("stream") }, "app")?.id).toBe("share");
     expect(nextStep(AFTER.liveEnded, {}, "web")).toBeUndefined();
+    expect(nextStep(AFTER.liveEnded, { post: post("video") }, "web")?.path).toBe("/watch/p1");
+  });
+});
+
+describe("empty pages", () => {
+  const ENTRIES = Object.keys(EMPTY).map((id) => [id, emptyOf(id as EmptyId)] as const);
+
+  it("say what will be there, in every language", () => {
+    for (const [id, { title, body }] of ENTRIES)
+      for (const language of SUPPORTED_LANGUAGES)
+        for (const key of body ? [title, body] : [title])
+          expect(textOf(language, key), `${id} ${language} ${key}`).toEqual(
+            // Whole sentences: nothing in them is filled in.
+            expect.stringMatching(/^[^{}]+$/),
+          );
+  });
+
+  it("each have one action, which both apps have for whoever starts out", () => {
+    const things = { me: {}, start: {}, community: { handle: "cats" } };
+    for (const [id, { fill }] of ENTRIES)
+      for (const client of CLIENTS)
+        expect(nextStep([fill], things, client)?.id, `${id} ${client}`).toBe(fill.action);
+  });
+
+  it("use everything there is to start with", () => {
+    const used = new Set(
+      ENTRIES.flatMap(([, { fill }]) => (fill.subject === "start" ? [fill.action] : [])),
+    );
+    expect([...used].sort()).toEqual(SUBJECT_ACTIONS.start.map(({ id }) => id).sort());
   });
 });

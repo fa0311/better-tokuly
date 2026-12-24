@@ -84,6 +84,7 @@ export default {
     claimedState: "Claimed",
     expired: "Time's up",
     go: "Go do it",
+    open: "See the missions",
     bonus: "Clear them all for a bonus!",
     bonusGranted: "Daily bonus collected!",
     bonusProgress: "Claimed {{claimed}} / {{required}}",

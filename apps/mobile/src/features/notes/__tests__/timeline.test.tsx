@@ -40,7 +40,7 @@ describe("Timeline", () => {
         <Timeline
           source={{ kind: "home" }}
           header={<Text>記憶の列</Text>}
-          empty={{ emoji: "📝", title: "まだないよ" }}
+          empty={<Text>まだないよ</Text>}
         />
       </QueryClientProvider>,
     );
@@ -72,7 +72,7 @@ describe("Timeline", () => {
         }}
       >
         <QueryClientProvider client={queryClient}>
-          <Timeline source={{ kind: "home" }} empty={{ emoji: "📝", title: "まだないよ" }} />
+          <Timeline source={{ kind: "home" }} empty={<Text>まだないよ</Text>} />
         </QueryClientProvider>
       </SafeAreaProvider>,
     );

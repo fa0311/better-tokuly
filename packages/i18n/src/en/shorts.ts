@@ -88,7 +88,7 @@ export default {
     goneBody: "It was deleted, or who can see it changed.",
     toForYou: "See For you",
     retry: "Try again",
-    post: "Post a short",
+    watch: "Watch shorts",
     caughtUp: "You're all caught up! ✨",
     caughtUpBody: "New shorts will show up here.",
     showSeen: "Show the ones I've seen",

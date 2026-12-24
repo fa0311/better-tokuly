@@ -156,7 +156,7 @@ describe("the timetable", () => {
   it("starts with a term when there is none", async () => {
     timetableOf({ terms: [] });
     await show(<TimetableScreen />);
-    await fireEvent.press(await screen.findByTestId("timetable-create-term"));
+    await fireEvent.press(await screen.findByTestId("fill-term"));
     expect(router.push).toHaveBeenCalledWith("/school/term");
   });
 

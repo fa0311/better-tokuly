@@ -133,7 +133,6 @@ export default {
     uninstallGoneBody:
       '"{{name}}" is no longer in the store, so you won\'t be able to add it again',
     make: "Make one",
-    makeFirst: "Make my first",
     personalLead: "Cut out a photo and it's your own stamp!",
     personalHint: "Tap to edit, hold to reorder",
     personalEmpty: "No stamps of your own yet",

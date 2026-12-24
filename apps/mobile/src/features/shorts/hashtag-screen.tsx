@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { discoveryClient, useHashtag, useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
 
@@ -81,9 +82,7 @@ export function TrendingTagsScreen() {
       data={query.data}
       keyExtractor={(hashtag) => hashtag.tag}
       contentContainerClassName="py-2"
-      ListEmptyComponent={
-        <EmptyState emoji="🌱" title={t("tags.empty")} body={t("tags.emptyBody")} />
-      }
+      ListEmptyComponent={<Nothing of="shortTags" />}
       renderItem={({ item, index }) => (
         <Pressable
           testID={`shorts-tag-${item.tag}`}

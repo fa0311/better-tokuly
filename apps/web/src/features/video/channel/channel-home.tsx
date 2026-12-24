@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
-import { ChevronRight, Upload } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PlaylistCard } from "../playlists/playlist-card";
 import { VideoCard } from "../video-card";
@@ -27,20 +28,7 @@ export function ChannelHome({ handle }: { handle: string }) {
 
   if (sections.length === 0) {
     return channel.viewer?.isOwner ? (
-      <EmptyState
-        emoji="🎬"
-        title={t("channel.emptyOwner")}
-        body={t("channel.emptyOwnerBody")}
-        action={
-          <Link
-            to="/studio/upload"
-            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-          >
-            <Upload className="size-4" />
-            {t("studio.upload.action")}
-          </Link>
-        }
-      />
+      <Nothing of="ownChannel" />
     ) : (
       <EmptyState emoji="🌱" title={t("channel.empty")} body={t("channel.emptyBody")} />
     );

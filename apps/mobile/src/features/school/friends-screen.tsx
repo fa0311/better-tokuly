@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UserFace, UserName } from "#/components/identity";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useFriendTimetables } from "./data";
@@ -43,7 +44,7 @@ export function FriendsScreen() {
               retry={() => void timetables.refetch()}
             />
           ) : (
-            <EmptyState emoji="🤝" title={t("friends.empty")} body={t("friends.emptyBody")} />
+            <Nothing of="friendsTimetables" />
           )
         }
         renderItem={({ item }) => {
