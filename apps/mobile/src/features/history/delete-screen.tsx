@@ -9,8 +9,9 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { ErrorNote, Page, Section } from "#/components/page";
+import { Page, Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -95,7 +96,7 @@ export function DeleteHistoryScreen({ date }: { date?: string }) {
             }}
           />
           {scope === "range" && (
-            <View className="gap-2">
+            <View className="gap-3">
               <DayStepper
                 testID="history-delete-from"
                 label={t("delete.from")}
@@ -110,7 +111,7 @@ export function DeleteHistoryScreen({ date }: { date?: string }) {
                 max={today}
                 onChange={setTo}
               />
-              {!range && <ErrorNote>{t("delete.invalidRange")}</ErrorNote>}
+              <FormError>{range ? undefined : t("delete.invalidRange")}</FormError>
             </View>
           )}
         </>

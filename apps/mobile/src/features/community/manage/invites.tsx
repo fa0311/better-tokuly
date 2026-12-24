@@ -19,7 +19,7 @@ import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
@@ -28,7 +28,6 @@ import { sticker, useTheme } from "#/lib/theme";
 import { NS, useInvites } from "../data";
 import { atHandle, Notice, useDurationLabel, useWhen } from "../parts";
 import { StaffList } from "./list";
-import { SheetError } from "./sheets";
 import { useStaffWrite } from "./write";
 
 /** The link an invite opens at (the QR code carries the same). */
@@ -265,7 +264,7 @@ function NewInvite({
           onChangeText={setNote}
         />
       </View>
-      <SheetError testID="invite-error">{error}</SheetError>
+      <FormError testID="invite-error">{error}</FormError>
       <Button
         testID="invite-make"
         block

@@ -9,26 +9,12 @@ import { ConfirmDialog } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
 import { LoadFailed, Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS, useContentHistory } from "../data";
 import { Notice, RoleChip, useWhen } from "../parts";
 import { useStaffWrite } from "./write";
-
-/** A refusal inside a sheet, above its button: a toast is drawn under an open sheet. */
-export function SheetError({ children, testID }: { children?: string; testID: string }) {
-  if (!children) return null;
-  return (
-    <Text
-      testID={testID}
-      accessibilityLiveRegion="polite"
-      className="text-center text-sm font-bold text-danger"
-    >
-      {children}
-    </Text>
-  );
-}
 
 /**
  * A question of the staff that takes a reason (a removal, a timeout, a ban), as the web's
@@ -93,7 +79,7 @@ export function ReasonDialog({
           setMissing(false);
         }}
       />
-      <SheetError testID={`${testID}-error`}>{error}</SheetError>
+      <FormError testID={`${testID}-error`}>{error}</FormError>
     </ConfirmDialog>
   );
 }
@@ -157,9 +143,9 @@ export function RevealSheet({
               multiline
               onChangeText={setReason}
             />
-            <SheetError testID="reveal-error">
+            <FormError testID="reveal-error">
               {reveal.error ? errorMessage(reveal.error, { namespace: NS }) : undefined}
-            </SheetError>
+            </FormError>
             <Button
               testID="reveal-confirm"
               block

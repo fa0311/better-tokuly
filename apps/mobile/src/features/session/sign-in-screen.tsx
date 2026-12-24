@@ -6,8 +6,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorLine, Page } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Page } from "#/components/page";
+import { FormError, TextField } from "#/components/text-field";
 import { SuspendedAccount } from "#/features/decisions/suspended-account";
 import { authClient } from "#/lib/api";
 import { WEB_URL } from "#/lib/config";
@@ -124,7 +124,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
           />
         </>
       )}
-      <ErrorLine testID="sign-in-problem">{error}</ErrorLine>
+      <FormError testID="sign-in-problem">{error}</FormError>
       <Button
         testID="sign-in-submit"
         size="lg"

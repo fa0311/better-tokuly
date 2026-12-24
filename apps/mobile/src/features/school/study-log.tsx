@@ -18,10 +18,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { ErrorNote, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -279,7 +279,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
         onChangeText={setMemo}
       />
       <TimesFields times={times} onChange={setTimes} />
-      {outside && <ErrorNote>{t("log.onlyShorter")}</ErrorNote>}
+      <FormError>{outside ? t("log.onlyShorter") : undefined}</FormError>
       <Note>{timed ? t("log.timedNote") : t("log.manualNote")}</Note>
       <Button
         testID="session-save"

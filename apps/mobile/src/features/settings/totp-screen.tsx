@@ -5,8 +5,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Share, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote, LoadFailed, Page, Spinner } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { LoadFailed, Page, Spinner } from "#/components/page";
+import { SteadyText } from "#/components/steady-text";
+import { FormError, TextField } from "#/components/text-field";
 import { type Account, currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -135,9 +136,12 @@ export function TotpSetupScreen() {
             >
               {t("mobile:totp.openApp")}
             </Button>
-            <Text className="text-xs text-ink-soft">
+            <SteadyText
+              others={[t("mobile:totp.noApp"), t("mobile:totp.manual")]}
+              className="text-xs text-ink-soft"
+            >
               {noApp ? t("mobile:totp.noApp") : t("mobile:totp.manual")}
-            </Text>
+            </SteadyText>
             <Text
               testID="totp-secret"
               selectable
@@ -155,10 +159,8 @@ export function TotpSetupScreen() {
               keyboardType="number-pad"
               autoComplete="one-time-code"
               placeholder="123456"
+              hint={t("settings:security.totp.codeHint")}
             />
-            <Text className="px-1 text-xs text-ink-soft">
-              {t("settings:security.totp.codeHint")}
-            </Text>
             {/* Turning this on takes the password, so a session alone cannot lock the account. */}
             {me?.hasPassword && (
               <TextField
@@ -170,7 +172,7 @@ export function TotpSetupScreen() {
                 autoComplete="current-password"
               />
             )}
-            {error && <ErrorNote>{error}</ErrorNote>}
+            <FormError>{error}</FormError>
             <Button
               testID="totp-confirm"
               loading={enable.isPending}

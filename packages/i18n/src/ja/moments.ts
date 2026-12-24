@@ -82,6 +82,7 @@ export default {
     shoot: "シャッター",
     shootBack: "まずは外カメ！",
     shootFront: "つぎは内カメで自分！",
+    bothTaken: "2枚そろったよ！",
     flip: "カメラをきりかえ",
     retake: "撮り直す",
     unavailable: "カメラが使えないみたい。写真をえらんでね",

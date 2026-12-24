@@ -2,7 +2,8 @@ import { render, screen } from "@testing-library/react-native";
 import type { ReactElement } from "react";
 import { type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { BirthdateField } from "../birthdate-field";
-import { Field, FieldRow, TextField } from "../text-field";
+import { SelectField } from "../form-rows";
+import { Field, FieldRow, FormError, TextField } from "../text-field";
 
 const PROBLEM = "使えない文字が入っています";
 const HINT = "だれでも見える名前です";
@@ -71,6 +72,15 @@ it.each<[string, (error: string | undefined) => ReactElement]>([
       </FieldRow>
     ),
   ],
+  [
+    "a row of controls with no label",
+    (error) => (
+      <FieldRow error={error}>
+        <View testID="time" />
+        <View testID="name" />
+      </FieldRow>
+    ),
+  ],
 ])("an error comes and goes and nothing moves: %s", async (_, form) => {
   await errorMovesNothing(form);
 });
@@ -106,4 +116,46 @@ it("says one error for a row, the first field's", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent(PROBLEM);
   await screen.rerender(row(undefined, undefined));
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the room of a form's error from the start, and three lines of one fit", async () => {
+  const room = () => StyleSheet.flatten(screen.getByTestId("problem").props.style);
+  const form = (error?: string) => (
+    <View testID="form">
+      <FormError testID="problem">{error}</FormError>
+      <View testID="button" />
+    </View>
+  );
+  await render(form());
+  const before = room();
+  expect(before.minHeight).toBeGreaterThanOrEqual(36);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await screen.rerender(form(PROBLEM));
+  expect(screen.getByRole("alert")).toHaveTextContent(PROBLEM);
+  expect(room()).toEqual(before);
+  expect(screen.getByTestId("form").children).toHaveLength(2);
+  // Three lines (48) less what goes into the space before the button are the room there is.
+  const { marginBottom } = StyleSheet.flatten(screen.getByRole("alert").props.style);
+  expect(48 + Number(marginBottom)).toBeLessThanOrEqual(Number(before.minHeight));
+});
+
+it("says in the choice's place that what was chosen is gone", async () => {
+  const options = [{ value: "a", label: "部活" }];
+  const select = (value: string, error?: string) => (
+    <SelectField
+      label="サークル"
+      value={value}
+      options={options}
+      error={error}
+      onChange={() => {}}
+    />
+  );
+  await render(select("", PROBLEM));
+  const parts = () => JSON.stringify(screen.toJSON()).split('"type"').length;
+  const before = parts();
+  expect(screen.getByRole("alert")).toHaveTextContent(PROBLEM);
+  await screen.rerender(select("a"));
+  expect(screen.queryByText(PROBLEM)).toBeNull();
+  expect(screen.getByText("部活")).toBeVisible();
+  expect(parts()).toBe(before);
 });

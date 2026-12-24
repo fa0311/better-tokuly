@@ -11,6 +11,7 @@ import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { asAccount } from "#/features/session/as-account";
@@ -95,16 +96,10 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
         ) : (
           <EmptyState emoji="🛰️" title={t("raid.emptyTitle")} body={t("raid.emptyBody")} />
         )}
-        {raid.isError && (
-          // Above the button, not a toast: one is drawn under an open sheet.
-          <Text
-            testID="raid-error"
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm font-bold text-danger"
-          >
-            {errorMessage(raid.error, { namespace: "live" })}
-          </Text>
-        )}
+        {/* Not a toast: one is drawn under an open sheet. */}
+        <FormError testID="raid-error">
+          {raid.error ? errorMessage(raid.error, { namespace: "live" }) : undefined}
+        </FormError>
         <Button
           testID="raid-send"
           block

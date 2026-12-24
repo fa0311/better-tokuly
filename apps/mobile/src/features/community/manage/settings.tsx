@@ -14,13 +14,12 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { useLeaveGuard } from "#/components/leave-guard";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { CommunityFields, useCommunityForm } from "../community-fields";
 import { NS } from "../data";
 import { Notice } from "../parts";
-import { SheetError } from "./sheets";
 import { useStaffWrite } from "./write";
 
 /** The community's profile, rules, join questions, visibility and switches; closing it for good. */
@@ -172,9 +171,9 @@ function CloseCommunity({
           editable={!close.isPending}
           onChangeText={setHandle}
         />
-        <SheetError testID="community-closing-error">
+        <FormError testID="community-closing-error">
           {close.error ? errorMessage(close.error, { namespace: NS }) : undefined}
-        </SheetError>
+        </FormError>
       </ConfirmDialog>
     </View>
   );

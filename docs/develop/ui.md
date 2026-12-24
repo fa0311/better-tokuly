@@ -243,7 +243,15 @@ nobody can see is not worth work.
   stays level with it. `TextField` (and the web's `TextArea`) does it by itself on both clients, and a row is a
   `FieldRow` (`#/components/ui/field`, in the app `#/components/text-field`). A control drawn by the feature has
   `field.Errors` on the web and stands in a `Field` in the app, where a field is one that can be wrong when it is given
-  `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`.
+  `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`. In the app a row of
+  controls that have no label (a chapter's time and name) gives its `FieldRow` the `error`, and a `SelectField`
+  whose choice can be gone says so in the choice's place.
+- **An error that belongs to no field has its room over the button from the start**: a refusal of the server that is
+  about no field, a rule between fields (an end before its start). In the app it is a `FormError`
+  (`#/components/text-field`), which is always rendered, with nothing in it while nothing is wrong, and never put
+  there by a condition: two lines of a phone, the third written into the space before the next thing (`gap-3` or
+  more). On the web it is `form.Error` (`FormError` of `#/components/ui/form`). What stands in the place of
+  content that could not be shown is an `ErrorNote`, and is no part of a form.
 - **A form says what is wrong once a field has been left or the submit was pressed**, not while it is typed the first
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
   is about and puts the focus there; one press sends it once ([`apps/web/README.md`](../../apps/web/README.md#forms)).
@@ -340,7 +348,8 @@ an icon, a description or a third choice.
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
 - **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
   (`FloatingOffer` on the web).
-- An error that belongs to a field or a screen is shown there (`ErrorNote`), not as a toast.
+- An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
+  toast.
 - **A read that failed is not "not found" and not "nothing here".** In place of the content it says what went
   wrong and offers another try (`LoadFailed`, in both apps); "not found" is only for what the server says is not
   there, an empty state only for a read that came back empty.

@@ -16,8 +16,8 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { ErrorNote, Section } from "#/components/page";
-import { Field, TextField } from "#/components/text-field";
+import { Section } from "#/components/page";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { FriendPicker } from "#/features/friends/friend-picker";
 import { sticker, useTheme } from "#/lib/theme";
 import { usePlanZone } from "./data";
@@ -273,7 +273,7 @@ export function PlanForm({
         </View>
       </Section>
 
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+      <FormError>{problem}</FormError>
 
       <DaySheet
         visible={picking === "date" || picking === "endDate"}

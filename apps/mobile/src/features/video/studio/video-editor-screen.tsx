@@ -30,7 +30,9 @@ import { KeyboardAvoidingView, KeyboardAwareScrollView } from "#/components/keyb
 import { EmptyState, LoadFailed, Page, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
+import { SteadyText } from "#/components/steady-text";
 import { Tabs } from "#/components/tabs";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { PostsPill } from "#/features/media/posts-pill";
 import { currentAccount } from "#/features/session/account";
@@ -257,12 +259,20 @@ function Editor({
             testID="editor-save-bar"
             className="flex-row items-center gap-3 border-t border-line bg-bg px-4 py-3"
           >
-            <Text
-              accessibilityRole={problem ? "alert" : undefined}
-              className={`flex-1 text-sm font-bold ${problem ? "text-danger" : "text-ink"}`}
-            >
-              {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
-            </Text>
+            <View className="flex-1">
+              <SteadyText
+                accessibilityRole={problem ? "alert" : undefined}
+                others={[
+                  t("studio.editor.unsaved"),
+                  t("studio.editor.problem.title"),
+                  t("studio.editor.problem.circle"),
+                  t("studio.editor.problem.chapters"),
+                ]}
+                className={`text-sm font-bold ${problem ? "text-danger" : "text-ink"}`}
+              >
+                {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+              </SteadyText>
+            </View>
             <Button
               testID="editor-save"
               disabled={problem !== null}
@@ -584,19 +594,16 @@ function PublishSheet({
               onPress={() => setPicking("date")}
             />
             <Row testID="publish-time" label={time} onPress={() => setPicking("time")} />
-            {!validTime && (
-              <Text accessibilityRole="alert" className="px-4 py-2 text-sm text-danger">
-                {t("studio.publish.atInvalid")}
-              </Text>
-            )}
           </Section>
         )}
-        {blocked && (
-          <Text accessibilityRole="alert" className="text-sm text-danger">
-            {t("studio.publish.fixFirst")}
-          </Text>
-        )}
         <OnTheMapSwitch place={map} idle={when === "later"} disabled={busy} />
+        <FormError>
+          {blocked
+            ? t("studio.publish.fixFirst")
+            : validTime
+              ? undefined
+              : t("studio.publish.atInvalid")}
+        </FormError>
         <View className="flex-row justify-end gap-2">
           <Button variant="ghost" onPress={onClose}>
             {t("actions.cancel")}

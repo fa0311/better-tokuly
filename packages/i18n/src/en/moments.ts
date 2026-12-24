@@ -82,6 +82,7 @@ export default {
     shoot: "Shutter",
     shootBack: "Back camera first!",
     shootFront: "Now the front camera, you!",
+    bothTaken: "Both photos are ready!",
     flip: "Switch camera",
     retake: "Retake",
     unavailable: "The camera isn't available. Pick pictures instead",

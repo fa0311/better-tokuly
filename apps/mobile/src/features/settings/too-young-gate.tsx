@@ -5,8 +5,8 @@ import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { ErrorNote, Page } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Page } from "#/components/page";
+import { FormError, TextField } from "#/components/text-field";
 import { signOut } from "#/features/session/session";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -156,7 +156,7 @@ function Deletion({ me }: { me: identity.Me }) {
           autoComplete="current-password"
         />
       )}
-      {error && <ErrorNote>{error}</ErrorNote>}
+      <FormError>{error}</FormError>
       <Button
         testID="too-young-confirm"
         variant="danger"

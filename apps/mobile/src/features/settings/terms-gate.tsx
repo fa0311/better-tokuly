@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { ErrorNote, Page } from "#/components/page";
+import { Page } from "#/components/page";
+import { FormError } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -61,7 +62,7 @@ function TermsPrompt() {
             </Pressable>
           ))}
         </View>
-        {error && <ErrorNote>{error}</ErrorNote>}
+        <FormError>{error}</FormError>
         <Button testID="terms-agree" size="lg" block loading={busy} onPress={() => void agree()}>
           {t("settings:terms.agree")}
         </Button>

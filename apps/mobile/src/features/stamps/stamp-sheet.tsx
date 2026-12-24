@@ -12,8 +12,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { EmptyState, ErrorNote, LoadFailed, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
@@ -220,7 +221,7 @@ function OthersStamp({
       {item?.personal && (
         <Text className="text-center text-sm text-ink-soft">{t("stamp.personalOfOther")}</Text>
       )}
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+      <FormError>{problem}</FormError>
       {read.isPending && !inPack && <Skeleton className="h-20 w-full rounded-card" />}
       {read.isLoadingError && (
         <LoadFailed compact error={read.error} retry={() => void read.refetch()} namespace={NS} />
@@ -359,7 +360,7 @@ function PersonalStamp({
           {t("common:actions.delete")}
         </Button>
       </View>
-      {problem && <ErrorNote>{problem}</ErrorNote>}
+      <FormError>{problem}</FormError>
       <Button
         testID="personal-save"
         block

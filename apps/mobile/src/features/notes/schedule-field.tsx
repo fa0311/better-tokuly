@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { PickerSheet } from "#/components/picker-sheet";
+import { FieldRow } from "#/components/text-field";
 import { deviceZone } from "#/platform/device";
 
 const MINUTE = 60_000;
@@ -67,7 +68,11 @@ export function ScheduleField({
           <Text className="text-sm font-black text-danger">{t("compose.schedule.cancel")}</Text>
         </Pressable>
       </View>
-      <View className="flex-row flex-wrap gap-2">
+      {/* A time of today that has passed can still be picked. */}
+      <FieldRow
+        className="flex-row flex-wrap gap-2"
+        error={canSchedule(value) ? undefined : t("errors.INVALID_SCHEDULE")}
+      >
         {part(
           "date",
           at.toLocaleDateString(i18n.language, {
@@ -77,13 +82,7 @@ export function ScheduleField({
           }),
         )}
         {part("time", at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }))}
-      </View>
-      {/* A time of today that has passed can still be picked. */}
-      {!canSchedule(value) && (
-        <Text accessibilityRole="alert" className="text-sm font-bold text-danger">
-          {t("errors.INVALID_SCHEDULE")}
-        </Text>
-      )}
+      </FieldRow>
       <PickerSheet
         testID="note-schedule"
         visible={picking !== null}

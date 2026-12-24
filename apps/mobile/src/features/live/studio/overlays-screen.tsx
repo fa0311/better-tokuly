@@ -29,7 +29,7 @@ import { SelectField } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { ChannelPicker } from "#/features/video/studio/channel-picker";
 import { useStudioChannel } from "#/features/video/studio/data";
@@ -281,15 +281,9 @@ function NewOverlay({
           editable={!add.isPending}
           onChangeText={setName}
         />
-        {add.error && (
-          <Text
-            testID="overlay-new-error"
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm font-bold text-danger"
-          >
-            {errorMessage(add.error, { namespace: "live" })}
-          </Text>
-        )}
+        <FormError testID="overlay-new-error">
+          {add.error ? errorMessage(add.error, { namespace: "live" }) : undefined}
+        </FormError>
         <Button
           testID="overlay-create"
           block
