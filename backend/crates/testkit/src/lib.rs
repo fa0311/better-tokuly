@@ -30,12 +30,15 @@
 //!   real server uses.
 //!
 //! What the binary creates on the shared infrastructure is removed when it
-//! exits, passed or failed; leftovers of killed runs are swept by later runs
-//! once they are six hours old (`src/env.rs`).
+//! exits, passed or failed; what a killed run left is removed by the next run
+//! that starts (`src/env.rs`). All runs of a machine together leave a quarter
+//! of PostgreSQL's connections to others: a test waits for its turn before it
+//! starts (`src/machine.rs`).
 mod buckets;
 mod clickhouse;
 mod env;
 mod links;
+mod machine;
 mod models_process;
 mod nats;
 mod postgres;
@@ -208,18 +211,21 @@ impl TestApp {
         configure: impl FnOnce(&mut tokuly_core::config::Config),
         register: impl FnOnce(&Core, &Identity, connectrpc::Router) -> connectrpc::Router,
     ) -> Self {
+        let base = env::base_config();
+        // Before the set-up, which connects as well.
+        postgres::admit(&base, env::machine(&base)).await;
         let mut cfg = env::get(migrations).cfg.clone();
         cfg.database_url = postgres::of_this_test(&cfg.database_url);
-        cfg.database_max_connections = 5;
+        cfg.database_max_connections = postgres::POOL;
         cfg.smtp_url = String::new();
         cfg.otlp_endpoint = String::new();
         cfg.otlp_metrics_endpoint = String::new();
         cfg.public_url = "http://localhost:8080".to_owned();
         configure(&mut cfg);
         let core = Core::connect(cfg).await.unwrap_or_else(|e| {
-            panic!("testkit: cannot connect to the dev infrastructure ({e}). Run tools/dev/infra.sh up")
+            let who = postgres::who_connects(&e.to_string());
+            panic!("testkit: cannot connect to the dev infrastructure ({e}). Run tools/dev/infra.sh up{who}")
         });
-        postgres::close_finished(&core.db).await;
         let identity = Identity::new(core.clone(), IdentityConfig::default()).expect("identity");
         let connect = register(&core, &identity, connectrpc::Router::new());
         let router = axum::Router::new()

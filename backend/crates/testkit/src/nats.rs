@@ -4,7 +4,7 @@
 use futures::TryStreamExt as _;
 use tokuly_core::config::Config;
 
-use crate::run::{self, Run};
+use crate::{machine::Gone, run::Run};
 
 const HEAD: &str = "T";
 
@@ -31,12 +31,12 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
     delete_streams(&js, &ours).await
 }
 
-/// Deletes the streams of stale runs; returns how many.
-pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
+/// Deletes the streams of runs that are gone; returns how many.
+pub(crate) async fn sweep(cfg: &Config, gone: &Gone) -> anyhow::Result<usize> {
     let js = jetstream(cfg).await?;
     let names: Vec<String> = js.stream_names().try_collect().await?;
     let mut deleted = 0;
-    for name in names.iter().filter(|name| run::is_stale(name, HEAD, '_', now)) {
+    for name in names.iter().filter(|name| gone.has(name, HEAD, '_')) {
         // Another binary starting at the same moment may delete it first.
         if js.delete_stream(name).await.is_ok() {
             deleted += 1;
@@ -52,7 +52,10 @@ pub(crate) mod tests {
     use tokuly_core::bus::{Bus, STREAM_EVENTS, StartAt};
 
     use super::*;
-    use crate::{env::base_config, run::STALE_AFTER};
+    use crate::{
+        env::base_config,
+        run::{self, STALE_AFTER},
+    };
 
     pub(crate) async fn streams_of(cfg: &Config, prefix: &str) -> Vec<String> {
         let js = jetstream(cfg).await.expect("NATS");
@@ -97,7 +100,7 @@ pub(crate) mod tests {
         for prefix in [&stale, &live, &foreign] {
             create(&cfg, prefix).await;
         }
-        sweep(&cfg, now).await.unwrap();
+        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
         assert!(streams_of(&cfg, &stale).await.is_empty());
         assert!(!streams_of(&cfg, &live).await.is_empty());
         assert!(!streams_of(&cfg, &foreign).await.is_empty());

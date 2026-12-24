@@ -12,8 +12,8 @@ use std::{
 };
 
 /// Leftovers of runs that started longer ago than this belong to a run that
-/// crashed (or was killed) before it could remove them. No test binary runs
-/// this long, so a sweep never takes what a live run still uses.
+/// was killed, even where no file says so ([`crate::machine`]). No test binary
+/// runs this long, so a sweep never takes what a live run still uses.
 pub(crate) const STALE_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
 
 const ID_LEN: usize = 6;
@@ -42,33 +42,37 @@ impl Run {
     pub(crate) fn name(&self, head: &str, sep: char) -> String {
         format!("{head}{}{sep}{}", self.started, self.id)
     }
-}
 
-/// When the run that owns `name` started, if `name` is one testkit gave out
-/// with `head` and `sep` ([`Run::name`], optionally followed by
-/// `<sep><more>`); `None` for every other name.
-pub(crate) fn started_of(name: &str, head: &str, sep: char) -> Option<u64> {
-    let (started, rest) = name.strip_prefix(head)?.split_once(sep)?;
-    let id = rest.get(..ID_LEN)?;
-    let tail = &rest[ID_LEN..];
-    let is_tag = started.len() == 10
-        && started.bytes().all(|b| b.is_ascii_digit())
-        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && (tail.is_empty() || tail.starts_with(sep));
-    if is_tag { started.parse().ok() } else { None }
-}
+    /// The run itself, whatever the resource.
+    pub(crate) fn tag(&self) -> String {
+        self.name("", '_')
+    }
 
-/// Whether `name` is testkit's and older than [`STALE_AFTER`].
-pub(crate) fn is_stale(name: &str, head: &str, sep: char, now: u64) -> bool {
-    started_of(name, head, sep).is_some_and(|started| now.saturating_sub(started) > STALE_AFTER.as_secs())
+    pub(crate) fn age(&self, now: u64) -> Duration {
+        Duration::from_secs(now.saturating_sub(self.started))
+    }
+
+    /// The run that owns `name`, if `name` is one testkit gave out with `head`
+    /// and `sep` ([`Self::name`], optionally followed by `<sep><more>`);
+    /// `None` for every other name.
+    pub(crate) fn of_name(name: &str, head: &str, sep: char) -> Option<Self> {
+        let (started, rest) = name.strip_prefix(head)?.split_once(sep)?;
+        let id = rest.get(..ID_LEN)?;
+        let tail = &rest[ID_LEN..];
+        let is_tag = started.len() == 10
+            && started.bytes().all(|b| b.is_ascii_digit())
+            && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            && (tail.is_empty() || tail.starts_with(sep));
+        if is_tag { Some(Self { started: started.parse().ok()?, id: id.to_owned() }) } else { None }
+    }
 }
 
 static AT_EXIT: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
 
 /// Runs `hook` when the process exits. libtest exits through `exit(3)` both
 /// when every test passed and when some panicked, so the hook runs either
-/// way; a process that is killed never runs it (the next run's sweep takes
-/// over). Only the first hook registered counts.
+/// way; a process that is killed never runs it (the next run
+/// removes what it left). Only the first hook registered counts.
 pub(crate) fn at_exit(hook: impl Fn() + Send + Sync + 'static) {
     if AT_EXIT.set(Box::new(hook)).is_ok() {
         register_at_exit();
@@ -98,15 +102,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_carry_the_start_time() {
+    fn a_name_tells_its_run() {
         let run = Run::started_at(1_795_702_429);
-        let database = run.name("tokuly_test_", '_');
-        assert_eq!(started_of(&database, "tokuly_test_", '_'), Some(1_795_702_429));
-        assert_eq!(started_of(&format!("{}_EVENTS", run.name("T", '_')), "T", '_'), Some(1_795_702_429));
-        assert_eq!(
-            started_of(&format!("{}-media", run.name("tokuly-test-", '-')), "tokuly-test-", '-'),
-            Some(1_795_702_429)
-        );
+        let names = [
+            (run.name("tokuly_test_", '_'), "tokuly_test_", '_'),
+            (format!("{}_EVENTS", run.name("T", '_')), "T", '_'),
+            (format!("{}-media", run.name("tokuly-test-", '-')), "tokuly-test-", '-'),
+        ];
+        for (name, head, sep) in names {
+            let owner = Run::of_name(&name, head, sep).expect("testkit's own");
+            assert_eq!(owner.tag(), run.tag(), "{name}");
+            assert_eq!(owner.age(1_795_702_489), Duration::from_secs(60), "{name}");
+        }
     }
 
     #[test]
@@ -129,18 +136,8 @@ mod tests {
             "tokuly-private",
         ] {
             for (head, sep) in [("tokuly_test_", '_'), ("T", '_'), ("tokuly-test-", '-')] {
-                assert_eq!(started_of(name, head, sep), None, "{name} claimed as {head}");
+                assert!(Run::of_name(name, head, sep).is_none(), "{name} claimed as {head}");
             }
         }
-    }
-
-    #[test]
-    fn only_old_runs_are_stale() {
-        let now = 1_795_702_429;
-        let old = Run::started_at(now - STALE_AFTER.as_secs() - 1).name("tokuly_test_", '_');
-        let recent = Run::started_at(now - 60).name("tokuly_test_", '_');
-        assert!(is_stale(&old, "tokuly_test_", '_', now));
-        assert!(!is_stale(&recent, "tokuly_test_", '_', now));
-        assert!(!is_stale("tokuly_dev", "tokuly_test_", '_', now));
     }
 }

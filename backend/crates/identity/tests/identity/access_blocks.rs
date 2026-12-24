@@ -180,11 +180,13 @@ async fn one_ipv6_address_blocks_its_whole_64_and_nothing_beside_it() {
     app.ip = v6(11, 1);
     assert_eq!(sign_up(&app, &sign_up_request(&unique("n6"), &own_domain())).await, "");
 
-    // A range of IPv4 stops an address written as IPv6.
-    block(&app, "198.51.100.0/24", false).await;
-    app.ip = "::ffff:198.51.100.77".parse().unwrap();
+    // A range of IPv4 stops an address written as IPv6. Of networks this run picked: the limit of
+    // sign-ups from one address is counted across runs.
+    let [near, host]: [u8; 2] = rand::random();
+    block(&app, &format!("198.18.{near}.0/24"), false).await;
+    app.ip = format!("::ffff:198.18.{near}.{host}").parse().unwrap();
     assert_eq!(sign_up(&app, &sign_up_request(&unique("n4"), &own_domain())).await, "REGISTRATION_CLOSED");
-    app.ip = "198.51.101.77".parse().unwrap();
+    app.ip = format!("198.19.{near}.{host}").parse().unwrap();
     assert_eq!(sign_up(&app, &sign_up_request(&unique("n4"), &own_domain())).await, "");
 }
 

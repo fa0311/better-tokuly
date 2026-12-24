@@ -1,13 +1,29 @@
 //! The run's PostgreSQL database, `tokuly_test_<started>_<id>`, with the job
 //! queue and only the migrations the test binary asked for.
-use std::path::PathBuf;
+use std::{
+    cell::RefCell,
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    time::Duration,
+};
 
 use sqlx::{Connection as _, PgConnection};
 use tokuly_core::config::Config;
 
-use crate::run::{self, Run};
+use crate::{
+    machine::{self, Gone, Machine, Seat},
+    run::Run,
+};
 
 const HEAD: &str = "tokuly_test_";
+
+/// The pool of a test's core.
+pub(crate) const POOL: u32 = 5;
 
 pub(crate) fn database(run: &Run) -> String {
     run.name(HEAD, '_')
@@ -36,9 +52,7 @@ async fn admin(cfg: &Config) -> sqlx::Result<PgConnection> {
 /// its range (`0600_chat.sql`, then `0601_chat_….sql` added after a release).
 pub(crate) async fn create(cfg: &Config, run: &Run, migrations: &[String]) -> String {
     let name = database(run);
-    let mut admin = admin(cfg).await.unwrap_or_else(|e| {
-        panic!("testkit: cannot connect to PostgreSQL at TOKULY_DATABASE_URL ({e}). Start the dev infrastructure: tools/dev/infra.sh up && eval \"$(tools/dev/infra.sh env)\"")
-    });
+    let mut admin = admin(cfg).await.unwrap_or_else(|e| unreachable_server(&e));
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE DATABASE \"{name}\"")))
         .execute(&mut admin)
         .await
@@ -97,65 +111,176 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
 }
 
 /// The database connections of one test, told apart by their
-/// `application_name`.
+/// `application_name`, and its right to have them ([`crate::machine`]).
 ///
 /// The core of a test is never freed: domains register themselves in it
 /// (data exporters, subject resolvers, topic guards) and in each other
 /// (identity's profile extensions), and what they register holds the core.
 /// That is how a server is meant to be, one core for the life of the process;
-/// in a test binary it keeps every test's idle connections open until the
-/// process exits, one or two per test. A binary with a hundred
-/// tests would use up the server's connections that way, so the connections
-/// of a test whose thread ended are closed by the next app that starts
+/// in a test binary it would keep every test's idle connections open until
+/// the process exits. So when a test's thread ends, its connections are closed
+/// from the server's side, and only then may another test have its seat
 /// ([`close_finished`]). The name is the thread's and not the app's: a test
 /// may build more cores from an app's configuration and drop the app.
-struct Connections(String);
-
-static FINISHED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+struct Connections {
+    name: String,
+    /// Taken before the test's first core; the others are counted with it.
+    seat: Option<Seat>,
+}
 
 thread_local! {
-    static CONNECTIONS: Connections = {
-        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Connections(format!("tokuly-test-{}-{n}", std::process::id()))
+    static CONNECTIONS: RefCell<Connections> = {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        RefCell::new(Connections { name: format!("tokuly-test-{}-{n}", std::process::id()), seat: None })
     };
 }
 
 impl Drop for Connections {
     fn drop(&mut self) {
-        FINISHED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(std::mem::take(&mut self.0));
+        if let Some(seat) = self.seat.take() {
+            let test = std::thread::current().name().unwrap_or("?").to_owned();
+            let finished = Finished { name: std::mem::take(&mut self.name), test, _seat: seat };
+            // Without the thread that closes them the process is ending, and its connections with it.
+            let _ = FINISHED.get().expect("testkit: started with the first seat").send(finished);
+        }
     }
+}
+
+/// Before the test running on this thread connects: waits until the server has
+/// room for it.
+pub(crate) async fn admit(base: &Config, machine: &Machine) {
+    if CONNECTIONS.with_borrow(|connections| connections.seat.is_some()) {
+        return;
+    }
+    FINISHED.get_or_init(|| {
+        let (finished, tests) = mpsc::channel();
+        let url = base.database_url.clone();
+        std::thread::spawn(move || close_finished(&url, &tests));
+        finished
+    });
+    let seat = machine.seat(|| max_connections(base)).await;
+    CONNECTIONS.with_borrow_mut(|connections| connections.seat = Some(seat));
+}
+
+async fn max_connections(base: &Config) -> usize {
+    let mut admin = admin(base).await.unwrap_or_else(|e| unreachable_server(&e));
+    let setting: String =
+        sqlx::query_scalar("SHOW max_connections").fetch_one(&mut admin).await.expect("testkit: max_connections");
+    let _ = admin.close().await;
+    setting.parse().expect("testkit: a number of connections")
 }
 
 /// `url` with the `application_name` of the test running on this thread.
 pub(crate) fn of_this_test(url: &str) -> String {
-    CONNECTIONS.with(|connections| {
-        format!("{url}{}application_name={}", if url.contains('?') { '&' } else { '?' }, connections.0)
-    })
+    let name = CONNECTIONS.with_borrow(|connections| connections.name.clone());
+    format!("{url}{}application_name={name}", if url.contains('?') { '&' } else { '?' })
 }
 
-/// Closes the connections that tests which ended since the last call left open.
-/// Best effort: what stays open goes with the process.
-pub(crate) async fn close_finished(pool: &sqlx::PgPool) {
-    let finished = std::mem::take(&mut *FINISHED.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
-    if finished.is_empty() {
-        return;
+/// A test whose thread ended.
+struct Finished {
+    name: String,
+    test: String,
+    /// Given back when this is dropped.
+    _seat: Seat,
+}
+
+static FINISHED: OnceLock<mpsc::Sender<Finished>> = OnceLock::new();
+
+/// Closes what finished tests left open and gives their seats back, for as
+/// long as the process lives.
+fn close_finished(url: &str, tests: &mpsc::Receiver<Finished>) {
+    while let Ok(first) = tests.recv() {
+        let batch: Vec<Finished> = std::iter::once(first).chain(tests.try_iter()).collect();
+        let names: Vec<String> = batch.iter().map(|test| test.name.clone()).collect();
+        // While the server does not answer, the connections may still be there: so are the seats.
+        let closed = loop {
+            match crate::env::block_on(close(url, &names)) {
+                Ok(closed) => break closed,
+                Err(_) => std::thread::sleep(Duration::from_millis(100)),
+            }
+        };
+        for test in &batch {
+            let open = closed.iter().filter(|name| **name == test.name).count();
+            if open > machine::OF_A_TEST {
+                eprintln!(
+                    "testkit: {} held {open} connections to PostgreSQL; a test has room for {}, three cores",
+                    test.test,
+                    machine::OF_A_TEST
+                );
+            }
+        }
     }
-    let _ = sqlx::query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ANY($1)")
-        .bind(finished)
-        .execute(pool)
-        .await;
 }
 
-/// Drops the databases of stale runs; returns how many.
-pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
+/// Closes the connections of these names, waits until they are gone, and
+/// returns whose each was.
+async fn close(url: &str, names: &[String]) -> sqlx::Result<Vec<String>> {
+    let mut admin = PgConnection::connect(url).await?;
+    // Closed in the list of what is selected, which is worked out for the rows
+    // that the condition let through; within the condition it could come first.
+    let closed: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT application_name, pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ANY($1)",
+    )
+    .bind(names)
+    .fetch_all(&mut admin)
+    .await?;
+    // Asked here: the server's own waiting looks once in a tenth of a second, connection by connection.
+    while sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = ANY($1))")
+        .bind(names)
+        .fetch_one(&mut admin)
+        .await?
+    {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let _ = admin.close().await;
+    Ok(closed.into_iter().map(|(name, _)| name).collect())
+}
+
+fn unreachable_server(error: &dyn std::fmt::Display) -> ! {
+    panic!(
+        "testkit: cannot connect to PostgreSQL at TOKULY_DATABASE_URL ({error}). Start the dev infrastructure: \
+         tools/dev/infra.sh up && eval \"$(tools/dev/infra.sh env)\"{}",
+        who_connects(&error.to_string())
+    )
+}
+
+/// Whose connections a server on this machine has, when it refused one more
+/// with this error; nothing for other errors. Read from the names its
+/// processes carry, since it answers no question any more.
+pub(crate) fn who_connects(error: &str) -> String {
+    if !["too many clients", "remaining connection slots"].iter().any(|full| error.contains(full)) {
+        return String::new();
+    }
+    let processes = std::process::Command::new("ps").args(["-axww", "-o", "command="]).output();
+    let processes = processes.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
+    format!(". Its connections by database: {}", connections_by_database(&processes))
+}
+
+/// `tokuly_dev 22, tokuly_test_1795702429_ab12cd 6`, from processes named
+/// `postgres: <user> <database> <host>(<port>) <state>`.
+fn connections_by_database(processes: &str) -> String {
+    let mut databases = BTreeMap::<&str, usize>::new();
+    for process in processes.lines().filter_map(|line| line.strip_prefix("postgres: ")) {
+        if let [_user, database, client, ..] = process.split(' ').collect::<Vec<_>>()[..]
+            && (client.ends_with(')') || client == "[local]")
+        {
+            *databases.entry(database).or_default() += 1;
+        }
+    }
+    let databases: Vec<String> = databases.into_iter().map(|(name, count)| format!("{name} {count}")).collect();
+    databases.join(", ")
+}
+
+/// Drops the databases of runs that are gone; returns how many.
+pub(crate) async fn sweep(cfg: &Config, gone: &Gone) -> anyhow::Result<usize> {
     let mut admin = admin(cfg).await?;
     let names: Vec<String> = sqlx::query_scalar("SELECT datname FROM pg_database WHERE starts_with(datname, $1)")
         .bind(HEAD)
         .fetch_all(&mut admin)
         .await?;
     let mut dropped = 0;
-    for name in names.iter().filter(|name| run::is_stale(name, HEAD, '_', now)) {
+    for name in names.iter().filter(|name| gone.has(name, HEAD, '_')) {
         // Another binary starting at the same moment may drop it first.
         if drop_database(&mut admin, name).await.is_ok() {
             dropped += 1;
@@ -167,7 +292,10 @@ pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::{env::base_config, run::STALE_AFTER};
+    use crate::{
+        env::base_config,
+        run::{self, STALE_AFTER},
+    };
 
     #[test]
     fn database_name_is_swapped_in_urls() {
@@ -187,6 +315,16 @@ pub(crate) mod tests {
         // Not a migration of any domain, whatever a test asks for.
         assert!(!in_range("notes.sql", "chat"));
         assert!(!in_range("draft_chat.sql", "0600"));
+    }
+
+    #[test]
+    fn a_full_server_s_connections_are_told_by_database() {
+        let processes = "postgres: checkpointer \npostgres: logical replication launcher \n\
+                         postgres: tokuly tokuly_dev 127.0.0.1(50123) idle\n\
+                         postgres: tokuly tokuly_dev 127.0.0.1(50124) SELECT\n\
+                         postgres: tokuly tokuly [local] idle\nvim postgres: a b c(1)\n";
+        assert_eq!(connections_by_database(processes), "tokuly 1, tokuly_dev 2");
+        assert_eq!(who_connects("connection refused"), "");
     }
 
     pub(crate) async fn exists(cfg: &Config, name: &str) -> bool {
@@ -228,7 +366,7 @@ pub(crate) mod tests {
         for name in [&stale, &live, &foreign] {
             create_empty(&cfg, name).await;
         }
-        sweep(&cfg, now).await.unwrap();
+        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
         assert!(!exists(&cfg, &stale).await);
         assert!(exists(&cfg, &live).await);
         assert!(exists(&cfg, &foreign).await);

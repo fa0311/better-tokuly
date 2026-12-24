@@ -5,12 +5,13 @@
 # path. What changes the device for everyone waits for the lock, as `android.sh use` does:
 #   adb install / install-multiple / install-multi-package / uninstall,
 #   adb shell pm … / shell cmd package …, adb emu kill / reboot,
+#   adb reverse (which server every app on the device reaches; not `--list`),
 #   adb shell setprop ctl.* (restarts a system service: `ctl.restart zygote` restarts the whole
 #   Android runtime), adb shell am force-stop, adb shell input (taps and keys in whatever is on
 #   screen), adb root / unroot / kill-server (they drop every agent's connection);
 #   maestro test / record.
 # Whoever holds the lock writes who they are into the lock file (`android.sh status` shows it).
-# Anything else (adb devices, shell getprop, reverse, logcat, maestro --version) runs at once.
+# Anything else (adb devices, shell getprop, logcat, maestro --version) runs at once.
 # Inside `android.sh use` (or a call already holding it) the lock is held: TOKULY_EMULATOR_LOCK=held.
 set -euo pipefail
 self=$(readlink -f "$0")
@@ -38,6 +39,7 @@ changes_device() {
         install | install-multiple | install-multi-package | uninstall) return 0 ;;
         reboot | root | unroot | kill-server) return 0 ;;
         emu) [ "${2:-}" = kill ] ;;
+        reverse) [ "${2:-}" != --list ] ;;
         shell)
           shift
           while [ "${1:-}" = "-t" ] || [ "${1:-}" = "-T" ] || [ "${1:-}" = "-x" ] || [ "${1:-}" = "-n" ]; do shift; done
