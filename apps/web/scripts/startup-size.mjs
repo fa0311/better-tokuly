@@ -95,6 +95,10 @@
  * what the map needs before that is 0.9 kB (hearing a press, opening either panel), and the root
  * 0.4 kB (an overlay's address, the way from a place's name to the map). They are at 1087.8 and
  * 269.4 kB; the budgets are the next 5 kB: 1090 and 270 kB.
+ * The create button (#2225) is in the frame of every page: the button, its store and what a page says
+ * it is about, 1.0 kB of a signed-in page (209.5 kB). Its sheet and the forms it opens load with the first
+ * press; what the sheet shares with the map's cards is in a file of its own now, which packs less
+ * well. The map is at 1088.9 kB (1087.8 before), within its budget.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

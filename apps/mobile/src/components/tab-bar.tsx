@@ -1,16 +1,18 @@
 import type { BottomTabBarProps } from "expo-router/build/layouts/Tabs";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace } from "#/components/identity";
 import { useKeyboardVisible } from "#/components/keyboard";
+import { CreateButton } from "#/features/create/create-button";
 import { useMe } from "#/features/session/store";
 import { sticker, useTheme } from "#/lib/theme";
 
 /**
  * The primary items in the web's phone chrome: one icon-only pill, the same on every tab. Over
  * the map it floats (the map shows around it); under every other tab it is docked on the page's
- * colour and takes its own height, so nothing of a list or a composer is ever under it.
+ * colour and takes its own height, so nothing of a list or a composer is ever under it. The create
+ * button stands beside the pill, in one spot on every tab.
  */
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors } = useTheme();
@@ -24,12 +26,21 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   const floating = state.routes[state.index]?.name === "map";
   return (
     <View
+      testID="tab-bar"
       pointerEvents="box-none"
       style={[
         floating
-          ? [StyleSheet.absoluteFill, { justifyContent: "flex-end" as const, zIndex: 30 }]
+          ? { position: "absolute" as const, bottom: 0, left: 0, right: 0, zIndex: 30 }
           : { paddingTop: 6, backgroundColor: colors.bg },
-        { alignItems: "center", paddingHorizontal: 12, paddingBottom: insets.bottom + 8 },
+        // One row either way, so that the button is in the same spot on every tab.
+        {
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingBottom: insets.bottom + 8,
+        },
       ]}
     >
       <View
@@ -37,6 +48,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
         style={[
           sticker(colors, "sm"),
           {
+            flexShrink: 1,
             width: "100%",
             maxWidth: 320,
             flexDirection: "row",
@@ -138,6 +150,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
           );
         })}
       </View>
+      <CreateButton />
     </View>
   );
 }

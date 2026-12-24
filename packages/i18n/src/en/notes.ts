@@ -159,7 +159,6 @@ export default {
       },
     },
     open: "Write a note",
-    openHint: "Write a note (N)",
     title: { new: "Write a note", reply: "Reply", quote: "Quote" },
     placeholder: "What are you up to?",
     replyPlaceholder: "Write your reply!",
@@ -238,7 +237,6 @@ export default {
   tag: {
     title: "Hashtag",
     count: "{{count}} notes",
-    post: "Post with this tag",
     empty: "No notes with #{{tag}} yet",
     emptyBody: "Write the first note with this tag!",
     first: "Write the first note",

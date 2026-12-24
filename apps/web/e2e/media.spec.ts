@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { addMediaSheet, chooseFromLibrary, mediaEditor } from "./media";
 import { discPicture } from "./pictures";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import { type Account, befriend, createAccount, expect, make, rpc, test } from "./support";
 
 // Adding media is the same on every surface: one sheet (撮る, ライブラリから選ぶ, ファイル), the
 // general camera and the editor. Chrome's fake camera stands in for the device's. Launch options
@@ -73,7 +73,7 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
 }) => {
   await agreeToNoteRules(request, me);
   await page.goto("/notes?tab=home");
-  await page.getByRole("button", { name: "ノートを書く", exact: true }).last().click();
+  await make(page, "ノートを書く");
   await page.getByRole("button", { name: "写真・動画をつける" }).click();
 
   // The sheet says what the note takes before anything is chosen.

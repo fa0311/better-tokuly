@@ -1,7 +1,7 @@
 import type { notes } from "@tokuly/api";
 import { toMillis } from "@tokuly/api";
 import { lightFormat } from "date-fns";
-import { ChevronLeft, ChevronRight, Eye, Images, Plus, Sparkles, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Images, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -50,20 +50,7 @@ export function StoryArchiveScreen() {
     me?.user && openStoryViewer([{ user: me.user, stories }], { storyId: story.id });
 
   return (
-    <Page
-      title={t("archive.title")}
-      back="/me"
-      actions={
-        <Button
-          size="sm"
-          variant="lime"
-          icon={<Plus className="size-4" strokeWidth={3} />}
-          onClick={() => setCreating(true)}
-        >
-          {t("archive.add")}
-        </Button>
-      }
-    >
+    <Page title={t("archive.title")} back="/me">
       <section
         className="sticker rounded-card bg-surface p-4"
         aria-label={t("archive.calendar")}

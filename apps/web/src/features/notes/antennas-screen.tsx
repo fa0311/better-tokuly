@@ -15,7 +15,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
 import { antennaClient, useAntenna, useAntennas } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
-import { ComposeButton, NotesPage } from "./shell";
+import { NotesPage, useNotesFrom } from "./shell";
 import { noteAge } from "./time";
 import { Timeline, type TimelineHandle } from "./timeline";
 
@@ -116,6 +116,7 @@ export function AntennasScreen() {
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const { t } = useTranslation("notelists");
   const timeline = useRef<TimelineHandle>(null);
+  useNotesFrom();
   const query = useAntenna(antennaId);
   const summary = useAntennaSummary();
   const antenna = query.data;
@@ -170,7 +171,6 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
           />
         }
       />
-      <ComposeButton />
     </NotesPage>
   );
 }

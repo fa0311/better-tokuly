@@ -20,9 +20,11 @@ env:
 - tapOn: { id: "section-video" }
 - assertVisible: { id: "video-library" }
 - tapOn: { id: "section-live" }
-- assertVisible: { id: "live-go-live" }
+- assertVisible: { id: "live-browse" }
 - tapOn: { id: "section-shorts" }
-- tapOn: { id: "shorts-new" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: short }
 - tapOn: { id: "short-pick" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
@@ -52,8 +54,9 @@ env:
 - extendedWaitUntil:
     visible: "(アップしたよ！.*|Uploaded!.*)"
     timeout: 90000
+# The filters above the list have the same words as the state of a short, so it is found by its id.
 - extendedWaitUntil:
-    notVisible: "(処理中|Processing)"
+    visible: { id: "my-short-state-published" }
     timeout: 120000
 
 # Someone else, on the same phone: the for-you feed has the short.

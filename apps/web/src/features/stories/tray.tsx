@@ -1,5 +1,4 @@
 import type { common, notes } from "@tokuly/api";
-import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -41,8 +40,8 @@ const toViewerReel = (reel: notes.StoryReel): ViewerReel => ({
 });
 
 /**
- * The story tray above the home timeline: the viewer's own reel first (with
- * the button that posts a story), then friends — those with something
+ * The story tray above the home timeline: the viewer's own reel first (it
+ * posts the first one), then friends — those with something
  * unseen before the rest. A tap plays from that person on.
  */
 export function StoryTray() {
@@ -66,7 +65,7 @@ export function StoryTray() {
       data-testid="story-tray"
     >
       <ul className="scrollbar-none flex gap-2.5 overflow-x-auto px-3 pt-1 pb-1.5 sm:px-4">
-        <li className="relative shrink-0">
+        <li className="shrink-0">
           <button
             type="button"
             onClick={() => (own ? play(own) : setCreating(true))}
@@ -80,15 +79,6 @@ export function StoryTray() {
             <span className="w-full truncate text-center text-xs font-bold text-ink-soft">
               {own ? t("tray.mine") : t("tray.add")}
             </span>
-          </button>
-          <button
-            type="button"
-            aria-label={t("tray.add")}
-            onClick={() => setCreating(true)}
-            className="sticker-sm pressable absolute top-[2.9rem] right-0 grid size-7 place-items-center rounded-full bg-lime text-[#17122b]"
-            data-testid="story-add"
-          >
-            <Plus className="size-4" strokeWidth={3.5} />
           </button>
         </li>
         {tray.isPending &&

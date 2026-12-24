@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import { type Account, createAccount, expect, pressInToast, rpc, test } from "./support";
+import { type Account, createAccount, expect, make, pressInToast, rpc, test } from "./support";
 
 interface Point {
   lat: number;
@@ -328,7 +328,7 @@ test("checking in says that it looks for the position, and can look again when i
     };
   });
   await page.goto("/places");
-  await page.getByRole("button", { name: "ここでチェックイン" }).click();
+  await make(page, "チェックイン");
   const dialog = page.getByRole("dialog", { name: "チェックイン" });
   const submit = dialog.getByRole("button", { name: "チェックイン！" });
   await expect(dialog.getByText("現在地をさがしてるよ")).toBeVisible();
@@ -357,7 +357,7 @@ test("checking in here uses the current position and shows on the map and in tod
   me,
 }) => {
   await page.goto("/places");
-  await page.getByRole("button", { name: "ここでチェックイン" }).click();
+  await make(page, "チェックイン");
   const dialog = page.getByRole("dialog", { name: "チェックイン" });
   await expect(dialog.getByRole("button", { name: "いまここ(渋谷区)" })).toHaveAttribute(
     "aria-pressed",

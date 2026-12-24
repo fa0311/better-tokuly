@@ -732,3 +732,13 @@ export async function openSettingsRow(page: Page, group: string, name: RegExp): 
   await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
   await page.getByRole("main").getByRole("navigation").last().getByRole("link", { name }).click();
 }
+
+/** The create button of the frame: in the rail on a wide screen, beside the tabs on a phone. */
+export const createButton = (page: Page): Locator =>
+  page.getByTestId("create").filter({ visible: true });
+
+/** Starts something from the create sheet, by the name it has there. */
+export async function make(page: Page, name: string): Promise<void> {
+  await createButton(page).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}

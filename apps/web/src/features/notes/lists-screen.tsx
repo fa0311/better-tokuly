@@ -44,7 +44,7 @@ import {
   useUserSearch,
 } from "./lists-api";
 import { LISTS_NS, ListEditor } from "./lists-editor";
-import { ComposeButton, NotesPage } from "./shell";
+import { NotesPage, useNotesFrom } from "./shell";
 import { Timeline, type TimelineHandle } from "./timeline";
 
 type ListsTab = "mine" | "followed" | "containing";
@@ -226,6 +226,7 @@ export function ListScreen({ listId }: { listId: string }) {
   const me = useMe()?.user?.id;
   const timeline = useRef<TimelineHandle>(null);
   const [tab, setTab] = useState<ListTab>("timeline");
+  useNotesFrom();
   const query = useList(listId);
   const list = query.data;
 
@@ -287,7 +288,6 @@ export function ListScreen({ listId }: { listId: string }) {
           )}
         </>
       )}
-      <ComposeButton />
     </NotesPage>
   );
 }

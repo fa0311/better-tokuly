@@ -156,7 +156,6 @@ export default {
       },
     },
     open: "ノートを書く",
-    openHint: "ノートを書く (N)",
     title: { new: "ノートを書く", reply: "返信する", quote: "引用する" },
     placeholder: "今何してる？",
     replyPlaceholder: "返信を書こう！",
@@ -234,7 +233,6 @@ export default {
   tag: {
     title: "ハッシュタグ",
     count: "{{count}}件のノート",
-    post: "このタグでノート",
     empty: "#{{tag}} のノートはまだないよ",
     emptyBody: "このタグの最初のノートを書いてみよう！",
     first: "最初のノートを書く",

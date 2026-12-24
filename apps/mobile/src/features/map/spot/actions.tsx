@@ -1,13 +1,13 @@
 import { common, type geo } from "@tokuly/api";
 import { type Offers, offers } from "@tokuly/core/actions";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
+import type { PlaceStart } from "@tokuly/core/notes";
 import { mayNamePlace, visibilityKey } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
 import { composeHref, placeParams } from "#/features/notes/compose-href";
-import type { NotePlace } from "#/features/notes/place-field";
 import { useSavePlace } from "#/features/places/data";
 import { useMe } from "#/features/session/store";
 import { useLocations } from "../locations-store";
@@ -23,7 +23,7 @@ export interface SpotActions {
 const ON_MAP = { surface: "mapCard", client: "app" } as const;
 
 /** The composer with this place in the note already. */
-const writeNote = (place: NotePlace) => () => router.push(composeHref(placeParams(place)) as Href);
+const writeNote = (place: PlaceStart) => () => router.push(composeHref(placeParams(place)) as Href);
 
 function useWayThere(to: TripTarget, name: string): { open(): void; sheet: ReactNode } {
   const [visible, setVisible] = useState(false);

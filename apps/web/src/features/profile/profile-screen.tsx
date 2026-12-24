@@ -19,6 +19,7 @@ import {
   ProfileTabs,
 } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
+import { useCreateSubject } from "#/features/create/store";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard, useSlotMenu } from "#/features/engagement";
 import { ActionButtons, ActionMain } from "#/features/engagement/action-buttons";
@@ -93,6 +94,7 @@ function PersonProfile({
   // Count the visit once per open profile (the server de-duplicates per day); a guest's is not counted.
   const userId = user.id;
   const guest = useGuest();
+  useCreateSubject(() => (isFriend ? { friend: user } : {}));
   useEffect(() => {
     if (!isSelf && !guest)
       void profileClient()

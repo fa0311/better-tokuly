@@ -92,7 +92,9 @@ env:
 
 # A note of my own with a poll: it is on top of my timeline right away.
 - runFlow: ../subflows/back.yaml
-- tapOn: { id: "notes-compose" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: note }
 - tapOn: { id: "note-text" }
 - inputText: ${output.mine}
 - tapOn: { id: "note-add-poll" }
@@ -111,7 +113,9 @@ env:
 - assertVisible: { id: "story-tray" }
 
 # A note for later: it goes to the drafts with its time instead of the timeline.
-- tapOn: { id: "notes-compose" }
+- runFlow:
+    file: ../subflows/create.yaml
+    env: { WHAT: note }
 - tapOn: { id: "note-text" }
 - inputText: "later"
 - tapOn: { id: "note-add-schedule" }

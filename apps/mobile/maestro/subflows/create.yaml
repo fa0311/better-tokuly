@@ -1,0 +1,10 @@
+appId: app.tokuly.mobile
+name: Start something from the create button
+---
+# WHAT is an action of the subject "me" (`packages/core/src/actions`): note, story, short, live,
+# moment, checkIn, plan, hangout or video.
+- tapOn: { id: "create" }
+- extendedWaitUntil:
+    visible: { id: "sheet-${WHAT}" }
+    timeout: 10000
+- tapOn: { id: "sheet-${WHAT}" }

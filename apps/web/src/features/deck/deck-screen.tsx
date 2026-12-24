@@ -1,11 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Columns3, Feather, Keyboard, Plus, Settings } from "lucide-react";
+import { Columns3, Keyboard, Plus, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { EmptyState, Page, PageHeader } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
+import { CreateSubjectContext } from "#/features/create/store";
 import { openCompose } from "#/features/notes";
 import { SCREEN_KEYS, useHotkeys } from "#/lib/hotkeys";
 import { useTranslation } from "#/lib/use-translation";
@@ -227,15 +228,6 @@ function Deck({
         actions={
           <>
             <Button
-              variant="lime"
-              size="sm"
-              icon={<Feather className="size-4" />}
-              aria-keyshortcuts="N"
-              onClick={() => openCompose()}
-            >
-              {t("compose")}
-            </Button>
-            <Button
               size="sm"
               icon={<Plus className="size-4" />}
               aria-keyshortcuts="A"
@@ -281,34 +273,37 @@ function Deck({
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
-          <Sortable
-            items={columns}
-            getKey={(column) => column.id}
-            onReorder={(next) =>
-              change((current) =>
-                withOrder(
-                  current,
-                  next.map((column) => column.id),
-                ),
-              )
-            }
-            className="flex h-full w-max gap-1 p-3 pr-6"
-            itemClassName="h-full shrink-0"
-          >
-            {(column, state) => (
-              <ColumnFrame
-                column={column}
-                position={columns.indexOf(column)}
-                count={columns.length}
-                grip={state.grip}
-                dragging={state.dragging}
-                onMove={(by) => moveColumn(column.id, by)}
-                onRemove={() => removeColumn(column)}
-                onWidth={(width) => change((current) => withWidth(current, column.id, width))}
-                onRetitle={(title) => change((current) => withTitle(current, column.id, title))}
-              />
-            )}
-          </Sortable>
+          {/* What is made from the deck is about none of its columns. */}
+          <CreateSubjectContext value={false}>
+            <Sortable
+              items={columns}
+              getKey={(column) => column.id}
+              onReorder={(next) =>
+                change((current) =>
+                  withOrder(
+                    current,
+                    next.map((column) => column.id),
+                  ),
+                )
+              }
+              className="flex h-full w-max gap-1 p-3 pr-6"
+              itemClassName="h-full shrink-0"
+            >
+              {(column, state) => (
+                <ColumnFrame
+                  column={column}
+                  position={columns.indexOf(column)}
+                  count={columns.length}
+                  grip={state.grip}
+                  dragging={state.dragging}
+                  onMove={(by) => moveColumn(column.id, by)}
+                  onRemove={() => removeColumn(column)}
+                  onWidth={(width) => change((current) => withWidth(current, column.id, width))}
+                  onRetitle={(title) => change((current) => withTitle(current, column.id, title))}
+                />
+              )}
+            </Sortable>
+          </CreateSubjectContext>
         </div>
       )}
 

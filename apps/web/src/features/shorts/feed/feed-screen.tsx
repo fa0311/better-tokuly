@@ -134,11 +134,6 @@ export function FeedScreen({
             }
             actions={[
               {
-                label: t("bar.post"),
-                icon: <Plus />,
-                onSelect: () => void navigate({ to: "/shorts/new" }),
-              },
-              {
                 label: t("bar.saved"),
                 icon: <Bookmark />,
                 onSelect: () => void navigate({ to: "/shorts/saved" }),

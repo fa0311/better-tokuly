@@ -4,7 +4,16 @@ import { shorts, video } from "@tokuly/api";
 import { answerChecks, CHECK } from "./checked";
 import { keepAsIs } from "./media";
 import { discPicture, uploadPicture } from "./pictures";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  make,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 /**
@@ -82,7 +91,7 @@ test("a picture in the note composer says that it is being checked, and that it 
   );
   await page.clock.install();
   await page.goto("/notes?tab=home");
-  await page.getByRole("button", { name: "ノートを書く" }).first().click();
+  await make(page, "ノートを書く");
   await page
     .getByTestId("note-files")
     .setInputFiles([discPicture("one.png"), discPicture("two.png", [79, 195, 255])]);
@@ -119,7 +128,7 @@ test("a picture only for chosen people says so while the note is for everyone, a
     () => CHECK.chosenOnly,
   );
   await page.goto("/notes?tab=home");
-  await page.getByRole("button", { name: "ノートを書く" }).first().click();
+  await make(page, "ノートを書く");
   await page
     .getByTestId("note-files")
     .setInputFiles([discPicture("one.png"), discPicture("two.png", [79, 195, 255])]);

@@ -246,7 +246,7 @@ test("a countdown is created, pinned to the profile, and friends see it there", 
   await befriend(request, me, friend);
 
   await page.goto("/plans?tab=moments");
-  await page.getByRole("button", { name: "つくる", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "つくる", exact: true }).click();
   await page.getByRole("button", { name: /テスト/ }).click();
   await page.getByLabel("なんの日？").fill("期末テスト");
   await page.getByLabel("その日").fill(tokyoDay(12));

@@ -142,7 +142,7 @@ test("a token is created, shown once, limited to its scopes, and stops when revo
   await page.goto("/developers/tokens");
   await expect(page.getByText("トークンはまだないよ")).toBeVisible();
 
-  await page.getByRole("button", { name: "つくる", exact: true }).first().click();
+  await page.getByRole("main").getByRole("button", { name: "つくる", exact: true }).first().click();
   await page.getByLabel("なまえ").fill("テスト用スクリプト");
   // Location sits on its own, with a warning.
   await expect(page.getByText("ほんとうに必要なときだけオンにしてね")).toBeVisible();
@@ -452,7 +452,7 @@ test("a bot gets an account and a token of its own, and can be switched off", as
 }) => {
   const handle = `bot_${randomBytes(4).toString("hex")}`;
   await page.goto("/developers/bots");
-  await page.getByRole("button", { name: "つくる", exact: true }).first().click();
+  await page.getByRole("main").getByRole("button", { name: "つくる", exact: true }).first().click();
   await page.getByLabel("ハンドル").fill(handle);
   await page.getByLabel("なまえ").fill("おしらせBot");
   await page.getByRole("button", { name: "Botをつくる" }).click();

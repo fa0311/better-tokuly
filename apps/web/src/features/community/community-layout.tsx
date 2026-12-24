@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { useCreateSubject } from "#/features/create/store";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -27,6 +28,7 @@ export function CommunityLayout({ handle }: { handle: string }) {
   const readable = canRead(community ?? undefined, roles);
   const communityId = community?.id;
   const refetch = query.refetch;
+  useCreateSubject(() => (readable ? { community: community?.handle } : {}));
 
   // Board and calendar events of this community arrive while one of its pages is open.
   useEffect(() => {

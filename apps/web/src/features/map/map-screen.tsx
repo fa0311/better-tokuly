@@ -6,6 +6,7 @@ import {
   fanOffset,
   ghostRuleFor,
   ghostSummary,
+  hereOnMap,
   isBlurred,
   type MapSubject,
   openStack,
@@ -18,6 +19,7 @@ import {
   sosUserIds,
 } from "@tokuly/core/map";
 import type { MapPanelId } from "@tokuly/core/navigation";
+import { mayNamePlace } from "@tokuly/core/places";
 import { readStorage } from "@tokuly/core/stored";
 import {
   BellRing,
@@ -41,6 +43,7 @@ import { onDemand } from "#/components/on-demand";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
+import { useCreateSubject } from "#/features/create/store";
 import { openQuickSearch } from "#/features/search";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
@@ -193,6 +196,7 @@ export function MapScreen({
         <MapView initialCenter={view.center} initialZoom={view.zoom}>
           <Camera centerOnFirstFix={!view.remembered} />
           <RememberView />
+          <CreateHere />
           <FriendLayer />
           <TripLayer />
           <OwnMarker />
@@ -323,6 +327,33 @@ function RememberView() {
       map.off("moveend", save);
     };
   }, [map]);
+  return null;
+}
+
+/**
+ * What is made from the map is for what it is about right now: the friend whose sheet is open, the
+ * place or the point whose sheet is open, else the spot in the middle of what can be seen.
+ */
+function CreateHere() {
+  const map = useMap();
+  const friends = useFriendsById();
+  const myId = useMe()?.user?.id;
+  useCreateSubject(() => {
+    const { stack } = useMapUi.getState();
+    const top = stack.at(-1);
+    if (top?.kind === "friend" || top?.kind === "story")
+      return { friend: friends[top.userId]?.user };
+    if (top?.kind === "place") {
+      const { id, name, center } = top.place;
+      // A place whose name is not for others (one's home) is not written into anything.
+      return center && mayNamePlace(top.place, myId)
+        ? { here: { lat: center.lat, lng: center.lng, name, placeId: id } }
+        : {};
+    }
+    if (top?.kind === "point") return { here: top.point };
+    if (top) return {};
+    return { here: hereOnMap(map.getCenter(), map.getZoom()) };
+  });
   return null;
 }
 

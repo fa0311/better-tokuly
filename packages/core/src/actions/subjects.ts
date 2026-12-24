@@ -18,6 +18,17 @@ export interface Point {
 /** The kinds of post, as their pages are told apart. */
 export type PostKind = "note" | "short" | "video" | "stream" | "story" | "moment";
 
+/** What the create sheet fills in: what the person is looking at. At most one of these. */
+export interface MeNow {
+  /** What the map looks at (`hereOnMap`), or a place open on it. */
+  here?: Point & { name?: string; placeId?: string };
+  friend?: { id: string; handle: string };
+  /** A group chat, by its conversation. */
+  group?: string;
+  /** A community, by its handle. */
+  community?: string;
+}
+
 /** What identifies each subject: enough to lead somewhere with it filled in. */
 export interface Subjects {
   /** A person: a friend, or a stranger on their profile (`said.relationship`). */
@@ -25,8 +36,8 @@ export interface Subjects {
   place: { id: string };
   /** A point on the map nobody named. */
   point: Point & { name?: string };
-  /** The viewer, now: the create sheet. */
-  me: Record<never, never>;
+  /** The viewer, now: the create sheet, with what the page it was opened on is about. */
+  me: MeNow;
   post: {
     kind: PostKind;
     id: string;
@@ -93,7 +104,13 @@ export interface Said {
     own?: OwnPosition;
   };
   point: { own?: OwnPosition };
-  me: Record<never, never>;
+  /** Read when the sheet opens; until it is known nothing is refused. */
+  me: {
+    /** `MomentsService/GetToday`. */
+    today?: Pick<moments.GetTodayResponse, "day" | "posted">;
+    /** The hangouts the viewer owns (`ListHangouts`), and the most one may (`GetSpacesConfig`). */
+    hangouts?: { owned: number; most: number };
+  };
   post: {
     /** `Moment.mine`; for the rest the author is the viewer. */
     mine: boolean;
@@ -325,15 +342,46 @@ const POINT: readonly Action<"point">[] = [
   { id: "showOnMap", path: (point) => address("/map", { at: latLng(point) }) },
 ];
 
-/** Nothing here depends on the viewer in a lasting way; a missing channel is made on the way. */
+/** One a day, once its prompt has come. */
+const momentNow = ({ today }: Said["me"]): Answer => {
+  if (!today) return true;
+  if (!today.day) return { key: "errors:NO_PROMPT_YET" };
+  return today.posted ? { key: "errors:ALREADY_POSTED" } : true;
+};
+
+/**
+ * Everything one can make, for everyone: no account is without one of these for good (a missing
+ * channel is made on the way). Only a note, a plan and a check-in take a place of their choosing.
+ */
 const ME: readonly Action<"me">[] = [
+  // `NoteService/CreateNote`
   { id: "note" },
-  { id: "story", waits: { web: 2225 } },
+  // `StoryService/CreateStory`
+  { id: "story" },
   { id: "short", path: () => "/shorts/new" },
   { id: "live", path: () => "/studio/live/new" },
-  { id: "moment", path: () => "/moments/camera" },
-  { id: "plan", path: () => "/plans/new" },
-  { id: "hangout", waits: both(2225) },
+  { id: "moment", path: () => "/moments/camera", allowed: momentNow },
+  // `PlaceService/CheckIn`, where the person is, whatever the map looks at.
+  { id: "checkIn" },
+  {
+    id: "plan",
+    path: ({ here, friend, group, community }) =>
+      address("/plans/new", {
+        invite: friend?.id,
+        handle: friend?.handle,
+        group,
+        community,
+        place: here?.placeId,
+        at: here?.placeId ? undefined : latLng(here),
+        name: here?.placeId ? undefined : here?.name,
+      }),
+  },
+  {
+    // `HangoutService/CreateHangout`
+    id: "hangout",
+    allowed: ({ hangouts }) =>
+      hangouts && hangouts.owned >= hangouts.most ? { key: "errors:TOO_MANY_HANGOUTS" } : true,
+  },
   { id: "video", path: () => "/studio/upload" },
 ];
 

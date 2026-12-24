@@ -3,11 +3,10 @@ import { live, video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { router, Stack } from "expo-router";
-import { Gift, Video } from "lucide-react-native";
+import { Gift } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -70,14 +69,6 @@ export function BrowseLiveScreen({ inWatchTab = false }: { inWatchTab?: boolean 
       >
         <Gift size={22} color={colors.ink} />
       </Pressable>
-      <Button
-        testID="live-go-live"
-        size="sm"
-        icon={<Video size={16} color={colors["on-brand"]} />}
-        onPress={() => router.push("/studio/live/new")}
-      >
-        {t("browse.goLive")}
-      </Button>
     </View>
   );
 

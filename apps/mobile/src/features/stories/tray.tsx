@@ -1,6 +1,5 @@
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
-import { Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { nameOf, UserFace, UserName } from "#/components/identity";
@@ -51,7 +50,7 @@ function Ring({ reel, mine }: { reel: notes.StoryReel; mine: boolean }) {
 }
 
 /**
- * The row of rings: the viewer's own first (or a "+" to leave one), then
+ * The row of rings: the viewer's own first (or the way to leave one), then
  * friends with stories they have not watched, then the rest. A ring opens
  * the viewer, which plays on through the row.
  */
@@ -94,15 +93,6 @@ export function StoryTray() {
             </Text>
           </Pressable>
         )}
-        <Pressable
-          testID="story-new"
-          accessibilityRole="button"
-          accessibilityLabel={t("tray.add")}
-          onPress={() => router.push("/stories/new")}
-          className="absolute top-12 right-1 rounded-full border-2 border-surface bg-brand p-0.5"
-        >
-          <Plus color="white" size={16} strokeWidth={3} />
-        </Pressable>
       </View>
       {tray.isPending &&
         [0, 1, 2].map((index) => (

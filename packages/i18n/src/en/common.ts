@@ -92,7 +92,7 @@ export default {
   },
   actions: {
     clearText: "Clear",
-    createMedia: "Post or go live",
+    create: "Create",
     ok: "OK",
     cancel: "Cancel",
     close: "Close",
