@@ -13,7 +13,10 @@
 //! share of the host's own server. Over all requesters one host is asked
 //! at most [`FETCHES_PER_HOST_TOTAL`] times a minute, so no sender with
 //! many addresses can make this server hammer a third one.
-use std::{net::IpAddr, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    time::Duration,
+};
 
 use axum::http::Method;
 use icu_properties::{
@@ -22,7 +25,7 @@ use icu_properties::{
 };
 use serde_json::Value;
 use sqlx::PgConnection;
-use tokuly_core::{egress, prelude::*, proxies};
+use tokuly_core::{egress, host::Site, prelude::*, proxies};
 use tokuly_media::remote::{self as remote_files, Kind};
 use unicode_properties::{GeneralCategory, UnicodeEmoji, UnicodeGeneralCategory};
 use unicode_segmentation::UnicodeSegmentation;
@@ -32,6 +35,8 @@ use webfinger_rs::{WebFingerRequest, WebFingerResponse};
 
 use crate::{Federation, RemoteEmoji, as2, documents, html, keys, signatures};
 
+/// The longest host name (RFC 1035, section 2.3.4).
+const MAX_HOST_BYTES: usize = 253;
 /// The most read of another server's answer.
 const MAX_DOCUMENT_BYTES: usize = 256 * 1024;
 const FETCHES_PER_HOST_PER_MINUTE: u32 = 60;
@@ -188,27 +193,35 @@ fn requester_key(requester: Option<&str>) -> String {
     }
 }
 
-/// An address as people write it (`@name@host`, the first `@` optional):
-/// the name and the host, lowercase. `None` for anything else.
+/// An address as people write it (`@name@host`, the first `@` optional, the
+/// host in any alphabet): the name, and the host as servers are named here
+/// ([`authority`]). `None` for anything else.
 pub fn parse_address(address: &str) -> Option<(String, String)> {
     let (name, host) = address.trim().strip_prefix('@').unwrap_or(address.trim()).split_once('@')?;
     let name = clean_username(&Value::from(name))?;
-    let host = host.to_ascii_lowercase();
-    let valid_host = !host.is_empty()
-        && host.len() <= 253
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
-        && url::Url::parse(&format!("https://{host}/"))
-            .is_ok_and(|url| authority(&url).as_deref() == Some(host.as_str()));
-    valid_host.then_some((name, host))
+    let named = authority_named("https", host)?;
+    // The URL standard reads a number as an IPv4 address (`@bob@2` as `0.0.0.2`); a person
+    // who writes one means something else, unless it is written as one.
+    let is_ip = named.starts_with('[') || named.split(':').next().is_some_and(|host| host.parse::<Ipv4Addr>().is_ok());
+    let as_written = !is_ip || named.eq_ignore_ascii_case(host);
+    (as_written && named.len() <= MAX_HOST_BYTES).then_some((name, named))
 }
 
-/// The host of a URL, with its port when it has one (`host[:port]`).
+/// The server `text` (`host[:port]`, in any alphabet) names, reached over
+/// `scheme`. `None` for more than a host and a port: what else an address may
+/// have, the parser would take off.
+pub fn authority_named(scheme: &str, text: &str) -> Option<String> {
+    let more = |c: char| c.is_whitespace() || matches!(c, '@' | '/' | '\\' | '?' | '#' | '%');
+    if text.contains(more) {
+        return None;
+    }
+    authority(&url::Url::parse(&format!("{scheme}://{text}/")).ok()?)
+}
+
+/// The server of a URL as it is named everywhere here: `host[:port]` in the
+/// one spelling of [`Site`] (`xn--…`, lowercase, no trailing dot).
 pub fn authority(url: &url::Url) -> Option<String> {
-    let host = url.host_str()?.to_ascii_lowercase();
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host,
-    })
+    Site::of(url).map(|site| site.to_string())
 }
 
 /// A username as addresses show it (`@name@host`): ASCII letters, digits,
@@ -838,6 +851,25 @@ mod tests {
         for bad in ["bob", "@bob@", "@@m.example", "@b ob@m.example", "@bob@m.example/x", "@bob@m example", "@bob@x@y"]
         {
             assert_eq!(parse_address(bad), None, "{bad}");
+        }
+        for written in [
+            "@bob@とくりー.ゆき.com",
+            "bob@とくりー。ゆき。com",
+            "@bob@XN--Y8J6B9ETT.xn--w8j2f.com.",
+            "@bob@とくりー.ゆき.com:443",
+        ] {
+            assert_eq!(parse_address(written), Some(("bob".into(), "xn--y8j6b9ett.xn--w8j2f.com".into())), "{written}");
+        }
+        for bad in ["@bob@ゆき.com/x", "@bob@2", "@bob@1.5", "@bob@２", "@bob@0x7f.1"] {
+            assert_eq!(parse_address(bad), None, "{bad}");
+        }
+        assert_eq!(parse_address("@bob@192.0.2.1:8443"), Some(("bob".into(), "192.0.2.1:8443".into())));
+    }
+
+    #[test]
+    fn a_server_has_one_name_however_its_urls_are_written() {
+        for url in ["https://ゆき.com/users/1", "https://xn--w8j2f.com./users/1", "https://XN--W8J2F.com:443/"] {
+            assert_eq!(authority(&url::Url::parse(url).unwrap()).as_deref(), Some("xn--w8j2f.com"), "{url}");
         }
     }
 }

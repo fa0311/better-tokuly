@@ -29,13 +29,16 @@
 //! name it handed out (`alice.github.io`) never another (`bob.github.io`).
 use std::time::Duration;
 
-use tokuly_core::prelude::*;
+use tokuly_core::{host::Host, prelude::*};
 use tokuly_proto::{
     common::PageInfo,
     federation::{Instance, InstanceAction, InstancePolicy},
 };
 
-use crate::Federation;
+use crate::{
+    Federation,
+    remote::{authority, authority_named},
+};
 
 /// Longest reason kept with a decision.
 const MAX_REASON_CHARS: usize = 500;
@@ -129,24 +132,23 @@ struct ActionRow {
 /// `host[:port]`, as servers are named here (lowercase, an international
 /// name in its `xn--` form, no trailing dot); `None` for anything else.
 pub fn normalize_host(text: &str) -> Option<String> {
-    let text = text.trim().to_ascii_lowercase();
+    let text = text.trim().to_lowercase();
     let text = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).unwrap_or(&text);
     let text = text.strip_suffix('/').unwrap_or(text);
-    if text.contains(['@', '/', '?', '#']) {
-        return None;
-    }
-    let host = canonical(&url::Url::parse(&format!("https://{text}/")).ok()?)?;
+    let host = authority_named("https", text)?;
     host.contains(['.', ':']).then_some(host)
 }
 
-/// The authority of `url` with a domain's trailing dots dropped
-/// (`evil.example.` is `evil.example`).
-fn canonical(url: &url::Url) -> Option<String> {
-    let host = url.host_str()?.trim_end_matches('.');
-    Some(match url.port() {
-        Some(port) => format!("{host}:{port}"),
-        None => host.to_owned(),
-    })
+/// What a search for a server is compared with: the name it has here, or the
+/// start of one. The `xn--` form of a part of a Japanese name is not the
+/// start of the name's, so such a name is found by its whole labels.
+fn searched_host(text: &str) -> String {
+    let text = text.trim();
+    if text.is_ascii() {
+        return text.trim_end_matches('.').to_ascii_lowercase();
+    }
+    let label = || Host::parse(text).map(|host| host.to_string());
+    normalize_host(text).or_else(label).unwrap_or_else(|| text.to_lowercase())
 }
 
 /// The names whose policy holds for `host`: the server itself and each
@@ -158,8 +160,8 @@ fn canonical(url: &url::Url) -> Option<String> {
 /// another name of the service.
 pub fn covering_hosts(host: &str) -> Vec<String> {
     let Ok(url) = url::Url::parse(&format!("https://{host}/")) else { return vec![host.to_ascii_lowercase()] };
-    let Some(url::Host::Domain(domain)) = url.host() else { return canonical(&url).into_iter().collect() };
-    let mut hosts: Vec<String> = canonical(&url).filter(|_| url.port().is_some()).into_iter().collect();
+    let Some(url::Host::Domain(domain)) = url.host() else { return authority(&url).into_iter().collect() };
+    let mut hosts: Vec<String> = authority(&url).filter(|_| url.port().is_some()).into_iter().collect();
     let mut rest = domain.trim_end_matches('.');
     // An ICANN suffix itself covers only itself.
     hosts.push(rest.to_owned());
@@ -228,7 +230,7 @@ impl Federation {
         page: &Page,
     ) -> AppResult<(Vec<Instance>, PageInfo)> {
         let before: Option<(Time, String)> = page.decode()?;
-        let query = query.trim().to_ascii_lowercase();
+        let query = searched_host(query);
         let mut rows: Vec<InstanceRow> = sqlx::query_as(
             "SELECT i.host, i.policy, i.reason, i.first_seen_at, i.last_seen_at, i.policy_changed_at,
                     (SELECT count(*) FROM federation_remote_actors a WHERE a.host = i.host) AS accounts,
@@ -333,7 +335,7 @@ impl Federation {
     /// notes (whose counts are put right). Its accounts' records stay, so
     /// their keys need not be fetched to drop what they send.
     async fn cut_off(&self, tx: &mut sqlx::PgConnection, host: &str) -> AppResult<()> {
-        // Its accounts under every name of it: subdomains, a trailing dot.
+        // Its accounts under every name of it: its subdomains.
         let mut hosts: Vec<String> =
             sqlx::query_scalar("SELECT DISTINCT host FROM federation_remote_actors WHERE strpos(host, $1) > 0")
                 .bind(host)
@@ -366,7 +368,7 @@ impl Federation {
         sqlx::query(
             "UPDATE federation_deliveries SET status = 'cancelled', last_error = 'the server is suspended',
                     retry_at = NULL, completed_at = now()
-             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND split_part(inbox, '/', 3) = ANY($1)",
+             WHERE status IN ('pending', 'retrying') AND claimed_at IS NULL AND regexp_replace(split_part(inbox, '/', 3), '[.](:|$)', '\\1') = ANY($1)",
         )
         .bind(&hosts)
         .execute(&mut *tx)
@@ -377,7 +379,7 @@ impl Federation {
     /// `ListInstanceActions`: the decisions about servers (`host`: one), newest first.
     pub(crate) async fn instance_actions(&self, host: &str, page: &Page) -> AppResult<(Vec<InstanceAction>, PageInfo)> {
         let before: Option<Uuid> = page.decode()?;
-        let host = host.trim().to_ascii_lowercase();
+        let host = searched_host(host);
         let mut rows: Vec<ActionRow> = sqlx::query_as(
             "SELECT id, host, staff_id, policy_before, policy_after, reason, created_at FROM federation_instance_actions
              WHERE ($1 = '' OR host = $1) AND ($2::uuid IS NULL OR id < $2)
@@ -511,8 +513,27 @@ mod tests {
         assert_eq!(normalize_host("m.example.").as_deref(), Some("m.example"));
         assert_eq!(normalize_host("m.example:443").as_deref(), Some("m.example"));
         assert_eq!(normalize_host("Bücher.example").as_deref(), Some("xn--bcher-kva.example"));
+        for name in ["とくりー.ゆき.com", "https://とくりー。ゆき。com./", "XN--Y8J6B9ETT.xn--w8j2f.com"]
+        {
+            assert_eq!(normalize_host(name).as_deref(), Some("xn--y8j6b9ett.xn--w8j2f.com"), "{name}");
+        }
         for bad in ["", "m example", "m.example/path", "localhost", "@m.example", "u@m.example", "m.example?x"] {
             assert_eq!(normalize_host(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_server_is_searched_by_its_name_or_the_start_of_it() {
+        for (typed, searched) in [
+            (" Evil", "evil"),
+            ("evil.example.", "evil.example"),
+            ("とくりー", "xn--y8j6b9ett"),
+            ("とくりー.ゆき.com", "xn--y8j6b9ett.xn--w8j2f.com"),
+            ("1.2", "1.2"),
+            ("e%", "e%"),
+            ("", ""),
+        ] {
+            assert_eq!(searched_host(typed), searched, "{typed}");
         }
     }
 

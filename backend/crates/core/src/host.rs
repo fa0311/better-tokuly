@@ -156,6 +156,15 @@ pub fn site_name(url: &Url) -> String {
     host.strip_prefix("www.").unwrap_or(&host).to_owned()
 }
 
+/// Another site's address as a person is shown it: its host as [`Host::shown`]
+/// has it, so that no letter passes for another's.
+pub fn shown_address(url: &Url) -> String {
+    match (url.host_str(), Host::of(url)) {
+        (Some(raw), Some(host)) => url.as_str().replacen(raw, &host.shown(), 1),
+        _ => url.to_string(),
+    }
+}
+
 /// Whether two addresses have one origin: scheme, host and port.
 pub fn same_origin(one: &Url, other: &Url) -> bool {
     one.scheme() == other.scheme() && Site::of(one).is_some_and(|site| Some(site) == Site::of(other))
@@ -257,6 +266,16 @@ mod tests {
         assert_eq!(site_name(&url("https://www.とくりー.ゆき.com./a")), UNICODE);
         assert_eq!(site_name(&url("https://bаnk.example/")), "xn--bnk-6cd.example");
         assert_eq!(site_name(&url("mailto:mei@example.com")), "");
+    }
+
+    #[test]
+    fn an_address_is_shown_with_its_host_in_its_alphabet() {
+        assert_eq!(
+            shown_address(&url("https://xn--w8j2f.com:8443/a?b=xn--w8j2f.com")),
+            "https://ゆき.com:8443/a?b=xn--w8j2f.com"
+        );
+        assert_eq!(shown_address(&url("https://bаnk.example/login")), "https://xn--bnk-6cd.example/login");
+        assert_eq!(shown_address(&url("mailto:mei@example.com")), "mailto:mei@example.com");
     }
 
     #[test]

@@ -298,7 +298,7 @@ async fn a_suspended_server_cannot_come_back_under_another_name_of_its() {
     let db = &ctx.app.core.db;
     // Accounts of it under a subdomain and with a trailing dot, one of them followed.
     for (uri, host) in
-        [("https://a.evil.example/users/x", "a.evil.example"), ("https://evil.example./users/y", "evil.example.")]
+        [("https://a.evil.example/users/x", "a.evil.example"), ("https://evil.example./users/y", "evil.example")]
     {
         sqlx::query(
             "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem)
@@ -320,8 +320,33 @@ async fn a_suspended_server_cannot_come_back_under_another_name_of_its() {
     .await
     .unwrap();
 
+    // What waits to go to each of its names, and to a server of somebody else's.
+    for (inbox, activity) in [
+        ("https://evil.example./users/y/inbox", Uuid::now_v7()),
+        ("https://a.evil.example/users/x/inbox", Uuid::now_v7()),
+        ("https://notevil.example./inbox", Uuid::now_v7()),
+    ] {
+        sqlx::query(
+            "INSERT INTO federation_deliveries (user_id, kind, activity_id, inbox, activity)
+             VALUES ($1, 'accept', $2, $3, '{}')",
+        )
+        .bind(yui.id)
+        .bind(format!("{HERE}/activities/{activity}"))
+        .bind(inbox)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+
     let suspend = json!({ "host": "Evil.Example.", "policy": "INSTANCE_POLICY_SUSPEND", "reason": "違法な内容" });
     ctx.admin("SetInstancePolicy", Some(&moderator), suspend).await.unwrap();
+    let waiting: Vec<String> =
+        sqlx::query_scalar("SELECT inbox FROM federation_deliveries WHERE user_id = $1 AND status = 'pending'")
+            .bind(yui.id)
+            .fetch_all(db)
+            .await
+            .unwrap();
+    assert_eq!(waiting, ["https://notevil.example./inbox"]);
     for host in ["evil.example", "a.evil.example", "b.a.evil.example", "evil.example.", "a.evil.example."] {
         assert_eq!(ctx.fed.policy_of(host).await.unwrap(), Policy::Suspend, "{host}");
     }
@@ -598,4 +623,98 @@ async fn a_content_warning_added_elsewhere_covers_what_the_notification_quoted()
     sensitive["sensitive"] = json!(true);
     send("Update", sensitive).await;
     assert_eq!(ctx.inbox(&yui).await[0].1, "注意書きのついた投稿");
+}
+
+/// Staff and people name a server under a Japanese name as they read it.
+#[tokio::test]
+async fn a_server_under_a_japanese_name_is_named_in_either_spelling() {
+    let ctx = start().await;
+    let moderator = ctx.app.user_with_roles("mod", &["moderator"]).await;
+    let yui = ctx.federating("yui").await;
+    let bob = known_and_read(&ctx, &yui, "xn--y8j6b9ett.xn--w8j2f.com", "bob").await;
+    let limit = json!({ "host": "とくりー.ゆき.com", "policy": "INSTANCE_POLICY_LIMIT", "reason": "迷惑な投稿" });
+    ctx.admin("SetInstancePolicy", Some(&moderator), limit).await.unwrap();
+    for host in ["xn--y8j6b9ett.xn--w8j2f.com", "とくりー.ゆき.com", "a.xn--y8j6b9ett.xn--w8j2f.com."] {
+        assert_eq!(ctx.fed.policy_of(host).await.unwrap(), Policy::Limit, "{host}");
+    }
+    for query in ["とくりー.ゆき.com", "とくりー", "XN--Y8J6B9ETT"] {
+        let listed = ctx.admin("ListInstances", Some(&moderator), json!({ "query": query })).await.unwrap();
+        assert_eq!(listed["instances"][0]["host"], "xn--y8j6b9ett.xn--w8j2f.com", "{query}");
+    }
+    let decided = json!({ "host": "とくりー。ゆき。com" });
+    let actions = ctx.admin("ListInstanceActions", Some(&moderator), decided).await.unwrap();
+    assert_eq!(actions["actions"].as_array().map_or(0, Vec::len), 1, "{actions}");
+    ctx.rpc("HideRemoteServer", Some(&yui), json!({ "host": "ゆき.com" })).await.unwrap();
+    assert!(!reads(&ctx, &yui, &bob).await);
+}
+
+/// Migration 2613 on the tables as they are: one server known with and without
+/// the root's dot becomes one, and what people and staff decided still holds.
+#[tokio::test]
+async fn joining_a_servers_two_names_keeps_follows_blocks_and_decisions() {
+    let ctx = start().await;
+    let yui = ctx.app.user("yui").await;
+    let host = format!("dot-{}.example", Uuid::now_v7().simple());
+    let [plain, dotted] = [format!("https://{host}/users/a"), format!("https://{host}./users/b")];
+    // Rolled back: the database is other tests' too.
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    for (uri, host) in [(&plain, host.clone()), (&dotted, format!("{host}."))] {
+        for statement in [
+            "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem)
+             VALUES ($1, $2, $1 || '/inbox', $1 || '#key', '')",
+            "INSERT INTO federation_instances (host, policy) VALUES ($2, CASE WHEN $2 LIKE '%.' OR $1::text = '' THEN 'none' ELSE 'suspend' END)",
+        ] {
+            sqlx::query(statement).bind(uri).bind(&host).execute(&mut *tx).await.unwrap();
+        }
+        for statement in [
+            "INSERT INTO federation_following (user_id, actor_uri, follow_id, state) VALUES ($1, $2, $2, 'accepted')",
+            "INSERT INTO federation_followers (user_id, actor_uri, follow_id) VALUES ($1, $2, $2)",
+            "INSERT INTO federation_blocked_actors (user_id, actor_uri) VALUES ($1, $2)",
+        ] {
+            sqlx::query(statement).bind(yui.id).bind(uri).execute(&mut *tx).await.unwrap();
+        }
+    }
+    sqlx::query("INSERT INTO federation_hidden_hosts (user_id, host) VALUES ($1, $2)")
+        .bind(yui.id)
+        .bind(&host)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+
+    // A second run finds nothing to do.
+    for _ in 0..2 {
+        sqlx::raw_sql(include_str!("../../../../migrations/2613_federation_host_spelling.sql"))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+
+    let servers: Vec<(String, String)> =
+        sqlx::query_as("SELECT host, policy FROM federation_instances WHERE starts_with(host, $1)")
+            .bind(&host)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    assert_eq!(servers, [(host.clone(), "suspend".to_owned())]);
+    let accounts: i64 = sqlx::query_scalar("SELECT count(*) FROM federation_remote_actors WHERE host = $1")
+        .bind(&host)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(accounts, 2);
+    for (table, rows) in [
+        ("federation_following", 2),
+        ("federation_followers", 2),
+        ("federation_blocked_actors", 2),
+        ("federation_hidden_hosts", 1),
+    ] {
+        let kept: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table} WHERE user_id = $1")))
+                .bind(yui.id)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+        assert_eq!(kept, rows, "{table}");
+    }
+    tx.rollback().await.unwrap();
 }

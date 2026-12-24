@@ -109,7 +109,7 @@ async fn webfinger(
         let Some((handle, host)) = acct.trim_start_matches('@').rsplit_once('@') else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        if !host.eq_ignore_ascii_case(federation.urls.host()) {
+        if !federation.urls.is_host(host) {
             return not_found();
         }
         federation.federating_by_handle(handle).await

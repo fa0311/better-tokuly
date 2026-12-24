@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 
 use maud::{Html, html};
-use tokuly_core::prelude::*;
+use tokuly_core::{links::international_host, prelude::*};
 use tokuly_proto::notes::{RichText, TextInline, TextParagraph, TextStyle, text_block::Block, text_inline::Inline};
 
 use crate::{
@@ -80,6 +80,23 @@ struct Address {
     name: String,
 }
 
+/// How much of `text` (from an `@`) may be an address. A host in another
+/// alphabet ends where one in a link does ([`international_host`]).
+fn address_length(text: &str) -> usize {
+    let ascii = |rest: &str, more: &[char]| {
+        rest.find(|c: char| !(c.is_ascii_alphanumeric() || more.contains(&c))).unwrap_or(rest.len())
+    };
+    let host = 1 + ascii(&text[1..], &['_', '.', '-']) + 1;
+    if let Some(length) = text.get(host..).filter(|_| text[..host].ends_with('@')).and_then(international_host) {
+        let end = host + length;
+        let port = text[end..]
+            .strip_prefix(':')
+            .map_or(0, |port| port.len() - port.trim_start_matches(|c: char| c.is_ascii_digit()).len());
+        return if port > 0 { end + 1 + port } else { end };
+    }
+    text[..ascii(text, &['@', '_', '.', '-', ':'])].trim_end_matches(['.', '-', ':', '_']).len()
+}
+
 /// The addresses written in plain text, in order. One glued to a word before it (an
 /// e-mail address) is not one, nor one whose host has no dot; a full stop after it
 /// ends the sentence.
@@ -91,10 +108,7 @@ fn addresses_in(text: &str) -> Vec<Address> {
         if start < end || glued {
             continue;
         }
-        let length = text[start..]
-            .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '@' | '_' | '.' | '-' | ':')))
-            .unwrap_or(text.len() - start);
-        let written = text[start..start + length].trim_end_matches(['.', '-', ':', '_']);
+        let written = &text[start..start + address_length(&text[start..])];
         let Some((name, host)) = remote::parse_address(written) else { continue };
         if !host.contains('.') {
             continue;
@@ -294,6 +308,9 @@ mod tests {
             "@bob@M.example、(@alice@a.example). mail me@m.example @x@nodot `@code@m.example` **@bold@b.example** @Bob@m.example",
         ));
         assert_eq!(found, ["@bob@m.example", "@alice@a.example", "@bold@b.example"]);
+        let japanese =
+            addresses(&parse("@bob@とくりー.ゆき.comさん、@mei@ゆき.com:8443。@ren@xn--w8j2f.com @yui@ゆき"));
+        assert_eq!(japanese, ["@bob@xn--y8j6b9ett.xn--w8j2f.com", "@mei@xn--w8j2f.com:8443", "@ren@xn--w8j2f.com"]);
         let many: String = (0..20).map(|n| format!("@u{n}@m.example ")).collect();
         assert_eq!(addresses(&parse(&many)).len(), MAX_ADDRESSES);
     }
