@@ -250,6 +250,13 @@ test("everything can be deleted at once, footprints included", async ({ page, re
   const sure = page.getByRole("dialog", { name: "ちょっと待って！" });
   await expect(sure.getByText("ぜんぶ消すと、もとに戻せないよ。本当に消す？")).toBeVisible();
   await expect(sure.getByRole("button", { name: "ぜんぶ消す" })).not.toBeFocused();
+  // Even one pressed so soon that the focus is still in the first closes only the second.
+  await page
+    .getByRole("button", { name: "ぜんぶ削除する", includeHidden: true })
+    .dispatchEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  await expect(sure).toHaveCount(0);
+  await first.click();
+  await expect(sure).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(sure).toHaveCount(0);
   await expect(first).toBeFocused();

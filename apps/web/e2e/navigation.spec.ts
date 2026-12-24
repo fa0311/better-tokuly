@@ -167,7 +167,9 @@ test("every page below a top-level one leads back; the top-level ones do not", a
 
   // A page with no header of its own, a profile, has the way back over its banner.
   await page.goto(`/u/${me.handle}`);
-  await expect(back).toBeVisible();
+  // The placeholder of a profile has one too, in the same place, until the profile shows.
+  await expect(page.getByTestId("profile-page").getByLabel("もどる")).toBeVisible();
+  await expect(back).toHaveCount(1);
 });
 
 test("the bar, the title and the way back are in the same place on every kind of page", async ({

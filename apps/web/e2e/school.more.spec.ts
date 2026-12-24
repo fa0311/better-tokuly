@@ -1,5 +1,5 @@
 import { ALL_WEEKDAYS, createSubject, tokyoDate } from "./school";
-import { befriend, createAccount, expect, rpc, test } from "./support";
+import { befriend, createAccount, expect, pressInToast, rpc, test } from "./support";
 
 const TIMETABLE = "tokuly.school.v1.TimetableService";
 const ROOMS = "tokuly.school.v1.StudyRoomService";
@@ -129,7 +129,7 @@ test("the host of a study room invites, renames, removes someone and closes the 
   await page.getByRole("dialog").getByLabel("部屋のなまえ").fill("みんなの部屋");
   await page.getByRole("dialog").getByRole("radio", { name: "だれでも" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByRole("heading", { name: "みんなの部屋" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "みんなの部屋", level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "部屋のメニュー" }).click();
   await page.getByRole("menuitem", { name: "部屋を閉じる" }).click();
@@ -263,7 +263,7 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   await grid.getByRole("button", { name: `${first} 国語` }).click();
   await expect(grid.getByRole("button", { name: `${first} 理科` })).toBeVisible();
   await expect(page.getByText("理科を入れたよ")).toBeVisible();
-  await page.getByRole("button", { name: "元にもどす" }).click();
+  await pressInToast(page.getByRole("button", { name: "元にもどす" }));
   await expect(grid.getByRole("button", { name: `${first} 国語` })).toBeVisible();
   await expect(page.getByText("元にもどしたよ")).toBeVisible();
   await expect(async () => {
@@ -282,7 +282,7 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   await grid.getByRole("button", { name: `${first} 国語` }).click();
   await expect(grid.getByRole("button", { name: `${first} 空き` })).toBeVisible();
   await expect(page.getByText("コマを空にしたよ")).toBeVisible();
-  await page.getByRole("button", { name: "元にもどす" }).click();
+  await pressInToast(page.getByRole("button", { name: "元にもどす" }));
   await expect(grid.getByRole("button", { name: `${first} 国語` })).toBeVisible();
   await expect(async () => expect(await saved()).toHaveLength(7)).toPass();
 

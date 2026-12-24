@@ -7,6 +7,7 @@ import {
   befriend,
   createAccount,
   expect,
+  pressInToast,
   rpc,
   signInAs,
 } from "./support";
@@ -391,7 +392,7 @@ test("“not interested” takes a short out of the feed, and undo brings it bac
   await expectPlaying(page, older);
 
   // Taken back at once.
-  await page.getByRole("button", { name: "元にもどす" }).click();
+  await pressInToast(page.getByRole("button", { name: "元にもどす" }));
   await expect(slideOf(page, newer)).toHaveCount(1);
 
   // And for good this time: it stays away after a reload, also among what was seen before.

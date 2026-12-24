@@ -676,7 +676,7 @@ test.describe("staff", () => {
     ).toHaveAttribute("aria-current", "page");
     await expect(page.getByText("稼働中")).toBeVisible();
     await expect(page.getByTestId("index-row")).toHaveCount(17);
-    const people = page.getByTestId("index-row").filter({ has: page.getByText(/^[a-z]+_user$/) });
+    const people = page.getByTestId("index-row").filter({ has: page.getByText(/^\w+_user$/) });
     await expect(people).toContainText("ひと");
     await expect(people.getByRole("progressbar")).toBeVisible();
 

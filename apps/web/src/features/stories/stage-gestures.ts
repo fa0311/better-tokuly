@@ -1,5 +1,6 @@
 import { useDrag } from "@use-gesture/react";
-import { type PointerEvent, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { PressHold } from "#/lib/press-hold";
 
 /** A press longer than this pauses instead of tapping. */
 const HOLD_MS = 220;
@@ -29,17 +30,23 @@ export interface StageGestures {
 export function useStageGestures(handlers: StageGestures) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
-  const hold = useRef<{ timer?: ReturnType<typeof setTimeout>; held: boolean }>({ held: false });
+  const latest = useRef(handlers);
+  useEffect(() => {
+    latest.current = handlers;
+  });
+  const [hold] = useState(
+    () =>
+      new PressHold({
+        ms: HOLD_MS,
+        slop: SLOP,
+        onHold: (holding) => latest.current.onHold(holding),
+      }),
+  );
+  useEffect(() => () => hold.stop(), [hold]);
 
-  const release = () => {
-    const press = hold.current;
-    clearTimeout(press.timer);
+  const settle = () => {
     setDragging(false);
     setOffset({ x: 0, y: 0 });
-    if (!press.held) return false;
-    press.held = false;
-    handlers.onHold(false);
-    return true;
   };
 
   const drag = useDrag(
@@ -54,34 +61,30 @@ export function useStageGestures(handlers: StageGestures) {
       xy,
       currentTarget,
     }) => {
-      const press = hold.current;
+      const pointer = event as globalThis.PointerEvent;
       // The press itself. (The library's `first` and `last` are only for a press that travelled;
       // one that did not ends as a `tap`.)
       if (event.type === "pointerdown") {
-        clearTimeout(press.timer);
-        press.held = false;
-        press.timer = setTimeout(() => {
-          press.held = true;
-          handlers.onHold(true);
-        }, HOLD_MS);
+        hold.start(pointer);
         return;
       }
       if (tap) {
-        if (release()) return;
+        settle();
+        if (hold.end(pointer)) return;
         const box = (currentTarget as HTMLElement).getBoundingClientRect();
         handlers.onTap((xy[0] - box.left) / box.width);
         return;
       }
       if (last || !down) {
-        if (release() || !intentional) return;
+        settle();
+        if (hold.end(pointer) || !intentional) return;
         if (x <= -SWIPE_REEL || (x < -SLOP && vx > FLICK)) handlers.onSwipe("left");
         else if (x >= SWIPE_REEL || (x > SLOP && vx > FLICK)) handlers.onSwipe("right");
         else if (y >= SWIPE_CLOSE || (y > SLOP && vy > FLICK)) handlers.onSwipe("down");
         return;
       }
-      if (!intentional || press.held) return;
       // A press that travels is a swipe, not a hold. Up is nothing; down drags the stage away.
-      clearTimeout(press.timer);
+      if (hold.move(pointer) || !intentional) return;
       setDragging(true);
       setOffset({ x, y: Math.max(0, y) });
     },
@@ -103,7 +106,8 @@ export function useStageGestures(handlers: StageGestures) {
       ...handlers,
       onPointerCancel(event: PointerEvent<HTMLElement>) {
         handlers.onPointerCancel?.(event);
-        release();
+        settle();
+        hold.stop();
       },
     };
   };

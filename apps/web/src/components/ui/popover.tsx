@@ -2,7 +2,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
-import { useBackToClose } from "#/lib/overlay-history";
+import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
 import { Sheet } from "./sheet";
 
 export interface PopoverProps {
@@ -110,9 +110,14 @@ function AnchoredPanel({
   popup: RefObject<HTMLDivElement | null>;
   focus?: RefObject<HTMLDivElement | null>;
 }) {
-  useBackToClose(open, () => onOpenChange(false));
+  const isOwnEscape = useBackToClose(open, () => onOpenChange(false));
   return (
-    <BasePopover.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <BasePopover.Root
+      open={open}
+      onOpenChange={(next, details) => {
+        if (next || !leftToAbove(details, isOwnEscape)) onOpenChange(next);
+      }}
+    >
       <BasePopover.Trigger render={trigger} />
       <BasePopover.Portal container={container}>
         <BasePopover.Positioner
