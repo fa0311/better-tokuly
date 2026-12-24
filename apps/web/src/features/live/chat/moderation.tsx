@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, type live } from "@tokuly/api";
 import {
@@ -8,13 +9,14 @@ import {
   RESTRICT_REASON_LENGTH,
   rereadRestricted,
 } from "@tokuly/core/live";
+import { restrictReasonRule } from "@tokuly/core/live/rules";
 import { AtSign, Ban, Flag, Pin, Timer, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -39,91 +41,90 @@ export function RestrictDialog({
 }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [seconds, setSeconds] = useState<number>(600);
-  const [reason, setReason] = useState("");
-  const [deleteMessages, setDeleteMessages] = useState(false);
-  const restrict = useMutation({
-    mutationFn: () =>
-      chatClient().restrictChatUser({
-        channelId,
-        userId: user?.id ?? "",
-        durationSeconds: seconds,
-        reason: reason.trim(),
-        deleteMessages,
-      }),
-    onSuccess: () => {
-      toast.success(
-        t(seconds === 0 ? "moderation.banned" : "moderation.timedOut", {
-          name: nameOf({ user }),
-        }),
-      );
-      rereadRestricted(queryClient, channelId);
-      onOpenChange(false);
-      setReason("");
-      setDeleteMessages(false);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("moderation.restrictTitle", { name: nameOf({ user }) })}
-      description={t("moderation.restrictLead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button
-            variant="danger"
-            loading={restrict.isPending}
-            onClick={() => restrict.mutate()}
-            icon={seconds === 0 ? <Ban className="size-4" /> : <Timer className="size-4" />}
-          >
-            {t(seconds === 0 ? "moderation.ban" : "moderation.timeout")}
-          </Button>
-        </>
+  const form = useAppForm({
+    defaultValues: { seconds: 600 as number, reason: "", deleteMessages: false },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await chatClient().restrictChatUser({
+          channelId,
+          userId: user?.id ?? "",
+          durationSeconds: value.seconds,
+          reason: value.reason.trim(),
+          deleteMessages: value.deleteMessages,
+        });
+        toast.success(
+          t(value.seconds === 0 ? "moderation.banned" : "moderation.timedOut", {
+            name: nameOf({ user }),
+          }),
+        );
+        rereadRestricted(queryClient, channelId);
+        onOpenChange(false);
+      } catch (error) {
+        showRefusal(formApi, error, { RESTRICTION_INVALID: "reason" }, "live");
       }
-    >
-      <fieldset className="flex flex-wrap gap-2">
-        <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
-          {t("moderation.durationLabel")}
-        </legend>
-        {RESTRICT_DURATIONS.map((option) => (
-          <button
-            key={option.key}
-            type="button"
-            aria-pressed={seconds === option.seconds}
-            onClick={() => setSeconds(option.seconds)}
-            className={cn(
-              "h-10 rounded-full border-2 px-4 text-sm font-black",
-              seconds === option.seconds
-                ? "border-ink bg-sun text-[#17122b]"
-                : "border-line bg-surface text-ink-soft hover:text-ink",
-            )}
-          >
-            {t(`moderation.duration.${option.key}`)}
-          </button>
-        ))}
-      </fieldset>
-      <TextField
-        className="mt-4"
-        label={t("moderation.reason")}
-        hint={t("moderation.reasonHint")}
-        value={reason}
-        maxLength={RESTRICT_REASON_LENGTH}
-        onChange={(event) => setReason(event.target.value)}
-      />
-      <div className="mt-2">
-        <SwitchRow
-          label={t("moderation.deleteMessages")}
-          hint={t("moderation.deleteMessagesHint")}
-          checked={deleteMessages}
-          onChange={setDeleteMessages}
-        />
-      </div>
-    </Dialog>
+    },
+  });
+  const seconds = useStore(form.store, (state) => state.values.seconds);
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("moderation.restrictTitle", { name: nameOf({ user }) })}
+        description={t("moderation.restrictLead")}
+        danger
+        submitLabel={t(seconds === 0 ? "moderation.ban" : "moderation.timeout")}
+        submitProps={{
+          icon: seconds === 0 ? <Ban className="size-4" /> : <Timer className="size-4" />,
+        }}
+      >
+        <fieldset className="flex flex-wrap gap-2">
+          <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
+            {t("moderation.durationLabel")}
+          </legend>
+          {RESTRICT_DURATIONS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              aria-pressed={seconds === option.seconds}
+              onClick={() => form.setFieldValue("seconds", option.seconds)}
+              className={cn(
+                "h-10 rounded-full border-2 px-4 text-sm font-black",
+                seconds === option.seconds
+                  ? "border-ink bg-sun text-[#17122b]"
+                  : "border-line bg-surface text-ink-soft hover:text-ink",
+              )}
+            >
+              {t(`moderation.duration.${option.key}`)}
+            </button>
+          ))}
+        </fieldset>
+        <form.AppField name="reason" validators={{ onChange: restrictReasonRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="live"
+              label={t("moderation.reason")}
+              hint={t("moderation.reasonHint")}
+              maxLength={RESTRICT_REASON_LENGTH}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="deleteMessages">
+          {(field) => (
+            <field.Control>
+              {(value: boolean, change) => (
+                <SwitchRow
+                  label={t("moderation.deleteMessages")}
+                  hint={t("moderation.deleteMessagesHint")}
+                  checked={value}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

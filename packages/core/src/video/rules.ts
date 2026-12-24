@@ -1,4 +1,7 @@
 import * as v from "valibot";
+import { NO_CONTROLS, cleanLine as spaced, textRule } from "../text-rules";
+import { DESCRIPTION_MAX, TITLE_MAX } from "./studio";
+import { SUBTITLE_FILE_MAX_BYTES } from "./subtitles";
 
 /**
  * The rules of the channel form as it checks them before saving: the
@@ -52,3 +55,58 @@ export const linkTitleRule = v.pipe(
 );
 
 export const linkUrlRule = v.pipe(v.string(), v.trim(), v.check(webUrl, "CHANNEL_LINKS_INVALID"));
+
+// ── A video, a playlist, subtitles, a guest of a party ──
+
+export const PLAYLIST_DESCRIPTION_MAX = 1000;
+export const GAME_MAX = 100;
+export const SUBTITLE_LABEL_MAX = 40;
+export const GUEST_NAME_MAX = 24;
+
+const titleRule = (reason: string) =>
+  textRule({
+    max: TITLE_MAX,
+    reason,
+    required: true,
+    count: "graphemes",
+    pattern: NO_CONTROLS,
+  });
+export const videoTitleRule = titleRule("TITLE_INVALID");
+export const playlistTitleRule = titleRule("PLAYLIST_TITLE_INVALID");
+export const videoDescriptionRule = textRule({
+  max: DESCRIPTION_MAX,
+  reason: "DESCRIPTION_TOO_LONG",
+  count: "graphemes",
+});
+export const gameRule = textRule({
+  max: GAME_MAX,
+  reason: "GAME_INVALID",
+  stored: spaced,
+  count: "graphemes",
+});
+export const playlistDescriptionRule = textRule({
+  max: PLAYLIST_DESCRIPTION_MAX,
+  reason: "PLAYLIST_DESCRIPTION_TOO_LONG",
+  count: "graphemes",
+});
+/** What a track is called; empty for the name of its language. */
+export const subtitleLabelRule = textRule({
+  max: SUBTITLE_LABEL_MAX,
+  reason: "SUBTITLE_LABEL_INVALID",
+  count: "graphemes",
+  pattern: NO_CONTROLS,
+});
+/** How someone without an account is called in a watch party. */
+export const guestNameRule = textRule({
+  max: GUEST_NAME_MAX,
+  reason: "GUEST_NAME_INVALID",
+  required: true,
+  stored: spaced,
+  count: "graphemes",
+});
+
+/** The text of a track: what is in it only the server reads. */
+export const subtitleFileRule = v.pipe(
+  v.string(),
+  v.maxBytes(SUBTITLE_FILE_MAX_BYTES, "SUBTITLE_TOO_LARGE"),
+);

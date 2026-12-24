@@ -2,16 +2,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, live, video } from "@tokuly/api";
 import { CLIP_TITLE_LENGTH, liveQueries, storeClip } from "@tokuly/core/live";
+import { clipTitleRule } from "@tokuly/core/live/rules";
 import { blockKind } from "@tokuly/core/video";
 import { Film, Loader, Pencil, Radio, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -63,17 +63,23 @@ function ClipView({ clip }: { clip: live.Clip }) {
   const mine = Boolean(clip.creator && clip.creator.id === me?.user?.id);
   const subject = { type: common.SubjectType.CLIP, id: clip.id };
   const [renaming, setRenaming] = useState(false);
-  const [title, setTitle] = useState(clip.title);
   const [deleting, setDeleting] = useState(false);
 
-  const rename = useMutation({
-    mutationFn: () => clipClient().updateClip({ clipId: clip.id, title: title.trim() }),
-    onSuccess: (response) => {
-      if (response.clip) storeClip(queryClient, response.clip);
-      setRenaming(false);
-      toast.success(t("clip.renamed"));
+  const form = useAppForm({
+    defaultValues: { title: clip.title },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await clipClient().updateClip({
+          clipId: clip.id,
+          title: value.title.trim(),
+        });
+        if (response.clip) storeClip(queryClient, response.clip);
+        setRenaming(false);
+        toast.success(t("clip.renamed"));
+      } catch (error) {
+        showRefusal(formApi, error, { CLIP_TITLE_INVALID: "title" }, "live");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
   const remove = useMutation({
     mutationFn: () => clipClient().deleteClip({ clipId: clip.id }),
@@ -91,10 +97,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           {
             label: t("clip.rename"),
             icon: <Pencil />,
-            onSelect: () => {
-              setTitle(clip.title);
-              setRenaming(true);
-            },
+            onSelect: () => setRenaming(true),
           },
         ]
       : []),
@@ -228,27 +231,25 @@ function ClipView({ clip }: { clip: live.Clip }) {
       )}
       {clip.channel && <ClipStrip kind="channel" id={clip.channel.id} className="mt-5" />}
 
-      <Dialog
-        open={renaming}
-        onOpenChange={setRenaming}
-        title={t("clip.rename")}
-        footer={
-          <Button
-            loading={rename.isPending}
-            disabled={!title.trim()}
-            onClick={() => rename.mutate()}
-          >
-            {t("common:actions.save")}
-          </Button>
-        }
-      >
-        <TextField
-          label={t("clip.titleLabel")}
-          value={title}
-          maxLength={CLIP_TITLE_LENGTH}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </Dialog>
+      <form.AppForm>
+        <FormDialog
+          open={renaming}
+          onOpenChange={setRenaming}
+          title={t("clip.rename")}
+          cancelLabel={false}
+          submitLabel={t("common:actions.save")}
+        >
+          <form.AppField name="title" validators={{ onChange: clipTitleRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="live"
+                label={t("clip.titleLabel")}
+                maxLength={CLIP_TITLE_LENGTH}
+              />
+            )}
+          </form.AppField>
+        </FormDialog>
+      </form.AppForm>
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}

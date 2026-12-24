@@ -1,13 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { common, type video } from "@tokuly/api";
-import { useState } from "react";
+import { TITLE_MAX } from "@tokuly/core/video";
+import {
+  PLAYLIST_DESCRIPTION_MAX,
+  playlistDescriptionRule,
+  playlistTitleRule,
+} from "@tokuly/core/video/rules";
 import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
-import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, useMyChannels, videoKeys } from "../api";
 import { PLAYLIST_VISIBILITIES } from "../labels";
@@ -30,124 +33,108 @@ export function PlaylistFormDialog({
   onSaved?(playlist: video.Playlist): void;
 }) {
   const { t } = useTranslation("video");
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
-    >
-      {open && (
-        <PlaylistForm
-          playlist={playlist}
-          onCancel={() => onOpenChange(false)}
-          onSaved={(saved) => (onSaved ? onSaved(saved) : onOpenChange(false))}
-        />
-      )}
-    </Dialog>
-  );
-}
-
-function PlaylistForm({
-  playlist,
-  onCancel,
-  onSaved,
-}: {
-  playlist?: video.Playlist;
-  onCancel(): void;
-  onSaved(playlist: video.Playlist): void;
-}) {
-  const { t } = useTranslation("video");
   const queryClient = useQueryClient();
   const channels = useMyChannels();
-  const [title, setTitle] = useState(playlist?.title ?? "");
-  const [description, setDescription] = useState(playlist?.description ?? "");
-  const [visibility, setVisibility] = useState<common.Visibility>(
-    playlist?.visibility || common.Visibility.PRIVATE,
-  );
-  const [channelId, setChannelId] = useState(playlist?.channel?.id ?? PERSONAL);
-
-  const save = useMutation({
-    mutationFn: async () => {
+  const form = useAppForm({
+    defaultValues: {
+      title: playlist?.title ?? "",
+      description: playlist?.description ?? "",
+      visibility: (playlist?.visibility || common.Visibility.PRIVATE) as common.Visibility,
+      channelId: playlist?.channel?.id ?? PERSONAL,
+    },
+    onSubmit: async ({ value, formApi }) => {
       const fields = {
-        title: title.trim(),
-        description: description.trim(),
-        visibility,
-        channelId: channelId === PERSONAL ? "" : channelId,
+        title: value.title.trim(),
+        description: value.description.trim(),
+        visibility: value.visibility,
+        channelId: value.channelId === PERSONAL ? "" : value.channelId,
       };
-      const response = playlist
-        ? await playlistClient().updatePlaylist({ playlistId: playlist.id, ...fields })
-        : await playlistClient().createPlaylist(fields);
-      return response.playlist;
+      try {
+        const { playlist: saved } = playlist
+          ? await playlistClient().updatePlaylist({ playlistId: playlist.id, ...fields })
+          : await playlistClient().createPlaylist(fields);
+        void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
+        void queryClient.invalidateQueries({ queryKey: ["video", "channel", "playlists"] });
+        toast.success(playlist ? t("playlist.toast.saved") : t("playlist.toast.created"));
+        if (saved && onSaved) onSaved(saved);
+        else onOpenChange(false);
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { PLAYLIST_TITLE_INVALID: "title", PLAYLIST_DESCRIPTION_TOO_LONG: "description" },
+          "video",
+        );
+      }
     },
-    onSuccess: (saved) => {
-      void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
-      void queryClient.invalidateQueries({ queryKey: ["video", "channel", "playlists"] });
-      toast.success(playlist ? t("playlist.toast.saved") : t("playlist.toast.created"));
-      if (saved) onSaved(saved);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
   const owned =
     channels.data?.channels.flatMap((channel) => (channel.summary ? [channel.summary] : [])) ?? [];
 
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (title.trim()) save.mutate();
-      }}
-    >
-      <TextField
-        label={t("playlist.form.title")}
-        value={title}
-        maxLength={100}
-        autoFocus
-        placeholder={t("playlist.form.titlePlaceholder")}
-        onChange={(event) => setTitle(event.target.value)}
-      />
-      <TextArea
-        label={t("playlist.form.description")}
-        value={description}
-        maxLength={1000}
-        placeholder={t("playlist.form.descriptionPlaceholder")}
-        onChange={(event) => setDescription(event.target.value)}
-      />
-      <SelectField
-        label={t("playlist.form.visibility")}
-        value={String(visibility)}
-        onChange={(value) => setVisibility(Number(value) as common.Visibility)}
-        options={PLAYLIST_VISIBILITIES.map((option) => ({
-          value: String(option.value),
-          label: t(`visibility.${option.key}`),
-          hint: t(`visibility.${option.key}ListHint`),
-        }))}
-      />
-      {owned.length > 0 && (
-        <SelectField
-          label={t("playlist.form.channel")}
-          hint={t("playlist.form.channelHint")}
-          value={channelId}
-          onChange={setChannelId}
-          options={[
-            { value: PERSONAL, label: t("playlist.form.personal") },
-            ...owned.map((channel) => ({
-              value: channel.id,
-              label: channel.name,
-              hint: handleOf({ channel }),
-            })),
-          ]}
-        />
-      )}
-      <div className="flex justify-end gap-2 pb-safe">
-        <Button variant="ghost" onClick={onCancel}>
-          {t("actions.cancel")}
-        </Button>
-        <Button type="submit" disabled={!title.trim()} loading={save.isPending}>
-          {playlist ? t("actions.save") : t("save.create")}
-        </Button>
-      </div>
-    </form>
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
+        submitLabel={playlist ? t("actions.save") : t("save.create")}
+      >
+        <form.AppField name="title" validators={{ onChange: playlistTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="video"
+              label={t("playlist.form.title")}
+              maxLength={TITLE_MAX}
+              autoFocus
+              placeholder={t("playlist.form.titlePlaceholder")}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: playlistDescriptionRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="video"
+              label={t("playlist.form.description")}
+              maxLength={PLAYLIST_DESCRIPTION_MAX}
+              placeholder={t("playlist.form.descriptionPlaceholder")}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="visibility">
+          {(field) => (
+            <SelectField
+              label={t("playlist.form.visibility")}
+              value={String(field.state.value)}
+              onChange={(value) => field.handleChange(Number(value))}
+              options={PLAYLIST_VISIBILITIES.map((option) => ({
+                value: String(option.value),
+                label: t(`visibility.${option.key}`),
+                hint: t(`visibility.${option.key}ListHint`),
+              }))}
+            />
+          )}
+        </form.AppField>
+        {owned.length > 0 && (
+          <form.AppField name="channelId">
+            {(field) => (
+              <SelectField
+                label={t("playlist.form.channel")}
+                hint={t("playlist.form.channelHint")}
+                value={field.state.value}
+                onChange={field.handleChange}
+                options={[
+                  { value: PERSONAL, label: t("playlist.form.personal") },
+                  ...owned.map((channel) => ({
+                    value: channel.id,
+                    label: channel.name,
+                    hint: handleOf({ channel }),
+                  })),
+                ]}
+              />
+            )}
+          </form.AppField>
+        )}
+      </FormDialog>
+    </form.AppForm>
   );
 }

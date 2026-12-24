@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
@@ -13,12 +14,13 @@ import {
   sameGift,
   tierFor,
 } from "@tokuly/core/live";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -52,9 +54,14 @@ export function GiftDialog({
   const me = useMe();
   const tiersQuery = useGiftTiers();
   const balance = useBalance();
-  const [amountText, setAmountText] = useState("100");
-  const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const formId = useId();
+  const form = useAppForm({
+    defaultValues: { amount: "100", message: "" },
+    // Sending the form asks once more; the gift itself goes with that answer (`send`).
+    onSubmit: () => setConfirming(true),
+  });
+  const { amount: amountText, message } = useStore(form.store, (state) => state.values);
   const userId = me?.user?.id ?? "";
   const streamId = stream.summary?.id ?? "";
   /**
@@ -79,16 +86,25 @@ export function GiftDialog({
     if (!pending) return;
     setLast(pending);
     setUnanswered(true);
-    setAmountText(String(pending.coins));
-    setMessage(pending.message);
+    form.setFieldValue("amount", String(pending.coins));
+    form.setFieldValue("message", pending.message);
     setConfirming(true);
-  }, [open, userId, streamId]);
+  }, [open, userId, streamId, form]);
 
   const tiers = tiersQuery.data?.tiers ?? [];
   const minCoins = tiersQuery.data?.minCoins ?? 10n;
   const maxCoins = tiersQuery.data?.maxCoins ?? 100_000n;
-  const coins = parseCoins(amountText);
-  const inRange = coins !== null && coins >= minCoins && coins <= maxCoins;
+  /** The coins a text says, when they can be sent. */
+  const amountOf = (text: string) => {
+    const coins = parseCoins(text);
+    return coins !== null && coins >= minCoins && coins <= maxCoins ? coins : null;
+  };
+  const amountRange = t("gift.amountRange", {
+    min: exactCoins(minCoins, i18n.language),
+    max: exactCoins(maxCoins, i18n.language),
+  });
+  const coins = amountOf(amountText);
+  const inRange = coins !== null;
   const tier = inRange ? tierFor(tiers, coins) : undefined;
   const maxLength = tier?.maxMessageLength ?? 0;
   const text = message.slice(0, maxLength).trim();
@@ -133,7 +149,7 @@ export function GiftDialog({
       setLast(null);
       setUnanswered(false);
       setConfirming(false);
-      setMessage("");
+      form.setFieldValue("message", "");
       onOpenChange(false);
     },
     onError: (error, attempt) => {
@@ -154,137 +170,148 @@ export function GiftDialog({
   });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (send.isPending) return;
-        if (!next) back();
-        onOpenChange(next);
-      }}
-      title={confirming ? t("gift.confirmTitle") : t("gift.title", { name: channelName })}
-      description={confirming ? t("gift.confirmLead") : t("gift.lead")}
-      footer={
-        confirming ? (
-          <>
-            <Button variant="ghost" onClick={back} disabled={send.isPending}>
-              {t("gift.back")}
-            </Button>
-            <Button
-              loading={send.isPending}
-              onClick={() => {
-                if (inFlight.current) return;
-                inFlight.current = true;
-                send.mutate(giftAttempt(last, asked, newGiftKey), {
-                  onSettled: () => {
-                    inFlight.current = false;
-                  },
-                });
-              }}
+    <form.AppForm>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (send.isPending) return;
+          if (!next) back();
+          onOpenChange(next);
+        }}
+        title={confirming ? t("gift.confirmTitle") : t("gift.title", { name: channelName })}
+        description={confirming ? t("gift.confirmLead") : t("gift.lead")}
+        footer={
+          confirming ? (
+            <>
+              <Button variant="ghost" onClick={back} disabled={send.isPending}>
+                {t("gift.back")}
+              </Button>
+              <Button
+                loading={send.isPending}
+                onClick={() => {
+                  if (inFlight.current) return;
+                  inFlight.current = true;
+                  send.mutate(giftAttempt(last, asked, newGiftKey), {
+                    onSettled: () => {
+                      inFlight.current = false;
+                    },
+                  });
+                }}
+              >
+                {t("gift.confirm", { coins: exactCoins(coins ?? 0n, i18n.language) })}
+              </Button>
+            </>
+          ) : short ? (
+            <Link
+              to="/wallet/buy"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]"
             >
-              {t("gift.confirm", { coins: exactCoins(coins ?? 0n, i18n.language) })}
-            </Button>
-          </>
-        ) : short ? (
-          <Link
-            to="/wallet/buy"
-            className="pressable sticker inline-flex h-11 items-center rounded-full bg-lime px-5 text-[15px] font-bold text-[#17122b]"
-          >
-            {t("gift.buyCoins")}
-          </Link>
-        ) : (
-          <Button disabled={!inRange || !tier} onClick={() => setConfirming(true)}>
-            {t("gift.next")}
-          </Button>
-        )
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {confirming && unanswered && repeatsGift(last, asked) && !send.isPending && (
-          <p className="rounded-2xl bg-sun px-4 py-3 text-sm font-bold text-[#17122b]" role="alert">
-            {t("gift.retryHint")}
-          </p>
-        )}
-        {!confirming && (
-          <>
-            <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5">
-              <span className="text-sm font-bold text-ink-soft">{t("gift.balance")}</span>
-              {balance.coins === undefined ? (
-                <span className="text-sm text-ink-faint">…</span>
+              {t("gift.buyCoins")}
+            </Link>
+          ) : (
+            <form.SubmitButton form={formId} disabled={!inRange || !tier}>
+              {t("gift.next")}
+            </form.SubmitButton>
+          )
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {confirming && unanswered && repeatsGift(last, asked) && !send.isPending && (
+            <p
+              className="rounded-2xl bg-sun px-4 py-3 text-sm font-bold text-[#17122b]"
+              role="alert"
+            >
+              {t("gift.retryHint")}
+            </p>
+          )}
+          {!confirming && (
+            <form.Form id={formId} className="flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-4 py-2.5">
+                <span className="text-sm font-bold text-ink-soft">{t("gift.balance")}</span>
+                {balance.coins === undefined ? (
+                  <span className="text-sm text-ink-faint">…</span>
+                ) : (
+                  <span data-testid="gift-balance" data-coins={String(balance.coins)}>
+                    <Coins amount={balance.coins} />
+                  </span>
+                )}
+              </div>
+              <fieldset>
+                <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
+                  {t("gift.tiers")}
+                </legend>
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+                  {tiers.map((option) => (
+                    <button
+                      key={option.level}
+                      type="button"
+                      aria-pressed={tier?.level === option.level}
+                      aria-label={t("gift.tierLabel", {
+                        level: option.level,
+                        coins: formatCount(option.minCoins, i18n.language),
+                      })}
+                      onClick={() => form.setFieldValue("amount", String(option.minCoins))}
+                      style={tierStyle(option)}
+                      className={cn(
+                        "h-10 rounded-xl border-2 text-xs font-black tabular-nums",
+                        tier?.level === option.level
+                          ? "border-ink shadow-pop-sm"
+                          : "border-transparent opacity-80 hover:opacity-100",
+                      )}
+                    >
+                      {formatCount(option.minCoins, i18n.language)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+              <form.AppField
+                name="amount"
+                validators={{
+                  onChange: ({ value }) => (amountOf(value) === null ? amountRange : undefined),
+                }}
+              >
+                {(field) => (
+                  <TextField
+                    name={field.name}
+                    label={t("gift.amount")}
+                    inputMode="numeric"
+                    value={field.state.value}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                    onBlur={field.handleBlur}
+                    error={
+                      amountText && !inRange ? amountRange : short ? t("gift.short") : undefined
+                    }
+                  />
+                )}
+              </form.AppField>
+              {maxLength > 0 ? (
+                <form.AppField name="message">
+                  {(field) => (
+                    <field.TextArea
+                      label={t("gift.message")}
+                      hint={t("gift.messageHint", { count: message.length, max: maxLength })}
+                      maxLength={maxLength}
+                    />
+                  )}
+                </form.AppField>
               ) : (
-                <span data-testid="gift-balance" data-coins={String(balance.coins)}>
-                  <Coins amount={balance.coins} />
-                </span>
+                inRange && <p className="px-1 text-sm text-ink-soft">{t("gift.noMessage")}</p>
+              )}
+            </form.Form>
+          )}
+          {inRange && tier && (
+            <div>
+              <p className="mb-2 px-1 text-sm font-bold text-ink-soft">{t("gift.preview")}</p>
+              <GiftBubble message={preview} tiers={tiers} />
+              {tier.highlightSeconds > 0 && (
+                <p className="mt-2 px-1 text-xs text-ink-faint">
+                  {t("gift.highlightFor", { count: Math.round(tier.highlightSeconds / 60) || 1 })}
+                </p>
               )}
             </div>
-            <fieldset>
-              <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
-                {t("gift.tiers")}
-              </legend>
-              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-                {tiers.map((option) => (
-                  <button
-                    key={option.level}
-                    type="button"
-                    aria-pressed={tier?.level === option.level}
-                    aria-label={t("gift.tierLabel", {
-                      level: option.level,
-                      coins: formatCount(option.minCoins, i18n.language),
-                    })}
-                    onClick={() => setAmountText(String(option.minCoins))}
-                    style={tierStyle(option)}
-                    className={cn(
-                      "h-10 rounded-xl border-2 text-xs font-black tabular-nums",
-                      tier?.level === option.level
-                        ? "border-ink shadow-pop-sm"
-                        : "border-transparent opacity-80 hover:opacity-100",
-                    )}
-                  >
-                    {formatCount(option.minCoins, i18n.language)}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <TextField
-              label={t("gift.amount")}
-              inputMode="numeric"
-              value={amountText}
-              onChange={(event) => setAmountText(event.target.value)}
-              error={
-                amountText && !inRange
-                  ? t("gift.amountRange", {
-                      min: exactCoins(minCoins, i18n.language),
-                      max: exactCoins(maxCoins, i18n.language),
-                    })
-                  : short
-                    ? t("gift.short")
-                    : undefined
-              }
-            />
-            {maxLength > 0 ? (
-              <TextArea
-                label={t("gift.message")}
-                hint={t("gift.messageHint", { count: message.length, max: maxLength })}
-                value={message}
-                maxLength={maxLength}
-                onChange={(event) => setMessage(event.target.value)}
-              />
-            ) : (
-              inRange && <p className="px-1 text-sm text-ink-soft">{t("gift.noMessage")}</p>
-            )}
-          </>
-        )}
-        {inRange && tier && (
-          <div>
-            <p className="mb-2 px-1 text-sm font-bold text-ink-soft">{t("gift.preview")}</p>
-            <GiftBubble message={preview} tiers={tiers} />
-            {tier.highlightSeconds > 0 && (
-              <p className="mt-2 px-1 text-xs text-ink-faint">
-                {t("gift.highlightFor", { count: Math.round(tier.highlightSeconds / 60) || 1 })}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-    </Dialog>
+          )}
+        </div>
+      </Dialog>
+    </form.AppForm>
   );
 }

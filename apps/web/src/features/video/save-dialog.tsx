@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, video } from "@tokuly/api";
-import { playlistTitle } from "@tokuly/core/video";
+import { playlistTitle, TITLE_MAX } from "@tokuly/core/video";
+import { playlistTitleRule } from "@tokuly/core/video/rules";
 import { Check, Clock3, ListVideo, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
@@ -153,54 +154,55 @@ function SaveBody({ video: summary }: { video: video.VideoSummary }) {
 function NewPlaylistForm({ videoId, onDone }: { videoId: string; onDone(): void }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [visibility, setVisibility] = useState<common.Visibility>(common.Visibility.PRIVATE);
-
-  const create = useMutation({
-    mutationFn: () => playlistClient().createPlaylist({ title: title.trim(), visibility, videoId }),
-    onSuccess: ({ playlist }) => {
-      toast.success(t("save.added", { name: playlist?.title ?? title }));
-      void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
-      onDone();
+  const form = useAppForm({
+    defaultValues: { title: "", visibility: common.Visibility.PRIVATE as common.Visibility },
+    onSubmit: async ({ value, formApi }) => {
+      const title = value.title.trim();
+      try {
+        const { playlist } = await playlistClient().createPlaylist({ ...value, title, videoId });
+        toast.success(t("save.added", { name: playlist?.title ?? title }));
+        void queryClient.invalidateQueries({ queryKey: videoKeys.playlists });
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, { PLAYLIST_TITLE_INVALID: "title" }, "video");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
-
   return (
-    <form
-      method="post"
-      className="mt-3 flex flex-col gap-3 rounded-2xl bg-surface-2 p-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (title.trim()) create.mutate();
-      }}
-    >
-      <TextField
-        label={t("playlist.form.title")}
-        value={title}
-        maxLength={100}
-        autoFocus
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder={t("playlist.form.titlePlaceholder")}
-      />
-      <SelectField
-        label={t("playlist.form.visibility")}
-        value={String(visibility)}
-        onChange={(value) => setVisibility(Number(value) as common.Visibility)}
-        options={PLAYLIST_VISIBILITIES.map((option) => ({
-          value: String(option.value),
-          label: t(`visibility.${option.key}`),
-          hint: t(`visibility.${option.key}ListHint`),
-        }))}
-      />
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" onClick={onDone}>
-          {t("actions.cancel")}
-        </Button>
-        <Button type="submit" disabled={!title.trim()} loading={create.isPending}>
-          {t("save.create")}
-        </Button>
-      </div>
-    </form>
+    <form.AppForm>
+      <form.Form className="mt-3 flex flex-col gap-3 rounded-2xl bg-surface-2 p-3">
+        <form.AppField name="title" validators={{ onChange: playlistTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="video"
+              label={t("playlist.form.title")}
+              maxLength={TITLE_MAX}
+              autoFocus
+              placeholder={t("playlist.form.titlePlaceholder")}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="visibility">
+          {(field) => (
+            <SelectField
+              label={t("playlist.form.visibility")}
+              value={String(field.state.value)}
+              onChange={(value) => field.handleChange(Number(value))}
+              options={PLAYLIST_VISIBILITIES.map((option) => ({
+                value: String(option.value),
+                label: t(`visibility.${option.key}`),
+                hint: t(`visibility.${option.key}ListHint`),
+              }))}
+            />
+          )}
+        </form.AppField>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onDone}>
+            {t("actions.cancel")}
+          </Button>
+          <form.SubmitButton>{t("save.create")}</form.SubmitButton>
+        </div>
+      </form.Form>
+    </form.AppForm>
   );
 }

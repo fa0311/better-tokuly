@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
@@ -10,6 +11,13 @@ import {
   overlayKindKey,
   overlaySettings,
 } from "@tokuly/core/live";
+import {
+  newOverlayNameRule,
+  OVERLAY_CSS_MAX,
+  OVERLAY_NAME_MAX,
+  overlayCssRule,
+  overlayNameRule,
+} from "@tokuly/core/live/rules";
 import { BarChart3, BellRing, MessageSquare, Plus, RefreshCw, Target, Trash2 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -17,8 +25,9 @@ import { toast } from "sonner";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, Page } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -284,6 +293,12 @@ function SettingsFields({
   return null;
 }
 
+/** Which field a refusal of the server belongs under. */
+const OVERLAY_REFUSALS = {
+  OVERLAY_NAME_INVALID: "name",
+  OVERLAY_CSS_TOO_LONG: "customCss",
+} as const;
+
 /** One widget's configurator: its style and options with a preview that follows, and the URL for OBS. */
 function OverlayEditor({
   overlay,
@@ -298,26 +313,39 @@ function OverlayEditor({
 }) {
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [name, setName] = useState(overlay.name);
-  const [preset, setPreset] = useState(overlay.preset);
-  const [customCss, setCustomCss] = useState(overlay.customCss);
-  const [settings, setSettings] = useState(() => overlaySettings(overlay));
-  // Counts the edits: what was changed while a save was on its way is still to be saved.
-  const [edits, setEdits] = useState(0);
-  const [savedEdits, setSavedEdits] = useState(0);
-  const dirty = edits !== savedEdits;
+  const form = useAppForm({
+    defaultValues: {
+      name: overlay.name,
+      preset: overlay.preset,
+      customCss: overlay.customCss,
+      settings: overlaySettings(overlay),
+    },
+    onSubmitMeta: { resetGoal: false },
+    onSubmit: async ({ value, formApi, meta: { resetGoal } }) => {
+      try {
+        const response = await overlayClient().updateOverlay({
+          overlayId: overlay.id,
+          ...value,
+          name: value.name.trim(),
+          resetGoal,
+        });
+        // What was changed while it was on its way is still to be saved.
+        if (formApi.state.values === value) formApi.reset(value, { keepDefaultValues: true });
+        store(response.overlay);
+        toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, OVERLAY_REFUSALS, "live");
+      }
+    },
+  });
+  const { preset, customCss, settings } = useStore(form.store, (state) => state.values);
+  const dirty = useStore(form.store, (state) => state.isDirty);
   useEffect(() => {
     onUnsaved(dirty);
     return () => onUnsaved(false);
   }, [dirty, onUnsaved]);
   const [deleting, setDeleting] = useState(false);
   const [rotating, setRotating] = useState(false);
-  const edit =
-    <T,>(setter: (value: T) => void) =>
-    (value: T) => {
-      setter(value);
-      setEdits((count) => count + 1);
-    };
   const kindPresets = presets.filter((candidate) => candidate.kind === overlay.kind);
   const presetCss = kindPresets.find((candidate) => candidate.id === preset)?.css ?? "";
 
@@ -327,23 +355,6 @@ function OverlayEditor({
       current?.map((existing) => (existing.id === next.id ? next : existing)),
     );
   };
-  const save = useMutation({
-    mutationFn: ({ resetGoal }: { resetGoal: boolean; edits: number }) =>
-      overlayClient().updateOverlay({
-        overlayId: overlay.id,
-        name: name.trim(),
-        preset,
-        customCss,
-        settings,
-        resetGoal,
-      }),
-    onSuccess: (response, { resetGoal, edits: sent }) => {
-      store(response.overlay);
-      setSavedEdits(sent);
-      toast.success(t(resetGoal ? "overlays.goalReset" : "overlays.saved"));
-    },
-    onError: fail,
-  });
   const rotate = useMutation({
     mutationFn: () => overlayClient().rotateOverlayToken({ overlayId: overlay.id }),
     onSuccess: (response) => {
@@ -384,83 +395,93 @@ function OverlayEditor({
       <PreviewFrame css={overlayCss(presetCss, customCss)}>
         <SampleWidget settings={settings} />
       </PreviewFrame>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextField
-          label={t("overlays.name")}
-          value={name}
-          maxLength={50}
-          onChange={(event) => edit(setName)(event.target.value)}
-        />
-        <SelectField
-          label={t("overlays.preset")}
-          value={preset}
-          onChange={edit(setPreset)}
-          options={kindPresets.map((candidate) => ({
-            value: candidate.id,
-            label:
-              (i18n.language.startsWith("ja") ? candidate.name?.ja : candidate.name?.en) ||
-              candidate.id,
-          }))}
-        />
-      </div>
-      <SettingsFields settings={settings} onChange={edit(setSettings)} />
-      <TextArea
-        label={t("overlays.customCss")}
-        hint={t("overlays.customCssHint")}
-        value={customCss}
-        maxLength={50_000}
-        spellCheck={false}
-        onChange={(event) => edit(setCustomCss)(event.target.value)}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          loading={save.isPending && !save.variables.resetGoal}
-          disabled={!dirty || !name.trim()}
-          onClick={() => save.mutate({ resetGoal: false, edits })}
-        >
-          {t("common:actions.save")}
-        </Button>
-        {overlay.kind === OverlayKind.GOAL && (
-          <Button variant="secondary" onClick={() => save.mutate({ resetGoal: true, edits })}>
-            {t("overlays.resetGoal")}
-          </Button>
-        )}
-        {overlay.kind === OverlayKind.ALERT_BOX &&
-          (
-            [
-              [AlertKind.GIFT, "gift"],
-              [AlertKind.SUBSCRIBER, "subscriber"],
-              [AlertKind.RAID, "raid"],
-            ] as const
-          ).map(([alertKind, key]) => (
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-4">
+          <FieldRow className="grid gap-3 sm:grid-cols-2">
+            <form.AppField name="name" validators={{ onChange: overlayNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="live"
+                  label={t("overlays.name")}
+                  maxLength={OVERLAY_NAME_MAX}
+                />
+              )}
+            </form.AppField>
+            <SelectField
+              label={t("overlays.preset")}
+              value={preset}
+              onChange={(next) => form.setFieldValue("preset", next)}
+              options={kindPresets.map((candidate) => ({
+                value: candidate.id,
+                label:
+                  (i18n.language.startsWith("ja") ? candidate.name?.ja : candidate.name?.en) ||
+                  candidate.id,
+              }))}
+            />
+          </FieldRow>
+          <SettingsFields
+            settings={settings}
+            onChange={(next) => form.setFieldValue("settings", next)}
+          />
+          <form.AppField name="customCss" validators={{ onChange: overlayCssRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="live"
+                label={t("overlays.customCss")}
+                hint={t("overlays.customCssHint")}
+                maxLength={OVERLAY_CSS_MAX}
+                spellCheck={false}
+              />
+            )}
+          </form.AppField>
+          <div className="flex flex-wrap gap-2">
+            <form.SubmitButton disabled={!dirty}>{t("common:actions.save")}</form.SubmitButton>
+            {overlay.kind === OverlayKind.GOAL && (
+              <Button
+                variant="secondary"
+                onClick={() => void form.handleSubmit({ resetGoal: true })}
+              >
+                {t("overlays.resetGoal")}
+              </Button>
+            )}
+            {overlay.kind === OverlayKind.ALERT_BOX &&
+              (
+                [
+                  [AlertKind.GIFT, "gift"],
+                  [AlertKind.SUBSCRIBER, "subscriber"],
+                  [AlertKind.RAID, "raid"],
+                ] as const
+              ).map(([alertKind, key]) => (
+                <Button
+                  key={key}
+                  variant="secondary"
+                  size="sm"
+                  className="h-11"
+                  disabled={test.isPending}
+                  onClick={() => test.mutate(alertKind)}
+                >
+                  {t(`overlays.test.${key}`)}
+                </Button>
+              ))}
+            <span className="flex-1" />
             <Button
-              key={key}
-              variant="secondary"
-              size="sm"
-              className="h-11"
-              disabled={test.isPending}
-              onClick={() => test.mutate(alertKind)}
+              variant="ghost"
+              icon={<RefreshCw className="size-4" />}
+              onClick={() => setRotating(true)}
             >
-              {t(`overlays.test.${key}`)}
+              {t("overlays.rotate")}
             </Button>
-          ))}
-        <span className="flex-1" />
-        <Button
-          variant="ghost"
-          icon={<RefreshCw className="size-4" />}
-          onClick={() => setRotating(true)}
-        >
-          {t("overlays.rotate")}
-        </Button>
-        <Button
-          variant="ghost"
-          className="text-danger"
-          icon={<Trash2 className="size-4" />}
-          onClick={() => setDeleting(true)}
-        >
-          {t("common:actions.delete")}
-        </Button>
-      </div>
+            <Button
+              variant="ghost"
+              className="text-danger"
+              icon={<Trash2 className="size-4" />}
+              onClick={() => setDeleting(true)}
+            >
+              {t("common:actions.delete")}
+            </Button>
+          </div>
+        </form.Form>
+      </form.AppForm>
       <ConfirmDialog
         open={rotating}
         onOpenChange={setRotating}
@@ -499,33 +520,35 @@ function Overlays({
   const queryClient = useQueryClient();
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [kind, setKind] = useState<live.OverlayKind>(OverlayKind.CHAT_BOX);
-  const [name, setName] = useState("");
   const overlays = useQuery(liveQueries.overlays(overlayClient, channelId));
   const presets = useQuery(liveQueries.overlayPresets(overlayClient));
-  const add = useMutation({
-    mutationFn: () =>
-      overlayClient().createOverlay({
-        channelId,
-        kind,
-        name: name.trim() || t(`overlays.kinds.${overlayKindKey(kind)}`),
-        preset: "",
-        customCss: "",
-      }),
-    onSuccess: ({ overlay }) => {
-      if (overlay) {
-        queryClient.setQueryData<live.Overlay[]>(liveKeys.overlays(channelId), (current) => [
-          ...(current ?? []),
-          overlay,
-        ]);
-        setOpenId(overlay.id);
+  const form = useAppForm({
+    defaultValues: { kind: OverlayKind.CHAT_BOX as live.OverlayKind, name: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const { kind } = value;
+      try {
+        const { overlay } = await overlayClient().createOverlay({
+          channelId,
+          kind,
+          name: value.name.trim() || t(`overlays.kinds.${overlayKindKey(kind)}`),
+          preset: "",
+          customCss: "",
+        });
+        if (overlay) {
+          queryClient.setQueryData<live.Overlay[]>(liveKeys.overlays(channelId), (current) => [
+            ...(current ?? []),
+            overlay,
+          ]);
+          setOpenId(overlay.id);
+        }
+        setCreating(false);
+        toast.success(t("overlays.created"));
+      } catch (error) {
+        showRefusal(formApi, error, { OVERLAY_NAME_INVALID: "name" }, "live");
       }
-      setCreating(false);
-      setName("");
-      toast.success(t("overlays.created"));
     },
-    onError: fail,
   });
+  const kind = useStore(form.store, (state) => state.values.kind);
 
   if (overlays.isPending || presets.isPending) return <PaneSpinner />;
   const list = overlays.data ?? [];
@@ -592,51 +615,52 @@ function Overlays({
           )}
         </div>
       )}
-      <Dialog
-        open={creating}
-        onOpenChange={setCreating}
-        title={t("overlays.addTitle")}
-        footer={
-          <Button loading={add.isPending} onClick={() => add.mutate()}>
-            {t("overlays.create")}
-          </Button>
-        }
-      >
-        <fieldset className="grid grid-cols-2 gap-2">
-          <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
-            {t("overlays.kind")}
-          </legend>
-          {OVERLAY_KINDS.map((entry) => {
-            const Icon = ICONS[entry.key];
-            return (
-              <button
-                key={entry.key}
-                type="button"
-                aria-pressed={kind === entry.kind}
-                onClick={() => setKind(entry.kind)}
-                className={cn(
-                  "flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left",
-                  kind === entry.kind ? "border-ink bg-brand-soft" : "border-line",
-                )}
-              >
-                <Icon className="size-5" />
-                <span className="text-sm font-black">{t(`overlays.kinds.${entry.key}`)}</span>
-                <span className="text-xs text-ink-soft">
-                  {t(`overlays.kindHints.${entry.key}`)}
-                </span>
-              </button>
-            );
-          })}
-        </fieldset>
-        <TextField
-          className="mt-4"
-          label={t("overlays.name")}
-          hint={t("overlays.nameHint")}
-          value={name}
-          maxLength={50}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Dialog>
+      <form.AppForm>
+        <FormDialog
+          open={creating}
+          onOpenChange={setCreating}
+          title={t("overlays.addTitle")}
+          cancelLabel={false}
+          submitLabel={t("overlays.create")}
+        >
+          <fieldset className="grid grid-cols-2 gap-2">
+            <legend className="mb-2 px-1 text-sm font-bold text-ink-soft">
+              {t("overlays.kind")}
+            </legend>
+            {OVERLAY_KINDS.map((entry) => {
+              const Icon = ICONS[entry.key];
+              return (
+                <button
+                  key={entry.key}
+                  type="button"
+                  aria-pressed={kind === entry.kind}
+                  onClick={() => form.setFieldValue("kind", entry.kind)}
+                  className={cn(
+                    "flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left",
+                    kind === entry.kind ? "border-ink bg-brand-soft" : "border-line",
+                  )}
+                >
+                  <Icon className="size-5" />
+                  <span className="text-sm font-black">{t(`overlays.kinds.${entry.key}`)}</span>
+                  <span className="text-xs text-ink-soft">
+                    {t(`overlays.kindHints.${entry.key}`)}
+                  </span>
+                </button>
+              );
+            })}
+          </fieldset>
+          <form.AppField name="name" validators={{ onChange: newOverlayNameRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="live"
+                label={t("overlays.name")}
+                hint={t("overlays.nameHint")}
+                maxLength={OVERLAY_NAME_MAX}
+              />
+            )}
+          </form.AppField>
+        </FormDialog>
+      </form.AppForm>
     </>
   );
 }

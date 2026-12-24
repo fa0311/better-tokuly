@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
 import {
@@ -10,11 +11,10 @@ import {
   storePoll,
 } from "@tokuly/core/live";
 import { BarChart3, Check, Plus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -149,71 +149,89 @@ export function CreatePollDialog({
 }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [question, setQuestion] = useState("");
-  const [options, setOptions] = useState(["", ""]);
-  const [duration, setDuration] = useState<number>(POLL_DURATION_DEFAULT);
-  // The server's rules, checked as the streamer types (graphemes, repeated options).
-  const check = checkPoll(question, options);
   const problem = (kind: PollProblem | undefined, max: number) =>
     kind === "tooLong" ? t("poll.tooLong", { max }) : kind ? t(`poll.${kind}`) : undefined;
-  const create = useMutation({
-    mutationFn: () =>
-      pollClient().createPoll({
-        streamId,
-        question: check.question,
-        options: check.options,
-        durationSeconds: duration,
-      }),
-    onSuccess: ({ poll }) => {
-      storePoll(queryClient, poll);
-      toast.success(t("poll.created"));
-      setQuestion("");
-      setOptions(["", ""]);
-      onOpenChange(false);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
-  });
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("poll.createTitle")}
-      description={t("poll.createLead")}
-      footer={
-        <Button loading={create.isPending} disabled={!check.ready} onClick={() => create.mutate()}>
-          {t("poll.start")}
-        </Button>
+  const form = useAppForm({
+    defaultValues: { question: "", options: ["", ""], duration: POLL_DURATION_DEFAULT as number },
+    onSubmit: async ({ value, formApi }) => {
+      const { question, options } = checkPoll(value.question, value.options);
+      try {
+        const { poll } = await pollClient().createPoll({
+          streamId,
+          question,
+          options,
+          durationSeconds: value.duration,
+        });
+        storePoll(queryClient, poll);
+        toast.success(t("poll.created"));
+        onOpenChange(false);
+      } catch (error) {
+        showRefusal(formApi, error, {}, "live");
       }
-    >
-      <div className="flex flex-col gap-3">
-        <TextField
-          label={t("poll.question")}
-          value={question}
-          error={problem(check.questionProblem, POLL_RULES.maxQuestion)}
-          onChange={(event) => setQuestion(event.target.value)}
-        />
-        {options.map((option, index) => (
-          <TextField
+    },
+  });
+  const { question, options, duration } = useStore(form.store, (state) => state.values);
+  // The server's rules (graphemes, repeated options). A question and two options make a poll.
+  const check = checkPoll(question, options);
+  const complete =
+    question.trim() !== "" &&
+    options.filter((option) => option.trim() !== "").length >= POLL_RULES.minOptions;
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("poll.createTitle")}
+        description={t("poll.createLead")}
+        cancelLabel={false}
+        submitLabel={t("poll.start")}
+        submitProps={{ disabled: !complete || !check.ready }}
+        formClassName="flex flex-col gap-3"
+      >
+        <form.AppField
+          name="question"
+          validators={{
+            onChange: ({ value }) =>
+              problem(checkPoll(value, []).questionProblem, POLL_RULES.maxQuestion),
+          }}
+        >
+          {(field) => <field.TextField live label={t("poll.question")} />}
+        </form.AppField>
+        {options.map((_, index) => (
+          <form.AppField
             key={index}
-            label={t("poll.option", { number: index + 1 })}
-            value={option}
-            error={problem(check.optionProblems[index], POLL_RULES.maxOption)}
-            onChange={(event) =>
-              setOptions(options.map((value, at) => (at === index ? event.target.value : value)))
-            }
-            trailing={
-              options.length > 2 && (
-                <button
-                  type="button"
-                  aria-label={t("poll.removeOption", { number: index + 1 })}
-                  onClick={() => setOptions(options.filter((_, at) => at !== index))}
-                  className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                >
-                  <X className="size-4" />
-                </button>
-              )
-            }
-          />
+            name={`options[${index}]`}
+            validators={{
+              // The one of two that says the same follows the other's changes.
+              onChangeListenTo: options.flatMap((_, other) =>
+                other === index ? [] : [`options[${other}]` as const],
+              ),
+              onChange: ({ fieldApi }) =>
+                problem(
+                  checkPoll("", fieldApi.form.state.values.options).optionProblems[index],
+                  POLL_RULES.maxOption,
+                ),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                live
+                label={t("poll.option", { number: index + 1 })}
+                trailing={
+                  options.length > 2 && (
+                    <button
+                      type="button"
+                      aria-label={t("poll.removeOption", { number: index + 1 })}
+                      onClick={() => void form.removeFieldValue("options", index)}
+                      className="grid size-9 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  )
+                }
+              />
+            )}
+          </form.AppField>
         ))}
         {options.length < POLL_RULES.maxOptions && (
           <Button
@@ -221,7 +239,7 @@ export function CreatePollDialog({
             size="sm"
             className="self-start"
             icon={<Plus className="size-4" />}
-            onClick={() => setOptions([...options, ""])}
+            onClick={() => form.pushFieldValue("options", "")}
           >
             {t("poll.addOption")}
           </Button>
@@ -235,7 +253,7 @@ export function CreatePollDialog({
               key={seconds}
               type="button"
               aria-pressed={duration === seconds}
-              onClick={() => setDuration(seconds)}
+              onClick={() => form.setFieldValue("duration", seconds)}
               className={cn(
                 "h-9 rounded-full border-2 px-3.5 text-sm font-black",
                 duration === seconds
@@ -249,7 +267,7 @@ export function CreatePollDialog({
             </button>
           ))}
         </fieldset>
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

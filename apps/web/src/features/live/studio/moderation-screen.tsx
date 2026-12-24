@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { identity, type live, toMillis } from "@tokuly/api";
@@ -12,13 +13,15 @@ import {
   RAID_POLICIES,
   raidPolicyKey,
 } from "@tokuly/core/live";
+import { bannedWordRule } from "@tokuly/core/live/rules";
 import { Plus, UserMinus, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { toast } from "sonner";
 import { nameOf, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { refuseField, showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -56,23 +59,27 @@ function Nothing({
 function Moderators({ channelId }: { channelId: string }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [handle, setHandle] = useState("");
   const query = useQuery(liveQueries.moderators(chatClient, channelId));
   const refresh = () => queryClient.invalidateQueries({ queryKey: liveKeys.moderators(channelId) });
-  const add = useMutation({
-    mutationFn: (wanted: string) => appointModerator(profileClient, chatClient, channelId, wanted),
-    onSuccess: (response, wanted) => {
-      if (!response) {
-        toast.error(t("moderation.noSuchUser"));
-        return;
+  const form = useAppForm({
+    defaultValues: { handle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await appointModerator(profileClient, chatClient, channelId, value.handle);
+        if (!response) {
+          refuseField(formApi, "handle", t("moderation.noSuchUser"));
+          return;
+        }
+        // What was typed for the next one meanwhile stays.
+        if (formApi.state.values.handle === value.handle) formApi.reset();
+        toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
+        void refresh();
+      } catch (error) {
+        showRefusal(formApi, error, {}, "live");
       }
-      // What was typed for the next one meanwhile stays.
-      setHandle((typed) => (typed === wanted ? "" : typed));
-      toast.success(t("moderation.added", { name: nameOf({ user: response.moderator?.user }) }));
-      void refresh();
     },
-    onError: fail,
   });
+  const typed = useStore(form.store, (state) => state.values.handle.trim() !== "");
   const remove = useMutation({
     mutationFn: (userId: string) => chatClient().removeModerator({ channelId, userId }),
     onSuccess: () => {
@@ -83,32 +90,27 @@ function Moderators({ channelId }: { channelId: string }) {
   });
   return (
     <Section title={t("moderation.moderators")} lead={t("moderation.moderatorsLead")}>
-      <form
-        method="post"
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (handle.trim()) add.mutate(handle);
-        }}
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          label={t("moderation.handle")}
-          placeholder="@handle"
-          value={handle}
-          autoCapitalize="none"
-          onChange={(event) => setHandle(event.target.value)}
-        />
-        <Button
-          type="submit"
-          className="mb-0.5"
-          loading={add.isPending}
-          disabled={!handle.trim()}
-          icon={<Plus className="size-4" />}
-        >
-          {t("moderation.add")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form>
+          <FieldRow className="flex items-end gap-2">
+            {/* The rule is that there is one, which the button says; a refusal needs its line. */}
+            <form.AppField name="handle" validators={{ onChange: () => undefined }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="live"
+                  label={t("moderation.handle")}
+                  placeholder="@handle"
+                  autoCapitalize="none"
+                />
+              )}
+            </form.AppField>
+            <form.SubmitButton disabled={!typed} icon={<Plus className="size-4" />}>
+              {t("moderation.add")}
+            </form.SubmitButton>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
       {query.data?.length ? (
         <ul className="flex flex-col" data-testid="moderators">
           {query.data.map((moderator) => (
@@ -193,47 +195,54 @@ function Restrictions({ channelId }: { channelId: string }) {
 function BannedWords({ channelId, canChange }: { channelId: string; canChange: boolean }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
-  const [word, setWord] = useState("");
   const query = useQuery(liveQueries.bannedWords(chatClient, channelId));
   const words = query.data ?? [];
-  const save = useMutation({
-    mutationFn: (change: { add: string } | { remove: string }) =>
-      changeBannedWords(chatClient, channelId, change),
-    onSuccess: (stored, change) => {
-      queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
-      if ("add" in change) setWord((typed) => (typed.trim() === change.add ? "" : typed));
-    },
+  const store = (stored: string[]) =>
+    queryClient.setQueryData(liveKeys.bannedWords(channelId), stored);
+  const remove = useMutation({
+    mutationFn: (word: string) => changeBannedWords(chatClient, channelId, { remove: word }),
+    onSuccess: store,
     onError: fail,
   });
+  const form = useAppForm({
+    defaultValues: { word: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        store(await changeBannedWords(chatClient, channelId, { add: value.word.trim() }));
+        if (formApi.state.values.word === value.word) formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, { BANNED_WORDS_INVALID: "word" }, "live");
+      }
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.word.trim() !== "");
+  const adding = useStore(form.store, (state) => state.isSubmitting);
   return (
     <Section title={t("moderation.words")} lead={t("moderation.wordsLead")}>
       {canChange && (
-        <form
-          method="post"
-          className="flex items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = word.trim();
-            if (next) save.mutate({ add: next });
-          }}
-        >
-          <TextField
-            className="min-w-0 flex-1"
-            label={t("moderation.word")}
-            value={word}
-            maxLength={BANNED_WORD_LENGTH}
-            onChange={(event) => setWord(event.target.value)}
-          />
-          <Button
-            type="submit"
-            className="mb-0.5"
-            loading={save.isPending}
-            disabled={!word.trim() || words.length >= BANNED_WORDS_MAX}
-            icon={<Plus className="size-4" />}
-          >
-            {t("moderation.addWord")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form>
+            <FieldRow className="flex items-end gap-2">
+              <form.AppField name="word" validators={{ onChange: bannedWordRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="live"
+                    label={t("moderation.word")}
+                    className="min-w-0 flex-1"
+                    maxLength={BANNED_WORD_LENGTH}
+                  />
+                )}
+              </form.AppField>
+
+              <form.SubmitButton
+                disabled={!typed || remove.isPending || words.length >= BANNED_WORDS_MAX}
+                icon={<Plus className="size-4" />}
+              >
+                {t("moderation.addWord")}
+              </form.SubmitButton>
+            </FieldRow>
+          </form.Form>
+        </form.AppForm>
       )}
       {words.length > 0 ? (
         <ul className="flex flex-wrap gap-2" data-testid="banned-words">
@@ -250,8 +259,8 @@ function BannedWords({ channelId, canChange }: { channelId: string; canChange: b
                 <button
                   type="button"
                   aria-label={t("moderation.removeWord", { word: existing })}
-                  disabled={save.isPending}
-                  onClick={() => save.mutate({ remove: existing })}
+                  disabled={remove.isPending || adding}
+                  onClick={() => remove.mutate(existing)}
                   className="grid size-7 place-items-center rounded-full hover:bg-surface-3"
                 >
                   <X className="size-3.5" />

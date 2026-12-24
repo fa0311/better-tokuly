@@ -12,16 +12,16 @@ import {
   moveClipRange,
   storeClip,
 } from "@tokuly/core/live";
+import { clipTitleRule } from "@tokuly/core/live/rules";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { type PlayerHandle, VideoPlayer } from "#/features/video";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
@@ -95,42 +95,46 @@ function RangeTimeline({
 function ClipForm({
   defaultTitle,
   duration,
-  pending,
   onSubmit,
 }: {
   defaultTitle: string;
   duration: number;
-  pending: boolean;
-  onSubmit(title: string): void;
+  onSubmit(title: string): Promise<unknown>;
 }) {
   const { t } = useTranslation("live");
-  const [title, setTitle] = useState(defaultTitle.slice(0, CLIP_TITLE_LENGTH));
+  const form = useAppForm({
+    defaultValues: { title: defaultTitle.slice(0, CLIP_TITLE_LENGTH) },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await onSubmit(value.title.trim());
+      } catch (error) {
+        showRefusal(formApi, error, { CLIP_TITLE_INVALID: "title" }, "live");
+      }
+    },
+  });
   return (
-    <form
-      method="post"
-      className="mt-4 flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (title.trim()) onSubmit(title.trim());
-      }}
-    >
-      <TextField
-        label={t("clip.titleLabel")}
-        value={title}
-        maxLength={CLIP_TITLE_LENGTH}
-        onChange={(event) => setTitle(event.target.value)}
-        hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
-      />
-      <Button
-        type="submit"
-        size="lg"
-        loading={pending}
-        disabled={!title.trim() || duration <= 0}
-        icon={<Scissors className="size-5" />}
-      >
-        {t("clip.publish")}
-      </Button>
-    </form>
+    <form.AppForm>
+      <form.Form className="mt-4 flex flex-col gap-3">
+        <form.AppField name="title" validators={{ onChange: clipTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="live"
+              label={t("clip.titleLabel")}
+              maxLength={CLIP_TITLE_LENGTH}
+              hint={t("clip.titleHint", { max: CLIP_MAX_SECONDS })}
+            />
+          )}
+        </form.AppField>
+
+        <form.SubmitButton
+          size="lg"
+          disabled={duration <= 0}
+          icon={<Scissors className="size-5" />}
+        >
+          {t("clip.publish")}
+        </form.SubmitButton>
+      </form.Form>
+    </form.AppForm>
   );
 }
 
@@ -147,7 +151,6 @@ function useCreateClip() {
         void navigate({ to: "/clip/$clipId", params: { clipId: clip.shortId } });
       }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
 }
 
@@ -225,8 +228,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
       <ClipForm
         defaultTitle={video.summary?.title ?? ""}
         duration={end - start}
-        pending={create.isPending}
-        onSubmit={(title) => create.mutate(clipRequest({ videoId }, title, { start, end }))}
+        onSubmit={(title) => create.mutateAsync(clipRequest({ videoId }, title, { start, end }))}
       />
     </>
   );
@@ -280,8 +282,9 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
       <ClipForm
         defaultTitle={summary.title}
         duration={range.end - range.start}
-        pending={create.isPending}
-        onSubmit={(title) => create.mutate(clipRequest({ streamId: summary.id }, title, range))}
+        onSubmit={(title) =>
+          create.mutateAsync(clipRequest({ streamId: summary.id }, title, range))
+        }
       />
     </>
   );

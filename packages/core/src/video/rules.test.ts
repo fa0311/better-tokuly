@@ -1,6 +1,16 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { channelDescriptionRule, channelNameRule, linkTitleRule, linkUrlRule } from "./rules";
+import {
+  channelDescriptionRule,
+  channelNameRule,
+  guestNameRule,
+  linkTitleRule,
+  linkUrlRule,
+  playlistTitleRule,
+  subtitleFileRule,
+  subtitleLabelRule,
+  videoTitleRule,
+} from "./rules";
 
 const reason = (rule: v.GenericSchema, value: unknown) =>
   v.safeParse(rule, value).issues?.[0]?.message;
@@ -24,5 +34,25 @@ describe("the channel rules", () => {
     const multibyte = `https://example.com/${"あ".repeat(170)}`;
     expect(multibyte.length).toBeLessThan(500);
     expect(reason(linkUrlRule, multibyte)).toBe("CHANNEL_LINKS_INVALID");
+  });
+});
+
+const refusal = (rule: v.GenericSchema, value: unknown) =>
+  v.safeParse(rule, value).issues?.[0]?.message;
+
+describe("the rules of a video, a playlist and a guest", () => {
+  it("want a title, each with its own reason", () => {
+    expect(refusal(videoTitleRule, "文化祭")).toBeUndefined();
+    expect(refusal(videoTitleRule, " ")).toBe("TITLE_INVALID");
+    expect(refusal(playlistTitleRule, " ")).toBe("PLAYLIST_TITLE_INVALID");
+    expect(refusal(guestNameRule, "")).toBe("GUEST_NAME_INVALID");
+    expect(refusal(guestNameRule, "あ".repeat(25))).toBe("GUEST_NAME_INVALID");
+  });
+
+  it("let a track go without a name, and refuse a file that is too large", () => {
+    expect(refusal(subtitleLabelRule, "")).toBeUndefined();
+    expect(refusal(subtitleLabelRule, "あ".repeat(41))).toBe("SUBTITLE_LABEL_INVALID");
+    expect(refusal(subtitleFileRule, "WEBVTT")).toBeUndefined();
+    expect(refusal(subtitleFileRule, "あ".repeat(1_000_000))).toBe("SUBTITLE_TOO_LARGE");
   });
 });

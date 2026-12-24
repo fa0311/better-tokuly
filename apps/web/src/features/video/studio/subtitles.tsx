@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import {
@@ -5,13 +6,15 @@ import {
   SUBTITLE_SAMPLE as SAMPLE,
   SUBTITLE_FILE_MAX_BYTES,
 } from "@tokuly/core/video";
+import { SUBTITLE_LABEL_MAX, subtitleFileRule, subtitleLabelRule } from "@tokuly/core/video/rules";
 import { FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -183,6 +186,16 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
   );
 }
 
+/** Which field a refusal of the server belongs under. */
+const REFUSALS = {
+  SUBTITLE_LABEL_INVALID: "label",
+  SUBTITLE_INVALID: "content",
+  SUBTITLE_TOO_LARGE: "content",
+} as const;
+
+const nameOfLanguage = (tag: string) =>
+  LANGUAGES.find((language) => language.tag === tag)?.name ?? tag;
+
 /** Adds a track from a file or typed text, or changes an existing one's language, label, default flag and text. */
 function SubtitleForm({
   videoId,
@@ -206,17 +219,12 @@ function SubtitleForm({
         toast.error(t("errors:SUBTITLE_TOO_LARGE"));
         return;
       }
-      setContent(await file.text());
+      form.setFieldValue("content", await file.text());
     },
     testId: "subtitle-file",
     label: t("studio.subtitles.chooseFile"),
   });
   const firstFree = LANGUAGES.find((language) => !usedLanguages.has(language.tag))?.tag ?? "ja";
-  const [language, setLanguage] = useState(track?.language ?? firstFree);
-  const [label, setLabel] = useState(track?.label ?? "");
-  const [isDefault, setIsDefault] = useState(track?.isDefault ?? usedLanguages.size === 0);
-  const [content, setContent] = useState<string | null>(track ? null : "");
-
   // An existing track's text is fetched once, to be edited in place.
   const stored = useQuery({
     queryKey: ["video", "captions", "source", track?.url ?? ""],
@@ -228,36 +236,38 @@ function SubtitleForm({
     enabled: Boolean(track),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const text = content ?? stored.data ?? "";
-  const textChanged = content !== null && content !== (stored.data ?? "");
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const name =
-        label.trim() || LANGUAGES.find((entry) => entry.tag === language)?.name || language;
-      if (track)
-        await videoClient().updateSubtitle({
-          subtitleId: track.id,
-          language,
-          label: name,
-          isDefault,
-          source: textChanged ? { case: "content", value: text } : { case: undefined },
-        });
-      else
-        await videoClient().addSubtitle({
-          videoId,
-          language,
-          label: name,
-          isDefault,
-          source: { case: "content", value: text },
-        });
+  const saved = stored.data ?? "";
+  const form = useAppForm({
+    defaultValues: {
+      language: track?.language ?? firstFree,
+      label: track?.label ?? "",
+      isDefault: track?.isDefault ?? usedLanguages.size === 0,
+      content: saved,
     },
-    onSuccess: () => {
-      toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
-      onDone();
+    onSubmit: async ({ value, formApi }) => {
+      const { language, isDefault, content } = value;
+      const fields = {
+        language,
+        label: value.label.trim() || nameOfLanguage(language),
+        isDefault,
+      };
+      const source = { case: "content", value: content } as const;
+      try {
+        if (track)
+          await videoClient().updateSubtitle({
+            subtitleId: track.id,
+            ...fields,
+            source: content === saved ? { case: undefined } : source,
+          });
+        else await videoClient().addSubtitle({ videoId, ...fields, source });
+        toast.success(track ? t("studio.subtitles.saved") : t("studio.subtitles.added"));
+        onDone();
+      } catch (error) {
+        showRefusal(formApi, error, REFUSALS, "video");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
+  const { language, content } = useStore(form.store, (state) => state.values);
   const options = LANGUAGES.filter(
     (entry) => entry.tag === language || !usedLanguages.has(entry.tag),
   ).map((entry) => ({ value: entry.tag, label: entry.name, hint: entry.tag }));
@@ -266,71 +276,80 @@ function SubtitleForm({
     options.unshift({ value: language, label: language, hint: language });
 
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (text.trim()) save.mutate();
-      }}
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <SelectField
-          label={t("studio.subtitles.language")}
-          value={language}
-          onChange={setLanguage}
-          options={options}
-        />
-        <TextField
-          label={t("studio.subtitles.label")}
-          value={label}
-          maxLength={40}
-          placeholder={LANGUAGES.find((entry) => entry.tag === language)?.name ?? language}
-          hint={t("studio.subtitles.labelHint")}
-          onChange={(event) => setLabel(event.target.value)}
-        />
-      </div>
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<FileUp className="size-4" />}
-            onClick={fileInput.open}
-          >
-            {t("studio.subtitles.chooseFile")}
-          </Button>
-          <span className="text-xs text-ink-faint">{t("studio.subtitles.fileHint")}</span>
-        </div>
-        {fileInput.node}
-        {track && stored.isPending ? (
-          <Skeleton className="h-48" />
-        ) : (
-          <TextArea
-            label={t("studio.subtitles.content")}
-            value={text}
-            rows={10}
-            spellCheck={false}
-            placeholder={SAMPLE + t("studio.subtitles.sampleLine")}
-            hint={t("studio.subtitles.contentHint")}
-            onChange={(event) => setContent(event.target.value)}
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-4">
+        <FieldRow className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label={t("studio.subtitles.language")}
+            value={language}
+            onChange={(tag) => form.setFieldValue("language", tag)}
+            options={options}
           />
-        )}
-      </div>
-      <SwitchRow
-        label={t("studio.subtitles.defaultSwitch")}
-        hint={t("studio.subtitles.defaultHint")}
-        checked={isDefault}
-        onChange={setIsDefault}
-      />
-      <div className="flex justify-end gap-2 pb-safe">
-        <Button variant="ghost" onClick={onCancel}>
-          {t("actions.cancel")}
-        </Button>
-        <Button type="submit" disabled={!text.trim()} loading={save.isPending}>
-          {track ? t("actions.save") : t("studio.subtitles.add")}
-        </Button>
-      </div>
-    </form>
+          <form.AppField name="label" validators={{ onChange: subtitleLabelRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="video"
+                label={t("studio.subtitles.label")}
+                maxLength={SUBTITLE_LABEL_MAX}
+                placeholder={nameOfLanguage(language)}
+                hint={t("studio.subtitles.labelHint")}
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<FileUp className="size-4" />}
+              onClick={fileInput.open}
+            >
+              {t("studio.subtitles.chooseFile")}
+            </Button>
+            <span className="text-xs text-ink-faint">{t("studio.subtitles.fileHint")}</span>
+          </div>
+          {fileInput.node}
+          {track && stored.isPending ? (
+            <Skeleton className="h-48" />
+          ) : (
+            <form.AppField name="content" validators={{ onChange: subtitleFileRule }}>
+              {(field) => (
+                <field.TextArea
+                  namespace="video"
+                  label={t("studio.subtitles.content")}
+                  rows={10}
+                  spellCheck={false}
+                  placeholder={SAMPLE + t("studio.subtitles.sampleLine")}
+                  hint={t("studio.subtitles.contentHint")}
+                />
+              )}
+            </form.AppField>
+          )}
+        </div>
+        <form.AppField name="isDefault">
+          {(field) => (
+            <field.Control>
+              {(value: boolean, change) => (
+                <SwitchRow
+                  label={t("studio.subtitles.defaultSwitch")}
+                  hint={t("studio.subtitles.defaultHint")}
+                  checked={value}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+        <div className="flex justify-end gap-2 pb-safe">
+          <Button variant="ghost" onClick={onCancel}>
+            {t("actions.cancel")}
+          </Button>
+          <form.SubmitButton disabled={!content.trim()}>
+            {track ? t("actions.save") : t("studio.subtitles.add")}
+          </form.SubmitButton>
+        </div>
+      </form.Form>
+    </form.AppForm>
   );
 }
