@@ -660,10 +660,15 @@ test.describe("studio", () => {
     await open(page, `/stamps/studio/${pack.shortId}`);
     await expect.poll(order).toEqual([`${pack.name}1`, `${pack.name}2`, `${pack.name}3`]);
 
+<<<<<<< HEAD
     // Drag the first stamp onto the third, both clear of the tab bar at the foot of a phone.
     await page
       .getByRole("button", { name: `${pack.name}1` })
       .evaluate((stamp) => stamp.scrollIntoView({ block: "center" }));
+=======
+    // Drag the first stamp onto the third. Hovering brings them out from under the phone's bar.
+    await page.getByRole("button", { name: `${pack.name}1` }).hover();
+>>>>>>> eacf2f6d6 (Web: Escape closes one dialog, the update offer stays, no picture of an animation; tests that failed under load (#2315, #2316))
     const from = await page.getByRole("button", { name: `${pack.name}1` }).boundingBox();
     const to = await page.getByRole("button", { name: `${pack.name}3` }).boundingBox();
     if (!from || !to) throw new Error("stamps are not on screen");

@@ -567,6 +567,12 @@ function guardPages(context: BrowserContext): void {
       );
     });
   });
+  // Whether a desktop Chromium can hand a link to other apps depends on the system it runs on (macOS
+  // can, Linux cannot), and with it the entries of every sharing menu: the tests have the shorter one.
+  void context.addInitScript(() => {
+    Reflect.deleteProperty(Navigator.prototype, "share");
+    Reflect.deleteProperty(Navigator.prototype, "canShare");
+  });
   context.on("page", (page) => {
     void letHoveredToastsGo(page);
     page.on("console", (message) => {
@@ -625,46 +631,55 @@ export const test = base.extend<{ me: Account; policies: undefined }>({
  * would take the whole drag. Playwright checks the same before a click.
  */
 export async function dragDown(page: Page, target: Locator, distance?: number): Promise<void> {
-  const start = (box: { x: number; y: number; width: number }) => ({
-    x: box.x + box.width / 2,
-    y: box.y + 12,
-  });
-  await expect
-    .poll(
-      async () => {
-        const box = await target.boundingBox();
-        if (!box) return "nothing to drag";
-        return target.evaluate((element, { x, y }) => {
-          const hit = document.elementFromPoint(x, y);
-          return hit && element.contains(hit) ? "free" : `under ${hit?.outerHTML.slice(0, 120)}`;
-        }, start(box));
-      },
-      { message: "the point the drag starts from is the element's own" },
-    )
-    .toBe("free");
-  const box = await target.boundingBox();
+  // Standing still: measured while it slides up, it would be dragged too short a way to close.
+  await target.hover({ trial: true });
+  let box = await target.boundingBox();
   if (!box) throw new Error("nothing to drag");
   distance ??= Math.min(box.height * 0.6 + 20, (page.viewportSize()?.height ?? 800) - box.y - 20);
-  const { x, y: startY } = start(box);
-  await pointerDrag(page, "finger", { x, y: startY }, { x: 0, y: distance });
+  /** Its top edge, once nothing lies over it there: a toast slides past it as it comes. */
+  const free = async () => {
+    let start = { x: 0, y: 0 };
+    await expect
+      .poll(
+        async () => {
+          box = await target.boundingBox();
+          if (!box) return "nothing to drag";
+          start = { x: box.x + box.width / 2, y: box.y + 12 };
+          return target.evaluate((element, { x, y }) => {
+            const hit = document.elementFromPoint(x, y);
+            return hit && element.contains(hit) ? "free" : `under ${hit?.outerHTML.slice(0, 120)}`;
+          }, start);
+        },
+        { message: "the point the drag starts from is the element's own" },
+      )
+      .toBe("free");
+    return start;
+  };
+  await pointerDrag(page, "finger", free, { x: 0, y: distance }, { takesHold: true });
 }
 
 /**
- * A finger, or a mouse with its button down, from `from` by `by` pixels in steps a frame apart.
+ * A finger, or a mouse with its button down, from `at` by `by` pixels in steps a frame apart. A
+ * function finds the place when everything else is ready, right before the press.
  *
  * Every step is sent on its time and carries it, as a device sends what a hand does: a page that
  * is busy hears of the steps late, but learns when they were made. Waiting for the page's answer
  * to each step instead made the finger rest wherever the page was busy, and a swipe became a hold.
+ *
+ * `takesHold` is for dragging a sheet: the finger goes on once the page has heard it move.
+ * Base UI measures a drag from the first move it hears, and a busy page hears several as one.
  */
 async function pointerDrag(
   page: Page,
   pointer: "finger" | "mouse",
-  from: { x: number; y: number },
+  at: { x: number; y: number } | (() => Promise<{ x: number; y: number }>),
   by: { x: number; y: number },
+  { takesHold = false }: { takesHold?: boolean } = {},
 ): Promise<void> {
   const steps = 12;
   const cdp = await page.context().newCDPSession(page);
-  const start = Date.now();
+  const from = typeof at === "function" ? await at() : at;
+  let start = Date.now();
   const sent: Promise<unknown>[] = [];
   const send = (phase: "down" | "move" | "up", step: number) => {
     const point = {
@@ -696,6 +711,11 @@ async function pointerDrag(
   for (let step = 1; step <= steps; step++) {
     await page.waitForTimeout(FRAME_MS);
     send("move", step);
+    // The browser keeps the first pixels of a touch to itself: the second step is past them.
+    if (step === 2 && takesHold) {
+      await Promise.all(sent);
+      start = Date.now() - 2 * FRAME_MS;
+    }
   }
   await page.waitForTimeout(FRAME_MS);
   send("up", steps);
@@ -745,7 +765,12 @@ export async function openSettingsRow(page: Page, group: string, name: RegExp): 
     .locator(`a[href="/settings/group/${group}"]`)
     .click();
   await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
-  await page.getByRole("main").getByRole("navigation").last().getByRole("link", { name }).click();
+  // Until the group's rows are there, the last links of the page are its foot's (the privacy policy).
+  await page
+    .getByRole("main")
+    .getByRole("link", { name })
+    .and(page.locator('a[href^="/settings/"]:not([href^="/settings/group/"])'))
+    .click();
 }
 
 /** The create button of the frame: in the rail on a wide screen, beside the tabs on a phone. */

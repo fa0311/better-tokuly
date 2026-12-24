@@ -1,5 +1,5 @@
 import type { AnyRouter, RouterHistory } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useAttention } from "./use-attention";
 
 /**
@@ -37,6 +37,9 @@ import { useAttention } from "./use-attention";
  */
 
 const MARK = "tokulyOverlay";
+
+/** The Escape presses an open overlay has closed on: one press closes one. */
+const taken = new WeakSet<Event>();
 
 interface Overlay {
   close(): void;
@@ -228,6 +231,10 @@ function following(): boolean {
  * what opens a page from inside an overlay closes the overlay itself (the identity components'
  * `onOpen`, a link's `onClick`).
  *
+ * The function it returns says whether a press of Escape is this overlay's: only the topmost one
+ * closes. Base UI knows that for an overlay drawn inside another; for two side by side (a question
+ * asked once more) both hear the key until the focus has moved into the upper one.
+ *
  * While it is open the person is busy with it: what the page would do by itself waits
  * (`@tokuly/core/attention`).
  */
@@ -235,7 +242,8 @@ export function useBackToClose(
   open: boolean,
   close: () => void,
   { dismissible = true, address }: { dismissible?: boolean; address?: string } = {},
-): void {
+): (press: Event) => boolean {
+  const own = useRef<Overlay>(undefined);
   const latest = useRef({ close, dismissible, address });
   useLayoutEffect(() => {
     latest.current = { close, dismissible, address };
@@ -253,6 +261,7 @@ export function useBackToClose(
       },
     };
     stack.push(overlay);
+    own.current = overlay;
     // Opening pushes at once, inside the tap that opened it (browsers may skip entries pushed
     // without one).
     sync();
@@ -260,6 +269,7 @@ export function useBackToClose(
     return () => {
       const index = stack.indexOf(overlay);
       if (index !== -1) stack.splice(index, 1);
+      own.current = undefined;
       // Its entry stays as a spare, with the address of what is below.
       schedule();
       changed();
@@ -268,4 +278,29 @@ export function useBackToClose(
   useEffect(() => {
     if (open && address !== undefined && following()) schedule();
   }, [open, address]);
+  return useCallback((press) => {
+    if (taken.has(press)) return false;
+    if (own.current && stack.at(-1) !== own.current) return false;
+    taken.add(press);
+    return true;
+  }, []);
+}
+
+/** What Base UI says about a change, as far as `leftToAbove` reads it. */
+interface ChangeDetails {
+  reason: string;
+  event: Event;
+  cancel(): void;
+  allowPropagation(): void;
+}
+
+/**
+ * Whether a close is an Escape meant for an overlay above this one: then this one stays, and the
+ * key goes on to the one above. `isOwn` is what `useBackToClose` returned.
+ */
+export function leftToAbove(details: ChangeDetails, isOwn: (press: Event) => boolean): boolean {
+  if (details.reason !== "escape-key" || isOwn(details.event)) return false;
+  details.cancel();
+  details.allowPropagation();
+  return true;
 }
