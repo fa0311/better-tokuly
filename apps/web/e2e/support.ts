@@ -765,11 +765,11 @@ export async function openSettingsRow(page: Page, group: string, name: RegExp): 
     .locator(`a[href="/settings/group/${group}"]`)
     .click();
   await expect(page).toHaveURL(new RegExp(`/settings/group/${group}$`));
-  // Until the group's rows are there, the last links of the page are its foot's (the privacy policy).
+  // The group's own rows. Until they are there, only the groups themselves and the page's foot (the
+  // privacy policy) have links, and some of those have the same words.
   await page
-    .getByRole("main")
+    .locator('main nav:not([aria-label="規約とポリシー"], :has(a[href^="/settings/group/"]))')
     .getByRole("link", { name })
-    .and(page.locator('a[href^="/settings/"]:not([href^="/settings/group/"])'))
     .click();
 }
 

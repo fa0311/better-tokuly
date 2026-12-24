@@ -401,6 +401,8 @@ test("an entry's menu marks it read or deletes it", async ({ page, request, me }
   await expect(row(page, "soraさんから").getByText("未読", { exact: true })).toHaveCount(0);
   await expect(navBadge(page)).toHaveText("1");
   await expectUnread(request, me, 1);
+  // The first menu fades out: until it is gone there are two of every entry.
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
 
   await row(page, "haruさんから").getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "削除" }).click();

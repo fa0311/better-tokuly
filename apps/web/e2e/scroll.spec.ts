@@ -21,7 +21,9 @@ async function post(request: APIRequestContext, account: Account, text: string):
 }
 
 /** The element that scrolls the page being shown. */
-const scroller = (page: Page): Locator => page.locator('[data-scroll-restoration-id="page"]');
+/** The page's own; the placeholder a profile shows until it is read is one too, and busy. */
+const scroller = (page: Page): Locator =>
+  page.locator('[data-scroll-restoration-id="page"]:not([aria-busy])');
 
 const scrollTop = (page: Page): Promise<number> =>
   scroller(page).evaluate((element) => Math.round(element.scrollTop));
