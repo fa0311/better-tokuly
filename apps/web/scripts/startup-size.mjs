@@ -120,6 +120,10 @@
  * Vlogs on the map (#2346), friends on the map shared with the app (#2405) and the field's message
  * line (#2400) brought the map to 1105.2 kB on main, over that budget, because the quick checks are not
  * waited for. What the web keeps on disk (#1597) adds 1.4 kB. Its budget is the next 5 kB: 1110 kB.
+ * With #1597 merged the map stands at 1109.9 kB. A budget one change away from failing stops every web
+ * pull request for a reason nobody meant: from here a budget is set about 1.5 % above what main has when
+ * it is raised, which a single unintended load (a library, a second copy of a dependency) still breaks
+ * and an ordinary change does not. The map's is 1125 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
