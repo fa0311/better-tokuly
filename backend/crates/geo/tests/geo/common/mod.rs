@@ -222,6 +222,30 @@ impl Ctx {
             .expect("accept");
     }
 
+    /// The two have been friends since then.
+    pub async fn friends_since(&self, a: &TestUser, b: &TestUser, since: DateTime<Utc>) {
+        let core = &self.app.core;
+        sqlx::query("UPDATE friendships SET created_at = $3 WHERE (user_id, friend_id) IN (($1, $2), ($2, $1))")
+            .bind(a.id)
+            .bind(b.id)
+            .bind(since)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        for user in [a, b] {
+            core.cache.del(&format!("social:friend-links:{}", user.id.simple())).await.unwrap();
+        }
+    }
+
+    /// The phone has reported nothing since this long ago.
+    pub async fn fell_silent(&self, user: &TestUser, ago: chrono::Duration) {
+        let (cache, key) = (&self.app.core.cache, format!("geo:state:{}", user.id.simple()));
+        let mut state: serde_json::Value = cache.get_json(&key).await.unwrap().expect("a live state");
+        assert!(state["pin"]["recorded_ms"].is_i64());
+        state["pin"]["recorded_ms"] = (Utc::now() - ago).timestamp_millis().into();
+        cache.set_json(&key, &state, None).await.unwrap();
+    }
+
     /// Ends a friendship through the social API and delivers the event the geo domain would consume.
     pub async fn unfriend(&self, a: &TestUser, b: &TestUser) {
         let _: RemoveFriendResponse = self
@@ -366,7 +390,13 @@ pub fn page(limit: i32, cursor: &str) -> PageRequest {
 /// What a listener is told happened, within `window`.
 pub async fn told(listener: &mut FrameListener, window: Duration) -> Vec<Happening> {
     let events: Vec<FeedEvent> = listener.events(window).await;
-    events.into_iter().filter_map(|event| event.event.map(|FeedPush::Happened(happening)| *happening)).collect()
+    events
+        .into_iter()
+        .filter_map(|event| match event.event? {
+            FeedPush::Happened(happening) => Some(*happening),
+            _ => None,
+        })
+        .collect()
 }
 
 /// "Now" for a fix of `user`: the pipeline drops fixes less than a second
@@ -519,4 +549,42 @@ pub async fn meet(ctx: &Ctx, a: &TestUser, b: &TestUser, spot: Point, t: DateTim
     seen_at(ctx, a, spot, t, &[200]).await; // a notices b nearby
     seen_at(ctx, b, beside, t, &[110]).await; // two minutes later for b: together
     seen_at(ctx, a, spot, t, &[60]).await; // and for a
+}
+
+/// The ID of where a happening was.
+pub fn where_of(happening: &Happening) -> Uuid {
+    happening.activity.as_option().unwrap().r#where.as_option().expect("a place").id.parse().unwrap()
+}
+
+pub async fn sql(ctx: &Ctx, statement: &'static str, id: Uuid) {
+    sqlx::query(statement).bind(id).execute(&ctx.app.core.db).await.unwrap();
+}
+
+/// Hands every event to every domain here, once and in order, as the relay does.
+#[derive(Default)]
+pub struct Relay(std::collections::HashSet<Uuid>);
+
+impl Relay {
+    pub async fn run(&mut self, ctx: &Ctx) {
+        loop {
+            let mut new = ctx.app.events("").await;
+            new.retain(|event| self.0.insert(event.id));
+            if new.is_empty() {
+                return;
+            }
+            for event in new {
+                ctx.social.handle_event(&event).await.expect("social takes it");
+                ctx.geo.handle_event(&event).await.expect("geo takes it");
+                ctx.feed.handle_event(event).await.expect("the feed takes it");
+            }
+        }
+    }
+
+    /// Tells every domain about `user` on the identity domain's behalf.
+    pub async fn say(&mut self, ctx: &Ctx, topic: &str, user: Uuid, data: serde_json::Value) {
+        let mut conn = ctx.app.core.db.acquire().await.unwrap();
+        let key = tokuly_core::events::Key::of("user", user);
+        tokuly_core::events::emit(&mut *conn, topic, key, Some(user), &data).await.unwrap();
+        self.run(ctx).await;
+    }
 }

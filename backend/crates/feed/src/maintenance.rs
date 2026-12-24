@@ -153,9 +153,15 @@ impl Feed {
 
     /// Entry point of the durable consumer.
     pub async fn handle_event(&self, event: Event) -> AppResult<()> {
+        self.follow(&event).await?;
+        self.handle_withdrawal(&event).await
+    }
+
+    /// Brings what is stored here in line with an event.
+    async fn follow(&self, event: &Event) -> AppResult<()> {
         match event.topic.as_str() {
-            ACTIVITY_TOPIC => self.handle_activity_recorded(&event).await.map(|_| ()),
-            USER_CREATED => self.handle_user_created(&event).await.map(|_| ()),
+            ACTIVITY_TOPIC => self.handle_activity_recorded(event).await.map(|_| ()),
+            USER_CREATED => self.handle_user_created(event).await.map(|_| ()),
             USER_DELETED => {
                 let deleted: UserRef = event.data()?;
                 self.purge_user(deleted.user_id).await
@@ -181,7 +187,7 @@ impl Feed {
                 self.handle_note_edited(&edited).await
             }
             topic if withdrawals::RULES.iter().any(|rule| rule.topic == topic) => {
-                self.handle_subject_change(&event).await
+                self.handle_subject_change(event).await
             }
             _ => Ok(()),
         }

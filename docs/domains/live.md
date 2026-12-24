@@ -209,6 +209,8 @@ Emitted:
 - `live.stream.viewed` — a signed-in non-streamer viewer joined a verified streamer's stream, once per viewer and
   stream (a Valkey marker). Only while impression earnings are on (`core.view_events`); guest and streamer
   heartbeats have no event, and a failed emit never fails the heartbeat.
+- `live.owner.suspended` — the owner's account was suspended and their streams are withheld from everyone else since
+  this transaction, with what was made from them (as `video.owner.suspended`).
 - `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
 - `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
   moderator removed the clip, or the video, stream or channel it was cut from, media included: the short posted from

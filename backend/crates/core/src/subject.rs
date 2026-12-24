@@ -127,6 +127,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashSet::new())
     }
 
+    /// The subjects of this type made from this source: a video, a stream, or
+    /// (`SUBJECT_TYPE_USER`) anything of that account's. For whoever has to
+    /// look again at what it shows once the source reaches fewer people. A
+    /// type that [follows a source](Self::follows_a_source) answers.
+    async fn made_from(&self, _source_type: SubjectType, _source_id: Uuid) -> AppResult<Vec<Uuid>> {
+        Ok(Vec::new())
+    }
+
     /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
     /// right now: they may see it and it was not removed. For things that must
     /// vanish together with a subject. Asks one by one unless the domain can
@@ -278,6 +286,23 @@ impl Subjects {
             }
         }
         Ok(withheld)
+    }
+
+    /// Everything made from this source, by type (see
+    /// [`SubjectResolver::made_from`]).
+    pub async fn made_from(
+        &self,
+        source_type: SubjectType,
+        source_id: Uuid,
+    ) -> AppResult<Vec<(SubjectType, Vec<Uuid>)>> {
+        let mut made = Vec::new();
+        for kind in self.following_a_source() {
+            let ids = self.resolver(kind)?.made_from(source_type, source_id).await?;
+            if !ids.is_empty() {
+                made.push((kind, ids));
+            }
+        }
+        Ok(made)
     }
 
     /// Of `ids`, those that are there for `viewer` right now (see

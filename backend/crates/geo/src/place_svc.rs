@@ -211,20 +211,11 @@ impl Geo {
             return Ok(out);
         }
         let friends = graph::friend_ids(&self.core, viewer).await?;
-        // Visits the viewer was in the audience of when they began (see
-        // `visibility::Audience`): those are the only ones they ever hear of.
-        let rows: Vec<(Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT place_id, user_id FROM geo_visits WHERE place_id = ANY($1) AND user_id = ANY($2) AND {}
-             GROUP BY place_id, user_id ORDER BY count(*) DESC",
-            Audience::sql_includes("audience", "audience_ids", "$3")
-        )))
-        .bind(place_ids)
-        .bind(&friends)
-        .bind(viewer)
-        .fetch_all(&self.core.db)
-        .await?;
+        // (The viewer's own visits are not among friends'.)
+        let mut rows = self.visitors(viewer, &friends, place_ids).await?;
+        rows.retain(|(_, visitor, _)| *visitor != viewer);
         let users = tokuly_identity::summaries(&self.core, &rows.iter().map(|row| row.1).collect::<Vec<_>>()).await?;
-        for (place_id, user_id) in rows {
+        for (place_id, user_id, _) in rows {
             let visitors = out.entry(place_id).or_default();
             if let Some(user) = users.get(&user_id).filter(|user| !user.deleted)
                 && visitors.len() < 20
@@ -455,23 +446,13 @@ impl PlaceService for Geo {
         handle(async {
             let viewer = ctx.user_id()?;
             let place = self.visible_place(viewer, request.place_id).await?;
-            // The card is made of the caller's own visits and the visits of
-            // friends who let the caller see where they were at the time
-            // (the audience recorded on each visit). Nobody else's stay ever
-            // shows here — not by name and not in a number — whoever owns the
-            // place: a place must not work as a tripwire.
+            // The card is made of the caller's own visits and those of friends
+            // that the caller may know of right now (`Geo::visitors`). Nobody
+            // else's ever shows here, not by name and not in a number, whoever
+            // owns the place: a place must not work as a tripwire.
             let friends = graph::friend_ids(&self.core, viewer).await?;
-            let visitors: Vec<(Uuid, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "SELECT user_id, count(*) FROM geo_visits
-                 WHERE place_id = $1 AND (user_id = $3 OR (user_id = ANY($2) AND {}))
-                 GROUP BY user_id ORDER BY count(*) DESC, user_id LIMIT 50",
-                Audience::sql_includes("audience", "audience_ids", "$3")
-            )))
-            .bind(place.id)
-            .bind(&friends)
-            .bind(viewer)
-            .fetch_all(&self.core.db)
-            .await?;
+            let visitors: Vec<(Uuid, i64)> =
+                self.visitors(viewer, &friends, &[place.id]).await?.into_iter().map(|(_, visitor, count)| (visitor, count)).collect();
             let users = tokuly_identity::summaries(&self.core, &visitors.iter().map(|v| v.0).collect::<Vec<_>>()).await?;
             let visitors: Vec<(Uuid, i64)> = visitors.into_iter().filter(|(id, _)| users.get(id).is_some_and(|user| !user.deleted)).collect();
             let regulars: Vec<PlaceRegular> = visitors

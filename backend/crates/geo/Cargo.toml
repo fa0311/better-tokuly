@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 tokuly-core.workspace = true
-tokuly-proto = { workspace = true, features = ["common", "geo", "identity", "media", "realtime"] }
+tokuly-proto = { workspace = true, features = ["common", "feed", "geo", "identity", "media", "realtime"] }
 tokuly-identity.workspace = true
 tokuly-social.workspace = true
 # Place photos and day-memo photos are media assets (already a dependency of identity).
@@ -61,7 +61,7 @@ tempfile.workspace = true
 tokuly-feed.workspace = true
 # A gateway and a WebSocket client, to see subscriptions end.
 tokuly-realtime = { workspace = true, features = ["testing"] }
-tokuly-proto = { workspace = true, features = ["feed", "social"] }
+tokuly-proto = { workspace = true, features = ["social"] }
 tokuly-testkit.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 rand.workspace = true

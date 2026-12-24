@@ -177,6 +177,13 @@ Emitted:
   domain may have told, or to nobody: too much is withdrawn, never too little.
   **Never forward to outside parties: `visible_to` is the owner's follower
   list.**
+- `video.video.restricted` — a published video became age-restricted. It keeps
+  its audience; what was made from it (a clip, a short from one) reaches adults
+  only from now on.
+- `video.owner.suspended` — the owner's account was suspended and their videos
+  are withheld from everyone else since this transaction. What was made from
+  them is withheld too; who follows that waits for this event, not for
+  `identity.user.banned`, which may arrive before the videos are marked.
 - `video.video.deleted` — a video is gone (owner, channel or account,
   takedown, or its upload was deleted); consumers drop what they keep.
   `taken_down` says a moderator removed it or its channel: clips cut from it

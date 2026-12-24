@@ -39,9 +39,9 @@ use crate::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, Announce, AnnounceJob, ArchiveJob, CHANNEL_DELETED,
         CHANNEL_SUBSCRIBED, CIRCLE_DELETED, CIRCLE_MEMBERS_CHANGED, CONTENT_REMOVED, CircleChanged, ClipJob,
         ContentRemoved, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved, FriendRemoved,
-        JOB_ARCHIVE, JOB_CLIP, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED, USER_BLOCKED, USER_DELETED,
-        USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED,
-        VIDEO_VISIBILITY_CHANGED,
+        JOB_ARCHIVE, JOB_CLIP, OWNER_SUSPENDED, OwnerSuspended, STREAM_ENDED, STREAM_STARTED, StreamEvent, USER_BANNED,
+        USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
+        VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, ARCHIVE_PENDING, Aftermath, StreamRow, stream_columns},
@@ -507,11 +507,18 @@ impl Live {
             }
         }
         let mut tx = core.db.begin().await?;
-        sqlx::query("UPDATE live_streams SET suspended = $2 WHERE owner_id = $1")
+        let streams = sqlx::query("UPDATE live_streams SET suspended = $2 WHERE owner_id = $1")
             .bind(user_id)
             .bind(suspended)
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
+        // Said from here, not left to `identity.user.banned`: a reader of that
+        // event may come before this transaction and find the streams open.
+        if suspended && streams > 0 {
+            let withheld = OwnerSuspended { user_id };
+            core_events::emit(&mut *tx, OWNER_SUSPENDED, Key::of("user", user_id), None, &withheld).await?;
+        }
         for stream in &owned {
             if let Some(current) = streams::lock(&mut tx, stream.id).await? {
                 let channel = channels_of.get(&stream.channel_id).and_then(Option::as_ref);

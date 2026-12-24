@@ -73,13 +73,13 @@ async fn the_location_follows_the_ghost_rules_of_the_map() {
     };
     assert!(seen_by(b).await && seen_by(c).await);
 
-    // Frozen for b: b sees no location, c still does.
-    ctx.freeze(a, &[b]).await;
+    // Blurred for b: b sees no location, c still does.
+    ctx.blur(a, &[b]).await;
     assert!(!seen_by(b).await && seen_by(c).await);
 
     // Ghost for everyone: nobody.
-    ctx.freeze(a, &[]).await;
-    ctx.freeze(a, &[c]).await;
+    ctx.blur(a, &[]).await;
+    ctx.blur(a, &[c]).await;
     assert!(!seen_by(b).await && !seen_by(c).await);
     assert!(seen_by(a).await, "the owner keeps theirs");
     let listed = ctx.friend_moments(b).await;
@@ -225,7 +225,7 @@ async fn a_locked_moment_lends_its_caption_to_no_bookmark_or_report() {
 }
 
 #[tokio::test]
-async fn the_location_goes_once_the_live_position_is_old() {
+async fn the_location_outlasts_a_phone_that_fell_silent() {
     let ctx = start().await;
     let users = ctx.circle_of(&["あや", "べに"]).await;
     let (a, b) = (&users[0], &users[1]);
@@ -235,8 +235,12 @@ async fn the_location_goes_once_the_live_position_is_old() {
     ctx.report(a, 4).await;
     let moment = ctx.post(a).await;
     assert!(ctx.get(b, &moment.id).await.unwrap().r#where.is_set(), "four minutes old: still live");
-    // The phone stopped reporting: the pin is history now, and so is the place.
-    ctx.age_report(a, 6).await;
+    // The phone stopped reporting: the friend saw the place, and nobody hid it since.
+    ctx.age_report(a, 60 * 24).await;
+    assert!(ctx.get(b, &moment.id).await.unwrap().r#where.is_set());
+    let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
+    assert!(map.moments.iter().any(|m| m.id == moment.id));
+    ctx.blur(a, &[b]).await;
     assert!(!ctx.get(b, &moment.id).await.unwrap().r#where.is_set());
     let map: ListMapMomentsResponse = ctx.call("ListMapMoments", b, &ListMapMomentsRequest::default()).await.unwrap();
     assert!(map.moments.iter().all(|m| m.id != moment.id));

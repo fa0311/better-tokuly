@@ -5,9 +5,10 @@
 //! `tokuly_social::events::{FriendRemoved, BlockChanged}`); the admin domain
 //! is not a dependency, so its payload is mirrored here.
 //!
-//! The feed domain emits no events of its own: it only uses the outbound
-//! requests of `tokuly_core::outbound` (`notify.requested` for the recap
-//! notice, `search.changed` for news articles).
+//! The one event the feed domain emits is for itself
+//! ([`crate::gone::KIND_HIDDEN`]). It uses the outbound requests of
+//! `tokuly_core::outbound` (`notify.requested` for the recap notice,
+//! `search.changed` for news articles).
 use serde::{Deserialize, Serialize};
 use tokuly_core::jobs::JobKind;
 use uuid::Uuid;
@@ -24,7 +25,8 @@ pub const NOTE_EDITED: &str = "notes.note.edited";
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "feed";
 /// Topics the consumer subscribes to, besides those of
-/// [`crate::withdrawals::RULES`] (content that went away or narrowed).
+/// [`crate::withdrawals::RULES`] (content that went away or narrowed) and
+/// [`crate::gone::TOPICS`] (what may leave somebody's map).
 pub const TOPICS: &[&str] = &[
     ACTIVITY_TOPIC,
     USER_CREATED,
@@ -38,7 +40,11 @@ pub const TOPICS: &[&str] = &[
 
 /// Every topic the consumer subscribes to.
 pub fn consumed_topics() -> Vec<&'static str> {
-    TOPICS.iter().copied().chain(crate::withdrawals::topics()).collect()
+    let mut topics: Vec<&str> =
+        TOPICS.iter().chain(crate::gone::TOPICS).copied().chain(crate::withdrawals::topics()).collect();
+    topics.sort_unstable();
+    topics.dedup();
+    topics
 }
 
 /// `notes.note.edited`: the author changed a note's words. Mirrored from

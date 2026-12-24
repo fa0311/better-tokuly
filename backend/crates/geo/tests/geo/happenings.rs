@@ -74,20 +74,24 @@ async fn a_position_reaches_only_the_friends_who_see_it_now() {
     assert!(placed(&ctx, &ren, &aoi, note).await && placed(&ctx, &kai, &aoi, note).await);
     assert!(ctx.on_map(&stranger).await.is_empty());
 
-    // Frozen, blurred: the note stays, its place goes; Kai is not concerned.
-    for mode in [GhostMode::GHOST_MODE_FROZEN, GhostMode::GHOST_MODE_BLURRED] {
-        ctx.ghost(&aoi, &[&ren], mode, 0).await.unwrap();
-        assert!(ctx.on_map(&ren).await.is_empty(), "{mode:?}");
-        assert!(!placed(&ctx, &ren, &aoi, note).await, "{mode:?}");
-        assert_eq!(ctx.on_map(&kai).await, [note], "{mode:?}");
-        assert_eq!(ctx.on_map(&aoi).await, [note], "{mode:?}: one's own is always there");
-    }
+    // Frozen: like the pin, what Ren has stands still.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    assert_eq!(ctx.on_map(&ren).await, [note]);
+    assert!(placed(&ctx, &ren, &aoi, note).await);
+    ctx.note(&aoi).await;
+    assert_eq!(ctx.on_map(&ren).await, [note], "nothing is added");
+    // Blurred: the note stays, its place goes; Kai is not concerned.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    assert!(ctx.on_map(&ren).await.is_empty());
+    assert!(!placed(&ctx, &ren, &aoi, note).await);
+    assert_eq!(ctx.on_map(&kai).await.len(), 2);
+    assert_eq!(ctx.on_map(&aoi).await.len(), 2, "one's own is always there");
     // What was posted meanwhile stays unknown when ghost mode is lifted.
     let hidden = ctx.note(&aoi).await;
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     assert_eq!(ctx.on_map(&ren).await, [note]);
     assert!(!placed(&ctx, &ren, &aoi, hidden).await);
-    assert_eq!(ctx.on_map(&kai).await, [hidden, note]);
+    assert_eq!(ctx.on_map(&kai).await.first(), Some(&hidden));
 
     // A friend no more.
     ctx.unfriend(&aoi, &ren).await;
@@ -307,8 +311,8 @@ async fn a_trip_ends_in_a_recap_for_those_who_could_follow_it() {
     assert!(ctx.happenings(&kai).await.is_empty());
     let log = log_of(&ctx, &kai, &aoi).await;
     assert!(recap_in(&log).is_none() && log.iter().any(|entry| entry.kind == "note.posted"));
-    // ...and for Ren too, as long as Aoi is frozen.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    // ...and for Ren too, as long as Aoi is blurred.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
     assert!(recap_in(&log_of(&ctx, &ren, &aoi).await).is_none());
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     assert!(recap_in(&log_of(&ctx, &ren, &aoi).await).is_some());
@@ -510,7 +514,7 @@ async fn an_open_map_is_told_only_when_its_viewer_may_know() {
     // Decided when it is sent, not when it was posted.
     let core = &ctx.app.core;
     let there = core.wheres.here(aoi.id, Utc::now(), true).await.unwrap();
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
     let mut tx = core.db.begin().await.unwrap();
     let where_id = core.wheres.record(&mut tx, aoi.id, None, there).await.unwrap();
     let summary = tokuly_core::outbound::Localized::new("投稿したよ", "Posted");
