@@ -34,6 +34,8 @@ export const liveKeys = {
   receivedGifts: (channelId: string, streamId: string) =>
     ["live", "gifts", "received", channelId, streamId] as const,
   clips: ["live", "clip"] as const,
+  /** Every list of clips. */
+  clipLists: ["live", "clip", "list"] as const,
   clip: (clipId: string) => ["live", "clip", "one", clipId] as const,
   clipList: (kind: "stream" | "video" | "channel" | "creator", id: string) =>
     ["live", "clip", "list", kind, id] as const,

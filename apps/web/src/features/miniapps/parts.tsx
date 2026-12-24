@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { Search } from "lucide-react";
+import { Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -34,6 +35,11 @@ export function AppIcon({
   );
 }
 
+/** The mark of a mini app for adults only. */
+export function AdultsOnly({ className }: { className?: string }) {
+  return <Chip className={cn("shrink-0 bg-danger text-white", className)}>18+</Chip>;
+}
+
 /** The search over the store, by name. */
 export function SearchBox({ value, onChange }: { value: string; onChange(value: string): void }) {
   const { t } = useTranslation(NS);
@@ -60,8 +66,11 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
     <>
       <AppIcon icon={miniApp.icon} name={miniApp.name} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">
-          <EmojiText text={miniApp.name} />
+        <span className="flex items-center gap-1.5 font-black">
+          <span className="truncate">
+            <EmojiText text={miniApp.name} />
+          </span>
+          {miniApp.adultsOnly && <AdultsOnly />}
         </span>
         <span className="block truncate text-xs text-ink-soft">
           {miniApp.description ? (

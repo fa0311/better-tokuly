@@ -60,10 +60,15 @@ export interface PageCard {
   /** Absolute. */
   image: string;
   /**
-   * Absolute: the stored picture as it is, for oEmbed's thumbnail (the web's own sign-in
-   * page shows it in a small square, where the large card picture would be wasted).
+   * Absolute: the stored picture as it is, for the web's own sign-in page, which shows it in a
+   * small square.
    */
   thumbnail: string;
+  /**
+   * The thing's own picture for oEmbed, at the size it is offered in (`cardImage`); unset where the
+   * thing has none.
+   */
+  picture?: { url: string; width: number; height: number };
   /** Absolute: the page itself. */
   url: string;
   type: "website" | "article" | "profile" | "video.other";
@@ -117,6 +122,8 @@ const absolute = (url: string, origin: string): string => {
 
 /** The size of a thing's large picture: what the large crawlers ask for (Open Graph's 1.91:1). */
 export const CARD_IMAGE = { width: 1200, height: 630 };
+/** The size a person's picture is offered in. */
+const FACE_IMAGE = { width: 400, height: 400 };
 
 const base64Url = (text: string): string =>
   btoa(String.fromCharCode(...new TextEncoder().encode(text)))
@@ -128,7 +135,7 @@ const base64Url = (text: string): string =>
  * A thing's picture as the card shows it: the API crops the stored one (a
  * small WebP thumbnail, a square cover) to fill 1200 × 630 and sends a JPEG,
  * which every product reads (`/media/card-image` of the media domain; it
- * serves this server's own public media only).
+ * serves this server's own public media only, and other sizes with `?width=&height=`).
  */
 export const cardImage = (imageUrl: string, origin: string): string =>
   `${origin}/api/media/card-image/${base64Url(absolute(imageUrl, origin))}`;
@@ -175,6 +182,9 @@ export function pageCard(
     description: [thing.kindLabel, by].filter(Boolean).join(" · "),
     image: large ? cardImage(thing.imageUrl, site.origin) : thumbnail,
     thumbnail,
+    picture: thing.imageUrl
+      ? { url: cardImage(thing.imageUrl, site.origin), ...(large ? CARD_IMAGE : FACE_IMAGE) }
+      : undefined,
     url,
     type: TYPES[thing.kind] ?? "website",
     large,
@@ -233,14 +243,9 @@ const attribute = (text: string): string =>
 export function oembedOf(card: PageCard, siteName: string, handle?: string, room: OembedRoom = {}) {
   if (!card.own) return undefined;
   const origin = new URL(card.url).origin;
-  const picture =
-    card.large && !room.smallPicture
-      ? {
-          thumbnail_url: card.image,
-          thumbnail_width: CARD_IMAGE.width,
-          thumbnail_height: CARD_IMAGE.height,
-        }
-      : { thumbnail_url: card.thumbnail };
+  const picture = room.smallPicture
+    ? { thumbnail_url: card.thumbnail }
+    : card.picture && thumbnailOf(card.picture, room);
   // What a channel posted is by the channel; the rest is by the account.
   const author = card.video?.by?.name
     ? { author_name: card.video.by.name, author_url: `${origin}${card.video.by.page}` }
@@ -271,6 +276,30 @@ export function oembedOf(card: PageCard, siteName: string, handle?: string, room
     html: `<iframe ${attributes.join(" ")} allowfullscreen></iframe>`,
     width,
     height,
+  };
+}
+
+/** `size`, made smaller in its shape where it does not fit the room the asker has. */
+function fitted(size: { width: number; height: number }, room: OembedRoom) {
+  const scale = Math.min(
+    1,
+    (room.maxWidth ?? size.width) / size.width,
+    (room.maxHeight ?? size.height) / size.height,
+  );
+  return {
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  };
+}
+
+/** A picture as oEmbed's thumbnail: never larger than asked for, and always with its size. */
+function thumbnailOf(picture: NonNullable<PageCard["picture"]>, room: OembedRoom) {
+  const { width, height } = fitted(picture, room);
+  const whole = width === CARD_IMAGE.width && height === CARD_IMAGE.height;
+  return {
+    thumbnail_url: whole ? picture.url : `${picture.url}?width=${width}&height=${height}`,
+    thumbnail_width: width,
+    thumbnail_height: height,
   };
 }
 

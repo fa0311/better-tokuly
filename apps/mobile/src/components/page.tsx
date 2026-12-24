@@ -372,23 +372,7 @@ export function ProfileSkeleton() {
   );
 }
 
-/**
- * What went wrong with a form, over its button. The room for it is there from the start (two
- * lines), so a refusal moves neither the button under the finger nor anything else.
- */
-export function ErrorLine({ children, testID }: { children?: string | null; testID?: string }) {
-  return (
-    <Text
-      testID={testID}
-      accessibilityRole={children ? "alert" : undefined}
-      className="min-h-8 px-1 text-xs font-bold text-danger"
-    >
-      {children}
-    </Text>
-  );
-}
-
-/** An error message for the screen reader too. */
+/** What went wrong, in the place of what it kept from being shown. A form says it in a `FormError`. */
 export function ErrorNote({ children }: { children: string }) {
   return (
     <Text

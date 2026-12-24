@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Keyboard, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
 import { Sheet } from "./sheet";
+import { SteadyText } from "./steady-text";
 
 /** A setting that is on or off, as a row of a `Section`: it saves the moment it moves. */
 export function SwitchRow({
@@ -54,21 +55,20 @@ export interface SelectOption<T extends string> {
  * under the label, and a tap opens the choices (with what each means) from
  * the bottom.
  */
-export function SelectField<T extends string>({
-  label,
-  hint,
-  value,
-  options,
-  onChange,
-  testID,
-}: {
+export function SelectField<T extends string>(given: {
   label: string;
   hint?: string;
+  /**
+   * What is wrong with the choice (what was chosen is gone), in its place. A select given it,
+   * `undefined` while nothing is wrong, has room for two lines there from the start.
+   */
+  error?: string;
   value: T;
   options: readonly SelectOption<T>[];
   onChange(value: T): void;
   testID?: string;
 }) {
+  const { label, hint, error, value, options, onChange, testID } = given;
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   const current = options.find((choice) => choice.value === value);
@@ -88,7 +88,13 @@ export function SelectField<T extends string>({
         <View className="flex-1">
           <Text className="text-base font-bold text-ink">{label}</Text>
           {hint && <Text className="text-xs text-ink-soft">{hint}</Text>}
-          <Text className="pt-1 text-sm font-black text-brand">{current?.label}</Text>
+          <SteadyText
+            others={"error" in given ? ["\n"] : []}
+            accessibilityRole={error ? "alert" : undefined}
+            className={`pt-1 text-sm font-black ${error ? "text-danger" : "text-brand"}`}
+          >
+            {error ?? current?.label ?? ""}
+          </SteadyText>
         </View>
         <ChevronDown size={18} color={colors["ink-faint"]} />
       </Pressable>

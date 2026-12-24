@@ -416,7 +416,10 @@ service PushService {
   rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
   // Removes one registration of the caller, or every registration of the
   // calling session when `device_id` is empty (call it before signing out).
-  // Errors: DEVICE_NOT_FOUND.
+  // With `refresh_token`, those of another account of this device: what a
+  // switch away from it could not remove. That needs nobody signed in.
+  // Errors: DEVICE_NOT_FOUND, ACCOUNT_NOT_ON_DEVICE (the token's session has
+  // ended, and its registrations with it), RATE_LIMITED.
   rpc UnregisterDevice(UnregisterDeviceRequest) returns (UnregisterDeviceResponse);
   // The caller's registrations across all of their sessions.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
@@ -525,6 +528,11 @@ message UnregisterDeviceRequest {
     (buf.validate.field).string.uuid = true,
     (tokuly.common.v1.reason) = "INVALID_ID"
   ];
+  // Native clients: the refresh token of an account set aside on this device.
+  // Every registration of that session is removed instead of the caller's;
+  // `device_id` is not read. The token stays as it is, and the account set
+  // aside.
+  string refresh_token = 2;
 }
 
 message UnregisterDeviceResponse {}

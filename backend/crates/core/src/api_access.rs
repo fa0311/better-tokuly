@@ -435,6 +435,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.dev.v1.MiniAppReviewService", &[
         ("ListMiniAppReviews", Session, SignedIn),
         ("ReviewMiniApp", Session, SignedIn),
+        ("MarkMiniApp", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.ReferenceService", &[
         ("ListServices", Any, Anyone),
@@ -577,7 +578,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetActivityPreferences", Read, SignedIn),
         ("SetActivityKindVisibility", Write, SignedIn),
     ]),
-    ("tokuly.feed.v1.HappeningService", &[("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn)]),
+    ("tokuly.feed.v1.HappeningService", &[
+        ("ListHappenings", With(&["feed:read", "geo:read"]), SignedIn),
+        ("LookAtMap", Write, SignedIn),
+    ]),
     ("tokuly.feed.v1.MapStoryService", &[
         ("ListMapStories", With(&["feed:read", "geo:read"]), SignedIn),
         ("GetMapStoryTray", With(&["feed:read", "geo:read"]), SignedIn),
@@ -904,7 +908,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.notify.v1.PushService", &[
         ("GetPushConfig", Read, Anyone),
         ("RegisterDevice", Session, SignedIn),
-        ("UnregisterDevice", Session, SignedIn),
+        ("UnregisterDevice", Session, Anyone),
         ("ListDevices", Session, SignedIn),
         ("SendTestPush", Write, SignedIn),
     ]),
@@ -1019,6 +1023,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListFriends", Read, SignedIn),
         ("RemoveFriend", Write, SignedIn),
         ("GetFriendship", Read, SignedIn),
+        ("ListFriendsPlaying", Read, SignedIn),
         ("UpdateFriendPrefs", Write, SignedIn),
         ("ListBestFriends", Read, SignedIn),
         ("ListSuggestions", Read, SignedIn),

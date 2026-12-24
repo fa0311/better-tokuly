@@ -1,6 +1,6 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { type Api, create, identity } from "@tokuly/api";
+import { create, identity } from "@tokuly/api";
 import { VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
 import { LEAVE_TIMEOUT_MS } from "#/seams/lifecycle";
@@ -11,14 +11,14 @@ import { departedTokens, parkedTokens } from "../vault";
 
 /** Two features' hooks (`lifecycle.ts`), as the registry lists them. */
 const mockBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
-const mockBeforeEnd = jest.fn<Promise<unknown>, [Api]>();
+const mockBeforeEnd = jest.fn<Promise<unknown>, []>();
 const mockOtherBeforeLeave = jest.fn<Promise<void> | void, [Account]>();
 jest.mock("#/generated/seams/lifecycle", () => ({
   __esModule: true,
   default: [
     {
       beforeLeave: (account: Account) => mockBeforeLeave(account),
-      beforeEnd: (session: Api) => mockBeforeEnd(session),
+      beforeEnd: () => mockBeforeEnd(),
     },
     { beforeLeave: (account: Account) => mockOtherBeforeLeave(account) },
   ],
@@ -88,11 +88,11 @@ describe("a feature's beforeLeave", () => {
 
     await signOut();
 
-    // The last call is the look at what left the device: the server refuses the ended session.
+    // Told once more as what left the device: the first answer may be lost.
     expect(calls).toEqual([
       "the feature's goodbye",
       "SignOut as main",
-      "RefreshToken as undefined",
+      "RemoveDeviceAccount as undefined",
     ]);
     expect(mockOtherBeforeLeave).toHaveBeenCalledTimes(1);
     expect(useSessionStore.getState().state.status).toBe("signedOut");
@@ -149,20 +149,12 @@ describe("a feature's beforeEnd", () => {
     });
   });
 
-  it("runs as the session that left, before the server ends it", async () => {
-    mockBeforeEnd.mockImplementation(async (session) => {
-      expect(session).not.toBe(api());
-      expect(session.session.state.status).toBe("signedIn");
-      calls.push("the feature takes its things back");
-    });
+  it("runs before the server ends the session", async () => {
+    mockBeforeEnd.mockImplementation(async () => calls.push("the feature lets go"));
 
     await settleDeparted();
 
-    expect(calls).toEqual([
-      "RefreshToken as undefined",
-      "the feature takes its things back",
-      "SignOut as main",
-    ]);
+    expect(calls).toEqual(["the feature lets go", "RemoveDeviceAccount as main"]);
     expect(await departedTokens()).toEqual({});
   });
 
@@ -171,11 +163,11 @@ describe("a feature's beforeEnd", () => {
 
     await settleDeparted();
 
-    expect(calls).toEqual(["RefreshToken as undefined"]);
+    expect(calls).toEqual([]);
     expect(Object.keys(await departedTokens())).toEqual(["s-main"]);
 
     await settleDeparted();
-    expect(calls.at(-1)).toBe("SignOut as main");
+    expect(calls).toEqual(["RemoveDeviceAccount as main"]);
     expect(await departedTokens()).toEqual({});
   });
 });

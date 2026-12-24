@@ -36,7 +36,7 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 jest.mock("../happenings/sources", () => ({
-  useHappeningSources: () => ({ happenings: [], withdrawn: new Set(), viewerRooms: new Set() }),
+  useHappeningSources: () => ({ happenings: [], withdrawn: new Set(), rooms: new Set() }),
 }));
 jest.mock("#/features/session/as-account", () => ({
   asAccount: (run: (account: unknown) => unknown) =>

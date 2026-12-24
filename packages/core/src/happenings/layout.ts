@@ -30,6 +30,8 @@ export interface Drawn {
   top: Happening;
   /** The others here, shown as a count. */
   more: number;
+  /** Whether anything here is new to the viewer. */
+  unseen: boolean;
   /** Everything here, the most urgent first. */
   things: readonly Happening[];
   /**
@@ -87,6 +89,8 @@ export interface LayoutInput {
    * then again what it showed before. Several at one take turns in this order.
    */
   popping?: ReadonlySet<string>;
+  /** What is new to the viewer (`unseenOf`): marked, and drawn where and in the order it is anyway. */
+  unseen?: ReadonlySet<string>;
 }
 
 /**
@@ -99,6 +103,7 @@ export interface LayoutInput {
  */
 export function layOut(input: LayoutInput): Drawn[] {
   const { shown, hosts, sosIds, project, zoom, width, height, covered, calm, popping } = input;
+  const isNew = ({ id }: Happening) => input.unseen?.has(id) ?? false;
   const candidates: Drawn[] = [];
   const things = calm ? shown.filter(isRunning) : shown;
 
@@ -135,6 +140,7 @@ export function layOut(input: LayoutInput): Drawn[] {
       ring: alone && (urgent.kind === "live" || urgent.kind === "story") ? urgent.kind : undefined,
       top,
       more: here.length - 1,
+      unseen: here.some(isNew),
       things: here,
       x: host.x,
       y: host.y - host.size / 2 - BUBBLE_POINTS / 2 - 14,
@@ -150,6 +156,7 @@ export function layOut(input: LayoutInput): Drawn[] {
       ...groupOf(here, top, [top], popping),
       top,
       more: here.length - 1,
+      unseen: here.some(isNew),
       things: here,
       x,
       y: y - BUBBLE_ABOVE,
@@ -217,7 +224,7 @@ function shownOf(here: readonly Happening[], popping?: ReadonlySet<string>): Hap
 
 /** What goes on right now, as against what was posted: this much stays in calm mode. */
 function isRunning({ kind }: Happening): boolean {
-  return kind === "live" || kind === "together" || kind === "plan";
+  return ["live", "together", "room", "plan", "music"].includes(kind);
 }
 
 /** On the corner of its own face; at a place above the spot, or below it where someone's face is above. */

@@ -14,8 +14,11 @@ where
     Req: serde::Serialize,
     Res: serde::de::DeserializeOwned,
 {
-    let service =
-        if matches!(method, "ListMiniAppReviews" | "ReviewMiniApp") { REVIEW_SERVICE } else { MINI_APP_SERVICE };
+    let service = if matches!(method, "ListMiniAppReviews" | "ReviewMiniApp" | "MarkMiniApp") {
+        REVIEW_SERVICE
+    } else {
+        MINI_APP_SERVICE
+    };
     ctx.app.call(&format!("{service}/{method}"), Some(caller), request).await
 }
 
@@ -1078,4 +1081,85 @@ async fn a_description_is_reviewed_with_the_rest() {
     let long: Result<SetMiniAppManifestResponse, _> =
         call(&ctx, "SetMiniAppManifest", &dana, &with(&"あ".repeat(201))).await;
     assert_eq!(long.unwrap_err().reason, "MINI_APP_DESCRIPTION_TOO_LONG");
+}
+
+async fn mark(ctx: &Ctx, by: &TestUser, app_id: &str, adults_only: bool) -> Result<MiniAppReview, RpcError> {
+    let request = MarkMiniAppRequest { app_id: app_id.into(), adults_only, ..Default::default() };
+    let answer: MarkMiniAppResponse = call(ctx, "MarkMiniApp", by, &request).await?;
+    Ok(answer.review.into_option().unwrap())
+}
+
+async fn in_store(ctx: &Ctx, person: &TestUser, app_id: &str) -> bool {
+    let listed: ListMiniAppsResponse =
+        call(ctx, "ListMiniApps", person, &ListMiniAppsRequest::default()).await.expect("listed");
+    listed.mini_apps.iter().any(|app| app.app_id == app_id)
+}
+
+#[tokio::test]
+async fn an_adults_only_mini_app_is_not_there_under_18_or_without_a_birthdate() {
+    let ctx = start().await;
+    let (dana, mod_) =
+        (ctx.app.user_aged("dana", Some(16)).await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let adult = ctx.app.user_aged("adult", Some(18)).await;
+    let young = [ctx.app.user_aged("teen", Some(17)).await, ctx.app.user_aged("unsaid", None).await];
+    let app_id = approved(&ctx, &dana, &mod_, &["profile"]).await;
+    for person in &young {
+        use_it(&ctx, person, &app_id).await.unwrap();
+        grant(&ctx, person, &app_id, &["profile"]).await.unwrap();
+    }
+    use_it(&ctx, &adult, &app_id).await.unwrap();
+
+    // Its developer marks it: reviewed like the rest of the manifest, and unset keeps it.
+    let marked = SetMiniAppManifestRequest { adults_only: Some(true), ..manifest(&app_id, LAUNCH_URL, &["profile"]) };
+    set(&ctx, &dana, &marked).await;
+    let draft = set(&ctx, &dana, &manifest(&app_id, LAUNCH_URL, &["profile"])).await;
+    assert!(draft.draft.as_option().unwrap().adults_only);
+    assert!(in_store(&ctx, &young[0], &app_id).await, "the approved copy is as it was");
+    submit(&ctx, &dana, &app_id).await.unwrap();
+    review(&ctx, &mod_, &app_id, draft.revision, true, "").await.unwrap();
+
+    for person in &young {
+        assert!(!in_store(&ctx, person, &app_id).await);
+        assert!(mine(&ctx, person).await.is_empty());
+        assert_eq!(open(&ctx, person, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+        assert_eq!(use_it(&ctx, person, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+        assert_eq!(grant(&ctx, person, &app_id, &["profile"]).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+        let people = GetMiniAppPeopleRequest {
+            app_id: app_id.clone(),
+            user_ids: vec![person.id.to_string()],
+            ..Default::default()
+        };
+        let refused = call::<_, GetMiniAppPeopleResponse>(&ctx, "GetMiniAppPeople", person, &people).await;
+        assert_eq!(refused.unwrap_err().reason, "MINI_APP_ADULTS_ONLY", "what was granted before opens nothing");
+    }
+    // An adult, and whoever made it, have it as before.
+    for person in [&adult, &dana] {
+        assert!(in_store(&ctx, person, &app_id).await);
+        assert!(open(&ctx, person, &app_id).await.unwrap().mini_app.into_option().unwrap().adults_only);
+    }
+    assert_eq!(mine(&ctx, &adult).await, [app_id]);
+}
+
+#[tokio::test]
+async fn staff_mark_a_mini_app_adults_only_whatever_its_manifest_says() {
+    let ctx = start().await;
+    let (dana, mod_) = (ctx.app.user("dana").await, ctx.app.user_with_roles("mod", &["moderator"]).await);
+    let teen = ctx.app.user_aged("teen", Some(17)).await;
+    let app_id = approved(&ctx, &dana, &mod_, &[]).await;
+    assert_eq!(mark(&ctx, &teen, &app_id, true).await.unwrap_err().reason, "FORBIDDEN");
+    let own = approved(&ctx, &mod_, &ctx.app.user_with_roles("mod2", &["moderator"]).await, &[]).await;
+    assert_eq!(mark(&ctx, &mod_, &own, true).await.unwrap_err().reason, "OWN_APP");
+
+    assert!(mark(&ctx, &mod_, &app_id, true).await.unwrap().marked_adults_only);
+    mark(&ctx, &mod_, &app_id, true).await.expect("again changes nothing");
+    assert_eq!(open(&ctx, &teen, &app_id).await.unwrap_err().reason, "MINI_APP_ADULTS_ONLY");
+    // The developer cannot take it off, and is told once that it is there.
+    let edit =
+        set(&ctx, &dana, &SetMiniAppManifestRequest { adults_only: Some(false), ..manifest(&app_id, LAUNCH_URL, &[]) })
+            .await;
+    assert!(edit.marked_adults_only);
+    assert_eq!(ctx.notifications(dana.id, "dev.mini_app_marked").await.len(), 1);
+
+    mark(&ctx, &mod_, &app_id, false).await.unwrap();
+    open(&ctx, &teen, &app_id).await.expect("open to everybody again");
 }

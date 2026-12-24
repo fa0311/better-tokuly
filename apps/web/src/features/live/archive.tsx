@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, live } from "@tokuly/api";
-import { addChatMessages } from "@tokuly/core/live";
+import { live } from "@tokuly/api";
+import { addChatMessages, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { EmptyState } from "#/components/ui/page";
 import { type PlayerHandle, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { chatClient, liveKeys, useGiftTiers, videoClient } from "./api";
+import { chatClient, useGiftTiers, videoClient } from "./api";
 import { ChatList } from "./chat/chat-list";
 import { isOpenVisibility } from "./labels";
 
@@ -16,20 +16,7 @@ const { ArchiveStatus } = live;
 
 /** The archive video of a stream as the caller may see it; `null` when it is gone or not theirs to watch. */
 export function useArchiveVideo(videoId: string) {
-  return useQuery({
-    queryKey: liveKeys.archive(videoId),
-    queryFn: async () => {
-      try {
-        return (await videoClient().getVideo({ videoId })).video ?? null;
-      } catch (error) {
-        if (errorReason(error) === "VIDEO_NOT_FOUND") return null;
-        throw error;
-      }
-    },
-    enabled: videoId !== "",
-    // While the recording is still being transcoded there is nothing to play yet.
-    refetchInterval: (query) => (query.state.data && !query.state.data.playback ? 8000 : false),
-  });
+  return useQuery(liveQueries.archive(videoClient, videoId));
 }
 
 /** The chat of an ended stream is fetched in windows of this length as playback moves through it. */

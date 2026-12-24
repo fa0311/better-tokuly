@@ -1,33 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { SessionState, video } from "@tokuly/api";
+import type { video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { videoKeys } from "@tokuly/core/video/keys";
-import { Layers, LogOut, Radio, ShieldCheck } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { followOwnStreams } from "#/features/chat/room";
+import { ClipDialog } from "#/features/clips/clip-dialog";
+import { ClipsView } from "#/features/clips/clips-view";
 import { ModerationView } from "#/features/moderation/moderation-view";
 import { OverlaysView } from "#/features/overlays/overlays-view";
 import { ServerScreen } from "#/features/server/server-screen";
 import { SignInScreen } from "#/features/session/sign-in-screen";
 import { CreateStreamDialog } from "#/features/streams/create-dialog";
 import { useMyChannels } from "#/features/streams/queries";
+import { ReportsView } from "#/features/streams/reports-view";
 import { NoChannel, StreamList } from "#/features/streams/stream-list";
 import { StreamView } from "#/features/streams/stream-view";
+import { useSession } from "#/lib/account";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { SERVER_URL } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
-
-/** The session as it is now; the app shows sign-in, the studio, or nothing yet. */
-function useSession(): SessionState {
-  return useSyncExternalStore(
-    (listener) => api.session.subscribe(listener),
-    () => api.session.state,
-  );
-}
 
 export function App() {
   return SERVER_URL ? <OnServer /> : <ServerScreen />;
@@ -53,10 +49,14 @@ function Studio({ name }: { name: string }) {
   const [channelId, setChannelId] = useState("");
   const [streamId, setStreamId] = useState("");
   const [creating, setCreating] = useState(false);
-  const [view, setView] = useState<"streams" | "overlays" | "moderation">("streams");
+  /** The clip looked at, over whatever view. */
+  const [clipId, setClipId] = useState("");
+  const [view, setView] = useState<"streams" | "reports" | "clips" | "overlays" | "moderation">(
+    "streams",
+  );
 
   useEffect(() => {
-    const offOwn = followOwnStreams(queryClient);
+    const offOwn = followOwnStreams(queryClient, setClipId);
     // Lists and stream pages read before the user's stream was in place may lack a push.
     const offWelcome = rereadOnWelcome(queryClient, realtime, [
       liveKeys.lists,
@@ -77,14 +77,16 @@ function Studio({ name }: { name: string }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b-2 border-line bg-surface px-4">
-        <span className="grid size-8 place-items-center rounded-xl bg-brand text-on-brand">
+        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-brand text-on-brand">
           <Radio className="size-4" />
         </span>
-        <span className="font-black">{t("appName")}</span>
-        <nav className="ml-2 flex gap-1" aria-label={t("views.label")}>
+        <span className="shrink-0 font-black max-xl:hidden">{t("appName")}</span>
+        <nav className="flex shrink-0 gap-1 xl:ml-2" aria-label={t("views.label")}>
           {(
             [
               ["streams", <Radio key="streams" />, t("streams.title")],
+              ["reports", <BarChart3 key="reports" />, t("live:studio.reports")],
+              ["clips", <Scissors key="clips" />, t("live:clip.listTitle")],
               ["overlays", <Layers key="overlays" />, t("live:overlays.title")],
               ["moderation", <ShieldCheck key="moderation" />, t("live:moderation.title")],
             ] as const
@@ -95,7 +97,7 @@ function Studio({ name }: { name: string }) {
               aria-current={view === name ? "page" : undefined}
               onClick={() => setView(name)}
               className={cn(
-                "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-black [&>svg]:size-4",
+                "flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-sm font-black [&>svg]:size-4 xl:px-3.5",
                 view === name ? "bg-brand-soft text-ink" : "text-ink-soft hover:bg-surface-2",
               )}
             >
@@ -108,7 +110,7 @@ function Studio({ name }: { name: string }) {
         {list.length > 1 && view !== "moderation" && (
           <select
             aria-label={t("live:studio.channelPicker")}
-            className="h-9 rounded-full border-2 border-line bg-surface px-3 text-sm font-bold"
+            className="h-9 min-w-24 max-w-48 rounded-full border-2 border-line bg-surface px-3 text-sm font-bold"
             value={channel?.summary?.id ?? ""}
             onChange={(event) => {
               setChannelId(event.target.value);
@@ -122,8 +124,9 @@ function Studio({ name }: { name: string }) {
             ))}
           </select>
         )}
-        <span className="flex-1" />
-        <span className="text-sm font-bold text-ink-soft">{t("account.signedInAs", { name })}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-sm font-bold text-ink-soft">
+          {t("account.signedInAs", { name })}
+        </span>
         <Button
           variant="ghost"
           size="sm"
@@ -147,6 +150,17 @@ function Studio({ name }: { name: string }) {
         />
       ) : channels.isPending ? null : !channel?.summary ? (
         <NoChannel />
+      ) : view === "reports" ? (
+        <ReportsView
+          key={channel.summary.id}
+          channelId={channel.summary.id}
+          onOpen={(id) => {
+            setStreamId(id);
+            setView("streams");
+          }}
+        />
+      ) : view === "clips" ? (
+        <ClipsView key={channel.summary.id} channelId={channel.summary.id} onOpen={setClipId} />
       ) : view === "overlays" ? (
         <OverlaysView key={channel.summary.id} channelId={channel.summary.id} />
       ) : (
@@ -161,7 +175,7 @@ function Studio({ name }: { name: string }) {
           </aside>
           <main className="min-w-0 flex-1">
             {streamId ? (
-              <StreamView streamId={streamId} />
+              <StreamView streamId={streamId} onOpenClip={setClipId} />
             ) : (
               <div className="grid h-full place-items-center p-6 text-center">
                 <div>
@@ -182,6 +196,7 @@ function Studio({ name }: { name: string }) {
           />
         </div>
       )}
+      <ClipDialog clipId={clipId} onClose={() => setClipId("")} />
     </div>
   );
 }

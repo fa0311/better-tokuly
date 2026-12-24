@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common } from "@tokuly/api";
+import { common, errorReason } from "@tokuly/api";
 import {
   admit,
   cardMessage,
@@ -14,6 +14,7 @@ import {
   answer,
   type Call,
   type Card,
+  type Id,
   type Response,
   refuse,
   type Scope,
@@ -94,10 +95,10 @@ const MiniAppWebView = WebView<object>;
 
 /** A call that waits for the person. */
 type Waiting =
-  | { id: string; kind: "consent"; scope: Scope; call: Call }
-  | { id: string; kind: "friends"; max: number }
+  | { id: Id; kind: "consent"; scope: Scope; call: Call }
+  | { id: Id; kind: "friends"; max: number }
   /** `clientId` is the message's, made once: a retry after a lost answer posts it once. */
-  | { id: string; kind: "share"; card: Card; clientId: string };
+  | { id: Id; kind: "share"; card: Card; clientId: string };
 
 /**
  * `/miniapps/<id>`: an approved mini app in a web view under Tokuly's bar,
@@ -140,8 +141,16 @@ export function MiniAppScreen({
       >
         <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
         <View className="flex-1 items-center justify-center gap-3 px-6">
-          <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
-          <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
+          {errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
+            <Text className="text-center text-lg font-black text-ink">
+              {errorMessage(query.error)}
+            </Text>
+          ) : (
+            <>
+              <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
+              <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
+            </>
+          )}
           <Button variant="secondary" onPress={() => goBack()}>
             {t("miniApps.back")}
           </Button>
@@ -203,7 +212,7 @@ function Host({
   const [reporting, setReporting] = useState(false);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   /** The call waiting now, for work that finishes later: it answers only that one. */
-  const pending = useRef<string | null>(null);
+  const pending = useRef<Id | null>(null);
   /** A sheet's hand-over is on its way: the sheet cannot be closed under it. */
   const [busy, setBusy] = useState(false);
   const target = useShareTarget(conversationId);
@@ -259,7 +268,7 @@ function Host({
    * mini app's own ID for each, never Tokuly's ID or handle.
    */
   /** A one-time code for the mini app's server, answered only while the approved origin shows (`replyScript`). */
-  const signIn = async (id: string, codeChallenge: string) => {
+  const signIn = async (id: Id, codeChallenge: string) => {
     const result = await requestSignIn(
       (request) => miniAppClient().startMiniAppSignIn({ ...request, draft }),
       miniApp.appId,
@@ -272,7 +281,7 @@ function Host({
     );
   };
 
-  const handOver = async (id: string, userIds: string[], single: boolean) => {
+  const handOver = async (id: Id, userIds: string[], single: boolean) => {
     try {
       const answered = await asAccount(() =>
         miniAppClient().getMiniAppPeople({ appId: miniApp.appId, userIds, draft }),
@@ -287,7 +296,7 @@ function Host({
   };
 
   /** Runs a call whose scope (if any) is granted. */
-  const run = (id: string, call: Call) => {
+  const run = (id: Id, call: Call) => {
     switch (call.method) {
       case "hello":
         return send(answer(id, launch));

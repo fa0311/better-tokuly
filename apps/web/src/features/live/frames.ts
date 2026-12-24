@@ -1,9 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { pushedStream } from "@tokuly/core/live";
+import { pushedStream, storeClip } from "@tokuly/core/live";
 import type { TFunction } from "i18next";
 import { toast } from "sonner";
-import { liveKeys } from "./api";
 
 /**
  * What the live domain tells one person, wherever they are in the app: a clip
@@ -17,9 +16,7 @@ export function applyOwnLiveEvent(
 ): void {
   if (event.case === "clipUpdated") {
     const clip = event.value;
-    queryClient.setQueryData(liveKeys.clip(clip.shortId), clip);
-    queryClient.setQueryData(liveKeys.clip(clip.id), clip);
-    void queryClient.invalidateQueries({ queryKey: ["live", "clip", "list"] });
+    storeClip(queryClient, clip);
     if (clip.status === live.ClipStatus.READY)
       toast.success(t("clip.readyToast", { title: clip.title }), {
         action: { label: t("clip.open"), onClick: () => openClip(clip.shortId) },

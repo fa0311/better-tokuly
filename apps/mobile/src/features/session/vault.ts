@@ -89,19 +89,6 @@ export async function keepParked(sessionIds: ReadonlySet<string>): Promise<void>
   if (Object.keys(kept).length !== Object.keys(tokens).length) await writeJson(PARKED_KEY, kept);
 }
 
-/**
- * The token store of one parked account: a refresh made for it (work its
- * session still owes, `asParked`) keeps the rotated token in its place, and a
- * session the server ended is forgotten.
- */
-export function parkedTokenStore(sessionId: string): RefreshTokenStore {
-  return {
-    get: async () => (await parkedTokens())[sessionId] ?? null,
-    set: (token) => rotateParked(sessionId, token),
-    clear: () => forgetParked(sessionId),
-  };
-}
-
 /** A session that left this device: its refresh token, and whether all of its account's sessions were to end. */
 const DepartedSchema = v.object({ token: v.string(), allSessions: v.fallback(v.boolean(), false) });
 export type Departed = v.InferOutput<typeof DepartedSchema>;
@@ -109,7 +96,7 @@ export type Departed = v.InferOutput<typeof DepartedSchema>;
 /**
  * Accounts signed out of this device whose server may not know yet (signed
  * out offline, or left behind by a previous install), by session ID: kept
- * only until the server has removed their push registrations and ended them
+ * only until the server has ended them, and their push registrations with them
  * — every session of the account when that was asked (`settleDeparted`).
  * The app shows nobody signed in for them.
  */
@@ -136,18 +123,6 @@ export async function dropDepartedActive(): Promise<void> {
   if (!active) return;
   const departed = Object.values(await departedTokens());
   if (departed.some(({ token }) => token === active)) await activeTokenStore.clear();
-}
-
-/** The token store of one departed session: a refresh keeps the rotated token, a refused one ends it here. */
-export function departedTokenStore(sessionId: string): RefreshTokenStore {
-  return {
-    get: async () => (await departedTokens())[sessionId]?.token ?? null,
-    set: async (token) => {
-      const held = (await departedTokens())[sessionId];
-      await addDeparted(sessionId, { token, allSessions: held?.allSessions ?? false });
-    },
-    clear: () => forgetDeparted(sessionId),
-  };
 }
 
 const SERVERS_KEY = "tokuly.servers";

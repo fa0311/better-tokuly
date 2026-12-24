@@ -17,14 +17,13 @@ import { IconButton } from "#/components/icon-button";
 import { LoadFailed, Skeleton } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Sortable, SortableGrip } from "#/components/sortable";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS, useChannels } from "../data";
 import { Notice } from "../parts";
-import { SheetError } from "./sheets";
 import { useStaffWrite } from "./write";
 
 const { MODERATORS, EVERYONE } = community.PostingPolicy;
@@ -254,9 +253,9 @@ function ChannelSheet({
           </View>
           {anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
         </View>
-        <SheetError testID="channel-form-error">
+        <FormError testID="channel-form-error">
           {save.error ? errorMessage(save.error, { namespace: NS }) : undefined}
-        </SheetError>
+        </FormError>
         <Button
           testID="channel-form-save"
           block

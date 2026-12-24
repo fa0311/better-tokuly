@@ -1,12 +1,21 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { type common, errorReason, live, type social } from "@tokuly/api";
+import { type common, errorReason, live, type social, type video } from "@tokuly/api";
 import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { addChatMessages, mergePoll, removeChatMessage, removeChatUser } from "./model";
 import { VIEWERS_PAGE, viewersRereadMs, viewersTurn } from "./viewers";
 
-const { ChatMessageKind } = live;
+const { ChatMessageKind, ClipStatus } = live;
+
+/** What a list of clips was cut from, or by whom. */
+export type ClipsOf = "stream" | "video" | "channel" | "creator";
+const CLIP_FILTERS = {
+  stream: "streamId",
+  video: "videoId",
+  channel: "channelId",
+  creator: "creatorId",
+} as const;
 
 /**
  * Live streams in the query cache: a stream page under whichever ID it was
@@ -48,6 +57,104 @@ export const liveQueries = {
       }
     },
     persister: journal,
+  }),
+
+  /** Every stream of a channel, whatever its state, newest first. */
+  channelStreams: (client: ClientSource<typeof live.LiveStreamService>, channelId: string) => ({
+    queryKey: liveKeys.channelStreams(channelId, live.StreamStatus.UNSPECIFIED),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listChannelStreams(
+        { channelId, page: { cursor: pageParam, limit: 30 } },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+  }),
+
+  /**
+   * How the streams of a channel that went on air did, in their headline numbers, newest first.
+   * Nothing pushes them, and one on air moves on: read again whenever they are shown.
+   */
+  reports: (client: ClientSource<typeof live.LiveAnalyticsService>, channelId: string) => ({
+    queryKey: liveKeys.reports(channelId),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listStreamReports({ channelId, page: { cursor: pageParam, limit: 20 } }, { signal }),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: channelId !== "",
+    staleTime: 0,
+  }),
+
+  /**
+   * How one stream went; `null` until its numbers are in, and for a stream that is not the
+   * caller's.
+   */
+  analytics: (client: ClientSource<typeof live.LiveAnalyticsService>, streamId: string) => ({
+    queryKey: liveKeys.analytics(streamId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<live.StreamAnalytics | null> => {
+      try {
+        return (await client().getStreamAnalytics({ streamId }, { signal })).analytics ?? null;
+      } catch (error) {
+        const reason = errorReason(error);
+        if (reason === "ANALYTICS_UNAVAILABLE" || reason === "STREAM_NOT_FOUND") return null;
+        throw error;
+      }
+    },
+  }),
+
+  /** One clip; `null` when it does not exist or its source is not the caller's to see. */
+  clip: (client: ClientSource<typeof live.ClipService>, clipId: string) => ({
+    queryKey: liveKeys.clip(clipId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<live.Clip | null> => {
+      try {
+        return (await client().getClip({ clipId }, { signal })).clip ?? null;
+      } catch (error) {
+        if (errorReason(error) === "CLIP_NOT_FOUND") return null;
+        throw error;
+      }
+    },
+    // One still being cut is asked for again until it is ready or failed: its creator is told by a
+    // push as well (`storeClip`), anyone else looking at it has only this.
+    refetchInterval: (query: { state: { data?: live.Clip | null } }) =>
+      query.state.data?.status === ClipStatus.PROCESSING ? 4000 : (false as const),
+    enabled: clipId !== "",
+  }),
+
+  /** The clips of something, newest first. */
+  clips: (client: ClientSource<typeof live.ClipService>, of: ClipsOf, id: string) => ({
+    queryKey: liveKeys.clipList(of, id),
+    queryFn: ({ pageParam, signal }: { pageParam: string; signal: AbortSignal }) =>
+      client().listClips(
+        {
+          filter: { case: CLIP_FILTERS[of], value: id },
+          page: { cursor: pageParam, limit: 24 },
+        },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: nextCursor,
+    enabled: id !== "",
+  }),
+
+  /**
+   * The archive video of a stream as the caller may see it; `null` when it is gone or not theirs to
+   * watch.
+   */
+  archive: (client: ClientSource<typeof video.VideoService>, videoId: string) => ({
+    queryKey: liveKeys.archive(videoId),
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<video.Video | null> => {
+      try {
+        return (await client().getVideo({ videoId }, { signal })).video ?? null;
+      } catch (error) {
+        if (errorReason(error) === "VIDEO_NOT_FOUND") return null;
+        throw error;
+      }
+    },
+    enabled: videoId !== "",
+    // While the recording is still being made there is nothing to play yet.
+    refetchInterval: (query: { state: { data?: video.Video | null } }) =>
+      query.state.data && !query.state.data.playback ? 8000 : (false as const),
   }),
 
   /**

@@ -16,10 +16,10 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
+import { SelectInput } from "#/components/fields";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { SelectInput } from "../overlays/fields";
 
 type Phase = "idle" | "connecting" | "publishing";
 

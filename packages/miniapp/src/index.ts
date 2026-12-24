@@ -20,6 +20,9 @@
  * addressed by its origin, which must be one of `hostOrigins`; only messages
  * from that window and origin are read. In the mobile app, the native bridge
  * of its WebView.
+ *
+ * The messages are JSON-RPC 2.0 (`./protocol.ts`): this SDK is the easy way to
+ * send them, not the only one.
  */
 import { base64urlnopad } from "@scure/base";
 import {
@@ -28,10 +31,10 @@ import {
   type Launch,
   type Method,
   type Person,
-  PROTOCOL,
   type Request,
   type Results,
   readResponse,
+  requestOf,
 } from "./protocol.ts";
 
 export type { Card, ErrorCode, Launch, Person, Scope } from "./protocol.ts";
@@ -130,7 +133,10 @@ export async function connect(
   environment: Environment = browserEnvironment(options.hostOrigins),
 ): Promise<MiniApp> {
   const timeoutMs = options.timeoutMs ?? 10_000;
-  const waiting = new Map<string, { resolve(result: unknown): void; reject(error: Error): void }>();
+  const waiting = new Map<
+    string | number,
+    { resolve(result: unknown): void; reject(error: Error): void }
+  >();
   environment.listen((data) => {
     const response = readResponse(data);
     const pending = response && waiting.get(response.id);
@@ -162,7 +168,7 @@ export async function connect(
           reject(error);
         },
       });
-      environment.send({ protocol: PROTOCOL, id, call: request });
+      environment.send(requestOf(id, request));
     });
 
   const launch = await call({ method: "hello" }, true);

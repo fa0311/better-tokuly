@@ -1,8 +1,8 @@
-import { answer, PROTOCOL } from "@tokuly/miniapp/protocol";
+import { answer, requestOf } from "@tokuly/miniapp/protocol";
 import { mayLoad, readBridgeMessage, replyScript } from "../bridge";
 
 const ORIGIN = "https://warikan.example";
-const hello = JSON.stringify({ protocol: PROTOCOL, id: "1", call: { method: "hello" } });
+const hello = JSON.stringify(requestOf("1", { method: "hello" }));
 
 describe("readBridgeMessage", () => {
   it("reads requests from the main frame of the approved origin", () => {
@@ -43,7 +43,7 @@ describe("readBridgeMessage", () => {
       { url: ORIGIN, data: "not json", isTopFrame: true },
       {
         url: ORIGIN,
-        data: JSON.stringify({ id: "1", call: { method: "hello" } }),
+        data: JSON.stringify({ id: "1", method: "tokuly/hello", params: { protocol: 1 } }),
         isTopFrame: true,
       },
     ])
@@ -51,7 +51,7 @@ describe("readBridgeMessage", () => {
   });
 
   it("hands over the rule a request breaks", () => {
-    const data = JSON.stringify({ protocol: PROTOCOL, id: "2", call: { method: "getLocation" } });
+    const data = JSON.stringify({ jsonrpc: "2.0", id: "2", method: "tokuly/getLocation" });
     expect(readBridgeMessage({ url: ORIGIN, data, isTopFrame: true }, ORIGIN)).toMatchObject({
       id: "2",
       error: { code: "UNKNOWN_METHOD" },

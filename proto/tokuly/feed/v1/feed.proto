@@ -271,6 +271,17 @@ service HappeningService {
   // Errors: INVALID_BOUNDS, INVALID_RANGE (longer than 31 days, or empty),
   // USER_NOT_FOUND (`user_id` is neither the caller nor a friend).
   rpc ListHappenings(ListHappeningsRequest) returns (ListHappeningsResponse);
+  // The caller looks at the live map now. Answers since when things are new to
+  // them: when they last looked before this visit, on any device. A visit goes
+  // on for as long as this is called at least every ten minutes; on their very
+  // first one nothing is new. Nobody else learns of it.
+  rpc LookAtMap(LookAtMapRequest) returns (LookAtMapResponse);
+}
+
+message LookAtMapRequest {}
+
+message LookAtMapResponse {
+  google.protobuf.Timestamp since = 1;
 }
 
 message Happening {

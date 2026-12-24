@@ -1,18 +1,37 @@
 /**
  * The messages between a mini app and Tokuly (`docs/develop/miniapps.md`).
  *
- * A mini app sends a request (`{ protocol, id, call }`); Tokuly answers it
- * once (`{ protocol, id, ok, result | error }`). Both sides read what they
- * receive through the schemas below (valibot) and drop anything else: a
- * message that is not shaped like the protocol is not an error, it is
- * somebody else's. A schema keeps only the fields it names.
+ * They are JSON-RPC 2.0 (https://www.jsonrpc.org/specification), so a mini app
+ * can speak to Tokuly with any JSON-RPC client instead of this SDK. A mini app
+ * sends a request (`{ jsonrpc: "2.0", id, method: "tokuly/…", params }`);
+ * Tokuly answers it once (`{ jsonrpc: "2.0", id, result }` or
+ * `{ jsonrpc: "2.0", id, error: { code, message, data: { reason } } }`).
+ * Of the specification, two things are not read: batches (an array of
+ * requests) and notifications (a request without an `id`); neither is answered.
+ *
+ * Both sides read what they receive through the schemas below (valibot) and
+ * drop anything else: a message that is not JSON-RPC, or whose method is not
+ * under `tokuly/`, is not an error, it is somebody else's. A schema keeps
+ * only the fields it names.
  *
  * Platform-neutral: the hosts (web, mobile) and the SDK all use it.
  */
 
 import * as v from "valibot";
 
-export const PROTOCOL = "tokuly.miniapp.v1";
+export const JSONRPC = "2.0";
+
+/** Every method of this protocol is under this prefix: other JSON-RPC talkers on the page use their own. */
+export const METHOD_PREFIX = "tokuly/";
+
+/**
+ * The version of the methods and what they mean. The mini app says in `tokuly/hello` which one it was
+ * built for; a Tokuly that speaks another refuses that call (`PROTOCOL_MISMATCH`) instead of half working.
+ */
+export const PROTOCOL_VERSION = 1;
+
+/** A request's id, as JSON-RPC has it: the mini app chooses it and gets it back unchanged. */
+export type Id = string | number;
 
 /**
  * What a mini app may be granted: `profile` (who the person is), `friends`
@@ -71,7 +90,30 @@ export type ErrorCode =
   | "NOT_IN_CONVERSATION"
   /** Another call is waiting for the person. */
   | "BUSY"
-  | "UNAVAILABLE";
+  | "UNAVAILABLE"
+  /** `tokuly/hello` named a version of the protocol this Tokuly does not speak. */
+  | "PROTOCOL_MISMATCH";
+
+/**
+ * The number each reason travels under (`error.code`). The first three are the ones JSON-RPC defines
+ * (method not found, invalid params); the others are in the range it leaves to applications. The name
+ * travels too, in `error.data.reason`, and is what a mini app should read.
+ */
+export const ERROR_NUMBERS: Record<ErrorCode, number> = {
+  UNKNOWN_METHOD: -32601,
+  INVALID_REQUEST: -32602,
+  SCOPE_NOT_REQUESTED: 1001,
+  CONSENT_DENIED: 1002,
+  CANCELLED: 1003,
+  NOT_IN_CONVERSATION: 1004,
+  BUSY: 1005,
+  UNAVAILABLE: 1006,
+  PROTOCOL_MISMATCH: 1007,
+};
+
+const REASONS = new Map(
+  Object.entries(ERROR_NUMBERS).map(([reason, code]) => [code, reason as ErrorCode]),
+);
 
 export interface BridgeError {
   code: ErrorCode;
@@ -177,40 +219,61 @@ const METHODS: ReadonlySet<string> = new Set(
   CallSchema.options.map((option) => option.entries.method.literal),
 );
 
-/** A request of this protocol, its call still unread: what decides whether it is answered at all. */
+const IdSchema = v.union([
+  v.pipe(v.string(), v.minLength(1), v.maxLength(LIMITS.idChars)),
+  v.pipe(v.number(), v.safeInteger()),
+]);
+
+/** A request of this protocol, its params still unread: what decides whether it is answered at all. */
 const RequestSchema = v.object({
-  protocol: v.literal(PROTOCOL),
-  id: v.pipe(v.string(), v.minLength(1), v.maxLength(LIMITS.idChars)),
-  call: v.unknown(),
+  jsonrpc: v.literal(JSONRPC),
+  id: IdSchema,
+  method: v.pipe(v.string(), v.startsWith(METHOD_PREFIX)),
+  params: v.optional(v.unknown()),
 });
 
-const ResponseSchema = v.variant("ok", [
+const ResponseSchema = v.union([
   v.object({
-    protocol: v.literal(PROTOCOL),
-    id: v.string(),
-    ok: v.literal(true),
-    result: v.optional(v.unknown()),
-  }),
-  v.object({
-    protocol: v.literal(PROTOCOL),
-    id: v.string(),
-    ok: v.literal(false),
+    jsonrpc: v.literal(JSONRPC),
+    id: IdSchema,
     // A code this SDK does not know yet still answers the call.
     error: v.object({
-      code: v.pipe(
-        v.string(),
-        v.transform((code) => code as ErrorCode),
-      ),
+      code: v.number(),
       message: v.fallback(v.string(), ""),
+      data: v.fallback(v.optional(v.object({ reason: v.optional(v.string()) })), undefined),
     }),
+  }),
+  v.object({
+    jsonrpc: v.literal(JSONRPC),
+    id: IdSchema,
+    result: v.unknown(),
   }),
 ]);
 
-export type Request = { protocol: typeof PROTOCOL; id: string; call: Call };
+export type Request = { jsonrpc: typeof JSONRPC; id: Id; method: string; params?: unknown };
 
 export type Response =
-  | { protocol: typeof PROTOCOL; id: string; ok: true; result: unknown }
-  | { protocol: typeof PROTOCOL; id: string; ok: false; error: BridgeError };
+  | { jsonrpc: typeof JSONRPC; id: Id; result: unknown }
+  | {
+      jsonrpc: typeof JSONRPC;
+      id: Id;
+      error: { code: number; message: string; data: { reason: ErrorCode } };
+    };
+
+/** What the SDK read of an answer: the result, or why not. */
+export type Answer =
+  { id: Id; ok: true; result: unknown } | { id: Id; ok: false; error: BridgeError };
+
+/** The request that carries a call: its method under the prefix, everything else as `params`. */
+export function requestOf(id: Id, call: Call): Request {
+  const { method, ...params } = call;
+  return {
+    jsonrpc: JSONRPC,
+    id,
+    method: `${METHOD_PREFIX}${method}`,
+    params: method === "hello" ? { protocol: PROTOCOL_VERSION } : params,
+  };
+}
 
 /** The scope a call needs, if any. */
 export function scopeOf(call: Call): Scope | undefined {
@@ -223,28 +286,44 @@ export function scopeOf(call: Call): Scope | undefined {
 /**
  * Reads what a host received. `undefined` when it is not a request of this
  * protocol (ignore it); `{ error }` for a request that breaks a rule (answer
- * it with the error when it has an `id`).
+ * it with the error).
  */
 export function readRequest(
   data: unknown,
-): { id: string; call: Call } | { id: string; error: BridgeError } | undefined {
+): { id: Id; call: Call } | { id: Id; error: BridgeError } | undefined {
   const request = v.safeParse(RequestSchema, data);
   if (!request.success) return undefined;
-  const { id, call } = request.output;
-  const method = v.safeParse(v.object({ method: v.string() }), call);
-  if (!method.success) return invalid(id, "call.method is missing");
-  if (!METHODS.has(method.output.method))
+  const { id, params } = request.output;
+  const method = request.output.method.slice(METHOD_PREFIX.length);
+  if (!METHODS.has(method))
     return {
       id,
-      error: { code: "UNKNOWN_METHOD", message: `unknown method ${method.output.method}` },
+      error: { code: "UNKNOWN_METHOD", message: `unknown method ${request.output.method}` },
     };
-  const read = v.safeParse(CallSchema, call);
+  // JSON-RPC lets params be left out; by position (an array) they name nothing here.
+  if (
+    params !== undefined &&
+    (typeof params !== "object" || params === null || Array.isArray(params))
+  )
+    return invalid(id, "params must be an object");
+  if (method === "hello") {
+    const spoken = (params as { protocol?: unknown } | undefined)?.protocol;
+    if (spoken !== PROTOCOL_VERSION)
+      return {
+        id,
+        error: {
+          code: "PROTOCOL_MISMATCH",
+          message: `this Tokuly speaks version ${PROTOCOL_VERSION} of the mini app protocol`,
+        },
+      };
+  }
+  const read = v.safeParse(CallSchema, { ...(params as object | undefined), method });
   return read.success
     ? { id, call: read.output }
-    : invalid(id, read.issues[0]?.message ?? "invalid call");
+    : invalid(id, read.issues[0]?.message ?? "invalid params");
 }
 
-const invalid = (id: string, message: string) => ({
+const invalid = (id: Id, message: string) => ({
   id,
   error: { code: "INVALID_REQUEST" as const, message },
 });
@@ -270,20 +349,28 @@ export function cardTarget(launchUrl: string, path: string): string | undefined 
 }
 
 /** Reads what the SDK received: an answer of this protocol, or `undefined`. */
-export function readResponse(data: unknown): Response | undefined {
+export function readResponse(data: unknown): Answer | undefined {
   const read = v.safeParse(ResponseSchema, data);
-  return read.success ? (read.output as Response) : undefined;
+  if (!read.success) return undefined;
+  const response = read.output;
+  if (!("error" in response)) return { id: response.id, ok: true, result: response.result };
+  const { code, message, data: more } = response.error;
+  // The name is what counts; a Tokuly that sent only the number is read by it, and a reason this SDK
+  // does not know yet is handed on as it came.
+  const reason = (more?.reason ?? REASONS.get(code) ?? "UNAVAILABLE") as ErrorCode;
+  return { id: response.id, ok: false, error: { code: reason, message } };
 }
-export const answer = (id: string, result: unknown): Response => ({
-  protocol: PROTOCOL,
+
+export const answer = (id: Id, result: unknown): Response => ({
+  jsonrpc: JSONRPC,
   id,
-  ok: true,
-  result,
+  // JSON-RPC needs the member to be there: a call with nothing to say answers `null`.
+  result: result === undefined ? null : result,
 });
 
-export const refuse = (id: string, code: ErrorCode, message: string): Response => ({
-  protocol: PROTOCOL,
-  id,
-  ok: false,
-  error: { code, message },
-});
+export const refuse = (id: Id, code: ErrorCode, message: string) =>
+  ({
+    jsonrpc: JSONRPC,
+    id,
+    error: { code: ERROR_NUMBERS[code], message, data: { reason: code } },
+  }) satisfies Response;

@@ -7,11 +7,11 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/dialog";
+import { SelectInput, TextInput } from "#/components/fields";
 import { SecretField } from "#/components/secret-field";
 import { overlayClient } from "#/lib/api";
 import { onServer } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
-import { SelectInput, TextInput } from "./fields";
 import { SettingsFields } from "./settings-fields";
 
 const { OverlayKind, AlertKind } = live;

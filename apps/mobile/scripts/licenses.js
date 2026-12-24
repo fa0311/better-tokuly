@@ -59,7 +59,8 @@ function collect() {
     if (seen.has(dir)) return;
     seen.add(dir);
     const manifest = readJson(path.join(dir, "package.json"));
-    if (dir !== APP && !manifest.private) {
+    // `@tokuly/miniapp` is published, so it is not `private`: the name says what is Tokuly's own.
+    if (dir !== APP && !manifest.private && !manifest.name.startsWith("@tokuly/")) {
       const key = `${manifest.name}@${manifest.version}`;
       if (!found.has(key))
         found.set(key, {

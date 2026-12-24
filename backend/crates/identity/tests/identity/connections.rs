@@ -132,3 +132,42 @@ async fn of_two_finishes_at_once_one_connects() {
     assert_eq!((won.status, lost.reason.as_str()), (200, "CONNECTION_EXPIRED"));
     assert_eq!(redeemed.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn what_several_people_listen_to_is_asked_of_the_provider_for_each() {
+    let spotify = axum::Router::new().route(
+        "/v1/me/player/currently-playing",
+        axum::routing::get(|headers: axum::http::HeaderMap| async move {
+            let token = headers["authorization"].to_str().unwrap().trim_start_matches("Bearer ").to_owned();
+            if token == "broken" {
+                return Err(axum::http::StatusCode::BAD_GATEWAY);
+            }
+            Ok(axum::Json(json!({ "is_playing": token != "paused", "item": { "name": token } })))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, spotify).await.unwrap() });
+    let ext = start(IdentityConfig {
+        spotify_client_id: "id".into(),
+        spotify_client_secret: "secret".into(),
+        spotify_api_url: address,
+        ..Default::default()
+    })
+    .await;
+    let mut ids = vec![ext.app.user("unconnected").await.id];
+    for token in ["one", "two", "paused", "broken"] {
+        let user = ext.app.user(token).await;
+        sqlx::query("INSERT INTO connections (user_id, provider, access_token) VALUES ($1, 'spotify', $2)")
+            .bind(user.id)
+            .bind(ext.app.core.keys.seal("connection", token.as_bytes()))
+            .execute(&ext.app.core.db)
+            .await
+            .unwrap();
+        ids.push(user.id);
+    }
+    let mut titles: Vec<String> =
+        ext.identity.now_playing_among(&ids).await.unwrap().into_iter().map(|(_, playing)| playing.title).collect();
+    titles.sort();
+    assert_eq!(titles, ["one", "two"], "who pauses, has no answer or connected nothing is left out");
+}

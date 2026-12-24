@@ -36,6 +36,7 @@ export default {
     takenOff: "地図から外したよ。投稿はそのまま残るよ",
     calm: "しずかなマップ",
     more: "ほか{{count}}件",
+    unseen: "あたらしい",
     until: {
       now: "いま",
       today: "きょう",
@@ -47,8 +48,10 @@ export default {
     kinds: {
       live: "ライブ配信中",
       together: "いっしょに通話中",
+      room: "ルームで話し中",
       plan: "予定",
       story: "新しい記憶",
+      music: "音楽をきいてる",
       post: "新しい投稿",
       other: "おしらせ",
     },

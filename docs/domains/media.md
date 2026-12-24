@@ -446,6 +446,8 @@ sent anywhere.
   where `target` is the base64url address of a picture in this instance's
   public media: the stored one cropped to fill 1200 × 630, as a JPEG (white
   where it was transparent), the size and format the large crawlers read.
+  `?width=&height=` asks for a smaller one: oEmbed's thumbnail, which has to
+  fit the asker's `maxwidth` and `maxheight`.
   Any other address answers 404. Nothing is kept (a picture taken down is
   gone with the next request; caches may reuse it for an hour); the decode
   takes the link previews' slots and pixel limit, 60 a minute per address.

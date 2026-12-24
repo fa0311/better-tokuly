@@ -20,11 +20,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
-import { ErrorNote } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
 import { Tabs } from "#/components/tabs";
-import { Field, TextField } from "#/components/text-field";
+import { Field, FormError, TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
@@ -247,7 +246,7 @@ function ExpenseForm({
         <Text className="px-1 text-xs text-ink-faint">{t("split.form.goingOnly")}</Text>
       </Field>
 
-      {problem && (draft.title || draft.amount) ? <ErrorNote>{problem}</ErrorNote> : null}
+      <FormError>{draft.title || draft.amount ? problem : undefined}</FormError>
 
       <Button
         testID="expense-save"

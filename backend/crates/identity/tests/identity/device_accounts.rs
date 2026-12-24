@@ -618,6 +618,101 @@ async fn an_app_that_takes_an_account_back_parks_the_others_it_holds() {
     assert!(!is_parked(other.session_id).await, "a session is parked only by a token of it");
 }
 
+/// An app ends an account it has set aside with the token it holds: no access token, no second factor.
+#[tokio::test]
+async fn an_app_signs_an_account_it_set_aside_out_here_or_everywhere() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("aside").await.id;
+    let row = tokuly_identity::users::get(&ext.app.core, user).await.unwrap();
+    let session = async || ext.identity.create_session(&row, None, &ClientMeta::default()).await.unwrap();
+    let live = async || -> Vec<uuid::Uuid> {
+        sqlx::query_scalar("SELECT id FROM sessions WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id")
+            .bind(user)
+            .fetch_all(&ext.app.core.db)
+            .await
+            .unwrap()
+    };
+    let remove = async |token: &str, all_sessions: bool| {
+        let request =
+            RemoveDeviceAccountRequest { refresh_token: token.to_owned(), all_sessions, ..Default::default() };
+        ext.app
+            .call::<_, RemoveDeviceAccountResponse>(
+                "tokuly.identity.v1.AuthService/RemoveDeviceAccount",
+                None,
+                &request,
+            )
+            .await
+    };
+    let (first, second) = (session().await, session().await);
+    sqlx::query("UPDATE sessions SET parked_at = now() WHERE id = ANY($1)")
+        .bind(vec![first.session_id, second.session_id])
+        .execute(&ext.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(live().await.len(), 3, "the one it signed up with, and two devices");
+
+    remove(&first.refresh_token, false).await.unwrap();
+    let left = live().await;
+    assert!(left.len() == 2 && left.contains(&second.session_id), "this device only");
+    assert_eq!(remove(&first.refresh_token, true).await.unwrap_err().reason, "ACCOUNT_NOT_ON_DEVICE");
+    assert_eq!(live().await.len(), 2, "a token of an ended session ends nothing");
+
+    remove(&second.refresh_token, true).await.unwrap();
+    assert!(live().await.is_empty());
+}
+
+/// Whoever goes on with the session has another token by then: a sign-out that was refused and left
+/// it alive would be taken for done.
+#[tokio::test]
+async fn an_account_signed_out_with_a_spent_token_is_over_as_after_a_refresh_with_it() {
+    let ext = start(IdentityConfig::default()).await;
+    let user = ext.app.user("spent").await.id;
+    let row = tokuly_identity::users::get(&ext.app.core, user).await.unwrap();
+    let app = ClientMeta::default();
+    for (rotations, parked) in [(1, false), (2, false), (1, true), (2, true)] {
+        let issued = ext.identity.create_session(&row, None, &app).await.unwrap();
+        let elsewhere = ext.identity.create_session(&row, None, &app).await.unwrap();
+        let mut latest = issued.refresh_token.clone();
+        for _ in 0..rotations {
+            latest = ext.identity.refresh_session(&latest, &app).await.unwrap().0.refresh_token;
+        }
+        sqlx::query(
+            "UPDATE sessions SET rotation_used_at = now() - interval '61 seconds',
+                    parked_at = CASE WHEN $2 THEN now() END WHERE id = $1",
+        )
+        .bind(issued.session_id)
+        .bind(parked)
+        .execute(&ext.app.core.db)
+        .await
+        .unwrap();
+
+        let request = RemoveDeviceAccountRequest {
+            refresh_token: issued.refresh_token,
+            all_sessions: true,
+            ..Default::default()
+        };
+        let refused = ext
+            .app
+            .call::<_, RemoveDeviceAccountResponse>(
+                "tokuly.identity.v1.AuthService/RemoveDeviceAccount",
+                None,
+                &request,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.reason, "ACCOUNT_NOT_ON_DEVICE");
+        let live = async |session: uuid::Uuid| -> bool {
+            sqlx::query_scalar("SELECT revoked_at IS NULL FROM sessions WHERE id = $1")
+                .bind(session)
+                .fetch_one(&ext.app.core.db)
+                .await
+                .unwrap()
+        };
+        assert!(!live(issued.session_id).await, "{rotations} rotations ago, parked: {parked}");
+        assert!(live(elsewhere.session_id).await, "a spent token ends its own session only");
+    }
+}
+
 /// The app parks an account with the token it holds, whose replacement it never got.
 #[tokio::test]
 async fn a_replaced_token_counts_for_a_parked_account_as_long_as_for_a_refresh() {

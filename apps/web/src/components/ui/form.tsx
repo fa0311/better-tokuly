@@ -1,5 +1,4 @@
 import {
-  type AnyFieldLikeMetaBase,
   type AnyFieldMeta,
   createFormHook,
   createFormHookContexts,
@@ -191,6 +190,7 @@ function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNod
   const checked = useStore(field.store, (state) => state.value);
   const error = useFieldError(false, namespace);
   const box = useRef<HTMLInputElement>(null);
+  const id = useId();
   useEarlyInput(
     () => box.current?.checked,
     () => field.state.value,
@@ -207,11 +207,12 @@ function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNod
           onChange={(event) => field.handleChange(event.target.checked)}
           onBlur={field.handleBlur}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           className="mt-0.5 size-5 accent-[var(--brand)]"
         />
         <span>{children}</span>
       </label>
-      <FieldMessage error={error} />
+      <FieldMessage id={id} error={error} />
     </div>
   );
 }
@@ -242,21 +243,6 @@ function FormErrors({ namespace, live = false }: Namespaced & { live?: boolean }
       <FieldMessage error={error} />
     </div>
   );
-}
-
-/** Resolves once no check of the form is running. */
-function settled(store: {
-  state: { isValidating: boolean };
-  subscribe(next: () => void): { unsubscribe(): void };
-}): Promise<void> {
-  if (!store.state.isValidating) return Promise.resolve();
-  return new Promise((resolve) => {
-    const watch = store.subscribe(() => {
-      if (store.state.isValidating) return;
-      watch.unsubscribe();
-      resolve();
-    });
-  });
 }
 
 /** Under a form whose code is not there yet: shown by `EARLY_SUBMIT_SCRIPT` once a press has waited long. */
@@ -319,23 +305,17 @@ function Form({
     if (sending.current) return;
     sending.current = true;
     const before = document.activeElement;
+    // The button pressed is part of what is sent (HTML's form data set): `name` and `value`.
+    const { submitter } = event.nativeEvent as SubmitEvent;
+    if (submitter instanceof HTMLButtonElement && submitter.name)
+      form.setFieldValue(submitter.name as never, submitter.value as never);
     try {
-      await send();
+      await form.handleSubmit();
     } finally {
       sending.current = false;
     }
     // Once what is wrong is on the page.
     requestAnimationFrame(() => element.current && focusAfterSubmit(element.current, before));
-  };
-  const send = async () => {
-    // A check still running (a handle asked about a moment ago) would make TanStack Form drop
-    // this submit without a word: it is sent once the check has answered.
-    await settled(form.store);
-    // TanStack Form leaves the untouched fields unchecked when a touched one is already wrong; one
-    // press should say everything that is wrong, so all are checked first. That also takes back
-    // what the server refused or a check answered before: what no rule stops is sent.
-    if (!form.state.canSubmit) await form.validateAllFields("submit");
-    await form.handleSubmit();
   };
   const element = useRef<HTMLFormElement>(null);
   const hydrating = useHydrating();
@@ -398,6 +378,13 @@ const isBroken = (state: {
   );
 
 /**
+ * In a form with two ways to send it (approve, decline) each button carries the field it answers and
+ * its answer, as HTML's submit buttons do; only the one pressed shows that it is busy.
+ */
+type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "name" | "value"> &
+  ({ name: string; value: string } | { name?: undefined; value?: undefined });
+
+/**
  * The submit button: busy while submitting, off while a check runs or an
  * upload is on its way (`useHoldSubmit`), and
  * after a submit was tried, while a rule is still broken. Before that it
@@ -406,25 +393,21 @@ const isBroken = (state: {
  * server leaves it on: what answers it may be another field (a switch that
  * allows the address), so sending again asks the server anew.
  */
-function SubmitButton({
-  disabled,
-  pressed = true,
-  ...props
-}: Omit<ButtonProps, "type" | "loading"> & {
-  /** In a form with two ways to send it: whether this is the one pressed. The other only turns off. */
-  pressed?: boolean;
-}) {
+function SubmitButton({ disabled, name, value, ...props }: SubmitButtonProps) {
   const form = useFormContext();
-  const [submitting, blocked, validating] = useStore(form.store, (state) => [
+  const [submitting, blocked, validating, pressed] = useStore(form.store, (state) => [
     state.isSubmitting,
     state.submissionAttempts > 0 && isBroken(state),
     state.isValidating,
+    name === undefined || (state.values as Record<string, unknown>)[name] === value,
   ]);
   const held = useHeld(form);
   return (
     <Button
       {...props}
       type="submit"
+      name={name}
+      value={value}
       loading={submitting && pressed}
       disabled={disabled || submitting || blocked || validating || held}
     />
@@ -474,7 +457,13 @@ export const refusalsStay: ValidationLogicFn = (props) =>
   });
 
 export const useAppForm: typeof hook.useAppForm = (options) =>
-  hook.useAppForm({ validationLogic: refusalsStay, ...options });
+  hook.useAppForm({
+    validationLogic: refusalsStay,
+    // Every press runs every rule, so it says everything that is wrong, and is not dropped while a
+    // check (a handle asked about a moment ago) runs. `SubmitButton` turns off by itself.
+    canSubmitWhenInvalid: true,
+    ...options,
+  });
 export const { withForm } = hook;
 
 export {
@@ -497,7 +486,8 @@ export function reasonOf(rule: v.GenericSchema, value: unknown): string | undefi
 
 /** A form whose fields can be marked refused (`refuseFields`). */
 interface RefusableForm<Name extends string> {
-  setFieldMeta(name: Name, update: (meta: AnyFieldLikeMetaBase) => AnyFieldLikeMetaBase): void;
+  /** `never`: a form's type says it has no server errors, as it has no server action of TanStack Start. */
+  setErrorMap(errors: never): void;
   getFieldInfo(name: Name): { instance: unknown };
 }
 
@@ -534,10 +524,7 @@ export function refuseField<Name extends string>(
   field: Name,
   reason: string,
 ): void {
-  form.setFieldMeta(field, (meta) => ({
-    ...meta,
-    errorMap: { ...meta.errorMap, onServer: reason },
-  }));
+  form.setErrorMap({ onServer: { fields: { [field]: reason } } } as never);
 }
 
 /** `refuseFields`, with the text for the whole form said in a toast. */

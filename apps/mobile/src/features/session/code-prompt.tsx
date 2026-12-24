@@ -2,9 +2,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorLine } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 
 /** Asks for the second factor of the account a switch goes to. */
 export function CodePrompt({
@@ -43,7 +42,7 @@ export function CodePrompt({
           textContentType="oneTimeCode"
           autoFocus
         />
-        <ErrorLine testID="switch-code-problem">{error}</ErrorLine>
+        <FormError testID="switch-code-problem">{error}</FormError>
         <Button
           testID="switch-code-submit"
           block

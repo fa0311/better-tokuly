@@ -43,22 +43,16 @@ export function CircleField({ value, onChange }: { value: string; onChange(id: s
       </Text>
     );
   return (
-    <>
-      <SelectField
-        testID="editor-circle"
-        label={t("visibility.circlePick")}
-        value={known ? value : ""}
-        onChange={onChange}
-        options={custom.map((circle) => ({
-          value: circle.id,
-          label: `${circle.emoji} ${circle.name}`,
-        }))}
-      />
-      {value && !known && (
-        <Text accessibilityRole="alert" className="px-4 pb-3 text-sm text-danger">
-          {t("visibility.circleMissing")}
-        </Text>
-      )}
-    </>
+    <SelectField
+      testID="editor-circle"
+      label={t("visibility.circlePick")}
+      error={value && !known ? t("visibility.circleMissing") : undefined}
+      value={known ? value : ""}
+      onChange={onChange}
+      options={custom.map((circle) => ({
+        value: circle.id,
+        label: `${circle.emoji} ${circle.name}`,
+      }))}
+    />
   );
 }

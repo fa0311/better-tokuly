@@ -224,17 +224,26 @@ export function callHappenings(call: chat.Call | undefined, viewerId: string): H
       room: `call:${call.id}`,
     }));
 }
-/** Friends inside the room or hangout the viewer is inside. */
+
+/** A room or hangout. */
+export interface Venue {
+  kind: "space" | "hangout";
+  id: string;
+}
+
+const venueOf = ({ spaceId, hangoutId }: spaces.FriendInRoom): Venue =>
+  spaceId ? { kind: "space", id: spaceId } : { kind: "hangout", id: hangoutId };
+
+/** Friends inside a room or hangout the viewer is in (`inside`) or could enter: a tap leads there. */
 export function roomHappenings(
   friends: readonly spaces.FriendInRoom[],
-  venue: { kind: "space" | "hangout"; id: string } | null,
+  inside: Venue | null,
 ): Happening[] {
-  if (!venue?.id) return [];
-  return friends
-    .filter((friend) => (venue.kind === "space" ? friend.spaceId : friend.hangoutId) === venue.id)
-    .map((friend) => ({
+  return friends.map((friend) => {
+    const venue = venueOf(friend);
+    return {
       id: `room:${venue.id}:${friend.user?.id}`,
-      kind: "together",
+      kind: inside?.kind === venue.kind && inside.id === venue.id ? "together" : "room",
       user: friend.user,
       at: "pin",
       startedAt: toMillis(friend.since),
@@ -242,7 +251,44 @@ export function roomHappenings(
       emoji: friend.emoji || "🎧",
       title: friend.title,
       room: `${venue.kind}:${venue.id}`,
-    }));
+    };
+  });
+}
+
+/** What friends listen to: the song, on their profile. */
+export function musicHappenings(friends: readonly social.FriendPlaying[]): Happening[] {
+  return friends.flatMap(({ user, nowPlaying }) => {
+    if (!user || !nowPlaying) return [];
+    const { title, artist, artworkUrl, updatedAt, progressMs } = nowPlaying;
+    return [
+      {
+        // One a person: with the next song it is still what they listen to.
+        id: `music:${user.id}`,
+        kind: "music" as const,
+        user,
+        at: "pin" as const,
+        startedAt: toMillis(updatedAt) - progressMs,
+        path: `/u/${user.handle}`,
+        emoji: "🎵",
+        picture: artworkUrl || undefined,
+        title: [title, artist].filter(Boolean).join(" / "),
+      },
+    ];
+  });
+}
+
+/** The calls and rooms the viewer is told of now (`LayerInput.rooms`). */
+export function openRooms(
+  call: chat.Call | undefined,
+  friends: readonly spaces.FriendInRoom[],
+  inside: Venue | null,
+): ReadonlySet<string> {
+  return new Set([
+    ...(call ? [`call:${call.id}`] : []),
+    ...[...friends.map(venueOf), ...(inside ? [inside] : [])].map(
+      ({ kind, id }) => `${kind}:${id}`,
+    ),
+  ]);
 }
 
 const HOUR = 3_600_000;

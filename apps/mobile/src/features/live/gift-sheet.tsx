@@ -228,7 +228,16 @@ export function GiftSheet({
                   );
                 })}
               </View>
-              <Field label={t("gift.amount")}>
+              <Field
+                label={t("gift.amount")}
+                error={
+                  amountText !== "" && !inRange
+                    ? t("gift.amountRange", { min: exact(minCoins), max: exact(maxCoins) })
+                    : short
+                      ? t("gift.short")
+                      : undefined
+                }
+              >
                 <TextInput
                   testID="gift-amount"
                   value={amountText}
@@ -238,13 +247,6 @@ export function GiftSheet({
                   placeholderTextColor={colors["ink-faint"]}
                   className="h-12 py-0 rounded-control border-2 border-line bg-surface px-4 text-base text-ink"
                 />
-                {amountText !== "" && !inRange ? (
-                  <Text className="px-1 text-sm font-bold text-danger">
-                    {t("gift.amountRange", { min: exact(minCoins), max: exact(maxCoins) })}
-                  </Text>
-                ) : short ? (
-                  <Text className="px-1 text-sm font-bold text-danger">{t("gift.short")}</Text>
-                ) : null}
               </Field>
               {maxLength > 0 ? (
                 <Field label={t("gift.message")}>

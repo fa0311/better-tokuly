@@ -177,12 +177,19 @@ struct MiniAppRow {
     live_icon: Option<serde_json::Value>,
     live_launch_url: Option<String>,
     live_scopes: Option<Vec<String>>,
+    /// The draft's, by its developer.
+    adults_only: bool,
+    /// The approved copy's.
+    live_adults_only: bool,
+    /// Staff's, whatever the manifest says.
+    marked_adults_only: bool,
     approved_at: Option<Time>,
 }
 
 const SELECT: &str =
     "SELECT app_id, name, description, icon, launch_url, scopes, revision, review_state, review_note, submitted_at, reviewed_at,
-        live_name, live_description, live_icon, live_launch_url, live_scopes, approved_at FROM dev_mini_apps";
+        live_name, live_description, live_icon, live_launch_url, live_scopes,
+        adults_only, live_adults_only, marked_adults_only, approved_at FROM dev_mini_apps";
 
 impl MiniAppRow {
     fn state(&self) -> MiniAppReviewState {
@@ -201,6 +208,7 @@ impl MiniAppRow {
             icon: image(&self.live_icon).into(),
             launch_url: self.live_launch_url.clone()?,
             scopes: self.live_scopes.clone()?,
+            adults_only: self.live_adults_only,
             ..Default::default()
         })
     }
@@ -212,8 +220,15 @@ impl MiniAppRow {
             icon: image(&self.icon).into(),
             launch_url: self.launch_url.clone(),
             scopes: self.scopes.clone(),
+            adults_only: self.adults_only,
             ..Default::default()
         }
+    }
+
+    /// The approved copy as people open it: adults only when its developer or staff say so.
+    fn shown(&self) -> Option<MiniAppManifest> {
+        let live = self.live()?;
+        Some(MiniAppManifest { adults_only: live.adults_only || self.marked_adults_only, ..live })
     }
 
     fn to_review(&self, app: PublicApp) -> MiniAppReview {
@@ -228,6 +243,7 @@ impl MiniAppRow {
             reviewed_at: opt_ts(self.reviewed_at),
             live: self.live().into(),
             approved_at: opt_ts(self.approved_at),
+            marked_adults_only: self.marked_adults_only,
             ..Default::default()
         }
     }
@@ -245,6 +261,7 @@ fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::co
         launch_url: manifest.launch_url,
         origin,
         scopes: describe(&manifest.scopes),
+        adults_only: manifest.adults_only,
         developer: developer.into(),
         ..Default::default()
     }
@@ -301,13 +318,21 @@ impl Dev {
             );
             row.draft()
         } else {
-            row.live().ok_or_else(not_found)?
+            row.shown().ok_or_else(not_found)?
         };
+        if manifest.adults_only && app.owner_id != user_id && self.adults_only_hidden_from(user_id).await? {
+            bail!(precondition, "MINI_APP_ADULTS_ONLY", "this mini app is for people who are 18 or older");
+        }
         let developer = tokuly_identity::summary(&self.core, app.owner_id).await?;
         let scopes = manifest.scopes.clone();
         let mini_app = mini_app(app_id, manifest, developer);
         let opened = Opened { app_id, draft, origin: mini_app.origin.clone(), scopes };
         Ok((mini_app, opened))
+    }
+
+    /// Whether what is for adults only is kept from `user_id`: under 18, or no birthdate.
+    async fn adults_only_hidden_from(&self, user_id: Uuid) -> AppResult<bool> {
+        tokuly_identity::age::is_minor(&self.core, user_id).await
     }
 
     /// What `user_id` granted the opened copy. A grant given for another
@@ -332,22 +357,28 @@ impl Dev {
     /// The approved copies of `rows` that `user_id` comes across, in the order
     /// given. One taken down, or whose owner cannot use Tokuly, is left out as
     /// it is everywhere else: as if it did not exist. So are the mini apps of a
-    /// developer they blocked or who blocked them.
+    /// developer they blocked or who blocked them, and those for adults only
+    /// when they are not one (their own aside).
     async fn shown_to(&self, user_id: Uuid, rows: Vec<MiniAppRow>) -> AppResult<Vec<MiniApp>> {
         let mut usable = Vec::with_capacity(rows.len());
+        let any_for_adults = rows.iter().filter_map(MiniAppRow::shown).any(|manifest| manifest.adults_only);
+        let adults_only_hidden = any_for_adults && self.adults_only_hidden_from(user_id).await?;
         for row in rows {
-            if let Some(app) = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity)) {
-                usable.push((row, app.owner_id));
+            let Some(manifest) = row.shown() else { continue };
+            let hidden = manifest.adults_only && adults_only_hidden;
+            let app = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity));
+            if let Some(app) = app.filter(|app| !hidden || app.owner_id == user_id) {
+                usable.push((row.app_id, manifest, app.owner_id));
             }
         }
-        let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
+        let owners: Vec<Uuid> = usable.iter().map(|(.., owner)| *owner).collect();
         let hidden = self.identity.hidden_among(user_id, &owners).await?;
-        usable.retain(|(_, owner)| !hidden.contains(owner));
-        let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
+        usable.retain(|(.., owner)| !hidden.contains(owner));
+        let owners: Vec<Uuid> = usable.iter().map(|(.., owner)| *owner).collect();
         let developers = tokuly_identity::summaries(&self.core, &owners).await?;
         Ok(usable
             .into_iter()
-            .filter_map(|(row, owner)| Some(mini_app(row.app_id, row.live()?, developers.get(&owner)?.clone())))
+            .filter_map(|(app_id, manifest, owner)| Some(mini_app(app_id, manifest, developers.get(&owner)?.clone())))
             .collect())
     }
 
@@ -481,9 +512,9 @@ impl MiniAppService for Dev {
             let mut tx = self.core.db.begin().await?;
             // Any change is a new revision to review; a review under way is abandoned.
             sqlx::query(
-                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description) VALUES ($1, $2, $3, $4, COALESCE($5, ''))
+                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only) VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false))
                  ON CONFLICT (app_id) DO UPDATE
-                    SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
+                    SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), adults_only = COALESCE($6, dev_mini_apps.adults_only), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
                         submitted_at = NULL, reviewed_at = NULL, reviewed_by = NULL",
             )
@@ -492,6 +523,7 @@ impl MiniAppService for Dev {
             .bind(&launch_url)
             .bind(&scopes)
             .bind(&description)
+            .bind(req.adults_only)
             .execute(&mut *tx)
             .await?;
             if let Some(icon) = icon.apply(self, &mut tx, &icon_holder(app.id)).await? {
@@ -925,6 +957,7 @@ impl MiniAppReviewService for Dev {
                         live_icon = CASE WHEN $3 THEN icon ELSE live_icon END,
                         live_launch_url = CASE WHEN $3 THEN launch_url ELSE live_launch_url END,
                         live_scopes = CASE WHEN $3 THEN scopes ELSE live_scopes END,
+                        live_adults_only = CASE WHEN $3 THEN adults_only ELSE live_adults_only END,
                         approved_at = CASE WHEN $3 THEN now() ELSE approved_at END
                  WHERE app_id = $1 AND revision = $2 AND review_state = 'in_review'
                  RETURNING name, icon",
@@ -973,6 +1006,69 @@ impl MiniAppReviewService for Dev {
             outbound::notify(&mut *tx, &notice).await?;
             tx.commit().await?;
             ok(ReviewMiniAppResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn mark_mini_app(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, MarkMiniAppRequest>,
+    ) -> ServiceResult<MarkMiniAppResponse> {
+        handle(async {
+            let moderator = ctx.require_role(MODERATOR)?.user_id;
+            let app_id = parse_id(request.app_id)?;
+            let app = self.find_app(app_id).await?.or_not_found("MINI_APP_NOT_FOUND", "mini app not found")?;
+            ensure!(
+                app.owner_id != moderator,
+                denied,
+                "OWN_APP",
+                "a mini app is marked by somebody else than its owner"
+            );
+            self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
+            let mut tx = self.core.db.begin().await?;
+            let changed: Option<String> = sqlx::query_scalar(
+                "UPDATE dev_mini_apps SET marked_adults_only = $2 WHERE app_id = $1 AND marked_adults_only <> $2
+                 RETURNING COALESCE(live_name, name)",
+            )
+            .bind(app_id)
+            .bind(request.adults_only)
+            .fetch_optional(&mut *tx)
+            .await?;
+            // Marked as it already is: nobody is told twice.
+            if let Some(name) = changed {
+                let (title, body) = if request.adults_only {
+                    (
+                        Localized::new("ミニアプリが18歳以上向けになったよ", "Your mini app is now for adults only"),
+                        Localized::new(
+                            format!("運営が「{name}」を18歳以上向けにしたよ。18歳未満の人には出てこなくなるよ。"),
+                            format!("Staff marked \"{name}\" as adults only. People under 18 do not see it."),
+                        ),
+                    )
+                } else {
+                    (
+                        Localized::new(
+                            "ミニアプリの18歳以上向けの印が外れたよ",
+                            "Your mini app is no longer marked adults only",
+                        ),
+                        Localized::new(
+                            format!("運営が「{name}」につけた18歳以上向けの印を外したよ。"),
+                            format!("Staff took their adults-only mark off \"{name}\"."),
+                        ),
+                    )
+                };
+                let notice = NotificationRequest::new(
+                    app.owner_id,
+                    "dev.mini_app_marked",
+                    title,
+                    body,
+                    format!("/developers/apps/{app_id}"),
+                )
+                .data(serde_json::json!({ "app_id": app_id, "adults_only": request.adults_only }));
+                outbound::notify(&mut *tx, &notice).await?;
+            }
+            tx.commit().await?;
+            ok(MarkMiniAppResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
         })
         .await
     }

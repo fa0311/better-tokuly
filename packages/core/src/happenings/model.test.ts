@@ -8,8 +8,8 @@ import {
   FLIGHT_WAITS_MS,
   FRESH_MS,
   flightEnds,
-  gatheredRooms,
   type Happening,
+  joinedPairs,
   type LayerInput,
   type LayerState,
   mayTakeOff,
@@ -72,7 +72,7 @@ const input = (more: Partial<LayerInput>): LayerInput => ({
   friendIds: new Set(["aoi", "mei"]),
   pins: { aoi: pin("aoi", NOON), mei: pin("mei", NOON) },
   happenings: [],
-  viewerRooms: new Set(["call:1"]),
+  rooms: new Set(["call:1"]),
   ...more,
 });
 
@@ -165,7 +165,7 @@ describe("what is on the layer", () => {
     const happenings = [thing("a", "aoi", NOON, { kind: "together", room: "call:1" })];
     const before = nextLayer(NO_HAPPENINGS, input({ happenings }));
     expect(ids(before)).toEqual(["a"]);
-    expect(ids(nextLayer(before, input({ viewerRooms: new Set() })))).toEqual([]);
+    expect(ids(nextLayer(before, input({ rooms: new Set() })))).toEqual([]);
   });
 
   it("shows the viewer's own things and those of nobody without a position", () => {
@@ -380,7 +380,33 @@ describe("privacy", () => {
         ],
       }),
     );
-    expect([...gatheredRooms(state.shown)]).toEqual([["call:1", ["mei"]]]);
+    expect(joinedPairs(state.shown, "me")).toEqual([["me", "mei"]]);
+  });
+
+  it("joins the friends in a room without the viewer one with the next", () => {
+    const room = { kind: "room", room: "space:1" } as const;
+    const shown = [
+      thing("m", "mei", NOON, room),
+      thing("a", "aoi", NOON, room),
+      thing("r", "ren", NOON, room),
+    ];
+    expect(joinedPairs(shown, "me")).toEqual([
+      ["aoi", "mei"],
+      ["mei", "ren"],
+    ]);
+    expect(joinedPairs(shown.slice(0, 1), "me")).toEqual([]);
+  });
+
+  it("knows at once that the viewer came into the room or left it", () => {
+    const inRoom = (kind: "room" | "together") =>
+      input({
+        pins: { mei },
+        happenings: [thing("m", "mei", NOON - MINUTE, { kind, room: "space:1" })],
+        rooms: new Set(["space:1"]),
+      });
+    const before = nextLayer(NO_HAPPENINGS, inRoom("room"));
+    expect(before.shown[0]?.kind).toBe("room");
+    expect(nextLayer(before, inRoom("together")).shown[0]?.kind).toBe("together");
   });
 });
 

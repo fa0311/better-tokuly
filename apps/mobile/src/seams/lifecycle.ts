@@ -1,4 +1,3 @@
-import type { Api } from "@tokuly/api";
 import type { Account } from "#/features/session/account";
 import lifecycles from "#/generated/seams/lifecycle";
 
@@ -12,7 +11,7 @@ import lifecycles from "#/generated/seams/lifecycle";
  *
  *   export default {
  *     beforeLeave: ({ sessionId }) => leavePush(sessionId),
- *     beforeEnd: (session) => session.service(notify.PushService).unregisterDevice({ deviceId: "" }),
+ *     beforeEnd: () => clearUnusedWebData(),
  *   } satisfies AccountLifecycle;
  *
  * `features/session/session.ts` runs them; nothing registers at run time, so
@@ -27,17 +26,23 @@ export interface AccountLifecycle {
    * it and tell the server. The hooks of all features run together and each
    * gets `LEAVE_TIMEOUT_MS`; the account leaves when they are done, failed
    * or late, so what must reach the server is remembered as owed first and
-   * retried when that account is back (or `asParked`).
+   * retried when that account is back (or `giveUpForParked`).
    */
   beforeLeave?(account: Account): Promise<void> | void;
   /**
    * A session that left this device (signed out offline, or found from a
-   * previous install) is resumed once more, right before the server ends it:
-   * take back what it left there. `session` speaks for it and for nobody
-   * else. Throwing keeps the session aside, and all of this runs again at
-   * the next start.
+   * previous install) is about to be ended on the server: let go of what the
+   * device holds of it. Nothing can be asked of the server for it any more;
+   * what it left there ends with it. Throwing keeps the session aside, and
+   * all of this runs again at the next start.
    */
-  beforeEnd?(session: Api): Promise<unknown>;
+  beforeEnd?(): Promise<unknown>;
+  /**
+   * Nobody is in use on this device: a start that signed nobody in, or the last account left. The
+   * accounts set aside are still on it, and what the feature owes the server for one is tried
+   * here (`giveUpForParked`); with an account in use the feature does so in the signed-in tree.
+   */
+  whileNobodyIn?(): Promise<void>;
   /**
    * The account has left: what the feature holds of it in memory (stores
    * outside the signed-in tree, a sheet about to open) is dropped, before the
@@ -93,7 +98,12 @@ export function runForget(lifecycles = LIFECYCLES): void {
   }
 }
 
-/** What the features take back as a departed session; the first failure stops it from being ended. */
-export async function runBeforeEnd(session: Api, lifecycles = LIFECYCLES): Promise<void> {
-  for (const { beforeEnd } of lifecycles) await beforeEnd?.(session);
+/** With nobody in use the features settle what they owe for the accounts set aside; one that fails stops no other. */
+export async function runWhileNobodyIn(lifecycles = LIFECYCLES): Promise<void> {
+  await Promise.allSettled(lifecycles.map(async ({ whileNobodyIn }) => whileNobodyIn?.()));
+}
+
+/** What the features let go of a departed session; the first failure stops it from being ended. */
+export async function runBeforeEnd(lifecycles = LIFECYCLES): Promise<void> {
+  for (const { beforeEnd } of lifecycles) await beforeEnd?.();
 }

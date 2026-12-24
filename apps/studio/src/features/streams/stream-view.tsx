@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { storeStream } from "@tokuly/core/live";
-import { ExternalLink, Pencil, Play, Square, Swords, Wifi, WifiOff } from "lucide-react";
+import { ExternalLink, Link2, Pencil, Play, Square, Swords, Wifi, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -10,11 +10,12 @@ import { ConfirmDialog } from "#/components/dialog";
 import { LoadFailed } from "#/components/load-failed";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { WEB_URL } from "#/lib/config";
+import { copyStreamLink, streamUrl } from "#/lib/copy-link";
 import { openInBrowser } from "#/lib/desktop";
 import { errorMessage } from "#/lib/errors";
 import { SidePanel } from "../audience/side-panel";
 import { useStudioRoom } from "../chat/room";
+import { ClipsPanel } from "../clips/clips-panel";
 import { PollsPanel } from "../polls/polls-panel";
 import { ArchivePanel } from "./archive-panel";
 import { EditStreamDialog } from "./edit-dialog";
@@ -34,7 +35,13 @@ const { StreamStatus } = live;
  * played), its encoder settings and its chat, side by side; once over, its
  * report and its archive.
  */
-export function StreamView({ streamId }: { streamId: string }) {
+export function StreamView({
+  streamId,
+  onOpenClip,
+}: {
+  streamId: string;
+  onOpenClip(clipId: string): void;
+}) {
   const { t } = useTranslation("live");
   const query = useStream(streamId);
   if (query.isPending) return <div className="m-6 h-24 animate-pulse rounded-card bg-surface-2" />;
@@ -47,10 +54,10 @@ export function StreamView({ streamId }: { streamId: string }) {
   const stream = query.data;
   if (!stream?.viewer?.isOwner)
     return <p className="m-6 text-sm font-bold text-ink-soft">{t("studio.notYours")}</p>;
-  return <Room key={stream.summary?.id} stream={stream} />;
+  return <Room key={stream.summary?.id} stream={stream} onOpenClip={onOpenClip} />;
 }
 
-function Room({ stream }: { stream: live.Stream }) {
+function Room({ stream, onOpenClip }: { stream: live.Stream; onOpenClip(clipId: string): void }) {
   const { t } = useTranslation("studio");
   useStudioRoom(stream);
   const [editing, setEditing] = useState(false);
@@ -77,9 +84,12 @@ function Room({ stream }: { stream: live.Stream }) {
             <IconButton label={t("live:form.editTitle")} onClick={() => setEditing(true)}>
               <Pencil />
             </IconButton>
+            <IconButton label={t("stream.copyLink")} onClick={() => void copyStreamLink(summary)}>
+              <Link2 />
+            </IconButton>
             <IconButton
               label={t("stream.openPage")}
-              onClick={() => void openInBrowser(`${WEB_URL}/live/${summary.shortId}`)}
+              onClick={() => void openInBrowser(streamUrl(summary))}
             >
               <ExternalLink />
             </IconButton>
@@ -93,6 +103,7 @@ function Room({ stream }: { stream: live.Stream }) {
           {/* A stream called off before it went on air has nothing to report or keep. */}
           {ended && summary.startedAt && <ArchivePanel stream={stream} />}
           {ended && summary.startedAt && <ReportPanel streamId={summary.id} />}
+          {summary.startedAt && <ClipsPanel stream={stream} onOpenClip={onOpenClip} />}
           <PollsPanel stream={stream} />
         </div>
       </div>

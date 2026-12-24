@@ -47,6 +47,7 @@ export function Sticker({ entry }: { entry: Drawn }) {
     return (
       <Drawing size={BADGE_POINTS}>
         <Badge entry={entry} colors={colors} />
+        {entry.unseen && <NewMark x={2} colors={colors} />}
       </Drawing>
     );
   return (
@@ -56,7 +57,15 @@ export function Sticker({ entry }: { entry: Drawn }) {
       ) : (
         <Bubble entry={entry} colors={colors} />
       )}
+      {entry.unseen && <NewMark x={BUBBLE_POINTS - 2} colors={colors} />}
     </Drawing>
+  );
+}
+
+/** New to the viewer: a dot on the corner no other mark has, which on a badge is another one. */
+function NewMark({ x, colors }: { x: number; colors: Colors }) {
+  return (
+    <Circle cx={x} cy={2} r={6} fill={colors.danger} stroke={colors.surface} strokeWidth={2.5} />
   );
 }
 

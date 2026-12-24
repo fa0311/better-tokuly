@@ -6,7 +6,7 @@ through a message bridge.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
 | Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
 | Web host | `apps/web/src/features/miniapps` (`/miniapps`, `/miniapps/<id>`, `/miniapps/<id>/about`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
@@ -87,6 +87,20 @@ From there it is opened, sent to a chat or removed.
 - What a person opened is theirs alone: it is in their data export and goes with their account. The
   developer is not told.
 
+## Adults only
+
+A mini app is for adults only when its developer says so in the manifest (`adults_only`, reviewed
+with the rest) or when a moderator marks it (`MarkMiniApp`), which holds at once, whatever the
+manifest says, until a moderator takes it off; the developer is told (`dev.mini_app_marked`).
+
+- Whether somebody is an adult is `tokuly_identity::age`'s answer alone: under 18 and without a
+  birthdate are the same.
+- For them it is not in the store, the picker or their own list. Its address, its card and every
+  call that opens it (a grant, handing over people, a sign-in) answer `MINI_APP_ADULTS_ONLY`; the
+  screens say it in one line, without the name.
+- Its owner always has it. A sign-in given out before stays as it is: the mini app's server is
+  told nothing about the person's age.
+
 ## Security model
 
 - **Sandbox.** `sandbox="allow-scripts allow-forms"`: an opaque origin (no cookies or storage of
@@ -124,11 +138,17 @@ From there it is opened, sent to a chat or removed.
 
 ## Bridge messages
 
-A request is `{ protocol: "tokuly.miniapp.v1", id, call }`, answered once with
-`{ protocol, id, ok: true, result }` or `{ protocol, id, ok: false, error: { code, message } }`.
-Messages that are not shaped like the protocol are ignored, not answered.
+The bridge speaks [JSON-RPC 2.0](https://www.jsonrpc.org/specification) over `postMessage`. A
+request is `{ jsonrpc: "2.0", id, method: "tokuly/<name>", params }`, answered once with
+`{ jsonrpc: "2.0", id, result }` or `{ jsonrpc: "2.0", id, error: { code, message, data: { reason } } }`:
+`code` is a number as JSON-RPC asks, `reason` the name a mini app reads. The `id` is a string or a
+whole number and comes back unchanged. Methods live under `tokuly/`, so another JSON-RPC talker
+in the same page is not mistaken for the bridge. Messages that are not requests of the bridge,
+notifications (no `id`) and batches are ignored, not answered. `tokuly/hello` carries
+`{ protocol: 1 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
+with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words.
 
-| `call.method` | Needs | Result |
+| Method (under `tokuly/`) | Needs | Result |
 | --- | --- | --- |
 | `hello` | | the path, the language, whether it was opened from a conversation, granted scopes |
 | `getProfile` | `profile` | `{ id, name, avatarUrl }`: the mini app's ID for the person |
@@ -137,7 +157,7 @@ Messages that are not shaped like the protocol are ignored, not answered.
 | `requestSignIn` | `account` | `{ code }`: a one-time code for the mini app's server |
 | `close` | | the page goes back to the chat |
 
-Fields, limits and error codes (`INVALID_REQUEST`, `SCOPE_NOT_REQUESTED`, `CONSENT_DENIED`,
+Fields, limits and reasons (`INVALID_REQUEST`, `SCOPE_NOT_REQUESTED`, `CONSENT_DENIED`,
 `CANCELLED`, `NOT_IN_CONVERSATION`, `BUSY`, `UNAVAILABLE`, …) are in
 `packages/miniapp/src/protocol.ts`.
 

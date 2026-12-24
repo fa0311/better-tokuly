@@ -16,6 +16,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
@@ -319,21 +320,20 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       </View>
       <View className="gap-2 rounded-2xl bg-surface-2 p-4">
         {line(`💡 ${t("flames.purchase.price")}`, `🪙${formatCoins(price)}`, "hint-price")}
-        {coins !== undefined &&
-          line(t("flames.purchase.balance"), `🪙${formatCoins(coins)}`, "hint-balance")}
-        {coins !== undefined &&
-          short === 0n &&
-          line(t("flames.purchase.after"), `🪙${formatCoins(coins - price)}`, "hint-after")}
+        {line(
+          t("flames.purchase.balance"),
+          coins === undefined ? "…" : `🪙${formatCoins(coins)}`,
+          "hint-balance",
+        )}
+        {line(
+          t("flames.purchase.after"),
+          coins === undefined ? "…" : short > 0n ? "－" : `🪙${formatCoins(coins - price)}`,
+          "hint-after",
+        )}
       </View>
-      {short > 0n && (
-        <Text
-          testID="hint-short"
-          accessibilityRole="alert"
-          className="text-sm font-black text-danger"
-        >
-          {t("flames.purchase.short", { count: Number(short) })}
-        </Text>
-      )}
+      <FormError testID="hint-short">
+        {short > 0n ? t("flames.purchase.short", { count: Number(short) }) : undefined}
+      </FormError>
       {short > 0n ? (
         <Button
           testID="hint-to-wallet"

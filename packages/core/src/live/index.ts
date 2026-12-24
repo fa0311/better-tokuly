@@ -8,6 +8,7 @@
  * Players, the realtime subscription and the studio stay in each app.
  */
 export {
+  type ClipsOf,
   checkStanding,
   LiveChats,
   liveQueries,
@@ -22,7 +23,23 @@ export {
   storeStream,
 } from "./cache";
 export { CHAT_AUDIENCES, defaultChatSettings, SLOW_MODES } from "./chat-rules";
-export { CLIP_MAX_SECONDS, CLIP_MIN_SECONDS, clampClipRange } from "./clips";
+export {
+  CLIP_MAX_SECONDS,
+  CLIP_MIN_SECONDS,
+  CLIP_TITLE_LENGTH,
+  CLIP_WINDOW_SECONDS,
+  type ClipBounds,
+  type ClipRange,
+  type ClipSource,
+  clampClipRange,
+  clipRecordingUrl,
+  clipRequest,
+  clipSourceOf,
+  firstClipRange,
+  liveClipWindow,
+  moveClipRange,
+  storeClip,
+} from "./clips";
 export {
   channelStreamOrder,
   DELIVERY_DEFAULTS,

@@ -1,11 +1,13 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, identity, social } from "@tokuly/api";
+import { identity, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
 import { birthdateKey } from "@tokuly/core/session";
 import {
   type SettingsChange,
   type SettingsGroup,
   savedSettings,
+  settingsKey,
+  settingsQuery,
   settingsRequest,
   UnsavedSettings,
 } from "@tokuly/core/settings";
@@ -20,7 +22,7 @@ export const friendClient = () => api().service(social.FriendService);
 
 /** Query keys of everything the settings screens read. */
 export const keys = {
-  settings: ["identity", "settings"] as const,
+  settings: settingsKey,
   birthdate: birthdateKey,
   sessions: ["identity", "sessions"] as const,
   passkeys: ["identity", "passkeys"] as const,
@@ -84,13 +86,7 @@ export function useGuestViewing(): boolean | undefined {
 /** The account's privacy and appearance settings; someone without an account has none. */
 export function useSettings() {
   const guest = useGuest();
-  return useQuery({
-    enabled: !guest,
-    queryKey: keys.settings,
-    queryFn: async () =>
-      (await accountClient().getSettings({})).settings ?? create(identity.SettingsSchema),
-    staleTime: 5 * 60_000,
-  });
+  return useQuery({ ...settingsQuery(accountClient), enabled: !guest });
 }
 
 /**

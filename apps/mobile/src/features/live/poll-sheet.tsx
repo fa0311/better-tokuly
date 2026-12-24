@@ -16,7 +16,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { Sheet } from "#/components/sheet";
-import { Field, FieldRow, TextField } from "#/components/text-field";
+import { Field, FieldRow, FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -140,16 +140,10 @@ export function PollSheet({ streamId, onClose }: { streamId: string; onClose(): 
             />
           </Field>
         </View>
-        {create.isError && (
-          // Above the button, not a toast: one is drawn under an open sheet.
-          <Text
-            testID="poll-error"
-            accessibilityLiveRegion="polite"
-            className="text-center text-sm font-bold text-danger"
-          >
-            {errorMessage(create.error, { namespace: "live" })}
-          </Text>
-        )}
+        {/* Not a toast: one is drawn under an open sheet. */}
+        <FormError testID="poll-error">
+          {create.error ? errorMessage(create.error, { namespace: "live" }) : undefined}
+        </FormError>
         <Button
           testID="poll-start"
           block

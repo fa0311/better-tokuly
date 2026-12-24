@@ -8,7 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { refusal, ruleProblem } from "#/lib/field-error";
@@ -168,11 +168,7 @@ function ChangeEmailSheet({
             autoComplete="current-password"
           />
         )}
-        {error && !error.field && (
-          <Text accessibilityRole="alert" className="text-sm font-bold text-danger">
-            {error.message}
-          </Text>
-        )}
+        <FormError>{error?.field ? undefined : error?.message}</FormError>
         <View className="flex-row justify-end gap-2">
           <Button variant="ghost" onPress={onClose} disabled={change.isPending}>
             {t("common:actions.cancel")}

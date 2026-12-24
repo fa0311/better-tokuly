@@ -3,8 +3,8 @@ import {
   BUBBLE_POINTS,
   type Drawn,
   drawnAt,
-  gatheredRooms,
   type Happening,
+  joinedPairs,
   layOut,
   type PinHost,
 } from "@tokuly/core/happenings";
@@ -35,6 +35,8 @@ export interface LayerScene {
   /** How lively motion may be; 0 draws only when something changed. */
   motion: number;
   focusedKey: string | null;
+  /** What is new to the viewer. */
+  unseen: ReadonlySet<string>;
   /** How long until a planned thing begins, as its flag says it. */
   until(thing: Happening): string | undefined;
 }
@@ -61,7 +63,7 @@ interface Speech {
  */
 export class HappeningsCanvas {
   readonly element = document.createElement("canvas");
-  /** The lines to whom the viewer talks with, below: they stay while the voices on them run. */
+  /** The lines between those who talk, below: they stay while the voices on them run. */
   private readonly ropes = document.createElement("canvas");
   /** For browser tests and the console: what is really drawn, and what a frame costs. */
   readonly probe = { drawn: [] as readonly Drawn[], frames: 0, spentMs: 0, ropes: 0 };
@@ -82,6 +84,7 @@ export class HappeningsCanvas {
     calm: false,
     motion: 0,
     focusedKey: null,
+    unseen: new Set(),
     until: () => undefined,
   };
   private drawn: readonly Drawn[] = [];
@@ -268,7 +271,7 @@ export class HappeningsCanvas {
   }
 
   private layOut(hosts: Map<string, PinHost>, now: number): void {
-    const { shown, sosIds, covered, calm } = this.scene;
+    const { shown, sosIds, covered, calm, unseen } = this.scene;
     this.laidOutAt = now;
     this.stale = false;
     this.drawn = layOut({
@@ -282,9 +285,12 @@ export class HappeningsCanvas {
       covered,
       calm,
       popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
+      unseen,
     });
     this.probe.drawn = this.drawn;
-    const keys = this.drawn.map(({ key, top, more, form }) => `${key} ${top.id} ${more} ${form}`);
+    const keys = this.drawn.map(
+      ({ key, top, more, form, unseen }) => `${key} ${top.id} ${more} ${form} ${unseen}`,
+    );
     // A map on the move changes this many times a second: it is told once it rests (`moveend`).
     if (keys.join() === this.keys || this.map.isMoving()) return;
     this.keys = keys.join();
@@ -385,10 +391,27 @@ export class HappeningsCanvas {
           ? this.sprites.stack(entry, this.scene.until(entry.top))
           : this.sprites.badge(entry);
     this.stamp(sprite, entry.x, entry.y + bob, spring(age), tilt + (motion ? bob * 0.006 : 0));
+    if (entry.unseen) {
+      const badge = entry.form === "badge";
+      const reach = (badge ? BADGE_POINTS : BUBBLE_POINTS) / 2 - 2;
+      this.newMark(entry.x + (badge ? -reach : reach), entry.y - reach + bob, spring(age));
+    }
     if (age < POP_MS) this.sparks(entry.x, entry.y, age / POP_MS, motion);
     if (entry.key !== this.scene.focusedKey) return;
     const size = (entry.form === "badge" ? BADGE_POINTS : BUBBLE_POINTS) + 12;
     this.stroke(entry.x, entry.y, size, 20, this.look.brand, 4);
+  }
+
+  /** New to the viewer: a dot on the corner no other mark has, which on a badge is another one. */
+  private newMark(x: number, y: number, scale: number): void {
+    const { context, look } = this;
+    context.beginPath();
+    context.arc(x, y, 6 * scale, 0, Math.PI * 2);
+    context.fillStyle = look.danger;
+    context.fill();
+    context.strokeStyle = look.surface;
+    context.lineWidth = 2.5;
+    context.stroke();
   }
 
   /** The card of what was said, kept clear of the map's edges and buttons. */
@@ -475,7 +498,7 @@ export class HappeningsCanvas {
     this.stroke(face.x, face.y, size, 22, gradient, 5);
   }
 
-  /** From the viewer to everyone who is in a call or a room with them, with voices running along. */
+  /** Between those who are in one call or room, with voices running along. */
   private lines(hosts: Map<string, PinHost>, now: number, motion: number): void {
     const ropes = this.ropesBetween(hosts);
     const drawnFor = ropes
@@ -493,11 +516,11 @@ export class HappeningsCanvas {
   private ropesBetween(hosts: Map<string, PinHost>): [PinHost, PinHost][] {
     const { viewerId, shown, sosIds } = this.scene;
     const hostOf = (id: string) => [...hosts.values()].find((host) => host.memberIds.includes(id));
-    const mine = hostOf(viewerId);
-    if (!mine) return [];
-    return [...gatheredRooms(shown).values()].flat().flatMap((id) => {
-      const theirs = sosIds.has(id) ? undefined : hostOf(id);
-      return theirs && theirs !== mine ? [[mine, theirs] as [PinHost, PinHost]] : [];
+    return joinedPairs(shown, viewerId).flatMap((pair) => {
+      const [from, to] = pair.map((id) =>
+        id !== viewerId && sosIds.has(id) ? undefined : hostOf(id),
+      );
+      return from && to && from !== to ? [[from, to] as [PinHost, PinHost]] : [];
     });
   }
 

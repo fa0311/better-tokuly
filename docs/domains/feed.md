@@ -85,6 +85,10 @@ coming back on a redelivery.
 - **Map stories** are a reading of the same: recent happenings of friends,
   grouped per friend into reels with seen state. Viewing one is private:
   `MarkMapStorySeen` emits nothing and tells nobody.
+- **When somebody last looked at the map** (`HappeningService.LookAtMap`, table `map_looks`) is one row per person:
+  an open map calls it every few minutes, and after ten minutes without a call the next one begins a new visit, whose
+  `since` is the end of the one before. What began later is new to them ([geo](geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
+  Nobody else learns of it; it is in their export and goes with the account.
 - **Home feed** mixes typed cards of friends' notes, stories, lives, videos
   and more. Entries without a card type appear in logs and the friends' feed
   but not here. Entries of one person and kind close together collapse into

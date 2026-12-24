@@ -11,8 +11,9 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { nameOf, UserByline } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ErrorNote, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
@@ -275,7 +276,10 @@ function Composer({
           </Pressable>
         </View>
       )}
-      <View className="flex-row items-center gap-2">
+      <FieldRow
+        className="flex-row items-center gap-2"
+        error={refusal === "COMMENT_TOO_LONG" ? t("errors.COMMENT_TOO_LONG") : undefined}
+      >
         <TextInput
           testID="comment-input"
           value={text}
@@ -298,8 +302,7 @@ function Composer({
         >
           <Send color={colors.brand} size={24} />
         </Pressable>
-      </View>
-      {refusal === "COMMENT_TOO_LONG" && <ErrorNote>{t("errors.COMMENT_TOO_LONG")}</ErrorNote>}
+      </FieldRow>
     </View>
   );
 }

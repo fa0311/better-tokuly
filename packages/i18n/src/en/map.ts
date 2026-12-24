@@ -36,6 +36,7 @@ export default {
     takenOff: "It's off the map. The post itself stays",
     calm: "Calm map",
     more: "{{count}} more",
+    unseen: "New",
     until: {
       now: "Now",
       today: "Today",
@@ -47,8 +48,10 @@ export default {
     kinds: {
       live: "Live now",
       together: "In a call with you",
+      room: "Talking in a room",
       plan: "Plan",
       story: "New story",
+      music: "Listening to music",
       post: "New post",
       other: "News",
     },

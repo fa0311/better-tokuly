@@ -45,7 +45,7 @@ maestro/             end-to-end flows (Maestro), their scripts and fixtures
 
 The primitives of `src/components` mirror the web's `components/ui` under the same names and
 behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Button`, `IconButton`,
-`TextField`, `Field` and `FieldRow`, `SelectField`, `SwitchRow`, `Slider`, `Card`, `Panel` and `Chip`, `Page`,
+`TextField`, `Field`, `FieldRow` and `FormError`, `SelectField`, `SwitchRow`, `Slider`, `Card`, `Panel` and `Chip`, `Page`,
 `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
 `TabSwipe`, `ChoiceChips`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
 `PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`, `ScreenHeader` with

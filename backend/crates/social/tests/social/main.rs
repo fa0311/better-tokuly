@@ -9,5 +9,6 @@ mod follows;
 mod friends;
 mod graph;
 mod interactions;
+mod playing;
 mod requests;
 mod workers;

@@ -22,7 +22,7 @@ import { Button } from "#/components/button";
 import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { FieldRow, TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { CircleField, LockedNote } from "../audience";
 import { videoClient } from "../data";
@@ -268,8 +268,11 @@ function ChaptersField({
         const error = errors[index];
         const timeWrong = error !== undefined && error !== null && error !== "title";
         return (
-          <View key={chapter.key} testID="chapter-row" className="gap-1">
-            <View className="flex-row items-center gap-2">
+          <View key={chapter.key} testID="chapter-row">
+            <FieldRow
+              className="flex-row items-center gap-2"
+              error={error ? t(`studio.chapters.errors.${error}`) : undefined}
+            >
               <TextInput
                 testID={`chapter-time-${index}`}
                 accessibilityLabel={t("studio.chapters.time", { index: index + 1 })}
@@ -306,12 +309,7 @@ function ChaptersField({
               >
                 <X size={16} color={colors["ink-soft"]} />
               </Pressable>
-            </View>
-            {error && (
-              <Text accessibilityRole="alert" className="px-1 text-sm text-danger">
-                {t(`studio.chapters.errors.${error}`)}
-              </Text>
-            )}
+            </FieldRow>
           </View>
         );
       })}

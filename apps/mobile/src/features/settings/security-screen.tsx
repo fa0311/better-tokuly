@@ -124,10 +124,9 @@ function TotpSection() {
               autoComplete="one-time-code"
               autoCorrect={false}
               autoFocus
+              hint={t("settings:security.totp.disableCodeHint")}
+              error={error ?? undefined}
             />
-            <Text className="px-1 text-xs text-ink-soft">
-              {error ?? t("settings:security.totp.disableCodeHint")}
-            </Text>
             <View className="flex-row justify-end gap-2">
               <Button
                 size="sm"

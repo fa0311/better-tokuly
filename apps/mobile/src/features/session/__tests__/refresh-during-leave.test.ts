@@ -49,6 +49,11 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
       const user = refreshToken.replace(/^rt-/, "").replace(/-\w+$/, "");
       return proto(toBinary(identity.AuthResponseSchema, answer(user, `${refreshToken}-r`)));
     }
+    case "RemoveDeviceAccount": {
+      const { refreshToken } = fromBinary(identity.RemoveDeviceAccountRequestSchema, init.body);
+      calls.push(`end ${refreshToken}`);
+      return proto(new Uint8Array());
+    }
     default:
       calls.push(`${method} as ${bearer}`);
       return proto(new Uint8Array());
@@ -129,11 +134,6 @@ describe("a refresh on its way while the account leaves", () => {
     await signingOut;
     await refreshing;
 
-    expect(calls).toEqual([
-      "RefreshToken with rt-main",
-      "SignOut as main",
-      "RefreshToken with rt-main-r",
-      "SignOut as main",
-    ]);
+    expect(calls).toEqual(["RefreshToken with rt-main", "SignOut as main", "end rt-main-r"]);
   });
 });

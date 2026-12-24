@@ -4,6 +4,7 @@ import { ExternalLink, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { LoadFailed } from "#/components/load-failed";
+import { LoadMore } from "#/components/load-more";
 import { cn } from "#/lib/cn";
 import { WEB_URL } from "#/lib/config";
 import { openInBrowser } from "#/lib/desktop";
@@ -26,7 +27,7 @@ export function StreamList({
 }) {
   const { t } = useTranslation("studio");
   const query = useChannelStreams(channel.summary?.id ?? "");
-  const streams = query.data ?? [];
+  const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   const open = streams.filter((stream) => stream.status !== StreamStatus.ENDED);
   const past = streams.filter((stream) => stream.status === StreamStatus.ENDED);
   return (
@@ -43,6 +44,7 @@ export function StreamList({
           <>
             <Group title={t("live:studio.open")} streams={open} {...{ selectedId, onSelect }} />
             <Group title={t("live:studio.past")} streams={past} {...{ selectedId, onSelect }} />
+            <LoadMore query={query} />
           </>
         )}
       </div>

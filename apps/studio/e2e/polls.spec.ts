@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createAccount, createChannel, rpc, signIn } from "./helpers";
+import { expect } from "@playwright/test";
+import { createAccount, createChannel, rpc, signIn, test } from "./helpers";
 
 test("a streamer runs a poll and watches the votes come in", async ({ page, request }) => {
   const streamer = await createAccount(request, "polls");

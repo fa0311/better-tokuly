@@ -31,8 +31,9 @@ const POST_TONES: Partial<Record<string, BadgeTone>> = {
  */
 export function badgeLook({ kind, post, emoji, picture }: Happening): BadgeLook {
   if (kind === "live") return { tone: "danger", shape: "round", glyph: "📡" };
-  if (kind === "together") return { tone: "mint", shape: "round", glyph: emoji };
+  if (kind === "together" || kind === "room") return { tone: "mint", shape: "round", glyph: emoji };
   if (kind === "plan") return { tone: "lime", shape: "round", glyph: emoji };
+  if (kind === "music") return { tone: "sky", shape: "round", glyph: emoji };
   if (kind === "other") return { tone: "surface", shape: "round", glyph: emoji };
   const tone = kind === "story" ? "pink" : (POST_TONES[post?.kind ?? ""] ?? "sun");
   return { tone, shape: "card", glyph: emoji, picture };

@@ -208,17 +208,7 @@ function PickerPanel({
 /** Installed packs for the tab strip: the library's first hundred, or all of them when there are more. */
 function useInstalledPacks(library: stamp.GetLibraryResponse | undefined): stamp.PackSummary[] {
   const all = useQuery({
-    queryKey: [...stampKeys.installed, "all"],
-    queryFn: async () => {
-      const packs: stamp.PackSummary[] = [];
-      let cursor = "";
-      do {
-        const page = await libraryClient().listInstalledPacks({ page: { limit: 200, cursor } });
-        packs.push(...page.packs);
-        cursor = page.page?.nextCursor ?? "";
-      } while (cursor);
-      return packs;
-    },
+    ...stampQueries.allInstalled(libraryClient),
     enabled: Boolean(library?.moreInstalled),
   });
   return all.data ?? library?.installed ?? [];

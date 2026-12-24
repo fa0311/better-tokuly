@@ -23,6 +23,7 @@ interface ManifestDraft {
   description: string;
   launchUrl: string;
   scopes: string[];
+  adultsOnly: boolean;
   /** `undefined` keeps the saved icon, `""` removes it. */
   iconAssetId: string | undefined;
 }
@@ -32,6 +33,7 @@ const draftOf = (manifest: dev.MiniAppManifest | undefined, appName: string): Ma
   description: manifest?.description ?? "",
   launchUrl: manifest?.launchUrl ?? "",
   scopes: manifest?.scopes ?? [],
+  adultsOnly: manifest?.adultsOnly ?? false,
   iconAssetId: undefined,
 });
 
@@ -141,6 +143,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
         description: draft.description.trim(),
         launchUrl: draft.launchUrl.trim(),
         scopes: draft.scopes,
+        adultsOnly: draft.adultsOnly,
         iconAssetId: draft.iconAssetId,
       }),
     onSuccess: (response) => {
@@ -304,6 +307,17 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
             </label>
           ))}
         </fieldset>
+        <div className="rounded-2xl border-2 border-line">
+          <SwitchRow
+            label={t("miniApp.adultsOnly")}
+            hint={t(
+              review?.markedAdultsOnly ? "miniApp.adultsOnlyMarked" : "miniApp.adultsOnlyHint",
+            )}
+            checked={draft.adultsOnly || (review?.markedAdultsOnly ?? false)}
+            disabled={review?.markedAdultsOnly}
+            onChange={(on) => set("adultsOnly", on)}
+          />
+        </div>
         <p className="px-1 text-xs leading-relaxed text-ink-faint">{t("miniApp.reviewHint")}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" loading={save.isPending} disabled={!ready}>

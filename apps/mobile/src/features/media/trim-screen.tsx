@@ -8,8 +8,8 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
-import { ErrorNote } from "#/components/page";
 import { DarkStage } from "#/components/stage";
+import { FormError } from "#/components/text-field";
 import i18n from "#/lib/i18n";
 import { trimFile } from "#/platform/trim";
 import type { LocalMedia } from "./posts";
@@ -150,7 +150,7 @@ export function TrimScreen({
               />
             </GestureDetector>
           </View>
-          {failed && <ErrorNote>{t("media.trimFailed")}</ErrorNote>}
+          <FormError>{failed ? t("media.trimFailed") : undefined}</FormError>
           <View className="flex-row justify-end gap-3">
             <Button variant="ghost" disabled={busy} onPress={onCancel}>
               {t("media.trimCancel")}

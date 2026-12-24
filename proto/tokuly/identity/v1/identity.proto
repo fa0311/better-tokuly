@@ -157,8 +157,11 @@ service AuthService {
   // expired, revoked by a password change), ACCOUNT_ALREADY_ACTIVE,
   // INVALID_TOTP, ACCOUNT_BANNED.
   rpc SwitchAccount(SwitchAccountRequest) returns (AuthResponse);
-  // Signs a parked account out of this device; the others stay.
-  // Errors: ACCOUNT_NOT_ON_DEVICE.
+  // Signs an account out of this device; the others stay. Native clients end
+  // any account whose refresh token they hold with it, parked or not, also one
+  // that left while the server could not be reached. The account's push
+  // registrations on this device stop with its session.
+  // Errors: ACCOUNT_NOT_ON_DEVICE (also: it was signed out already).
   rpc RemoveDeviceAccount(RemoveDeviceAccountRequest) returns (RemoveDeviceAccountResponse);
 
   // Opens the web signed in from an app: a single-use code (60 seconds) for
@@ -577,6 +580,8 @@ message RemoveDeviceAccountRequest {
   string session_id = 1;
   // Native clients: its refresh token instead.
   string refresh_token = 2;
+  // Sign the account out of its other devices too.
+  bool all_sessions = 3;
 }
 
 message RemoveDeviceAccountResponse {}

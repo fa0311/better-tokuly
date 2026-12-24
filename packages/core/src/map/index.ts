@@ -97,6 +97,8 @@ export {
   tripDestinationName,
 } from "./news";
 export {
+  type OnTheMapChoice,
+  onTheMapChoice,
   postedPlaceQuery,
   postedPlaceRefusal,
   postedPlaceStartsOff,

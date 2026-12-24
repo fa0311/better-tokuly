@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common } from "@tokuly/api";
+import { common, errorReason } from "@tokuly/api";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { Flag, Send, Trash2 } from "lucide-react-native";
@@ -10,7 +10,7 @@ import { Button } from "#/components/button";
 import { Chip, Panel } from "#/components/card";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserRow } from "#/components/identity";
-import { NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
@@ -18,7 +18,7 @@ import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { type dev, localized, miniAppClient, useMiniApp } from "./api";
-import { AppIcon } from "./parts";
+import { AdultsOnly, AppIcon } from "./parts";
 
 /** What a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -26,7 +26,9 @@ export function AboutScreen({ appId }: { appId: string }) {
   const miniApp = query.data?.miniApp;
   return (
     <Page testID="mini-app-about" refresh={miniApp ? () => query.refetch() : undefined}>
-      {notRead(query) || !miniApp ? (
+      {errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
+        <EmptyState emoji="🔞" title={errorMessage(query.error)} />
+      ) : notRead(query) || !miniApp ? (
         <NotRead query={query} />
       ) : (
         <About
@@ -73,6 +75,7 @@ function About({
           <Text accessibilityRole="header" className="text-2xl font-black text-ink">
             {name}
           </Text>
+          {miniApp.adultsOnly && <AdultsOnly />}
           {miniApp.description ? (
             <Text className="text-sm leading-5 text-ink-soft">{miniApp.description}</Text>
           ) : null}

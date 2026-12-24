@@ -67,21 +67,17 @@ export function SettingsFields({
         (custom.length === 0 && circles.isSuccess ? (
           <Text className="px-4 py-3 text-sm text-ink-soft">{t("form.circleNone")}</Text>
         ) : (
-          <>
-            <SelectField
-              testID="short-circle"
-              label={t("form.circle")}
-              value={missing ? "" : value.circleId}
-              options={custom.map((circle) => ({
-                value: circle.id,
-                label: `${circle.emoji} ${circle.name}`,
-              }))}
-              onChange={(circleId) => onChange({ ...value, circleId })}
-            />
-            {missing && (
-              <Text className="px-4 py-3 text-sm text-danger">{t("form.circleMissing")}</Text>
-            )}
-          </>
+          <SelectField
+            testID="short-circle"
+            label={t("form.circle")}
+            error={missing ? t("form.circleMissing") : undefined}
+            value={missing ? "" : value.circleId}
+            options={custom.map((circle) => ({
+              value: circle.id,
+              label: `${circle.emoji} ${circle.name}`,
+            }))}
+            onChange={(circleId) => onChange({ ...value, circleId })}
+          />
         ))}
       <SwitchRow
         testID="short-comments-switch"

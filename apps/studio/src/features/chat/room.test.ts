@@ -42,7 +42,7 @@ describe("the streamer's own streams", () => {
       retry: false,
     });
     const stop = list.subscribe(() => {});
-    followOwnStreams(queryClient);
+    followOwnStreams(queryClient, () => {});
 
     const onAir = create(live.StreamSummarySchema, { id: "s1", status: live.StreamStatus.LIVE });
     frames.deliver(streamUpdated(onAir));

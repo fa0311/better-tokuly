@@ -17,11 +17,11 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
+import { SelectInput, TextInput } from "#/components/fields";
 import { LoadFailed } from "#/components/load-failed";
 import { chatClient, profileClient, streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { SelectInput, TextInput } from "../overlays/fields";
 import { useMyChannels } from "../streams/queries";
 import { NoChannel } from "../streams/stream-list";
 

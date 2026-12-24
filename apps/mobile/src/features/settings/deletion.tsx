@@ -5,9 +5,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ErrorNote, Section } from "#/components/page";
+import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { FormError, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -48,9 +48,9 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
           </Text>
         </View>
       </View>
-      {cancel.error && (
-        <ErrorNote>{errorMessage(cancel.error, { namespace: "settings" })}</ErrorNote>
-      )}
+      <FormError>
+        {cancel.error ? errorMessage(cancel.error, { namespace: "settings" }) : undefined}
+      </FormError>
       <Button
         testID="deletion-cancel"
         variant="lime"
@@ -165,7 +165,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
             autoComplete="off"
             autoCorrect={false}
           />
-          {refused && !refused.field && <ErrorNote>{refused.message}</ErrorNote>}
+          <FormError>{refused && !refused.field ? refused.message : undefined}</FormError>
           <Button
             testID="deletion-confirm"
             variant="danger"

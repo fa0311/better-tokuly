@@ -58,7 +58,7 @@ mod tests {
     }
 
     /// The person chooses the server, so a release may connect to any, and frame its pages (an
-    /// OBS widget's preview), but only over TLS.
+    /// OBS widget's preview) and play its recordings, but only over TLS. HLS plays from `blob:`.
     #[test]
     fn the_release_connects_to_servers_over_tls_only() {
         let context: tauri::Context<MockRuntime> = tauri::generate_context!();
@@ -66,6 +66,7 @@ mod tests {
         let directive = |name: &str| csp.split("; ").find(|directive| directive.starts_with(name)).unwrap().to_owned();
         assert_eq!(directive("connect-src"), "connect-src 'self' ipc: http://ipc.localhost https: wss:");
         assert_eq!(directive("frame-src"), "frame-src https:");
+        assert_eq!(directive("media-src"), "media-src 'self' blob: https:");
     }
 
     #[test]

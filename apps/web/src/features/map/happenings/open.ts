@@ -6,6 +6,7 @@ import { useOpenPath } from "#/features/engagement";
 import { openStoryViewer } from "#/features/stories";
 import { useMe } from "#/stores/session";
 import { useFlyTo } from "../camera";
+import { markOpened } from "../happenings-store";
 import { useMapUi } from "../ui-store";
 
 /**
@@ -18,6 +19,7 @@ export function useOpenHappening(): (thing: Happening) => void {
   const openPath = useOpenPath();
   const flyTo = useFlyTo();
   return (thing) => {
+    markOpened([thing.id]);
     const { push, open } = useMapUi.getState();
     if (thing.flag) {
       push({ kind: "flag", flag: thing.flag });

@@ -433,7 +433,7 @@ describe("the web screens' lifecycle", () => {
     if (!account) throw new Error("signed in");
     await runBeforeLeave(account, [lifecycle]);
     expect(clearWebData).toHaveBeenCalledTimes(1);
-    await runBeforeEnd(api(), [lifecycle]);
+    await runBeforeEnd([lifecycle]);
     expect(clearWebData).toHaveBeenCalledTimes(2);
   });
 
@@ -443,7 +443,7 @@ describe("the web screens' lifecycle", () => {
     const { unmount } = await render(<WebScreen path="/notes" />);
     await act(async () => asked[0]?.answer("code-alice"));
     mockEvents.length = 0;
-    await runBeforeEnd(api(), [lifecycle]);
+    await runBeforeEnd([lifecycle]);
     expect(mockEvents).toEqual([]);
 
     // The account in use leaving is another matter: its web screens are about to close.

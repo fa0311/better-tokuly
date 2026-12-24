@@ -326,6 +326,7 @@ impl Feed {
         let affected = self.entries_gone(&mut tx, gone).await?;
         for statement in [
             "DELETE FROM activity_hidden_kinds WHERE user_id = $1",
+            "DELETE FROM map_looks WHERE user_id = $1",
             "DELETE FROM map_story_views WHERE viewer_id = $1 OR author_id = $1",
             "DELETE FROM news_clicks WHERE user_id = $1",
             "DELETE FROM news_feedback WHERE user_id = $1",
@@ -516,6 +517,12 @@ impl DataExporter for FeedExporter {
             user_id,
         )
         .await?;
+        let map_looked_at = json(
+            core,
+            "SELECT COALESCE((SELECT to_jsonb(looked_at) FROM map_looks WHERE user_id = $1), 'null'::jsonb)",
+            user_id,
+        )
+        .await?;
         let news_clicks = json(
             core,
             "SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.last_clicked_at DESC), '[]'::jsonb) FROM (
@@ -553,6 +560,7 @@ impl DataExporter for FeedExporter {
             "activities": activities,
             "hidden_activity_kinds": hidden_kinds,
             "map_story_views": map_story_views,
+            "map_looked_at": map_looked_at,
             "news_clicks": news_clicks,
             "news_feedback": news_feedback,
             "news_interests": news_interests,
