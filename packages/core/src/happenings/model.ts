@@ -1,5 +1,6 @@
 import type { common, geo } from "@tokuly/api";
 import { toMillis } from "@tokuly/api";
+import type { PostRef } from "../map/address";
 import { isBlurred, pinState } from "../map/model";
 
 /**
@@ -34,7 +35,7 @@ export interface Happening {
    * off the map by, and whether that is where its person was or a place it is
    * about. Unset for what is recorded nowhere: a call, a plan's flag.
    */
-  where?: { id: string; is: "person" | "place" };
+  where?: { id: string; is: "person" | "place"; placeId?: string };
   startedAt: number;
   /** When it was over, if it was; a planned thing may lie ahead. */
   endedAt?: number;
@@ -44,6 +45,8 @@ export interface Happening {
   path: string;
   /** The ID of the thing itself (the story, the note), where it has one. */
   subjectId?: string;
+  /** Which post it is, for what is one: what can be done with it is the post's. */
+  post?: PostRef;
   /** What it is in one glyph. */
   emoji: string;
   /** Its picture, if it has one that this viewer may see. */

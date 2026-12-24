@@ -35,7 +35,13 @@ import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
 import { recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
-import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
+import {
+  EmojiPicker,
+  ReportDialog,
+  useBurst,
+  useShareEntries,
+  useShowOnMap,
+} from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
 import { isVideo, useAttachedVideo } from "#/features/notes";
 import { useStandsOnBottom } from "#/lib/bottom-sheets";
@@ -50,6 +56,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { patchStory, removeStory, storyClient, storyKeys } from "./api";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
+import { reactToStory } from "./reactions";
 import { useStageGestures } from "./stage-gestures";
 import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
 import { ViewersDialog } from "./viewers";
@@ -119,11 +126,15 @@ export function StoryViewer({
   const reel = reels[position.reel]!;
   const segments = segmentsOf(reel).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
+  const subject = { type: common.SubjectType.STORY, id: segment?.story.id ?? "" };
+  const onMap = useShowOnMap(subject);
+  const share = useShareEntries(subject, { title: segment?.story.title });
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
   const words = reply.storyId === segment?.story.id ? reply.text : "";
   const writing = typing || words !== "";
-  const paused = holding || writing || sheet !== undefined || pickerOpen || hidden || !ready;
+  const covered = sheet !== undefined || share.isOpen;
+  const paused = holding || writing || covered || pickerOpen || hidden || !ready;
 
   const close = () => closeStoryViewer();
   const goReel = (delta: number) => {
@@ -164,7 +175,7 @@ export function StoryViewer({
   useEffect(() => popup.current?.focus(), []);
   const viewerKeys = {
     eventListenerOptions: { capture: true },
-    enabled: sheet === undefined && !pickerOpen,
+    enabled: !covered && !pickerOpen,
     ignoreEventWhen: (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : document.body;
       const inside = target === document.body || Boolean(popup.current?.contains(target));
@@ -271,13 +282,7 @@ export function StoryViewer({
     setReacted({ ...reacted, [story.id]: taking ? "" : emoji });
     if (!taking) fire([emoji]);
     try {
-      if (taking) await storyClient().removeStoryReaction({ storyId: story.id });
-      else await storyClient().reactToStory({ storyId: story.id, emoji });
-      patchStory(queryClient, story.id, (current) => ({
-        ...current,
-        myReaction: taking ? "" : emoji,
-        viewed: true,
-      }));
+      await reactToStory(queryClient, story.id, taking ? "" : emoji);
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));
@@ -311,8 +316,20 @@ export function StoryViewer({
     },
   });
 
+  const passOn: MenuAction[] = [
+    // The map is another page: the story makes way for it.
+    ...onMap.map((entry) => ({
+      ...entry,
+      onSelect: () => {
+        close();
+        entry.onSelect();
+      },
+    })),
+    ...share.actions,
+  ];
   const actions: MenuAction[] = mine
     ? [
+        ...passOn,
         ...(reel.highlight
           ? [
               {
@@ -342,6 +359,7 @@ export function StoryViewer({
         },
       ]
     : [
+        ...passOn,
         {
           label: t("viewer.report"),
           icon: <Flag />,
@@ -630,6 +648,7 @@ export function StoryViewer({
           setSheet(undefined);
         }}
       />
+      {share.sheets}
       <ReportDialog
         subject={{ type: common.SubjectType.STORY, id: story.id }}
         open={sheet === "report"}

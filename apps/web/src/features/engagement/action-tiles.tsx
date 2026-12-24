@@ -43,6 +43,7 @@ export function useSlotMenu(slots: readonly Slot[], runs: ActionRuns): MenuActio
         label: t(slot.label),
         icon: <ActionIcon name={slot.icon} />,
         refused: reason,
+        danger: slot.id === "delete",
         onSelect: () => {
           if (reason) toast(reason);
           else if (slot.path) openPath(slot.path);

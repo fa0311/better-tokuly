@@ -1,6 +1,8 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
-import { create, feed, moments } from "@tokuly/api";
+import { common, create, engagement, feed, geo, moments } from "@tokuly/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { engagementKeys } from "../engagement/keys";
+import { type Engagement, toEngagement } from "../engagement/model";
 import { mapKeys } from "../map/keys";
 import { momentKeys } from "../moments/keys";
 import { happenedQuery } from "./here";
@@ -15,6 +17,7 @@ import {
   happeningQueries,
   type Listing,
   pinnedReader,
+  takeOffMap,
   withHappened,
 } from "./listing";
 import { reelAt, reelQuery } from "./reel";
@@ -52,6 +55,34 @@ describe("a listing", () => {
   it("drops everything of a person", () => {
     expect(ids(dropPerson(listing, "aoi"))).toEqual([["m"]]);
     expect(dropPerson(listing, "ren")).toBe(listing);
+  });
+});
+
+describe("a post whose place is held with its engagement", () => {
+  const post = { type: common.SubjectType.NOTE, id: "n" };
+  const setUp = () => {
+    const queryClient = new QueryClient();
+    const loaded = toEngagement(
+      create(engagement.SubjectEngagementSchema, { subject: post, whereId: "w" }),
+    );
+    queryClient.setQueryData(engagementKeys.subject(post), loaded);
+    const state = () => queryClient.getQueryState<Engagement>(engagementKeys.subject(post));
+    return { queryClient, state };
+  };
+
+  it("loses the place with what is taken off the map, and nothing else does", async () => {
+    const { queryClient, state } = setUp();
+    applyFeedEvent(queryClient, { case: "goneWhereId", value: "other" });
+    expect(state()?.data?.whereId).toBe("w");
+    const removeWhere = async () => create(geo.RemoveWhereResponseSchema);
+    await takeOffMap(queryClient, () => ({ removeWhere }) as never, "w");
+    expect(state()?.data).toMatchObject({ whereId: "" });
+  });
+
+  it("is asked for again when everything of somebody left the map", async () => {
+    const { queryClient, state } = setUp();
+    applyFeedEvent(queryClient, { case: "goneUserId", value: "aoi" });
+    await vi.waitFor(() => expect(state()?.isInvalidated).toBe(true));
   });
 });
 

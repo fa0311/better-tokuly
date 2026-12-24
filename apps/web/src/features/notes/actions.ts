@@ -14,7 +14,8 @@ import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { useMe } from "#/stores/session";
-import { markNoteDeleted, noteClient } from "./api";
+import { loadNote, markNoteDeleted, noteClient } from "./api";
+import { openCompose } from "./compose-store";
 
 const say = (key: string) => i18n.t(key, { ns: "notes" });
 
@@ -69,25 +70,41 @@ export function useRenote(): (note: notes.Note) => Promise<void> {
   };
 }
 
-/** Deletes one of the viewer's notes. It disappears from every list on screen. */
+/** Deletes one of the viewer's notes, of which only the ID may be at hand. It disappears from every list on screen. */
+export async function deleteNote(
+  queryClient: QueryClient,
+  noteId: string,
+  held?: notes.Note,
+): Promise<void> {
+  const note = held ?? (await loadNote(noteId));
+  const before = countsBefore(queryClient, {
+    replyToId: note?.replyTo?.noteId,
+    quoteOfId: note?.quote?.noteId,
+  });
+  await noteClient().deleteNote({ noteId });
+  markNoteDeleted(noteId);
+  if (note) settleDeletedNote(queryClient, note, before);
+}
+
 export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const before = countsBefore(queryClient, {
-      replyToId: note.replyTo?.noteId,
-      quoteOfId: note.quote?.noteId,
-    });
     try {
-      await noteClient().deleteNote({ noteId: note.id });
+      await deleteNote(queryClient, note.id, note);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
       return false;
     }
-    markNoteDeleted(note.id);
-    settleDeletedNote(queryClient, note, before);
     toast(say("toast.deleted"));
     return true;
   };
+}
+
+/** Opens the composer to answer a note of which only the ID is at hand; says so when it is gone. */
+export async function answerNote(noteId: string): Promise<void> {
+  const replyTo = await loadNote(noteId);
+  if (replyTo) openCompose({ replyTo });
+  else toast(say("thread.notFound"));
 }
 
 /** Pins a note to the viewer's profile (up to five) or takes it off. */

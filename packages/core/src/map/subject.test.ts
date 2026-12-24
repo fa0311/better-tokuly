@@ -1,7 +1,8 @@
 import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { mapSubject, pressedPoint, wherePath } from "./address";
+import type { FoundPost } from "../happenings/find";
+import { mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
 import { mapKeys } from "./keys";
 import { findSubject, type SubjectClients } from "./subject";
 
@@ -18,6 +19,21 @@ describe("the subject of a map address", () => {
     expect(mapSubject({ at: "35.68,-139.76" })).toEqual({ kind: "at", id: "35.68,-139.76" });
     for (const at of ["91,0", "0,181", "35.68", "35.68,", "a,b", "1,2,3", "1e1,2", " 1,2"])
       expect(mapSubject({ at })).toBeNull();
+  });
+});
+
+describe("the address of a post on the map", () => {
+  it("names the post and no place", () => {
+    const path = postOnMapPath({ kind: "note", id: "0198a1b2-c3d4" });
+    expect(path).toBe("/map?post=note%3A0198a1b2-c3d4");
+    const asked = mapSubject({ post: "note:0198a1b2-c3d4", at: "1,2" });
+    expect(asked).toEqual({ kind: "post", id: "note:0198a1b2-c3d4" });
+    expect(postOf(asked?.id ?? "")).toEqual({ kind: "note", id: "0198a1b2-c3d4" });
+  });
+
+  it("is nothing for what is no post", () => {
+    for (const post of ["note", "note:", "place:p1", ":p1", "note:p 1", "note:p1:x"])
+      expect(mapSubject({ post })).toBeNull();
   });
 });
 
@@ -54,10 +70,12 @@ function server(answers: {
   friends?: string[];
   gatherings?: geo.Gathering[];
   place?: geo.Place | Code;
+  post?: FoundPost;
 }): SubjectClients {
   const answer = <T>(value: T | undefined) =>
     value === undefined ? Promise.reject(new Error("offline")) : Promise.resolve(value);
   return {
+    post: () => answer(answers.post ?? null),
     safety: () => ({ getActiveSos: () => answer(answers.sos) }),
     friends: () =>
       ({
@@ -97,6 +115,7 @@ describe("what a subject opens", () => {
       ["gathering", "g"],
       ["friend", "aoi"],
       ["place", "p"],
+      ["post", "note:n"],
     ] as const)
       expect(await findSubject(queryClient, now, { kind, id }, "me")).toBeNull();
     expect(queryClient.getQueryData(mapKeys.gatherings)).toEqual([]);

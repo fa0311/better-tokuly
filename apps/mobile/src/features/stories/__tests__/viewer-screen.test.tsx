@@ -5,13 +5,13 @@ import { mapKeys } from "@tokuly/core/map";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { replyInChat } from "#/features/chat/reply";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { replyInChat } from "../reply";
 import {
   ArchivedStoryViewerScreen,
   HighlightViewerScreen,
@@ -23,7 +23,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() },
 }));
-jest.mock("../reply", () => ({ replyInChat: jest.fn(async () => {}) }));
+jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => {}) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
@@ -163,12 +163,10 @@ describe("StoryViewerScreen", () => {
     const field = screen.getByTestId("story-reply-input");
     await fireEvent.changeText(field, " いいね ");
     await fireEvent.press(screen.getByTestId("story-reply-send"));
-    expect(replyInChat).toHaveBeenLastCalledWith(
-      queryClient,
-      "friend",
-      expect.objectContaining({ id: "s1" }),
-      "いいね",
-    );
+    expect(replyInChat).toHaveBeenLastCalledWith(queryClient, "friend", {
+      key: "stories:viewer.replyToTitled",
+      values: { title: "maestro day", text: "いいね" },
+    });
     // It did not go: the words are still there to send again.
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
     expect(field.props.value).toBe("いいね");

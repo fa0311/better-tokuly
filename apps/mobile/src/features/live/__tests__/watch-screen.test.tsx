@@ -95,7 +95,7 @@ function account(name: string, stream = STREAM) {
           viewerCount: 5n,
           signedInCount: 2n,
         }),
-      getEngagement: async () => ({}),
+      batchGetEngagement: async () => ({ engagements: [] }),
       listTopSupporters: async () => ({
         supporters: [{ user: { id: "fan", handle: "fan", displayName: "ファン" }, coins: 500n }],
       }),

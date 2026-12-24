@@ -1005,6 +1005,13 @@ message SubjectEngagement {
   bool bookmarked = 7;
   // Whether the subject accepts comments and reactions right now.
   bool interactions_enabled = 8;
+  // The ID of the `where` a note, story, short, video or live stream stands at
+  // on the caller's map: set exactly when
+  // tokuly.feed.v1.HappeningService.ListHappenings gives them the subject, and
+  // what to ask it for (`where_id`), since the place itself is told only there.
+  // Empty says nothing about why. Only for a signed-in session: an application
+  // never gets it. Moments are not included: they carry their own `where`.
+  string where_id = 9;
 }
 
 message ShareTargetCount {

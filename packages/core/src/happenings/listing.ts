@@ -1,6 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
 import type { feed, geo } from "@tokuly/api";
+import { dropWhere, rereadWheres } from "../engagement/cache";
 import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
 import { momentKeys } from "../moments/keys";
@@ -184,6 +185,7 @@ export function dropHappening(queryClient: QueryClient, whereId: string): void {
   if (!whereId) return;
   dropEntries(queryClient, isAt(whereId));
   dropMomentPlaces(queryClient, ({ where }) => where?.id === whereId);
+  dropWhere(queryClient, whereId);
 }
 
 /** {@link dropPerson} everywhere, moments included. */
@@ -230,6 +232,7 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
       dropHappeningsOf(queryClient, event.value);
       // Some of it may still be theirs to see: a place the person named.
       void reread(queryClient, [...HAPPENING_KEYS, momentKeys.friends, momentKeys.moments]);
+      void rereadWheres(queryClient);
       void rereadTray(queryClient);
       break;
     default:

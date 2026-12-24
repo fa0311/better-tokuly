@@ -74,6 +74,17 @@ coming back on a redelivery.
   `gone_where_id` / `gone_user_id` to whoever has a happening and may not have it
   any more ([geo](geo.md#what-leaves-a-map-says-so)). Moments are not
   in it: they have a lock of their own ([moments](moments.md)).
+- **Whether a post is on somebody's map** is asked with the post:
+  `SubjectEngagement.where_id` is set exactly when `ListHappenings` gives the
+  caller that note, story, short, video or stream, by the same reading. The
+  engagement domain asks through `core.wheres.on_map` (`MapLayer`, which this
+  domain plugs in) and decides nothing itself. It is the ID and never the
+  place: a place leaves the server only through `ListHappenings` (which gives
+  the one with that `where_id`, however old), so that it takes the scope for
+  positions and is remembered as [handed out](geo.md#what-leaves-a-map-says-so).
+  An API token is not told at all: that a friend's post is on the map says
+  that the caller saw where they were. It costs a few queries for a whole
+  page, however long, and one where no friend's post on it has a place.
 - **Map stories** are a reading of the same: recent happenings of friends,
   grouped per friend into reels with seen state. Viewing one is private:
   `MarkMapStorySeen` emits nothing and tells nobody.

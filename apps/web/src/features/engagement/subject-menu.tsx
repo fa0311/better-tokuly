@@ -5,6 +5,7 @@ import type { MenuAction } from "#/components/ui/menu";
 import { useTranslation } from "#/lib/use-translation";
 import { ReportDialog } from "./report-dialog";
 import { useShareEntries } from "./sharing";
+import { useShowOnMap } from "./show-on-map";
 
 export interface SubjectMenuOptions {
   /** What is being shared, for the "send in chat" sheet ("動画: 文化祭ダイジェスト"). */
@@ -24,7 +25,7 @@ export interface SubjectMenuOptions {
 }
 
 /**
- * The share and report entries every content menu ends with, for a `<Menu>`
+ * The entries every content menu ends with (a post on the map there, sharing, reporting), for a `<Menu>`
  * (or any list of actions) a feature builds itself:
  *
  *   const more = useSubjectMenu({ type: common.SubjectType.VIDEO, id: video.id }, { title: video.title, label: video.title, report: !mine });
@@ -41,7 +42,9 @@ export function useSubjectMenu(
   const { t } = useTranslation("engagement");
   const shared = useShareEntries(subject, { title, path });
   const [reporting, setReporting] = useState(false);
+  const onMap = useShowOnMap(subject);
   const actions: MenuAction[] = [
+    ...onMap,
     ...(share ? shared.actions : []),
     ...(report
       ? [{ label: t("report.action"), icon: <Flag />, onSelect: () => setReporting(true) }]

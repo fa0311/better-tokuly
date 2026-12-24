@@ -32,6 +32,13 @@ export interface ShareOptions {
   record?(way: ShareWay): Promise<string>;
 }
 
+/** What stands under a share button; the sheet is rendered once beside it. */
+export interface ShareSheet {
+  open(): void;
+  isOpen: boolean;
+  sheet: ReactNode;
+}
+
 const ICONS: Record<ShareSurface, LucideIcon> = {
   chat: Send,
   note: PenLine,
@@ -76,7 +83,7 @@ function useWaysSheet(
   surfaces: readonly ShareSurface[],
   title: string | undefined,
   share: (way: ShareSurface) => Promise<unknown>,
-): { open(): void; sheet: ReactNode } {
+): ShareSheet {
   const { t } = useTranslation("engagement");
   const { colors } = useTheme();
   const [visible, setVisible] = useState(false);
@@ -94,6 +101,7 @@ function useWaysSheet(
   });
   return {
     open: () => setVisible(true),
+    isOpen: visible,
     sheet: (
       <ActionSheet
         visible={visible}
@@ -107,7 +115,7 @@ function useWaysSheet(
 }
 
 /** {@link useShareSheet} for a page of this app that is no thing of the server's: a point of the map. */
-export function useShareLink(path: string, title: string): { open(): void; sheet: ReactNode } {
+export function useShareLink(path: string, title: string): ShareSheet {
   const go = useWays(title);
   return useWaysSheet(LINK_SURFACES.filter(canGo), title, async (way) => go[way](webLink(path)));
 }
@@ -123,10 +131,7 @@ export function useShareLink(path: string, title: string): { open(): void; sheet
  *   <Button onPress={share.open} />
  *   {share.sheet}
  */
-export function useShareSheet(
-  subject: Subject,
-  { title, record }: ShareOptions = {},
-): { open(): void; sheet: ReactNode } {
+export function useShareSheet(subject: Subject, { title, record }: ShareOptions = {}): ShareSheet {
   const queryClient = useQueryClient();
   const go = useWays(title);
 

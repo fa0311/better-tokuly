@@ -57,7 +57,7 @@ function server(
     getThread: async () => ({ thread }),
     listReplies: async () => ({ replies: [reply] }),
     markRead: async () => ({}),
-    getEngagement: async () => ({}),
+    batchGetEngagement: async () => ({ engagements: [] }),
     ...methods,
   };
   const client = { service: () => service };

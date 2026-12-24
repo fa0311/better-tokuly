@@ -105,6 +105,9 @@
  * the cache clean afterwards loads once the page is up. 210.2 kB (209.5 before); the budget is 213 kB.
  * With those the map stood at 1090.0 kB on main, at its budget; reading the friends again when an
  * unknown one's pin comes (#2291) is 65 bytes more. The budget is the next 5 kB: 1095 kB.
+ * A post on the map (#2226): its card, the finding of it and the dialogs of its actions load with the first
+ * one opened. What the map needs before that is reading its address, the mark at its spot and the
+ * icons of two actions, 1.7 kB. The map is at 1092.0 kB, within its budget.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

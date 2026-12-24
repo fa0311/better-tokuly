@@ -6,6 +6,7 @@
  */
 export { answerBookmark, answerReaction } from "./cache";
 export { engagementKeys } from "./keys";
+export { engagementLoader } from "./load";
 export {
   compactCount,
   DEFAULT_RULES,
@@ -39,4 +40,10 @@ export {
   shareSurfaces,
   withSharedLink,
 } from "./share";
-export { SUBJECT_TYPE_EMOJI, type SubjectTypeKey, subjectTypeKey } from "./subjects";
+export {
+  postKindOf,
+  postSubject,
+  SUBJECT_TYPE_EMOJI,
+  type SubjectTypeKey,
+  subjectTypeKey,
+} from "./subjects";

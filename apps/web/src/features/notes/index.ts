@@ -11,6 +11,7 @@
  */
 
 export { charCount } from "@tokuly/core/notes";
+export { answerNote } from "./actions";
 export { useNote } from "./api";
 export { type ComposeContext, openCompose } from "./compose-store";
 export {

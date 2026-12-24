@@ -34,6 +34,7 @@ import {
 } from "#/features/engagement/content-actions";
 import { ReactAction } from "#/features/engagement/reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useShowOnMap } from "#/features/engagement/show-on-map";
 import { useMe } from "#/features/session/store";
 import { canCopy } from "#/lib/clipboard";
 import { SERVER_URL } from "#/lib/config";
@@ -191,7 +192,7 @@ export function MoreSheet({
     <Icon size={20} color={danger ? colors.danger : colors.ink} />
   );
 
-  const actions: SheetAction[] = [];
+  const actions: SheetAction[] = [...useShowOnMap(noteSubject(note.id))];
   if (canCopy())
     actions.push({
       key: "copy-link",

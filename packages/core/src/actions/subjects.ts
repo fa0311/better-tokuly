@@ -1,6 +1,15 @@
 import { type common, community, geo, identity, type moments, plans, toMillis } from "@tokuly/api";
 import { shareSurfaces } from "../engagement";
-import { BUMP_RADIUS_M, BUZZ_RADIUS_M, distanceTo, ghostRuleFor, seeEachOther } from "../map";
+import {
+  BUMP_RADIUS_M,
+  BUZZ_RADIUS_M,
+  distanceTo,
+  ghostRuleFor,
+  type PostKind,
+  postOnMapPath,
+  seeEachOther,
+} from "../map";
+import { deletable } from "./deleting";
 import type { ActionId } from "./vocabulary";
 
 /**
@@ -15,8 +24,7 @@ export interface Point {
   lng: number;
 }
 
-/** The kinds of post, as their pages are told apart. */
-export type PostKind = "note" | "short" | "video" | "stream" | "story" | "moment";
+export type { PostKind };
 
 /** What the create sheet fills in: what the person is looking at. At most one of these. */
 export interface MeNow {
@@ -41,8 +49,8 @@ export interface Subjects {
   post: {
     kind: PostKind;
     id: string;
-    /** Only where the response carries one (`PlaceTag.location`, `Moment.location`); never derived. */
-    at?: Point;
+    /** Whether the viewer's map shows it, as the server says (`SubjectEngagement.where_id`, `Moment.where`). */
+    onMap?: boolean;
     /** `PlaceTag.place_id`. */
     placeId?: string;
     /** Whose page the author's name opens: a person's or a channel's. */
@@ -118,6 +126,10 @@ export interface Said {
     mine: boolean;
     /** `comments_enabled` of a short, a video and an `Engagement`. */
     comments: Told;
+    /** `SubjectEngagement.bookmarked` */
+    saved?: boolean;
+    /** The ID of its `Where`: what `WhereService` takes off the map. */
+    whereId?: string;
     /** `Moment.locked`: the viewer has not posted theirs yet. */
     locked?: moments.Moment["locked"];
   };
@@ -434,7 +446,6 @@ const POST: readonly Action<"post">[] = [
     id: "answer",
     fits: ({ kind }) => ANSWERED.includes(kind),
     allowed: (said, { kind }) => toOthers(said, kind),
-    waits: ({ kind }) => (kind === "moment" ? both(2226) : kind === "story" ? { web: 2226 } : {}),
   },
   {
     id: "comments",
@@ -444,14 +455,9 @@ const POST: readonly Action<"post">[] = [
   {
     id: "share",
     fits: ({ kind }) => shareSurfaces(SHARED_AS[kind]).length > 0,
-    waits: ({ kind }) => (kind === "story" || kind === "moment" ? both(2226) : {}),
   },
-  { id: "save", fits: ({ kind }) => SAVED.includes(kind) },
-  {
-    id: "showOnMap",
-    path: ({ kind, id, at }) => at && address("/map", { at: latLng(at), post: `${kind}:${id}` }),
-    waits: both(2226),
-  },
+  { id: "save", fits: ({ kind }) => SAVED.includes(kind), on: ({ saved }) => saved === true },
+  { id: "showOnMap", path: ({ onMap, ...post }) => (onMap ? postOnMapPath(post) : undefined) },
   { id: "place", path: ({ placeId }) => placeId && `/places/${seg(placeId)}` },
   {
     id: "author",
@@ -462,6 +468,10 @@ const POST: readonly Action<"post">[] = [
     path: ({ kind, id }) => `${POST_PAGE[kind]}/${seg(id)}`,
     waits: ({ kind }) => (kind === "story" ? { app: 2229 } : {}),
   },
+  // `WhereService/RemoveWhere`: the post stays
+  { id: "takeOff", allowed: (said) => when(said.mine && Boolean(said.whereId)) },
+  // Each kind's own service
+  { id: "delete", fits: ({ kind }) => deletable(kind), allowed: (said) => when(said.mine) },
   { id: "report", allowed: (said) => when(!said.mine) },
 ];
 

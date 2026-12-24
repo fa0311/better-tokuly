@@ -41,7 +41,7 @@ describe("ShortsFeed", () => {
     jest.mocked(api).mockReturnValue({
       service: () => ({
         getForYouFeed,
-        getEngagement: async () => ({}),
+        batchGetEngagement: async () => ({ engagements: [] }),
         reportPlayback: async () => ({}),
       }),
     } as never);
@@ -77,7 +77,7 @@ test("a shared short plays first even when it is missing from recommendations", 
     service: () => ({
       getShort,
       getForYouFeed: async () => ({ items: [{ short }] }),
-      getEngagement: async () => ({}),
+      batchGetEngagement: async () => ({ engagements: [] }),
       reportPlayback: async () => ({}),
     }),
   } as never);

@@ -1,7 +1,8 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
 import { Code, ConnectError, type geo, type social } from "@tokuly/api";
+import type { FoundPost } from "../happenings/find";
 import { type ClientSource, pushAfter } from "../query";
-import { type MapPoint, type MapSubject, pointOf } from "./address";
+import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
 import { readFriends } from "./friends";
 import { readGatherings } from "./gatherings";
 import { mapKeys } from "./keys";
@@ -15,6 +16,7 @@ export type FoundSubject =
   | { kind: "mySos" }
   | { kind: "gathering"; gathering: geo.Gathering }
   | { kind: "place"; place: geo.Place }
+  | ({ kind: "post" } & FoundPost)
   | { kind: "at"; point: MapPoint };
 
 /** The services a subject is asked of. */
@@ -23,6 +25,8 @@ export interface SubjectClients {
   locations: ClientSource<typeof geo.LocationService>;
   places: ClientSource<typeof geo.PlaceService>;
   friends: ClientSource<typeof social.FriendService>;
+  /** A post where the viewer's map has it (`findPost` of `../happenings`, with the app's own answers). */
+  post(post: PostRef): Promise<FoundPost | null>;
 }
 
 /**
@@ -75,6 +79,11 @@ export async function findSubject(
         if (error instanceof ConnectError && NOT_THERE.has(error.code)) return null;
         throw error;
       }
+    }
+    case "post": {
+      const post = postOf(id);
+      const found = post && (await clients.post(post));
+      return found && { kind, ...found };
     }
     case "at": {
       const point = pointOf(id);

@@ -1,4 +1,5 @@
 import { common } from "@tokuly/api";
+import { POST_KINDS, type PostKind } from "../map/address";
 
 // The server names links with the same kinds and emoji, from `kinds.json`; a test keeps them equal.
 const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
@@ -65,6 +66,22 @@ export type SubjectTypeKey =
 export function subjectTypeKey(type: common.SubjectType | undefined): SubjectTypeKey {
   return (type !== undefined && TYPE_KEYS[type]) || "other";
 }
+
+const POST_TYPES: Record<PostKind, common.SubjectType> = {
+  note: common.SubjectType.NOTE,
+  short: common.SubjectType.SHORT,
+  video: common.SubjectType.VIDEO,
+  stream: common.SubjectType.LIVE_STREAM,
+  story: common.SubjectType.STORY,
+  moment: common.SubjectType.MOMENT,
+};
+
+/** A post as the engagement services name it. */
+export const postSubject = (kind: PostKind, id: string) => ({ type: POST_TYPES[kind], id });
+
+/** Which kind of post a subject is, or `undefined` for a thing that is none. */
+export const postKindOf = (type: common.SubjectType | undefined): PostKind | undefined =>
+  POST_KINDS.find((kind) => POST_TYPES[kind] === type);
 
 /** The emoji that stands for a subject type where it has no picture. */
 export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {

@@ -1,11 +1,12 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
-import { type Area, areaOf } from "@tokuly/core/happenings";
+import { type Area, areaOf, type Happening } from "@tokuly/core/happenings";
 import {
   type FoundSubject,
   hereOnMap,
   type MapPoint,
+  type PostRef,
   pressedPoint,
   sosUserIds,
 } from "@tokuly/core/map";
@@ -62,10 +63,12 @@ import {
   HappeningsSync,
   LAYERS,
   middleOf,
-  openDrawn,
+  type OpensOnMap,
   PlayingPin,
+  PostCard,
   ReelPanel,
   useHappenings,
+  useOpenDrawn,
 } from "./happenings";
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
@@ -106,6 +109,8 @@ type Panel =
   /** A place that was tapped, a point that was pressed, or what a link led to. */
   | { kind: "place"; place: geo.Place }
   | { kind: "point"; point: MapPoint }
+  /** Something posted, where it happened. */
+  | { kind: "post"; thing: Happening; post: PostRef }
   /** My own sheet, and what it leads to. */
   | { kind: "me" }
   | { kind: MyPanel }
@@ -119,6 +124,7 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "gathering",
   "place",
   "point",
+  "post",
   "reel",
 ]);
 
@@ -293,6 +299,10 @@ export function MapScreen() {
         if (center) focus(center.lng, center.lat, true);
         return;
       }
+      case "post":
+        setPanel({ kind: "post", thing: found.thing, post: found.post });
+        focus(found.point.lng, found.point.lat, true);
+        return;
       case "at":
         setPanel({ kind: "point", point: found.point });
         focus(found.point.lng, found.point.lat, true);
@@ -303,7 +313,14 @@ export function MapScreen() {
     onFound: (found) => openFound(found),
     onPlace: ({ lng, lat }) => focus(lng, lat, true),
   });
-  const openReel = (userId: string) => setPanel({ kind: "reel", userId });
+  const opens: OpensOnMap = {
+    onPost: (thing) => thing.post && setPanel({ kind: "post", thing, post: thing.post }),
+    onReel: (userId) => setPanel({ kind: "reel", userId }),
+  };
+  const openDrawn = useOpenDrawn({
+    ...opens,
+    onList: (ids) => setPanel({ kind: "happenings", ids }),
+  });
   const openList = (crowd?: Crowd) => {
     setFriendSearch("");
     setPanel({ kind: "list", memberIds: crowd?.members.map((member) => member.userId) });
@@ -367,6 +384,7 @@ export function MapScreen() {
       : t("gathering.over"),
     place: panel?.kind === "place" ? panel.place.name : "",
     point: t("spot.title"),
+    post: panel?.kind === "post" ? t(`happenings.kinds.${panel.thing.kind}`) : "",
     friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
@@ -479,9 +497,7 @@ export function MapScreen() {
           size={mapSize}
           covered={insets.top + HUD_TOP + titleTop}
           pinHeight={pinHeight}
-          onOpen={(entry) =>
-            openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }), openReel)
-          }
+          onOpen={openDrawn}
         />
         <TripLayer />
         {/* A friend in the same place is over me, unless it is me who needs help. */}
@@ -530,7 +546,7 @@ export function MapScreen() {
           panel?.kind === "point" && <LinkedPoint at={panel.point} />
         )}
         <PlayingPin />
-        <HappeningPops width={mapSize.width} onReel={openReel} />
+        <HappeningPops width={mapSize.width} {...opens} />
       </MapLibre>
       <HappeningsSync area={mapView.area} />
       <HappeningFlights
@@ -734,7 +750,7 @@ export function MapScreen() {
                   key={panel.ids?.join()}
                   ids={panel.ids}
                   onEmpty={closePanel}
-                  onReel={openReel}
+                  {...opens}
                 />
               ) : panel.kind === "reel" ? (
                 <ReelPanel
@@ -774,12 +790,19 @@ export function MapScreen() {
                   onFriend={(userId) => openFriend(userId)}
                 />
               ) : panel.kind === "place" ? (
-                <PlaceSpot key={panel.place.id} place={panel.place} onReel={openReel} />
+                <PlaceSpot key={panel.place.id} place={panel.place} {...opens} />
               ) : panel.kind === "point" ? (
                 <PointSpot
                   key={`${panel.point.lat},${panel.point.lng}`}
                   point={panel.point}
-                  onReel={openReel}
+                  {...opens}
+                />
+              ) : panel.kind === "post" ? (
+                <PostCard
+                  key={panel.post.id}
+                  thing={panel.thing}
+                  post={panel.post}
+                  onGone={closePanel}
                 />
               ) : panel.kind === "ghost" ? (
                 <GhostPanel now={now} />

@@ -24,6 +24,7 @@ const before: Engagement = {
   shareCount: 0,
   bookmarked: false,
   interactionsEnabled: true,
+  whereId: "",
 };
 
 /** Someone else's like and a comment, pushed while the caller's like was on its way. */

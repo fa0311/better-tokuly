@@ -4,24 +4,41 @@ import type { Happening } from "@tokuly/core/happenings";
 import { storyKeys } from "@tokuly/core/stories";
 import { useOpenPath } from "#/features/engagement";
 import { openStoryViewer } from "#/features/stories";
+import { useMe } from "#/stores/session";
 import { useMapUi } from "../ui-store";
 
-/** Opens what a happening is: a story plays over the map, everything else is a page of its own. */
+/**
+ * Opens what a happening is, over the map: a friend's story plays, any other post has its card,
+ * with everything that can be done with it. What is no post is a page of its own.
+ */
 export function useOpenHappening(): (thing: Happening) => void {
+  const viewerId = useMe()?.user?.id;
   const queryClient = useQueryClient();
   const openPath = useOpenPath();
   return (thing) => {
+    const { push, open } = useMapUi.getState();
     const reels = queryClient.getQueryData<notes.StoryReel[]>(storyKeys.tray);
     const reelIndex = reels?.findIndex((reel) => reel.user?.id === thing.user?.id) ?? -1;
     const storyId = thing.subjectId;
-    // A story still in the tray, watched or not; the viewer's own has its page.
-    if (storyId && reels?.[reelIndex]?.stories.some(({ id }) => id === storyId)) {
+    // A story still in the tray, watched or not.
+    if (
+      thing.user?.id !== viewerId &&
+      storyId &&
+      reels?.[reelIndex]?.stories.some(({ id }) => id === storyId)
+    ) {
       openStoryViewer(
         reels.map(({ user, stories }) => ({ user, stories })),
         { reelIndex, storyId },
       );
-    } else if (thing.path) openPath(thing.path);
+    } else if (thing.post && thing.where)
+      push({
+        kind: "post",
+        thing,
+        post: thing.post,
+        point: thing.at === "pin" ? undefined : thing.at,
+      });
+    else if (thing.path) openPath(thing.path);
     // An entry without a page of its own plays in its person's reel.
-    else if (thing.user) useMapUi.getState().open({ kind: "story", userId: thing.user.id });
+    else if (thing.user) open({ kind: "story", userId: thing.user.id });
   };
 }

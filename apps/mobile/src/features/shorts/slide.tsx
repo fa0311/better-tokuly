@@ -26,6 +26,7 @@ import {
   CommentAction,
   ContentActions,
   LikeAction,
+  MoreAction,
   SaveAction,
   ShareAction,
 } from "#/features/engagement/content-actions";
@@ -283,6 +284,12 @@ function Overlay({ entry }: { entry: FeedEntry }) {
           }}
           showCount
           testID="short-save"
+        />
+        <MoreAction
+          subject={subject}
+          label={short.caption}
+          report={!short.viewer?.isOwner}
+          testID="short-more"
         />
         <ActionButton
           icon={muted ? VolumeX : Volume2}

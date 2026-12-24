@@ -16,17 +16,26 @@ const RESOLVE_CONCURRENCY: usize = 8;
 
 impl Engagement {
     /// The engagement of subjects the viewer may see, in the given order.
-    /// Each comes with the ID the request named it by.
+    /// Each comes with the ID the request named it by. `map_of`: whose map is
+    /// asked whether it shows them ([`map_reader`]).
     async fn engagement_of(
         &self,
         subjects: Vec<(String, Subject)>,
         viewer: Option<Uuid>,
+        map_of: Option<Uuid>,
     ) -> AppResult<Vec<SubjectEngagement>> {
         let keys: Vec<SubjectKey> = subjects.iter().map(|(_, subject)| subject.key).collect();
         let numbers = stats::load(&self.core, &keys, self.cfg.reaction_emoji_per_subject).await?;
         let (mut own_reactions, saved) = match viewer {
             Some(viewer) => {
                 (reactions::of_user(&self.core, viewer, &keys).await?, self.saved_among(viewer, &keys).await?)
+            }
+            None => Default::default(),
+        };
+        let on_map = match map_of {
+            Some(viewer) => {
+                let asked: Vec<_> = keys.iter().map(|key| (key.kind, key.id)).collect();
+                self.core.wheres.on_map(viewer, &asked).await?
             }
             None => Default::default(),
         };
@@ -58,11 +67,19 @@ impl Engagement {
                     share_count: row.share_count,
                     bookmarked: saved.contains(&key),
                     interactions_enabled: subject.info.interactions_enabled,
+                    where_id: on_map.get(&(key.kind, key.id)).map(Uuid::to_string).unwrap_or_default(),
                     ..Default::default()
                 }
             })
             .collect())
     }
+}
+
+/// Whose map a post may be said to stand on: a signed-in session's own. That
+/// a friend's post is on it says that the caller saw where they were, which
+/// is not an application's to know from what people think of a post.
+fn map_reader(ctx: &RequestContext) -> AppResult<Option<Uuid>> {
+    Ok(ctx.maybe_auth()?.filter(|auth| auth.is_session()).map(|auth| auth.user_id))
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -77,7 +94,7 @@ impl EngagementService for Engagement {
             let request = request.to_owned_message();
             let subject = self.requested_subject(request.subject.as_option(), viewer).await?;
             let requested_id = request.subject.as_option().map(|subject| subject.id.clone()).unwrap_or_default();
-            let engagement = self.engagement_of(vec![(requested_id, subject)], viewer).await?.pop();
+            let engagement = self.engagement_of(vec![(requested_id, subject)], viewer, map_reader(&ctx)?).await?.pop();
             ok(GetEngagementResponse { engagement: engagement.into(), ..Default::default() })
         })
         .await
@@ -116,7 +133,7 @@ impl EngagementService for Engagement {
             }
             drop(resolving);
             ok(BatchGetEngagementResponse {
-                engagements: self.engagement_of(visible, viewer).await?,
+                engagements: self.engagement_of(visible, viewer, map_reader(&ctx)?).await?,
                 ..Default::default()
             })
         })
@@ -174,5 +191,38 @@ impl EngagementService for Engagement {
             ok(GetShareStatsResponse { share_count, targets, ..Default::default() })
         })
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tokuly_core::{
+        api_tokens::{ApiToken, ApiTokenKind, RateTier, Scopes},
+        auth::{AuthContext, AuthState},
+    };
+
+    use super::*;
+
+    #[test]
+    fn only_a_session_is_told_what_is_on_its_map() {
+        let token = ApiToken {
+            kind: ApiTokenKind::Personal,
+            id: Uuid::now_v7(),
+            user_id: Uuid::now_v7(),
+            app_id: None,
+            scopes: Scopes::new(["engagement:read", "feed:read", "geo:read"]),
+            expires_at: None,
+            rate: RateTier { name: "standard".into(), per_minute: 60 },
+        };
+        let caller = AuthContext::from_api_token(token);
+        let session = AuthContext { api_token: None, ..caller.clone() };
+        let reader = |state| {
+            let mut ctx = RequestContext::default();
+            ctx.extensions_mut().insert(state);
+            map_reader(&ctx).unwrap()
+        };
+        assert_eq!(reader(AuthState::Authenticated(session)), Some(caller.user_id));
+        assert_eq!(reader(AuthState::Authenticated(caller)), None);
+        assert_eq!(reader(AuthState::Anonymous), None);
     }
 }

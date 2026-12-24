@@ -51,7 +51,7 @@ const said: Said["friend"] = {
 const post = (kind: Subjects["post"]["kind"]): Subjects["post"] => ({
   kind,
   id: "p1",
-  at: HERE,
+  onMap: true,
   placeId: "s1",
   author: { handle: "aoi" },
 });
@@ -128,7 +128,7 @@ describe("the actions of each subject", () => {
       place: "happened checkIn note plan wayThere save share showOnMap",
       point: "note plan wayThere share addPlace showOnMap",
       me: "note story short live moment checkIn plan hangout video",
-      post: "react answer comments share save showOnMap place author open report",
+      post: "react answer comments share save showOnMap place author open takeOff delete report",
       plan: "join wayThere comments share showOnMap",
       event: "joinCommunity join wayThere comments share showOnMap",
       community: "joinCommunity thread event plan invite share report",
@@ -186,7 +186,7 @@ describe("what waits", () => {
     for (const client of CLIENTS)
       for (const { waits, subject, action } of leads(client))
         if (waits !== undefined)
-          expect([2140, 2212, 2223, 2226, 2228, 2229], `${subject} ${action}`).toContain(waits);
+          expect([2140, 2212, 2223, 2228, 2229], `${subject} ${action}`).toContain(waits);
   });
 
   it("is on no surface", () => {
@@ -347,6 +347,21 @@ describe("offers", () => {
     expect(front("profile")).toEqual(["message", "call", "wayThere"]);
     expect(front("chatHeader")).toEqual(["call", "wayThere"]);
     expect(front("row")).toEqual(["message"]);
+  });
+
+  it("lets the author take a post off the map and delete it, wherever it is offered", () => {
+    const own = (kind: Subjects["post"]["kind"], mine: boolean, whereId?: string) =>
+      all("post", "mapCard", "app", {
+        subject: post(kind),
+        said: { mine, comments: true, whereId },
+      })
+        .slots.map((slot) => slot.id as string)
+        .filter((id) => ["takeOff", "delete", "report", "showOnMap"].includes(id));
+    expect(own("note", true, "w1")).toEqual(["takeOff", "delete"]);
+    expect(own("note", true)).toEqual(["delete"]);
+    // A stream is kept or deleted with its recording.
+    expect(own("stream", true, "w1")).toEqual(["takeOff"]);
+    expect(own("note", false, "w1")).toEqual(["report"]);
   });
 
   it("gives a post the actions of its kind", () => {
@@ -584,8 +599,13 @@ describe("next steps", () => {
   });
 
   it("fall back to what the thing at hand has", () => {
-    // Showing a post on the map waits for its issue, so its page is the step until then.
-    expect(nextStep(AFTER.notePosted, { post: post("note") }, "web")?.path).toBe("/notes/p1");
+    // A note that is on the map leads there; any other to its page.
+    expect(nextStep(AFTER.notePosted, { post: post("note") }, "web")?.path).toBe(
+      "/map?post=note%3Ap1",
+    );
+    expect(
+      nextStep(AFTER.notePosted, { post: { ...post("note"), onMap: false } }, "web")?.path,
+    ).toBe("/notes/p1");
     expect(nextStep(AFTER.planMade, { plan: { id: "l1" } }, "web")?.id).toBe("share");
     expect(nextStep(AFTER.planMade, { plan: { id: "l1", at: HERE } }, "app")?.id).toBe("wayThere");
     expect(nextStep(AFTER.liveEnded, {}, "web")).toBeUndefined();

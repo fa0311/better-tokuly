@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, notes } from "@tokuly/api";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -40,7 +41,7 @@ function serverOf(answers: Record<string, unknown> = {}) {
     {},
     {
       get: (_, name: string) => async (request: unknown) => {
-        sent.push([name, request]);
+        if (!/^(get|batchGet)/.test(name)) sent.push([name, request]);
         return answers[name] ?? {};
       },
     },
@@ -104,6 +105,14 @@ describe("a note's menu", () => {
       expect(screen.queryByTestId(`sheet-${key}`)).toBeNull();
     await fireEvent.press(screen.getByTestId("sheet-report"));
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith("report"));
+  });
+
+  it("shows a note on the map there, where the server says it is on it", async () => {
+    const subject = { type: common.SubjectType.NOTE, id: "n1" };
+    serverOf({ batchGetEngagement: { engagements: [{ subject, whereId: "w1" }] } });
+    await menu(note());
+    await fireEvent.press(await screen.findByTestId("sheet-showOnMap"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/map?post=note%3An1"));
   });
 
   it("copies the link the server counted the share for", async () => {

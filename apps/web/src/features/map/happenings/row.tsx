@@ -34,55 +34,65 @@ export function HappeningLines({ things }: { things: readonly Happening[] }) {
   );
 }
 
-/** One thing that happened; a tap opens it. */
+/** One thing that happened; a tap opens it. What can be done with a post is on its card. */
 function HappeningRow({ thing }: { thing: Happening }) {
   const open = useOpenHappening();
-  const until = useUntil();
-  const { t } = useTranslation("map");
-  const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
   const viewerId = useMe()?.user?.id ?? "";
   return (
     <li className="flex items-center" data-testid="happening-row">
       <button
         type="button"
         onClick={() => open(thing)}
-        className="pressable flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left hover:bg-surface-2"
+        className="pressable min-w-0 flex-1 rounded-2xl px-2 text-left hover:bg-surface-2"
       >
-        <span className="relative shrink-0">
-          {thing.user ? (
-            <Avatar user={thing.user} size="md" />
-          ) : (
-            <span className="grid size-11 place-items-center rounded-2xl bg-surface-2 text-xl">
-              {thing.emoji}
-            </span>
-          )}
-          {thing.user && (
-            <span className="absolute -right-1.5 -bottom-1.5 text-base" aria-hidden>
-              {thing.emoji}
-            </span>
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-xs font-bold text-ink-soft">
-            {(thing.user
-              ? [nameOf({ user: thing.user }), compactAge(thing.startedAt)]
-              : [kind, until(thing)]
-            )
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          <span className="line-clamp-2 text-sm font-black">{thing.title || kind}</span>
-        </span>
-        {thing.picture && (
-          <img src={thing.picture} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
-        )}
+        <HappeningFace thing={thing} />
       </button>
-      {mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+      {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
     </li>
   );
 }
 
-/** What the viewer may do with a thing of theirs, here: the thing itself is changed on its own page. */
+/** Who did what, when, with its picture. */
+export function HappeningFace({ thing }: { thing: Happening }) {
+  const { t } = useTranslation("map");
+  const until = useUntil();
+  return (
+    <span className="flex min-h-14 items-center gap-3 py-2">
+      <span className="relative shrink-0">
+        {thing.user ? (
+          <Avatar user={thing.user} size="md" />
+        ) : (
+          <span className="grid size-11 place-items-center rounded-2xl bg-surface-2 text-xl">
+            {thing.emoji}
+          </span>
+        )}
+        {thing.user && (
+          <span className="absolute -right-1.5 -bottom-1.5 text-base" aria-hidden>
+            {thing.emoji}
+          </span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-xs font-bold text-ink-soft">
+          {(thing.user
+            ? [nameOf({ user: thing.user }), compactAge(thing.startedAt)]
+            : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)]
+          )
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        <span className="line-clamp-2 text-sm font-black">
+          {(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
+        </span>
+      </span>
+      {thing.picture && (
+        <img src={thing.picture} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
+      )}
+    </span>
+  );
+}
+
+/** Taking a thing of the viewer's that is no post (a check-in, a trip) off the map; the thing itself stays. */
 function OwnMenu({ thing }: { thing: Happening }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();

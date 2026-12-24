@@ -13,6 +13,7 @@ import {
   wallet,
 } from "@tokuly/api";
 import * as v from "valibot";
+import { postKindOf } from "../engagement/subjects";
 import { kindEmoji } from "../feed/activity";
 import { imageUrl } from "../media/image";
 import { addDays, combine } from "../plans/dates";
@@ -69,8 +70,8 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
     standing.reels.flatMap((reel) => reel.stories.map((story) => [story.id, story] as const)),
   );
   return listing.flatMap(({ activity }) => {
-    const thing = activity && fromEntry(activity);
-    if (!thing) return [];
+    const thing = entryHappening(activity);
+    if (!activity || !thing) return [];
     const subjectId = activity.subject?.id ?? "";
     const mine = thing.user?.id === standing.viewerId;
     if (thing.kind === "live") {
@@ -102,7 +103,9 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
   });
 }
 
-function fromEntry(entry: feed.Activity): Happening | null {
+/** One entry of the server's list as it is, whatever became of the thing since; none for one with no place. */
+export function entryHappening(entry: feed.Activity | undefined): Happening | null {
+  if (!entry) return null;
   const { actor, where } = entry;
   if (!actor || !where?.point || FLAGGED.has(entry.kind)) return null;
   // A trip's recap is news where it led.
@@ -119,14 +122,21 @@ function fromEntry(entry: feed.Activity): Happening | null {
     // A check-in's page is this very map: it has none of its own.
     path: entry.path === "/map" ? "" : entry.path,
     subjectId: entry.subject?.id,
+    post: postOfSubject(entry.subject),
     emoji: kindEmoji(entry.kind),
     picture: entry.imageUrl || undefined,
     title: saidIn(entry) ?? entry.summary,
   };
 }
 
-const whereOf = ({ id, source }: common.Where): Happening["where"] => ({
+function postOfSubject(subject: common.SubjectRef | undefined): Happening["post"] {
+  const kind = postKindOf(subject?.type);
+  return kind && subject?.id ? { kind, id: subject.id } : undefined;
+}
+
+const whereOf = ({ id, source, placeId }: common.Where): Happening["where"] => ({
   id,
+  placeId: placeId || undefined,
   is: source === WhereSource.NAMED_PLACE ? "place" : "person",
 });
 
@@ -158,6 +168,7 @@ export function momentHappenings(list: readonly moments.Moment[]): Happening[] {
             where: whereOf(moment.where),
             startedAt: toMillis(moment.postedAt),
             path: `/moments/${moment.id}`,
+            post: { kind: "moment", id: moment.id },
             emoji: "⚡",
             picture: moment.locked ? undefined : imageUrl(moment.back, BUBBLE_POINTS),
             title: moment.caption,
