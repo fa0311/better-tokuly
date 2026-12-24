@@ -1,18 +1,20 @@
 //! Tokuly Studio: the web front end in `../src`, in a window of the system's
 //! webview. The shell adds what a page cannot do on its own: opening the
-//! browser (to approve the sign-in) and keeping the refresh token in the OS
-//! keychain.
+//! browser (to approve the sign-in), keeping the refresh token in the OS
+//! keychain and showing the system's notifications.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod keychain;
 
 /// The shell's plugins and commands, on any runtime (the tests use the mock one).
 fn shell<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder.plugin(tauri_plugin_opener::init()).invoke_handler(tauri::generate_handler![
-        keychain::read_refresh_token,
-        keychain::keep_refresh_token,
-        keychain::forget_refresh_token
-    ])
+    builder.plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_notification::init()).invoke_handler(
+        tauri::generate_handler![
+            keychain::read_refresh_token,
+            keychain::keep_refresh_token,
+            keychain::forget_refresh_token
+        ],
+    )
 }
 
 fn main() {
@@ -81,6 +83,25 @@ mod tests {
         for cmd in ["read_refresh_token", "keep_refresh_token", "forget_refresh_token"] {
             let refused = invoke(&other, cmd, args.clone()).unwrap_err();
             assert!(refused.to_string().contains("not allowed"), "{cmd}: {refused}");
+        }
+    }
+
+    /// The main window may show notifications, and nothing else of what the plugin can do.
+    #[test]
+    fn only_the_main_window_notifies() {
+        let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let other = tauri::WebviewWindowBuilder::new(&app, "other", Default::default()).build().unwrap();
+        let ask = |window, cmd: &str| invoke(window, &format!("plugin:notification|{cmd}"), serde_json::json!({}));
+        for cmd in ["is_permission_granted", "request_permission"] {
+            assert_eq!(ask(&main, cmd), Ok(()), "{cmd}");
+        }
+        // Allowed, and refused only for having nothing to show.
+        assert!(!ask(&main, "notify").unwrap_err().to_string().contains("not allowed"));
+        assert!(ask(&main, "register_action_types").unwrap_err().to_string().contains("not allowed"));
+        for cmd in ["is_permission_granted", "request_permission", "notify"] {
+            assert!(ask(&other, cmd).unwrap_err().to_string().contains("not allowed"), "{cmd}");
         }
     }
 

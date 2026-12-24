@@ -54,6 +54,14 @@ export default {
     previewElsewhere:
       "This widget's URL points somewhere other than the server you chose, so it isn't shown here.",
   },
+  notices: {
+    title: "Notifications",
+    switch: "Tell me while I look at other windows",
+    switchHint: "Gifts, raids, new subscribers and followers, as notifications of this computer.",
+    refused:
+      "This computer does not allow notifications from Tokuly Studio. Allow them in the system settings.",
+    raid: "A raid!",
+  },
   account: {
     signOut: "Sign out",
     signedInAs: "Signed in as {{name}}",
