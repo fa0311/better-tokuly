@@ -471,26 +471,31 @@ export function MapScreen() {
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, undefined, theirs)}
             onLayout={({ nativeEvent: { layout } }) => setSosLineEnd(layout.y + layout.height)}
           />
-          {ghostChip && (
-            <StatusPill
-              testID="ghost-status"
-              tone="ink"
-              icon={<Ghost size={16} color={theme.colors.surface} />}
-              label={ghostChip}
-              onPress={() => setPanel({ kind: "ghost" })}
-            />
+          {/* With a card about a pin open, what is under the SOS line gives the pin its place. */}
+          {!(panel && WITH_PIN.has(panel.kind)) && (
+            <>
+              {ghostChip && (
+                <StatusPill
+                  testID="ghost-status"
+                  tone="ink"
+                  icon={<Ghost size={16} color={theme.colors.surface} />}
+                  label={ghostChip}
+                  onPress={() => setPanel({ kind: "ghost" })}
+                />
+              )}
+              <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
+              {readAloud && (
+                <StatusPill
+                  testID="happenings-list"
+                  tone="surface"
+                  icon={<Sparkles size={14} color={theme.colors.ink} />}
+                  label={t("happenings.title")}
+                  onPress={() => setPanel({ kind: "happenings" })}
+                />
+              )}
+              <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
+            </>
           )}
-          <SharingStatus onPress={() => setPanel({ kind: "sharing" })} />
-          {readAloud && (
-            <StatusPill
-              testID="happenings-list"
-              tone="surface"
-              icon={<Sparkles size={14} color={theme.colors.ink} />}
-              label={t("happenings.title")}
-              onPress={() => setPanel({ kind: "happenings" })}
-            />
-          )}
-          <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
         </View>
       </View>
 
