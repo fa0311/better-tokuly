@@ -1,7 +1,9 @@
+import { Check } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useRef } from "react";
 import { Pressable, Text } from "react-native";
 
+import { useTheme } from "#/lib/theme";
 import { Sheet, type SheetRef } from "./sheet";
 
 export interface SheetAction {
@@ -12,6 +14,8 @@ export interface SheetAction {
   /** An icon before the label, as in the web's `Menu`. */
   icon?: ReactNode;
   disabled?: boolean;
+  /** The choice in force now, among choices of which one holds. */
+  checked?: boolean;
   /** Why it is refused right now: it is dimmed and can still be pressed, to be told (`onPress`). */
   refused?: string;
 }
@@ -37,6 +41,7 @@ export function ActionSheet({
   onClose(): void;
   children?: ReactNode;
 }) {
+  const { colors } = useTheme();
   const sheet = useRef<SheetRef>(null);
   const pendingAction = useRef<(() => void) | null>(null);
 
@@ -73,7 +78,11 @@ export function ActionSheet({
           key={action.key}
           testID={`sheet-${action.key}`}
           accessibilityRole="button"
-          accessibilityState={action.disabled ? { disabled: true } : undefined}
+          accessibilityState={
+            action.disabled || action.checked
+              ? { disabled: action.disabled, selected: action.checked }
+              : undefined
+          }
           accessibilityHint={action.refused}
           disabled={action.disabled}
           onPress={() => {
@@ -86,10 +95,11 @@ export function ActionSheet({
         >
           {action.icon}
           <Text
-            className={`text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
+            className={`shrink grow text-base font-black ${action.destructive ? "text-danger" : "text-ink"}`}
           >
             {action.label}
           </Text>
+          {action.checked && <Check size={20} color={colors.brand} />}
         </Pressable>
       ))}
     </Sheet>

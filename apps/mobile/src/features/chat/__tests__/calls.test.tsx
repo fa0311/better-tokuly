@@ -37,6 +37,14 @@ jest.mock("livekit-client", () => ({
     },
   },
 }));
+const mockOutputs = jest.fn(async () => ({ routes: ["speaker", "earpiece"], inUse: "earpiece" }));
+const mockChoose = jest.fn(async (_route: string) => {});
+jest.mock("#/platform/audio-route", () => ({
+  audioOutputs: () => mockOutputs(),
+  chooseAudioRoute: (route: string) => mockChoose(route),
+  watchAudioOutputs: () => () => {},
+}));
+const mockOpened = jest.fn();
 const mockAllowed: Partial<Record<PermissionKind, "ask" | "denied">> = {};
 jest.mock("#/platform/permissions", () => ({
   permissionState: async (kind: PermissionKind) => mockAllowed[kind] ?? "granted",
@@ -52,7 +60,8 @@ const mockRooms: {
   restartCamera: jest.Mock;
 }[] = [];
 jest.mock("#/lib/livekit", () => ({
-  openRoom: async () => {
+  openRoom: async (_owner: unknown, output: string) => {
+    mockOpened(output);
     const mic = jest.fn(async () => {});
     const restartCamera = jest.fn(async () => {});
     let cameraTrack: { restartTrack: jest.Mock } | undefined;
@@ -281,6 +290,7 @@ describe("calls", () => {
     expect(controls).toEqual([
       "call-minimize",
       "call-mic",
+      "call-audio",
       "call-camera",
       "call-flip",
       "call-hangup",
@@ -289,6 +299,39 @@ describe("calls", () => {
     expect(screen.getByTestId("call-flip")).toBeEnabled();
     expect(buttonsIn("call-screen")).toEqual(controls);
     await act(() => toggleCamera());
+    expect(buttonsIn("call-screen")).toEqual(controls);
+    await act(() => callEnded("call-1"));
+  });
+
+  it("starts on the earpiece, a video call on the loudspeaker, and switches between them", async () => {
+    signIn(account());
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", true));
+    expect(mockOpened).toHaveBeenLastCalledWith("speaker");
+    await act(() => callEnded("call-1"));
+
+    await act(() => startCall(queryClient, "c1", false));
+    expect(mockOpened).toHaveBeenLastCalledWith("earpiece");
+    expect(screen.getByLabelText("音の出るところ：耳にあてて聞く")).toBeEnabled();
+    await act(() => fireEvent.press(screen.getByTestId("call-audio")));
+    expect(mockChoose).toHaveBeenLastCalledWith("speaker");
+    expect(screen.getByLabelText("音の出るところ：スピーカー")).toBeOnTheScreen();
+    await act(() => callEnded("call-1"));
+  });
+
+  it("lists the outputs when headphones are there, in the same row of controls", async () => {
+    signIn(account());
+    mockOutputs.mockResolvedValueOnce({
+      routes: ["speaker", "earpiece", "bluetooth"],
+      inUse: "bluetooth",
+    });
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    const controls = buttonsIn("call-screen");
+    await act(() => fireEvent.press(screen.getByTestId("call-audio")));
+    expect(screen.getByTestId("sheet-audio-bluetooth")).toBeSelected();
+    await act(() => fireEvent.press(screen.getByTestId("sheet-audio-earpiece")));
+    expect(mockChoose).toHaveBeenLastCalledWith("earpiece");
     expect(buttonsIn("call-screen")).toEqual(controls);
     await act(() => callEnded("call-1"));
   });

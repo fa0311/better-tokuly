@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
 import { useLive } from "../live";
+import { startRoute } from "./audio-route";
 
 /**
  * The call this phone is in. There is at most one: its state lives here, its
@@ -111,11 +112,12 @@ async function close(): Promise<void> {
 
 async function connect(
   credentials: chat.CallCredentials | undefined,
-  video: boolean,
+  camera: boolean,
 ): Promise<void> {
   if (!credentials) throw new Error("no call credentials");
   // An audio room the person is in ends first: one microphone, one audio session.
-  const session = await openRoom({ name: "call", letGo: () => hangUp() });
+  const video = useCallSession.getState().active?.video ?? false;
+  const session = await openRoom({ name: "call", letGo: () => hangUp() }, startRoute(video));
   // The person hung up while the connection was opening.
   if (!useCallSession.getState().active) return void closeRoom(session);
   room = session;
@@ -152,7 +154,7 @@ async function connect(
   } catch {
     toast.error(tm("chat.call.noMicrophone"));
   }
-  if (video && mine()) {
+  if (camera && mine()) {
     try {
       await session.localParticipant.setCameraEnabled(true, cameraCapture(true), CAMERA_PUBLISH);
       update({ cameraOn: true, frontCamera: true });

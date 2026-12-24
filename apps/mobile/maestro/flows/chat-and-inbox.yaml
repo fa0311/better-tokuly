@@ -90,6 +90,11 @@ env:
 - extendedWaitUntil:
     visible: { id: "call-status", text: "(呼び出し中…|Calling…)" }
     timeout: 20000
+# The button beside the microphone names where the sound comes out. The emulator has a loudspeaker
+# and nothing else, so there is nothing to switch to.
+- extendedWaitUntil:
+    visible: { id: "call-audio", text: "(音の出るところ：スピーカー|Sound: Speaker)" }
+    timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: 03b-call
 - runScript:
