@@ -315,8 +315,9 @@ test("a badge unlocks, is celebrated and goes on the profile showcase", async ({
 }) => {
   test.slow();
   await page.goto("/quest/badges");
-  // The badge every account starts with; secret ones stay secret.
-  await expect(page.getByTestId("quest-badge-count")).toHaveText(/^1 \/ \d+ こ$/, {
+  // The badge every account starts with; secret ones stay secret. On some days of the year (25
+  // December) being there earns another one.
+  await expect(page.getByTestId("quest-badge-count")).toHaveText(/^[12] \/ \d+ こ$/, {
     timeout: SETTLE,
   });
   await expect(page.getByRole("link", { name: "ようこそ！(ゲットずみ)" })).toBeVisible();
