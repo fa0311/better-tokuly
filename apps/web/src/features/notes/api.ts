@@ -9,6 +9,7 @@ import {
   type TimelineClients,
   type TimelineSource,
   timelineQuery,
+  trendingQueries,
 } from "@tokuly/core/notes";
 import { create as createStore } from "zustand";
 import { api } from "#/lib/api";
@@ -106,14 +107,7 @@ export function resetDeletedNotes(): void {
 // ───────────────────────────── Hashtags ─────────────────────────────
 
 /** Hashtags many different people are using right now, best first. */
-export function useTrendingHashtags(limit = 10) {
-  return useQuery({
-    queryKey: [...notesKeys.trending, limit] as const,
-    queryFn: () => noteClient().listTrendingHashtags({ limit }),
-    // The server recomputes the ranking every few minutes.
-    staleTime: 3 * 60_000,
-  });
-}
+export const useTrendingHashtags = () => useQuery(trendingQueries.hashtags(noteClient));
 
 /** Hashtags starting with `prefix`, most used first: completion while writing. */
 export function useHashtagSearch(prefix: string, enabled: boolean) {

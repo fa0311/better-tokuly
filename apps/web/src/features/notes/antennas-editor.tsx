@@ -2,7 +2,21 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, notes } from "@tokuly/api";
-import { ANTENNA_SOURCES, charCount, listKeys, notesKeys } from "@tokuly/core/notes";
+import { ANTENNA_SOURCES, charCount, storeAntenna } from "@tokuly/core/notes";
+import {
+  ANTENNA_FIELD_OF_REASON,
+  ANTENNA_NAME_MAX,
+  ANTENNA_USERS_MAX,
+  antennaDraft,
+  antennaInput,
+  antennaNameRule,
+  antennaNeedsKeyword,
+  antennaUsersRule,
+  EXCLUDE_WORDS_MAX,
+  excludeWordsRule,
+  KEYWORD_GROUPS_MAX,
+  keywordGroupRule,
+} from "@tokuly/core/notes/rules";
 import { Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
@@ -17,18 +31,6 @@ import { ListRow } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import {
-  ANTENNA_NAME_MAX,
-  ANTENNA_USERS_MAX,
-  antennaNameRule,
-  antennaUsersRule,
-  EXCLUDE_WORDS_MAX,
-  excludeWordsRule,
-  KEYWORD_GROUPS_MAX,
-  keywordGroupRule,
-  keywordGroupsOf,
-  splitWords,
-} from "./antenna-rules";
 import { antennaClient, useLists, useUserSearch } from "./lists-api";
 import { LISTS_NS } from "./lists-editor";
 
@@ -62,48 +64,20 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
   const lists = useLists();
 
   const form = useAppForm({
-    defaultValues: {
-      name: antenna?.name ?? "",
-      groups: antenna?.keywords.length
-        ? antenna.keywords.map((group) => group.words.join(" "))
-        : [""],
-      exclude: antenna?.excludeWords.join(" ") ?? "",
-      source: antenna?.source || notes.AntennaSource.EVERYONE,
-      listId: antenna?.listId ?? "",
-      users: antenna?.users ?? ([] as common.UserSummary[]),
-      withReplies: antenna?.withReplies ?? false,
-      mediaOnly: antenna?.mediaOnly ?? false,
-      notify: antenna?.notify ?? false,
-    },
+    defaultValues: antennaDraft(antenna),
     onSubmit: async ({ value, formApi }) => {
-      const input = {
-        name: value.name,
-        keywords: keywordGroupsOf(value.groups).map((words) => ({ words })),
-        excludeWords: splitWords(value.exclude),
-        source: value.source,
-        listId: value.source === notes.AntennaSource.LIST ? value.listId : "",
-        userIds:
-          value.source === notes.AntennaSource.USERS ? value.users.map((user) => user.id) : [],
-        withReplies: value.withReplies,
-        mediaOnly: value.mediaOnly,
-        notify: value.notify,
-      };
+      const input = antennaInput(value);
       try {
         const saved = antenna
           ? (await antennaClient().updateAntenna({ antennaId: antenna.id, antenna: input })).antenna
           : (await antennaClient().createAntenna({ antenna: input })).antenna;
-        if (saved) queryClient.setQueryData(listKeys.antenna(saved.id), saved);
-        await queryClient.invalidateQueries({ queryKey: listKeys.antennas, exact: true });
+        if (saved) await storeAntenna(queryClient, saved);
         toast.success(antenna ? t("toast.antennaSaved") : t("toast.antennaCreated"));
         onDone();
         if (!antenna && saved)
           void navigate({ to: "/notes/antennas/$antennaId", params: { antennaId: saved.id } });
-        if (antenna)
-          await queryClient.resetQueries({
-            queryKey: notesKeys.timeline({ kind: "antenna", antennaId: antenna.id }),
-          });
       } catch (error) {
-        const text = refuseFields(formApi, error, FIELD_OF_REASON, LISTS_NS.namespace);
+        const text = refuseFields(formApi, error, ANTENNA_FIELD_OF_REASON, LISTS_NS.namespace);
         if (text) toast.error(text);
       }
     },
@@ -218,12 +192,12 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           name="groups"
           mode="array"
           validators={{
-            // Notes from everyone or from those followed are narrowed by keywords; a list or chosen
-            // accounts narrow them already.
             onChangeListenTo: ["source"],
             onChange: ({ value, fieldApi }) =>
-              NEEDS_KEYWORDS.has(fieldApi.form.getFieldValue("source")) &&
-              keywordGroupsOf(value).length === 0
+              antennaNeedsKeyword({
+                source: fieldApi.form.getFieldValue("source"),
+                groups: value,
+              })
                 ? t("antennaEditor.needKeyword")
                 : undefined,
           }}
@@ -318,16 +292,6 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
     </form.AppForm>
   );
 }
-
-/** The sources whose notes only keywords narrow down. */
-const NEEDS_KEYWORDS = new Set([notes.AntennaSource.EVERYONE, notes.AntennaSource.FOLLOWING]);
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  INVALID_NAME: "name",
-  INVALID_USERS: "users",
-  LIST_NOT_FOUND: "listId",
-} as const;
 
 /** The accounts of a USERS antenna: chips of the chosen ones, and a search to add more. */
 function UsersPicker({

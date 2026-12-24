@@ -85,7 +85,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 
 | web route | app screen | status |
 |---|---|---|
-| `/notes` (friends with their stories, following, everyone, mentions) | `(tabs)/notes`; no trending notes and hashtags on みんな | partial |
+| `/notes` (friends with their stories, following, everyone, mentions) | `(tabs)/notes`, with the trending hashtags and notes above みんな as on the web's phone layout | same |
 | `/notes/$noteId` | `notes/[id]` | partial |
 | note menu | note actions sheet: every entry of the web's menu, each a sheet of the app (the link, who liked and renoted it, its history, muting, clips, edit, redraft, pin, who sees it, its numbers, delete, report) | same |
 | a note's reactions (the full picker, custom emoji, My deck) | the reaction row (the deck in one tap) and the whole picker (`features/emoji/quick-reactions.tsx`, `picker.tsx`), the reaction chips under a note and who reacted; not yet the web's bursts on a tap and pop-ups of others' reactions | partial |
@@ -94,7 +94,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/notes/lists` | `notes/lists/index` | same |
 | `/notes/lists/$listId` | `notes/lists/[id]` | same |
 | profile: add to list, public lists | `notes/lists/profile-lists` | same |
-| `/notes/antennas`, `/notes/antennas/$antennaId` | `notes/antennas/index`, `notes/antenna/[id]`; making and changing one opens the web's page | partial |
+| `/notes/antennas`, `/notes/antennas/$antennaId` | `notes/antennas/index`, `notes/antenna/[id]`; made, changed and deleted with the web's form | same |
 | `/notes/channels` | `notes/channels/index` | same |
 | `/notes/channels/$channelId` | `notes/channels/[id]` | partial |
 | `/notes/clips` | `notes/clips/index` | partial |

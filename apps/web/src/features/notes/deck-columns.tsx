@@ -190,24 +190,20 @@ export function HashtagPicker({ onPick }: PickerProps) {
           {t("pick.add")}
         </Button>
       </form>
-      {(trending.data?.hashtags.length ?? 0) > 0 && (
+      {(trending.data?.length ?? 0) > 0 && (
         <div>
           <p className="px-1 pb-2 text-xs font-black text-ink-faint">{t("pick.trending")}</p>
           <div className="flex flex-wrap gap-1.5">
-            {trending.data?.hashtags.flatMap((entry) =>
-              entry.hashtag ? (
-                <button
-                  key={entry.hashtag.tag}
-                  type="button"
-                  onClick={() => pick(entry.hashtag?.tag ?? "")}
-                  className="rounded-full border-2 border-line bg-surface px-3 py-1 text-sm font-black hover:border-ink-faint"
-                >
-                  #{entry.hashtag.tag}
-                </button>
-              ) : (
-                []
-              ),
-            )}
+            {trending.data?.map(({ hashtag }) => (
+              <button
+                key={hashtag.tag}
+                type="button"
+                onClick={() => pick(hashtag.tag)}
+                className="rounded-full border-2 border-line bg-surface px-3 py-1 text-sm font-black hover:border-ink-faint"
+              >
+                #{hashtag.tag}
+              </button>
+            ))}
           </div>
         </div>
       )}

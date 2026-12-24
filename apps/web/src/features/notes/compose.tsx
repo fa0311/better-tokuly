@@ -130,7 +130,7 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
   if (kind === "hashtag") {
     const found = query
       ? (hashtags.data ?? [])
-      : (trending.data?.hashtags.flatMap((entry) => (entry.hashtag ? [entry.hashtag] : [])) ?? []);
+      : (trending.data?.map((entry) => entry.hashtag) ?? []);
     return found.slice(0, 6).map((hashtag) => ({
       key: hashtag.tag,
       insert: `#${hashtag.tag}`,

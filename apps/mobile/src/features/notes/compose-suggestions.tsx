@@ -37,17 +37,19 @@ export function ComposeSuggestions({
   const [query] = useDebounce(completion?.query ?? "", 180);
   const tagging = completion?.kind === "hashtag";
   const found = useHashtagSearch(query, tagging && query !== "");
-  const trending = useTrendingHashtags(10, tagging && query === "");
+  const trending = useTrendingHashtags(tagging && query === "");
   const people = useMentionSearch(query, completion?.kind === "mention");
   if (!completion) return null;
 
   const suggestions: Suggestion[] = tagging
-    ? ((query ? found.data : trending.data) ?? []).map((hashtag) => ({
-        key: hashtag.tag,
-        insert: `#${hashtag.tag}`,
-        label: `#${hashtag.tag}`,
-        detail: t("compose.tagCount", { count: Number(hashtag.noteCount) }),
-      }))
+    ? ((query ? found.data : trending.data?.map((entry) => entry.hashtag)) ?? []).map(
+        (hashtag) => ({
+          key: hashtag.tag,
+          insert: `#${hashtag.tag}`,
+          label: `#${hashtag.tag}`,
+          detail: t("compose.tagCount", { count: Number(hashtag.noteCount) }),
+        }),
+      )
     : (people.data ?? []).map((user) => ({
         key: user.id,
         insert: `@${user.handle}`,

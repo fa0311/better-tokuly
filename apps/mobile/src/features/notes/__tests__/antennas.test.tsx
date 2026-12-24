@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -13,11 +13,21 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/lib/realtime", () => ({
   realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
 }));
+jest.mock("#/features/session/account", () => ({
+  currentAccount: () => ({ userId: "me" }),
+  isActive: () => true,
+}));
+
+const createAntenna = jest.fn();
 
 const show = async (antennas: notes.Antenna[]) => {
-  jest
-    .mocked(api)
-    .mockReturnValue({ service: () => ({ listAntennas: async () => ({ antennas }) }) } as never);
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      listAntennas: async () => ({ antennas }),
+      listLists: async () => ({ lists: [] }),
+      createAntenna,
+    }),
+  } as never);
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -32,7 +42,7 @@ const show = async (antennas: notes.Antenna[]) => {
   );
 };
 
-test("an antenna says what it looks for and opens what it found; a new one is made on the web", async () => {
+test("an antenna says what it looks for and opens what it found", async () => {
   await show([
     create(notes.AntennaSchema, {
       id: "a1",
@@ -45,13 +55,30 @@ test("an antenna says what it looks for and opens what it found; a new one is ma
   expect(screen.getByText("フォロー中の人とともだち · まだ何も見つけてないよ")).toBeOnTheScreen();
   await fireEvent.press(screen.getByTestId("antenna-a1"));
   expect(router.push).toHaveBeenLastCalledWith("/notes/antenna/a1");
-  await fireEvent.press(screen.getByTestId("antennas-new"));
-  expect(router.push).toHaveBeenLastCalledWith(
-    `/web?path=${encodeURIComponent("/notes/antennas")}`,
-  );
 });
 
 test("without one it says so", async () => {
   await show([]);
   expect(await screen.findByText("まだアンテナがないよ")).toBeOnTheScreen();
+});
+
+test("a new antenna is made with the form, which says what is missing, and opens", async () => {
+  await show([]);
+  await fireEvent.press(await screen.findByTestId("antennas-create"));
+  await fireEvent.changeText(screen.getByTestId("antenna-name"), "ねこ");
+  await fireEvent.press(screen.getByTestId("antenna-save"));
+  // Everyone's notes are narrowed by a keyword.
+  expect(screen.getByText("キーワードを1つ以上入れてね")).toBeOnTheScreen();
+  expect(createAntenna).not.toHaveBeenCalled();
+  await fireEvent.changeText(screen.getByTestId("antenna-group-0"), "ねこ 写真");
+  createAntenna.mockResolvedValue({ antenna: create(notes.AntennaSchema, { id: "a2" }) });
+  await fireEvent.press(screen.getByTestId("antenna-save"));
+  await waitFor(() => expect(router.push).toHaveBeenLastCalledWith("/notes/antenna/a2"));
+  expect(createAntenna).toHaveBeenCalledWith({
+    antenna: expect.objectContaining({
+      name: "ねこ",
+      keywords: [{ words: ["ねこ", "写真"] }],
+      source: notes.AntennaSource.EVERYONE,
+    }),
+  });
 });

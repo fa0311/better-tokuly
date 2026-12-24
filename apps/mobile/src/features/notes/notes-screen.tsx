@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Timeline } from "./timeline";
+import { EveryonesTimeline } from "./trending";
 
 /**
  * The notes home, as the web's: the friends' timeline with their stories
  * above it, who the viewer follows, everyone's public notes and the notes that
- * mention the viewer. Writing is the create button's; lists, antennas, channels and the
- * rest are the section's own pages (`SectionSwitcher`).
+ * mention the viewer, with what people talk about right now above everyone's. Writing is the
+ * create button's; lists, antennas, channels and the rest are the section's own pages (`SectionSwitcher`).
  */
 export function NotesScreen({
   top,
@@ -33,21 +34,28 @@ export function NotesScreen({
         />
       </View>
       <TabPages testID="notes-pages" values={NOTES_TABS} value={tab} onChange={setTab}>
-        {(page) => (
-          <View className="flex-1">
-            <Timeline
-              source={{ kind: page }}
-              header={page === "home" ? top : undefined}
-              empty={{
-                emoji: page === "mentions" ? "📮" : "📝",
-                title: t(`empty.${page}`),
-                body: t(`empty.${page}Body`),
-              }}
-              testID="notes-timeline"
-            />
-            {page === "home" && over}
-          </View>
-        )}
+        {(page) => {
+          const empty = {
+            emoji: page === "mentions" ? "📮" : "📝",
+            title: t(`empty.${page}`),
+            body: t(`empty.${page}Body`),
+          };
+          return (
+            <View className="flex-1">
+              {page === "global" ? (
+                <EveryonesTimeline empty={empty} testID="notes-timeline" />
+              ) : (
+                <Timeline
+                  source={{ kind: page }}
+                  header={page === "home" ? top : undefined}
+                  empty={empty}
+                  testID="notes-timeline"
+                />
+              )}
+              {page === "home" && over}
+            </View>
+          );
+        }}
       </TabPages>
     </View>
   );

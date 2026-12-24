@@ -7,8 +7,8 @@ import {
 import { common, identity, notes, social } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
 import {
+  antennaQueries,
   clipKeys,
-  listKeys,
   listQueries,
   loadTimelinePage,
   noteLoader,
@@ -17,8 +17,10 @@ import {
   type TimelineClients,
   type TimelineSource,
   timelineQuery,
+  trendingQueries,
 } from "@tokuly/core/notes";
 import { nextCursor } from "@tokuly/core/query";
+import { useTranslation } from "react-i18next";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
@@ -93,17 +95,18 @@ export function useHashtagSearch(prefix: string, enabled: boolean) {
   });
 }
 
-/** The hashtags people use most right now: what a bare `#` offers. */
-export function useTrendingHashtags(limit: number, enabled: boolean) {
+/** The hashtags people use most right now, best first. */
+export const useTrendingHashtags = (enabled = true) =>
+  useQuery({ ...trendingQueries.hashtags(noteClient), enabled });
+
+/** Notes people talk about right now, in the reader's language. */
+export function useTrendingNotes() {
+  const { i18n } = useTranslation();
+  // Read again by a pull, never under the reader's eyes as the app comes back.
   return useQuery({
-    queryKey: [...notesKeys.trending, limit] as const,
-    queryFn: async () =>
-      (await noteClient().listTrendingHashtags({ limit })).hashtags.flatMap((entry) =>
-        entry.hashtag ? [entry.hashtag] : [],
-      ),
-    enabled,
-    // The server recomputes the ranking every few minutes.
-    staleTime: 3 * 60_000,
+    ...trendingQueries.notes(noteClient, i18n.language),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 
@@ -151,20 +154,10 @@ export function useDraft(draftId: string | undefined) {
 
 export const useList = (listId: string) => useQuery(listQueries.list(listClient, listId));
 
-export function useAntennas() {
-  return useQuery({
-    queryKey: listKeys.antennas,
-    queryFn: async () => (await antennaClient().listAntennas({})).antennas,
-    staleTime: 60_000,
-  });
-}
+export const useAntennas = () => useQuery(antennaQueries.mine(antennaClient));
 
-export function useAntenna(antennaId: string) {
-  return useQuery({
-    queryKey: listKeys.antenna(antennaId),
-    queryFn: async () => (await antennaClient().getAntenna({ antennaId })).antenna ?? null,
-  });
-}
+export const useAntenna = (antennaId: string) =>
+  useQuery(antennaQueries.antenna(antennaClient, antennaId));
 
 /** The viewer's clips; with `noteId`, each says whether it holds that note. */
 export function useClips(noteId = "", enabled = true) {
