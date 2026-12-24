@@ -138,18 +138,6 @@ export function netEarnings(price: number, feePercent: number): number {
   return price - Math.floor((price * feePercent) / 100);
 }
 
-/**
- * Whether the store takes no pack from this person: under 16, and while no birthdate is given
- * (`Me.publicPostingLimited`), since it names the maker to everyone (`PUBLISHING_NOT_ALLOWED`).
- * An official pack names nobody.
- */
-export function keptFromStore(
-  me: { publicPostingLimited: boolean } | null | undefined,
-  official = false,
-): boolean {
-  return !official && Boolean(me?.publicPostingLimited);
-}
-
 const STAMP_FILE = /\.(png|apng|webp|gif|jpe?g|lottie)$/i;
 const STAMP_TYPES = ["image/png", "image/apng", "image/webp", "image/gif", "image/jpeg"];
 
@@ -167,20 +155,15 @@ export function nameFromFile(fileName: string): string {
   return graphemes(base).slice(0, STAMP_NAME_MAX).join("").trim();
 }
 
-/**
- * Where a pack stands, and what its creator may do with it now. `kept`: the store takes nothing from
- * them (`keptFromStore`), so a published pack stays as it is until they take it out.
- */
+/** Where a pack stands, and what its creator may do with it now. */
 export function packState(
   pack: stamp.Pack,
   profile: Pick<stamp.CreatorProfile, "trusted" | "maxStampsPerPack"> | undefined,
-  kept: boolean,
 ) {
   const status = pack.summary?.status ?? stamp.PackStatus.DRAFT;
   const declined = status === stamp.PackStatus.REJECTED || status === stamp.PackStatus.REMOVED;
   const inReview = status === stamp.PackStatus.IN_REVIEW;
   const live = status === stamp.PackStatus.PUBLISHED;
-  const fixed = live && kept;
   const max = profile?.maxStampsPerPack || PACK_STAMPS_MAX;
   const waiting = pack.review?.pendingStampCount ?? 0;
   const count = pack.summary?.stampCount ?? 0;
@@ -189,16 +172,11 @@ export function packState(
     declined,
     inReview,
     live,
-    /** Published by someone the store takes nothing from: stamps can leave it, nothing else changes. */
-    fixed,
     /** The listing, the stamps' words and their order can be changed. */
-    editable: !inReview && !fixed,
+    editable: !inReview,
     submittable: status === stamp.PackStatus.DRAFT || declined,
     /** A published pack takes new stamps only from creators who skip review (and for official packs). */
-    canAdd:
-      !inReview &&
-      !fixed &&
-      (!live || Boolean(pack.summary?.official) || Boolean(profile?.trusted)),
+    canAdd: !inReview && (!live || Boolean(pack.summary?.official) || Boolean(profile?.trusted)),
     max,
     room: Math.max(0, max - count),
     coverId: pack.coverStampId || pack.stamps[0]?.stampRef?.id,

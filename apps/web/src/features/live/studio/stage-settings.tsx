@@ -1,7 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { common, live, media, type video } from "@tokuly/api";
 import { editedForm, editStage, type StageEdits, type StreamForm } from "@tokuly/core/live";
-import { offeredVisibilities } from "@tokuly/core/video";
 import { deviceOptions } from "@tokuly/webrtc";
 import { Check, ImagePlus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -87,7 +86,7 @@ function useDialogEdits({ open, onOpenChange, form, onDone }: Omit<StageDialogPr
 }
 
 /** Who may watch: every choice with what it means, and the circle where one is needed. */
-export function AudienceDialog({ limited, ...props }: StageDialogProps & { limited: boolean }) {
+export function AudienceDialog(props: StageDialogProps) {
   const { t } = useTranslation("live");
   const { edits, draft, set, done, close, question } = useDialogEdits(props);
   const circle = draft.visibility === common.Visibility.CIRCLE;
@@ -117,13 +116,7 @@ export function AudienceDialog({ limited, ...props }: StageDialogProps & { limit
             onChange={(visibility) => set({ visibility })}
             className="flex flex-col gap-2"
           >
-            {/* Under 16 nothing open to everyone is offered (what a stream has stays). */}
-            {offeredVisibilities(
-              VISIBILITIES,
-              (option) => option.value,
-              limited,
-              props.form.visibility,
-            ).map(({ value, key, icon: Icon }) => (
+            {VISIBILITIES.map(({ value, key, icon: Icon }) => (
               <Choice
                 key={key}
                 value={value}

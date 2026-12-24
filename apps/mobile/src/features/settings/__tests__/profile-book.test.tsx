@@ -31,8 +31,8 @@ const extrasOf = (
   value: Exclude<MessageInitShape<typeof identity.ProfileExtrasSchema>, identity.ProfileExtras>,
 ) => create(identity.ProfileExtrasSchema, { visibility: audiencesOf(undefined), ...value });
 
-const meOf = (extras: identity.ProfileExtras, publicPostingLimited = false) =>
-  create(identity.MeSchema, { user: { id: "u1", handle: "aoi" }, extras, publicPostingLimited });
+const meOf = (extras: identity.ProfileExtras) =>
+  create(identity.MeSchema, { user: { id: "u1", handle: "aoi" }, extras });
 
 const refused = (reason: string) =>
   new ConnectError(reason, Code.InvalidArgument, { "x-tokuly-error": reason });
@@ -40,18 +40,14 @@ const refused = (reason: string) =>
 /** The account as the server has it: a save changes it, `getMe` answers it. */
 async function open(
   stored: identity.ProfileExtras,
-  {
-    remembered = stored,
-    refusal,
-    limited = false,
-  }: { remembered?: typeof stored; refusal?: string; limited?: boolean } = {},
+  { remembered = stored, refusal }: { remembered?: typeof stored; refusal?: string } = {},
 ) {
   const server = { extras: stored };
   const saves: identity.UpdateProfileExtrasRequest[] = [];
   const setMe = (me: identity.Me) =>
     useSessionStore.setState({ state: { status: "signedIn", sessionId: "s1", me } as never });
   const service = {
-    getMe: async () => ({ me: meOf(server.extras, limited) }),
+    getMe: async () => ({ me: meOf(server.extras) }),
     listCircles: async () => ({ circles: [] }),
     updateProfileExtras: async (request: identity.UpdateProfileExtrasRequest) => {
       saves.push(request);
@@ -72,7 +68,7 @@ async function open(
     }),
     suggestProfileTags: async () => ({ suggestions: [{ name: "ramen", count: 3 }] }),
   } as never);
-  setMe(meOf(remembered, limited));
+  setMe(meOf(remembered));
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -152,23 +148,6 @@ describe("the profile book editor", () => {
     ]);
     // Who sees the card that was only moved is left to the server.
     expect(saves[0]?.qaCards?.items[1]?.audience).toBeUndefined();
-  });
-
-  it("under 16 a part is not offered to everyone, and a new card starts with followers", async () => {
-    const { saves } = await open(
-      extrasOf({ visibility: { ...audiencesOf(undefined), mbti: FRIENDS } }),
-      { limited: true },
-    );
-    await fireEvent.press(screen.getByTestId("book-audience-mbti"));
-    expect(await screen.findByTestId("book-audience-mbti-FOLLOWERS")).toBeTruthy();
-    expect(screen.queryByTestId("book-audience-mbti-PUBLIC")).toBeNull();
-
-    await fireEvent.press(screen.getByTestId("book-card-add"));
-    await fireEvent.changeText(screen.getByTestId("book-card-question-0"), "趣味は？");
-    await fireEvent.changeText(screen.getByTestId("book-card-answer-0"), "寝ること");
-    await fireEvent.press(screen.getByTestId("book-cards-save"));
-    await waitFor(() => expect(saves).toHaveLength(1));
-    expect(saves[0]?.qaCards?.items[0]?.audience?.visibility).toBe(common.Visibility.FOLLOWERS);
   });
 
   it("drops a link left empty", async () => {

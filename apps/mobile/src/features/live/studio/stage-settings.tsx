@@ -8,7 +8,6 @@ import {
   type StreamForm,
 } from "@tokuly/core/live";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
-import { offeredVisibilities } from "@tokuly/core/video";
 import { Check } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -83,7 +82,7 @@ function SheetTitle({ title, lead }: { title: string; lead?: string }) {
 }
 
 /** Who may watch: every choice with what it means, and the circle where one is needed. */
-export function AudienceSheet({ limited, ...props }: StageSheetProps & { limited: boolean }) {
+export function AudienceSheet(props: StageSheetProps) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const { changed, draft, set, busy, done } = useSheetEdits(props);
@@ -98,13 +97,7 @@ export function AudienceSheet({ limited, ...props }: StageSheetProps & { limited
       <UnsentChoices changed={changed} />
       <SheetTitle title={t("form.visibility")} lead={t("form.audienceLead")} />
       <ScrollView className="shrink">
-        {/* Under 16 nothing open to everyone is offered (what a stream has stays). */}
-        {offeredVisibilities(
-          STREAM_VISIBILITIES,
-          (entry) => entry.value,
-          limited,
-          props.form.visibility,
-        ).map(({ value, key }) => {
+        {STREAM_VISIBILITIES.map(({ value, key }) => {
           const selected = draft.visibility === value;
           return (
             <Pressable

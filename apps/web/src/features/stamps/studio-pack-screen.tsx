@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { media, stamp, toDate } from "@tokuly/api";
 import {
-  keptFromStore,
   nameFromFile,
   netEarnings,
   type PackListing,
@@ -41,7 +40,6 @@ import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
 import { PackFormDialog } from "./pack-form";
@@ -84,7 +82,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   });
 
   const summary = pack?.summary;
-  const kept = keptFromStore(useMe(), summary?.official);
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "stamps" }));
 
   /** Shows the pack as the server now has it, and lets every list that includes it catch up. */
@@ -149,7 +146,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   /** Uploads ready-made files one after another and adds what made it to the pack. */
   const addFiles = async (files: File[]) => {
     if (!summary || files.length === 0) return;
-    const { room } = packState(pack!, profile.data, kept);
+    const { room } = packState(pack!, profile.data);
     const accepted = files.slice(0, room);
     if (accepted.length < files.length) toast(t("studio.pack.tooMany", { count: room }));
     if (accepted.length === 0) return;
@@ -204,10 +201,9 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     );
   }
 
-  const { inReview, live, fixed, editable, canAdd, max, room, coverId, allPending } = packState(
+  const { inReview, live, editable, canAdd, max, room, coverId, allPending } = packState(
     pack,
     profile.data,
-    kept,
   );
   const full = room === 0;
   const editing = pack.stamps.find((item) => item.stampRef?.id === editingStamp);
@@ -249,7 +245,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         <div className="flex flex-col gap-4">
           <StatusPanel
             pack={pack}
-            kept={kept}
             submitting={submit.isPending}
             withdrawing={unpublish.isPending}
             onSubmit={() => submit.mutate()}
@@ -355,13 +350,11 @@ export function StudioPackScreen({ packId }: { packId: string }) {
             <p className="mb-2 px-1 text-xs leading-relaxed text-ink-faint">
               {inReview
                 ? t("studio.pack.lockedInReview")
-                : fixed
-                  ? t("studio.pack.lockedKept")
-                  : live && !canAdd
-                    ? t("studio.pack.lockedLive")
-                    : pack.stamps.length > 1
-                      ? t("studio.pack.stampsHint")
-                      : t("studio.pack.filesHint")}
+                : live && !canAdd
+                  ? t("studio.pack.lockedLive")
+                  : pack.stamps.length > 1
+                    ? t("studio.pack.stampsHint")
+                    : t("studio.pack.filesHint")}
             </p>
 
             {pack.stamps.length === 0 ? (
@@ -441,7 +434,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
           key={editingStamp}
           item={editing}
           locked={inReview}
-          fixed={fixed}
           isCover={editing.stampRef?.id === coverId}
           allPending={allPending}
           packId={summary.id}
@@ -463,11 +455,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         open={confirmUnpublish}
         onOpenChange={setConfirmUnpublish}
         title={t("studio.pack.unpublishTitle")}
-        description={
-          kept
-            ? `${t("studio.pack.unpublishBody")} ${t("studio.keptFromStore")}`
-            : t("studio.pack.unpublishBody")
-        }
+        description={t("studio.pack.unpublishBody")}
         confirmLabel={t("studio.pack.unpublish")}
         loading={unpublish.isPending}
         onConfirm={() => unpublish.mutate()}
@@ -487,15 +475,12 @@ const PANEL_TINT: Record<number, string> = {
 /** Where the pack is on its way to the store, and the one step that moves it on. */
 function StatusPanel({
   pack,
-  kept,
   submitting,
   withdrawing,
   onSubmit,
   onWithdraw,
 }: {
   pack: stamp.Pack;
-  /** The store takes none of the creator's packs (under 16). */
-  kept: boolean;
   submitting: boolean;
   withdrawing: boolean;
   onSubmit(): void;
@@ -504,7 +489,7 @@ function StatusPanel({
   const { t, i18n } = useTranslation("stamps");
   const summary = pack.summary!;
   const review = pack.review;
-  const { status, declined, submittable, pendingStamps } = packState(pack, undefined, kept);
+  const { status, declined, submittable, pendingStamps } = packState(pack, undefined);
   const submitted = toDate(review?.submittedAt);
   // On coloured panels the secondary text takes the panel's ink instead of the theme's soft ink.
   const coloured = status === stamp.PackStatus.IN_REVIEW || status === stamp.PackStatus.PUBLISHED;
@@ -522,7 +507,7 @@ function StatusPanel({
 
   let action: ReactNode = null;
   if (submittable) {
-    action = !kept && (
+    action = (
       <Button
         icon={<Send className="size-4" />}
         loading={submitting}
@@ -572,9 +557,7 @@ function StatusPanel({
         )}
       </div>
       <p className={cn("text-sm leading-relaxed font-bold", soft)}>
-        {kept && status !== stamp.PackStatus.PUBLISHED
-          ? t("studio.keptFromStore")
-          : (lead[status] ?? lead[stamp.PackStatus.DRAFT])}
+        {lead[status] ?? lead[stamp.PackStatus.DRAFT]}
       </p>
       {declined && review?.note && (
         <blockquote
@@ -590,7 +573,7 @@ function StatusPanel({
           {t("studio.pack.pendingStamps", { count: pendingStamps })}
         </p>
       )}
-      {submittable && !kept && summary.stampCount === 0 && (
+      {submittable && summary.stampCount === 0 && (
         <p className="text-xs font-bold text-ink-faint">{t("studio.pack.needStamps")}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -614,7 +597,6 @@ function StatusPanel({
 function StampEditor({
   item,
   locked,
-  fixed,
   isCover,
   allPending,
   packId,
@@ -626,8 +608,6 @@ function StampEditor({
   allPending: boolean;
   /** The pack is in review: nothing can be changed. */
   locked: boolean;
-  /** Published by someone the store takes nothing from: the stamp can only be taken out. */
-  fixed: boolean;
   isCover: boolean;
   packId: string;
   onClose(): void;
@@ -696,9 +676,9 @@ function StampEditor({
                 {t("studio.pack.stampPending")}
               </p>
             )}
-            {locked || fixed ? (
+            {locked ? (
               <p className="text-center text-sm font-bold text-ink-soft">
-                {t(locked ? "studio.pack.lockedInReview" : "studio.pack.lockedKept")}
+                {t("studio.pack.lockedInReview")}
               </p>
             ) : (
               <StampMetaFields form={form} />
@@ -706,19 +686,17 @@ function StampEditor({
             {!locked && (
               <div className="flex flex-wrap justify-between gap-2">
                 <div className="flex gap-1">
-                  {!fixed && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      icon={<Crown className="size-4" />}
-                      disabled={isCover}
-                      loading={cover.isPending}
-                      onClick={() => cover.mutate()}
-                      labels={[t("studio.pack.isCover"), t("studio.pack.setCover")]}
-                    >
-                      {isCover ? t("studio.pack.isCover") : t("studio.pack.setCover")}
-                    </Button>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Crown className="size-4" />}
+                    disabled={isCover}
+                    loading={cover.isPending}
+                    onClick={() => cover.mutate()}
+                    labels={[t("studio.pack.isCover"), t("studio.pack.setCover")]}
+                  >
+                    {isCover ? t("studio.pack.isCover") : t("studio.pack.setCover")}
+                  </Button>
                   <Button
                     variant="ghost"
                     size="sm"
@@ -729,7 +707,7 @@ function StampEditor({
                     {t("studio.pack.removeStamp")}
                   </Button>
                 </div>
-                {!fixed && <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>}
+                <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>
               </div>
             )}
           </form.Form>

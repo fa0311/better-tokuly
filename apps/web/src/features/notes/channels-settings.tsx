@@ -32,13 +32,10 @@ export function ChannelManageDialog({
   onClose(): void;
 }) {
   const { t } = useTranslation("channels");
-  // Opening an archived channel again opens it to everyone: not under 16.
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const mayArchive = channel.isOwner && !(channel.archived && limited);
   const tabs: ManageTab[] = [
     ...(channel.archived ? [] : (["edit"] as const)),
     "moderators",
-    ...(mayArchive ? (["archive"] as const) : []),
+    ...(channel.isOwner ? (["archive"] as const) : []),
   ];
   const [tab, setTab] = useState<ManageTab>(tabs[0]!);
   return (

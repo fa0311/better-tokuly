@@ -36,7 +36,7 @@ function server(during: Partial<Record<string, () => void>> = {}, answers: objec
 
 function job(over: Partial<UploadDetails> = {}) {
   const state = {
-    details: { ...newUploadDetails(false), ...over },
+    details: { ...newUploadDetails(), ...over },
     draft: undefined as UploadedDraft | undefined,
   };
   const settle = (client: () => never) =>
@@ -145,8 +145,8 @@ describe("settleUpload", () => {
 });
 
 it("asks for a title and, for a circle, which one", () => {
-  const details = newUploadDetails(true);
-  expect(details.visibility).toBe(Visibility.FOLLOWERS);
+  const details = newUploadDetails();
+  expect(details.visibility).toBe(Visibility.PUBLIC);
   expect(uploadProblem(details)).toBe("title");
   expect(uploadProblem({ ...details, title: "文化祭" })).toBeNull();
   expect(uploadProblem({ ...details, title: "文化祭", visibility: Visibility.CIRCLE })).toBe(

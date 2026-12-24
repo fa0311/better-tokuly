@@ -114,7 +114,6 @@ export function Stage({
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
   const me = useMe();
-  const limited = me?.publicPostingLimited ?? false;
   const summary = stream?.summary;
   const streamId = summary?.id ?? "";
   const status = summary?.status ?? StreamStatus.UPCOMING;
@@ -126,12 +125,12 @@ export function Stage({
   const [now] = useState(() => Date.now());
   const [edits, setEdits] = useState<StageEdits>({});
   const before = stream
-    ? streamForm(stream, zone, { limited, now })
+    ? streamForm(stream, zone, { now })
     : newStreamForm(
         fresh.last,
         t("stage.defaultTitle", { name: fresh.channel?.name ?? "" }),
         zone,
-        { limited, now },
+        { now },
       );
   const form = editedForm(before, edits);
   const chat = edits.chat ?? stream?.chat ?? newStreamChat(fresh.last);
@@ -563,7 +562,6 @@ export function Stage({
         onOpenChange={(next) => setOpen(next ? "audience" : null)}
         stream={stream}
         form={form}
-        limited={limited}
         onDone={save}
       />
       <StageSettings

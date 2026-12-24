@@ -1,5 +1,5 @@
 import { common } from "@tokuly/api";
-import { VIDEO_VISIBILITIES as CORE_VISIBILITIES, offeredVisibilities } from "@tokuly/core/video";
+import { VIDEO_VISIBILITIES as CORE_VISIBILITIES } from "@tokuly/core/video";
 import { CircleDot, EyeOff, Globe, Link2, Lock, Star, UserRoundCheck, Users } from "lucide-react";
 import type { ComponentType } from "react";
 
@@ -39,22 +39,6 @@ export const PLAYLIST_VISIBILITIES: VisibilityOption[] = VIDEO_VISIBILITIES.filt
     option.value === Visibility.FOLLOWERS ||
     option.value === Visibility.PRIVATE,
 );
-
-/**
- * The playlist audiences someone may choose, by the rule of videos: under 16
- * (`Me.publicPostingLimited`) none that is open to everyone; the one it has now stays shown.
- */
-export function playlistVisibilities(
-  publicPostingLimited: boolean,
-  current?: common.Visibility,
-): VisibilityOption[] {
-  return offeredVisibilities(
-    PLAYLIST_VISIBILITIES,
-    (option) => option.value,
-    publicPostingLimited,
-    current,
-  );
-}
 
 export function visibilityOption(visibility: common.Visibility): VisibilityOption {
   return (

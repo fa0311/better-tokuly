@@ -591,9 +591,7 @@ service BotService {
   // read from then on. Who owned it before stays on record for moderation.
   // Errors: TRANSFER_NOT_FOUND (also when it ran out, was withdrawn, the
   // offerer no longer owns the bot, or the two are in a block relation),
-  // BOT_SUSPENDED, TOO_MANY_BOTS, PUBLISHING_NOT_ALLOWED (the bot has a stamp
-  // pack in the store or an emoji in the catalogue, and the caller is under 16
-  // or has given no birthdate).
+  // BOT_SUSPENDED, TOO_MANY_BOTS.
   rpc AcceptBotTransfer(AcceptBotTransferRequest) returns (AcceptBotTransferResponse);
   // Declines an offer made to the caller, or withdraws one the caller made.
   // Errors: TRANSFER_NOT_FOUND.
@@ -1155,8 +1153,7 @@ service MiniAppService {
   // Sends the draft to review. Submitting one that is already in review
   // changes nothing. Errors: APP_NOT_FOUND, APP_DISABLED,
   // MINI_APP_NOT_FOUND, MINI_APP_UNCHANGED (approved or rejected as it
-  // is: change it first), PUBLISHING_NOT_ALLOWED (the owner is under 16 or
-  // has no birthdate).
+  // is: change it first).
   rpc SubmitMiniApp(SubmitMiniAppRequest) returns (SubmitMiniAppResponse);
   // Takes the mini app out of Tokuly: the manifest, its approved copy and
   // every person's grant. Errors: APP_NOT_FOUND, MINI_APP_NOT_FOUND,
@@ -1206,9 +1203,7 @@ service MiniAppReviewService {
   // Approving makes it the copy people open. The owner is notified.
   // Errors: MINI_APP_NOT_FOUND, OWN_APP (nobody reviews their own),
   // REVIEW_OUTDATED (changed or withdrawn since, or already decided),
-  // REVIEW_NOTE_REQUIRED (rejecting needs a reason), REVIEW_NOTE_TOO_LONG,
-  // PUBLISHING_NOT_ALLOWED (approving, while the owner is under 16 or has
-  // no birthdate).
+  // REVIEW_NOTE_REQUIRED (rejecting needs a reason), REVIEW_NOTE_TOO_LONG.
   rpc ReviewMiniApp(ReviewMiniAppRequest) returns (ReviewMiniAppResponse);
 }
 

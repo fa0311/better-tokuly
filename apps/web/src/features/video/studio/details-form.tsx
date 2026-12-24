@@ -6,7 +6,6 @@ import {
   MAX_CHAPTERS,
   MAX_TAGS,
   normalizeTag,
-  offeredVisibilities,
   validateChapters,
   withChapterAt,
 } from "@tokuly/core/video";
@@ -20,7 +19,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { videoClient, videoKeys } from "../api";
 import { CircleField, LockedNote } from "../audience";
 import { CATEGORIES, VIDEO_VISIBILITIES } from "../labels";
@@ -47,14 +45,6 @@ export function DetailsForm({
   const { t } = useTranslation("video");
   const set = <K extends keyof DetailsDraft>(key: K, value: DetailsDraft[K]) =>
     onChange({ ...draft, [key]: value });
-  // Under 16 nothing open to everyone is offered (what a video has stays).
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const visibilities = offeredVisibilities(
-    VIDEO_VISIBILITIES,
-    (option) => option.value,
-    limited,
-    draft.visibility,
-  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -109,7 +99,7 @@ export function DetailsForm({
           onChange={(visibility) => set("visibility", visibility)}
           className="flex flex-col gap-2"
         >
-          {visibilities.map((option) => {
+          {VIDEO_VISIBILITIES.map((option) => {
             const Icon = option.icon;
             const selected = draft.visibility === option.value;
             return (
@@ -150,7 +140,7 @@ export function DetailsForm({
             onChange={(circleId) => set("circleId", circleId)}
           />
         )}
-        {draft.visibility === common.Visibility.FRIENDS && (!limited || draft.allowLink) && (
+        {draft.visibility === common.Visibility.FRIENDS && (
           <SwitchRow
             label={t("studio.editor.allowLink")}
             hint={t("studio.editor.allowLinkHint")}

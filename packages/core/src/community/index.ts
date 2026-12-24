@@ -27,8 +27,8 @@ export {
 export { CATEGORY_KEYS, type CategoryKey } from "./categories";
 export {
   type ArtDraft,
+  COMMUNITY_VISIBILITIES,
   type CommunityDraft,
-  communityVisibilityLimited,
   draftFields,
   draftOf,
   draftProblems,
@@ -37,7 +37,6 @@ export {
   draftTags,
   emptyDraft,
   FIELD_OF_REASON,
-  offeredCommunityVisibilities,
   usesSchool,
 } from "./draft";
 export {

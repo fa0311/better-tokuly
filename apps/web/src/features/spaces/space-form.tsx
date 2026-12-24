@@ -24,7 +24,6 @@ import { accountTimeZone, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { spaceClient, useSpacesConfig } from "./api";
 import { AudienceLabel } from "./parts";
 import { adoptSpace, ensureAudioFocus } from "./session";
@@ -83,11 +82,6 @@ function Fields({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const config = useSpacesConfig().data;
-  // Under 16 a room is not opened to everyone (the server keeps it for friends); what it is now stays shown.
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const audiences = AUDIENCES.filter(
-    (option) => !limited || option !== spaces.SpaceAudience.PUBLIC || option === space?.audience,
-  );
   const zone = accountTimeZone();
   const upcoming = space?.state === spaces.SpaceState.SCHEDULED;
   const planned = toMillis(space?.scheduledAt);
@@ -211,7 +205,7 @@ function Fields({
                     <legend className="mb-1.5 px-1 text-sm font-bold text-ink-soft">
                       {t("form.audience")}
                     </legend>
-                    {audiences.map((option) => {
+                    {AUDIENCES.map((option) => {
                       const chosen = audience === option;
                       return (
                         <label

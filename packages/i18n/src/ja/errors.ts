@@ -204,10 +204,6 @@ export default {
   // channels
   CHANNEL_ARCHIVED: "このチャンネルはアーカイブされているよ",
   CHANNEL_NOT_FOUND: "チャンネルが見つからないよ",
-  CHANNEL_NOT_ALLOWED: "このアカウントではチャンネルをつくれないよ",
-  NEW_OWNER_NOT_ALLOWED: "このメンバーには、みんなに公開のコミュニティをゆずれないよ",
-  NEW_HOST_NOT_ALLOWED: "この人には、みんなに公開のルームをゆずれないよ",
-  PUBLISHING_NOT_ALLOWED: "このアカウントではみんなに公開できないよ",
   DESCRIPTION_TOO_LONG: "説明が長すぎるよ",
   DECK_LAYOUT_INVALID: "このデッキの並びは保存できないよ",
   INVALID_COLOR: "色をえらびなおしてね",
@@ -683,7 +679,6 @@ export default {
   NOTE_EMPTY: "文字か写真かスタンプ、どれかを入れてね",
   NOTE_NOT_FOUND: "このノートは見つからないよ",
   NOTE_NOT_PUBLIC: "みんなに公開されたノートだけ引用できるよ",
-  PLACE_NOT_PUBLIC: "18歳になるまで、場所つきのノートはみんなに公開できないよ",
   NOTE_NOT_RENOTABLE: "このノートはリノートできないよ",
   NOT_NOTE_AUTHOR: "じぶんのノートだけ変更できるよ",
   PERIOD_REQUIRED: "月か年をえらんでね",

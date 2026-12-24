@@ -204,10 +204,6 @@ export default {
   // channels
   CHANNEL_ARCHIVED: "This channel is archived",
   CHANNEL_NOT_FOUND: "Channel not found",
-  CHANNEL_NOT_ALLOWED: "This account can't open a channel",
-  NEW_OWNER_NOT_ALLOWED: "This member can't own a community that is open to everyone",
-  NEW_HOST_NOT_ALLOWED: "This person can't host a room that is open to everyone",
-  PUBLISHING_NOT_ALLOWED: "This account can't publish to everyone",
   DESCRIPTION_TOO_LONG: "The description is too long",
   DECK_LAYOUT_INVALID: "This deck layout can't be saved",
   INVALID_COLOR: "Pick another colour",
@@ -685,7 +681,6 @@ export default {
   NOTE_EMPTY: "Add some text, a photo or a stamp",
   NOTE_NOT_FOUND: "This note can't be found",
   NOTE_NOT_PUBLIC: "Only notes everyone can see can be quoted",
-  PLACE_NOT_PUBLIC: "Until you're 18, a note with a place can't be public",
   NOTE_NOT_RENOTABLE: "This note can't be renoted",
   NOT_NOTE_AUTHOR: "You can only change your own notes",
   PERIOD_REQUIRED: "Pick a month or a year",

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { common, social } from "@tokuly/api";
 import {
+  AUDIENCE_OPTIONS,
   type Audience,
   type AudienceKey,
   type AudienceOption,
   audienceOption,
-  audienceOptionsFor,
   notesKeys,
 } from "@tokuly/core/notes";
 import {
@@ -24,7 +24,6 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 
 /** The icon of each audience. */
 export const AUDIENCE_ICONS: Record<AudienceKey, ComponentType<{ className?: string }>> = {
@@ -128,8 +127,7 @@ export function VisibilityChoices({
     hint: string;
     audience: Audience;
   }[] = [];
-  const limited = useMe()?.publicPostingLimited ?? false;
-  for (const candidate of audienceOptionsFor(limited)) {
+  for (const candidate of AUDIENCE_OPTIONS) {
     if (candidate.key === "circle") {
       for (const circle of circles.data ?? [])
         choices.push({

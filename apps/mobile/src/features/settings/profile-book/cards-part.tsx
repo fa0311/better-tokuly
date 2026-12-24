@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { identity, maxItems } from "@tokuly/api";
 import { isCloseFriends } from "@tokuly/core/friends";
-import { cardDraftOf, cardList, newCardDraft, offeredAudiences } from "@tokuly/core/profile";
+import { AUDIENCES, cardDraftOf, cardList, newCardDraft } from "@tokuly/core/profile";
 import {
   CARD_ANSWER_MAX,
   CARD_QUESTION_MAX,
@@ -18,7 +18,6 @@ import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
 import { moved } from "#/components/sortable";
 import { useCircles } from "#/features/friends/circles";
-import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 import {
@@ -42,7 +41,6 @@ export function CardsPart({ extras }: PartProps) {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const newKey = useRowKeys();
-  const limited = useMe()?.publicPostingLimited ?? false;
   const prompts = useQuery({
     queryKey: ["identity", "profile-prompts"],
     queryFn: async () => (await profileClient().listProfilePrompts({})).prompts,
@@ -64,8 +62,8 @@ export function CardsPart({ extras }: PartProps) {
     return `${prompt.emoji} ${i18n.language.startsWith("en") ? question?.en : question?.ja}`;
   };
   const used = new Set(cards.map((card) => card.promptId));
-  const audiences = (current: string) => [
-    ...offeredAudiences(limited, current).map((name) => ({
+  const audiences = [
+    ...AUDIENCES.map((name) => ({
       value: name as string,
       label: t(`audience.${name}`),
     })),
@@ -146,7 +144,7 @@ export function CardsPart({ extras }: PartProps) {
               testID={`book-card-audience-${index}`}
               label={t("whoSees")}
               value={card.audience}
-              options={audiences(card.audience)}
+              options={audiences}
               onChange={(audience) => change({ audience })}
             />
             <SwitchRow
@@ -177,7 +175,7 @@ export function CardsPart({ extras }: PartProps) {
           icon={<Plus size={16} color={colors.ink} />}
           disabled={cards.length >= MAX_CARDS}
           onPress={() => {
-            const card = { key: newKey(), ...newCardDraft(picking, limited) };
+            const card = { key: newKey(), ...newCardDraft(picking) };
             setCards((now) => [...now, card]);
             setPicking("");
           }}

@@ -9,9 +9,8 @@ import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { playlistClient, useMyChannels, videoKeys } from "../api";
-import { playlistVisibilities } from "../labels";
+import { PLAYLIST_VISIBILITIES } from "../labels";
 
 const PERSONAL = "personal";
 
@@ -62,7 +61,6 @@ function PlaylistForm({
   const channels = useMyChannels();
   const [title, setTitle] = useState(playlist?.title ?? "");
   const [description, setDescription] = useState(playlist?.description ?? "");
-  const limited = useMe()?.publicPostingLimited ?? false;
   const [visibility, setVisibility] = useState<common.Visibility>(
     playlist?.visibility || common.Visibility.PRIVATE,
   );
@@ -118,10 +116,9 @@ function PlaylistForm({
       />
       <SelectField
         label={t("playlist.form.visibility")}
-        hint={limited ? t("playlist.form.limited") : undefined}
         value={String(visibility)}
         onChange={(value) => setVisibility(Number(value) as common.Visibility)}
-        options={playlistVisibilities(limited, playlist?.visibility).map((option) => ({
+        options={PLAYLIST_VISIBILITIES.map((option) => ({
           value: String(option.value),
           label: t(`visibility.${option.key}`),
           hint: t(`visibility.${option.key}ListHint`),

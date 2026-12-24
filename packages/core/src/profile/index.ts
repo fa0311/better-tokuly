@@ -13,7 +13,6 @@ export {
   type ExtrasField,
   hasProfileBook,
   newCardDraft,
-  offeredAudiences,
   profileLinkUrl,
 } from "./extras";
 export { profileKeys } from "./keys";

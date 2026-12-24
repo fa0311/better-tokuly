@@ -99,12 +99,12 @@ const show = (element: React.ReactElement) =>
     </SafeAreaProvider>,
   );
 
-const signIn = (roles: string[], limits: { publicPostingLimited?: boolean } = {}) =>
+const signIn = (roles: string[]) =>
   useSessionStore.setState({
     state: {
       status: "signedIn",
       sessionId: "s",
-      me: { user: { id: "u1" }, roles, ...limits },
+      me: { user: { id: "u1" }, roles },
     } as never,
   });
 
@@ -204,33 +204,6 @@ describe("a pack in the studio", () => {
     await fireEvent.press(screen.getByTestId("studio-stamp-s1"));
     await screen.findByTestId("stamp-editor");
     expect(screen.queryByTestId("stamp-save")).toBeNull();
-  });
-
-  it("is not offered to the store under 16, and says why; an official pack is", async () => {
-    signIn([], { publicPostingLimited: true });
-    serve({});
-    await show(<StudioPackScreen packId="neko" />);
-    await screen.findByText(/^16歳になるまで/);
-    expect(screen.queryByTestId("pack-submit")).toBeNull();
-    await screen.unmount();
-    const official = pack();
-    if (official.summary) official.summary.official = true;
-    serve({ getPack: async () => ({ pack: official }) });
-    await show(<StudioPackScreen packId="neko" />);
-    await screen.findByTestId("pack-submit");
-  });
-
-  it("lets stamps leave a published pack under 16, and changes nothing else of it", async () => {
-    signIn([], { publicPostingLimited: true });
-    serve({ getPack: async () => ({ pack: pack({ status: PackStatus.PUBLISHED }) }) });
-    await show(<StudioPackScreen packId="neko" />);
-    expect(await screen.findByTestId("pack-edit")).toBeDisabled();
-    expect(screen.getByTestId("studio-add")).toBeDisabled();
-    expect(screen.getByTestId("pack-withdraw")).toBeEnabled();
-    await fireEvent.press(screen.getByTestId("studio-stamp-s1"));
-    await screen.findByTestId("stamp-remove");
-    for (const id of ["stamp-name", "stamp-cover", "stamp-save"])
-      expect(screen.queryByTestId(id)).toBeNull();
   });
 
   it("saves only what was changed of its listing: the price it has stays", async () => {

@@ -19,7 +19,6 @@ export {
   placeFormValid,
   placeRequest,
   RADIUS,
-  shownVisibility,
   withLabel,
   zoomForRadius,
 } from "./editor";
@@ -35,7 +34,6 @@ export {
   labelFromKey,
   labelMeta,
   placeEmoji,
-  placeVisibilities,
   toLatLng,
   VISIBILITIES,
   visibilityKey,

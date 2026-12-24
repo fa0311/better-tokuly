@@ -388,23 +388,6 @@ describe("a new stream", () => {
     expect(b.calls).toEqual([]);
   });
 
-  it("offers nothing open to everyone to an account that may not post to everyone", async () => {
-    signIn(account("a"), "session-a");
-    useSessionStore.setState({
-      state: {
-        status: "signedIn",
-        sessionId: "session-a",
-        me: { user: { id: "u" }, publicPostingLimited: true, minor: true },
-      } as never,
-    });
-    await show(<ControlRoomScreen />);
-    await screen.findByTestId("rtc-view");
-    await reads("stage-audience", /フォロワー/);
-    await open("stage-audience");
-    expect(await screen.findByTestId(visibility(common.Visibility.FOLLOWERS))).toBeOnTheScreen();
-    expect(screen.queryByTestId(visibility(common.Visibility.PUBLIC))).not.toBeOnTheScreen();
-  });
-
   it("needs a channel: opens channel creation and reads the channels again on return", async () => {
     const channels: { summary: { id: string; name: string; handle: string } }[] = [];
     signIn(account("a", STREAM, channels), "session-a");

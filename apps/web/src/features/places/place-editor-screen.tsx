@@ -16,9 +16,8 @@ import {
   placeFormValid,
   placeQueries,
   placeRequest,
-  placeVisibilities,
   RADIUS,
-  shownVisibility,
+  VISIBILITIES,
   visibilityKey,
   withLabel,
 } from "@tokuly/core/places";
@@ -49,7 +48,6 @@ import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { currentPosition, DEFAULT_CENTER, type LatLng, placeClient, placeKeys } from "./api";
 import { GazetteerCredit } from "./credit";
 
@@ -136,8 +134,6 @@ function PlaceEditor({
   });
   const set = (change: Partial<Form>) => setForm((current) => ({ ...current, ...change }));
   const isFixedPrivate = fixedPrivate(form);
-  const me = useMe();
-  const visibilities = placeVisibilities(me);
 
   const area = useQuery({
     queryKey: placeKeys.reverse(form.center, i18n.language),
@@ -306,23 +302,17 @@ function PlaceEditor({
 
           <SelectField
             label={t("editor.visibility")}
-            hint={
-              isFixedPrivate
-                ? t("editor.visibilityFixed")
-                : me?.minor
-                  ? t("editor.visibilityLimited")
-                  : undefined
-            }
-            value={isFixedPrivate ? "private" : visibilityKey(shownVisibility(form, me))}
+            hint={isFixedPrivate ? t("editor.visibilityFixed") : undefined}
+            value={isFixedPrivate ? "private" : visibilityKey(form.visibility)}
             disabled={isFixedPrivate}
             onChange={(key) =>
               set({
                 visibility:
-                  visibilities.find((entry) => entry.key === key)?.value ??
+                  VISIBILITIES.find((entry) => entry.key === key)?.value ??
                   common.Visibility.PRIVATE,
               })
             }
-            options={visibilities.map((entry) => ({
+            options={VISIBILITIES.map((entry) => ({
               value: entry.key,
               label: t(`visibility.${entry.key}`),
               hint: t(`visibility.${entry.key}Hint`),

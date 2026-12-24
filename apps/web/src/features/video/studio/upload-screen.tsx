@@ -26,7 +26,6 @@ import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { useVideo } from "../api";
 import { useAccountLocked } from "../audience";
 import { AudienceFields } from "./audience-fields";
@@ -66,7 +65,6 @@ export function UploadScreen() {
   const queryClient = useQueryClient();
   const { query, channels, channel } = useStudioChannel();
   const job = useUploadJob((state) => state.job);
-  const limited = useMe()?.publicPostingLimited ?? false;
   const input = useAddMedia({
     rules: VIDEO,
     onAdd: ([file]) => start(file),
@@ -86,7 +84,7 @@ export function UploadScreen() {
       toast.error(t("studio.upload.notVideo"));
       return;
     }
-    startUpload(file, channel?.summary?.id ?? "", newUploadDetails(limited), {
+    startUpload(file, channel?.summary?.id ?? "", newUploadDetails(), {
       queryClient,
       openUpload: () => void navigate({ to: "/studio/upload" }),
       openVideo: (videoId) => void navigate({ to: "/studio/videos/$videoId", params: { videoId } }),

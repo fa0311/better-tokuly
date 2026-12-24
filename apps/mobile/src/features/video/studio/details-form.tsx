@@ -8,7 +8,6 @@ import {
   MAX_CHAPTERS,
   MAX_TAGS,
   normalizeTag,
-  offeredVisibilities,
   TITLE_MAX,
   VIDEO_VISIBILITIES,
   validateChapters,
@@ -24,7 +23,6 @@ import { ChipsField } from "#/components/chips-field";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
-import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { CircleField, LockedNote } from "../audience";
 import { videoClient } from "../data";
@@ -51,14 +49,6 @@ export function DetailsForm({
   const { t } = useTranslation("video");
   const set = <K extends keyof DetailsDraft>(key: K, value: DetailsDraft[K]) =>
     onChange({ ...draft, [key]: value });
-  // Under 16 nothing open to everyone is offered (what a video has stays).
-  const limited = useMe()?.publicPostingLimited ?? false;
-  const visibilities = offeredVisibilities(
-    VIDEO_VISIBILITIES,
-    (option) => option.value,
-    limited,
-    draft.visibility,
-  );
 
   return (
     <View className="gap-5">
@@ -137,7 +127,7 @@ export function DetailsForm({
 
       <Section title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
         <View className="gap-2 p-3" accessibilityRole="radiogroup">
-          {visibilities.map((option) => {
+          {VIDEO_VISIBILITIES.map((option) => {
             const selected = draft.visibility === option.value;
             return (
               <Pressable
@@ -159,7 +149,7 @@ export function DetailsForm({
         {draft.visibility === common.Visibility.CIRCLE && (
           <CircleField value={draft.circleId} onChange={(circleId) => set("circleId", circleId)} />
         )}
-        {draft.visibility === common.Visibility.FRIENDS && (!limited || draft.allowLink) && (
+        {draft.visibility === common.Visibility.FRIENDS && (
           <SwitchRow
             testID="editor-allow-link"
             label={t("studio.editor.allowLink")}

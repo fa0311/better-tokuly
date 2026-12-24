@@ -5,7 +5,6 @@ import { beingChecked } from "@tokuly/core/media";
 import {
   DESCRIPTION_MAX,
   newUploadDetails,
-  offeredVisibilities,
   TITLE_MAX,
   titleFromFile,
   uploadProblem,
@@ -42,7 +41,6 @@ import {
   usePosts,
   watchPost,
 } from "#/features/media/posts";
-import { useMe } from "#/features/session/store";
 import { type OnTheMap, OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -112,7 +110,6 @@ function Pick({ channelId, onStarted }: { channelId: string; onStarted(postId: s
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const limit = useRecordingLimit(media.AssetPurpose.VIDEO);
-  const limited = useMe()?.publicPostingLimited ?? false;
   /** Its file is being copied, so that the upload outlives the app. */
   const [starting, setStarting] = useState(false);
 
@@ -120,10 +117,9 @@ function Pick({ channelId, onStarted }: { channelId: string; onStarted(postId: s
     setStarting(true);
     try {
       onStarted(
-        await submitPost(
-          { kind: "video", videoDraft: { channelId, ...newUploadDetails(limited) } },
-          [picked],
-        ),
+        await submitPost({ kind: "video", videoDraft: { channelId, ...newUploadDetails() } }, [
+          picked,
+        ]),
       );
     } catch (error) {
       setStarting(false);
@@ -190,7 +186,6 @@ const NOTES = ["before", "whenReady", "ready", "unusable"] as const;
 function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
   const { t } = useTranslation(["video", "media"]);
   const { colors } = useTheme();
-  const limited = useMe()?.publicPostingLimited ?? false;
   const titleField = useRef<ComponentRef<typeof TextInput>>(null);
   /** Pressed with something missing: the line at the button says what, until it is there. */
   const [missed, setMissed] = useState(false);
@@ -200,7 +195,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
     return watchPost(id, sayLeft);
   }, [id]);
 
-  const details = post.videoDraft ?? newUploadDetails(limited);
+  const details = post.videoDraft ?? newUploadDetails();
   const file = post.media[0]?.upload;
   const shortId = post.draft?.shortId ?? "";
   // Read again while it is processed: its thumbnail arrives, and it becomes ready.
@@ -385,12 +380,7 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
                   audienceChosen: true,
                 })
               }
-              options={offeredVisibilities(
-                VIDEO_VISIBILITIES,
-                (option) => option.value,
-                limited,
-                details.visibility,
-              ).map((option) => ({
+              options={VIDEO_VISIBILITIES.map((option) => ({
                 value: String(option.value),
                 label: t(`visibility.${option.key}`),
                 hint: t(`visibility.${option.key}Hint`),

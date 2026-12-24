@@ -7,7 +7,6 @@ import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
-import { useMe } from "#/features/session/store";
 import { useSaveList } from "./actions";
 
 /**
@@ -27,8 +26,6 @@ export function ListEditor({
   const [name, setName] = useState(list?.name ?? "");
   const [description, setDescription] = useState(list?.description ?? "");
   const [isPublic, setPublic] = useState(list?.public ?? false);
-  // Under 16 nothing is opened to everyone (the server stores it private anyway).
-  const limited = useMe()?.publicPostingLimited ?? false;
   const save = useSaveList(list, (saved) => {
     onSaved(saved);
     onClose();
@@ -67,17 +64,15 @@ export function ListEditor({
           multiline
           hint={`${descriptionLength}/${LIST_LIMITS.description}`}
         />
-        {!limited && (
-          <View className="overflow-hidden rounded-card bg-surface-2">
-            <SwitchRow
-              testID="list-public"
-              label={t("editor.public")}
-              hint={t("editor.publicHint")}
-              value={isPublic}
-              onChange={setPublic}
-            />
-          </View>
-        )}
+        <View className="overflow-hidden rounded-card bg-surface-2">
+          <SwitchRow
+            testID="list-public"
+            label={t("editor.public")}
+            hint={t("editor.publicHint")}
+            value={isPublic}
+            onChange={setPublic}
+          />
+        </View>
         <Button
           testID="list-save"
           block

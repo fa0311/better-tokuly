@@ -191,7 +191,7 @@ export function newStreamForm(
   last: live.Stream | null | undefined,
   title: string,
   zone: string,
-  options: { limited?: boolean; now?: number } = {},
+  options: { now?: number } = {},
 ): StreamForm {
   const fresh = {
     ...streamForm(undefined, zone, options),

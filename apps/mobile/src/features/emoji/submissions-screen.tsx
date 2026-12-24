@@ -13,7 +13,6 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
 import { NS, submissionClient, useSubmitterProfile } from "./data";
 import { EmojiImage } from "./emoji-image";
@@ -44,21 +43,19 @@ export function SubmissionsScreen() {
     getNextPageParam: nextCursor,
   });
   const make = () => router.push("/emoji/new-emoji");
-  const limited = useMe()?.publicPostingLimited;
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
       <Stack.Screen
         options={{
-          headerRight: () =>
-            !limited && (
-              <IconButton
-                testID="emoji-make"
-                look="bar"
-                label={t("submit.action")}
-                icon={<Plus size={24} color={colors.ink} />}
-                onPress={make}
-              />
-            ),
+          headerRight: () => (
+            <IconButton
+              testID="emoji-make"
+              look="bar"
+              label={t("submit.action")}
+              icon={<Plus size={24} color={colors.ink} />}
+              onPress={make}
+            />
+          ),
         }}
       />
       <FlatList
@@ -88,8 +85,6 @@ export function SubmissionsScreen() {
             <LoadFailed error={list.error} namespace={NS} retry={() => void list.refetch()} />
           ) : filter !== "all" ? (
             <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
-          ) : limited ? (
-            <EmptyState emoji="🎨" title={t("submissions.empty")} body={t("submit.keptBody")} />
           ) : (
             <Nothing of="emojiSubmissions" />
           )

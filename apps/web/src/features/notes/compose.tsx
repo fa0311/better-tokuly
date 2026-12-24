@@ -18,7 +18,6 @@ import {
   noteAudience,
   notesKeys,
   type PollDraft,
-  placeOffered,
   placeTag,
   pollInput,
   pollReady,
@@ -70,7 +69,6 @@ import { currentPosition } from "#/lib/permissions";
 import { takeShared } from "#/lib/shared-in";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
-import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { draftClient, useHashtagSearch, useTrendingHashtags } from "./api";
 import { PollEditor, ScheduleField } from "./compose-extras";
@@ -254,10 +252,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   // Such a note is public whatever the account's audience is: none is offered, said or sent.
   const inChannel = postsIntoChannel(context.channelId, context.replyTo);
   const everyone = inChannel ? "fixed" : isOpenAudience(audience) ? "chosen" : undefined;
-  // Under 18 a note everyone sees carries no place: the place is kept here but not offered or sent.
-  const placeAllowed = placeOffered(useMe(), inChannel || audience.key === "public");
-  const sentPlace = placeAllowed ? place : undefined;
-  const placeSent = placeTag(sentPlace, inChannel || isOpenAudience(audience));
+  const placeSent = placeTag(place, inChannel || isOpenAudience(audience));
 
   const length = charCount(text.trim());
   const over = length > NOTE_MAX_CHARS;
@@ -662,10 +657,10 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
 
           {context.quote && <ContextNote note={context.quote} className="mt-3" />}
 
-          {sentPlace && !placeOpen && (
+          {place && !placeOpen && (
             <p className="mt-3 flex w-fit max-w-full items-center gap-1 rounded-full bg-surface-2 py-1 pr-1 pl-2.5 text-sm font-black">
               <MapPin className="size-4 shrink-0 text-coral" />
-              <span className="truncate">{sentPlace.name}</span>
+              <span className="truncate">{place.name}</span>
               <button
                 type="button"
                 aria-label={t("compose.removePlace")}
@@ -676,12 +671,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
               </button>
             </p>
           )}
-          {place && !placeAllowed && (
-            <p className="mt-3 text-sm font-bold text-ink-soft" data-testid="place-withheld">
-              {t("compose.placeWithheld", { place: place.name })}
-            </p>
-          )}
-          {placeAllowed && placeOpen && (
+          {placeOpen && (
             <PlaceForm
               onCancel={() => setPlaceOpen(false)}
               onSave={(next) => {
@@ -725,15 +715,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                 </button>
               }
             />
-            {placeAllowed && (
-              <ToolButton
-                label={t("compose.addPlace")}
-                pressed={Boolean(place) || placeOpen}
-                onClick={() => setPlaceOpen(!placeOpen)}
-              >
-                <MapPin className="size-5" />
-              </ToolButton>
-            )}
+            <ToolButton
+              label={t("compose.addPlace")}
+              pressed={Boolean(place) || placeOpen}
+              onClick={() => setPlaceOpen(!placeOpen)}
+            >
+              <MapPin className="size-5" />
+            </ToolButton>
             <ToolButton
               label={t("compose.sensitive")}
               pressed={contentWarning}

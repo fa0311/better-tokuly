@@ -209,8 +209,6 @@ export default {
     trustedHint: "Your packs publish right away, without review!",
     reviewed: "Packs are reviewed before they go live",
     reviewedHint: "The team checks each pack you submit. You'll get a notification with the result",
-    keptFromStore:
-      "Until you turn 16, and while no birthday is set, packs can't go to the store. You can still send the stamps of your drafts yourself",
     figures: { packs: "Packs", published: "{{count}} published", fee: "{{fee}}% sales fee" },
     toEarnings: "View earnings",
     packs: "My packs",
@@ -271,8 +269,6 @@ export default {
       stampsHint: "Tap to edit, press and drag to reorder",
       lockedInReview: "Nothing can be changed during review. Withdraw it first to make changes",
       lockedLive: "A published pack can't take new stamps. Unpublish it first to add some",
-      lockedKept:
-        "Until you turn 16, and while no birthday is set, a published pack can't be changed. You can still take stamps out or unpublish it",
       noStamps: "No stamps yet",
       noStampsBody: 'Cut out a photo with "Make from image", or add finished files!',
       cover: "Cover",

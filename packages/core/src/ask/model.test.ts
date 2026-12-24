@@ -1,7 +1,13 @@
 import { create } from "@bufbuild/protobuf";
 import { ask } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { answerAudiences, answerShareUrl, boxShareUrl, charCount, hasEngagement } from "./model";
+import {
+  answerShareUrl,
+  boxShareUrl,
+  charCount,
+  firstAnswerAudience,
+  hasEngagement,
+} from "./model";
 
 describe("charCount", () => {
   it("counts characters the way the server does, not UTF-16 units", () => {
@@ -31,20 +37,7 @@ describe("hasEngagement", () => {
   });
 });
 
-describe("who an answer can be for", () => {
-  const { FRIENDS, PRIVATE, PUBLIC } = ask.AnswerAudience;
-  const keys = (limited: boolean) => answerAudiences(limited).offered.map(({ key }) => key);
-
-  it("offers everyone from 16 only, and starts from the widest offered", () => {
-    expect(keys(false)).toEqual(["public", "friends", "private"]);
-    expect(answerAudiences(false).initial).toBe("public");
-    expect(keys(true)).toEqual(["friends", "private"]);
-    expect(answerAudiences(true).initial).toBe("friends");
-  });
-
-  it("starts from the answer's own, a public one as the friends' it would be stored for", () => {
-    expect(answerAudiences(false, PRIVATE).initial).toBe("private");
-    expect(answerAudiences(true, FRIENDS).initial).toBe("friends");
-    expect(answerAudiences(true, PUBLIC).initial).toBe("friends");
-  });
+it("an answer starts from its own audience, a new one from everyone", () => {
+  expect(firstAnswerAudience()).toBe("public");
+  expect(firstAnswerAudience(ask.AnswerAudience.PRIVATE)).toBe("private");
 });

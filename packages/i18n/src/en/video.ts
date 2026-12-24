@@ -221,8 +221,6 @@ export default {
       visibility: "Who can see it",
       channel: "Publish on a channel",
       channelHint: "Pick a channel and the playlist is listed on its page",
-      limited:
-        "Until you turn 16, and while no birthday is set, playlists reach followers and friends at most",
       personal: "Don't publish (just for me)",
     },
     toast: {
@@ -324,8 +322,6 @@ export default {
     startAction: "Start the party",
     allowGuests: "Let guests join",
     allowGuestsHint: "People without an account can join from the link with just a name",
-    guestsLimited:
-      "Until you turn 16, and while no birthday is set, only people with an account can join",
     allowGuestsAction: "Let guests join",
     disallowGuests: "Stop guests from joining",
     guestsOn: "Guests can join now",

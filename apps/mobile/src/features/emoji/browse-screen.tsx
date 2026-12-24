@@ -10,7 +10,6 @@ import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { Sortable } from "#/components/sortable";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useCatalog } from "./catalog";
@@ -57,7 +56,6 @@ export function BrowseScreen() {
 function Deck() {
   const { t } = useTranslation(NS);
   const { t: tm } = useTranslation("mobile");
-  const limited = useMe()?.publicPostingLimited;
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const catalog = useCatalog();
@@ -135,13 +133,11 @@ function Deck() {
         <Text className="text-xs text-ink-faint">{t("deck.isDefault")}</Text>
       )}
       <Section>
-        {!limited && (
-          <Row
-            testID="emoji-submit-new"
-            label={tm("emoji.submit")}
-            onPress={() => router.push("/emoji/new-emoji")}
-          />
-        )}
+        <Row
+          testID="emoji-submit-new"
+          label={tm("emoji.submit")}
+          onPress={() => router.push("/emoji/new-emoji")}
+        />
         <Row
           testID="emoji-submissions-mine"
           label={tm("emoji.submissions")}

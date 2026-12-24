@@ -6,7 +6,6 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { uploadFile } from "#/features/media/upload";
-import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
 import { said } from "#/testing/overlays";
@@ -507,8 +506,6 @@ describe("ComposeScreen", () => {
 });
 
 describe("a note's place", () => {
-  const signIn = (me: { minor: boolean; publicPostingLimited: boolean }) =>
-    useSessionStore.setState({ state: { status: "signedIn", sessionId: "s-alice", me } } as never);
   const everyone = async () => {
     await fireEvent.press(screen.getByTestId("note-audience"));
     await fireEvent.press(await screen.findByTestId("audience-public"));
@@ -528,7 +525,6 @@ describe("a note's place", () => {
   });
 
   it("is where the phone is, under the name it is given", async () => {
-    signIn({ minor: false, publicPostingLimited: false });
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen text="ついた" />);
@@ -545,7 +541,6 @@ describe("a note's place", () => {
   });
 
   it("is the one the note was started from, by its ID, and comes off like any other", async () => {
-    signIn({ minor: false, publicPostingLimited: false });
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(
@@ -567,23 +562,7 @@ describe("a note's place", () => {
     expect(screen.queryByTestId("note-place")).toBeNull();
   });
 
-  it("says that it is left out of a public note of someone under 18", async () => {
-    signIn({ minor: true, publicPostingLimited: false });
-    const alice = account();
-    jest.mocked(api).mockReturnValue(alice.object as never);
-    await open(
-      <ComposeScreen text="ここ" {...placeParams({ name: "たまり場", lat: 35.1, lng: 139.2 })} />,
-    );
-    await screen.findByTestId("note-text");
-    await everyone();
-    expect(await screen.findByTestId("note-place-withheld")).toHaveTextContent(/たまり場/);
-    await fireEvent.press(screen.getByTestId("note-post"));
-    await waitFor(() => expect(posted(alice)).toBeDefined());
-    expect(posted(alice)?.place).toBeUndefined();
-  });
-
   it("stays off when the phone does not know where it is", async () => {
-    signIn({ minor: false, publicPostingLimited: false });
     jest.mocked(positionSoon).mockResolvedValue(null);
     jest.mocked(api).mockReturnValue(account().object as never);
     await open(<ComposeScreen />);
@@ -594,24 +573,7 @@ describe("a note's place", () => {
     expect(screen.getByTestId("note-place-name")).toHaveDisplayValue("えき");
   });
 
-  it("is not offered or sent under 18 on a note everyone sees", async () => {
-    signIn({ minor: true, publicPostingLimited: false });
-    const alice = account();
-    jest.mocked(api).mockReturnValue(alice.object as never);
-    await open(<ComposeScreen text="ついた" />);
-    // For friends (the account's default) it is.
-    await tag("えき");
-    expect(await screen.findByTestId("note-place")).toBeOnTheScreen();
-    await everyone();
-    expect(screen.queryByTestId("note-add-place")).toBeNull();
-    expect(screen.queryByTestId("note-place")).toBeNull();
-    await fireEvent.press(screen.getByTestId("note-post"));
-    await waitFor(() => expect(posted(alice)).toBeDefined());
-    expect(posted(alice)?.place).toBeUndefined();
-  });
-
   it("stays off when the form is cancelled before the phone knows where it is", async () => {
-    signIn({ minor: false, publicPostingLimited: false });
     let found: (position: unknown) => void = () => {};
     jest.mocked(positionSoon).mockReturnValue(new Promise((resolve) => (found = resolve)) as never);
     const alice = account();
@@ -626,25 +588,5 @@ describe("a note's place", () => {
     await fireEvent.press(screen.getByTestId("note-post"));
     await waitFor(() => expect(posted(alice)).toBeDefined());
     expect(posted(alice)?.place).toBeUndefined();
-  });
-
-  it("is not offered under 18 on a reply in a channel, which is public whatever the account's audience is", async () => {
-    signIn({ minor: true, publicPostingLimited: false });
-    const alice = account({
-      note: create(notes.NoteSchema, {
-        id: "n-channel",
-        text: "チャンネルのノート",
-        visibility: common.Visibility.PUBLIC,
-        channel: { id: "c-1", name: "さんぽ" },
-      }),
-    });
-    jest.mocked(api).mockReturnValue(alice.object as never);
-    await open(<ComposeScreen replyTo="n-channel" />);
-    await fireEvent.changeText(await screen.findByTestId("note-text"), "いいね");
-    expect(screen.queryByTestId("note-audience")).toBeNull();
-    expect(screen.queryByTestId("note-add-place")).toBeNull();
-    await fireEvent.press(screen.getByTestId("note-post"));
-    await waitFor(() => expect(posted(alice)).toBeDefined());
-    expect(posted(alice)?.visibility).toBe(common.Visibility.UNSPECIFIED);
   });
 });

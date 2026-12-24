@@ -16,7 +16,6 @@ import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { submissionClient } from "./api";
 import { EmojiImage } from "./emoji";
 import { StateChip } from "./parts";
@@ -47,20 +46,17 @@ export function SubmissionsScreen() {
   });
   const items = list.data?.pages.flatMap((page) => page.emojis) ?? [];
   const limits = profile.data;
-  const limited = useMe()?.publicPostingLimited;
 
   return (
     <StudioPage
       actions={
-        !limited && (
-          <Link
-            to="/emoji/new-emoji"
-            className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
-          >
-            <Plus className="size-4" />
-            {t("submit.action")}
-          </Link>
-        )
+        <Link
+          to="/emoji/new-emoji"
+          className="pressable sticker inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-bold text-on-brand"
+        >
+          <Plus className="size-4" />
+          {t("submit.action")}
+        </Link>
       }
     >
       {profile.isLoading && <Held />}
@@ -113,8 +109,6 @@ export function SubmissionsScreen() {
         ) : items.length === 0 ? (
           filter !== "all" ? (
             <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
-          ) : limited ? (
-            <EmptyState emoji="🎨" title={t("submissions.empty")} body={t("submit.keptBody")} />
           ) : (
             <Nothing of="emojiSubmissions" />
           )

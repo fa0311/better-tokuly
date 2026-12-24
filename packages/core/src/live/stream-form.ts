@@ -31,14 +31,13 @@ export interface StreamForm {
 }
 
 /**
- * The form of `stream`, or of a new one: public (followers for an account that may not post to
- * everyone, `limited`), starting at the next full hour, half an hour out at the soonest, if it is
+ * The form of `stream`, or of a new one: public, starting at the next full hour, half an hour out at the soonest, if it is
  * scheduled at all.
  */
 export function streamForm(
   stream: live.Stream | undefined,
   zone: string,
-  { limited = false, now = Date.now() }: { limited?: boolean; now?: number } = {},
+  { now = Date.now() }: { now?: number } = {},
 ): StreamForm {
   const summary = stream?.summary;
   const planned = summary?.scheduledAt ? toMillis(summary.scheduledAt) : undefined;
@@ -49,8 +48,7 @@ export function streamForm(
     tags: stream?.tags.join(", ") ?? "",
     category: summary?.category ?? video.VideoCategory.UNSPECIFIED,
     game: summary?.game ?? "",
-    visibility:
-      summary?.visibility || (limited ? common.Visibility.FOLLOWERS : common.Visibility.PUBLIC),
+    visibility: summary?.visibility || common.Visibility.PUBLIC,
     circleId: stream?.studio?.circleId ?? "",
     scheduled: planned !== undefined,
     date: start.date,
