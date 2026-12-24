@@ -1,5 +1,5 @@
 //! Background work of the feed domain: the event consumer, the news
-//! scheduler and fetch job, the retention sweep, the monthly recap notice,
+//! scheduler and fetch job, the retention sweep, the monthly recap notice (jobs by the clock),
 //! account deletion and data export.
 use std::time::Duration;
 
@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     events::{self, ConsumeOptions, Event},
     export::DataExporter,
-    jobs::JobOptions,
+    jobs::{JobKind, JobOptions, Kind, Schedule, Tick},
     prelude::*,
 };
 use tokuly_identity::maintenance::UserRef;
@@ -25,9 +25,6 @@ use crate::{
     withdrawals,
 };
 
-const SCHEDULER_INTERVAL: Duration = Duration::from_secs(30);
-const RETENTION_INTERVAL: Duration = Duration::from_secs(3600);
-const RECAP_NOTICE_INTERVAL: Duration = Duration::from_secs(3600);
 /// Rows deleted per statement, so a large backlog never holds one long lock.
 const SWEEP_BATCH: i64 = 5000;
 /// Handled-event markers are kept a day longer than the event stream keeps
@@ -37,6 +34,30 @@ const PROCESSED_EVENT_DAYS: i32 = 8;
 const STORY_VIEW_GRACE_HOURS: i32 = 24;
 /// Recap notice markers only matter while a notice could be sent again.
 const RECAP_NOTICE_DAYS: i32 = 400;
+
+/// Queues a fetch of the news sources that are due, every 30 seconds.
+struct NewsSchedule;
+
+impl Kind for NewsSchedule {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("feed.news.schedule");
+}
+
+/// Deletes what is past its keep-by date ([`Feed::run_retention`]), every hour.
+struct Retention;
+
+impl Kind for Retention {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("feed.retention");
+}
+
+/// Tells people that the recap of the month that ended is ready, every hour.
+struct RecapNotices;
+
+impl Kind for RecapNotices {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("feed.recap_notices");
+}
 
 /// What one retention sweep removed.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -64,12 +85,44 @@ impl Feed {
             let feed = feed.clone();
             async move { feed.refresh_source(job.source_id).await.map(|_| ()) }
         });
+
+        let feed = self.clone();
+        // Again after success: a source that was claimed is not due. One whose
+        // run dies before its fetch is queued waits for its next interval.
+        self.core.jobs.every(NewsSchedule, Schedule::EverySeconds(30), move || {
+            let feed = feed.clone();
+            async move { feed.enqueue_due_fetches().await.map(drop) }
+        });
+
+        let feed = self.clone();
+        // Again after success: the rows are gone.
+        self.core.jobs.every(Retention, Schedule::HourlyAt(24), move || {
+            let feed = feed.clone();
+            async move {
+                let report = feed.run_retention().await?;
+                if report != RetentionReport::default() {
+                    tracing::info!(?report, "feed retention sweep");
+                }
+                Ok(())
+            }
+        });
+
+        let feed = self.clone();
+        // Again after success: a notice and its marker are one transaction, so nobody gets two.
+        self.core.jobs.every(RecapNotices, Schedule::HourlyAt(11), move || {
+            let feed = feed.clone();
+            async move {
+                let sent = feed.send_recap_notices(now()).await?;
+                if sent > 0 {
+                    tracing::info!(sent, "recap notices sent");
+                }
+                Ok(())
+            }
+        });
     }
 
     /// Starts the feed workers (worker processes only): the event consumer,
-    /// the `feed.news.fetch` job runner, the news scheduler (which first
-    /// creates the sources of `TOKULY_NEWS_FEEDS`), the hourly retention
-    /// sweep and the hourly check for recap notices.
+    /// and once per start the creation of the sources of `TOKULY_NEWS_FEEDS`.
     pub fn spawn_workers(&self) {
         let feed = self.clone();
         tokio::spawn(async move {
@@ -95,55 +148,7 @@ impl Feed {
                 Ok(created) => tracing::info!(created, "news sources created from TOKULY_NEWS_FEEDS"),
                 Err(error) => tracing::error!(%error, "could not create the news sources of TOKULY_NEWS_FEEDS"),
             }
-            feed.run_periodically("news scheduler", SCHEDULER_INTERVAL, |feed| async move {
-                feed.enqueue_due_fetches().await.map(|_| ())
-            })
-            .await;
         });
-
-        let feed = self.clone();
-        tokio::spawn(async move {
-            feed.run_periodically("feed retention", RETENTION_INTERVAL, |feed| async move {
-                let report = feed.run_retention().await?;
-                if report != RetentionReport::default() {
-                    tracing::info!(?report, "feed retention sweep");
-                }
-                Ok(())
-            })
-            .await;
-        });
-
-        let feed = self.clone();
-        tokio::spawn(async move {
-            feed.run_periodically("recap notices", RECAP_NOTICE_INTERVAL, |feed| async move {
-                let sent = feed.send_recap_notices(now()).await?;
-                if sent > 0 {
-                    tracing::info!(sent, "recap notices sent");
-                }
-                Ok(())
-            })
-            .await;
-        });
-    }
-
-    /// Runs `job` every `every` until shutdown, logging failures.
-    async fn run_periodically<F, Fut>(&self, name: &'static str, every: Duration, job: F)
-    where
-        F: Fn(Feed) -> Fut,
-        Fut: Future<Output = AppResult<()>>,
-    {
-        let mut tick = tokio::time::interval(every);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tokio::select! {
-                _ = self.core.shutdown.cancelled() => break,
-                _ = tick.tick() => {
-                    if let Err(error) = job(self.clone()).await {
-                        tracing::error!(job = name, %error, "periodic job failed");
-                    }
-                }
-            }
-        }
     }
 
     /// Entry point of the durable consumer.

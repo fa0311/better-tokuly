@@ -415,7 +415,8 @@ async fn the_sweeper_and_the_daily_pass_run_cleanly() {
     let ctx = start().await;
     let aoi = ctx.app.user("aoi").await;
     ctx.at(&aoi, somewhere()).await;
-    ctx.geo.sweep().await;
+    ctx.geo.sweep().await.unwrap();
+    ctx.geo.expire_sos().await.unwrap();
     ctx.geo.prune().await.unwrap();
     ctx.geo.enforce_retention().await.unwrap();
     ctx.geo.flush_history().await.unwrap();

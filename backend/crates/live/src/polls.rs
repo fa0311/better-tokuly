@@ -291,7 +291,7 @@ impl Live {
     }
 
     /// Closes the polls whose time is up and pushes the vote counts that
-    /// were held back. Called every second by the poll worker; returns how
+    /// were held back. Called every second by the job `live.polls`; returns how
     /// many polls were closed.
     pub async fn tick_polls(&self) -> AppResult<u64> {
         let core = &self.core;

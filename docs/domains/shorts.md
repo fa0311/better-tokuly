@@ -221,11 +221,13 @@ carries it; rewritten by the ranking worker when its count moved).
 - `shorts.announce` — subscriber notifications in batches.
 - `shorts.cover` (media role) — cuts a cover frame from the original (through the media domain's ffmpeg).
 - `shorts.reindex` — republishes search documents.
-- Flush — moves buffered playback counters to the short and its hourly
-  statistics; fires view milestones.
-- Ranking — scores shorts, trending hashtags and hashtag search documents;
-  catches up missed processing results; hourly prunes old marks and
-  taken-back likes and purges withdrawn shorts.
+- `shorts.flush` (`TOKULY_SHORTS_FLUSH_INTERVAL_SECONDS`) — moves buffered
+  playback counters to the short and its hourly statistics; fires view milestones.
+- `shorts.ranking` (`TOKULY_SHORTS_RANKING_INTERVAL_SECONDS`, at least 5) —
+  scores shorts, trending hashtags and hashtag search documents.
+- `shorts.catch_up` (every five minutes) — missed processing results.
+- `shorts.housekeeping` (hourly) — prunes old marks and taken-back likes and
+  purges withdrawn shorts.
 
 ## Registrations
 

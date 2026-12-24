@@ -196,8 +196,12 @@ describe("MapScreen", () => {
     await fireEvent.press(screen.getByTestId("map-friend-list"));
     await fireEvent.changeText(screen.getByTestId("map-friend-search"), "＠ALICE");
     expect(screen.queryByTestId("map-friend-bob")).toBeNull();
+    expect(screen.getByTestId("sharing-status-needsConsent")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("map-friend-alice"));
+    // The offer stands where the friend's pin comes to be: it makes way while their card is open.
+    expect(screen.queryByTestId("sharing-status-needsConsent")).toBeNull();
     await fireEvent.press(screen.getByTestId("map-sheet-back"));
+    expect(screen.getByTestId("sharing-status-needsConsent")).toBeOnTheScreen();
     expect(screen.getByTestId("map-friend-search").props.value).toBe("＠ALICE");
     expect(screen.getByTestId("map-friend-alice")).toBeOnTheScreen();
     expect(screen.queryByTestId("map-friend-bob")).toBeNull();
