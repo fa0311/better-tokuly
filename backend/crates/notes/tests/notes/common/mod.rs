@@ -1,6 +1,6 @@
 //! Shared fixtures for the notes integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users. Lists that are global (the global
 //! timeline, trending hashtags) are asserted on through things only the
 //! test itself made: its own notes, or hashtags from [`unique`].

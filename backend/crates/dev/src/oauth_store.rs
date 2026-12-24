@@ -3,7 +3,7 @@
 //!
 //! The protocol is the library's; this file only keeps its records, to the
 //! contract `oauth_as::store` states and `oauth_as::storage_conformance`
-//! checks (`tests/oauth_store.rs`). Three rules carry the weight:
+//! checks (`tests/dev/oauth_contract.rs`). Three rules carry the weight:
 //!
 //! - **No credential is stored readable.** A row is keyed by the keyed hash
 //!   of its credential (`Keys::token_hash`, looked up under the previous

@@ -1,6 +1,6 @@
 //! Shared fixtures for the video integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users, channels and videos. Lists that are
 //! global (trending, the home feed, recommended channels) are asserted on
 //! through things only the test itself made.

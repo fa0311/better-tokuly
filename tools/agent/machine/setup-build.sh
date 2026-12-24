@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Shared Rust build set-up for many agents on one machine (Linux or macOS): sccache (30 GiB cache) behind
-# rustc-gate, which limits concurrent compilations machine-wide, wired into every cargo build via
+# Shared Rust build set-up for many agents on one machine (Linux or macOS): sccache (30 GiB cache, or
+# what TOKULY_SCCACHE_GB says once) behind rustc-gate, which limits concurrent compilations machine-wide, wired into every cargo build via
 # ~/.cargo/config.toml. On Linux also tsc-gate, the same for type checks.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -euo pipefail
@@ -29,7 +29,9 @@ fi
 # The gate points sccache at this file (sccache looks for its own in another place on each system). A
 # cache that is there already stays where it is.
 cache="$D/sccache"; [ -d "$HOME/.cache/sccache" ] && cache="$HOME/.cache/sccache"
-printf '[cache.disk]\ndir = "%s"\nsize = 32212254720\n' "$cache" > "$D/libexec/sccache.toml.new"
+size=$(sed -n 's/^size = //p' "$D/libexec/sccache.toml" 2>/dev/null || true) # as set before
+[ -n "${TOKULY_SCCACHE_GB:-}" ] && size=$((TOKULY_SCCACHE_GB * 1073741824))
+printf '[cache.disk]\ndir = "%s"\nsize = %d\n' "$cache" "${size:-32212254720}" > "$D/libexec/sccache.toml.new"
 mv "$D/libexec/sccache.toml.new" "$D/libexec/sccache.toml"
 # Renamed into place: bash reads a running script as it goes, and running gates keep the old file.
 install -m 755 "$HERE/rustc-gate" "$HOME/.cargo/bin/sccache.new"

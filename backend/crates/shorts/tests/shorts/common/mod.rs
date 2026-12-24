@@ -1,6 +1,6 @@
 //! Shared fixtures for the shorts integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users, channels and shorts. Lists that are
 //! global (the for-you feed, trending hashtags, sound suggestions) are
 //! asserted on through things only the test itself made.

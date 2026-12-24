@@ -1,6 +1,6 @@
 //! Shared fixtures for the chat integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users. Friendships, blocks, privacy
 //! settings and stamps are set up through the owning domains' own RPCs, so
 //! the chat domain is tested against what those domains really store.
