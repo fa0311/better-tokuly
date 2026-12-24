@@ -129,6 +129,10 @@
  * pull request for a reason nobody meant: from here a budget is set about 1.5 % above what main has when
  * it is raised, which a single unintended load (a library, a second copy of a dependency) still breaks
  * and an ordinary change does not. The map's is 1125 kB.
+ * The API's version (#2480) adds 2.5 kB to the root (273.7 before): the gate the server's refusal closes,
+ * whether the page may reload by itself, the reload, and the toast that offers it. A page whose build is
+ * gone cannot load a chunk any more, so none of it can wait for the moment it is needed. The root is at
+ * 276.2 kB and its budget 280 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
