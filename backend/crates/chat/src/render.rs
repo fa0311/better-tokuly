@@ -98,12 +98,14 @@ fn attachment_thumbnail(attachment: &Attachment) -> Option<String> {
     Some(small.map(|variant| variant.url.clone()).unwrap_or_else(|| image.url.clone())).filter(|url| !url.is_empty())
 }
 
-/// The first image that can stand for a message (reply quotes, notifications).
-pub(crate) fn thumbnail_of(row: &MessageRow, stamps: &HashMap<Uuid, StampRef>) -> Option<String> {
+/// The first image that can stand for a message (reply quotes, notifications),
+/// at an address that ends with the message.
+pub(crate) fn thumbnail_of(core: &Core, row: &MessageRow, stamps: &HashMap<Uuid, StampRef>) -> Option<String> {
     if let Some(stamp) = row.stamp_id.and_then(|id| stamps.get(&id)) {
         return Some(stamp.image_url.clone()).filter(|url| !url.is_empty());
     }
-    row.attachments().iter().find_map(attachment_thumbnail)
+    let url = row.attachments().iter().find_map(attachment_thumbnail)?;
+    Some(assets::address_until(core, url, row.expires_at))
 }
 
 impl Chat {
@@ -294,7 +296,7 @@ impl Chat {
             message.link_preview =
                 row.link_preview.clone().and_then(|value| serde_json::from_value::<LinkPreview>(value).ok()).into();
             message.reply_to =
-                row.reply_to_id.map(|id| reply_reference(id, replied.get(&id), view, &users, &stamps)).into();
+                row.reply_to_id.map(|id| reply_reference(core, id, replied.get(&id), view, &users, &stamps)).into();
             message.forwarded = row.forwarded;
             message.system = row
                 .system()
@@ -335,8 +337,13 @@ impl Chat {
             message.ai_messages_left_out = left_out.contains(&row.id);
             messages.push(message);
         }
-        // Videos as they are now, and files through short-lived URLs.
-        assets::refresh_attachments(core, messages.iter_mut().flat_map(|message| &mut message.attachments)).await?;
+        // Videos as they are now, files through short-lived URLs, and what
+        // disappears through addresses that end with it.
+        let mut attachments = Vec::new();
+        for (message, row) in messages.iter_mut().zip(rows) {
+            attachments.extend(message.attachments.iter_mut().map(|attachment| (attachment, row.expires_at)));
+        }
+        assets::refresh_attachments_until(core, attachments).await?;
         Ok(messages)
     }
 
@@ -372,6 +379,7 @@ impl Chat {
 /// The quote above a reply. `answered` is `None` when the answered message
 /// no longer exists.
 fn reply_reference(
+    core: &Core,
     message_id: Uuid,
     answered: Option<&MessageRow>,
     view: &View,
@@ -390,7 +398,7 @@ fn reply_reference(
         sender: answered.sender_id.map(|id| users::pick(users, id)).into(),
         kind: i32::from(answered.kind).into(),
         text: excerpt(&answered.text, content::REPLY_SNIPPET_CHARS),
-        thumbnail_url: thumbnail_of(answered, stamps).unwrap_or_default(),
+        thumbnail_url: thumbnail_of(core, answered, stamps).unwrap_or_default(),
         expires_at: opt_ts(answered.expires_at),
         ..Default::default()
     }

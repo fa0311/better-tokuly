@@ -286,7 +286,8 @@ impl Media {
         let _heartbeat = Heartbeat::start(core, &asset);
         let started = Instant::now();
         let progress = Progress::new(core, &asset);
-        match progress.ended(self.process(&asset, &progress).await).await {
+        let made = self.done_in_place(&asset, self.process(&asset, &progress).await).await;
+        match progress.ended(made).await {
             Ok(processed) => {
                 if lifecycle::finish(core, &asset, processed, self.screening_on()).await?.is_none() {
                     // Deleted while we were working: take our output with us.
@@ -307,6 +308,7 @@ impl Media {
             }
             Err(ProcessError::Transient(error)) if asset.attempts >= MAX_ATTEMPTS => {
                 tracing::error!(asset_id = %asset.id, error = %error, "asset processing failed permanently");
+                self.discard_output(&asset).await;
                 lifecycle::fail(core, asset.id, "PROCESSING_FAILED").await?;
                 Ok(())
             }
@@ -326,6 +328,7 @@ impl Media {
         let core = &self.core;
         let give_up = async |why: String| -> AppResult<()> {
             tracing::error!(asset_id = %asset.id, attempts = asset.attempts, why, "a video keeps only its first rendition");
+            self.discard_output(&asset).await;
             if lifecycle::give_up_rest(core, &asset).await?.is_none() {
                 self.leave_rest(&asset).await?;
             }
@@ -337,7 +340,8 @@ impl Media {
         let _heartbeat = Heartbeat::start(core, &asset);
         let started = Instant::now();
         let progress = Progress::new(core, &asset);
-        match progress.ended(self.process_video_rest(&asset, &progress).await).await {
+        let made = self.done_in_place(&asset, self.process_video_rest(&asset, &progress).await).await;
+        match progress.ended(made).await {
             Ok(processed) => {
                 if lifecycle::complete_rest(core, &asset, processed).await?.is_none() {
                     self.leave_rest(&asset).await?;
@@ -358,6 +362,15 @@ impl Media {
         }
     }
 
+    /// What a step `made`, once it lies where the asset's other objects are: an
+    /// upload may be put away while a job works on it, and the job goes on when
+    /// it is only one with an end (`crate::timed`).
+    async fn done_in_place(&self, asset: &AssetRow, made: ProcessResult<Processed>) -> ProcessResult<Processed> {
+        let processed = made?;
+        crate::screening::placement::take_along(&self.core, asset.id).await?;
+        Ok(processed)
+    }
+
     /// Ends a second step whose asset was deleted or held while it ran: what it
     /// wrote goes where the asset's other objects went. One that was held and
     /// given back meanwhile is done again from the start.
@@ -376,7 +389,7 @@ impl Media {
                 }
             }
             // Still there: finished or being retried by another worker, which owns the output.
-            // What is held or withdrawn must not lie in the public bucket again, though.
+            // What is put away must not lie in the public bucket again, though.
             Ok(Some(row)) if row.is_put_away() => {
                 if let Err(e) = crate::screening::placement::place_again(&self.core, row.id).await {
                     tracing::warn!(asset_id = %row.id, error = %e, "the janitor moves what a late job wrote for an upload that was put away");

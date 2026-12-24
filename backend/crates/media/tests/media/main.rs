@@ -7,5 +7,6 @@ mod playable;
 mod remote_av;
 mod screening;
 mod support;
+mod timed;
 mod uploads;
 mod video;

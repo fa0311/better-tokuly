@@ -39,7 +39,7 @@ use crate::{
     conversations::not_allowed,
     events::{MESSAGE_DELETED, MemberJoined, MessageDeleted},
     model::{ConversationRow, MSG, MessageRow, SystemPayload, msg, pov},
-    send::{Draft, message_holder},
+    send::{Draft, Posted, message_holder},
 };
 
 /// Minutes an expired message can still be reported, and its row is there.
@@ -81,6 +81,17 @@ pub struct Disappeared {
     pub erased: u64,
     /// Conversations that failed; the next run takes them again.
     pub failed: u64,
+}
+
+/// Whether disappearing messages stay on when somebody joins
+/// ([`Chat::stays_on_with`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StaysOn {
+    /// Nobody joins whose age or wishes count (Tokuly Bot).
+    Whoever,
+    /// While they are still as this person turned them on.
+    TurnedOnBy(Uuid),
+    No,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -196,7 +207,7 @@ impl Chat {
                     continue;
                 }
             }
-            self.change_time_tx(tx, &mut conv, Some(user_id), after_seconds).await?;
+            self.change_time(tx, &mut conv, Some(user_id), after_seconds).await?;
             return self.access(user_id, conversation_id).await;
         }
         Err(AppError::unavailable("GROUP_BUSY", "the group's members are changing; try again"))
@@ -213,37 +224,88 @@ impl Chat {
             .await?)
     }
 
-    /// Stores the new time of the locked conversation with its line, commits
-    /// and tells the members.
-    async fn change_time_tx(
+    /// [`Self::change_time_tx`], commits and tells the members.
+    async fn change_time(
         &self,
         mut tx: Transaction<'_, Postgres>,
         conv: &mut ConversationRow,
         actor: Option<Uuid>,
         after_seconds: i32,
     ) -> AppResult<()> {
-        if conv.disappear_after_seconds == after_seconds {
-            return Ok(());
-        }
-        sqlx::query("UPDATE chat_conversations SET disappear_after_seconds = $2, disappear_set_by = $3 WHERE id = $1")
-            .bind(conv.id)
-            .bind(after_seconds)
-            .bind(actor.filter(|_| after_seconds != 0))
-            .execute(&mut *tx)
-            .await?;
-        conv.disappear_after_seconds = after_seconds;
-        let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED, actor)
-            .disappearing(after_seconds);
-        let posted = self.post(&mut tx, conv, Draft::system(payload)).await?;
+        let Some(posted) = self.change_time_tx(&mut tx, conv, actor, after_seconds).await? else { return Ok(()) };
         tx.commit().await?;
         self.push_conversation_shared(conv.id).await;
         self.announce(&posted).await;
         Ok(())
     }
 
-    /// `chat.member.joined`: disappearing messages go off when whoever turned
-    /// them on could not have done so with the person who joined (or is gone
-    /// themselves). One place for every way into a group.
+    /// Stores the new time of the locked conversation with its line; `None`
+    /// when it is the time it has.
+    async fn change_time_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        conv: &mut ConversationRow,
+        actor: Option<Uuid>,
+        after_seconds: i32,
+    ) -> AppResult<Option<Posted>> {
+        if conv.disappear_after_seconds == after_seconds {
+            return Ok(None);
+        }
+        sqlx::query("UPDATE chat_conversations SET disappear_after_seconds = $2, disappear_set_by = $3 WHERE id = $1")
+            .bind(conv.id)
+            .bind(after_seconds)
+            .bind(actor.filter(|_| after_seconds != 0))
+            .execute(&mut **tx)
+            .await?;
+        conv.disappear_after_seconds = after_seconds;
+        let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED, actor)
+            .disappearing(after_seconds);
+        Ok(Some(self.post(tx, conv, Draft::system(payload)).await?))
+    }
+
+    /// Asks, before the conversation is locked (the policy reads through
+    /// connections of its own), whether disappearing messages stay on once
+    /// `joining` are in it. Whoever adds a member asks this and hands the
+    /// answer to [`Self::turn_off_for_tx`].
+    pub(crate) async fn stays_on_with(&self, conversation_id: Uuid, joining: &[Uuid]) -> AppResult<StaysOn> {
+        let bot = self.bot_id().await?;
+        let people: Vec<Uuid> = joining.iter().copied().filter(|id| *id != bot).collect();
+        if people.is_empty() {
+            return Ok(StaysOn::Whoever);
+        }
+        let conv = access::find_conversation(&self.core, conversation_id).await?;
+        let Some(set_by) = conv.filter(|conv| conv.disappear_after_seconds != 0).and_then(|conv| conv.disappear_set_by)
+        else {
+            return Ok(StaysOn::No);
+        };
+        let kept = reach::kept_from_members(&self.core, set_by, reach::Action::Disappearing, &people).await?;
+        Ok(if kept { StaysOn::No } else { StaysOn::TurnedOnBy(set_by) })
+    }
+
+    /// In the transaction that adds them, turns disappearing messages off when
+    /// whoever turned them on could not have done so with who joins (or is
+    /// gone themselves). `conv` is locked; a message takes that same lock
+    /// (`chat_conversations`, `FOR UPDATE`) and its end from the row it then
+    /// reads, so one stored after the join has none.
+    pub(crate) async fn turn_off_for_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        conv: &mut ConversationRow,
+        stays_on: &StaysOn,
+    ) -> AppResult<Option<Posted>> {
+        let stays = match stays_on {
+            StaysOn::Whoever => true,
+            // Turned on by somebody else since that was asked: nobody asked
+            // about them and who joins, and off is what harms no one.
+            StaysOn::TurnedOnBy(set_by) => conv.disappear_set_by == Some(*set_by),
+            StaysOn::No => false,
+        };
+        if stays { Ok(None) } else { self.change_time_tx(tx, conv, None, 0).await }
+    }
+
+    /// `chat.member.joined`: asked once more after the join
+    /// ([`Self::turn_off_for_tx`]), for an age that became known between the
+    /// question and the join: [`Self::on_age_known`] did not find them in it yet.
     pub(crate) async fn on_member_joined(&self, joined: MemberJoined) -> AppResult<()> {
         if joined.user_id == self.bot_id().await? {
             return Ok(());
@@ -289,7 +351,7 @@ impl Chat {
         if locked.disappear_set_by != conv.disappear_set_by {
             return Ok(());
         }
-        self.change_time_tx(tx, &mut locked, None, 0).await
+        self.change_time(tx, &mut locked, None, 0).await
     }
 
     // ───────────────────────────── the job ─────────────────────────────

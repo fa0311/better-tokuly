@@ -235,6 +235,7 @@ fn push_job(
         call: request.call,
         ttl_seconds: request.ttl_seconds,
         tells_where: request.tells_where.clone(),
+        quoting: request.quoting.clone(),
         created_at: event.occurred_at,
     }
 }

@@ -9174,6 +9174,7 @@ dependencies = [
  "parking_lot 0.13.0",
  "protovalidate-buffa",
  "redis",
+ "reqwest 0.13.5",
  "serde",
  "serde_json",
  "sqlx",

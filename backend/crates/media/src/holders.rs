@@ -20,12 +20,18 @@
 //! content comes from `crate::gate`): a picture the classifier flagged is a
 //! moderation case once somebody means it for people who did not choose to see
 //! it, and none while it only goes to chosen ones (`crate::screening`).
+//!
+//! And until when it shows it ([`attach_until`]). The database keeps on the
+//! asset whether everything that shows it has an end (`media_assets.timed`, by a
+//! trigger on the holders). Attaching and withdrawing have its objects follow at once; when a
+//! detach changes it, the sweep of the next minute does (`crate::screening::placement`).
+use chrono::{DateTime, Utc};
 use sqlx::{Acquire, PgConnection, PgExecutor, Postgres};
 use tokuly_core::prelude::*;
 
 use crate::{
     gate::{Shown, being_checked, forbidden},
-    screening,
+    screening::{self, placement},
 };
 
 /// Longest holder reference accepted.
@@ -51,7 +57,23 @@ pub async fn attach<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown) ->
 where
     A: Acquire<'a, Database = Postgres>,
 {
-    hold(db, asset_id, holder, shown, false).await
+    hold(db, asset_id, holder, shown, Some(None)).await
+}
+
+/// [`attach`] for content that is over at `ends_at` (`None`: it has no end).
+/// The addresses that whoever shows the content hands out stop answering at
+/// that moment, whether or not a job has run ([`crate::assets`], "Uploads with an end").
+pub async fn attach_until<'a, A>(
+    db: A,
+    asset_id: Uuid,
+    holder: &str,
+    shown: Shown,
+    ends_at: Option<DateTime<Utc>>,
+) -> AppResult<()>
+where
+    A: Acquire<'a, Database = Postgres>,
+{
+    hold(db, asset_id, holder, shown, Some(ends_at)).await
 }
 
 /// Records that `holder` keeps the files of the asset without showing them to
@@ -61,7 +83,7 @@ pub async fn keep<'a, A>(db: A, asset_id: Uuid, holder: &str) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
 {
-    hold(db, asset_id, holder, Shown::CHOSEN, true).await
+    hold(db, asset_id, holder, Shown::CHOSEN, None).await
 }
 
 /// The content behind each of `holders` is over for good: from now on they
@@ -76,19 +98,16 @@ pub async fn withdraw(conn: &mut PgConnection, holders: &[String]) -> AppResult<
         .bind(holders)
         .execute(&mut *conn)
         .await?;
-    let withdrawn: Vec<Uuid> = sqlx::query_scalar(
+    sqlx::query(
         "UPDATE media_assets a SET withdrawn_at = now()
          WHERE id = ANY($1) AND withdrawn_at IS NULL AND deleted_at IS NULL
-           AND NOT EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND NOT h.keeps)
-         RETURNING id",
+           AND NOT EXISTS (SELECT 1 FROM media_asset_holders h WHERE h.asset_id = a.id AND NOT h.keeps)",
     )
     .bind(&assets)
-    .fetch_all(&mut *conn)
+    .execute(&mut *conn)
     .await?;
-    for asset_id in withdrawn {
-        screening::hold_changed(&mut *conn, asset_id).await?;
-    }
-    Ok(())
+    // Also of those that only content with an end shows from now on.
+    placement::follow(conn, &assets).await
 }
 
 /// What `from` holds is kept by `to` from now on, without a moment in between
@@ -131,11 +150,20 @@ async fn lock_held_by(conn: &mut PgConnection, holders: &[String]) -> AppResult<
     .await?)
 }
 
-async fn hold<'a, A>(db: A, asset_id: Uuid, holder: &str, shown: Shown, only_keeps: bool) -> AppResult<()>
+/// `shows_until`: `None` for a holder that only keeps the files, otherwise until when it shows the asset.
+async fn hold<'a, A>(
+    db: A,
+    asset_id: Uuid,
+    holder: &str,
+    shown: Shown,
+    shows_until: Option<Option<DateTime<Utc>>>,
+) -> AppResult<()>
 where
     A: Acquire<'a, Database = Postgres>,
 {
     check_holder(holder)?;
+    let only_keeps = shows_until.is_none();
+    let ends_at = shows_until.flatten();
     let mut tx = db.begin().await?;
     let asset: Option<(bool, bool)> = sqlx::query_as(
         "SELECT status IN (3, 5) AND screening_since IS NOT NULL, held_at IS NOT NULL FROM media_assets
@@ -151,7 +179,7 @@ where
         return Err(being_checked());
     }
     let added = sqlx::query(
-        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps) VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO media_asset_holders (asset_id, holder, open, unnamed, keeps, ends_at) VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (asset_id, holder) DO NOTHING",
     )
     .bind(asset_id)
@@ -159,6 +187,7 @@ where
     .bind(shown.open)
     .bind(shown.unnamed)
     .bind(only_keeps)
+    .bind(ends_at)
     .execute(&mut *tx)
     .await?
     .rows_affected()
@@ -173,17 +202,20 @@ where
             .await?;
     } else {
         sqlx::query(
-            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5 WHERE asset_id = $1 AND holder = $2",
+            "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6
+             WHERE asset_id = $1 AND holder = $2",
         )
         .bind(asset_id)
         .bind(holder)
         .bind(shown.open)
         .bind(shown.unnamed)
         .bind(only_keeps)
+        .bind(ends_at)
         .execute(&mut *tx)
         .await?;
     }
     screening::settle(&mut tx, asset_id, None).await?;
+    placement::follow(&mut tx, &[asset_id]).await?;
     tx.commit().await?;
     Ok(())
 }

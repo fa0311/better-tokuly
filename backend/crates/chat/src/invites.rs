@@ -39,6 +39,7 @@ use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
     conversations::{ensure_group, icon_holder, not_allowed},
+    disappearing::StaysOn,
     events::{MEMBER_JOINED, MemberJoined},
     model::{ConversationRow, MEMBER, MemberRow, SystemPayload, role},
     notices,
@@ -188,7 +189,7 @@ pub(crate) enum Joined {
 /// What a committed join leaves to push.
 struct Admitted {
     member: MemberRow,
-    posted: Posted,
+    posted: Vec<Posted>,
 }
 
 impl Chat {
@@ -632,7 +633,7 @@ impl Chat {
     /// has room): the row, the count, the line in the conversation and the
     /// event, and that they came by `invite_id`, whose use is spent already.
     /// `added_by` is the manager who approved them; `None` when the invite
-    /// let them in by itself.
+    /// let them in by itself. `stays_on` was asked before the lock.
     async fn admit_tx(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -640,6 +641,7 @@ impl Chat {
         user_id: Uuid,
         invite_id: Uuid,
         added_by: Option<Uuid>,
+        stays_on: &StaysOn,
     ) -> AppResult<Admitted> {
         ensure!(
             conv.member_count < self.cfg.max_group_members,
@@ -678,7 +680,8 @@ impl Chat {
                 .targets([user_id]),
             None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_JOINED, Some(user_id)),
         };
-        let posted = self.post(tx, conv, Draft::system(payload)).await?;
+        let mut posted = vec![self.post(tx, conv, Draft::system(payload)).await?];
+        posted.extend(self.turn_off_for_tx(tx, conv, stays_on).await?);
         events::emit(
             &mut **tx,
             MEMBER_JOINED,
@@ -695,7 +698,9 @@ impl Chat {
         let conversation_id = admitted.member.conversation_id;
         self.push_conversation_shared(conversation_id).await;
         self.push_conversation_to(conversation_id, admitted.member.user_id).await;
-        self.announce(&admitted.posted).await;
+        for posted in &admitted.posted {
+            self.announce(posted).await;
+        }
     }
 
     /// Waits for the others that join this group right now, so that a class
@@ -754,6 +759,7 @@ impl Chat {
                 core.cache.rate_limit(&key, ASKS_PER_DAY, Duration::from_secs(86_400)).await?;
                 asking = true;
             }
+            let stays_on = self.stays_on_with(conversation_id, &[user_id]).await?;
 
             let mut tx = core.db.begin().await?;
             let Some(mut conv) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
@@ -821,7 +827,7 @@ impl Chat {
                 tx.commit().await?;
                 return Ok(Joined::Requested);
             }
-            let admitted = self.admit_tx(&mut tx, &mut conv, user_id, invite.id, None).await?;
+            let admitted = self.admit_tx(&mut tx, &mut conv, user_id, invite.id, None, &stays_on).await?;
             tx.commit().await?;
             self.after_admitted(&admitted).await;
             return Ok(Joined::Member(Box::new(self.access(user_id, conversation_id).await?)));
@@ -947,6 +953,7 @@ impl Chat {
                 return Err(request_not_found());
             }
             decided.extend(new);
+            let stays_on = self.stays_on_with(conversation_id, &[target]).await?;
             let mut tx = core.db.begin().await?;
             let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
             let me =
@@ -972,7 +979,7 @@ impl Chat {
             .fetch_optional(&mut *tx)
             .await?;
             let invite_id = waiting.ok_or_else(request_not_found)?;
-            let admitted = self.admit_tx(&mut tx, &mut conv, target, invite_id, Some(user_id)).await?;
+            let admitted = self.admit_tx(&mut tx, &mut conv, target, invite_id, Some(user_id), &stays_on).await?;
             outbound::notify(&mut *tx, &notices::added_to_group(target, &approver, user_id, &conv)).await?;
             tx.commit().await?;
             self.after_admitted(&admitted).await;

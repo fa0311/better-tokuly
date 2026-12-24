@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0403_media_screening_attached.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0410_media_to_move_index.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -136,6 +136,7 @@ let shown = tokuly_media::assets::admit_held_by(core, "notes:note:<id>", &[], au
 
 tokuly_media::assets::attach(&mut *tx, asset_id, "notes:note:<id>", shown)  // idempotent
 tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // chosen people: no gate
+tokuly_media::assets::attach_until(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN, ends_at) // over at a moment
 tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", shown)          // its new audience
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
@@ -178,9 +179,9 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 ### Withdrawn assets
 
 What a public URL serves is served to whoever has it. Content that is over for good while its files are still kept (a
-message that [disappeared](chat.md#behaviour) and can still be reported, or was) calls `withdraw` with its holder: that
-holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and once no other holder
-shows the asset it is withdrawn (`media_assets.withdrawn_at`).
+chat message that was unsent or [disappeared](chat.md#behaviour), and is reported or still can be) calls `withdraw`
+with its holder: that holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and
+once no other holder shows the asset it is withdrawn (`media_assets.withdrawn_at`).
 
 - Its objects are put away under `held/` like those of a [held](#screening) asset, so every URL stops answering; the
   worker does it within seconds, the job `media.screening` within a minute if that failed.
@@ -189,6 +190,29 @@ shows the asset it is withdrawn (`media_assets.withdrawn_at`).
 - Evidence can still `keep` it, and the moderators of its case open it as they open a held one.
 - When its last holder lets go the janitor deletes it at its next sweep, without the lifetime of an unused upload; one
   that waits for its screening gets that first.
+
+### Uploads with an end
+
+Content that is shown until some time ([messages that disappear](chat.md#behaviour)) takes its uploads with it at that
+moment, whether or not a job has run. Nothing in the public bucket can end by the clock: the edge serves it without
+asking anybody. So:
+
+- The holder says until when it shows the asset (`attach_until`, `media_asset_holders.ends_at`). While everything that
+  shows an asset has an end, the asset is *timed* (`media_assets.timed`, kept by a trigger on the holders) and its
+  objects are put away under `held/`. The process that stored the content moves them right away (`settle_files`); the event
+  and the job `media.screening` do it if that process did not get to it. Something else that shows it without an end brings
+  them back. `settle_files` waits for a move that is under way, and the route looks in both places, so nobody misses a
+  file on its way.
+- What shows it hands out addresses that carry the end, `…/media/until/{end}/{signature}/{key}`
+  (`crates/media/src/timed.rs`), instead of the stored URLs: `refresh_attachments_until` for attachments,
+  `address_until` for a single picture. The route asks the database each time whether the end is ahead and something
+  still shows the asset, so a withdrawn or held one answers nothing either. The signature covers the asset and the end;
+  a player finds what a playlist lists beside it. Browsers keep a file for five minutes at most and never past the end;
+  shared caches keep nothing.
+- The uploader is given such addresses too. Whoever else asks for the asset by its ID gets nothing.
+- Files (`ASSET_KIND_FILE`) are never public. Their presigned addresses are signed for no longer than the content has
+  left.
+- Processing goes on: what the second step of a video writes follows the rest before the video is READY.
 
 ### Screening
 
@@ -414,7 +438,7 @@ None. The domains that own the content notify about it.
 ## Registrations
 
 - Object layout. Private bucket (presigned access only):
-  `originals/{asset_id}/…`, and `held/` with the renditions of held and withdrawn assets. Public media bucket: `img/`, `anim/`, `video/`
+  `originals/{asset_id}/…`, and `held/` with the renditions of held, withdrawn and timed assets. Public media bucket: `img/`, `anim/`, `video/`
   (HLS ladder, storyboard, preview, clip), `audio/`, `file/` under
   `{asset_id}/`; other domains write a few objects of their own (subtitles
   under `subtitles/<video_id>/`, official stamp art under `stamps/official/`)

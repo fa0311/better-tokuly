@@ -18,7 +18,7 @@ use crate::{
     events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MentionRef, MessageRow, msg, removed, request, role},
     render::View,
-    send::{Draft, message_holder, queue_link_preview},
+    send::{Draft, queue_link_preview, release_uploads},
     subjects,
 };
 
@@ -456,7 +456,7 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         sqlx::query("DELETE FROM chat_message_assets WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
-        assets::detach_holder(&mut *tx, &message_holder(message_id)).await?;
+        release_uploads(&mut tx, &[message_id]).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM chat_pins WHERE message_id = $1").bind(message_id).execute(&mut *tx).await?;
         // A deleted POV answer is gone like an expired one.
@@ -626,6 +626,7 @@ impl Chat {
         let info = page.finish(&mut rows, |row| (row.seq, row.position));
 
         let mut items: Vec<pb::SharedMedia> = Vec::with_capacity(rows.len());
+        let mut ends = Vec::with_capacity(rows.len());
         for row in rows {
             let attachments: Vec<tokuly_proto::media::Attachment> =
                 serde_json::from_value(row.attachments).unwrap_or_default();
@@ -633,6 +634,7 @@ impl Chat {
             let Some(attachment) = attachments.into_iter().find(|attachment| attachment.asset_id == asset_id) else {
                 continue;
             };
+            ends.push(row.expires_at);
             items.push(pb::SharedMedia {
                 message_id: row.message_id.to_string(),
                 seq: row.seq,
@@ -643,8 +645,10 @@ impl Chat {
                 ..Default::default()
             });
         }
-        assets::refresh_attachments(&self.core, items.iter_mut().filter_map(|item| item.attachment.as_option_mut()))
-            .await?;
+        let shown = items.iter_mut().zip(ends);
+        let attachments: Vec<_> =
+            shown.filter_map(|(item, end)| Some((item.attachment.as_option_mut()?, end))).collect();
+        assets::refresh_attachments_until(&self.core, attachments).await?;
         Ok((items, info))
     }
 

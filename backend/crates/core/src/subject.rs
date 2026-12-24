@@ -182,6 +182,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
+    /// What the subject says to `viewer` right now, for a push that quotes it
+    /// (`NotificationRequest::quoting`); `None` when it is not there for them
+    /// (any more). A domain whose words must not outlive the subject in copies
+    /// answers.
+    async fn words(&self, _id: Uuid, _viewer: Uuid) -> AppResult<Option<SubjectWords>> {
+        Ok(None)
+    }
+
     /// What is going on, at this moment, with a subject that [`Self::resolve`]
     /// just answered for `viewer`. Domains whose content happens at a time (a
     /// stream, a plan, an event, an audio room, a watch party) answer; the rest
@@ -219,6 +227,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
     async fn counter_changed(&self, _id: Uuid, _counter: &str, _delta: i64) -> AppResult<()> {
         Ok(())
     }
+}
+
+/// [`SubjectResolver::words`].
+#[derive(Debug, Clone)]
+pub struct SubjectWords {
+    pub text: Localized,
+    pub image_url: Option<String>,
 }
 
 #[derive(Default)]
@@ -288,6 +303,13 @@ impl Subjects {
             return Ok(());
         }
         Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))
+    }
+
+    /// What a subject, by type number, says to `viewer` right now (see
+    /// [`SubjectResolver::words`]).
+    pub async fn words(&self, subject: (i32, Uuid), viewer: Uuid) -> AppResult<Option<SubjectWords>> {
+        let Some(subject_type) = SubjectType::from_i32(subject.0) else { return Ok(None) };
+        self.resolver(subject_type)?.words(subject.1, viewer).await
     }
 
     /// Of `ids`, those everyone may open right now (see

@@ -59,6 +59,7 @@ pub mod screening;
 mod service;
 mod store;
 pub mod testing;
+mod timed;
 mod upload;
 mod weights;
 
@@ -215,12 +216,14 @@ impl Media {
     }
 
     /// The plain HTTP routes of this domain: the pictures of link previews
-    /// (`link_preview::image_proxy`). Mount them inside the auth layer, which
+    /// (`link_preview::image_proxy`), what other servers have to play
+    /// (`remote_av`), and uploads with an end (`timed`). Mount them inside the auth layer, which
     /// tells them the client's address.
     pub fn http_routes(&self) -> axum::Router {
         link_preview::image_proxy::routes(self.clone())
             .merge(link_preview::card_image::routes(self.clone()))
             .merge(remote_av::routes(self.clone()))
+            .merge(timed::routes(self.clone()))
     }
 
     /// Finds out which encoder encodes video, by trial encodes, and logs it

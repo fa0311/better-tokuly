@@ -7,7 +7,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{SubjectInfo, SubjectResolver, SubjectWords},
     text::excerpt,
 };
 use tokuly_identity::Identity;
@@ -146,6 +146,12 @@ pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
 }
 
 impl MessageSubjects {
+    /// Whether a message of the conversation is there for this account.
+    async fn seen_by(&self, row: &MessageRow, viewer: Uuid) -> AppResult<bool> {
+        let member = access::find_member(&self.core, row.conversation_id, viewer).await?;
+        Ok(member.is_some_and(|member| member.request_state != request::DECLINED && row.seq > member.history_from_seq))
+    }
+
     async fn lookup(&self, id: &str, viewer: Option<Uuid>, for_report: bool) -> AppResult<Option<SubjectInfo>> {
         let (Ok(message_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
         // A message that disappeared a moment ago can still be reported: whoever
@@ -161,10 +167,7 @@ impl MessageSubjects {
         if row.system().is_some_and(|system| system.is_notice()) {
             return Ok(None);
         }
-        let member = access::find_member(&self.core, row.conversation_id, viewer).await?;
-        let visible =
-            member.is_some_and(|member| member.request_state != request::DECLINED && row.seq > member.history_from_seq);
-        if !visible || (row.is_deleted() && !for_report) {
+        if !self.seen_by(&row, viewer).await? || (row.is_deleted() && !for_report) {
             return Ok(None);
         }
         let title = if for_report {
@@ -211,7 +214,7 @@ impl MessageSubjects {
             owner_id: row.sender_id.unwrap_or(NO_OWNER),
             title,
             path: format!("{}?message={}", notices::conversation_path(row.conversation_id), row.id),
-            image_url: render::thumbnail_of(&row, &Default::default()),
+            image_url: render::thumbnail_of(&self.core, &row, &Default::default()),
             interactions_enabled: false,
             own_replies: false,
         }))
@@ -226,6 +229,17 @@ impl SubjectResolver for MessageSubjects {
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.lookup(id, viewer, true).await
+    }
+
+    async fn words(&self, id: Uuid, viewer: Uuid) -> AppResult<Option<SubjectWords>> {
+        let Some(row) = access::find_message(&self.core, id).await? else { return Ok(None) };
+        if row.is_deleted() || !self.seen_by(&row, viewer).await? {
+            return Ok(None);
+        }
+        Ok(Some(SubjectWords {
+            text: notices::teaser(&row),
+            image_url: render::thumbnail_of(&self.core, &row, &Default::default()),
+        }))
     }
 
     /// The job that erases what disappeared and whoever unsends the message
