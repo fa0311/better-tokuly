@@ -2,7 +2,8 @@
 # Checks that tools/backup.sh and tools/restore.sh bring a deployment back: makes
 # an account, a note with an image, moves the media store to a directory of the host
 # (tools/data-dir.sh), backs up while the stack runs, deletes the data and .env (a new
-# machine), restores, and finds all of it again. Destroys the data of the
+# machine), restores, and finds all of it again. Then puts the database back to a minute between
+# two notes (tools/restore-database.sh). Destroys the data of the
 # stack it runs against, so it asks for that on the command line.
 #
 #   tools/ci/backup-roundtrip.sh --destroy-this-stack [<origin>]    default http://localhost
@@ -56,6 +57,9 @@ image_url="$(rpc tokuly.notes.v1.NoteService/GetNote "{\"noteId\":\"$note_id\"}"
 curl -fsS -o "$WORK/before" "$image_url" || fail "the note's image could not be fetched: $image_url"
 echo "@$handle, note $note_id, image $image_url"
 
+# From here on the database's log is archived too (the stack starts with it after the move).
+printf 'TOKULY_PITR=on\n' >>.env
+
 step "Move the media store to a directory of the host (tools/data-dir.sh)"
 # Outside $WORK: the stack goes on using it after this script.
 media_dir="$(mktemp -d)"
@@ -105,5 +109,23 @@ for _ in $(seq 1 60); do
 done
 [ "$hits" -gt 0 ] || fail "the search index was not rebuilt: @$handle is not found"
 echo "search finds @$handle again"
+
+step "The database at a minute between two notes"
+tools/backup.sh pitr drill
+# The restored database is a new one, with no base backup yet.
+tools/backup.sh
+note() { rpc tokuly.notes.v1.NoteService/CreateNote "{\"text\":\"$1\",\"visibility\":\"VISIBILITY_PUBLIC\"}" "$token" | jq -r .note.id; }
+earlier="$(note "before the minute")"
+sleep 2
+minute="$(date -u '+%F %T UTC')"
+sleep 2
+later="$(note "after the minute")"
+tools/restore-database.sh "$minute" --replace
+tools/ci/stack-up.sh
+token="$(rpc tokuly.identity.v1.AuthService/SignIn "{\"identifier\":\"$handle\",\"password\":\"$password\"}" | jq -r .accessToken)"
+[ "$(rpc tokuly.notes.v1.NoteService/GetNote "{\"noteId\":\"$earlier\"}" "$token" | jq -r .note.text)" = "before the minute" ] || fail "the note from before the minute is gone"
+status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$ORIGIN/api/tokuly.notes.v1.NoteService/GetNote" -H 'content-type: application/json' -H "authorization: Bearer $token" -d "{\"noteId\":\"$later\"}")"
+[ "$status" = 404 ] || fail "the note from after the minute is still there (HTTP $status)"
+echo "the note from before is there, the one from after is not"
 
 printf '\nThe backup came back.\n'

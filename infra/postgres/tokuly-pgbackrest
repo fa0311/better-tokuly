@@ -1,0 +1,327 @@
+#!/usr/bin/env bash
+# The database at any minute (docs/operate/backup.md, "The database at any minute"):
+# pgBackRest (https://pgbackrest.org) keeps base backups of the database and every segment
+# of its write-ahead log (WAL), encrypted, in a repository of its own beside restic's. Off
+# unless TOKULY_PITR=on. Runs in the `postgres` service, which archives the WAL, in
+# `backup`, which makes the base backups (`tokuly-backup run`), and in `restore`.
+#
+#   tokuly-pgbackrest serve <postgres …>        the entrypoint of `postgres`: starts it, archiving when that is on
+#   tokuly-pgbackrest archive <segment>         PostgreSQL's archive_command
+#   tokuly-pgbackrest fetch <cluster> <file> <to>   its restore_command
+#   tokuly-pgbackrest backup                    a base backup, then retention
+#   tokuly-pgbackrest info                      what the repository holds, and which times can be restored
+#   tokuly-pgbackrest forget <cluster>            deletes what is kept of a database that is no longer used
+#   tokuly-pgbackrest flush                     the WAL written so far goes to the repository now
+#   tokuly-pgbackrest check <time|latest> [--cluster <name>] [--timeline <n>]     whether that time can be restored
+#   tokuly-pgbackrest restore [--stopped] <time|latest> [--cluster <name>] [--timeline <n>]   puts the database's files there
+#   tokuly-pgbackrest settle                    after `restore`: waits until the database takes writes again
+#   tokuly-pgbackrest drill                     proves all of it on a database of its own, made and removed here
+#   tokuly-pgbackrest pgbackrest <arguments…>   pgBackRest itself
+#
+# Its name has pgBackRest's in it because pgBackRest looks for itself in the archive_command.
+#
+# <time> is anything `date` reads, with its zone: "2026-12-24 21:15 +09:00". Without one it is UTC.
+#
+# Each database cluster has its own stanza (pgBackRest's word), named after the identifier
+# PostgreSQL gave it: a database loaded anew from a dump, or a second server that was given
+# the same settings, never writes into the history of another.
+set -euo pipefail
+
+die() { echo "tokuly-pgbackrest: $*" >&2; exit 1; }
+
+export PGDATA="${PGDATA:-/var/lib/postgresql/18/docker}"
+# In the `postgres` service nothing else says who the superuser is.
+export PGUSER="${PGUSER:-${POSTGRES_USER:-postgres}}"
+keep_days="${TOKULY_PITR_KEEP_DAYS:-7}"
+# A repository that takes nothing must not fill the database's disk: past this much waiting
+# WAL PostgreSQL goes on without archiving it, and the next base backup starts a new history.
+queue_max=4GiB
+self="$(readlink -f "$0")"
+
+case "${TOKULY_PITR:-off}" in
+  on) on=yes ;;
+  off) on=no ;;
+  *) die "TOKULY_PITR is \"$TOKULY_PITR\": on or off" ;;
+esac
+
+# pgBackRest, told by its environment where the repository is and how it is kept.
+pgbackrest() {
+  [ -n "${TOKULY_BACKUP_PASSWORD:-}" ] || die "no TOKULY_BACKUP_PASSWORD: it encrypts the repository (tools/init-env.sh adds one)"
+  local settings=(
+    PGBACKREST_PG1_PATH="$PGDATA"
+    PGBACKREST_REPO1_CIPHER_TYPE=aes-256-cbc PGBACKREST_REPO1_CIPHER_PASS="$TOKULY_BACKUP_PASSWORD"
+    # Many small files are packed together, and of a changed file only the changed blocks are kept.
+    PGBACKREST_REPO1_BUNDLE=y PGBACKREST_REPO1_BLOCK=y
+    PGBACKREST_COMPRESS_TYPE=zst PGBACKREST_COMPRESS_LEVEL=3 PGBACKREST_PROCESS_MAX=2
+    PGBACKREST_REPO1_RETENTION_FULL_TYPE=time PGBACKREST_REPO1_RETENTION_FULL="$keep_days"
+    PGBACKREST_START_FAST=y PGBACKREST_ARCHIVE_PUSH_QUEUE_MAX="$queue_max"
+    PGBACKREST_LOG_LEVEL_FILE=off PGBACKREST_LOG_LEVEL_CONSOLE="${TOKULY_PITR_LOG_LEVEL:-warn}"
+  )
+  if [ -n "${TOKULY_PITR_S3_BUCKET:-}" ]; then
+    settings+=(
+      PGBACKREST_REPO1_TYPE=s3 PGBACKREST_REPO1_PATH="${TOKULY_PITR_S3_PATH:-/tokuly-pitr}"
+      PGBACKREST_REPO1_S3_BUCKET="$TOKULY_PITR_S3_BUCKET"
+      PGBACKREST_REPO1_S3_ENDPOINT="${TOKULY_PITR_S3_ENDPOINT:?set it in .env}"
+      PGBACKREST_REPO1_S3_REGION="${TOKULY_PITR_S3_REGION:-us-east-1}"
+      PGBACKREST_REPO1_S3_KEY="${TOKULY_PITR_S3_ACCESS_KEY:?set it in .env}"
+      PGBACKREST_REPO1_S3_KEY_SECRET="${TOKULY_PITR_S3_SECRET_KEY:?set it in .env}"
+      # What every S3-compatible store understands.
+      PGBACKREST_REPO1_S3_URI_STYLE=path
+    )
+  else
+    settings+=(PGBACKREST_REPO1_PATH="$directory")
+  fi
+  env "${settings[@]}" pgbackrest --no-config "$@"
+}
+directory="${TOKULY_PITR_REPOSITORY_DIR:-/pitr}"
+
+# The stanza of the database in PGDATA; nothing when there is none.
+cluster() {
+  [ -e "$PGDATA/global/pg_control" ] || return 0
+  LC_ALL=C pg_controldata "$PGDATA" | sed -n 's/^Database system identifier: *//p' | sed 's/^/tokuly-/'
+}
+info_json() { pgbackrest info --output=json; }
+
+# Everything but the start itself runs as the database's own user, who owns its files and
+# the repository's.
+as_postgres() {
+  if [ "$(id -u)" = 0 ]; then exec gosu postgres "$self" "$@"; fi
+}
+
+# ── Archiving ────────────────────────────────────────────────────────────────
+
+# The arguments that make PostgreSQL archive: a segment goes out when it is full, or after a
+# minute with anything in it, so at most the last minute is missing after a lost disk.
+archiving=(-c archive_mode=on -c "archive_command=$self archive \"%p\"" -c archive_timeout=60)
+
+serve() {
+  [ "$on" = yes ] || exec docker-entrypoint.sh "$@"
+  [ -n "${TOKULY_BACKUP_PASSWORD:-}" ] || die "TOKULY_PITR is on without a TOKULY_BACKUP_PASSWORD (tools/init-env.sh adds one)"
+  if [ -d "$directory" ] && [ "$(id -u)" = 0 ]; then chown postgres "$directory"; fi
+  exec docker-entrypoint.sh "$@" "${archiving[@]}"
+}
+
+archive() {
+  local stanza
+  stanza="$(cluster)"
+  pgbackrest --stanza="$stanza" archive-push "$1" && return
+  # The first segment of a cluster finds no stanza yet. Making one that is there changes nothing.
+  pgbackrest --stanza="$stanza" stanza-create && pgbackrest --stanza="$stanza" archive-push "$1"
+}
+
+flush() {
+  local segment archived
+  # A segment with nothing in it is not switched: the marker makes sure there is something.
+  segment="$(psql -XAtqd postgres -c "SELECT pg_walfile_name(pg_logical_emit_message(false, 'tokuly', 'flush'))")"
+  psql -XAtqd postgres -c "SELECT pg_switch_wal()" >/dev/null
+  for _ in $(seq 1 120); do
+    archived="$(psql -XAtqd postgres -c "SELECT coalesce(substr(last_archived_wal, 1, 24), '') >= '$segment' FROM pg_stat_archiver")"
+    [ "$archived" = t ] && return
+    sleep 1
+  done
+  die "the WAL is not archived after two minutes (docker compose logs postgres says why)"
+}
+
+# ── Base backups ─────────────────────────────────────────────────────────────
+
+backup() {
+  local stanza type=incr newest
+  stanza="$(cluster)"
+  [ -n "$stanza" ] || die "no database in $PGDATA"
+  pgbackrest --stanza="$stanza" stanza-create
+  # A full one every TOKULY_PITR_KEEP_DAYS days, which lets the one before go that many days
+  # later; in between, what changed.
+  newest="$(info_json | jq --arg s "$stanza" '[.[] | select(.name == $s) | .backup[] | select(.type == "full" and .error != true) | .timestamp.start] | max // 0')"
+  [ $(($(date +%s) - newest)) -lt $((keep_days * 86400 - 3600)) ] || type=full
+  pgbackrest --stanza="$stanza" --type="$type" backup
+  echo "  a $type base backup of $stanza"
+}
+
+info() {
+  pgbackrest info
+  info_json | jq -r '.[] | select(.backup | length > 0) |
+    "\(.name) can be restored to any time from \([.backup[] | .timestamp.stop] | min | todate) on."'
+}
+
+# delete_stanza <stanza>: every backup and all WAL of it.
+delete_stanza() {
+  # pgBackRest deletes only what it was told to stop writing.
+  pgbackrest --stanza="$1" stop
+  pgbackrest --stanza="$1" --force stanza-delete
+}
+
+forget() {
+  [ $# -eq 1 ] || die "which cluster? (tokuly-pgbackrest info)"
+  [ "$1" != "$(cluster)" ] || die "$1 is the database in use"
+  delete_stanza "$1"
+  echo "  $1 is deleted from the repository"
+}
+
+# ── Restoring ────────────────────────────────────────────────────────────────
+
+# plan <time|latest> [options]: sets stanza, target and arguments, or stops.
+plan() {
+  [ $# -ge 1 ] || die "which time? (or latest)"
+  local when="$1" epoch="" first timeline="" set
+  shift
+  stanza="" arguments=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --cluster) stanza="${2:?}"; shift 2 ;;
+      --timeline) timeline="${2:?}"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [ -n "$stanza" ] || stanza="$(cluster)"
+  # The volume is gone too: the cluster backed up last.
+  [ -n "$stanza" ] || stanza="$(info_json | jq -r 'map(select(.backup | length > 0)) | max_by(.backup[-1].timestamp.stop) | .name // empty')"
+  first="$(info_json | jq --arg s "$stanza" '[.[] | select(.name == $s) | .backup[] | .timestamp.stop] | min // empty')"
+  [ -n "$first" ] || die "the repository has no base backup of ${stanza:-any database} (tokuly-pgbackrest info)"
+  if [ "$when" = latest ]; then
+    target="the end of what was archived"
+  else
+    at_time
+  fi
+  case "$timeline" in
+    "") ;;
+    # PostgreSQL writes no history file for the first timeline, and pgBackRest cannot follow it by
+    # number: the newest base backup made on it is named, and recovery stays on that one's.
+    1)
+      set="$(info_json | jq -r --arg s "$stanza" --argjson t "${epoch:-9999999999}" '
+        [.[] | select(.name == $s) | .backup[] | select((.archive.start | startswith("00000001")) and .timestamp.stop < $t)]
+        | last // empty | .label')"
+      [ -n "$set" ] || die "no base backup from the first timeline is left"
+      arguments+=(--set="$set" --target-timeline=current)
+      ;;
+    *) arguments+=(--target-timeline="$timeline") ;;
+  esac
+}
+
+# The part of `plan` for a time: reads it and holds it against what is there.
+at_time() {
+  epoch="$(date -d "$when" +%s)" || die "cannot read the time \"$when\""
+  [ "$epoch" -gt "$first" ] || die "$(date -ud "@$epoch" '+%F %T UTC') is before the first base backup ended ($(date -ud "@$first" '+%F %T UTC'))"
+  [ "$epoch" -le "$(date +%s)" ] || die "$(date -ud "@$epoch" '+%F %T UTC') is in the future"
+  target="$(date -ud "@$epoch" '+%F %T+00')"
+  arguments+=(--type=time --target="$target" --target-action=promote)
+}
+
+restore() {
+  # Whoever knows that it is stopped says so: one that was killed leaves its mark behind.
+  if [ "${1:-}" = --stopped ]; then shift; rm -f "$PGDATA/postmaster.pid"; fi
+  plan "$@"
+  [ ! -e "$PGDATA/postmaster.pid" ] || die "the database runs, or was killed: stop it first, then restore --stopped …"
+  mkdir -p "$PGDATA" && chmod 700 "$PGDATA"
+  # A crash's leftovers are replaced too: every file is compared with the backup's and only
+  # what differs is fetched.
+  pgbackrest --stanza="$stanza" --delta --recovery-option=restore_command="$self fetch $stanza %f \"%p\"" "${arguments[@]}" restore
+  echo "  $stanza is back at $target; PostgreSQL replays the WAL when it starts"
+}
+
+settle() {
+  local state
+  for _ in $(seq 1 3600); do
+    state="$(psql -XAtqd postgres -c "SELECT pg_is_in_recovery()" 2>/dev/null || true)"
+    if [ "$state" = f ]; then
+      echo "  the database is back, on timeline $(psql -XAtqd postgres -c "SELECT timeline_id FROM pg_control_checkpoint()")"
+      return
+    fi
+    sleep 1
+  done
+  die "the database is still replaying after an hour"
+}
+
+# ── The drill ────────────────────────────────────────────────────────────────
+
+drill() {
+  local work id s3=no
+  work="$(mktemp -d)" id="$(date +%s)"
+  # A database (on a socket of its own: no port is taken) and a password of its own, and a repository of its own: a directory, or, when
+  # the settings name a bucket, another path of that bucket, so that the bucket is tried too.
+  export PGDATA="$work/data" PGHOST="$work" PGPORT=5432 PGUSER=postgres TOKULY_PITR=on
+  unset PGPASSWORD PGDATABASE
+  export TOKULY_PITR_REPOSITORY_DIR="$work/repository" TOKULY_BACKUP_PASSWORD="drill-$id"
+  if [ -n "${TOKULY_PITR_S3_BUCKET:-}" ]; then
+    s3=yes
+    export TOKULY_PITR_S3_PATH="/tokuly-pitr-drill-$id"
+  fi
+  directory="$TOKULY_PITR_REPOSITORY_DIR"
+  mkdir "$directory"
+  drill_dir="$work" drill_s3="$s3" drill_stanza=""
+  trap drill_end EXIT
+
+  local start=(pg_ctl -D "$PGDATA" -l "$work/log" -w -t 60)
+  local options="-p $PGPORT -c listen_addresses= -c unix_socket_directories=$work -c archive_mode=on -c 'archive_command=$self archive \"%p\"' -c archive_timeout=60"
+  local rows="SELECT coalesce(string_agg(id || ':' || body, ',' ORDER BY id), '') FROM notes"
+  sql() { psql -XAtqd postgres -v ON_ERROR_STOP=1 -c "$1"; }
+  same() { [ "$2" = "$3" ] || die "DRILL FAILED: $1 (expected $(wc -c <<<"$2") characters of rows, found $(wc -c <<<"$3"))"; echo "   ok: $1"; }
+
+  echo "== A database that archives its WAL, 1,000 rows, and a base backup"
+  initdb -D "$PGDATA" -U postgres -A trust --locale=C -E UTF8 >/dev/null
+  drill_stanza="$(cluster)"
+  "${start[@]}" -o "$options" start >/dev/null
+  sql "CREATE TABLE notes (id int PRIMARY KEY, body text)"
+  sql "INSERT INTO notes SELECT n, md5(n::text) FROM generate_series(1, 1000) n"
+  "$self" backup
+
+  echo "== 500 more rows, the time noted, then rows added, changed and deleted"
+  sql "INSERT INTO notes SELECT n, md5(n::text) FROM generate_series(1001, 1500) n"
+  sleep 1.1
+  local noted then_rows later_rows
+  noted="$(sql "SELECT date_trunc('second', clock_timestamp())")"
+  then_rows="$(sql "$rows")"
+  sleep 1.1
+  sql "INSERT INTO notes SELECT n, 'too late' FROM generate_series(1501, 1700) n"
+  sql "UPDATE notes SET body = 'overwritten' WHERE id <= 300"
+  sql "DELETE FROM notes WHERE id BETWEEN 400 AND 900"
+  later_rows="$(sql "$rows")"
+  echo "   noted: $noted"
+  "$self" flush
+
+  echo "== The database is killed and its files deleted"
+  "${start[@]}" -m immediate stop >/dev/null
+  rm -rf "$PGDATA"
+
+  echo "== Restored to the noted time"
+  if "$self" check "2001-01-01 00:00 UTC" 2>/dev/null; then die "DRILL FAILED: a time before the first backup was accepted"; fi
+  "$self" restore "$noted"
+  "${start[@]}" -o "$options" start >/dev/null
+  "$self" settle
+  same "exactly the rows of the noted time are there" "$then_rows" "$(sql "$rows")"
+  sql "INSERT INTO notes VALUES (9999, 'after the restore')"
+  "$self" backup
+
+  echo "== And back: the rows from after the noted time, along the first timeline"
+  "${start[@]}" -m fast stop >/dev/null
+  "$self" restore latest --timeline 1
+  "${start[@]}" -o "$options" start >/dev/null
+  "$self" settle
+  same "the rows from before the restore are not lost either" "$later_rows" "$(sql "$rows")"
+  "${start[@]}" -m fast stop >/dev/null
+  echo "The drill passed: $([ "$s3" = yes ] && echo "the bucket $TOKULY_PITR_S3_BUCKET" || echo "a directory") as the repository."
+}
+
+drill_end() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -s "$drill_dir/log" ]; then echo "-- PostgreSQL's log:" >&2; tail -n 20 "$drill_dir/log" >&2; fi
+  [ ! -e "$PGDATA/postmaster.pid" ] || pg_ctl -D "$PGDATA" -m immediate stop >/dev/null || true
+  if [ "$drill_s3" = yes ] && [ -n "$drill_stanza" ]; then
+    delete_stanza "$drill_stanza" || echo "left behind in the bucket: $TOKULY_PITR_S3_PATH" >&2
+  fi
+  rm -rf "$drill_dir"
+  exit "$status"
+}
+
+command="${1:-}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  serve) serve "$@" ;;
+  archive) archive "$@" ;;
+  # The stanza is named: during a restore the files say which cluster only once they are whole.
+  fetch) pgbackrest --stanza="$1" archive-get "$2" "$3" ;;
+  backup | info | forget | flush | settle | restore) as_postgres "$command" "$@"; "$command" "$@" ;;
+  check) as_postgres check "$@"; plan "$@"; echo "  $stanza can be restored to $target" ;;
+  drill) as_postgres drill; drill ;;
+  pgbackrest) as_postgres pgbackrest "$@"; pgbackrest "$@" ;;
+  *) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' >&2; exit 2 ;;
+esac
