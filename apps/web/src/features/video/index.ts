@@ -10,7 +10,7 @@
  * Playing a processed upload — a short, a live archive, a clip — is the
  * `VideoPlayer`: adaptive HLS with the app's controls, keyboard and touch.
  *
- *   <VideoPlayer source={asset.video} subtitles={tracks} chapters={chapters} startAt={30} autoPlay />
+ *   <VideoPlayer source={asset.video} readAgain={playbackAgain(query)} subtitles={tracks} chapters={chapters} startAt={30} autoPlay />
  *
  * Channels are drawn by `#/components/identity`; `SubscribeButton` subscribes to one. A feature adds a tab to every channel
  * page (`/c/<handle>/<id>`) by default-exporting a `ChannelTab` from
@@ -19,10 +19,11 @@
  * `useMyChannels()` is the signed-in person's channels (the identities they
  * can post, stream and comment as), default first.
  */
-export { useMyChannels } from "./api";
+export { playbackAgain, useMyChannels } from "./api";
 export type { ChannelTab } from "./channel/tabs";
 export { formatClock, formatCount } from "./format";
 export { announceTrafficSource } from "./playback-session";
+export type { ReadAgain } from "./player/engine";
 export { type PlayerHandle, VideoPlayer, type VideoPlayerProps } from "./player/player";
 export { openSaveDialog } from "./save-target";
 export { SubscribeButton, type SubscribeButtonProps } from "./subscribe-button";

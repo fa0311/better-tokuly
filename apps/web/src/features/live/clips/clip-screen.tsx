@@ -25,7 +25,7 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement";
-import { VideoPlayer } from "#/features/video";
+import { playbackAgain, type ReadAgain, VideoPlayer } from "#/features/video";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -44,7 +44,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   return (
     <Page title={t("clip.pageTitle")} back="/live">
       {query.data ? (
-        <ClipView clip={query.data} />
+        <ClipView clip={query.data} readAgain={playbackAgain(query)} />
       ) : query.error && !isNotFound(query.error) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="live" />
       ) : (
@@ -54,7 +54,7 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   );
 }
 
-function ClipView({ clip }: { clip: live.Clip }) {
+function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }) {
   const { t, i18n } = useTranslation("live");
   const me = useMe();
   const navigate = useNavigate();
@@ -117,7 +117,13 @@ function ClipView({ clip }: { clip: live.Clip }) {
   return (
     <div data-testid="clip-page" data-status={clip.status}>
       {clip.status === ClipStatus.READY && clip.playback ? (
-        <VideoPlayer source={clip.playback} title={clip.title} autoPlay shortcuts />
+        <VideoPlayer
+          source={clip.playback}
+          readAgain={readAgain}
+          title={clip.title}
+          autoPlay
+          shortcuts
+        />
       ) : clip.playbackBlock !== video.PlaybackBlock.UNSPECIFIED ? (
         <ClipBlocked clip={clip} />
       ) : (

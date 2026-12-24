@@ -5,7 +5,7 @@ import { addChatMessages, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { EmptyState } from "#/components/ui/page";
-import { type PlayerHandle, VideoPlayer } from "#/features/video";
+import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, useGiftTiers, videoClient } from "./api";
@@ -119,6 +119,7 @@ export function ArchiveStage({
         <VideoPlayer
           ref={player}
           source={video.playback}
+          readAgain={playbackAgain(archive)}
           title={stream.summary?.title}
           shortcuts
           className="md:rounded-2xl"

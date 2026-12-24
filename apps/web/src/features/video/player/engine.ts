@@ -23,6 +23,8 @@ export interface MediaState {
   rate: number;
   /** The stream cannot be played (after recovery was tried). */
   failed: boolean;
+  /** After a failure: the addresses are being read again, or the stream is loading from them. */
+  retrying: boolean;
   levels: QualityLevel[];
   /** The chosen level; -1 lets the player adapt to the connection. */
   level: number;
@@ -36,6 +38,13 @@ export interface MediaSource {
   durationSeconds: number;
 }
 
+/**
+ * Reads again where the upload is: its addresses change when fewer people may see it. Answers
+ * `undefined` when there is nothing to play for this viewer any more, which the page then says in the
+ * player's place; rejects when it could not be read.
+ */
+export type ReadAgain = () => Promise<Pick<MediaSource, "hlsUrl" | "mp4Url"> | undefined>;
+
 export interface MediaControls {
   play(): Promise<void>;
   pause(): void;
@@ -46,7 +55,7 @@ export interface MediaControls {
   setMuted(muted: boolean): void;
   setRate(rate: number): void;
   setLevel(level: number): void;
-  /** Loads the stream again after a failure. */
+  /** Goes on after a failure, from the address the upload has now. */
   retry(): void;
 }
 
@@ -99,6 +108,7 @@ function bufferedEnd(video: HTMLVideoElement): number {
 export function useMediaEngine(
   video: RefObject<HTMLVideoElement | null>,
   source: MediaSource,
+  readAgain: ReadAgain,
   options: { startAt: number; autoPlay: boolean },
 ): [MediaState, MediaControls] {
   const hls = useRef<Hls | null>(null);
@@ -116,6 +126,7 @@ export function useMediaEngine(
     muted: stored(MUTED_KEY) === "1",
     rate: 1,
     failed: false,
+    retrying: false,
     levels: [],
     level: -1,
     playingLevel: -1,
@@ -147,6 +158,8 @@ export function useMediaEngine(
         () =>
           patch({
             ready: true,
+            failed: false,
+            retrying: false,
             duration:
               Number.isFinite(element.duration) && element.duration > 0
                 ? element.duration
@@ -184,22 +197,22 @@ export function useMediaEngine(
     ];
     for (const [name, listener] of listeners) element.addEventListener(name, listener);
 
+    const fail = () => patch({ failed: true, retrying: false });
     const playMp4 = () => {
       const mp4Url = stream?.mp4Url();
-      if (!mp4Url) return patch({ failed: true });
+      if (!mp4Url) return fail();
       element.src = mp4Url;
       if (startAt > 0) element.currentTime = startAt;
       begin();
     };
-    const onNativeError = () => patch({ failed: true });
     let resumeLoading = () => {};
 
     if (!hlsUrl) {
-      element.addEventListener("error", onNativeError);
+      element.addEventListener("error", fail);
       playMp4();
     } else if (playsHlsItself(element)) {
       // Browsers without Media Source Extensions (iPhones) play HLS themselves.
-      element.addEventListener("error", onNativeError);
+      element.addEventListener("error", fail);
       element.src = hlsUrl;
       if (startAt > 0)
         element.addEventListener("loadedmetadata", () => (element.currentTime = startAt), {
@@ -209,7 +222,7 @@ export function useMediaEngine(
     } else {
       const playMp4Instead = () => {
         if (disposed) return;
-        element.addEventListener("error", onNativeError);
+        element.addEventListener("error", fail);
         playMp4();
       };
       loadHls().then(({ default: HlsPlayer }) => {
@@ -245,7 +258,7 @@ export function useMediaEngine(
           } else {
             player.destroy();
             hls.current = null;
-            patch({ failed: true });
+            fail();
           }
         });
         player.loadSource(scriptUrl(hlsUrl));
@@ -256,7 +269,7 @@ export function useMediaEngine(
     return () => {
       disposed = true;
       for (const [name, listener] of listeners) element.removeEventListener(name, listener);
-      element.removeEventListener("error", onNativeError);
+      element.removeEventListener("error", fail);
       window.removeEventListener("online", resumeLoading);
       hls.current?.destroy();
       hls.current = null;
@@ -317,8 +330,15 @@ export function useMediaEngine(
     retry: () => {
       // Pick up where it broke off.
       initial.current = { startAt: element()?.currentTime || state.time, autoPlay: true };
-      setState((current) => ({ ...current, failed: false, waiting: false }));
-      setAttempt((count) => count + 1);
+      setState((current) => ({ ...current, retrying: true }));
+      readAgain().then(
+        (now) => {
+          // Another address comes with the next `source` and starts the stream by itself.
+          if (now?.hlsUrl === source.hlsUrl && (now.hlsUrl || now.mp4Url === source.mp4Url))
+            setAttempt((count) => count + 1);
+        },
+        () => setState((current) => ({ ...current, retrying: false })),
+      );
     },
   };
   return [state, controls];

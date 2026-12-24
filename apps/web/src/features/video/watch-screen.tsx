@@ -30,7 +30,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
-import { feedClient, playlistClient, useVideo, videoClient, videoKeys } from "./api";
+import { feedClient, playbackAgain, playlistClient, useVideo, videoClient, videoKeys } from "./api";
 import { audienceNote, Description } from "./description";
 import { formatCount } from "./format";
 import { visibilityOption } from "./labels";
@@ -69,7 +69,8 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const player = useRef<PlayerHandle>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const query = useVideo(videoId);
-  const item = query.data;
+  // Not theirs to see any more: what was read before it was narrowed does not stay.
+  const item = isNotFound(query.error) ? undefined : query.data;
   const summary = item?.summary;
   const [theatre, setTheatre] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
@@ -184,6 +185,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
               key={`${summary.id}:${replacedAt}`}
               ref={player}
               source={item.playback}
+              readAgain={playbackAgain(query)}
               title={summary.title}
               chapters={item.chapters}
               subtitles={item.subtitles}

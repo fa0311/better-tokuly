@@ -28,8 +28,16 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
-import { removeVideoEverywhere, storeVideo, useVideo, videoClient, videoKeys } from "../api";
+import {
+  playbackAgain,
+  removeVideoEverywhere,
+  storeVideo,
+  useVideo,
+  videoClient,
+  videoKeys,
+} from "../api";
 import { toLocalInput } from "../format";
+import type { ReadAgain } from "../player/engine";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
 import { AudienceFields } from "./audience-fields";
@@ -90,6 +98,7 @@ export function VideoEditorScreen({
       key={item.summary.id}
       item={item}
       videoKey={videoId}
+      readAgain={playbackAgain(query)}
       tab={tab}
       onTabChange={onTabChange}
     />
@@ -106,11 +115,13 @@ const DETAILS_REFUSALS = {
 function Editor({
   item,
   videoKey,
+  readAgain,
   tab,
   onTabChange,
 }: {
   item: video.Video;
   videoKey: string;
+  readAgain: ReadAgain;
   tab: EditorTab;
   onTabChange(tab: EditorTab): void;
 }) {
@@ -190,6 +201,7 @@ function Editor({
               key={item.replacedAt ? toMillis(item.replacedAt) : 0}
               ref={player}
               source={item.playback}
+              readAgain={readAgain}
               chapters={item.chapters}
               subtitles={item.subtitles}
               className="sticker rounded-card"
@@ -198,7 +210,7 @@ function Editor({
             <ProcessingCard item={item} asset={asset} />
           )}
           <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
-            <ThumbnailField video={item} videoKey={videoKey} />
+            <ThumbnailField video={item} videoKey={videoKey} readAgain={readAgain} />
           </FormSection>
           {item.studio?.replaceable && (
             <FormSection title={t("studio.replace.title")} lead={t("studio.replace.lead")}>

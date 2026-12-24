@@ -21,7 +21,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { type PlayerHandle, VideoPlayer } from "#/features/video";
+import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, useStream } from "../api";
 import { useArchiveVideo } from "../archive";
@@ -192,7 +192,12 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
   };
   return (
     <>
-      <VideoPlayer ref={player} source={video.playback} title={video.summary?.title} />
+      <VideoPlayer
+        ref={player}
+        source={video.playback}
+        readAgain={playbackAgain(query)}
+        title={video.summary?.title}
+      />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="secondary" size="sm" onClick={() => mark("start")}>
           {t("clip.markStart")}

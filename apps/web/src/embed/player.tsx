@@ -59,6 +59,15 @@ const sourceOf = ({ thing }: Given, recording: EmbedRecording) => ({
   poster: { url: thing.poster },
 });
 
+/**
+ * The server draws the page as the viewer may see it now: with the addresses of now, or saying that
+ * there is nothing to watch.
+ */
+const drawAgain = (): Promise<never> => {
+  window.location.reload();
+  return new Promise(() => {});
+};
+
 /** The player fills the frame, whatever its shape; the picture is contained in it. */
 const FILL = "aspect-auto h-full";
 
@@ -96,6 +105,7 @@ function Video({ given, recording }: { given: Given; recording: EmbedRecording }
     <VideoPlayer
       ref={player}
       source={source}
+      readAgain={drawAgain}
       title={given.title}
       header={headerOf(given)}
       chapters={recording.chapters}
@@ -136,6 +146,7 @@ function Short({ given, recording }: { given: Given; recording: EmbedRecording }
   return (
     <VideoPlayer
       source={source}
+      readAgain={drawAgain}
       title={given.title}
       header={headerOf(given)}
       autoPlay

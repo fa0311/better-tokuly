@@ -14,6 +14,7 @@ import { useUploadState } from "#/lib/upload-stage";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { storeVideo, videoClient } from "../api";
+import type { ReadAgain } from "../player/engine";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { imageUrl } from "../video-card";
 
@@ -50,11 +51,13 @@ function captureFrame(element: HTMLVideoElement): Promise<Blob> {
 export function ThumbnailField({
   video: item,
   videoKey,
+  readAgain,
 }: {
   /** Missing while its file is still going up: the room is there, and nothing can be pressed yet. */
   video: video.Video | undefined;
   /** The ID the video's query is keyed by. */
   videoKey: string;
+  readAgain: ReadAgain;
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
@@ -182,7 +185,12 @@ export function ThumbnailField({
             </>
           }
         >
-          <VideoPlayer ref={picker} source={item.playback} className="rounded-2xl" />
+          <VideoPlayer
+            ref={picker}
+            source={item.playback}
+            readAgain={readAgain}
+            className="rounded-2xl"
+          />
         </Dialog>
       )}
     </div>
