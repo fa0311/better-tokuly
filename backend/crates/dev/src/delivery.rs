@@ -25,6 +25,7 @@ use sha2::Sha256;
 use tokuly_core::{
     egress::{self, is_public},
     events,
+    host::Host,
     jobs::{self, EnqueueOptions, JobKind, Kind},
     keys::secure_eq,
     outbound::{self, Localized, NotificationRequest},
@@ -532,8 +533,11 @@ impl Dev {
             .fetch_optional(&mut *tx)
             .await?
             .flatten();
-        let host =
-            url::Url::parse(&webhook.url).ok().and_then(|url| url.host_str().map(str::to_owned)).unwrap_or_default();
+        let host = url::Url::parse(&webhook.url)
+            .ok()
+            .and_then(|url| Host::of(&url))
+            .map(|host| host.shown())
+            .unwrap_or_default();
         let notice = NotificationRequest::new(
             owner.unwrap_or(webhook.account_id),
             "dev.webhook_disabled",

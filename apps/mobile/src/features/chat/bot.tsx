@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import { botAgreementPoints, botHint, chatKeys, enableBot, putAnswer } from "@tokuly/core/chat";
+import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { Bot, ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -44,7 +45,7 @@ export function useEnableBot(done?: string) {
         ask: async (recipient) => {
           const yes = await confirm({
             title: t("bot.consent.title"),
-            description: t("bot.consent.lead", { recipient: recipient.name }),
+            description: t("bot.consent.lead", { recipient: shownName(recipient.name) }),
             points: botAgreementPoints(recipient).map((key) => t(key)),
             confirmLabel: t("bot.consent.agree"),
           });

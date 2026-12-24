@@ -186,18 +186,18 @@ it("sends an edited message again only to an agreed recipient, and the next tap 
   await show(<Message text="At six" />);
   expect(sent).toEqual(["translate:Anthropic", "translate:Anthropic"]);
 
-  route = { provider: ANTHROPIC, name: "proxy.example" };
+  route = { provider: ANTHROPIC, name: "xn--y8j6b9ett.xn--w8j2f.com" };
   await show(<Message text="At seven" />);
   expect(find("translation")).toBeNull();
   expect(find("question")).toBeNull();
   expect(sent).toHaveLength(2);
 
   await press("translate");
-  expect(find("question")?.textContent).toContain("proxy.example");
+  expect(find("question")?.textContent).toContain("とくりー.ゆき.com");
   expect(find("translation")).toBeNull();
   await press("yes");
   expect(find("translation")?.textContent).toContain("5時に駅で");
-  expect(sent.at(-1)).toBe("translate:proxy.example");
+  expect(sent.at(-1)).toBe("translate:xn--y8j6b9ett.xn--w8j2f.com");
 });
 
 it("asks each account of the browser itself", async () => {

@@ -8,6 +8,7 @@ import {
   botHint,
   enableBot,
 } from "@tokuly/core/chat";
+import { shownName } from "@tokuly/core/hosts";
 import { Bot, ChevronRight, MessageCircle } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -102,7 +103,7 @@ function useEnableBot(done?: string): {
         open={asked !== null}
         onOpenChange={(open) => !open && answer(false)}
         title={t("bot.consent.title")}
-        description={t("bot.consent.lead", { recipient: asked?.name ?? "" })}
+        description={t("bot.consent.lead", { recipient: shownName(asked?.name ?? "") })}
         confirmLabel={t("bot.consent.agree")}
         onConfirm={() => answer(true)}
       >
