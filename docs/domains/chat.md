@@ -221,6 +221,12 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
   of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes
   the ones that are gone; when two race, the server's order picks one.
+- **How long a commit is kept.** Until every signed-in device of the talk is past it: a device says which epoch its
+  stored state is at (`ReportEpoch`, `chat_mls_positions`), and a welcome says it for the device it adds. Commits
+  before the lowest epoch are deleted on the next report or commit, and by the hourly housekeeping when a session
+  ended. A talk keeps 4 MiB of commits at most (a commit is a few KiB), the oldest go first, and the newest always
+  stays, since it names the group's devices. A device whose next commit is gone joins the group anew, like one without
+  state: what it had read stays, what was sent while it was away is not readable there.
 - **Content.** Text, stamps, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
   ciphertext; edits and reactions are messages of their own marked `control` (no unread count, no notification);
   unsending is `DeleteMessage`, which drops the ciphertext and numbers the unsending (`chat_mls_unsent`). A device

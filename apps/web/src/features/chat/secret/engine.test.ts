@@ -21,6 +21,8 @@ class FakeServer {
   private welcomes = new Map<string, WelcomeIn>();
   private messages = new Map<string, WireMessage[]>();
   private claims = new Map<string, number>();
+  /** `<device>|<talk>` → the epoch it said it is at. */
+  readonly positions = new Map<string, number>();
   private unsent = new Map<string, string[]>();
   private seq = 0;
   private ids = 0;
@@ -50,6 +52,11 @@ class FakeServer {
 
   epoch(conversationId: string): number {
     return this.groups.get(conversationId)?.epoch ?? -1;
+  }
+
+  /** The ceiling was reached: only the newest commit is left. */
+  dropOldCommits(conversationId: string): void {
+    this.commits.set(conversationId, (this.commits.get(conversationId) ?? []).slice(-1));
   }
 
   serverMessages(conversationId: string): WireMessage[] {
@@ -136,6 +143,11 @@ class FakeServer {
             welcome: w.welcome,
           });
         return group.epoch;
+      },
+      reportEpoch: async (conversationId, deviceId, epoch) => {
+        this.group(conversationId, userId);
+        this.own(userId, deviceId);
+        this.positions.set(`${deviceId}|${conversationId}`, epoch);
       },
       listCommits: async (conversationId, fromEpoch) => {
         this.group(conversationId, userId);
@@ -562,5 +574,57 @@ describe("secret talk engine", () => {
     await sync(bob);
     expect(await texts(bob)).toEqual(["after"]);
     expect(JSON.stringify(await bob.store.list(""))).not.toContain("words");
+  });
+
+  it("says which epoch it is at, once it has stored it", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    expect([...server.positions.values()]).toEqual([1, 1]);
+    const bobPhone = await client(server, BOB, "b2", talk);
+    await bobPhone.engine.prepare();
+    await sync(alice);
+    // Bob's laptop has not read the last commit yet.
+    expect([...server.positions.values()]).toEqual([2, 1]);
+    await sync(bob);
+    await sync(bobPhone);
+    expect([...server.positions.values()]).toEqual([2, 2, 2]);
+  });
+
+  it("joins anew when the commits it needs are gone, and keeps what it had read", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    await say(alice, "read");
+    await sync(bob);
+
+    // Bob is away while devices come and go, for longer than the server keeps commits.
+    for (const session of ["b2", "b3"]) {
+      const phone = await client(server, BOB, session, talk);
+      await phone.engine.prepare();
+      await sync(alice);
+      server.signOut(session);
+      await sync(alice);
+    }
+    await say(alice, "missed");
+    server.dropOldCommits(talk);
+
+    expect(await sync(bob)).toBe("ready");
+    expect(await texts(bob)).toEqual(["read", "<before>"]);
+    await sync(alice);
+    await say(alice, "welcome back");
+    await sync(bob);
+    await say(bob, "hi");
+    await sync(alice);
+    expect(await texts(bob)).toEqual(["read", "<before>", "welcome back", "hi"]);
+    expect(await texts(alice)).toEqual(["read", "missed", "welcome back", "hi"]);
   });
 });

@@ -175,6 +175,20 @@ impl SecretTalkService for Chat {
         .await
     }
 
+    async fn report_epoch(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ReportEpochRequest>,
+    ) -> ServiceResult<ReportEpochResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            self.report_epoch(auth, parse_id(request.conversation_id)?, parse_id(request.device_id)?, request.epoch)
+                .await?;
+            ok(ReportEpochResponse::default())
+        })
+        .await
+    }
+
     async fn list_commits(
         &self,
         ctx: RequestContext,

@@ -100,6 +100,10 @@ const serverApi: SecretApi = {
         ).epoch,
       ),
     ),
+  reportEpoch: (conversationId, deviceId, epoch) =>
+    call(async () => {
+      await secretClient().reportEpoch({ conversationId, deviceId, epoch: BigInt(epoch) });
+    }),
   listCommits: (conversationId, fromEpoch) =>
     call(async () =>
       (
