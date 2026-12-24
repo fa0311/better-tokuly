@@ -4,6 +4,7 @@ use crate::common;
 
 use common::{Browser, Ext, start, unique};
 use serde_json::json;
+use tokuly_core::auth::ClientMeta;
 use tokuly_identity::IdentityConfig;
 use tokuly_proto::identity::*;
 use tokuly_testkit::TestUser;
@@ -444,4 +445,78 @@ async fn cookies_split_over_several_header_fields_keep_every_account() {
     assert_eq!(accounts.len(), 2, "{accounts:?}");
     assert_eq!(accounts[0]["user"]["id"], json!(user_id(&second.body)));
     assert_eq!(accounts[1]["user"]["id"], json!(user_id(&first.body)));
+}
+
+/// The answer to a switch never arrives: the browser still has the cookies from before it.
+#[tokio::test]
+async fn a_switch_whose_answer_was_lost_is_asked_again() {
+    let ext = start(IdentityConfig::default()).await;
+    let mut browser = Browser::new(&ext);
+    let first = browser.call("tokuly.identity.v1.AuthService/SignUp", None, sign_up_json(&unique("la"), false)).await;
+    let second = browser.call("tokuly.identity.v1.AuthService/SignUp", None, sign_up_json(&unique("lb"), true)).await;
+    let (a_id, b_id) = (user_id(&first.body), user_id(&second.body));
+    let b_token = second.body["accessToken"].as_str().unwrap().to_owned();
+    let to_a = json!({ "sessionId": first.body["sessionId"] });
+    let before = browser.jar.clone();
+    let lost = browser.call("tokuly.identity.v1.AuthService/SwitchAccount", Some(&b_token), to_a.clone()).await;
+    assert_eq!(lost.status, 200, "{}", lost.reason);
+    browser.jar = before;
+
+    let listed = browser.call("tokuly.identity.v1.AuthService/ListDeviceAccounts", None, json!({})).await;
+    assert_eq!(listed.body["accounts"].as_array().unwrap().len(), 2, "{}", listed.body);
+    let again = browser.call("tokuly.identity.v1.AuthService/SwitchAccount", Some(&b_token), to_a).await;
+    assert_eq!(again.status, 200, "{}", again.reason);
+    assert_eq!(user_id(&again.body), a_id);
+    assert_eq!(again.cookie("tokuly_rt"), lost.cookie("tokuly_rt"), "the same token as the lost answer had");
+    // The account that was left is still there, once.
+    let listed = browser.call("tokuly.identity.v1.AuthService/ListDeviceAccounts", None, json!({})).await;
+    let ids: Vec<&str> =
+        listed.body["accounts"].as_array().unwrap().iter().map(|a| a["user"]["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [a_id.as_str(), b_id.as_str()]);
+}
+
+/// The app parks an account with the token it holds, whose replacement it never got.
+#[tokio::test]
+async fn a_replaced_token_counts_for_a_parked_account_as_long_as_for_a_refresh() {
+    let ext = start(IdentityConfig::default()).await;
+    let parked = ext.app.user("parked").await.id;
+    let row = tokuly_identity::users::get(&ext.app.core, parked).await.unwrap();
+    // The app, as the calls below come from it.
+    let app = ClientMeta::default();
+    let issued = ext.identity.create_session(&row, None, &app).await.unwrap();
+    let (answer, _) = ext.identity.refresh_session(&issued.refresh_token, &app).await.unwrap();
+    let set = async |change: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE sessions SET {change} WHERE id = $1")))
+            .bind(issued.session_id)
+            .execute(&ext.app.core.db)
+            .await
+            .unwrap();
+    };
+    let listed = async |token: &str| {
+        let request = ListDeviceAccountsRequest { refresh_tokens: vec![token.to_owned()], ..Default::default() };
+        let answer: ListDeviceAccountsResponse =
+            ext.app.call("tokuly.identity.v1.AuthService/ListDeviceAccounts", None, &request).await.unwrap();
+        answer.accounts.len()
+    };
+    let switch = async |token: &str| {
+        let request = SwitchAccountRequest { refresh_token: token.to_owned(), ..Default::default() };
+        ext.app.call::<_, AuthResponse>("tokuly.identity.v1.AuthService/SwitchAccount", None, &request).await
+    };
+
+    set("parked_at = now()").await;
+    assert_eq!(listed(&issued.refresh_token).await, 1, "the replaced token");
+    assert_eq!(listed(&answer.refresh_token).await, 1, "the current one");
+    assert_eq!(switch(&issued.refresh_token).await.unwrap().refresh_token, answer.refresh_token);
+
+    // Once the answer was used a minute is left, as for a refresh.
+    set("parked_at = now(), rotation_used_at = now() - interval '50 seconds'").await;
+    assert_eq!(listed(&issued.refresh_token).await, 1);
+    set("rotation_used_at = now() - interval '61 seconds'").await;
+    assert_eq!(listed(&issued.refresh_token).await, 0);
+    assert_eq!(switch(&issued.refresh_token).await.unwrap_err().reason, "ACCOUNT_NOT_ON_DEVICE");
+    // Never from another client than the one that made the rotation.
+    set("rotation_used_at = NULL, rotated_by = 'app curl/'").await;
+    assert_eq!(listed(&issued.refresh_token).await, 0);
+    assert_eq!(switch(&issued.refresh_token).await.unwrap_err().reason, "ACCOUNT_NOT_ON_DEVICE");
+    assert_eq!(listed(&answer.refresh_token).await, 1, "asking ended nothing");
 }

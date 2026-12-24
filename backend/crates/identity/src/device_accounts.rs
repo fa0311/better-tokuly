@@ -63,7 +63,7 @@ use tokuly_proto::identity::{AuthResponse, DeviceAccount};
 
 use crate::{
     Identity,
-    sessions::{REFRESH_COOKIE, cookie_value},
+    sessions::{Presented, REFRESH_COOKIE, TokenState, cookie_value},
     totp::{self, SecondFactor},
     users::{self, UserRow},
 };
@@ -72,7 +72,7 @@ use crate::{
 pub const PARKED_COOKIE: &str = "tokuly_ra";
 const TOKEN_SEPARATOR: char = '~';
 
-/// A live session found by its current refresh token.
+/// A live session found by a refresh token its device can go on with.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct LiveSession {
     pub id: Uuid,
@@ -120,35 +120,39 @@ fn cookie_safe(token: &str) -> bool {
 }
 
 impl Identity {
-    /// The live (not revoked, not expired) sessions behind `tokens`, by their
-    /// current refresh token, in the order given; dead tokens are left out.
-    pub(crate) async fn live_sessions(&self, tokens: &[String]) -> AppResult<Vec<LiveSession>> {
+    /// The live (not revoked, not expired) sessions `tokens` can go on with
+    /// when the client behind `meta` presents them, in the order given: those
+    /// a refresh or a switch would take, a replaced one whose replacement may
+    /// have been lost included ([`TokenState::of`]). The others are left out.
+    pub(crate) async fn live_sessions(&self, tokens: &[String], meta: &ClientMeta) -> AppResult<Vec<LiveSession>> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            #[sqlx(flatten)]
+            tokens: TokenState,
+            #[sqlx(flatten)]
+            session: LiveSession,
+        }
         let tokens: Vec<&String> = tokens.iter().filter(|t| cookie_safe(t)).collect();
         if tokens.is_empty() {
             return Ok(Vec::new());
         }
         // Each under the current and the previous secret.
         let hashes: Vec<Vec<String>> = tokens.iter().map(|t| self.core.keys.token_hashes(t)).collect();
-        let rows: Vec<(String, LiveSession)> =
-            sqlx::query_as::<_, (String, Uuid, Uuid, Option<DateTime<Utc>>, Option<DateTime<Utc>>, DateTime<Utc>)>(
-                "SELECT refresh_hash, id, user_id, parked_at, mfa_at, last_active_at FROM sessions
-             WHERE refresh_hash = ANY($1) AND revoked_at IS NULL AND expires_at > now()",
-            )
-            .bind(hashes.concat())
-            .fetch_all(&self.core.db)
-            .await?
-            .into_iter()
-            .map(|(hash, id, user_id, parked_at, mfa_at, last_active_at)| {
-                (hash, LiveSession { id, user_id, parked_at, mfa_at, last_active_at, token: String::new() })
-            })
-            .collect();
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {}, id, user_id, parked_at, mfa_at, last_active_at FROM sessions
+             WHERE (refresh_hash = ANY($1) OR previous_refresh_hash = ANY($1)) AND revoked_at IS NULL AND expires_at > now()",
+            TokenState::COLUMNS
+        )))
+        .bind(hashes.concat())
+        .fetch_all(&self.core.db)
+        .await?;
         let mut seen = HashSet::new();
         Ok(tokens
             .iter()
             .zip(&hashes)
             .filter_map(|(token, hashes)| {
-                let (_, row) = rows.iter().find(|(h, _)| hashes.contains(h))?;
-                seen.insert(row.id).then(|| LiveSession { token: (*token).clone(), ..row.clone() })
+                let row = rows.iter().find(|row| row.tokens.of(hashes, meta) != Presented::Spent)?;
+                seen.insert(row.session.id).then(|| LiveSession { token: (*token).clone(), ..row.session.clone() })
             })
             .collect())
     }
@@ -191,7 +195,7 @@ impl Identity {
             let tokens = DeviceTokens::from_cookies(meta);
             let mut all: Vec<String> = tokens.active.iter().cloned().collect();
             all.extend(tokens.parked.iter().cloned());
-            let live = self.live_sessions(&all).await?;
+            let live = self.live_sessions(&all, meta).await?;
             let mut keep = Vec::new();
             for session in live {
                 if session.user_id == user.id {
@@ -257,7 +261,7 @@ impl Identity {
         } else {
             (native_parked.iter().take(self.cfg.device_account_limit.max(1) as usize).cloned().collect(), None)
         };
-        let mut live = self.live_sessions(&tokens).await?;
+        let mut live = self.live_sessions(&tokens, meta).await?;
         let mut rewritten = None;
         if let Some(cookie) = &web_cookie {
             let parked_live: Vec<String> =
@@ -333,13 +337,13 @@ impl Identity {
         let target_token = match &cookies {
             Some(cookies) => {
                 let wanted = parse_id(session_id).map_err(|_| not_on_device())?;
-                let live = self.live_sessions(&cookies.parked).await?;
+                let live = self.live_sessions(&cookies.parked, meta).await?;
                 live.into_iter().find(|s| s.id == wanted).map(|s| s.token).ok_or_else(not_on_device)?
             }
             None => native_token.to_owned(),
         };
         let target = self
-            .live_sessions(std::slice::from_ref(&target_token))
+            .live_sessions(std::slice::from_ref(&target_token), meta)
             .await?
             .into_iter()
             .next()
@@ -387,7 +391,7 @@ impl Identity {
             Some(cookies) => {
                 let mut rest: Vec<String> = cookies.active.iter().cloned().collect();
                 rest.extend(cookies.parked.iter().filter(|t| **t != target_token).cloned());
-                for session in self.live_sessions(&rest).await? {
+                for session in self.live_sessions(&rest, meta).await? {
                     if session.id == issued.session_id || session.user_id == user.id {
                         continue;
                     }
@@ -427,7 +431,7 @@ impl Identity {
         if meta.is_web {
             let cookies = DeviceTokens::from_cookies(meta);
             let wanted = parse_id(session_id).map_err(|_| not_on_device())?;
-            let live = self.live_sessions(&cookies.parked).await?;
+            let live = self.live_sessions(&cookies.parked, meta).await?;
             let target = live.iter().find(|s| s.id == wanted).ok_or_else(not_on_device)?;
             self.revoke_session(target.user_id, target.id).await?;
             self.log_security_event(target.user_id, "SIGN_OUT", meta, "", serde_json::json!({ "all": false })).await;
@@ -435,7 +439,7 @@ impl Identity {
             return Ok(Some(self.parked_cookie(&rest)));
         }
         let target =
-            self.live_sessions(&[native_token.to_owned()]).await?.into_iter().next().ok_or_else(not_on_device)?;
+            self.live_sessions(&[native_token.to_owned()], meta).await?.into_iter().next().ok_or_else(not_on_device)?;
         self.revoke_session(target.user_id, target.id).await?;
         self.log_security_event(target.user_id, "SIGN_OUT", meta, "", serde_json::json!({ "all": false })).await;
         Ok(None)

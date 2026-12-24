@@ -171,7 +171,10 @@ beside rotating refresh tokens.
   period, from another client, or with an older token, it is a replay: the session is revoked for
   everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
   the session (the database did not answer) leaves the browser its cookie.
-  Signing out with either token, the current or the replaced one, ends the session.
+  Signing out with either token, the current or the replaced one, ends the session. For the accounts of a device
+  (`ListDeviceAccounts`, `SwitchAccount`, `RemoveDeviceAccount`) a replaced token counts exactly as long as for a
+  refresh, so a lost answer to a switch is asked for again and no parked account drops off the device
+  (`TokenState::of` in `crates/identity/src/sessions.rs` decides it for all of them).
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made
