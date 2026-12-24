@@ -1399,7 +1399,7 @@ message MiniAppPerson {
   // other mini app, and new when the server secret is replaced.
   string app_user_id = 2;
   string name = 3;
-  // Empty for a minor and for people without a picture.
+  // Empty for people without a picture.
   string avatar_url = 4;
 }
 
