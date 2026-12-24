@@ -27,7 +27,7 @@ This rule comes before every other rule and every requirement in this repository
 
 | Topic | File |
 |---|---|
-| Product: audience, UI copy, minors, third parties, the app and the web | [`docs/product.md`](../product.md#rules) |
+| Product: audience, UI copy, one product for every age, third parties, the app and the web | [`docs/product.md`](../product.md#rules) |
 | Issues and pull requests: granularity, assigning, checks, screenshots (optional) | [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pull-requests) |
 | Docs: style, present state, each fact once | [`docs/develop/writing-docs.md`](../develop/writing-docs.md) |
 | Libraries before hand-written code | [`docs/develop/backend/domain.md`](../develop/backend/domain.md) |

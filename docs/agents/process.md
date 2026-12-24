@@ -18,6 +18,20 @@ the rest and review, each in its own worktree. The Mac agent works through issue
 - Speed is measured by what stays fixed, not by pull requests merged: a change that comes back as findings
   cost more than the one that took longer.
 
+## A requirement is questioned before it is built
+
+- The lead asks of every requirement that limits what a person may do, before writing a brief for it: who is
+  better off, is that the person Tokuly is for, and what does everybody else pay. A requirement that binds only
+  honest people, that needs a disguise to hold, or that makes the daily use of a high-school student with friends
+  worse is not built: the lead writes the simpler rule in the issue and builds that
+  ([`docs/product.md`](../product.md#rules), "One Tokuly for every age").
+- An issue's text is somebody's idea of a solution, an agent's often; it is not the owner's word. The same holds
+  for a line of product.md that no owner decision stands behind.
+- A rule of product.md changes by a decision (the owner's, or the lead's said to the owner in plain words), never
+  as the fix of a finding ([`review.md`](review.md#a-read-does-not-make-the-product-stricter)).
+- A brief for a read names what the change decides and what must hold. It does not tell the reader to play an
+  attacker against a rule, and it does not ask for limits.
+
 ## A rule is enforced once
 
 - An issue, a brief or a pull request about a rule names **the rule**, never a list of places. A list in an
@@ -64,8 +78,8 @@ completion does not wake them.
 
 - **A change to a decision in a risky area is read before it merges**, by someone who did not write it. What
   counts is what the change decides, not what it is near:
-  - who sees what: the server's rules for audiences, the visibility of a position, what a minor may see or be
-    shown as, blocks, and what a moderator may see;
+  - who sees what: the server's rules for audiences, the visibility of a position, blocks, and what a moderator
+    may see;
   - sign-in, sessions and permission checks;
   - anything that moves money;
   - a migration that rewrites or removes stored rows.

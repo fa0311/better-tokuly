@@ -31,6 +31,7 @@ use std::collections::{HashMap, HashSet};
 use connectrpc::RequestContext;
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
+    api_tokens::Scopes,
     events::Event,
     link_names::NamedLinks,
     outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
@@ -380,6 +381,10 @@ pub(crate) struct Reader {
     /// as [`Feed::learn_withheld`] asked. A list of other people's entries is
     /// shown only once it was asked about all of it.
     pub withheld: Vec<Uuid>,
+    /// What is on the map without an entry in the log goes to the reader only
+    /// as far as these scopes open it: an API token's own. `None`: all of it,
+    /// as the reader's own session has it.
+    pub beyond_log: Option<Scopes>,
 }
 
 impl Reader {
@@ -489,6 +494,7 @@ impl Feed {
                     locale: if language.is_empty() { "ja".to_owned() } else { language },
                     hidden: Vec::new(),
                     withheld: Vec::new(),
+                    beyond_log: None,
                 })
             }
         }
@@ -506,6 +512,7 @@ impl Feed {
             locale: locale.filter(|l| !l.is_empty()).unwrap_or_else(|| "ja".to_owned()),
             hidden,
             withheld: Vec::new(),
+            beyond_log: None,
         })
     }
 
@@ -876,7 +883,13 @@ mod tests {
     }
 
     fn reader(locale: &str, hidden: Vec<Uuid>) -> Reader {
-        Reader { viewer: Some(Uuid::now_v7()), locale: locale.to_owned(), hidden, withheld: Vec::new() }
+        Reader {
+            viewer: Some(Uuid::now_v7()),
+            locale: locale.to_owned(),
+            hidden,
+            withheld: Vec::new(),
+            beyond_log: None,
+        }
     }
 
     fn summary(id: Uuid, name: &str) -> UserSummary {

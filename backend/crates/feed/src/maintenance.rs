@@ -19,9 +19,10 @@ use crate::{
     Feed,
     events::{
         ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FetchSource, FetchSourceJob,
-        NOTE_EDITED, NoteEdited, RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED,
-        consumed_topics,
+        MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED,
+        USER_CREATED, USER_DELETED, consumed_topics,
     },
+    gone::MomentEvent,
     news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
     withdrawals,
 };
@@ -165,6 +166,10 @@ impl Feed {
     async fn follow(&self, event: &Event) -> AppResult<()> {
         match event.topic.as_str() {
             ACTIVITY_TOPIC => self.handle_activity_recorded(event).await.map(|_| ()),
+            MOMENT_POSTED => {
+                let posted: MomentEvent = event.data()?;
+                self.tell_moment(posted.owner_id, posted.moment_id).await
+            }
             USER_CREATED => self.handle_user_created(event).await.map(|_| ()),
             USER_DELETED => {
                 let deleted: UserRef = event.data()?;

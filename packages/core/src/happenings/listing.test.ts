@@ -94,21 +94,23 @@ describe("what an app holds", () => {
       happening("m", "mei"),
     ]);
     queryClient.setQueryData(mapKeys.happeningsIn("here"), [happening("a")]);
-    queryClient.setQueryData(
-      momentKeys.map,
-      create(moments.ListMapMomentsResponseSchema, {
-        moments: [
-          { id: "1", author: { id: "aoi" }, where: { id: "taken" } },
-          { id: "2", author: { id: "mei" }, where: { id: "taken2" } },
-        ],
-      }),
-    );
+    queryClient.setQueryData(momentKeys.friends, {
+      pages: [
+        create(moments.ListFriendMomentsResponseSchema, {
+          moments: [
+            { id: "1", author: { id: "aoi" }, where: { id: "taken" } },
+            { id: "2", author: { id: "mei" }, where: { id: "taken2" } },
+          ],
+        }),
+      ],
+      pageParams: [""],
+    });
     const held = (where: string) =>
       ids(queryClient.getQueryData<Listing>(mapKeys.happeningsIn(where)))?.flat();
     const placed = () =>
       queryClient
-        .getQueryData<moments.ListMapMomentsResponse>(momentKeys.map)
-        ?.moments.filter((moment) => moment.where)
+        .getQueryData<{ pages: moments.ListFriendMomentsResponse[] }>(momentKeys.friends)
+        ?.pages[0]?.moments.filter((moment) => moment.where)
         .map(({ id }) => id);
     return { queryClient, held, placed };
   };
@@ -120,7 +122,7 @@ describe("what an app holds", () => {
     expect(held("here")).toEqual(["new", "a"]);
   });
 
-  it("loses one thing everywhere, a moment only its place", () => {
+  it("loses one thing everywhere, a moment its own feature holds only its place", () => {
     const { queryClient, held, placed } = setUp();
     dropHappening(queryClient, "a");
     dropHappening(queryClient, "taken");

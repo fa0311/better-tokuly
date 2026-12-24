@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { moments } from "@tokuly/api";
+import { mapKeys } from "../map/keys";
 import { pushTo, reread } from "../query";
 import { momentKeys } from "./keys";
 import { applyVlogEvent } from "./vlog";
@@ -7,14 +8,13 @@ import { applyVlogEvent } from "./vlog";
 /**
  * The moment caches kept in step with what the caller does and what realtime
  * announces. Every change goes through the journal (`pushTo`), so a list read
- * in flight when it was pushed (read again on a Welcome, the map's refresh)
- * does not undo it: a deleted moment, or a person forgotten, does not come
+ * in flight when it was pushed (read again on a Welcome) does not undo it: a deleted moment, or a person forgotten, does not come
  * back. What only has to be read again is `reread`.
  */
 
 type FriendPages = InfiniteData<moments.ListFriendMomentsResponse>;
 
-/** `edit` applied to the friends' list and the map; a list it leaves as it was is not written. */
+/** `edit` applied to the friends' list; a list it leaves as it was is not written. */
 function editMoments(
   queryClient: QueryClient,
   edit: (list: moments.Moment[]) => moments.Moment[],
@@ -26,10 +26,6 @@ function editMoments(
     });
     return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
   });
-  pushTo<moments.ListMapMomentsResponse>(queryClient, momentKeys.map, (data) => {
-    const list = edit(data.moments);
-    return list === data.moments ? data : { ...data, moments: list };
-  });
 }
 
 /** The list without the moments `drop` picks; the same list when that is none. */
@@ -38,7 +34,7 @@ const without =
   (list: moments.Moment[]): moments.Moment[] =>
     list.some(drop) ? list.filter((moment) => !drop(moment)) : list;
 
-/** Applies `update` to a moment wherever it is cached: the friends' list, the map, the moment itself, the caller's own today. */
+/** Applies `update` to a moment wherever it is cached: the friends' list, the moment itself, the caller's own today. */
 export function patchMoment(
   queryClient: QueryClient,
   momentId: string,
@@ -58,7 +54,7 @@ export function patchMoment(
 
 /**
  * The caller posted their moment of the day: it is today's, and friends'
- * moments unlock (they are read again, now with their pictures).
+ * moments unlock (they are read again, now with their pictures), also on the map.
  */
 export function rememberPostedMoment(queryClient: QueryClient, moment: moments.Moment): void {
   pushTo<moments.GetTodayResponse>(queryClient, momentKeys.today, (today) => ({
@@ -69,12 +65,13 @@ export function rememberPostedMoment(queryClient: QueryClient, moment: moments.M
   }));
   // A new moment: nothing can be reading it yet.
   queryClient.setQueryData(momentKeys.moment(moment.id), moment);
-  void reread(queryClient, [momentKeys.friends, momentKeys.map, momentKeys.calendars]);
+  void reread(queryClient, [momentKeys.friends, momentKeys.calendars, mapKeys.happenings]);
 }
 
 /**
  * A moment is gone (deleted by its owner, taken down). When it was the
- * caller's own of the day, friends' moments lock again: the day stays used.
+ * caller's own of the day, friends' moments lock again and leave the map: the
+ * day stays used.
  */
 export function removeMoment(queryClient: QueryClient, momentId: string): void {
   editMoments(
@@ -89,7 +86,7 @@ export function removeMoment(queryClient: QueryClient, momentId: string): void {
     today.mine?.id === momentId ? { ...today, mine: undefined, unlocked: false } : today,
   );
   void reread(queryClient, [
-    ...(mine ? [momentKeys.today, momentKeys.friends, momentKeys.map] : []),
+    ...(mine ? [momentKeys.today, momentKeys.friends, mapKeys.happenings] : []),
     momentKeys.calendars,
   ]);
 }
@@ -117,21 +114,19 @@ export function setMyReaction(
   void reread(queryClient, [momentKeys.reactions(momentId)]);
 }
 
-/** Every moment in the cache: the friends' list, the map and the moments read one by one. */
+/** Every moment in the cache: the friends' list and the moments read one by one. */
 function cachedMoments(queryClient: QueryClient): moments.Moment[] {
   const friends = queryClient.getQueryData<FriendPages>(momentKeys.friends);
-  const map = queryClient.getQueryData<moments.ListMapMomentsResponse>(momentKeys.map);
   const details = queryClient.getQueriesData<moments.Moment>({ queryKey: momentKeys.moments });
   return [
     ...(friends?.pages.flatMap((page) => page.moments) ?? []),
-    ...(map?.moments ?? []),
     ...details.flatMap(([, moment]) => moment ?? []),
   ];
 }
 
 /**
  * After an unfriend or a block: that person's moments leave the friends'
- * list and the map — also those a read in flight brings — and nothing of
+ * list — also those a read in flight brings — and nothing of
  * them stays cached, reactions included.
  */
 export function forgetUserMoments(queryClient: QueryClient, userId: string): void {
@@ -179,11 +174,11 @@ export function applyMomentsEvent(
         posted: false,
         unlocked: false,
       }));
-      void reread(queryClient, [momentKeys.today, momentKeys.friends, momentKeys.map]);
+      void reread(queryClient, [momentKeys.today, momentKeys.friends, mapKeys.happenings]);
       break;
     case "friendPosted":
-      // Read as the caller may see it: locked or not, with or without its place.
-      void reread(queryClient, [momentKeys.friends, momentKeys.map]);
+      // Read as the caller may see it: locked or not. The map hears of it by itself (`FeedEvent.happened`).
+      void reread(queryClient, [momentKeys.friends]);
       break;
     case "deleted":
       removeMoment(queryClient, event.value.momentId);

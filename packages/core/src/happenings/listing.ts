@@ -130,7 +130,7 @@ export const happeningQueries = {
 };
 
 /** What to read again after a gap: on every Welcome and when the app comes to the front. */
-export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.storyReels, momentKeys.map];
+export const HAPPENING_KEYS = [mapKeys.happenings, mapKeys.storyReels];
 
 const whereOf = (happening: feed.Happening) => happening.activity?.where?.id;
 
@@ -180,7 +180,7 @@ function dropEntries(queryClient: QueryClient, gone: (entry: feed.Activity) => b
   });
 }
 
-/** {@link drop} everywhere, moments included: they have a list of their own. */
+/** {@link drop} everywhere, in what holds the thing itself too. */
 export function dropHappening(queryClient: QueryClient, whereId: string): void {
   if (!whereId) return;
   dropEntries(queryClient, isAt(whereId));
@@ -188,7 +188,7 @@ export function dropHappening(queryClient: QueryClient, whereId: string): void {
   dropWhere(queryClient, whereId);
 }
 
-/** {@link dropPerson} everywhere, moments included. */
+/** {@link dropPerson} everywhere, and the places in their moments. */
 export function dropHappeningsOf(queryClient: QueryClient, userId: string): void {
   if (!userId) return;
   dropEntries(queryClient, isBy(userId));

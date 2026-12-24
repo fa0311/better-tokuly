@@ -23,6 +23,7 @@ pub const USER_CREATED: &str = "identity.user.created";
 pub const USER_DELETED: &str = "identity.user.deleted";
 pub const CONTENT_REMOVED: &str = "admin.content.removed";
 pub const NOTE_EDITED: &str = "notes.note.edited";
+pub const MOMENT_POSTED: &str = "moments.moment.posted";
 
 /// Durable consumer name on the event stream.
 pub const CONSUMER_NAME: &str = "feed";
@@ -38,6 +39,7 @@ pub const TOPICS: &[&str] = &[
     CONTENT_REMOVED,
     RESTORED_TOPIC,
     NOTE_EDITED,
+    MOMENT_POSTED,
     RECAP_DELETED,
 ];
 

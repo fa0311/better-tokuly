@@ -29,14 +29,6 @@ export const momentQueries = {
     staleTime: 30_000,
   }),
 
-  /** Friends' moments with a place the caller may see; empty while locked. */
-  map: (client: Moments) => ({
-    queryKey: momentKeys.map,
-    queryFn: ({ signal }: { signal: AbortSignal }) => client().listMapMoments({}, { signal }),
-    persister: journal,
-    staleTime: 30_000,
-  }),
-
   moment: (client: Moments, momentId: string) => ({
     queryKey: momentKeys.moment(momentId),
     queryFn: async ({ signal }: { signal: AbortSignal }) =>
