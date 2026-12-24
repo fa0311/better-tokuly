@@ -30,14 +30,16 @@ use tokuly_core::{
 };
 use tokuly_identity::users;
 use tokuly_proto::{chat as pb, common::PageInfo};
-use tokuly_social::{InteractionKind, graph};
+use tokuly_social::{InteractionKind, graph, reachable::ReachAnswers as _};
 
 use crate::{
     Chat,
     access::{self, Audience, conversation_not_found},
     events::{CALL_ENDED, CALL_STARTED, CallEnded, CallStarted},
     livekit::{self, JOIN_TOKEN_TTL},
-    model::{CALL, CallRow, ConversationRow, ParticipantRow, call, call_end, kind, msg, muted_now, party, request},
+    model::{
+        CALL, CONV, CallRow, ConversationRow, ParticipantRow, call, call_end, kind, msg, muted_now, party, request,
+    },
     notices,
     send::Draft,
 };
@@ -330,7 +332,7 @@ impl Chat {
         user_id: Uuid,
         missed_only: bool,
         page: &Page,
-    ) -> AppResult<(Vec<CallRow>, PageInfo)> {
+    ) -> AppResult<(Vec<pb::Call>, PageInfo)> {
         let before: Option<Uuid> = page.decode()?;
         let mut rows: Vec<CallRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CALL} FROM chat_call_participants p JOIN chat_calls k ON k.id = p.call_id
@@ -349,7 +351,46 @@ impl Chat {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |call| call.id);
-        Ok((rows, info))
+        let again = self.callable_among(user_id, rows.iter().map(|call| call.conversation_id)).await?;
+        let mut calls = self.calls_to_proto(&rows).await?;
+        for (call, row) in calls.iter_mut().zip(&rows) {
+            call.can_call_again = again.contains(&row.conversation_id);
+        }
+        Ok((calls, info))
+    }
+
+    /// Those of `conversations` in which `user_id` may start a call, as
+    /// [`Chat::start_call`] decides: a direct one by what is told of the
+    /// other person, a group while they are in it.
+    async fn callable_among(
+        &self,
+        user_id: Uuid,
+        conversations: impl Iterator<Item = Uuid>,
+    ) -> AppResult<HashSet<Uuid>> {
+        let ids: Vec<Uuid> = conversations.collect::<HashSet<_>>().into_iter().collect();
+        if ids.is_empty() || self.livekit.is_none() {
+            return Ok(HashSet::new());
+        }
+        let convs: Vec<ConversationRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {CONV} FROM chat_conversations c JOIN chat_members m ON m.conversation_id = c.id
+             WHERE c.id = ANY($1) AND m.user_id = $2 AND m.request_state = $3"
+        )))
+        .bind(&ids)
+        .bind(user_id)
+        .bind(request::ACCEPTED)
+        .fetch_all(&self.core.db)
+        .await?;
+        let other = |conv: &ConversationRow| conv.other_of(user_id).filter(|_| conv.is_direct());
+        let others: Vec<Uuid> = convs.iter().filter_map(other).collect();
+        let reach = self.reach_of(user_id, &others).await?;
+        Ok(convs
+            .iter()
+            .filter(|conv| match other(conv) {
+                Some(other) => reach.get(&other).is_some_and(|reach| reach.calls),
+                None => conv.is_group(),
+            })
+            .map(|conv| conv.id)
+            .collect())
     }
 
     // ───────────────────────────── starting ─────────────────────────────

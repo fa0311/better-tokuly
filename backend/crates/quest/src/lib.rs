@@ -85,6 +85,7 @@ pub trait DirectChats: Send + Sync + 'static {
 
 pub struct QuestInner {
     pub core: Core,
+    pub identity: Identity,
     pub cfg: QuestConfig,
     /// Asked about direct conversations this domain has not seen opened.
     direct_chat_lookup: parking_lot::RwLock<Option<Arc<dyn DirectChats>>>,
@@ -145,6 +146,7 @@ impl Quest {
         core.exporters.register(Arc::new(export::QuestExporter::new(&core)));
         let quest = Self(Arc::new(QuestInner {
             core,
+            identity: identity.clone(),
             cfg,
             direct_chat_lookup: parking_lot::RwLock::new(None),
             keyspace: format!("quest:{keyspace}:"),

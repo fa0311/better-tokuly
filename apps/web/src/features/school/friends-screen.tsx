@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, toMillis } from "@tokuly/api";
+import { type common, errorReason, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { ChevronRight, Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
@@ -212,19 +213,11 @@ function FreePeriods() {
                       ) : (
                         <span className="flex flex-wrap gap-1.5">
                           {period.freeFriends.map((user) => (
-                            <button
+                            <FreeFriend
                               key={user.id}
-                              type="button"
-                              onClick={() => void openDirectChat(user.id)}
-                              aria-label={t("free.message", { name: nameOf({ user }) })}
-                              className="flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2.5 pl-1 text-sm font-bold"
-                            >
-                              <Avatar user={user} size="xs" />
-                              <span className="max-w-24 truncate">
-                                <UserName user={user} link={false} />
-                              </span>
-                              <MessageCircle className="size-3.5 text-ink-soft" />
-                            </button>
+                              user={user}
+                              reach={free.data?.reach[user.id]}
+                            />
                           ))}
                         </span>
                       )}
@@ -363,5 +356,39 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
         />
       )}
     </SchoolPage>
+  );
+}
+
+const FREE_FRIEND =
+  "flex h-8 items-center gap-1.5 rounded-full bg-brand-soft pr-2.5 pl-1 text-sm font-bold";
+
+/** A friend who is free in the same period; pressed, their conversation, where they take messages. */
+function FreeFriend({
+  user,
+  reach,
+}: {
+  user: common.UserSummary;
+  reach: common.PersonReach | undefined;
+}) {
+  const { t } = useTranslation("school");
+  const face = (
+    <>
+      <Avatar user={user} size="xs" />
+      <span className="max-w-24 truncate">
+        <UserName user={user} link={false} />
+      </span>
+    </>
+  );
+  if (!messageTo(user, reach, "web")) return <span className={FREE_FRIEND}>{face}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => void openDirectChat(user.id)}
+      aria-label={t("free.message", { name: nameOf({ user }) })}
+      className={FREE_FRIEND}
+    >
+      {face}
+      <MessageCircle className="size-3.5 text-ink-soft" />
+    </button>
   );
 }

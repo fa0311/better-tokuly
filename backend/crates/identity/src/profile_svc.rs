@@ -5,7 +5,10 @@ use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::{db, prelude::*};
 use tokuly_media::assets::image_from_json;
-use tokuly_proto::{common::UserSummary, identity::*};
+use tokuly_proto::{
+    common::{PersonReach, UserSummary},
+    identity::*,
+};
 
 use crate::{
     Identity, birthdays, extras, settings,
@@ -203,6 +206,24 @@ impl Identity {
         }
         Ok(out)
     }
+
+    /// Whether `viewer` may message and call each of `user_ids`, for an
+    /// answer that shows them: the same as the profile and the friend list
+    /// give (`tokuly_social::reachable`), for the whole list at once.
+    /// Everyone asked about is in it; the viewer, and whoever cannot be
+    /// reached, with neither.
+    pub async fn reach_of(
+        &self,
+        viewer: Uuid,
+        user_ids: &[Uuid],
+    ) -> AppResult<std::collections::HashMap<Uuid, PersonReach>> {
+        let mut out: std::collections::HashMap<_, _> =
+            user_ids.iter().map(|id| (*id, PersonReach::default())).collect();
+        for extension in self.profile_extensions() {
+            out.extend(extension.reach_of(viewer, user_ids).await?);
+        }
+        Ok(out)
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -303,12 +324,10 @@ impl ProfileService for Identity {
                 Some(viewer) => self.relationships_of(viewer, &ids).await?,
                 None => Default::default(),
             };
-            let mut reach = std::collections::HashMap::new();
-            if let Some(viewer) = viewer {
-                for extension in self.profile_extensions() {
-                    reach.extend(extension.reach_of(viewer, &ids).await?);
-                }
-            }
+            let mut reach = match viewer {
+                Some(viewer) => self.reach_of(viewer, &ids).await?,
+                None => Default::default(),
+            };
             let bots = crate::bots::bots_among(&self.core, &ids).await?;
             let hidden = match viewer {
                 Some(viewer) => self.hidden_among(viewer, &ids).await?,

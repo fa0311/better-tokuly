@@ -34,9 +34,12 @@ function server() {
       getUnreadCounts: async () => ({}),
       listFriends: async ({ query }: { query: string }) =>
         create(social.ListFriendsResponseSchema, {
-          friends: ["ren"]
+          friends: ["ren", "refuses"]
             .filter((handle) => handle.includes(query))
-            .map((handle) => ({ user: { id: handle, handle, displayName: handle } })),
+            .map((handle) => ({
+              user: { id: handle, handle, displayName: handle },
+              reach: { messages: handle !== "refuses", calls: false },
+            })),
         }),
       openDirect: async ({ userId }: { userId: string }) => ({
         conversation: group(`with-${userId}`, userId),

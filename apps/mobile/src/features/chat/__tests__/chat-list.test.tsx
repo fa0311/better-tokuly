@@ -68,9 +68,12 @@ beforeEach(() => {
       getUnreadCounts: async () => create(chat.GetUnreadCountsResponseSchema),
       listFriends: async ({ query }: { query: string }) =>
         create(social.ListFriendsResponseSchema, {
-          friends: ["aoi", "aoba"]
+          friends: ["aoi", "aoba", "aono"]
             .filter((handle) => handle.includes(query))
-            .map((handle) => ({ user: { id: handle, handle, displayName: handle } })),
+            .map((handle) => ({
+              user: { id: handle, handle, displayName: handle },
+              reach: { messages: handle !== "aono", calls: false },
+            })),
         }),
       openDirect,
       searchAllMessages,
@@ -112,6 +115,8 @@ test("a search finds the talks, and the friends without one, who open theirs", a
   expect(screen.queryByTestId("chat-swipe-with-ren")).toBeNull();
   // Aoi's talk is in the results already.
   expect(screen.queryByTestId("friend-aoi")).toBeNull();
+  // Aono takes no messages.
+  expect(screen.queryByTestId("friend-aono")).toBeNull();
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "d1" } }),
   );

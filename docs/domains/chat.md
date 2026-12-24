@@ -13,7 +13,8 @@ writing assistant and Tokuly Bot.
   (`tokuly_social::reach`: the recipient's privacy audience, blocks, and no adult stranger reaching a minor). A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
   A declined request stays declined. Whether the viewer may write to and call a person is told beside them
   (`PersonReach`, `src/reach.rs`): the policy and the request's state, by the functions `OpenDirect`, sending and `StartCall` decide with. In a
-  conversation the two already have, it says what is true of that conversation.
+  conversation the two already have, it says what is true of that conversation. `ListCalls` says of each call whether
+  another may be started there (`can_call_again`).
 - A group has a name, icon, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.
 - Invites to a group (`invites.rs`): a link, `/join/group/<code>`, and its QR code let people in who are nobody's

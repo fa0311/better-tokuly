@@ -17,7 +17,8 @@ import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { callClient, useCapabilities } from "../data";
 import { titleOf } from "../text";
-import { joinCall, startCall } from "./session";
+import { useCallAgain } from "./call-again";
+import { joinCall } from "./session";
 
 type Filter = "all" | "missed";
 
@@ -111,6 +112,10 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
                   : "call.summary.noAnswer",
             )
           : t("call.summary.declined");
+  const again = useCallAgain(call.conversationId, {
+    may: !live && call.canCallAgain,
+    video: call.video,
+  });
   const tint = missed ? colors.danger : colors["ink-soft"];
   return (
     <View testID="call-row" className="flex-row items-center gap-3 px-4 py-2.5">
@@ -144,26 +149,27 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           </View>
         </View>
       </Pressable>
-      {callsEnabled &&
-        (live ? (
-          <Button size="sm" onPress={() => void joinCall(queryClient, call)}>
-            {t("call.join")}
-          </Button>
-        ) : (
-          <Pressable
-            testID="call-back"
-            accessibilityRole="button"
-            accessibilityLabel={t("call.callBack", { name })}
-            onPress={() => void startCall(queryClient, call.conversationId, call.video)}
-            className="p-2"
-          >
-            {call.video ? (
-              <Video size={22} color={colors.ink} />
-            ) : (
-              <Phone size={22} color={colors.ink} />
-            )}
-          </Pressable>
-        ))}
+      {callsEnabled && live && (
+        <Button size="sm" onPress={() => void joinCall(queryClient, call)}>
+          {t("call.join")}
+        </Button>
+      )}
+      {again && (
+        <Pressable
+          testID="call-back"
+          accessibilityRole="button"
+          accessibilityLabel={t("call.callBack", { name })}
+          accessibilityHint={again.dimmed ? t("call.toast.busy") : undefined}
+          onPress={again.start}
+          className={`p-2 ${again.dimmed ? "opacity-55" : ""}`}
+        >
+          {call.video ? (
+            <Video size={22} color={colors.ink} />
+          ) : (
+            <Phone size={22} color={colors.ink} />
+          )}
+        </Pressable>
+      )}
     </View>
   );
 }

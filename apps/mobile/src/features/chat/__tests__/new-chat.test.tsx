@@ -28,15 +28,23 @@ beforeEach(() => {
   createGroup.mockImplementation(async () => ({ conversation: { id: "g1" } }));
   openDirect.mockImplementation(async () => ({ conversation: { id: "d1" } }));
   jest.mocked(profileClient).mockReturnValue({
-    searchUsers: async () => ({ results: [{ user: { id: "stranger", handle: "stranger" } }] }),
+    searchUsers: async () => ({
+      results: [
+        { user: { id: "stranger", handle: "stranger" }, reach: { messages: true, calls: false } },
+        { user: { id: "strange", handle: "strange" }, reach: { messages: false, calls: false } },
+      ],
+    }),
   } as never);
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listFriends: async ({ query }: { query: string }) =>
         create(social.ListFriendsResponseSchema, {
-          friends: ["aoi", "ren"]
+          friends: ["aoi", "ren", "refuses"]
             .filter((handle) => handle.includes(query))
-            .map((handle) => ({ user: { id: handle, handle } })),
+            .map((handle) => ({
+              user: { id: handle, handle },
+              reach: { messages: handle !== "refuses", calls: false },
+            })),
         }),
       createGroup,
       openDirect,
@@ -60,6 +68,8 @@ const show = (page: ReactElement) =>
 test("a tap on a friend opens the chat with them at once", async () => {
   await show(<NewChatScreen />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
+  // Who takes no message is not among them.
+  expect(screen.queryByTestId("pick-refuses")).toBeNull();
   await waitFor(() =>
     expect(router.replace).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "d1" } }),
   );
@@ -73,6 +83,7 @@ test("anyone is found by their handle; a group is a step of its own", async () =
   expect(router.push).toHaveBeenCalledWith("/new-group");
   await fireEvent.changeText(screen.getByTestId("new-chat-search"), "@stra");
   await fireEvent.press(await screen.findByTestId("pick-stranger"));
+  expect(screen.queryByTestId("pick-strange")).toBeNull();
   await waitFor(() => expect(openDirect).toHaveBeenCalledWith({ userId: "stranger" }));
   expect(screen.queryByTestId("pick-aoi")).toBeNull();
 });

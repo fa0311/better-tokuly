@@ -69,9 +69,10 @@ sqlx.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 tokuly-testkit.workspace = true
+buffa.workspace = true
 sha2.workspace = true
 hex.workspace = true
-tokuly-proto = { workspace = true, features = ["admin", "common", "dev", "geo", "media", "notes", "social"] }
+tokuly-proto = { workspace = true, features = ["admin", "common", "community", "dev", "geo", "media", "notes", "plans", "quest", "school", "social"] }
 chrono.workspace = true
 image.workspace = true
 reqwest.workspace = true

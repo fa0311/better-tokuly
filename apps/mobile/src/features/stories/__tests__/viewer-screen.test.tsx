@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, create, notes } from "@tokuly/api";
+import { Code, ConnectError, create, notes, social } from "@tokuly/api";
+import { mapKeys } from "@tokuly/core/map";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -79,6 +80,10 @@ function setUp() {
         },
       ],
     }),
+  ]);
+  // A friend who takes messages: a reply is one.
+  queryClient.setQueryData(mapKeys.friends, [
+    create(social.FriendSchema, { user: { id: "friend" }, reach: { messages: true } }),
   ]);
   return queryClient;
 }
@@ -170,6 +175,16 @@ describe("StoryViewerScreen", () => {
     await fireEvent.press(screen.getByTestId("story-reply-send"));
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("story-reply-input").props.value).toBe("");
+  });
+
+  it("offers no reply to a friend who takes no messages", async () => {
+    const queryClient = setUp();
+    queryClient.setQueryData(mapKeys.friends, [
+      create(social.FriendSchema, { user: { id: "friend" }, reach: { messages: false } }),
+    ]);
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    expect(screen.getByTestId("story-viewer")).toBeOnTheScreen();
+    expect(screen.queryByTestId("story-reply-input")).toBeNull();
   });
 
   it("offers to report someone else's story", async () => {

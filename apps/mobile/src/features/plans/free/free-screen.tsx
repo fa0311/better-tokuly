@@ -1,4 +1,5 @@
 import { plans, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import {
   freeBadge,
@@ -223,7 +224,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
           {t("free.answers.empty")}
         </Text>
       ) : (
-        answers.map(({ user, message, createdAt }) =>
+        answers.map(({ user, message, createdAt, reach }) =>
           user ? (
             <View
               key={user.id}
@@ -238,12 +239,14 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
                   {message || compactAge(i18n, toMillis(createdAt), now)}
                 </Text>
               </View>
-              <IconButton
-                testID={`free-answer-chat-${user.handle}`}
-                label={t("free.friend.chat")}
-                icon={<MessageCircle size={20} color={colors.ink} />}
-                onPress={() => void messageFriend(user.id)}
-              />
+              {messageTo(user, reach, "app") && (
+                <IconButton
+                  testID={`free-answer-chat-${user.handle}`}
+                  label={t("free.friend.chat")}
+                  icon={<MessageCircle size={20} color={colors.ink} />}
+                  onPress={() => void messageFriend(user.id)}
+                />
+              )}
               <IconButton
                 testID={`free-answer-plan-${user.handle}`}
                 label={t("free.friend.plan")}

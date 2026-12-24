@@ -54,6 +54,7 @@ pub use workers::SweepReport;
 
 pub struct SchoolInner {
     pub core: Core,
+    pub identity: Identity,
     pub cfg: SchoolConfig,
     /// Where [`School::set_clock`] stopped the clock, in milliseconds since
     /// the epoch; [`RUNNING`] while it follows the system clock.
@@ -86,6 +87,7 @@ impl School {
         cfg.validate()?;
         let school = Self(Arc::new(SchoolInner {
             core: core.clone(),
+            identity: identity.clone(),
             cfg,
             clock_stopped_at_ms: AtomicI64::new(RUNNING),
             clock_offset_ms: AtomicI64::new(0),

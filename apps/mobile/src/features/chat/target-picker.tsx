@@ -1,4 +1,5 @@
 import { chat, type common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { canWrite, isGroup, matchesQuery, peerOf } from "@tokuly/core/chat";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
@@ -53,8 +54,8 @@ export function TargetPicker({
       isGroup(conversation) ? [] : [peerOf(conversation, myId)?.id],
     ),
   );
-  const others = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user && !talkedTo.has(friend.user.id) ? [friend.user] : [],
+  const others = (friends.data?.friends ?? []).flatMap(({ user, reach }) =>
+    user && !talkedTo.has(user.id) && messageTo(user, reach, "app") ? [user] : [],
   );
   const full = selected.length >= limit;
   const isPicked = (key: string) => selected.some((chosen) => chosen.key === key);

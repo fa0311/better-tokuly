@@ -507,6 +507,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const pendingRequest = viewer?.requestState === chat.RequestState.PENDING;
   const writable = canWrite(conversation);
   // A POV is asked of the one other person, or of everyone in a group, by someone who may write there.
+  const canCall = callsEnabled && writable && accepted;
   const canAskPov = writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
 
@@ -771,7 +772,10 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
             group={group}
             readLabel={item.message.sender?.id === me.id ? readLabel(item.message) : undefined}
             pending={item.pending}
-            canCall={callsEnabled && writable && accepted}
+            canCall={canCall}
+            canCallAgain={
+              canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
+            }
             onLongPress={() => setMenuFor(item.message)}
             onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
             onShowReactions={() => setReactionsOf(item.message)}

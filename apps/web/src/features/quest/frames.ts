@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { AnyRouter } from "@tanstack/react-router";
 import { quest } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { applyQuestEvent, localized, loudness } from "@tokuly/core/quest";
 import type { TFunction } from "i18next";
 import { toast } from "sonner";
@@ -125,7 +126,7 @@ export function questCelebrations({
             toast.warning(t("live.streakExpiring", { name, count: streak.days }), {
               id,
               duration: 10_000,
-              action: {
+              action: messageTo(friend, streak.reach, "web") && {
                 label: t("live.sendMessage"),
                 onClick: () =>
                   void loadNow(() => import("#/features/chat"))

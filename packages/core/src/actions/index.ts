@@ -8,7 +8,15 @@
  * drawing, are each app's.
  */
 export { ABOUT, AFTER, nextStep, type Step, type Steps } from "./next";
-export { type Offers, offers, type Slot, SURFACES, type Surface } from "./offers";
+export {
+  callAgain,
+  messageTo,
+  type Offers,
+  offers,
+  type Slot,
+  SURFACES,
+  type Surface,
+} from "./offers";
 export {
   type Action,
   type Client,

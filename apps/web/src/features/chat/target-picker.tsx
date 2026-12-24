@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { canWrite, isGroup, peerOf } from "@tokuly/core/chat";
 import { Check } from "lucide-react";
 import { useState } from "react";
@@ -49,8 +50,8 @@ export function TargetPicker({
       isGroup(conversation) ? [] : [peerOf(conversation, myId)?.id],
     ),
   );
-  const others = (friends.data?.friends ?? []).flatMap((friend) =>
-    friend.user && !talkedTo.has(friend.user.id) ? [friend.user] : [],
+  const others = (friends.data?.friends ?? []).flatMap(({ user, reach }) =>
+    user && !talkedTo.has(user.id) && messageTo(user, reach, "web") ? [user] : [],
   );
   const targets: Target[] = [
     ...conversations.map((conversation) => ({ key: conversation.id, conversation })),
