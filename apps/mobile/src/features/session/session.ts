@@ -7,7 +7,7 @@ import { DEVICE_ID_KEY } from "#/platform/device";
 import { forgetPreviousInstall } from "#/platform/install";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
 import { FEATURE_SECURE_KEYS, runBeforeEnd, runBeforeLeave, runForget } from "#/seams/lifecycle";
-import { currentAccount } from "./account";
+import { type Account, accountsOnDevice, currentAccount } from "./account";
 import { forgetKept, rememberedAccount, rememberSession, sweepKept } from "./kept";
 import { withParkedTokens } from "./parked";
 import { usePendingLink } from "./routing";
@@ -36,9 +36,12 @@ function bindStore(nextGeneration = false): void {
   unbind?.();
   const session = api().session;
   unbind = session.subscribe((state) => {
+    const leaving = currentAccount();
     rememberSession(state);
     useSessionStore.setState({ state });
-    if (state.status === "signedOut" && state.setAside) void parkSetAside(state.setAside);
+    if (state.status === "signedOut" && state.setAside)
+      // At a start nobody was in use yet, and an earlier launch may have left something to take back.
+      void parkSetAside(leaving ?? { sessionId: state.setAside, userId: "", api: api() });
   });
   rememberSession(session.state);
   useSessionStore.setState((s) => ({
@@ -87,10 +90,7 @@ export async function startSession(): Promise<void> {
 /** What the device kept of accounts that are no longer on it goes (`./kept`). */
 async function sweepKeptFiles(): Promise<void> {
   try {
-    const ids = new Set(Object.keys(await parkedTokens()));
-    const current = activeSessionId();
-    if (current) ids.add(current);
-    sweepKept(ids);
+    sweepKept(await accountsOnDevice());
   } catch {
     // The next start sweeps.
   }
@@ -132,15 +132,18 @@ function park(sessionId: string): Promise<void> {
 /**
  * The account in use asks for its second factor before it goes on (`SessionState.setAside`): it
  * joins the parked ones, which the signed-out app offers to continue as. Until then its token
- * stays the active one, so a start in between comes here again.
+ * stays the active one, so a start in between comes here again. It leaves as on a switch, only
+ * that the server no longer listens to it: what the features could not tell stays owed.
  */
-async function parkSetAside(sessionId: string): Promise<void> {
+async function parkSetAside(account: Account): Promise<void> {
   try {
     await withParkedTokens(async () => {
       // A switch or a sign-in on its way went through meanwhile, and dealt with the token.
       if (activeSessionId()) return;
-      await park(sessionId);
-      await startOver(null);
+      await park(account.sessionId);
+      await runBeforeLeave(account);
+      // Somebody may have signed in while the features took their leave.
+      if (!activeSessionId()) await startOver(null);
     });
   } catch (error) {
     console.warn("Could not set the account aside; the next start tries again.", error);

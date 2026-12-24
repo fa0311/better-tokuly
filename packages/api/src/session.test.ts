@@ -553,6 +553,16 @@ describe("Session", () => {
       expect(store.token).toBe(held);
     });
 
+    it("changes nothing when an older server asks for the second factor without saying whose", async () => {
+      const store = inUse();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      fake.switchAnswer = async () => create(AuthResponseSchema, { mfaRequired: true });
+      expect(await session.refresh()).toBe(false);
+      expect(session.state.status).toBe("signedIn");
+      expect(store.token).toBe(held);
+    });
+
     it("stays signed in while the switch is not answered, and is tried again", async () => {
       const store = inUse();
       const { fake, session } = await parked(store);

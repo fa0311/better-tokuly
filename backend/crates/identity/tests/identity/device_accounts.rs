@@ -518,6 +518,37 @@ async fn the_account_before_a_switch_whose_answer_was_lost_is_taken_back() {
     assert_eq!(parked(&ext, &b_id).await, [false]);
 }
 
+/// Two tabs of the browser find the account parked at the same time.
+#[tokio::test]
+async fn two_tabs_that_take_an_account_back_at_once_keep_both_accounts() {
+    let ext = start(IdentityConfig::default()).await;
+    let mut browser = Browser::new(&ext);
+    let first = browser.call("tokuly.identity.v1.AuthService/SignUp", None, sign_up_json(&unique("wa"), false)).await;
+    let second = browser.call("tokuly.identity.v1.AuthService/SignUp", None, sign_up_json(&unique("wb"), true)).await;
+    let (a_id, b_id) = (user_id(&first.body), user_id(&second.body));
+    let before = browser.jar.clone();
+    let to_a = json!({ "sessionId": first.body["sessionId"] });
+    let lost = browser.call("tokuly.identity.v1.AuthService/SwitchAccount", None, to_a).await;
+    assert_eq!(lost.status, 200, "{}", lost.reason);
+
+    let (mut one, mut two) = (Browser::new(&ext), Browser::new(&ext));
+    (one.jar, two.jar) = (before.clone(), before);
+    let (a, b) = tokio::join!(
+        one.call("tokuly.identity.v1.AuthService/SwitchAccount", None, json!({})),
+        two.call("tokuly.identity.v1.AuthService/SwitchAccount", None, json!({})),
+    );
+    assert_eq!((a.status, b.status), (200, 200), "{} {}", a.reason, b.reason);
+    // Whichever answer the browser keeps the cookies of.
+    for tab in [&mut one, &mut two] {
+        let refreshed = tab.call("tokuly.identity.v1.AuthService/RefreshToken", None, json!({})).await;
+        assert_eq!(user_id(&refreshed.body), b_id, "{}", refreshed.reason);
+        let listed = tab.call("tokuly.identity.v1.AuthService/ListDeviceAccounts", None, json!({})).await;
+        assert_eq!(listed.body["accounts"].as_array().unwrap().len(), 2);
+    }
+    assert_eq!(parked(&ext, &a_id).await, [true]);
+    assert_eq!(parked(&ext, &b_id).await, [false]);
+}
+
 /// The same with a stale second factor: the account is offered on the sign-in screen, by its session.
 #[tokio::test]
 async fn taking_an_account_back_asks_for_its_second_factor_when_stale() {
@@ -560,6 +591,9 @@ async fn an_app_that_takes_an_account_back_parks_the_others_it_holds() {
         ext.identity.create_session(&row, None, &app).await.unwrap()
     };
     let (a_issued, b_issued) = (session(a).await, session(b).await);
+    // Somebody else's session, of which only the ID is known.
+    let other = session(ext.app.user("elsewhere").await.id).await;
+    let guessed = format!("{}.{}", other.session_id.simple(), "x".repeat(43));
     sqlx::query("UPDATE sessions SET parked_at = now() WHERE id = $1")
         .bind(a_issued.session_id)
         .execute(&ext.app.core.db)
@@ -567,7 +601,7 @@ async fn an_app_that_takes_an_account_back_parks_the_others_it_holds() {
         .unwrap();
     let request = SwitchAccountRequest {
         refresh_token: a_issued.refresh_token,
-        parked_refresh_tokens: vec![b_issued.refresh_token],
+        parked_refresh_tokens: vec![guessed, b_issued.refresh_token],
         ..Default::default()
     };
     let back: AuthResponse =
@@ -581,6 +615,7 @@ async fn an_app_that_takes_an_account_back_parks_the_others_it_holds() {
             .unwrap()
     };
     assert!(!is_parked(a_issued.session_id).await && is_parked(b_issued.session_id).await);
+    assert!(!is_parked(other.session_id).await, "a session is parked only by a token of it");
 }
 
 /// The app parks an account with the token it holds, whose replacement it never got.

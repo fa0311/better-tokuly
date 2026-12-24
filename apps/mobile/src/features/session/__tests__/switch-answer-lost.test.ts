@@ -1,12 +1,20 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { create, identity } from "@tokuly/api";
+import * as SecureStore from "expo-secure-store";
 import { api, resetApi } from "#/lib/api";
+import type { Account } from "../account";
+import { readKeptDrafts, writeKeptDrafts } from "../kept";
 import { startSession, switchAccount } from "../session";
 import { useSessionStore } from "../store";
 import { activeTokenStore, parkedTokens, VAULT } from "../vault";
 
-jest.mock("#/generated/seams/lifecycle", () => ({ __esModule: true, default: [] }));
+const mockBeforeLeave = jest.fn();
+jest.mock("#/generated/seams/lifecycle", () => ({
+  __esModule: true,
+  default: [{ beforeLeave: (account: Account) => mockBeforeLeave(account.sessionId) }],
+}));
+jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 
 const answer = (user: string, refreshToken: string) =>
   create(identity.AuthResponseSchema, {
@@ -71,6 +79,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 50));
 beforeEach(async () => {
   inUse = "main";
   asksForCode = false;
+  mockBeforeLeave.mockClear();
   switches.length = 0;
   resetApi();
   await activeTokenStore.set("rt-main");
@@ -103,8 +112,32 @@ describe("a switch whose answer was lost", () => {
     expect(useSessionStore.getState().state.status).toBe("signedOut");
     expect(await activeTokenStore.get()).toBeNull();
     expect(await parkedTokens()).toEqual({ "s-alt": "rt-alt", "s-main": "rt-main-r" });
+    expect(mockBeforeLeave.mock.calls).toEqual([["s-main"]]);
     await expect(switchAccount("s-main", "123456")).resolves.toBe("switched");
     const { state } = useSessionStore.getState();
     expect(state.status === "signedIn" && state.sessionId).toBe("s-main");
+  });
+
+  it("keeps the account's drafts when it asks for its second factor, also at a start", async () => {
+    writeKeptDrafts("s-main", "typed");
+    asksForCode = true;
+    // Each look into a phone's secure storage takes a moment.
+    const read = jest.mocked(SecureStore.getItemAsync);
+    const atOnce = read.getMockImplementation();
+    if (!atOnce) throw new Error("the secure storage is not a mock");
+    read.mockImplementation(async (...asked) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return atOnce(...asked);
+    });
+    // The app was closed meanwhile, and starts again.
+    resetApi();
+    await startSession();
+    await settled();
+    read.mockImplementation(atOnce);
+
+    expect(await parkedTokens()).toEqual({ "s-alt": "rt-alt", "s-main": "rt-main-r" });
+    expect(await readKeptDrafts("s-main")).toBe("typed");
+    // Its pushes, from the launch before, are not for whoever comes next.
+    expect(mockBeforeLeave.mock.calls).toEqual([["s-main"]]);
   });
 });
