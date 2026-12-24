@@ -150,7 +150,9 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   const box = page.locator("#comments").getByRole("textbox");
   await box.fill("おいしそう！");
   await box.press("Control+Enter");
-  await expect(page.locator("#comments").getByText("おいしそう！")).toBeVisible();
+  await expect(
+    page.locator("#comments").getByTestId("comment-text").getByText("おいしそう！"),
+  ).toBeVisible();
 });
 
 test("a group chat's vlogs stack by the hour, are filmed for it, and play in order", async ({
