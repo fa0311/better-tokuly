@@ -17,9 +17,12 @@ export const mapKeys = {
     ["geo", "directions", userId, mode] as const,
   mapViews: ["social", "mapViews"] as const,
   bumps: (userId: string) => ["social", "bumps", userId] as const,
+  /** Map stories: the tray and every reel that was opened. */
+  stories: ["feed", "mapStories"] as const,
   storyTray: ["feed", "mapStories", "tray"] as const,
   /** What happened where, every part of it that was read (`@tokuly/core/happenings`). */
   happenings: ["feed", "happenings"] as const,
   happeningsIn: (where: string) => ["feed", "happenings", where] as const,
+  storyReels: ["feed", "mapStories", "reel"] as const,
   storyReel: (userId: string) => ["feed", "mapStories", "reel", userId] as const,
 };

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
+import { reelQuery } from "@tokuly/core/happenings";
 import { ghostSummary } from "@tokuly/core/map";
 import { BellRing, ChevronRight, Ghost, Link2, MapPinOff, Navigation, Play } from "lucide-react";
 import type { ReactNode } from "react";
@@ -9,7 +10,6 @@ import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
-  mapKeys,
   useActiveTrips,
   useGhostSettings,
   useLiveShares,
@@ -126,10 +126,8 @@ export function MeSheet() {
   const now = useNow(60_000);
   const myId = me?.user?.id ?? "";
   const { data: reel } = useQuery({
-    queryKey: mapKeys.storyReel(myId),
-    queryFn: async () => (await mapStoryClient().listMapStories({ userId: myId })).myReel ?? null,
+    ...reelQuery(mapStoryClient, myId, myId),
     enabled: Boolean(myId),
-    staleTime: 60_000,
   });
   const summary = ghostSummary(ghost, now);
   const pendingAlerts =

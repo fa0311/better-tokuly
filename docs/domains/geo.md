@@ -222,12 +222,12 @@ nothing: the list refuses all the same, and an app that was away reads before it
 - **The read is the truth.** An event may be lost (delivery is at most once, and what is remembered may be too):
   `ListHappenings` refuses what is withdrawn whatever was said. Clients read again on every `Welcome` (which is how the
   stream says that events may have been missed, [client contract](realtime.md#client-contract)) and when the map comes
-  back into focus. On `gone_where_id` they drop that item, `along` a recap too; on `gone_user_id` they drop everything
-  of that person and read again. Both go through the read journal, and an ID they do not know is ignored.
+  back into focus. What they do on the two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale or is frozen (nothing leaves the map then).
 
-Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened.
+Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened; the two events
+take entries out of a reel that is open.
 
 ### The happenings layer: what friends do, on the live map
 
@@ -240,10 +240,19 @@ gifts and bumps come from their own domains.
 
 **Who may see where something happened is the server's word, both ways.** A thing it gives is drawn at once, and stays
 until the server takes it back, it is over, or the friendship ends. No pin is asked: a phone that fell silent and a
-pin that is frozen look the same and take nothing away. The lists are read again when the app comes back to the front,
-on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it (`pinnedReader`), since
-nothing says that something is there again. `applyFeedEvent` in `listing.ts` is the one place where an event that takes something
-away calls `dropHappening` and `dropHappeningsOf`.
+pin that is frozen look the same and take nothing away.
+
+**What the server takes back leaves the screen at once** (`applyFeedEvent` in `listing.ts`, the one place that handles
+the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing goes, `along` a recap and in a reel
+too; on `gone_user_id` everything of the person goes, and the lists are read again, since places they named may still be
+the viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
+ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
+list closes with its last line, a stack with one thing left is a bubble), and a reel while that entry plays; another
+entry leaves the reel and the one that plays goes on. The web's story row keeps its room when its last face leaves.
+
+An event can be lost, so reading again stays the safety net: whenever a map opens, when the app comes back to the
+front, on every welcome of the stream, and when somebody's precise pin comes onto the map or leaves it
+(`pinnedReader`), which is also how something that is there again is found: nothing says so.
 
 What no server vouches for, that somebody is in a call or room with the viewer, goes by the pin: it appears once a pin
 recorded at or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so

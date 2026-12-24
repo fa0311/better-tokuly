@@ -116,7 +116,8 @@ export function HappeningsPanel({
         );
       })}
       <ActionSheet
-        visible={menuFor !== undefined}
+        // Its thing may leave the map while the menu is open.
+        visible={menuFor !== undefined && things.some(({ id }) => id === menuFor.id)}
         title={menuFor && (menuFor.title || t(`happenings.kinds.${menuFor.kind}`))}
         actions={[
           {

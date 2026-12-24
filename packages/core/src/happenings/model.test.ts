@@ -209,6 +209,18 @@ describe("what is on the layer", () => {
     expect(arrivals(back, told, now).map(({ id }) => id)).toEqual(["after"]);
   });
 
+  it("pops nothing again that was taken away with a person's things and given once more", () => {
+    const happenings = [listed("cafe", "aoi", NOON, "place")];
+    const first = nextLayer(NO_HAPPENINGS, input({ happenings }));
+    const gone = nextLayer(first, input({ now: NOON + SECOND }));
+    expect(ids(gone)).toEqual([]);
+    const again = nextLayer(gone, input({ now: NOON + 2 * SECOND, happenings }));
+    expect(ids(again)).toEqual(["cafe"]);
+    expect(arrivals(gone, again, NOON + 2 * SECOND)).toEqual([]);
+    // Too old to pop: not kept in mind any more.
+    expect(nextLayer(gone, input({ now: NOON + FRESH_MS })).known).toEqual({});
+  });
+
   it("is empty until every source has answered, and that answer is the first look", () => {
     const waiting = nextLayer(NO_HAPPENINGS, input({ happenings: undefined }));
     expect(waiting).toEqual(NO_HAPPENINGS);

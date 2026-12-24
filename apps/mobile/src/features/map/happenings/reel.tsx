@@ -2,16 +2,17 @@ import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { feed, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { mapKeys } from "@tokuly/core/map";
+import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
 import { hrefOf } from "#/features/navigation/destinations";
+import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { mediaUrl } from "#/lib/config";
 import { useScreenInFront } from "#/lib/screen-in-front";
@@ -26,7 +27,7 @@ const mapStoryClient = () => api().service(feed.MapStoryService);
 
 /**
  * One friend's reel: each thing they did at a place in turn, with the map moving to where it
- * happened. It is over at once when they are no longer seen on the map.
+ * happened. It is over at once when they are no longer seen on the map, or what plays left it.
  */
 export function ReelPanel({
   userId,
@@ -42,31 +43,24 @@ export function ReelPanel({
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   const inFront = useScreenInFront();
-  const { data: reel, isPending } = useQuery({
-    queryKey: mapKeys.storyReel(userId),
-    queryFn: async () => {
-      const { reels } = await mapStoryClient().listMapStories({ userId });
-      return reels.find((entry) => entry.user?.id === userId) ?? null;
-    },
-    staleTime: 30_000,
-  });
-  const [index, setIndex] = useState<number | null>(null);
+  const viewerId = useMe()?.user?.id ?? "";
+  const { data: reel, isPending } = useQuery(reelQuery(mapStoryClient, userId, viewerId));
+  const [playing, setPlaying] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const seen = useRef(new Set<string>());
 
   const items = reel?.items ?? [];
-  // Start at the first item not watched yet.
-  const start = Math.max(
-    0,
-    items.findIndex((item) => !item.seen),
-  );
-  const current = Math.min(index ?? start, Math.max(0, items.length - 1));
-  const activity = items[current]?.activity;
+  const at = reelAt(items, playing);
+  const current = at ?? 0;
+  const activity = at === undefined ? undefined : items[at]?.activity;
+  if (playing === null && activity) setPlaying(activity.id);
   const last = current >= items.length - 1;
+  const go = (index: number) => setPlaying(items[index]?.activity?.id ?? null);
 
-  const latest = useRef({ onMove, onDone });
-  useEffect(() => {
-    latest.current = { onMove, onDone };
+  const next = () => (last ? onDone() : go(current + 1));
+  const latest = useRef({ onMove, onDone, next });
+  useLayoutEffect(() => {
+    latest.current = { onMove, onDone, next };
   });
   const user = reel?.user;
   const activityId = activity?.id;
@@ -90,22 +84,19 @@ export function ReelPanel({
   }, [activityId, user, lat, lng, label]);
 
   // Whoever leaves the map takes their reel along; one opened of somebody without a pin plays on.
-  const left = useLeft(userId);
-  useEffect(() => {
-    if (left) latest.current.onDone();
-  }, [left]);
+  const over = useLeft(userId) || at === undefined;
+  useLayoutEffect(() => {
+    if (over) latest.current.onDone();
+  }, [over]);
 
-  const runs = !paused && inFront && activityId !== undefined;
+  const running = !paused && inFront ? activityId : undefined;
   useEffect(() => {
-    if (!runs) return;
-    const timer = setTimeout(
-      () => (last ? latest.current.onDone() : setIndex(current + 1)),
-      ITEM_MS,
-    );
+    if (!running) return;
+    const timer = setTimeout(() => latest.current.next(), ITEM_MS);
     return () => clearTimeout(timer);
-  }, [runs, last, current]);
+  }, [running]);
 
-  if (left) return null;
+  if (over) return null;
   if (isPending) return <ActivityIndicator className="h-32" color={colors.brand} />;
   if (!activity)
     return <Text className="py-8 text-center text-sm text-ink-soft">{t("stories.empty")}</Text>;
@@ -164,7 +155,7 @@ export function ReelPanel({
           label={t("stories.previous")}
           disabled={current === 0}
           icon={<ChevronLeft size={20} color={colors.ink} />}
-          onPress={() => setIndex(current - 1)}
+          onPress={() => go(current - 1)}
         />
         <IconButton
           testID="reel-pause"
@@ -180,7 +171,7 @@ export function ReelPanel({
           look="sticker"
           label={t("stories.next")}
           icon={<ChevronRight size={20} color={colors.ink} />}
-          onPress={() => (last ? onDone() : setIndex(current + 1))}
+          onPress={next}
         />
       </View>
     </View>
