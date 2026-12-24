@@ -87,8 +87,10 @@ async fn messages(State(stub): State<Stub>, Json(body): Json<serde_json::Value>)
     let tools = body["tools"].as_array().cloned().unwrap_or_default();
     let named = tools.iter().filter_map(|tool| tool["name"].as_str()).find(|name| question.contains(name));
     if let Some(name) = named.filter(|_| question.contains("LOOK")) {
+        // Some services write a whole number as a float.
+        let days = if question.contains("FLOAT") { serde_json::json!(2.0) } else { serde_json::json!(2) };
         return answer(
-            serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": name, "input": { "days": 2 } }]),
+            serde_json::json!([{ "type": "tool_use", "id": "toolu_1", "name": name, "input": { "days": days } }]),
             "tool_use",
         );
     }
@@ -146,7 +148,7 @@ pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
-        agreed_wording: 2,
+        agreed_wording: 3,
         ..Default::default()
     };
     let response: SetBotEnabledResponse = ctx.call("Assist", "SetBotEnabled", user, &request).await.unwrap();
@@ -181,7 +183,7 @@ pub(crate) async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
             "Assist",
             "SetAiMessageConsent",
             user,
-            &SetAiMessageConsentRequest { allow, wording: 3, ..Default::default() },
+            &SetAiMessageConsentRequest { allow, wording: 4, ..Default::default() },
         )
         .await
         .unwrap();
@@ -598,7 +600,7 @@ async fn nothing_goes_to_a_recipient_the_asker_did_not_agree_to() {
     let name = |agreed: AssistRecipient| SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: agreed.into(),
-        agreed_wording: 2,
+        agreed_wording: 3,
         ..Default::default()
     };
     for other in [
@@ -953,6 +955,48 @@ async fn what_a_friend_shows_the_asker_goes_to_the_ai_with_the_friends_yes_only(
     assert!(last.last().unwrap().text.contains(r#""friends":[]"#));
 }
 
+/// A yes that stands is not enough: what a friend showed the asker goes neither with a new lookup nor
+/// with the bot's earlier answer while a block, a suspension or a leaving account stands against it.
+#[tokio::test]
+async fn what_a_friend_showed_is_not_sent_across_a_block_or_from_an_account_shut_out() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let (taro, hana) = ctx.friends("taro", "hana").await;
+    consent(&ctx, &hana, true).await;
+    let shown = vec![Thing::about(hana.id).with("friend", "はな").with("first_class", "数学")];
+    ctx.chat.add_bot_lookup(FakeLookup::new(BotTool::BOT_TOOL_TIMETABLE, "friend_timetables", "friends", shown));
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
+    let told = async || {
+        ask(&ctx, &taro, &direct.id, "LOOK friend_timetables FLOAT 1限なに？").await;
+        stub.last_body().to_string().contains("数学")
+    };
+    let set = async |change: &str| {
+        sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE users SET {change} WHERE id = $1")))
+            .bind(hana.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    assert!(told().await);
+
+    for (blocker, blocked) in [(&taro, &hana), (&hana, &taro)] {
+        ctx.block(blocker, blocked).await;
+        assert!(!told().await, "a block, whoever made it: {}", stub.last_body());
+        ctx.unblock(blocker, blocked).await;
+        assert!(told().await);
+    }
+    for (held, let_go) in [
+        ("banned_at = now()", "banned_at = NULL"),
+        ("deletion_scheduled_at = now() + interval '30 days'", "deletion_scheduled_at = NULL"),
+        ("deleted_at = now()", "deleted_at = NULL"),
+    ] {
+        set(held).await;
+        assert!(!told().await, "{held}: {}", stub.last_body());
+        set(let_go).await;
+        assert!(told().await, "{let_go}");
+    }
+}
+
 /// A yes given before the question named what the bot looks up counts for nothing any more, and
 /// one to an older wording is refused.
 #[tokio::test]
@@ -962,18 +1006,18 @@ async fn a_yes_to_the_question_as_it_was_before_the_tools_is_asked_for_again() {
     consent(&ctx, &hana, true).await;
     agree(&ctx, &hana).await;
     for query in [
-        "UPDATE chat_ai_user_settings SET message_use_wording = 2 WHERE user_id = $1",
-        "UPDATE chat_bot_agreements SET wording = 1 WHERE user_id = $1",
+        "UPDATE chat_ai_user_settings SET message_use_wording = 3 WHERE user_id = $1",
+        "UPDATE chat_bot_agreements SET wording = 2 WHERE user_id = $1",
     ] {
         sqlx::query(query).bind(hana.id).execute(&ctx.app.core.db).await.unwrap();
     }
     let settings = settings_of(&ctx, &hana).await;
     assert!(!settings.allow_message_use && !settings.message_use_answered && !settings.bot_recipient_agreed);
-    let older = SetAiMessageConsentRequest { allow: true, wording: 2, ..Default::default() };
+    let older = SetAiMessageConsentRequest { allow: true, wording: 3, ..Default::default() };
     assert_eq!(ctx.reason("Assist", "SetAiMessageConsent", &hana, &older).await, "AI_QUESTION_OUTDATED");
 
     // Who said no to less is not asked about more.
-    let no = SetAiMessageConsentRequest { allow: false, wording: 2, ..Default::default() };
+    let no = SetAiMessageConsentRequest { allow: false, wording: 3, ..Default::default() };
     let _: SetAiMessageConsentResponse = ctx.call("Assist", "SetAiMessageConsent", &hana, &no).await.unwrap();
     let settings = settings_of(&ctx, &hana).await;
     assert!(!settings.allow_message_use && settings.message_use_answered);

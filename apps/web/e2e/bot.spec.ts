@@ -197,7 +197,7 @@ test("who was left out of what the bot read is asked there, and the asker is tol
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 2 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 3 },
       me,
     );
     await rpc(
@@ -391,7 +391,7 @@ test("with the person's leave, Tokuly Bot says where friends are who let AI serv
         friend,
       );
     }
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 3 }, ren);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 4 }, ren);
 
     await page.goto("/settings/chat-ai");
     const section = page.getByTestId("bot-settings");
@@ -441,7 +441,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await rpc(
       request,
       `${ASSIST}/SetBotEnabled`,
-      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 2 },
+      { enabled: true, agreedRecipient: settings.recipient, agreedWording: 3 },
       me,
     );
     const info = page.getByRole("button", { name: "軽音部のトーク情報" });
@@ -475,7 +475,7 @@ test("a chat's members tell Tokuly Bot how to answer there, and see what the oth
     await page.screenshot({ path: testInfo.outputPath("instructions-answered.png") });
 
     // Aoi saved first: theirs is shown, and what the person wrote stays.
-    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 3 }, aoi);
+    await rpc(request, `${ASSIST}/SetAiMessageConsent`, { allow: true, wording: 4 }, aoi);
     await rpc(
       request,
       `${ASSIST}/SetBotInstructions`,

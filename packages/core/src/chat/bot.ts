@@ -30,7 +30,7 @@ export function botHint(
  * each agreement. Raised, here and in the server (`BOT_AGREEMENT_WORDING`,
  * `backend/crates/chat/src/assist/settings.rs`), when it comes to name something more that is sent.
  */
-const BOT_AGREEMENT_WORDING = 2;
+const BOT_AGREEMENT_WORDING = 3;
 
 /** How often one tap is tried while the recipient keeps changing. */
 const TRIES = 3;

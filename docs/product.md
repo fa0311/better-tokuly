@@ -78,9 +78,9 @@ Every feature, in every app and every domain, follows these.
 - **Third parties never get internal IDs.** Mini apps and bots get a per-app pseudonymous ID with at most a display
   name and avatar and no handle. Federation publishes only the `@handle@host` address
   the person opted in to publish, with a random actor ID.
-- **Bot consent.** Other people's words, and what they show their friends in the app (a timetable, where they are on
-  the map), reach an AI provider only with their consent, and a member's settings are
-  never visible to the group (silence, with a hint shown only to that member). Consent is a yes the person gave to
+- **Bot consent.** Other people's words, and what they show their friends in the app (a timetable, where they are
+  and what they are doing on the map, places they made), reach an AI provider only with their consent, and a member's
+  settings are never visible to the group (silence, with a hint shown only to that member). Consent is a yes the person gave to
   the question, at any age; a default, an age or silence is none. Translating a message someone else wrote sends
   their words too. The question says plainly what the yes covers: whoever they talk with can have an AI read their
   messages in those conversations, and a friend can ask Tokuly Bot about what they show that friend, through a provider

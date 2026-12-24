@@ -185,7 +185,7 @@ async fn an_author_without_an_answer_is_asked_when_they_were_left_out() {
     consent(&ctx, &owner, true).await;
     write(&ctx, &owner, &group, "語尾は「にゃ」で").await;
     // An answer to the question as it was before it named what it names now.
-    sqlx::query("UPDATE chat_ai_user_settings SET message_use_wording = 2 WHERE user_id = $1")
+    sqlx::query("UPDATE chat_ai_user_settings SET message_use_wording = 3 WHERE user_id = $1")
         .bind(owner.id)
         .execute(&ctx.app.core.db)
         .await

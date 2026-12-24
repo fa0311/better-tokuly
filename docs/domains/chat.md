@@ -180,9 +180,9 @@ writing assistant and Tokuly Bot.
     `MESSAGE_USE_COUNTS_FROM` are raised in the server and `AI_MESSAGE_USE_WORDING` in `packages/core`, and
     whoever said yes is asked again; a yes to any wording but today's is refused (`AI_QUESTION_OUTDATED`), a no never,
     and a no to an older wording goes on counting.
-    Wording 3 names what a friend can ask Tokuly Bot about besides messages (the timetable and the place on the map one
-    shows them, with one's name), so a yes to 1 or 2 counts no more; the values once stored by age
-    (`message_use_chosen` false) never did.
+    Wording 4 names all that others can ask Tokuly Bot about besides messages (the timetable and the pin on the map one
+    shows them, with what one is doing and one's name, and the places one made), so a yes to 1, 2 or 3 counts no more;
+    the values once stored by age (`message_use_chosen` false) never did.
   - One check, `Chat::ai_message_use_allowed` (`assist/consent.rs`), stands before every prompt that can hold
     another person's words: a text goes only when everyone who wrote it (for a forward, its original author too)
     said yes and is in no block with the asker. `RewriteDraft` sends only the caller's draft; `SuggestReplies`
