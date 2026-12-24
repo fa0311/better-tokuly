@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
 import { loadModule } from "#/lib/load-module";
+import { chatKeys } from "./api";
 import { callEnded } from "./calls/session";
 import { fetchConversation, readConversation } from "./conversations";
 import { useLive } from "./live";
@@ -108,4 +109,11 @@ export function watchDisappearing(queryClient: QueryClient): () => void {
 /** After the realtime connection (re)opened: everything that may have been missed is read again. */
 export function resynchronize(queryClient: QueryClient): void {
   sync.resynchronize(queryClient, chatSync);
+  // Announced to nobody, what a secret talk missed is read by its keys too; none open, none load.
+  const open = queryClient.getQueryCache().findAll({ queryKey: chatKeys.timelines });
+  const isOpenSecret = ({ queryKey }: { queryKey: readonly unknown[] }) => {
+    const conversation = readConversation(queryClient, queryKey[2] as string);
+    return conversation !== undefined && sync.isSecret(conversation);
+  };
+  if (open.some(isOpenSecret)) secretTalk((talk) => talk.secretTalks.resynchronize());
 }

@@ -259,6 +259,14 @@ export class SecretTalks {
     if (members) void this.sync(conversationId, members);
   }
 
+  /**
+   * The connection is back: what came while it was down was announced to nobody, so every talk
+   * synced here before is brought up to date.
+   */
+  resynchronize(): void {
+    for (const conversationId of this.members.keys()) this.syncAgain(conversationId);
+  }
+
   /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
   async forget(conversationId: string, messageIds: string[]): Promise<void> {
     await (await this.engine()).forget(conversationId, messageIds);

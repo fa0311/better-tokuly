@@ -11,7 +11,8 @@ import {
   switchAccount,
 } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
-import { VAULT } from "#/features/session/vault";
+import { sweepAccounts } from "#/features/session/sweep";
+import { parkedTokens, VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
 import { writeJson } from "#/platform/secure-storage";
 import { files } from "#/testing/files";
@@ -73,8 +74,12 @@ const answer = (user: string, refreshToken: string) =>
 /** The server, at the edge: which sessions it ended, and whether a switch asks for a code. */
 const ended = new Set<string>();
 let asksCode = false;
+let reachable = true;
+/** The session of this account asks for its second factor before it goes on. */
+let asksOnRefresh = false;
 const userOf = (token: string) => token.replace(/^rt-/, "").replace(/(-\d+)+$/, "");
 async function mockServer(input: string, init: { body: Uint8Array }) {
+  if (!reachable) throw new TypeError("Network request failed");
   const method = new URL(input).pathname.split("/").pop() ?? "";
   let body = new Uint8Array();
   if (method === "RefreshToken" || method === "SwitchAccount") {
@@ -95,7 +100,9 @@ async function mockServer(input: string, init: { body: Uint8Array }) {
       identity.AuthResponseSchema,
       method === "SwitchAccount" && asksCode && !code
         ? create(identity.AuthResponseSchema, { mfaRequired: true })
-        : answer(user, `${refreshToken}-1`),
+        : method === "RefreshToken" && asksOnRefresh
+          ? create(identity.AuthResponseSchema, { mfaRequired: true, sessionId: `s-${user}` })
+          : answer(user, `${refreshToken}-1`),
     );
   }
   return new Response(body as BodyInit, {
@@ -123,6 +130,8 @@ async function reads(user: string) {
 beforeEach(async () => {
   ended.clear();
   asksCode = false;
+  reachable = true;
+  asksOnRefresh = false;
   await writeJson(VAULT.parked, {});
   await writeJson(VAULT.departed, {});
   resetApi();
@@ -205,4 +214,54 @@ it("a start removes the talks of a session the phone no longer holds", async () 
   await waitFor(() => expect(storeOf("main")).toBeUndefined());
   expect(storeOf("alt")).toBeDefined();
   expect(useSessionStore.getState().state.status).toBe("signedIn");
+});
+
+it("a start the server does not answer removes nothing until it does", async () => {
+  await writeJson(VAULT.parked, {});
+  reachable = false;
+  resetApi();
+  useSessionStore.setState({ state: { status: "unknown" } });
+  await startSession();
+  // The account the app remembers: the server has not said that the session is this one.
+  expect(useSessionStore.getState().state).toMatchObject({ sessionId: "s-alt" });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(storeOf("main")).toBeDefined();
+  expect(storeOf("alt")).toBeDefined();
+  reachable = true;
+  await api().session.refresh();
+  await waitFor(() => expect(storeOf("main")).toBeUndefined());
+  expect(storeOf("alt")).toBeDefined();
+});
+
+it("an account in use that is asked for its second factor keeps its talks, closed", async () => {
+  asksOnRefresh = true;
+  await api().session.refresh();
+  await waitFor(async () => expect(await parkedTokens()).toHaveProperty("s-alt"));
+  await waitFor(() => expect([...mockOpen]).toEqual([]));
+  await sweepAccounts();
+  expect(useSecret.getState().plain).toEqual({});
+  expect(storeOf("alt")).toBeDefined();
+  expect(storeOf("main")).toBeDefined();
+  await switchAccount("s-alt", "123456");
+  await reads("alt");
+});
+
+it("two sweeps at once, one behind a switch, remove no account the phone holds", async () => {
+  await Promise.all([sweepAccounts(), switchAccount("s-main"), sweepAccounts()]);
+  await sweepAccounts();
+  expect(storeOf("alt")).toBeDefined();
+  await reads("main");
+  expect(keyOf("main")[1]).toEqual(keyOf("main")[0]);
+});
+
+it("a talk that is still loading when the account leaves is not left open, nor shown to the next", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  await switchAccount("s-main");
+  secretTalks.sync("talk", ["main", "friend"], "main");
+  await switchAccount("s-alt");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(mockOpen.has(storeOf("main") ?? "")).toBe(false);
+  expect(useSecret.getState().plain).toEqual({});
+  await reads("alt");
+  error.mockRestore();
 });

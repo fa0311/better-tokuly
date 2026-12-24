@@ -90,6 +90,18 @@ describe("where a phone keeps its secret talks", () => {
     expect([...files.keys()]).toEqual([databaseOf("main")]);
   });
 
+  it("opens nothing when another account took over while the keys were read", async () => {
+    await made("main");
+    mockRun.length = 0;
+    const opening = storageOf(account("main")).open();
+    // Past the first look at who is in use; the keys are on their way.
+    await Promise.resolve().then(() => {
+      mockActive = "other";
+    });
+    await expect(opening).rejects.toThrow("another account");
+    expect(mockRun).toEqual([]);
+  });
+
   it("throws a database away whose keys are gone", async () => {
     const before = await made("main");
     await writeSecure(entryOf("main"), null);

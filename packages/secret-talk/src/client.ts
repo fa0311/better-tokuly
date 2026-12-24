@@ -49,6 +49,11 @@ export class SecretClient {
         .catch(() => {});
   }
 
+  /** The connection is back: the talks opened since the app started read what they missed. */
+  resynchronize(): void {
+    void this.current?.talks.then((talks) => talks.resynchronize()).catch(() => {});
+  }
+
   /** Sends a payload; resolves with the stored message. */
   async send(
     conversation: chat.Conversation,

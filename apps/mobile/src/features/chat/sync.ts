@@ -103,8 +103,10 @@ export function useChatSync(): void {
     const client = realtime();
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
-      if (frame.body.case === "welcome") resynchronize(queryClient, chatSync);
-      else if (frame.body.case === "presence")
+      if (frame.body.case === "welcome") {
+        resynchronize(queryClient, chatSync);
+        secretTalks.resynchronize();
+      } else if (frame.body.case === "presence")
         useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;

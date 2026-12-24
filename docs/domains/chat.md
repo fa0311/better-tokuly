@@ -340,14 +340,17 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   small envelope that names who made it and the devices the group then holds: a device without state waits for a
   welcome, or starts the group over (a new group with every live device, joined from welcomes) when none of the
   group's devices is left to add it. Messages already read stay readable.
+  A connection that comes back (a phone's app returning from the background) syncs the talks opened before: what came
+  meanwhile was announced to nobody.
 - **On the phone.** Hermes has no WebCrypto: OpenSSL answers in its place (`react-native-quick-crypto`), set up with
   the engine, so an app that opens no secret talk loads neither. The device's signing key, and the random key of the
   database, are in the phone's secure storage (Keystore, Keychain, by `expo-secure-store`); group states, KeyPackages'
   private parts and what was read are in that database, which SQLCipher encrypts as a whole (`expo-sqlite` is built with
-  it; an app whose SQLite cannot encrypt opens no secret talk). A database without its key, as a backup restored on another phone, is thrown away.
+  it; an app whose SQLite cannot encrypt opens no secret talk). A database without its key, as from a backup restored
+  on another iPhone (Android backs up neither), is thrown away.
   Each session on the phone has a store and keys of its own, named by its server and its ID. They go when the phone no
   longer holds the session: it signed out, the server ended it, or the account was taken off the phone's list (and at
-  the next start, what was left behind). An account set aside for another one keeps them, as a browser does until the
+  the next start, once the server said whose session it is, what was left behind). An account set aside for another one keeps them, as a browser does until the
   sign-out: there is no backup of the keys, so a switch would lose what was said, and the other person would see a
   device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
   the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in

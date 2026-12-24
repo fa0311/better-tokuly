@@ -101,6 +101,20 @@ describe("an account's secret talks", () => {
     );
   });
 
+  it("brings every talk it synced up to date when the connection is back", async () => {
+    const asked: string[] = [];
+    const { talks } = setUp({
+      getGroup: async ({ conversationId }: { conversationId: string }) => {
+        asked.push(conversationId);
+        return { epoch: 0n, open: false, devices: [] };
+      },
+    });
+    await talks.sync(TALK, [ME]);
+    asked.length = 0;
+    talks.resynchronize();
+    await vi.waitFor(() => expect(asked).toEqual([TALK]));
+  });
+
   it("shows nothing and opens nothing once closed", async () => {
     const { talks, stores, state } = setUp();
     await talks.sync(TALK, [ME]);
@@ -151,6 +165,7 @@ describe("the way to them", () => {
     const open = vi.fn(async () => setUp().talks);
     const client = new SecretClient({ open, change: () => {} });
     client.messageChanged(create(chat.MessageSchema, { id: "m", conversationId: TALK }), ME);
+    client.resynchronize();
     expect(open).not.toHaveBeenCalled();
     client.messageChanged(
       create(chat.MessageSchema, { id: "m", conversationId: TALK, deleted: true }),

@@ -37,6 +37,12 @@ import {
 
 let unbind: (() => void) | null = null;
 
+/**
+ * The app started as the account it remembers, and the server has not said yet whose session it is.
+ * What is kept of other accounts is not swept on that memory alone: secret talks do not come back.
+ */
+let remembered = false;
+
 /** The store follows the active API's session; `nextGeneration`: it is another account's tree now. */
 function bindStore(nextGeneration = false): void {
   unbind?.();
@@ -45,6 +51,10 @@ function bindStore(nextGeneration = false): void {
     const leaving = currentAccount();
     rememberSession(state);
     useSessionStore.setState({ state });
+    if (state.status === "signedIn" && remembered) {
+      remembered = false;
+      void sweepAccounts();
+    }
     // Ended by the server, or here: `signOut` waits for its own.
     if (state.status === "signedOut" && !state.setAside) void sweepAccounts();
     if (state.status === "signedOut" && state.setAside)
@@ -83,9 +93,12 @@ export async function startSession(): Promise<void> {
     await prepareRealtime();
     bindStore();
     // Without the network the app starts as the account it remembers, with what it kept of it.
-    if (await activeTokenStore.get()) await api().session.restore(await rememberedAccount());
-    else api().session.assumeSignedOut();
-    void sweepAccounts();
+    remembered = false;
+    if (await activeTokenStore.get()) {
+      const answered = await api().session.restore(await rememberedAccount());
+      remembered = !answered && api().session.state.status === "signedIn";
+    } else api().session.assumeSignedOut();
+    if (!remembered) void sweepAccounts();
     void settleDeparted();
     if (api().session.state.status === "signedOut") void runWhileNobodyIn();
   } catch (error) {
