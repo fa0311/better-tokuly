@@ -79,16 +79,7 @@ impl Dev {
         .bind(&id)
         .execute(&mut *tx)
         .await?;
-        // A bot's picture was uploaded by its owner, so identity does not know it for the bot's.
-        let bots: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-            "UPDATE users u SET avatar = NULL FROM dev_bots b
-             WHERE u.id = b.user_id AND u.avatar->>'assetId' = $1 RETURNING u.id, u.bot_owner_id",
-        )
-        .bind(&id)
-        .fetch_all(&mut *tx)
-        .await?;
-        for (bot_id, owner_id) in bots {
-            let Some(owner_id) = owner_id else { continue };
+        for (bot_id, owner_id) in tokuly_identity::bots::drop_bot_avatar(&mut tx, asset.asset_id).await? {
             events::emit(&mut *tx, "dev.bot.updated", Key::of("bot", bot_id), None, &BotEvent { bot_id, owner_id })
                 .await?;
         }

@@ -1040,6 +1040,28 @@ async fn bots_are_marked_on_profiles_and_never_count_as_people() {
         tokuly_identity::bots::create_bot_account(&mut tx, owner.id, &handle, "x", "").await.unwrap_err().reason,
         "HANDLE_TAKEN"
     );
+    // What changes a bot leaves people alone.
+    let renamed = |name: &str| tokuly_identity::bots::BotProfileChange {
+        display_name: Some(name.to_owned()),
+        ..Default::default()
+    };
+    tokuly_identity::bots::change_bot_profile(&mut tx, bot_id, renamed("Botto")).await.unwrap();
+    assert_eq!(
+        tokuly_identity::bots::change_bot_profile(&mut tx, viewer.id, renamed("Botto")).await.unwrap_err().reason,
+        "BOT_NOT_FOUND"
+    );
+    for account in [bot_id, viewer.id] {
+        tokuly_identity::bots::delete_bot_account(&mut tx, account).await.unwrap();
+    }
+    let changed: Vec<(uuid::Uuid, String, bool)> = sqlx::query_as(
+        "SELECT id, display_name, deletion_scheduled_at IS NOT NULL FROM users WHERE id = ANY($1) ORDER BY bot DESC",
+    )
+    .bind([bot_id, viewer.id])
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(changed[0], (bot_id, "Botto".to_owned(), true));
+    assert!(changed[1].1 != "Botto" && !changed[1].2);
     tx.rollback().await.unwrap();
 
     let me: GetMeResponse =
