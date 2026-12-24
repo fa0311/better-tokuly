@@ -18,20 +18,18 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage, reasonText } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { SectionTitle } from "./parts";
 
 /** The monthly spending limit and this month's spending, as the server has them. */
 export function useSpendingLimit() {
-  const limit = useQuery(walletQueries.spendingLimit(walletClient));
-  useHold(limit);
-  return limit;
+  return useQuery(walletQueries.spendingLimit(walletClient));
 }
 
 const yen = (amount: bigint, language: string) => formatMoney(amount, "JPY", language);
@@ -52,12 +50,14 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
   // The banner of someone who set no limit, so the cards under it do not move when it comes.
   if (isPending) {
     return (
-      <Skeleton
-        className={cn("rounded-card border-[2.5px] border-transparent p-3 pr-24", className)}
-      >
-        <span className="block min-h-5 text-sm font-black">{t("limit.none")}</span>
-        <span className="block text-xs font-bold">{t("limit.change")}</span>
-      </Skeleton>
+      <Held>
+        <Skeleton
+          className={cn("rounded-card border-[2.5px] border-transparent p-3 pr-24", className)}
+        >
+          <span className="block min-h-5 text-sm font-black">{t("limit.none")}</span>
+          <span className="block text-xs font-bold">{t("limit.change")}</span>
+        </Skeleton>
+      </Held>
     );
   }
   if (!limit) return null;
@@ -91,7 +91,9 @@ export function SpendingLimitScreen() {
   return (
     <Page title={t("limit.title")} back="/wallet">
       {isPending ? (
-        <Skeleton className="h-48 rounded-card" />
+        <Held>
+          <Skeleton className="h-48 rounded-card" />
+        </Held>
       ) : isError || !limit ? (
         <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
       ) : (

@@ -26,6 +26,8 @@ export interface CatalogStore<Emoji, Category> {
 }
 
 const DB_NAME = "tokuly.emoji";
+/** Goes up whenever `CatalogEmoji` gains or changes a field. */
+const SHAPE = 2;
 const STORE = "catalog";
 const RECORD = "approved";
 /** How long the database gets to open, and a read or write to finish. */
@@ -52,8 +54,12 @@ export interface ConnectionEvents {
 /** Opens the catalogue's database in the browser's IndexedDB. */
 function openCatalog(events: ConnectionEvents): Promise<IDBPDatabase> {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("no IndexedDB"));
-  return openDB(DB_NAME, 1, {
-    upgrade: (db) => void db.createObjectStore(STORE),
+  return openDB(DB_NAME, SHAPE, {
+    // A copy of an earlier shape is not carried over: the catalogue is fetched again.
+    upgrade: (db) => {
+      if (db.objectStoreNames.contains(STORE)) db.deleteObjectStore(STORE);
+      db.createObjectStore(STORE);
+    },
     blocked: events.blocked,
     blocking: events.blocking,
     terminated: events.terminated,

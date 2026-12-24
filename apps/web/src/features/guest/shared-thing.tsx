@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useHold } from "#/lib/hold";
+import { Held } from "#/components/ui/held";
 import { sharedThingKey } from "#/lib/sign-in-answers";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -29,7 +29,7 @@ export function SharedThing({ path }: { path?: string }) {
     staleTime: 60_000,
     retry: false,
   });
-  useHold(card);
+  if (card.isLoading) return <Held />;
   if (!card.data) return null;
   return (
     <aside

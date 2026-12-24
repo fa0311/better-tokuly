@@ -6,6 +6,7 @@ import { CalendarPlus, Mic } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -112,6 +113,7 @@ function Discover({
     <div className="flex flex-col gap-8">
       <FriendsInRoomsStrip />
 
+      {friends.isLoading && <Held />}
       {withFriends.length > 0 && (
         <Section title={t("discover.friends")}>
           <Grid>
@@ -258,10 +260,12 @@ function SpaceList({
 }) {
   if (query.isPending)
     return (
-      <Grid>
-        <Skeleton className="h-40" />
-        <Skeleton className="h-40" />
-      </Grid>
+      <Held>
+        <Grid>
+          <Skeleton className="h-40" />
+          <Skeleton className="h-40" />
+        </Grid>
+      </Held>
     );
   const rooms = query.data?.pages.flatMap((page) => page.spaces) ?? [];
   if (rooms.length === 0) return empty;

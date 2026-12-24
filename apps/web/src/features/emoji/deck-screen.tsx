@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
@@ -72,7 +73,6 @@ export function DeckScreen() {
 
   return (
     <Page
-      waitFor={[deck, recent]}
       title={t("deck.title")}
       back="/emoji"
       actions={
@@ -92,7 +92,9 @@ export function DeckScreen() {
 
       <section aria-label={t("deck.title")} className="mt-4 rounded-card bg-surface p-3">
         {deck.isPending ? (
-          <Skeleton className="h-40" />
+          <Held>
+            <Skeleton className="h-40" />
+          </Held>
         ) : deck.isError ? (
           <EmptyState
             emoji="😵‍💫"
@@ -177,7 +179,9 @@ export function DeckScreen() {
           )}
         </div>
         {recent.isPending ? (
-          <Skeleton className="mt-2 h-16" />
+          <Held>
+            <Skeleton className="mt-2 h-16" />
+          </Held>
         ) : recentChoices.length === 0 ? (
           <p className="mt-2 rounded-card bg-surface px-4 py-6 text-center text-sm text-ink-soft">
             {t("deck.recentEmpty")}

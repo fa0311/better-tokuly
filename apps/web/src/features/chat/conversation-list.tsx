@@ -19,10 +19,9 @@ import { LoadMore } from "#/components/ui/load-more";
 import { ContextActions, Menu } from "#/components/ui/menu";
 import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
-import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { FreeFriendsStrip } from "#/features/plans";
+import { FreeRow } from "#/features/plans";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -110,50 +109,46 @@ export function ConversationList({
         className="min-h-0 flex-1 px-2 pb-32 md:pb-4"
         data-testid="conversation-list"
       >
-        <ShowTogether placeholder={<ConversationsSkeleton />}>
-          {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
-          {filter === "inbox" && !searching && (
-            <FreeFriendsStrip bare quiet className="px-2 pb-3" />
-          )}
-          {list.isPending ? (
-            <ConversationsSkeleton />
-          ) : shown.length > 0 ? (
-            <ul className="flex flex-col gap-0.5">
-              {shown.map((conversation) => (
-                <li key={conversation.id}>
-                  <ConversationRow
-                    conversation={conversation}
-                    myId={myId}
-                    active={conversation.id === activeId}
-                    request={filter === "requests"}
-                    onDialog={setDialog}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : searching ? null : filter === "inbox" ? (
-            <Nothing of="chats" runs={{ newChat: () => setCreating(true) }} />
-          ) : (
-            <EmptyState
-              emoji={EMPTY_EMOJI[filter]}
-              title={t(`list.empty.${filter}.title`)}
-              body={t(`list.empty.${filter}.body`)}
-            />
-          )}
-          {searching ? (
-            <ListSearch
-              query={query}
-              myId={myId}
-              shownIds={shown.flatMap((conversation) =>
-                isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
-              )}
-              empty={shown.length === 0}
-              onOpen={onOpen}
-            />
-          ) : (
-            <LoadMore query={list} />
-          )}
-        </ShowTogether>
+        {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
+        {filter === "inbox" && !searching && <FreeRow className="px-2 pb-3" />}
+        {list.isPending ? (
+          <ConversationsSkeleton />
+        ) : shown.length > 0 ? (
+          <ul className="flex flex-col gap-0.5">
+            {shown.map((conversation) => (
+              <li key={conversation.id}>
+                <ConversationRow
+                  conversation={conversation}
+                  myId={myId}
+                  active={conversation.id === activeId}
+                  request={filter === "requests"}
+                  onDialog={setDialog}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : searching ? null : filter === "inbox" ? (
+          <Nothing of="chats" runs={{ newChat: () => setCreating(true) }} />
+        ) : (
+          <EmptyState
+            emoji={EMPTY_EMOJI[filter]}
+            title={t(`list.empty.${filter}.title`)}
+            body={t(`list.empty.${filter}.body`)}
+          />
+        )}
+        {searching ? (
+          <ListSearch
+            query={query}
+            myId={myId}
+            shownIds={shown.flatMap((conversation) =>
+              isGroup(conversation) ? [] : conversation.members.map((member) => member.id),
+            )}
+            empty={shown.length === 0}
+            onOpen={onOpen}
+          />
+        ) : (
+          <LoadMore query={list} />
+        )}
       </Scroller>
 
       <NewChatDialog open={creating} onOpenChange={setCreating} onOpen={onOpen} />

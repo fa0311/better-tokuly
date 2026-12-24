@@ -4,6 +4,7 @@ import { countdownText, momentPhase } from "@tokuly/core/moments";
 import { CalendarDays, Camera, Settings2, Smile } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -32,7 +33,6 @@ export function MomentsTodayScreen() {
     <Page
       title={t("common:nav.plans")}
       section="plans"
-      waitFor={[today]}
       actions={
         <div className="flex items-center gap-1">
           <Link
@@ -61,7 +61,13 @@ export function MomentsTodayScreen() {
         </div>
       }
     >
-      {today.isPending ? <Skeleton className="h-40" /> : <DayCard today={today.data} />}
+      {today.isPending ? (
+        <Held>
+          <Skeleton className="h-40" />
+        </Held>
+      ) : (
+        <DayCard today={today.data} />
+      )}
 
       <h2 className="mt-6 mb-3 text-lg font-black">{t("today.friends")}</h2>
       {friends.isPending ? (

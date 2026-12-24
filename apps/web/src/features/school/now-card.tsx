@@ -2,10 +2,10 @@ import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
 import { classWhen, clock, currentClass, inkOn, untilText } from "@tokuly/core/school";
 import { CalendarDays } from "lucide-react";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useClassNow } from "./api";
 
@@ -16,13 +16,17 @@ import { useClassNow } from "./api";
 export function ClassNowCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
   const read = useClassNow();
-  useHold(read);
   const { data, isPending } = read;
   // The account's clock: "today" is theirs, wherever the device is.
   const { ms: now, date: today } = useAccountNow(15_000);
   const until = (ms: number) => untilText(i18n, ms);
 
-  if (isPending) return <Skeleton className={cn("h-36", className)} />;
+  if (isPending)
+    return (
+      <Held>
+        <Skeleton className={cn("h-36", className)} />
+      </Held>
+    );
   const current = currentClass(data, now);
   const next = data?.next;
   const color = current ? current.color || current.subject?.color || "#c6f24e" : undefined;

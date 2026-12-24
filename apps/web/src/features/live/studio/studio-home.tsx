@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
 import { BarChart3, Gift, Layers, Plus, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -11,7 +12,6 @@ import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { analyticsClient, liveKeys, nextCursor, streamClient, useModeratedChannels } from "../api";
@@ -106,14 +106,15 @@ function ChannelStreams({ channelId }: { channelId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  useHold(query);
   const streams = query.data?.pages.flatMap((page) => page.streams) ?? [];
   if (query.isPending)
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
-      </div>
+      <Held>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-20 w-full" />
+        </div>
+      </Held>
     );
   if (streams.length === 0) return <Nothing of="ownStreams" />;
   const open = streams.filter((stream) => stream.status !== StreamStatus.ENDED);
@@ -155,8 +156,8 @@ function Reports({ channelId }: { channelId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  useHold(query);
   const reports = query.data?.pages.flatMap((page) => page.reports) ?? [];
+  if (query.isLoading) return <Held />;
   if (reports.length === 0) return null;
   const count = (value: bigint) => formatCount(value, i18n.language);
   return (

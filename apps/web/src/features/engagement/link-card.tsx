@@ -5,26 +5,25 @@ import { ChevronRight } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { LINK_ACTIONS } from "#/seams/link-actions";
 import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
 import { useShowOnMap } from "./show-on-map";
+import { LinkCardPending } from "./text-link-card";
 
 /** What a link to this app names, as the viewer may see it. */
 export function useLinkCard(url: string | undefined): NamedCard | undefined {
   const query = useLinkTarget(url);
-  useHold(query);
   return linkCardOf(query);
 }
 
 export interface LinkCardProps {
   /** An address of this app, as written in a text. */
   url: string;
-  /** Shown when the link names no thing (the preview of any link), and without `pending` until that is known. */
+  /** Shown when the link names no thing (the preview of any link). */
   fallback?: ReactNode;
-  /** Shown until it is known what the link names, where the card may not push what is on screen. */
+  /** Shown until it is known what the link names (default: the room of a card). */
   pending?: ReactNode;
   /** Opens the page (default: this app's router). */
   onOpen?(url: string): void;
@@ -67,10 +66,10 @@ export function LinkCard({ actions, className, ...props }: LinkCardProps) {
 
 function Card({
   url,
-  fallback = null,
-  pending = fallback,
-  onOpen,
   className,
+  fallback = null,
+  pending = <LinkCardPending className={className} />,
+  onOpen,
 }: Omit<LinkCardProps, "actions">) {
   const { t } = useTranslation("engagement");
   const openPath = useOpenPath();

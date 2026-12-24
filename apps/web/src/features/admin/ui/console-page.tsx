@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 
@@ -11,7 +11,6 @@ export function ConsolePage({
   back,
   backSearch,
   actions,
-  waitFor,
   children,
 }: {
   title: ReactNode;
@@ -20,14 +19,12 @@ export function ConsolePage({
   /** Search parameters for the back link (filters to return to). */
   backSearch?: object;
   actions?: ReactNode;
-  waitFor?: ComponentProps<typeof Page>["waitFor"];
   children: ReactNode;
 }) {
   return (
     <Page
       title={title}
       width="full"
-      waitFor={waitFor}
       back={back === undefined ? undefined : { to: back, search: backSearch }}
       actions={actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     >

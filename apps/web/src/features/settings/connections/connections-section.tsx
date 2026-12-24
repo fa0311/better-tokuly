@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -32,13 +33,15 @@ export function ConnectionsSection() {
   const { data, isPending } = read;
 
   return (
-    <SettingsPage waitFor={[read]} title={t("sections.connections.title")}>
+    <SettingsPage title={t("sections.connections.title")}>
       <p className="px-1 pb-4 text-sm leading-relaxed text-ink-soft">{t("connections.lead")}</p>
       <ul className="flex flex-col gap-4">
         {PROVIDERS.map((provider) => (
           <li key={provider}>
             {isPending ? (
-              <Skeleton className="h-36" />
+              <Held>
+                <Skeleton className="h-36" />
+              </Held>
             ) : (
               <ProviderCard
                 provider={provider}

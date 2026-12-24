@@ -5,7 +5,6 @@ import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { onDemand } from "#/components/on-demand";
 import { LogoMark } from "#/components/ui/logo";
-import { ShowTogether } from "#/components/ui/show-together";
 import { isGuestPath } from "#/features/guest/paths";
 import {
   BirthdateGate,
@@ -28,6 +27,8 @@ const GuestShell = onDemand(() => import("#/features/guest/guest-shell").then((m
  * where the server lets guests in. Data lives behind the access token, which
  * only exists in the browser, so these routes render on the client.
  */
+import { WithWords } from "#/lib/words";
+
 export const Route = createFileRoute("/_app")({
   ssr: false,
   // Nothing here hydrates, so nothing else waits for the words of the address opened first.
@@ -84,10 +85,9 @@ function AppLayout() {
             <FirstRunGate>
               <Suspense fallback={<Splash />}>
                 <AppShell>
-                  {/* Never without its words: each that came late pushed the page under it. */}
-                  <ShowTogether wordsOnly cover>
+                  <WithWords>
                     <Outlet />
-                  </ShowTogether>
+                  </WithWords>
                   <BackgroundFeatures />
                   <BadgeSourceRunner />
                 </AppShell>

@@ -206,7 +206,7 @@ function MapBottomSheet({
         )}
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <SheetContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <SheetContent className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
           {children}
         </SheetContent>
       </Sheet>
@@ -260,7 +260,7 @@ function MapPanel({
         className="glass sticker-lg pointer-events-auto flex h-full w-full animate-slide-up flex-col overflow-hidden rounded-[2rem] outline-none"
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <div className="fills-down min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
           {children}
         </div>
       </section>

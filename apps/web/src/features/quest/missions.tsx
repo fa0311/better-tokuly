@@ -6,13 +6,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { useBalance } from "#/features/wallet";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { missionClient, useLocalized, useMissions } from "./api";
 import { reveal } from "./celebrate";
@@ -34,7 +34,6 @@ export function Missions() {
   const queryClient = useQueryClient();
   const balance = useBalance();
   const missions = useMissions();
-  useHold(missions);
   const { data, isPending, isError, refetch } = missions;
   const { ms: now } = useAccountNow(30_000);
   const left = useRemainingText();
@@ -85,11 +84,13 @@ export function Missions() {
 
   if (isPending)
     return (
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-        <Skeleton className="h-28" />
-      </div>
+      <Held>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+        </div>
+      </Held>
     );
   if (isError || !data)
     return (

@@ -12,9 +12,9 @@ import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useFreeStatus } from "../api";
 import { daysBetween, formatDay, planTimeZone, todayYmd } from "../dates";
@@ -144,13 +144,14 @@ function FreeCard({
   const { t, i18n } = useTranslation("plans");
   const now = useNow();
   const status = useFreeStatus(isSelf ? "" : user.id);
-  useHold(status);
   const answer = useAnswerFree();
   const [open, setOpen] = useState(false);
   const [startsAt, endsAt] = [
     Date.parse(card.data.starts_at ?? ""),
     Date.parse(card.data.ends_at ?? ""),
   ];
+  // The card says that the person is free; only this answer whether they still are.
+  if (status.isLoading) return <Held />;
   // Over by the card's own clock, or ended early since the profile was read.
   if ((Number.isFinite(endsAt) && endsAt <= now) || status.data === null) return null;
   const live = status.data && !hasFreeEnded(status.data, now) ? status.data : undefined;

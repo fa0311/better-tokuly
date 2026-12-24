@@ -3,8 +3,8 @@ import { SUBJECT_TYPE_EMOJI, subjectTypeKey } from "@tokuly/core/engagement";
 import { ChevronRight } from "lucide-react";
 import { type ComponentType, Suspense } from "react";
 import { create } from "zustand";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
-import { useHoldWhileShown } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useOpenPath } from "./open-path";
 
@@ -42,8 +42,11 @@ export function registerSubjectCard(
 
 /** While the code of a feature's card loads. */
 function LoadingCard() {
-  useHoldWhileShown();
-  return <Skeleton className="h-28" />;
+  return (
+    <Held>
+      <Skeleton className="h-28" />
+    </Held>
+  );
 }
 
 /**

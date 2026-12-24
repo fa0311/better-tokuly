@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { dopamineFactor } from "#/lib/appearance";
@@ -95,7 +96,7 @@ export function RecapScreen({
   const now = new Date();
 
   return (
-    <Page waitFor={[recap]} title={t("recap.title")} back="/me">
+    <Page title={t("recap.title")} back="/me">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Tabs<"month" | "year">
           value={period.month ? "month" : "year"}
@@ -136,7 +137,9 @@ export function RecapScreen({
       </div>
 
       {recap.isPending ? (
-        <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
+        <Held>
+          <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
+        </Held>
       ) : recap.isError || !recap.data ? (
         <EmptyState
           emoji="🌧️"

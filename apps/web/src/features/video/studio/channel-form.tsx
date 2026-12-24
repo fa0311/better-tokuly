@@ -81,7 +81,7 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
     (candidate) => candidate.summary?.id === channelId || candidate.summary?.handle === channelId,
   );
   return (
-    <Page waitFor={[channels]} title={t("studio.channel.editTitle")} back="/studio">
+    <Page title={t("studio.channel.editTitle")} back="/studio">
       {channels.isPending ? (
         <Skeleton className="h-96 rounded-card" />
       ) : channel ? (

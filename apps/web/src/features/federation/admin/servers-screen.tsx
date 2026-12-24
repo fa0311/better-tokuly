@@ -9,6 +9,7 @@ import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -16,7 +17,6 @@ import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(federation.FederationAdminService);
@@ -84,7 +84,6 @@ function Servers() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  useHold(instances);
   const rows = instances.data?.pages.flatMap((page) => page.instances) ?? [];
   const when = (at: Parameters<typeof toDate>[0]) =>
     toDate(at)?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
@@ -117,7 +116,9 @@ function Servers() {
 
       <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
         {instances.isPending ? (
-          <Skeleton className="h-40" />
+          <Held>
+            <Skeleton className="h-40" />
+          </Held>
         ) : rows.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-ink-soft">{t("staff.empty")}</p>
         ) : (
@@ -178,13 +179,14 @@ function Decisions() {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
-  useHold(actions);
   const rows = actions.data?.pages.flatMap((page) => page.actions) ?? [];
   return (
     <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
       <h2 className="border-b-2 border-line px-4 py-2 text-sm font-black">{t("staff.log")}</h2>
       {actions.isPending ? (
-        <Skeleton className="h-24" />
+        <Held>
+          <Skeleton className="h-24" />
+        </Held>
       ) : rows.length === 0 ? (
         <p className="px-4 py-4 text-sm text-ink-soft">{t("staff.logEmpty")}</p>
       ) : (

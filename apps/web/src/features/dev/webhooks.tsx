@@ -9,6 +9,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
@@ -16,7 +17,6 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   dev,
@@ -111,8 +111,12 @@ function EventTypeChoices() {
   const field = useFieldContext<string[]>();
   const chosen = useStore(field.store, (state) => state.value);
   const catalogue = useQuery(eventTypesQuery);
-  useHold(catalogue);
-  if (catalogue.isPending) return <Skeleton className="h-48" />;
+  if (catalogue.isPending)
+    return (
+      <Held>
+        <Skeleton className="h-48" />
+      </Held>
+    );
   if (catalogue.isError)
     return <Notice tone="danger">{errorMessage(catalogue.error, { namespace: "dev" })}</Notice>;
   const toggle = (type: string, on: boolean) =>
@@ -232,7 +236,9 @@ export function WebhooksScreen({ botId }: { botId: string }) {
         {botId ? t("webhooks.leadBot") : t("webhooks.lead")}
       </p>
       {webhooks.isPending ? (
-        <Skeleton className="h-40" />
+        <Held>
+          <Skeleton className="h-40" />
+        </Held>
       ) : webhooks.isError ? (
         <Notice tone="danger">{errorMessage(webhooks.error, { namespace: "dev" })}</Notice>
       ) : webhooks.data.length === 0 ? (
@@ -300,9 +306,11 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
     queryFn: async () => (await webhookClient().getWebhook({ webhookId })).webhook,
   });
   return (
-    <Page waitFor={[webhook]} title={t("webhooks.one")} back="/developers/webhooks">
+    <Page title={t("webhooks.one")} back="/developers/webhooks">
       {webhook.isPending ? (
-        <Skeleton className="h-96" />
+        <Held>
+          <Skeleton className="h-96" />
+        </Held>
       ) : webhook.isError || !webhook.data ? (
         <LoadFailed error={webhook.error} retry={() => void webhook.refetch()} namespace="dev" />
       ) : (
@@ -576,7 +584,6 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
     initialPageParam: "",
     getNextPageParam: nextCursorOf,
   });
-  useHold(deliveries);
   const rows = deliveries.data?.pages.flatMap((page) => page.deliveries) ?? [];
   return (
     <>
@@ -601,7 +608,9 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
         />
       </div>
       {deliveries.isPending ? (
-        <Skeleton className="h-32" />
+        <Held>
+          <Skeleton className="h-32" />
+        </Held>
       ) : deliveries.isError ? (
         <Notice tone="danger">{errorMessage(deliveries.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
@@ -681,7 +690,9 @@ function DeliveryDialog({
       }
     >
       {delivery.isPending ? (
-        <Skeleton className="h-64" />
+        <Held>
+          <Skeleton className="h-64" />
+        </Held>
       ) : delivery.isError || !data ? (
         <Notice tone="danger">{errorMessage(delivery.error, { namespace: "dev" })}</Notice>
       ) : (

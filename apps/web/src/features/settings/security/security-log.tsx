@@ -3,11 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { ChevronRight } from "lucide-react";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, SettingsPage } from "../shell/settings-page";
@@ -50,12 +50,13 @@ export function RecentSecurityEvents() {
     queryKey: [...keys.securityEvents, "recent"],
     queryFn: () => accountClient().listSecurityEvents({ page: { limit: 3 } }),
   });
-  useHold(read);
   const { data, isPending } = read;
   return (
     <Group title={t("security.log.title")} lead={t("security.log.lead")} flush>
       {isPending ? (
-        <Skeleton className="m-1 h-14" />
+        <Held>
+          <Skeleton className="m-1 h-14" />
+        </Held>
       ) : (
         <ul>
           {data?.events.map((event) => (

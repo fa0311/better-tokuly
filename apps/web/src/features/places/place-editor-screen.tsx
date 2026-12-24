@@ -89,7 +89,7 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   const initial = place && placeFormOf(place);
   if (!place || !initial) {
     return (
-      <Page title={t("editor.editTitle")} back="/places">
+      <Page title={t("editor.editTitle")} back="/places" wide>
         {error && !isNotFound(error) ? (
           <LoadFailed error={error} retry={() => void refetch()} namespace="places" />
         ) : (

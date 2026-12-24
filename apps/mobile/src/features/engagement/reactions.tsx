@@ -49,6 +49,7 @@ function asCatalogEmoji(picture: ReactionPicture): CatalogEmoji {
     name: picture.name,
     url: picture.url,
     stills,
+    ratio: picture.ratio,
     animated: picture.animated,
     category: "",
     aliases: [],

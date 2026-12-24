@@ -60,8 +60,8 @@ is not enough, agents forget it.
   dead action or a list that does not page, and nobody else looks before the owner does.
 - **Nothing moves once it is shown** ([`ui.md`](../develop/ui.md#nothing-moves-once-it-is-shown)): photograph the
   changed screens with the screenshot gallery (`--only` their area) before and after, in the loading, empty,
-  loaded and failed states, and compare: no menu that closes or loses entries by itself, no control that changes
-  place or size, no content pushed by what arrives later. Say in the pull request which shots were compared.
+  loaded and failed states, and compare: no menu that closes by itself, no control that changes its place, no
+  content that shifts while it is read. Say in the pull request which shots were compared.
 - **An app screen has everything its web page has**: read the web's route and feature folder whole first, list
   what a person can do and see there (actions, menu entries, loading, empty, error and offline states), and
   put the list in the pull request, each line done or with its reason. A thinner copy is a gap, not a port.

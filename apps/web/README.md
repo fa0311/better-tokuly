@@ -213,11 +213,11 @@ type. Two features can be built side by side without touching the same file.
   makes every later navigation wait for them (1.5 s at most) with the page being left still on
   screen. An area whose address is not the name of its namespace is listed in `AREAS` there.
   The signed-in layout, which is drawn only in the browser, waits for the words of the first
-  address too (`wordsOfPath`). A loading state takes the room of what comes: the frame of the
+  address too (`wordsOfPath`), and a page inside it shows once what is on it has its words (`WithWords`). A loading state takes the room of what comes: the frame of the
   card with `<Skeleton>` blocks in it, and `<Skeleton>{words}</Skeleton>` where words will stand
   (it is as large as they are at any width), never one block of a guessed height. Where the size of what
-  comes is not known (a list that may be empty, a card only some people get), the page waits for it and
-  shows together: `waitFor` on `<Page>`, `useHold` in a component inside it
+  comes is not known (a list that may be empty, a card only some people get), `<Held>` stands in its place
+  and holds back what is under it, and nothing else
   ([`ui.md`](../../docs/develop/ui.md#nothing-moves-once-it-is-shown)).
   `e2e/layout-shift.spec.ts` opens pages from the hub and fails on a title drawn without its text.
 - `t` changes whenever any namespace loads, so an effect never lists it (a lint rule): read

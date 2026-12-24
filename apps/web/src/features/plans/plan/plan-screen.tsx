@@ -80,7 +80,7 @@ export function PlanScreen({ planId }: { planId: string }) {
   }
   if (!plan) {
     return (
-      <Page title={t("plan.title")} back="/plans">
+      <Page title={t("plan.title")} back="/plans" wide>
         {error && !isNotFound(error) ? (
           <LoadFailed error={error} retry={() => void refetch()} namespace="plans" />
         ) : (

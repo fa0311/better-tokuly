@@ -5,11 +5,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { Group, StateChip } from "../shell/settings-page";
@@ -33,7 +33,6 @@ export function SessionsCard() {
     queryKey: keys.sessions,
     queryFn: () => accountClient().listSessions({}),
   });
-  useHold(read);
   const { data, isPending } = read;
   const [confirming, setConfirming] = useState<{ target: Target | null; open: boolean }>({
     target: null,
@@ -75,7 +74,9 @@ export function SessionsCard() {
   return (
     <Group title={t("security.sessions.title")} lead={t("security.sessions.lead")} flush>
       {isPending ? (
-        <Skeleton className="m-1 h-14" />
+        <Held>
+          <Skeleton className="m-1 h-14" />
+        </Held>
       ) : (
         <ul>
           {sessions.map((session) => {

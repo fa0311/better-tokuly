@@ -4,6 +4,7 @@ import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { nameOf, UserByline, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import type { Subject } from "#/features/engagement";
 import {
@@ -15,7 +16,6 @@ import {
   useOpenPath,
 } from "#/features/engagement";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useIsDeleted, useNote } from "../api";
 import { NoteCard } from "../note-card";
@@ -99,7 +99,12 @@ function FeedNote({ card, activity }: { card: feed.ActivityCard; activity: feed.
   const note = useNote(noteId);
   const deleted = useIsDeleted(noteId);
   if (!noteId) return <CompactCard card={card} activity={activity} />;
-  if (note.isPending) return <Skeleton className="h-32 rounded-[1.25rem]" />;
+  if (note.isPending)
+    return (
+      <Held>
+        <Skeleton className="h-32 rounded-[1.25rem]" />
+      </Held>
+    );
   // A note that is gone (or no longer for the viewer's eyes) simply leaves the feed.
   if (!note.data || deleted) return null;
   return (
@@ -204,7 +209,6 @@ function PictureCard({ card, activity }: { card: feed.ActivityCard; activity: fe
  */
 function SubjectActions({ subject, title }: { subject: Subject; title: string }) {
   const engagement = useEngagement(subject);
-  useHold(engagement);
   const { data } = engagement;
   if (!data) return engagement.isPending ? <div className="mt-2 h-11" /> : null;
   return (
