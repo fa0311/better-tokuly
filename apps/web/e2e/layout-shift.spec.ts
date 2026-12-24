@@ -380,15 +380,12 @@ for (const width of [320, 360])
       await page.getByRole("button", { name: "40コインで購入" }).click();
       const dialog = page.getByRole("dialog", { name: "コインで購入する" });
       await expect(dialog.getByTestId("purchase-price")).toBeVisible();
-      // It comes up from below: where it is once it stands.
-      let before = await dialog.boundingBox();
-      await expect(async () => {
-        const last = before;
-        before = await dialog.boundingBox();
-        expect(before).toEqual(last);
-      }).toPass();
+      // Where it is laid out: it is still sliding up from below.
+      const laid = () =>
+        dialog.evaluate((element: HTMLElement) => [element.offsetTop, element.offsetHeight]);
+      const before = await laid();
       answer();
       await expect(said(dialog)).toHaveText("コインが40枚たりないよ…");
-      expect(await dialog.boundingBox()).toEqual(before);
+      expect(await laid()).toEqual(before);
     });
   });
