@@ -2,7 +2,7 @@
 # Installs what tools/agent/android.sh needs into $TOKULY_DEV_HOME (survives container recreates), on
 # Linux x86-64 and on macOS with Apple silicon: a JDK 17, the Android SDK with the emulator and the
 # CI's system image (API 34, google_apis; x86_64, or arm64-v8a on the Mac),
-# the AVDs `tokuly` (Pixel 6), `tokuly-small` (320x640 mdpi, for `android.sh small`), `tokuly-fold`
+# the AVDs `tokuly` (Pixel 6; and `tokuly-2`, … where the machine runs several emulators), `tokuly-small` (320x640 mdpi, for `android.sh small`), `tokuly-fold`
 # (the 7.6" Fold profile, for `android.sh fold`) and Maestro. Needs /dev/kvm on Linux to be useful.
 # Maestro and Gradle's home (its caches and the settings below) go to $TOKULY_DEV_HOME/maestro and
 # /gradle, so that the settings hold for Tokuly's builds only; a machine set up when they were in
@@ -71,7 +71,22 @@ new_avd() { # name [device options]
   echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n "$name" \
     -k "$image" "$@" >/dev/null
 }
-new_avd tokuly -d pixel_6 || true
+# How many emulators the machine runs at most, from its cores and memory (a container's limit where it
+# has one); a number that is there stays (write another one into the file and run this again).
+# shellcheck source=tools/agent/machine/emulators.sh
+. "$(dirname "$(readlink -f "$0")")/emulators.sh"
+if [ ! -s "$D/emulators" ]; then
+  if [ "$(uname -s)" = Darwin ]; then cores=$(sysctl -n hw.ncpu) bytes=$(sysctl -n hw.memsize)
+  else
+    cores=$(nproc) bytes=$(awk '/^MemTotal/ {printf "%d", $2 * 1024}' /proc/meminfo)
+    limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null) || limit=max
+    [ "$limit" = max ] || [ "$limit" -ge "$bytes" ] || bytes=$limit
+  fi
+  emulators_that_fit "$cores" $((bytes / 1073741824)) "$(uname -s)" >"$D/emulators"
+fi
+unset TOKULY_EMULATORS
+echo "at most $(emulator_count) Android emulator(s) at once ($D/emulators)"
+for n in $(seq "$(emulator_count)"); do new_avd "$(emulator_avd "$n")" -d pixel_6 || true; done
 new_avd tokuly-fold -d "7.6in Foldable" || true
 if new_avd tokuly-small; then
   c=$ANDROID_AVD_HOME/tokuly-small.avd/config.ini
@@ -85,8 +100,8 @@ if [ ! -x "$M/bin/maestro" ]; then
   curl -fsSL https://get.maestro.mobile.dev | HOME=$tmp ZDOTDIR=$tmp MAESTRO_DIR=$M bash
   rm -rf "$tmp"
 fi
-# Agents share one emulator: adb and maestro are wrapped so that installs and Maestro runs wait
-# for its lock wherever they are called from (an APK installed over another agent's run during
+# Agents share the emulators: adb and maestro are wrapped so that installs and Maestro runs wait
+# for the lock of theirs wherever they are called from (an APK installed over another agent's run during
 # its screenshots). The real programs stay next to them as `<name>.real`; rerun after an
 # SDK or Maestro update replaced one.
 for program in "$ANDROID_HOME/platform-tools/adb" "$M/bin/maestro"; do
@@ -96,7 +111,7 @@ for program in "$ANDROID_HOME/platform-tools/adb" "$M/bin/maestro"; do
   # Renamed into place: a wrapper that waits for the lock still reads the old file.
   cmp -s "$program" "$(dirname "$0")/emulator-lock" || { install -m 755 "$(dirname "$0")/emulator-lock" "$program.new" && mv -f "$program.new" "$program"; }
 done
-echo "ready: $(dirname "$0")/../android.sh start"
+echo "ready: $(dirname "$0")/../android.sh use <command…>"
 
 # Local Android builds share the cores with every agent's Rust build: one ABI (the emulator's) and
 # four Gradle workers. Unbounded, one release build ran 36 clang++ at once and the machine hung.

@@ -1,60 +1,138 @@
 #!/usr/bin/env bash
-# The local Android emulator, on Linux (needs /dev/kvm) and on macOS (the
+# The machine's Android emulators, on Linux (needs /dev/kvm) and on macOS (the
 # Hypervisor framework). Same device as CI: API 34, google_apis, Pixel 6, headless; x86_64, or
 # arm64-v8a on an ARM processor.
-#   android.sh start | stop | status | env | locale <ja-JP|en-US> | shot <file.png>
-#                               (`shot` with a bare name saves into the checkout's scratch.sh folder and prints where)
-#   android.sh use <command…>   run a command (an APK install, a Maestro run) holding the emulator alone;
-#                               others wait for it. Starts the emulator if it is stopped (keepalive.sh
-#                               stops it after 20 minutes without anyone holding the lock). adb installs,
-#                               `adb shell pm`, `adb emu kill` and `maestro test` outside `use` take the
-#                               same lock on their own (machine/emulator-lock, put in place by
-#                               setup-android.sh).
+#   android.sh use <command…>   run a command (an APK install, a Maestro run) with an emulator of its own:
+#                               any free one of the machine's (ANDROID_SERIAL names it to the command), and
+#                               when all are in use the first to become free. Starts it if it is stopped.
+#                               Everything the command needs happens inside it: the next `use` may get
+#                               another emulator. One that somebody else used before comes with the shared
+#                               servers' ports forwarded and no others, one without the app gets the newest
+#                               debug build.
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
-#                               smallest screen the app is laid out for): the Pixel 6 makes way for it
-#                               while the command runs and comes back after. The app and its data stay
-#                               with each AVD, so install the APK inside the command.
+#                               smallest screen the app is laid out for), in the place of an emulator that
+#                               is stopped, or else of one that makes way and comes back after. The app and
+#                               its data stay with each AVD, so install the APK inside the command.
 #   android.sh fold <command…>  the same on a foldable (AVD `tokuly-fold`, the 7.6" Fold profile), unfolded at
 #                               boot; `adb emu fold` / `adb emu unfold` change its posture.
+#   android.sh status           every emulator, and who holds it
+#   android.sh start [<n>] | stop [<n>]     emulator <n>; `stop` alone: all of them, each once it is free
+#   android.sh env | locale <ja-JP|en-US> | shot <file.png>
+#                               of the emulator `use` gave, outside of it of the one this checkout used last
+#                               (`shot` with a bare name saves into the checkout's scratch.sh folder and prints where)
+# adb installs, `adb shell pm`, `adb emu kill` and `maestro test` outside `use` take the lock of the
+# emulator they name on their own (machine/emulator-lock, put in place by setup-android.sh).
 # `eval "$(android.sh env)"` puts adb, emulator and maestro on PATH, and names the emulator to adb
 # (ANDROID_SERIAL): a phone plugged into the machine is never installed to by accident.
+# How many emulators there are at most: machine/emulators.sh. Each starts on first need and stops after
+# TOKULY_EMULATOR_IDLE_MIN (20) minutes in which nobody held its lock: idle, it still takes memory and CPU.
 # Everything lives in the home volume (~/tokuly-dev/android and, when setup-android.sh put them there,
 # ~/tokuly-dev/maestro and ~/tokuly-dev/gradle; else ~/.maestro and ~/.gradle), so it survives a
-# container recreate; only one emulator runs at a time (port 5554), shared by everyone.
+# container recreate.
 set -euo pipefail
+SELF=$(readlink -f "$0")
 D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
+# shellcheck source=tools/agent/machine/emulators.sh
+. "${SELF%/*}/machine/emulators.sh"
 A=$D/android
 M=$D/maestro; [ -x "$M/bin/maestro" ] || M=$HOME/.maestro
 G=$D/gradle; [ -d "$G" ] || G=$HOME/.gradle
-export ANDROID_SERIAL=emulator-5554 GRADLE_USER_HOME=$G
-export ANDROID_HOME=$A ANDROID_SDK_ROOT=$A ANDROID_AVD_HOME=$A/avd JAVA_HOME=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/jdk/current
+export GRADLE_USER_HOME=$G
+export ANDROID_HOME=$A ANDROID_SDK_ROOT=$A ANDROID_AVD_HOME=$A/avd JAVA_HOME=$D/jdk/current
 PATH=$JAVA_HOME/bin:$A/platform-tools:$A/emulator:$M/bin:$PATH
-PID=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/emulator.pid
-LOG=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/emulator.log
-running() { [ -f "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null; }
-# The emulator's lock, which installs and Maestro runs outside `use` take too (adb and maestro
-# are wrapped: machine/emulator-lock). Held already inside `use`: a nested call goes on. A
-# `use` says so (TOKULY_EMULATOR_LOCK=held); an older android.sh handed down its locked
-# descriptor of the lock file instead.
-LOCK=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/emulator.lock
-hold() {
-  local fd
-  for fd in "/proc/$$/fd"/*; do # none on macOS, where only the variable tells
-    [ -e "$fd" ] && [ "$(readlink -f "$fd" 2>/dev/null)" = "$(readlink -f "$LOCK")" ] && export TOKULY_EMULATOR_LOCK=held
+COUNT=$(emulator_count)
+ME=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+mkdir -p "$D/run" "$D/logs"
+# From here on everything is about emulator <n>.
+on() { # <n>
+  N=$1; AVD=$(emulator_avd "$N"); LOCK=$(emulator_lock "$N"); PID=$(emulator_pid "$N")
+  LOG=$D/logs/$(emulator_name "$N").log
+  ANDROID_SERIAL=emulator-$(emulator_port "$N"); export ANDROID_SERIAL
+}
+running() { emulator_running "$N"; }
+# An emulator's lock, which installs and Maestro runs outside `use` take too (adb and maestro
+# are wrapped: machine/emulator-lock). Held already inside `use`: a nested call goes on, on the same
+# emulator. A `use` says so (TOKULY_EMULATOR_LOCK=held, TOKULY_EMULATOR=<n>; no number: the first one,
+# from an android.sh that knew only that); an older one handed down its locked descriptor instead.
+for fd in "/proc/$$/fd"/*; do # none on macOS, where only the variable tells
+  [ -e "$fd" ] && [ "$(readlink -f "$fd" 2>/dev/null)" = "$(readlink -f "$(emulator_lock 1)")" ] && export TOKULY_EMULATOR_LOCK=held
+done
+held() { [ "${TOKULY_EMULATOR_LOCK:-}" = held ]; }
+# The checkout that holds emulator <n>, or held it last.
+last_holder() {
+  local line
+  line=$(head -1 "$(emulator_lock "$1")" 2>/dev/null) || return 0
+  line=${line#* worktree=}; echo "${line%% command=*}"
+}
+# The emulator this checkout used last, else the first.
+mine() {
+  local n best=
+  for n in $(seq "$COUNT"); do
+    [ "$(last_holder "$n")" = "$ME" ] || continue
+    if [ -z "$best" ] || [ "$(emulator_lock "$n")" -nt "$(emulator_lock "$best")" ]; then best=$n; fi
   done
-  [ "${TOKULY_EMULATOR_LOCK:-}" = held ] && return
-  mkdir -p "${LOCK%/*}"
+  echo "${best:-1}"
+}
+if held; then on "${TOKULY_EMULATOR:-1}"; else on "$(mine)"; fi
+# Says who holds the emulator from now on; PREVIOUS is who did before.
+sign() {
+  PREVIOUS=$(last_holder "$N")
+  export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$N
+  printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" "$ME" "android.sh $*" >"$LOCK"
+}
+# Holds the emulator everything is about.
+hold() {
+  held && return
   # Opened without truncating: a waiter must not wipe the holder's line.
   exec 9<>"$LOCK"
-  flock -n 9 || { echo "emulator in use by another agent; waiting…" >&2; flock 9; }
-  export TOKULY_EMULATOR_LOCK=held
-  printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" \
-    "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "android.sh $*" >"$LOCK"
+  flock -n 9 || { echo "$ANDROID_SERIAL in use by another agent; waiting…" >&2; flock 9; }
+  sign "$@"
+}
+# The emulators in the order a command wants them: `ready`, one that runs (this checkout's last one
+# first) before one that has to boot; `stopped`, for a phone that needs a boot anyway.
+order() { # ready|stopped
+  local n own runs='' stops='' foreign=''
+  own=$(mine)
+  for n in "$own" $(seq "$COUNT"); do
+    case " $runs $stops $foreign " in *" $n "*) continue ;; esac
+    if emulator_running "$n"; then runs="$runs $n"
+    # Somebody's own emulator on its port (Android Studio takes the lowest free one): the last choice.
+    elif adb_server && [ "$(adb -s "emulator-$(emulator_port "$n")" get-state 2>/dev/null)" = device ]; then foreign="$foreign $n"
+    # Without its virtual device (the number was raised: run setup-android.sh) it is no choice.
+    elif [ "$n" = 1 ] || [ -d "$A/avd/$(emulator_avd "$n").avd" ]; then stops="$stops $n"; fi
+  done
+  # A stopped one of its own has nothing to offer over the lowest.
+  # shellcheck disable=SC2086 # a list of numbers
+  stops=$(printf '%s\n' $stops | sort -n)
+  # shellcheck disable=SC2086
+  if [ "$1" = stopped ]; then echo $stops $runs $foreign; else echo $runs $stops $foreign; fi
+}
+# Holds any free emulator. Who finds all in use stands in one line, whose first takes the first to
+# become free (a lock can be waited for, any of several cannot).
+hold_any() { # ready|stopped, what for…
+  local want=$1 n said=
+  shift
+  held && { PREVIOUS=$ME; return; }
+  if [ "$COUNT" = 1 ]; then on 1; hold "$@"; return; fi
+  exec 8<>"$D/run/emulators.queue"
+  # Whoever is choosing has the line for a moment; whoever waits for an emulator keeps it.
+  flock -w 2 8 || { said=1; echo "all $COUNT emulators in use by other agents; waiting…" >&2; flock 8; }
+  while :; do
+    for n in $(order "$want"); do
+      on "$n"
+      exec 9<>"$LOCK"
+      if flock -n 9; then exec 8>&-; sign "$@"; return; fi
+      exec 9>&-
+    done
+    [ -n "$said" ] || { said=1; echo "all $COUNT emulators in use by other agents; waiting…" >&2; }
+    sleep 1
+  done
 }
 # Who holds the lock now, or who held it last.
 holder() {
   [ -s "$LOCK" ] || { echo "lock: free"; return; }
-  if (exec 8<"$LOCK"; flock -n 8); then echo "lock: free (last: $(cat "$LOCK"))"; else echo "lock: held by $(cat "$LOCK")"; fi
+  # Shared: a look never makes a `use` at the same moment pass the emulator by.
+  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free (last: $(cat "$LOCK"))"; else echo "lock: held by $(cat "$LOCK")"; fi
 }
 # A cold boot on a busy machine can leave System UI "not responding", and its dialog covers
 # every flow: wait for the boot to settle, then restart a System UI that hangs.
@@ -72,6 +150,7 @@ adb_server() {
   if command -v ss >/dev/null; then [ -n "$(ss -Hltn 'sport = :5037')" ]; else lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1; fi
 }
 boot() { # <avd>
+  [ -d "$A/avd/$1.avd" ] || { echo "no AVD $1: run tools/agent/machine/setup-android.sh" >&2; exit 1; }
   accelerated || { echo "no /dev/kvm (Linux) or Hypervisor framework (macOS): the emulator would be far too slow" >&2; exit 1; }
   # The log of the emulator before stays (how it ended), and the one before that.
   [ -f "$LOG.1" ] && mv -f "$LOG.1" "$LOG.2"
@@ -87,24 +166,25 @@ boot() { # <avd>
   # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
   # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
   # shares the loopback with Windows ("mirrored" networking) that is not refused but hangs for minutes.
-  local detached; detached=$(dirname "$(readlink -f "$0")")/../dev/detached
+  local detached=${SELF%/*}/../dev/detached
   if ! adb_server; then
-    "$detached" adb nodaemon server >"${LOG%/*}/adb.log" 2>&1 9>&- &
+    "$detached" adb nodaemon server >"${LOG%/*}/adb.log" 2>&1 7>&- 9>&- &
     for _ in $(seq 50); do adb_server && break; sleep 0.2; done
   fi
   # An emulator this script did not start (someone's own) is not ours to use. adb takes a moment to
   # forget the one `halt` stopped.
   local i=0
   while [ "$(adb get-state 2>/dev/null)" = device ]; do
-    [ $((i += 1)) -le 10 ] || { echo "an emulator this script did not start already runs on port 5554: stop it first" >&2; exit 1; }
+    [ $((i += 1)) -le 10 ] || { echo "an emulator this script did not start already runs as $ANDROID_SERIAL: stop it first" >&2; exit 1; }
     sleep 1
   done
-  "$detached" emulator -avd "$1" -port 5554 -no-window -no-audio -no-boot-anim -gpu "$gpu" \
-    -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 9>&- &
+  "$detached" emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
+    -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 7>&- 9>&- &
   echo $! >"$PID"
+  watch_idle
   adb wait-for-device
   for _ in $(seq 1 100); do
-    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { settle; echo "emulator ready ($1)"; return; }
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { settle; echo "$ANDROID_SERIAL ready ($1)"; return; }
     sleep 3
   done
   echo "emulator did not finish booting; see $LOG" >&2; exit 1
@@ -115,6 +195,55 @@ halt() {
     while kill -0 "$(cat "$PID")" 2>/dev/null; do sleep 1; done
   fi
   rm -f "$PID"
+}
+# The numbers of the emulators that were started, also of those above a number that was lowered since.
+started() {
+  local file
+  for file in "$D"/run/emulator*.pid; do
+    case "${file##*/}" in
+      emulator.pid) echo 1 ;;
+      emulator-*[0-9].pid) file=${file##*/emulator-}; echo "${file%.pid}" ;;
+    esac
+  done
+}
+# One process per running emulator stops it once nobody has held its lock for a while; it ends with
+# the emulator. Started at boot, and by `use` for one that runs without.
+watch_idle() {
+  (exec 6<>"$PID.watch"; flock -s -n 6) || return 0
+  # The locks are let go in a step of their own: with `exec <command> 9>&-` bash 3.2 hands a copy down.
+  (exec 7>&- 8>&- 9>&- && cd / && exec "${SELF%/*}/../dev/detached" "$SELF" stop-when-idle "$N" >>"$D/logs/emulator-idle.log" 2>&1 </dev/null) &
+}
+stop_when_idle() {
+  local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=15 seen='' now
+  exec 6<>"$PID.watch"; flock -n 6 || return 0
+  exec 9<>"$LOCK"
+  while running; do
+    sleep "$look"
+    # A hold that came and went between two looks left its line.
+    now=$(cat "$LOCK"; stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK")
+    if [ "$now" != "$seen" ]; then seen=$now idle=0; continue; fi
+    if ! flock -s -n 9; then idle=0; continue; fi
+    flock -u 9
+    idle=$((idle + look))
+    [ "$idle" -ge "$limit" ] || continue
+    flock -n 9 || { idle=0; continue; }
+    echo "$(date '+%F %T') stopping $ANDROID_SERIAL: nobody held its lock for $((idle / 60)) minutes"
+    halt
+  done
+}
+# What `use` promises of an emulator, when somebody else had it before or it has just booted: the
+# ports of the shared servers forwarded (tools/dev/infra.sh, machine/dev.sh) and no others, and the app.
+prepare() {
+  local port apk
+  [ "$PREVIOUS" = "$ME" ] && [ -n "$(adb reverse --list 2>/dev/null)" ] && return
+  # shellcheck disable=SC1091
+  [ -f "$D/ports.env" ] && . "$D/ports.env"
+  adb reverse --remove-all
+  for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 9996 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
+  [ -z "$(adb shell pm path app.tokuly.mobile)" ] || return 0
+  # shellcheck disable=SC2012 # names of our own
+  apk=$(ls -t "$A"/builds/tokuly-debug-*.apk 2>/dev/null | head -1)
+  [ -z "$apk" ] || { echo "$ANDROID_SERIAL has no app: installing ${apk##*/}" >&2; adb install -r "$apk" >/dev/null; }
 }
 # Maestro's `addMedia` copies a fixture into shared storage on every run and never takes it back;
 # with about 32 copies of one name, MediaProvider cannot make up another and `addMedia` fails.
@@ -131,13 +260,30 @@ case "${1:-status}" in
     printf 'export ANDROID_SERIAL=%s GRADLE_USER_HOME=%s\n' "$ANDROID_SERIAL" "$G"
     printf 'export PATH=%s/bin:%s/platform-tools:%s/emulator:%s/bin:$PATH\n' "$JAVA_HOME" "$A" "$A" "$M" ;;
   start)
-    if running; then echo "emulator already running (pid $(cat "$PID"))"; exit 0; fi
-    boot tokuly ;;
+    [ -z "${2:-}" ] || held || on "$2"
+    if running; then echo "$ANDROID_SERIAL already running (pid $(cat "$PID"))"; exit 0; fi
+    hold "$@"
+    running || boot "$AVD" ;;
   stop)
-    hold stop; halt; echo stopped ;;
+    if held; then halt
+    else
+      # In processes of their own: each holds one lock, for as long as its stop takes.
+      for n in ${2:-$(started)}; do
+        (on "$n"; hold "$@"; halt)
+      done
+    fi
+    echo stopped ;;
+  stop-when-idle)
+    on "${2:?number}"; export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$N
+    stop_when_idle ;;
   status)
-    if running; then echo "running (pid $(cat "$PID"))"; adb devices | tail -n +2; else echo "stopped"; fi
-    holder ;;
+    for n in $(seq "$COUNT"); do
+      on "$n"
+      if running; then echo "$ANDROID_SERIAL ($AVD): running (pid $(cat "$PID"), $(adb get-state 2>/dev/null || echo 'not answering'))"
+      elif [ -d "$A/avd/$AVD.avd" ]; then echo "$ANDROID_SERIAL ($AVD): stopped"
+      else echo "$ANDROID_SERIAL ($AVD): no virtual device, run tools/agent/machine/setup-android.sh"; fi
+      holder | sed 's/^/  /'
+    done ;;
   locale)
     # en-US (default, same as CI) for Maestro flows: with ja-JP, Gboard turns typed handles into kana.
     # For Japanese screenshots: sign in under en-US, then `locale ja-JP`; the app keeps its session.
@@ -149,25 +295,27 @@ case "${1:-status}" in
     echo "locale $(adb shell getprop persist.sys.locale | tr -d '\r')" ;;
   use)
     shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }
-    hold use "$@"
-    # Started on demand: the emulator is stopped when nobody has held its lock for a while
-    # (machine/keepalive.sh), as it takes a core and more while it idles.
-    running || boot tokuly
+    hold_any ready use "$@"
+    if running; then watch_idle; else boot "$AVD"; fi
     clean_media
+    prepare
     "$@" ;;
   small|fold)
     avd=tokuly-$1; shift; [ $# -gt 0 ] || { echo "usage: android.sh small|fold <command…>" >&2; exit 2; }
-    [ -d "$A/avd/$avd.avd" ] || { echo "no AVD $avd: run tools/agent/machine/setup-android.sh" >&2; exit 1; }
-    hold "${avd#tokuly-}" "$@"
+    # A virtual device runs once: its next user waits before taking an emulator's place.
+    exec 7<>"$D/run/$avd.lock"
+    flock -n 7 || { echo "$avd in use by another agent; waiting…" >&2; flock 7; }
+    hold_any stopped "${avd#tokuly-}" "$@"
     was_running=false; running && was_running=true
-    trap 'halt; if $was_running; then boot tokuly; fi' EXIT
+    trap 'halt; if $was_running; then boot "$AVD"; fi' EXIT
     halt; boot "$avd"
     clean_media
-    "$@" ;;
+    prepare
+    "$@" 7>&- ;;
   shot)
     file=${2:?file.png}
     # A bare name goes to the checkout's own folder, never where another agent has the same one.
-    case "$file" in */*) ;; *) file=$("$(dirname "$(readlink -f "$0")")/scratch.sh")/$file ;; esac
+    case "$file" in */*) ;; *) file=$("${SELF%/*}/scratch.sh")/$file ;; esac
     adb exec-out screencap -p >"$file"; echo "$file" ;;
-  *) echo "usage: android.sh start|stop|status|env|locale <tag>|shot <file>|use <command…>|small|fold <command…>" >&2; exit 2 ;;
+  *) echo "usage: android.sh use|small|fold <command…> | status | start [<n>] | stop [<n>] | env | locale <tag> | shot <file>" >&2; exit 2 ;;
 esac

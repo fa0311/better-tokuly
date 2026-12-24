@@ -143,11 +143,11 @@ maestro="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/maestro/bin/maestro"; [ -x "$maest
 [ -x "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/emulator/emulator" ] && [ -x "$maestro" ] \
   && ok "Android SDK, emulator and Maestro installed (tools/agent/android.sh)" \
   || bad "Android tooling missing ($TOKULY_DEV_HOME/android, $maestro): run setup-android.sh"
-# One emulator for every agent: adb and maestro wait for its lock (machine/emulator-lock).
+# Emulators shared by all agents: adb and maestro wait for the lock of theirs (machine/emulator-lock).
 for program in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/platform-tools/adb" "$maestro"; do
   cmp -s "$program" "$(dirname "$(readlink -f "$0")")/emulator-lock" && [ -x "$program.real" ] \
-    && ok "${program##*/} takes the emulator's lock" || bad "${program##*/} is not wrapped by emulator-lock: run setup-android.sh"
+    && ok "${program##*/} takes the emulators' locks" || bad "${program##*/} is not wrapped by emulator-lock: run setup-android.sh"
 done
-note "emulator: $("$(dirname "$(readlink -f "$0")")/../android.sh" status 2>/dev/null | head -1)"
+while read -r line; do note "$line"; done < <("$(dirname "$(readlink -f "$0")")/../android.sh" status 2>/dev/null | grep '^emulator')
 linux && note "virtualisation: $(systemd-detect-virt 2>/dev/null || echo unknown)"
 exit $fail

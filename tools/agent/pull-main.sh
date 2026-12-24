@@ -2,7 +2,7 @@
 # `git pull --ff-only` for the checkout the shared Metro serves, without the app reloading in the
 # middle of a Maestro flow: a pull that changes what Metro watches (apps/mobile, packages, the lockfile,
 # the proto files and any package.json, since the steps below rewrite node_modules and the generated
-# API) waits for the emulator's lock, makes the pull while it holds it, and keeps it a few seconds
+# API) waits for the locks of all emulators, makes the pull while it holds them, and keeps them a few seconds
 # until Metro has reloaded, so a flow that starts then finds the app settled. Any other pull, a
 # checkout Metro does not serve and a machine without the lock go ahead at once.
 # In the main checkout (not a worktree) the pull is followed by what the new files need, so Metro
@@ -19,7 +19,7 @@
 # None may leave the checkout dirty: when a tracked file changed, the script says which and
 # exits with status 1 (nothing is reverted).
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
-#     --wait  how long to wait for the lock (default 20); when a flow still runs then nothing is
+#     --wait  how long to wait for the locks (default 20); when a flow still runs then nothing is
 #             pulled and the exit status is 0 (the next pull brings it up to date)
 set -u
 wait=20
@@ -27,7 +27,21 @@ wait=20
 repo=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel) || exit 1
 cd "$repo" || exit 1
 home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
-lock=$home/run/emulator.lock
+# shellcheck source=tools/agent/machine/emulators.sh
+. "$repo/tools/agent/machine/emulators.sh"
+# Every emulator's lock, on the descriptors 21, 22, …; 1 when one is still held after $wait seconds.
+# Each is kept once it is free, so that flows on several emulators end one by one and none starts meanwhile.
+hold_emulators() {
+  local n lock until=$((SECONDS + wait)) left
+  for n in $(seq "$(emulator_count)"); do
+    lock=$(emulator_lock "$n"); left=$((until - SECONDS))
+    eval "exec $((20 + n))<>\"\$lock\""
+    flock -w "$((left > 0 ? left : 1))" $((20 + n)) || { echo "not pulled: a flow holds an emulator ($(cat "$lock" 2>/dev/null)); pull again when it is done" >&2; return 1; }
+    printf 'pid=%s since=%s worktree=%s command=pull-main.sh\n' "$$" "$(date '+%F %T')" "$repo" >"$lock"
+  done
+}
+# Runs a command without those descriptors: what it leaves running would keep the emulators locked.
+without_locks() { (for n in $(seq "$(emulator_count)"); do eval "exec $((20 + n))>&-"; done; "$@"); }
 
 # Whether Metro (dev.sh metro, :58085) runs from this checkout.
 serves_metro() {
@@ -62,8 +76,7 @@ refresh() {
   fi
   if serves_metro && [ -n "$(git diff --name-only "$old" HEAD -- pnpm-lock.yaml)" ]; then
     echo "pull-main: dependencies changed: the shared Metro starts again" >&2
-    # Without the emulator's lock: Metro would hold it for as long as it runs.
-    tools/agent/machine/dev.sh metro 9>&- >&2 || { echo "pull-main: Metro did not start" >&2; return 1; }
+    without_locks tools/agent/machine/dev.sh metro >&2 || { echo "pull-main: Metro did not start" >&2; return 1; }
   fi
   dirty_after=$(git status --porcelain --untracked-files=no)
   if [ "$dirty_before" != "$dirty_after" ]; then
@@ -74,16 +87,11 @@ refresh() {
 }
 
 old=$(git rev-parse HEAD)
-if [ -e "$lock" ] && serves_metro; then
+if [ -e "$(emulator_lock 1)" ] && serves_metro; then
   git fetch -q "$@" 2>/dev/null
   upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null || git rev-parse -q --verify origin/main 2>/dev/null || true)
   if [ -n "$upstream" ] && [ -n "$(git diff --name-only HEAD "$upstream" -- apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json' 2>/dev/null)" ]; then
-    exec 9<>"$lock"
-    if ! flock -w "$wait" 9; then
-      echo "not pulled: a flow holds the emulator ($(cat "$lock" 2>/dev/null)); pull again when it is done" >&2
-      exit 0
-    fi
-    printf 'pid=%s since=%s worktree=%s command=pull-main.sh\n' "$$" "$(date '+%F %T')" "$repo" >"$lock"
+    hold_emulators || exit 0
     git pull -q --ff-only "$@"
     status=$?
     [ "$status" = 0 ] && { refresh "$old" || status=1; }

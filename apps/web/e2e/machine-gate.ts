@@ -1,5 +1,5 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -11,8 +11,8 @@ import { join } from "node:path";
  * as long as the process lives, so one that is killed frees its slot by itself) and a run uses a
  * bounded number of workers. Only where `$TOKULY_DEV_HOME/run` exists: CI and other machines run as before.
  *
- * Slots: `runs` browser test runs (default 2) with `workers` workers each (default 3, two while the
- * Android emulator runs: a browser takes about 1.4 GB, see the memory budget in linux.md), and `shots` single-browser scripts (default 2). The holders are in
+ * Slots: `runs` browser test runs (default 2) with `workers` workers each (default 3, one less for
+ * every Android emulator that runs: a browser takes about 1.4 GB, see the memory budget in linux.md), and `shots` single-browser scripts (default 2). The holders are in
  * `$TOKULY_DEV_HOME/run/<pool>-slots/*.holder`.
  *
  * The GPU: WebGL (the map) renders in software (SwiftShader) unless the machine has a GPU Chrome can
@@ -56,20 +56,24 @@ function setting(key: Key, fallback: number): number {
   return typeof value === "number" && value > 0 ? value : fallback;
 }
 
-function emulatorRuns(): boolean {
-  try {
-    const pid = Number(readFileSync(join(runDir, "emulator.pid"), "utf8").trim());
-    return pid > 0 && process.kill(pid, 0); // throws when it is gone
-  } catch {
-    return false;
-  }
+/** How many of the machine's Android emulators run (tools/agent/machine/emulators.sh). */
+function runningEmulators(): number {
+  return readdirSync(runDir).filter((file) => {
+    if (!/^emulator(-\d+)?\.pid$/.test(file)) return false;
+    try {
+      const pid = Number(readFileSync(join(runDir, file), "utf8").trim());
+      return pid > 0 && process.kill(pid, 0); // throws when it is gone
+    } catch {
+      return false;
+    }
+  }).length;
 }
 
 /** Workers per run, or Playwright's own default off the machine. */
 export function e2eWorkers(): number | undefined {
   if (!onMachine) return undefined;
   const base = setting("workers", 3);
-  return emulatorRuns() ? Math.max(1, base - 1) : base;
+  return Math.max(1, base - runningEmulators());
 }
 
 /** Tries one slot: the lock is held by a `flock` child until its stdin closes (or this process dies). */

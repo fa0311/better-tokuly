@@ -68,8 +68,8 @@ tools/agent/machine/dev.sh metro           # Metro for the app's debug build (:5
 
 The shared web must run for every other web server and for the app: the API links media and map tiles on its address,
 and without it a map is empty and pictures are missing. `dev.sh stop` stops the API and the web,
-`tools/agent/android.sh stop` the emulator (nothing stops an idle one here) and `infra.sh down` the services. Live
-streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
+`tools/agent/android.sh stop` the emulators (an idle one stops by itself after twenty minutes) and
+`infra.sh down` the services. Live streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
 
 ### What is different here
 
@@ -84,14 +84,20 @@ streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
   an ordinary compilation does not wait. The gate needs Homebrew's `flock` on `PATH`.
 - **No guards**: `memguard.sh`, `diskguard.sh`, `keepalive.sh` and `tsc-gate` read what only Linux has, and macOS
   compresses memory and swaps before it kills anything. So count the heavy work yourself: two agents that build
-  Rust, run browsers or the emulator at once, and one type check at a time.
+  Rust or run browsers at once, besides whoever holds an emulator, and one type check at a time.
 - **Database tests** of several agents share PostgreSQL's connections as on Linux
   ([`testing.md`](../../develop/testing.md#backend)). When `infra.sh up` says that PostgreSQL allows fewer than it
   should, it was started by an older script: `tools/dev/infra.sh restart postgres` once nobody uses it.
-- **The emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
+- **Several emulators**: `android.sh use` gives a command one of its own ([`linux.md`](linux.md#how-many-emulators)). A Mac
+  runs one for every 4 cores, and beyond the first one for every 6 GB of memory above 16, 3 at most: 3 with 12 cores
+  and 36 GB. Measured there with flows running on two while a third was in use as well: each emulator takes 0.9 cores on average
+  and 2.4 at its peak, and 4.4 GB of memory (3.6 without what macOS can take back); the Maestro run beside it another
+  0.3 GB and 0.1 cores. With all three, 56 % of the memory was free on average and 40 % at the lowest. From a stop to a command that runs takes a
+  minute.
+- **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
-  Gradle, or it builds without the machine's limits. That line also points `adb` at the emulator, so a phone on the
+  Gradle, or it builds without the machine's limits. That line also points `adb` at an emulator, so a phone on the
   cable is left alone.
 - **Browser tests** draw the map in software, as in CI.
 - **After a `brew` upgrade** of a library, a program built against the old one can fail to start (`Library not
