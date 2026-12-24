@@ -1,7 +1,7 @@
 import { Camera, type CameraRef, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native";
 import { create, type geo, social, toMillis } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
-import { type Area, areaOf, type Happening } from "@tokuly/core/happenings";
+import { type Area, areaOf, type FlagSubject, type Happening } from "@tokuly/core/happenings";
 import {
   type FoundSubject,
   hereOnMap,
@@ -49,11 +49,12 @@ import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { SafetyPanel } from "./alerts";
-import { boundsOf, type Crowd, crowdsAt } from "./crowds";
+import { boundsOf, type Crowd, crowdsAt, gatheringCrowds } from "./crowds";
 import { friendName, useActiveSos, useFriendsById, useGatherings, useGhostSettings } from "./data";
+import { FlagCard } from "./flag-card";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
-import { CrowdPin, FriendPin, OwnPin } from "./friend-pin";
+import { CrowdPin, FriendPin, GatheringPin, OwnPin } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
   HappeningFlights,
@@ -101,9 +102,12 @@ type Panel =
   | { kind: "friend"; userId: string; sos?: geo.Sos }
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
+  /** The plan or event a flag stands for, under the words the flag had. */
+  | { kind: "flag"; flag: FlagSubject; title: string; emoji: string }
   /** What one friend did today, played along the map. */
   | { kind: "reel"; userId: string }
-  | { kind: "list"; memberIds?: string[] }
+  /** `group`: the friends in a group chat; the ones without a pin are listed too. */
+  | { kind: "list"; memberIds?: string[]; group?: boolean }
   /** What a link to the map led to. */
   | { kind: "gathering"; id: string }
   /** A place that was tapped, a point that was pressed, or what a link led to. */
@@ -118,6 +122,9 @@ type Panel =
   | { kind: "sos" }
   | { kind: "more" };
 
+const membersOf = (crowds: readonly Crowd[]) =>
+  new Set(crowds.flatMap(({ members }) => members.map(({ userId }) => userId)));
+
 /** The sheets about something on the map: its pin has room beside them. */
 const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "friend",
@@ -125,6 +132,7 @@ const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "place",
   "point",
   "post",
+  "flag",
   "reel",
 ]);
 
@@ -173,7 +181,7 @@ export function MapScreen() {
   const panel = stack.at(-1) ?? null;
   const setPanel = (next: Panel) => setStack([next]);
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
-  const { data: gatherings } = useGatherings(panel?.kind === "gathering");
+  const { data: gatherings = [] } = useGatherings();
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -246,8 +254,14 @@ export function MapScreen() {
   const ghostChip = ghostChipText(ghost, now, t, i18n.language);
   const selected = panel?.kind === "friend" ? panel.userId : null;
   const inSos = sosUserIds(sos);
-  const crowds = crowdsAt(pins, zoom, new Set(selected ? [selected, ...inSos] : inSos));
-  const crowded = new Set(crowds.flatMap((crowd) => crowd.members.map((member) => member.userId)));
+  const together = gatheringCrowds(gatherings, pins, inSos);
+  const gathered = membersOf(together);
+  const crowds = crowdsAt(
+    pins.filter(({ userId }) => !gathered.has(userId)),
+    zoom,
+    new Set(selected ? [selected, ...inSos] : inSos),
+  );
+  const crowded = new Set([...gathered, ...membersOf(crowds)]);
   const alone = pins.filter((location) => !crowded.has(location.userId));
   const readAloud = useScreenReader();
 
@@ -286,18 +300,22 @@ export function MapScreen() {
     const position = locations[userId]?.position;
     if (position) focus(position.lng, position.lat, true);
   };
+  const openGathering = ({ id, center }: geo.Gathering) => {
+    Keyboard.dismiss();
+    setPanel({ kind: "gathering", id });
+    if (center) focus(center.lng, center.lat, true);
+  };
   const openFound = (found: FoundSubject) => {
     switch (found.kind) {
       case "friend":
         return openFriend(found.userId, found.sos);
       case "mySos":
         return setPanel({ kind: "sos" });
-      case "gathering": {
-        const { id, center } = found.gathering;
-        setPanel({ kind: "gathering", id });
-        if (center) focus(center.lng, center.lat, true);
-        return;
-      }
+      case "gathering":
+        return openGathering(found.gathering);
+      case "group":
+        setFriendSearch("");
+        return setPanel({ kind: "list", memberIds: found.userIds, group: true });
       case "place": {
         const { center } = found.place;
         setPanel({ kind: "place", place: found.place });
@@ -314,12 +332,36 @@ export function MapScreen() {
     }
   };
   useMapSubject({
-    shown: selected,
+    shown: selected ? [selected] : (panel?.kind === "list" && panel.memberIds) || [],
     onFound: (found) => openFound(found),
-    onPlace: ({ lng, lat }) => focus(lng, lat, true),
+    onPins: (userIds) => showPins(pins.filter(({ userId }) => userIds.includes(userId))),
   });
+  /** These pins, above the sheet that lists them. */
+  const showPins = (seen: geo.FriendLocation[]) => {
+    const [west, south, east, north] = boundsOf(seen);
+    // Closer together than this, their streets are looked at, not their doorsteps.
+    if (Math.max(east - west, north - south) < 0.004)
+      return focus((west + east) / 2, (south + north) / 2, true);
+    camera.current?.fitBounds([west, south, east, north], {
+      padding: {
+        top: pinRoom.top,
+        right: insets.right + 80,
+        bottom: pinRoom.bottom + pinSheetMax,
+        left: 48,
+      },
+      duration: 600,
+    });
+  };
+  /** From the list of a spot, "back" leads to that list again. */
+  const openFlag = ({ flag, title, emoji, at }: Happening) => {
+    if (!flag) return;
+    const open = panel?.kind === "happenings" ? pushPanel : setPanel;
+    open({ kind: "flag", flag, title, emoji });
+    if (at !== "pin") focus(at.lng, at.lat, true);
+  };
   const opens: OpensOnMap = {
     onPost: (thing) => thing.post && setPanel({ kind: "post", thing, post: thing.post }),
+    onFlag: openFlag,
     onReel: (userId) => setPanel({ kind: "reel", userId }),
   };
   const openDrawn = useOpenDrawn({
@@ -334,7 +376,7 @@ export function MapScreen() {
   const openCrowd = (crowd: Crowd) => {
     if (crowd.partsAt === Number.POSITIVE_INFINITY) openList(crowd);
     else {
-      camera.current?.fitBounds(boundsOf(crowd), {
+      camera.current?.fitBounds(boundsOf(crowd.members), {
         padding: { top: 160, right: 80, bottom: 320, left: 80 },
         duration: 600,
       });
@@ -382,7 +424,7 @@ export function MapScreen() {
           : undefined))
       : undefined;
   const gathering =
-    panel?.kind === "gathering" ? gatherings?.find(({ id }) => id === panel.id) : undefined;
+    panel?.kind === "gathering" ? gatherings.find(({ id }) => id === panel.id) : undefined;
   const panelTitle = {
     gathering: gathering
       ? t("gathering.count", { count: gathering.members.length })
@@ -390,6 +432,7 @@ export function MapScreen() {
     place: panel?.kind === "place" ? panel.place.name : "",
     point: t("spot.title"),
     post: panel?.kind === "post" ? t(`happenings.kinds.${panel.thing.kind}`) : "",
+    flag: panel?.kind === "flag" ? panel.title : "",
     friend: panelFriend?.user ? friendName(panelFriend) : t("friend.gone"),
     sos: t("sos.title"),
     list: t("list.title"),
@@ -437,7 +480,7 @@ export function MapScreen() {
       id="own"
       lngLat={[own.lng, own.lat]}
       anchor="bottom"
-      style={{ zIndex: LAYERS.pin }}
+      style={{ zIndex: sos?.mine ? LAYERS.pin : LAYERS.own }}
     >
       <OwnPin
         user={me}
@@ -502,7 +545,7 @@ export function MapScreen() {
         )}
         <HappeningsLayer
           pins={alone}
-          crowds={crowds}
+          crowds={[...crowds, ...together]}
           own={own}
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
           size={mapSize}
@@ -521,9 +564,18 @@ export function MapScreen() {
             style={{ zIndex: LAYERS.pin }}
           >
             <CrowdPin
-              members={crowd.members.map((member) => friends[member.userId])}
+              members={crowd.members.map((member) => friends[member.userId]?.user)}
               label={t("cluster.label", { count: crowd.members.length })}
               onPress={() => openCrowd(crowd)}
+            />
+          </Marker>
+        ))}
+        {together.map(({ key, gathering, lng, lat }) => (
+          <Marker key={key} id={key} lngLat={[lng, lat]} style={{ zIndex: LAYERS.pin }}>
+            <GatheringPin
+              members={gathering.members.flatMap(({ user }) => (user ? [user] : []))}
+              party={!gathering.atPrivatePlace}
+              onPress={() => openGathering(gathering)}
             />
           </Marker>
         ))}
@@ -726,6 +778,10 @@ export function MapScreen() {
                   <PointBubble />
                 ) : panel.kind === "me" ? (
                   <UserFace link={false} user={me} size="md" outlined />
+                ) : panel.kind === "flag" ? (
+                  <Text allowFontScaling={false} className="text-3xl">
+                    {panel.emoji}
+                  </Text>
                 ) : (
                   panelUser && (
                     <Pressable
@@ -763,6 +819,8 @@ export function MapScreen() {
                   onEmpty={closePanel}
                   {...opens}
                 />
+              ) : panel.kind === "flag" ? (
+                <FlagCard key={panel.flag.id} flag={panel.flag} />
               ) : panel.kind === "reel" ? (
                 <ReelPanel
                   key={panel.userId}
@@ -780,7 +838,13 @@ export function MapScreen() {
                 </>
               ) : panel.kind === "list" ? (
                 <FriendList
-                  friends={friends}
+                  friends={
+                    listMemberIds
+                      ? Object.fromEntries(
+                          Object.entries(friends).filter(([id]) => listMemberIds.includes(id)),
+                        )
+                      : friends
+                  }
                   locations={
                     listMemberIds
                       ? pins.filter(({ userId }) => listMemberIds.includes(userId))
@@ -789,7 +853,8 @@ export function MapScreen() {
                   online={online}
                   now={now}
                   ghost={ghost}
-                  includeUnlocated={!listMemberIds}
+                  includeUnlocated={!listMemberIds || Boolean(panel.group)}
+                  ofGroup={panel.group}
                   search={friendSearch}
                   onSearch={setFriendSearch}
                   onPick={(userId) => openFriend(userId, undefined, pushPanel)}
@@ -798,7 +863,7 @@ export function MapScreen() {
                 <GatheringPanel
                   gathering={gathering}
                   now={now}
-                  onFriend={(userId) => openFriend(userId)}
+                  onFriend={(userId) => openFriend(userId, undefined, pushPanel)}
                 />
               ) : panel.kind === "place" ? (
                 <PlaceSpot

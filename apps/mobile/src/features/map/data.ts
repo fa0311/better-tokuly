@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { feed, geo, social } from "@tokuly/api";
+import { chat, feed, geo, social } from "@tokuly/api";
 import {
   activeSosQuery,
   activeTripsQuery,
@@ -29,6 +29,7 @@ export const locationClient = () => api().service(geo.LocationService);
 export const safetyClient = () => api().service(geo.SafetyService);
 export const tripClient = () => api().service(geo.TripService);
 export const placeClient = () => api().service(geo.PlaceService);
+export const conversationClient = () => api().service(chat.ConversationService);
 export const friendClient = () => api().service(social.FriendService);
 export const mapStoryClient = () => api().service(feed.MapStoryService);
 const interactionClient = () => api().service(social.InteractionService);
@@ -68,9 +69,8 @@ export const useGhostSettings = (enabled = true) =>
 /** The running SOS the account may see: its own and its friends'. */
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 
-/** The gatherings the account sees, while one of them is open. */
-export const useGatherings = (enabled: boolean) =>
-  useQuery({ ...gatheringsQuery(locationClient), enabled });
+/** The gatherings the account sees. */
+export const useGatherings = () => useQuery(gatheringsQuery(locationClient));
 
 /** The trips under way the account sees: its own and its friends'. */
 export const useActiveTrips = () => useQuery(activeTripsQuery(tripClient));

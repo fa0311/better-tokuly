@@ -1,4 +1,5 @@
 import { type Api, chat, type common, community, social } from "@tokuly/api";
+import { everyPage } from "../query";
 import { planKeys } from "./keys";
 import type { PlanStart } from "./start";
 
@@ -23,13 +24,13 @@ export const startPeople = (
   queryFn: async (): Promise<StartPeople> => {
     if (handle) return { friends: await friendsInCommunity(api(), handle), others: [] };
     const [members, friends] = await Promise.all([
-      every(async (cursor) => {
+      everyPage(async (cursor) => {
         const { members, page } = await api()
           .service(chat.ConversationService)
           .listMembers({ conversationId: group, page: { cursor, limit: 100 } });
         return { items: members, next: page?.nextCursor };
       }),
-      every(async (cursor) => {
+      everyPage(async (cursor) => {
         const { friends, page } = await api()
           .service(social.FriendService)
           .listFriends({ page: { cursor, limit: 100 } });
@@ -57,20 +58,6 @@ async function friendsInCommunity(api: Api, handle: string): Promise<common.User
     page: { limit: MOST },
   });
   return members.flatMap(({ user }) => (user ? [user] : []));
-}
-
-/** Every page of a list that has an end (a group's members, one's friends). */
-async function every<T>(
-  read: (cursor: string) => Promise<{ items: T[]; next: string | undefined }>,
-): Promise<T[]> {
-  const all: T[] = [];
-  let cursor = "";
-  do {
-    const { items, next } = await read(cursor);
-    all.push(...items);
-    cursor = next ?? "";
-  } while (cursor);
-  return all;
 }
 
 const NAMED = 5;

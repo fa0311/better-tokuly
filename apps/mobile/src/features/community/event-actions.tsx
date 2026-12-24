@@ -8,8 +8,8 @@ import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { ActionRow, type ActionRuns } from "#/features/engagement/action-tiles";
 import { useShareSheet } from "#/features/engagement/share-sheet";
+import { useWayThere } from "#/features/map/way-there";
 import { errorMessage } from "#/lib/errors";
-import { openInMaps } from "#/lib/maps";
 import { asAccount, eventClient, NS } from "./data";
 import { useJoin } from "./membership";
 
@@ -93,13 +93,15 @@ export function useRsvp(event: community.CalendarEvent) {
   };
 }
 
-/** What an event's actions do, wherever it is shown; render `sheet` once beside them. */
+/** What an event's actions do, wherever it is shown; render `sheets` once beside them. */
 export function useEventRuns(
   event: community.CalendarEvent,
   c: community.Community,
   { comments, join }: { comments?: () => void; join?: () => void } = {},
-): { runs: ActionRuns; sheet: ReactNode } {
+): { runs: ActionRuns; sheets: ReactNode } {
   const rsvp = useRsvp(event);
+  const at = event.place?.location;
+  const wayThere = useWayThere(at && { lat: at.lat, lng: at.lng, name: event.place?.name ?? "" });
   const share = useShareSheet(
     { type: common.SubjectType.COMMUNITY_EVENT, id: event.id },
     { title: event.title },
@@ -112,11 +114,16 @@ export function useEventRuns(
         label: active ? `✓ ${label}` : label,
         onPress: choose,
       })),
-      wayThere: () => event.place && openInMaps(event.place),
+      wayThere: wayThere.open,
       comments: comments ?? (() => router.push(`/g/${c.handle}/e/${event.id}?comments=1`)),
       share: share.open,
     },
-    sheet: share.sheet,
+    sheets: (
+      <>
+        {wayThere.sheet}
+        {share.sheet}
+      </>
+    ),
   };
 }
 
@@ -129,11 +136,11 @@ export function EventActionRow({
   community: community.Community;
 }) {
   const joining = useJoin(c);
-  const { runs, sheet } = useEventRuns(event, c, { join: joining.press });
+  const { runs, sheets } = useEventRuns(event, c, { join: joining.press });
   return (
     <>
       <ActionRow offers={eventOffers(event, c, "row")} about={event.title} runs={runs} />
-      {sheet}
+      {sheets}
       {joining.sheet}
     </>
   );

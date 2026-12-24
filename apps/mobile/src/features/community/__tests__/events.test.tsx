@@ -11,6 +11,12 @@ import { EventScreen } from "../event-screen";
 import { EventsScreen } from "../events-screen";
 import { NewEventScreen } from "../new-event-screen";
 
+jest.mock("@maplibre/maplibre-react-native", () => {
+  const { View } = require("react-native");
+  const Stub = ({ children }: { children?: ReactNode }) =>
+    require("react").createElement(View, null, children);
+  return { Map: Stub, Camera: () => null, Marker: Stub };
+});
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ timeZone: "Asia/Tokyo" }) }));

@@ -1,0 +1,194 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { createCommunity, join } from "./communities";
+import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+
+// What friends plan and do together, from the map: the card of a plan's and of an event's flag, a
+// gathering, and the friends in a group chat.
+
+/** Where the browser is (the Playwright config's geolocation). */
+const HERE = { lat: 35.6595, lng: 139.7005 };
+const THERE = { lat: HERE.lat + 0.004, lng: HERE.lng + 0.003 };
+
+const at = (point: { lat: number; lng: number }, minutesAgo = 0) => ({
+  position: point,
+  accuracyMeters: 10,
+  recordedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+});
+
+const report = (
+  request: APIRequestContext,
+  who: Account,
+  ...samples: ReturnType<typeof at>[]
+): Promise<unknown> =>
+  rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, who);
+
+/** Opens the map with the browser's own position on it: a fresh account is asked once. */
+async function openMap(page: Page, path = "/map") {
+  await page.goto(path);
+  const pin = page.getByTestId("own-pin");
+  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
+  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
+  if (await turnOn.isVisible()) await turnOn.click();
+  await expect(pin).toBeVisible({ timeout: 30_000 });
+}
+
+/** Two friends of mine side by side for four minutes (the server wants two). */
+async function gather(request: APIRequestContext, me: Account): Promise<[Account, Account]> {
+  const hina = await createAccount(request, "Hina");
+  const kai = await createAccount(request, "Kai");
+  await befriend(request, me, hina);
+  await befriend(request, me, kai);
+  await befriend(request, hina, kai);
+  for (const minutesAgo of [4.5, 3.5, 2.5, 1.5, 0.5]) {
+    await report(request, hina, at(THERE, minutesAgo));
+    await report(
+      request,
+      kai,
+      at({ lat: THERE.lat + 0.00003, lng: THERE.lng + 0.00003 }, minutesAgo - 0.3),
+    );
+  }
+  return [hina, kai];
+}
+
+test("a plan's flag opens its card, where it is answered", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const friend = await createAccount(request, "Haruto");
+  await befriend(request, me, friend);
+  await rpc(
+    request,
+    "tokuly.plans.v1.PlanService/CreatePlan",
+    {
+      title: "花火みよ",
+      emoji: "🎆",
+      inviteeIds: [me.userId],
+      time: { startAt: new Date(Date.now() + 5 * 3_600_000).toISOString() },
+      place: { name: "河川敷", location: THERE },
+    },
+    friend,
+  );
+
+  await openMap(page);
+  const flag = page.getByTestId("happening").filter({ hasText: "花火みよ" });
+  await flag.press("Enter");
+  const sheet = page.getByTestId("flag-sheet");
+  await expect(sheet.getByRole("heading", { name: "花火みよ" })).toBeVisible();
+  const tiles = sheet.getByTestId("action-tiles").getByRole("button");
+  await expect(tiles).toHaveText(["参加", "向かう", "コメント", "シェアする"]);
+  for (const tile of await tiles.all()) await expect(tile).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("plan-flag.png") });
+
+  const tile = await tiles.first().boundingBox();
+  await tiles.first().click();
+  await page.getByRole("menuitem", { name: /行く！/ }).click();
+  await expect(page.getByText("「行く！」で返事したよ")).toBeVisible();
+  await expect(sheet.getByRole("link").getByText("行く", { exact: false })).toBeVisible();
+  // Answered in place: the card is still open, and nothing in it moved.
+  await expect.poll(async () => (await tiles.first().boundingBox())?.y).toBe(tile?.y);
+
+  await sheet.getByRole("link", { name: /予定のページを見る/ }).click();
+  await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
+});
+
+test("an event's flag opens its card, with the member's answer", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const owner = await createAccount(request, "owner");
+  const community = await createCommunity(request, owner);
+  await join(request, community, owner, me);
+  const { event } = await rpc<{ event: { id: string } }>(
+    request,
+    "tokuly.community.v1.CommunityEventService/CreateEvent",
+    {
+      communityId: community.id,
+      title: "テスト前の勉強会",
+      startsAt: new Date(Date.now() + 5 * 3_600_000).toISOString(),
+      place: { name: "図書室", location: THERE },
+    },
+    owner,
+  );
+  await rpc(
+    request,
+    "tokuly.community.v1.CommunityEventService/Rsvp",
+    { eventId: event.id, answer: "RSVP_ANSWER_INTERESTED" },
+    me,
+  );
+  await signInAs(page, me);
+
+  await openMap(page);
+  await page.getByTestId("happening").filter({ hasText: "テスト前の勉強会" }).press("Enter");
+  const sheet = page.getByTestId("flag-sheet");
+  const tiles = sheet.getByTestId("action-tiles").getByRole("button");
+  await expect(tiles).toHaveText(["参加", "向かう", "コメント", "シェアする"]);
+  await page.screenshot({ path: testInfo.outputPath("event-flag.png") });
+  await tiles.first().click();
+  await page.getByRole("menuitem", { name: "行く！" }).click();
+  await expect(sheet.getByRole("link").getByText("行く", { exact: true })).toBeVisible();
+  await expect(sheet.getByRole("link", { name: /イベントのページを見る/ })).toHaveAttribute(
+    "href",
+    `/g/${community.handle}/events/${event.id}`,
+  );
+});
+
+test("a plan with everyone in a gathering, there, is two taps from the map", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const [hina, kai] = await gather(request, me);
+  await openMap(page);
+  await page.getByTestId("gathering-pin").press("Enter");
+  const sheet = page.getByTestId("gathering-sheet");
+  await expect(sheet.getByTestId("action-tiles").getByRole("button")).toHaveText("向かう");
+  await page.screenshot({ path: testInfo.outputPath("gathering.png") });
+  await sheet.getByRole("link", { name: "予定をつくる" }).click();
+  await expect(page).toHaveURL(/\/plans\/new\?/);
+  for (const friend of [hina, kai])
+    await expect(page.getByText(friend.displayName).first()).toBeVisible();
+  await expect(page.getByLabel("どこで？")).not.toHaveValue("");
+  await page.screenshot({ path: testInfo.outputPath("from-gathering.png"), fullPage: true });
+});
+
+test("a group's friends are seen on the map, and nobody else in it", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const near = await createAccount(request, "Hina");
+  const far = await createAccount(request, "Kai");
+  const outside = await createAccount(request, "Mei");
+  const stranger = await createAccount(request, "Sora");
+  for (const friend of [near, far, outside]) await befriend(request, me, friend);
+  await befriend(request, near, stranger);
+  await befriend(request, near, far);
+  await report(request, near, at(THERE));
+  await report(request, far, at({ lat: HERE.lat, lng: HERE.lng - 0.08 }));
+  await report(request, outside, at({ lat: HERE.lat + 0.3, lng: HERE.lng }));
+  await report(request, stranger, at(THERE));
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "放課後メンバー", memberIds: [me.userId, far.userId, stranger.userId] },
+    near,
+  );
+
+  await openMap(page);
+  await page.goto(`/chat/${conversation.id}`);
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "マップで見る" }).click();
+  const list = page.getByTestId("friend-list");
+  await expect(list.getByTestId("friend-row")).toHaveCount(2);
+  await expect(list.getByText(near.displayName)).toBeVisible();
+  await expect(list.getByText(far.displayName)).toBeVisible();
+  await expect(page.getByText(stranger.displayName)).toHaveCount(0);
+  for (const friend of [near, far])
+    await expect(
+      page.locator(`[data-testid="friend-pin"][data-user-id="${friend.userId}"]`),
+    ).toBeInViewport();
+  await expect(page).toHaveURL(/\/map$/);
+  await page.screenshot({ path: testInfo.outputPath("group.png") });
+});

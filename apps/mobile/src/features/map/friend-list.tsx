@@ -27,6 +27,7 @@ export function FriendList({
   now,
   ghost,
   includeUnlocated,
+  ofGroup = false,
   search,
   onSearch,
   onPick,
@@ -37,6 +38,8 @@ export function FriendList({
   now: number;
   ghost?: geo.GetGhostSettingsResponse;
   includeUnlocated: boolean;
+  /** Only the friends in a group chat: what is for all friends is left out. */
+  ofGroup?: boolean;
   search: string;
   onSearch(value: string): void;
   onPick(userId: string): void;
@@ -131,19 +134,21 @@ export function FriendList({
     <View className="gap-1" testID="map-friend-list-content">
       {includeUnlocated && total > 0 && (
         <View className="mb-2 gap-2">
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push("/plans")}
-            className="min-h-11 flex-row items-center gap-2 rounded-full bg-surface/85 px-3 active:opacity-80"
-            style={sticker(colors, "sm")}
-          >
-            <Text className="text-lg">🙌</Text>
-            <Text className="font-black text-ink">{plans("free.strip.set")}</Text>
-            <Text className="flex-1 text-xs font-bold text-ink-soft">
-              {plans("free.strip.setHint")}
-            </Text>
-            <Plus size={18} color={colors["ink-soft"]} />
-          </Pressable>
+          {!ofGroup && (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => router.push("/plans")}
+              className="min-h-11 flex-row items-center gap-2 rounded-full bg-surface/85 px-3 active:opacity-80"
+              style={sticker(colors, "sm")}
+            >
+              <Text className="text-lg">🙌</Text>
+              <Text className="font-black text-ink">{plans("free.strip.set")}</Text>
+              <Text className="flex-1 text-xs font-bold text-ink-soft">
+                {plans("free.strip.setHint")}
+              </Text>
+              <Plus size={18} color={colors["ink-soft"]} />
+            </Pressable>
+          )}
           <View className="flex-row items-center gap-2 rounded-control border-2 border-line bg-surface px-3">
             <TextInput
               testID="map-friend-search"

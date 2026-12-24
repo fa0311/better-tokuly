@@ -13,7 +13,13 @@ import { useTranslation } from "react-i18next";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
-import { friendClient, locationClient, placeClient, safetyClient } from "./data";
+import {
+  conversationClient,
+  friendClient,
+  locationClient,
+  placeClient,
+  safetyClient,
+} from "./data";
 import { findPostHere } from "./happenings";
 import { useLocations } from "./locations-store";
 
@@ -22,6 +28,7 @@ const clients = {
   friends: friendClient,
   locations: locationClient,
   places: placeClient,
+  conversations: conversationClient,
 };
 
 /**
@@ -33,13 +40,13 @@ const clients = {
 export function useMapSubject({
   shown,
   onFound,
-  onPlace,
+  onPins,
 }: {
-  /** Whose card is open. */
-  shown: string | null;
+  /** Whose card is open, or who is in the list that is. */
+  shown: readonly string[];
   onFound(found: FoundSubject): void;
-  /** Where the friend just opened is, as soon as that is known. */
-  onPlace(position: { lng: number; lat: number }): void;
+  /** As soon as one of the friends just opened has a pin: whose pins to look at. */
+  onPins(userIds: string[]): void;
 }): void {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
@@ -48,13 +55,13 @@ export function useMapSubject({
   const subject = mapSubject(useLocalSearchParams());
   /** The newest subject: an answer about one before it opens nothing any more. */
   const asked = useRef<MapSubject | null>(null);
-  /** Whose pin the map goes to as soon as it is there (a cold start reads the pins after the link). */
-  const [following, follow] = useState<string | null>(null);
-  const position = useLocations((state) =>
-    following ? state.friends[following]?.position : undefined,
+  /** Whose pins the map goes to as soon as one is there (a cold start reads the pins after the link). */
+  const [following, follow] = useState<string[] | null>(null);
+  const located = useLocations((state) =>
+    Boolean(following?.some((id) => state.friends[id]?.position)),
   );
-  const now = useRef({ onFound, onPlace });
-  now.current = { onFound, onPlace };
+  const now = useRef({ onFound, onPins });
+  now.current = { onFound, onPins };
 
   const kind = subject?.kind;
   const id = subject?.id;
@@ -69,7 +76,8 @@ export function useMapSubject({
         if (asked.current !== subject) return;
         if (!found) return void toast(t("subject.gone"));
         now.current.onFound(found);
-        if (found.kind === "friend") follow(found.userId);
+        if (found.kind === "friend") follow([found.userId]);
+        if (found.kind === "group") follow(found.userIds);
       },
       (error) => {
         if (asked.current === subject) toast.error(errorMessage(error, { namespace: "map" }));
@@ -83,12 +91,13 @@ export function useMapSubject({
     [],
   );
 
+  const open = shown.join();
   useEffect(() => {
     if (!following) return;
     // Put away, or something else opened, before their place was known.
-    if (shown !== following) return follow(null);
-    if (!position) return;
+    if (open !== following.join()) return follow(null);
+    if (!located) return;
     follow(null);
-    now.current.onPlace(position);
-  }, [following, position, shown]);
+    now.current.onPins(following);
+  }, [following, located, open]);
 }

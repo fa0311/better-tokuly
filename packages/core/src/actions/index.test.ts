@@ -11,6 +11,7 @@ import {
   AFTER,
   type Client,
   callAgain,
+  gatheringOffers,
   messageTo,
   nextStep,
   offers,
@@ -94,7 +95,10 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
     said: { viewer: MEMBER, visibility: PUBLIC, posts: true, now: NOW },
   },
   group: { subject: { conversationId: "c1" }, said: { open: true, calls: true, full: false } },
-  gathering: { subject: { id: "g1", memberIds: ["u1", "u2"] }, said: {} },
+  gathering: {
+    subject: { id: "g1", memberIds: ["u1", "u2"], at: HERE },
+    said: { own: HERE, among: false },
+  },
   ownPin: { subject: {}, said: {} },
   hangout: { subject: { id: "h1" }, said: {} },
   media: { subject: { file: "/media/a.webp" }, said: { from: "message", mine: false } },
@@ -185,8 +189,7 @@ describe("what waits", () => {
   it("names the issue that builds it", () => {
     for (const client of CLIENTS)
       for (const { waits, subject, action } of leads(client))
-        if (waits !== undefined)
-          expect([2140, 2212, 2223, 2228, 2229], `${subject} ${action}`).toContain(waits);
+        if (waits !== undefined) expect([2212, 2229], `${subject} ${action}`).toContain(waits);
   });
 
   it("is on no surface", () => {
@@ -455,14 +458,18 @@ describe("offers", () => {
     ).toEqual([]);
   });
 
-  it("gives a group what its chat has: a call where there are calls, a plan, inviting until it is full", () => {
+  it("gives a group what its chat has: a call where there are calls, a plan, the map, inviting until it is full", () => {
     const group = (said: Partial<Said["group"]>) =>
       all("group", "page", "web", {
         subject: { conversationId: "c1" },
         said: { ...FULL.group.said, ...said },
       });
-    expect(group({}).slots.map((slot) => slot.id)).toEqual(["call", "plan", "invite"]);
-    expect(group({ calls: false }).slots.map((slot) => slot.id)).toEqual(["plan", "invite"]);
+    expect(group({}).slots.map((slot) => slot.id)).toEqual(["call", "plan", "showOnMap", "invite"]);
+    expect(group({ calls: false }).slots.map((slot) => slot.id)).toEqual([
+      "plan",
+      "showOnMap",
+      "invite",
+    ]);
     expect(group({ open: false }).slots).toEqual([]);
     expect(group({ full: true }).slots.at(-1)?.dimmed?.key).toBe("errors:TOO_MANY_MEMBERS");
   });
@@ -565,6 +572,37 @@ describe("offers", () => {
       },
     });
     expect(slots.find((slot) => slot.id === "thread")?.dimmed).toEqual({ key: "errors:TIMED_OUT" });
+  });
+});
+
+describe("friends in one spot", () => {
+  const gathering = (more: object = {}) =>
+    create(geo.GatheringSchema, {
+      id: "g1",
+      center: HERE,
+      placeName: "駅",
+      members: ["me", "u1", "u2"].map((id) => ({ user: { id } })),
+      ...more,
+    });
+  const slot = (id: string, thing = gathering(), own: typeof HERE | null = HERE, me = "other") =>
+    gatheringOffers(thing, me, own, "app").front.find((candidate) => candidate.id === id);
+
+  it("start a plan with everyone else there, and the spot", () => {
+    expect(slot("plan", gathering(), HERE, "me")?.path).toBe(
+      "/plans/new?invite=u1%2Cu2&at=35.68%2C139.76&name=%E9%A7%85",
+    );
+  });
+
+  it("are at nobody's home as far as a plan or a trip tells others", () => {
+    const home = gathering({ atPrivatePlace: true });
+    expect(slot("plan", home, HERE, "me")?.path).toBe("/plans/new?invite=u1%2Cu2");
+    expect(slot("wayThere", home)).toBeUndefined();
+  });
+
+  it("are to go to for who is not there, from somewhere known", () => {
+    expect(slot("wayThere")).not.toHaveProperty("dimmed");
+    expect(slot("wayThere", gathering(), null)?.dimmed?.key).toBe("map:rules.needLocation");
+    expect(slot("wayThere", gathering(), HERE, "me")?.dimmed?.key).toBe("map:gathering.youAreHere");
   });
 });
 

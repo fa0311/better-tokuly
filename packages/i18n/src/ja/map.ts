@@ -157,6 +157,7 @@ export default {
     reactAll: "みんなにまとめて飛ばす",
     over: "解散したみたい",
     overBody: "この集まりはもう終わったよ",
+    youAreHere: "もうここにいるよ",
   },
   ghost: {
     title: "ゴーストモード",
@@ -364,6 +365,8 @@ export default {
     firedLeft: "{{name}}が{{place}}を出たよ！",
   },
   subject: { gone: "いまはマップで見られないよ" },
+  // The card of a plan or an event whose flag stands on the map.
+  flag: { plan: "予定のページを見る", event: "イベントのページを見る" },
   // A place or a point of the map, and what is known of it.
   spot: {
     title: "この場所",

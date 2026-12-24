@@ -1,5 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, geo, social, toMillis } from "@tokuly/api";
+import { chat, type common, geo, social, toMillis } from "@tokuly/api";
 import {
   activeSosQuery,
   activeTripsQuery,
@@ -32,6 +32,7 @@ export const tripClient = () => api().service(geo.TripService);
 export const safetyClient = () => api().service(geo.SafetyService);
 export const placeClient = () => api().service(geo.PlaceService);
 export const friendClient = () => api().service(social.FriendService);
+export const conversationClient = () => api().service(chat.ConversationService);
 export const interactionClient = () => api().service(social.InteractionService);
 
 // The map's keys live in `@tokuly/core/map`; the folder reads them from here.

@@ -1,11 +1,12 @@
 import type { geo } from "@tokuly/api";
-import type { Happening } from "@tokuly/core/happenings";
+import type { FlagSubject, Happening } from "@tokuly/core/happenings";
 import type { MapPoint, PostRef } from "@tokuly/core/map";
 import { create } from "zustand";
 
 /** What the sheet (phones) / side panel (wide screens) is showing. */
 export type Panel =
-  | { kind: "friends" }
+  /** Everyone, or the ones a group chat's address named. */
+  | { kind: "friends"; memberIds?: readonly string[] }
   | { kind: "friend"; userId: string }
   | { kind: "gathering"; id: string }
   | { kind: "me" }
@@ -20,6 +21,8 @@ export type Panel =
   | { kind: "point"; point: MapPoint }
   /** A post where the map has it. */
   | { kind: "post"; thing: Happening; post: PostRef; point?: MapPoint }
+  /** The plan or event a flag on the map stands for. */
+  | { kind: "flag"; flag: FlagSubject }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 

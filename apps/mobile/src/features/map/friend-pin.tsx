@@ -3,8 +3,8 @@ import { pinState } from "@tokuly/core/map";
 import { Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { UserFace } from "#/components/identity";
-import { sticker, useTheme } from "#/lib/theme";
+import { nameOf, UserFace } from "#/components/identity";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { friendName } from "./data";
 import { pinLabel } from "./pin-label";
 
@@ -66,12 +66,10 @@ export function CrowdPin({
   label,
   onPress,
 }: {
-  members: (social.Friend | undefined)[];
+  members: (common.UserSummary | undefined)[];
   label: string;
   onPress(): void;
 }) {
-  const { colors } = useTheme();
-  const faces = members.slice(0, 3);
   return (
     <Pressable
       testID="crowd-pin"
@@ -80,25 +78,88 @@ export function CrowdPin({
       onPress={onPress}
       className="flex-row px-2 pt-2"
     >
-      {faces.map((friend, index) => (
+      <Fan members={members} badge={members.length} />
+    </Pressable>
+  );
+}
+
+/** The caption's height and its gap, above the faces too: the spot is in the middle of the faces. */
+const CAPTION = 26;
+
+/** Friends together in one spot, as the web's: their faces, 🔥 unless it is somebody's home, and how many. */
+export function GatheringPin({
+  members,
+  party,
+  onPress,
+}: {
+  members: common.UserSummary[];
+  party: boolean;
+  onPress(): void;
+}) {
+  const { t } = useTranslation("map");
+  const { colors } = useTheme();
+  return (
+    <View pointerEvents="box-none" style={{ paddingTop: CAPTION }}>
+      <Pressable
+        testID="gathering-pin"
+        accessibilityRole="button"
+        accessibilityLabel={t("gathering.label", {
+          count: members.length,
+          names: members.map((user) => nameOf({ user })).join("、"),
+        })}
+        onPress={onPress}
+        className="items-center"
+      >
+        <View className="flex-row px-2 pt-2">
+          <Fan members={members} badge={party ? "🔥" : members.length} />
+        </View>
+        <View className="justify-end" style={{ height: CAPTION }}>
+          <View className="rounded-full bg-sun px-2.5 py-0.5" style={sticker(colors, "sm")}>
+            <Text
+              allowFontScaling={false}
+              numberOfLines={1}
+              className="text-[11px] font-black"
+              style={{ color: INK_ON_BRIGHT }}
+            >
+              {t("gathering.count", { count: members.length })}
+            </Text>
+          </View>
+        </View>
+      </Pressable>
+    </View>
+  );
+}
+
+function Fan({
+  members,
+  badge,
+}: {
+  members: (common.UserSummary | undefined)[];
+  badge: number | string;
+}) {
+  const { colors } = useTheme();
+  const faces = members.slice(0, 3);
+  return (
+    <>
+      {faces.map((user, index) => (
         <View
-          key={friend?.user?.id ?? index}
+          key={user?.id ?? index}
           style={{
             marginLeft: index > 0 ? -24 : 0,
             zIndex: faces.length - index,
             transform: [{ rotate: `${(index - 1) * 7}deg` }],
           }}
         >
-          <UserFace link={false} user={friend?.user} size="md" outlined />
+          <UserFace link={false} user={user} size="md" outlined />
         </View>
       ))}
       <View
         className="absolute top-0 right-0 z-10 h-6 min-w-6 items-center justify-center rounded-full bg-brand px-1.5"
         style={sticker(colors, "sm")}
       >
-        <Text className="text-xs font-black text-on-brand">{members.length}</Text>
+        <Text className="text-xs font-black text-on-brand">{badge}</Text>
       </View>
-    </Pressable>
+    </>
   );
 }
 

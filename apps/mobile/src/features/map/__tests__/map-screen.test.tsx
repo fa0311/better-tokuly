@@ -77,6 +77,15 @@ jest.mock("#/lib/api", () => ({
           },
         ],
       }),
+      getPlan: async () => ({
+        plan: {
+          id: "1",
+          title: "花火",
+          participants: [],
+          place: { name: "河川敷", location: { lat: 35.6595, lng: 139.7006 } },
+        },
+      }),
+      listGatherings: async () => ({ gatherings: [] }),
       markMapStorySeen: (request: unknown) => mockSeen(request),
     }),
   }),
@@ -491,7 +500,7 @@ describe("the happenings layer", () => {
     expect(useHappenings.getState().playing).toBeNull();
   });
 
-  it("stands a plan at its place as a flag that is nobody's, and opens it", async () => {
+  it("stands a plan at its place as a flag that is nobody's, and opens its card", async () => {
     const now = Date.now();
     const plan = {
       ...note(now + 7_200_000, "plan:1"),
@@ -499,6 +508,7 @@ describe("the happenings layer", () => {
       user: undefined,
       at: { lat: 35.6595, lng: 139.7006 },
       path: "/plans/1",
+      flag: { kind: "plan", id: "1" },
       title: "花火",
     };
     mockSources.mockReturnValue({ ...NOTHING, happenings: [plan] });
@@ -507,6 +517,12 @@ describe("the happenings layer", () => {
     // The flag tells how long is left.
     expect(JSON.stringify(screen.toJSON())).toContain("あと2時間");
     await fireEvent.press(screen.getByTestId("happening"));
+    expect(await screen.findByTestId("flag-card")).toHaveTextContent(/河川敷/);
+    expect(screen.getByTestId("map-sheet")).toHaveTextContent(/花火/);
+    // Answered there, or on its page.
+    expect(screen.getByTestId("action-join")).toBeOnTheScreen();
+    expect(screen.getByTestId("action-wayThere")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("flag-page"));
     expect(router.push).toHaveBeenCalledWith("/plans/1");
   });
 

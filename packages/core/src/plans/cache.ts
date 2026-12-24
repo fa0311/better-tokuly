@@ -2,6 +2,7 @@ import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import { plans } from "@tokuly/api";
 import { pushAnswer, pushTo, reread } from "../query";
 import { planKeys as keys } from "./keys";
+import type { PlanPage } from "./queries";
 
 /** One page of who is free as it is cached; `mine` (the caller's own status) comes with the first page only. */
 export interface FreeBoardPage {
@@ -100,6 +101,14 @@ export function rememberPoll(queryClient: QueryClient, poll: plans.Poll | undefi
   queryClient.setQueryData(keys.poll(poll.id), poll);
   if (poll.shortId) queryClient.setQueryData(keys.poll(poll.shortId), poll);
   void reread(queryClient, [keys.polls, keys.calendars]);
+}
+
+/** The plan as a loaded list has it: something to show while the plan itself is read. */
+export function planInLists(queryClient: QueryClient, planId: string): plans.Plan | undefined {
+  return queryClient
+    .getQueriesData<InfiniteData<PlanPage>>({ queryKey: keys.planLists })
+    .flatMap(([, list]) => list?.pages.flatMap((page) => page.plans) ?? [])
+    .find((plan) => plan.id === planId);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/query-core";
-import { Code, ConnectError, type geo, type social } from "@tokuly/api";
+import { Code, ConnectError, type chat, type geo, type social } from "@tokuly/api";
 import type { FoundPost } from "../happenings/find";
-import { type ClientSource, pushAfter } from "../query";
+import { type ClientSource, everyPage, pushAfter } from "../query";
 import { type MapPoint, type MapSubject, type PostRef, pointOf, postOf } from "./address";
 import { readFriends } from "./friends";
 import { readGatherings } from "./gatherings";
@@ -15,6 +15,8 @@ export type FoundSubject =
   /** The viewer's own SOS: the panel that ends it. */
   | { kind: "mySos" }
   | { kind: "gathering"; gathering: geo.Gathering }
+  /** The viewer's friends in a group chat. Whether each has a pin is what the map knows anyway. */
+  | { kind: "group"; userIds: string[] }
   | { kind: "place"; place: geo.Place }
   | ({ kind: "post" } & FoundPost)
   | { kind: "at"; point: MapPoint };
@@ -25,6 +27,7 @@ export interface SubjectClients {
   locations: ClientSource<typeof geo.LocationService>;
   places: ClientSource<typeof geo.PlaceService>;
   friends: ClientSource<typeof social.FriendService>;
+  conversations: ClientSource<typeof chat.ConversationService>;
   /** A post where the viewer's map has it (`findPost` of `../happenings`, with the app's own answers). */
   post(post: PostRef): Promise<FoundPost | null>;
 }
@@ -71,14 +74,31 @@ export async function findSubject(
       );
       return gathering ? { kind, gathering } : null;
     }
+    case "group": {
+      const read = everyPage(async (cursor) => {
+        const { members, page } = await clients
+          .conversations()
+          .listMembers({ conversationId: id, page: { cursor, limit: 100 } });
+        return { items: members, next: page?.nextCursor };
+      });
+      const [members, friends] = await Promise.all([
+        ifThere(read),
+        ask<social.Friend[], social.Friend[]>(
+          queryClient,
+          mapKeys.friends,
+          () => readFriends(clients.friends),
+          (friends) => friends,
+        ),
+      ]);
+      const known = new Set(friends?.map(({ user }) => user?.id));
+      const userIds = (members ?? []).flatMap(({ user }) =>
+        user && known.has(user.id) ? [user.id] : [],
+      );
+      return userIds.length > 0 ? { kind, userIds } : null;
+    }
     case "place": {
-      try {
-        const { place } = await clients.places().getPlace({ placeId: id });
-        return place?.center ? { kind, place } : null;
-      } catch (error) {
-        if (error instanceof ConnectError && NOT_THERE.has(error.code)) return null;
-        throw error;
-      }
+      const place = (await ifThere(clients.places().getPlace({ placeId: id })))?.place;
+      return place?.center ? { kind, place } : null;
     }
     case "post": {
       const post = postOf(id);
@@ -98,6 +118,16 @@ const NOT_THERE: ReadonlySet<Code> = new Set([
   Code.PermissionDenied,
   Code.InvalidArgument,
 ]);
+
+/** The answer, or `null` when there is nothing of that ID for this account. */
+async function ifThere<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof ConnectError && NOT_THERE.has(error.code)) return null;
+    throw error;
+  }
+}
 
 /**
  * Looks for a subject in a list the map holds, read anew. It is a request of its

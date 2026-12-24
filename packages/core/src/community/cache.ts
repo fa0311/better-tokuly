@@ -436,3 +436,14 @@ function refreshThread(queryClient: QueryClient, threadUuid: string): void {
     .map((query) => query.queryKey);
   void reread(queryClient, pages);
 }
+
+/** The event as the caller's own list has it: something to show while the event itself is read. */
+export function eventInLists(
+  queryClient: QueryClient,
+  eventId: string,
+): community.CalendarEvent | undefined {
+  return queryClient
+    .getQueryData<InfiniteData<Paged<community.CalendarEvent>>>(keys.myEvents)
+    ?.pages.flatMap((page) => page.items)
+    .find((event) => event.id === eventId);
+}

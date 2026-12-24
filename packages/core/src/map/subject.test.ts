@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/query-core";
-import { Code, ConnectError, create, geo, social } from "@tokuly/api";
+import { Code, ConnectError, chat, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import type { FoundPost } from "../happenings/find";
 import { mapSubject, postOf, postOnMapPath, pressedPoint, wherePath } from "./address";
@@ -11,6 +11,7 @@ describe("the subject of a map address", () => {
     expect(mapSubject({ friend: "f", sos: "s" })).toEqual({ kind: "sos", id: "s" });
     expect(mapSubject({ friend: "f" })).toEqual({ kind: "friend", id: "f" });
     expect(mapSubject({ gathering: "g" })).toEqual({ kind: "gathering", id: "g" });
+    expect(mapSubject({ group: "c" })).toEqual({ kind: "group", id: "c" });
     expect(mapSubject({ place: "p", at: "1,2" })).toEqual({ kind: "place", id: "p" });
     expect(mapSubject({ sos: "", friend: ["a", "b"], source: "pwa" })).toBeNull();
   });
@@ -71,6 +72,8 @@ function server(answers: {
   gatherings?: geo.Gathering[];
   place?: geo.Place | Code;
   post?: FoundPost;
+  /** The members of a group, a page each. */
+  members?: string[][] | Code;
 }): SubjectClients {
   const answer = <T>(value: T | undefined) =>
     value === undefined ? Promise.reject(new Error("offline")) : Promise.resolve(value);
@@ -90,6 +93,21 @@ function server(answers: {
     locations: () =>
       ({
         listGatherings: () => answer(answers.gatherings && { gatherings: answers.gatherings }),
+      }) as never,
+    conversations: () =>
+      ({
+        listMembers: ({ page }: { page: { cursor: string } }) => {
+          const { members } = answers;
+          if (typeof members === "number") return Promise.reject(new ConnectError("no", members));
+          const at = Number(page.cursor || "0");
+          return answer(
+            members &&
+              create(chat.ListMembersResponseSchema, {
+                members: members[at]?.map((id) => ({ user: { id } })),
+                page: { nextCursor: at + 1 < members.length ? String(at + 1) : "" },
+              }),
+          );
+        },
       }) as never,
     places: () =>
       ({
@@ -144,6 +162,28 @@ describe("what a subject opens", () => {
       userId: "aoi",
     });
     expect(queryClient.getQueryData<social.Friend[]>(mapKeys.friends)).toHaveLength(1);
+  });
+
+  it("is the friends in a group, and nothing said of its other members", async () => {
+    const about = { kind: "group", id: "c" } as const;
+    const find = (answers: Parameters<typeof server>[0]) =>
+      findSubject(new QueryClient(), server(answers), about, "me");
+    const friends = ["aoi", "ren", "elsewhere"];
+    expect(
+      await find({
+        friends,
+        members: [
+          ["me", "aoi"],
+          ["stranger", "ren"],
+        ],
+      }),
+    ).toEqual({
+      kind: "group",
+      userIds: ["aoi", "ren"],
+    });
+    expect(await find({ friends, members: [["me", "stranger"]] })).toBeNull();
+    expect(await find({ friends, members: Code.NotFound })).toBeNull();
+    await expect(find({ friends })).rejects.toThrow("offline");
   });
 
   it("is a place with its point, and a point as it is", async () => {

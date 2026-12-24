@@ -42,6 +42,7 @@ export {
   arrivals,
   byUrgency,
   countdown,
+  type FlagSubject,
   type Flight,
   flightEnds,
   gatheredRooms,

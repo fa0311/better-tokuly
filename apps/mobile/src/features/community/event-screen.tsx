@@ -24,6 +24,7 @@ import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { PlaceMap } from "#/features/map/place-map";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
 import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
@@ -133,6 +134,7 @@ export function EventScreen({
                   {event.place?.address ? (
                     <Text className="text-sm text-ink-soft">{event.place.address}</Text>
                   ) : null}
+                  {event.place?.location ? <PlaceMap location={event.place.location} /> : null}
                 </>
               )}
             </View>
@@ -192,13 +194,13 @@ function Actions({
   comments(): void;
 }) {
   const { t } = useTranslation(NS);
-  const { runs, sheet } = useEventRuns(event, c, { comments });
+  const { runs, sheets } = useEventRuns(event, c, { comments });
   const next = useNextStep(AFTER.eventMade, runs);
   useJustMade(event.id, t("event.created"), () => next({ event: eventSubject(event, c) }));
   return (
     <>
       <ActionTiles offers={eventOffers(event, c, "page")} about={event.title} runs={runs} />
-      {sheet}
+      {sheets}
     </>
   );
 }
