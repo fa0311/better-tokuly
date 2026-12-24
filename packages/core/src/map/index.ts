@@ -11,7 +11,12 @@ export {
   type MapSubject,
   mapSubject,
   NO_SUBJECT,
+  POST_KINDS,
+  type PostKind,
+  type PostRef,
   pointOf,
+  postOf,
+  postOnMapPath,
   pressedPoint,
   type Whereabouts,
   wherePath,
@@ -90,6 +95,7 @@ export {
   type MapWords,
   tripDestinationName,
 } from "./news";
+export { postedPlaceQuery, postedPlaceRefusal } from "./posted-place";
 export {
   awaitsAnswer,
   type Delivery,

@@ -27,7 +27,10 @@ pub struct UserRow {
     pub avatar: Option<serde_json::Value>,
     pub avatar_video_url: Option<String>,
     pub banner: Option<serde_json::Value>,
+    /// What the limits go by ([`crate::birthdate`]).
     pub birthdate: Option<NaiveDate>,
+    /// What is shown as the birthday: the date on record.
+    pub birthdate_shown: Option<NaiveDate>,
     pub locale: String,
     pub time_zone: String,
     pub roles: Vec<String>,
@@ -55,7 +58,7 @@ pub struct UserRow {
 macro_rules! user_columns {
     () => {
         "id, handle::text AS handle, display_name, email::text AS email, email_verified_at, password_hash, bio, \
-         avatar, avatar_video_url, banner, birthdate, locale, time_zone, roles, verified, school_name, \
+         avatar, avatar_video_url, banner, birthdate, birthdate_shown, locale, time_zone, roles, verified, school_name, \
          status_emoji, status_text, status_set_at, status_expires_at, totp_secret, totp_enabled_at, \
          privacy, appearance, profile_view_count, bot, bot_owner_id, banned_at, deletion_scheduled_at, deleted_at, created_at, \
          terms_agreed_version, terms_agreed_at"
@@ -103,7 +106,7 @@ impl UserRow {
             roles: self.roles.clone(),
             deletion_scheduled_at: opt_ts(self.deletion_scheduled_at),
             status: self.status().into(),
-            birthdate: self.birthdate.map(|d| d.to_string()).unwrap_or_default(),
+            birthdate: self.birthdate_shown.map(|d| d.to_string()).unwrap_or_default(),
             features: features.into_iter().collect(),
             locale: self.locale.clone(),
             time_zone: self.time_zone.clone(),

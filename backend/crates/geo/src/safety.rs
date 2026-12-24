@@ -323,7 +323,7 @@ impl Geo {
     /// while the SOS is active).
     async fn sos_message(&self, row: &SosRow, viewer: Uuid) -> AppResult<Sos> {
         let location = if viewer == row.user_id {
-            self.own_location(row.user_id).await?.0
+            self.own_location(row.user_id).await?.location.into_option()
         } else {
             self.location_as_seen(row.user_id, viewer).await?
         };

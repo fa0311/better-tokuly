@@ -57,6 +57,7 @@ tower-http.workspace = true
 opentelemetry-instrumentation-tower.workspace = true
 http.workspace = true
 connectrpc.workspace = true
+chrono.workspace = true
 clap.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
@@ -73,6 +74,5 @@ buffa.workspace = true
 sha2.workspace = true
 hex.workspace = true
 tokuly-proto = { workspace = true, features = ["admin", "common", "community", "dev", "geo", "media", "notes", "plans", "quest", "school", "social"] }
-chrono.workspace = true
 image.workspace = true
 reqwest.workspace = true

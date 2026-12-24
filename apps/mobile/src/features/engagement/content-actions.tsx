@@ -21,6 +21,7 @@ import { CollectionChooser } from "./collection-chooser";
 import { useEngagement, useLike } from "./data";
 import { ReportSheet } from "./report-sheet";
 import { type ShareOptions, useShareSheet } from "./share-sheet";
+import { useShowOnMap } from "./show-on-map";
 
 /**
  * The actions every piece of content shares — like, comment, share, save,
@@ -363,7 +364,7 @@ export function SaveAction({
   );
 }
 
-/** The more menu: the content's own entries first, then report (not on the viewer's own). */
+/** The more menu: the content's own entries first, a post on the map there, then report (not on the viewer's own). */
 export function MoreAction({
   subject,
   actions = [],
@@ -381,8 +382,10 @@ export function MoreAction({
   const { t } = useTranslation("engagement");
   const [open, setOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const onMap = useShowOnMap(subject);
   const all = [
     ...actions,
+    ...onMap,
     ...(report
       ? [{ key: "report", label: t("report.action"), onPress: () => setReporting(true) }]
       : []),

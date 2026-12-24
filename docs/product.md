@@ -41,7 +41,7 @@ Every feature, in every app and every domain, follows these.
   server's notices. A short label in a narrow card is worded so that no single character is left alone on a line.
 - **Minors.** What is protected is unknown adults reaching minors, not minors meeting each other or people they met
   in person, so that junior-high and high-school students can find their classmates. Three bands by the age today:
-  13–15, 16–17 and 18 and over; an answer under 13 makes the account "too young": it can only read why and delete
+  13–15, 16–17 and 18 and over; an answer under 13 makes the account "too young": it can only read why, say that the date is wrong and delete
   itself, and sign-up refuses it. An account without a birthdate is protected like 13–15 and meets no stranger.
 
   | | 13–15 | 16–17 |
@@ -51,7 +51,7 @@ Every feature, in every app and every domain, follows these.
   | Joining a group chat by its link, and others joining one they are in | from any minor; an adult and a minor only as friends or friends of friends, whichever was there first: a link goes to people nobody in the group has met. To an adult it is a link that does not work, as an expired one, and as one of a group with an adult who chose the same for themselves (who can join their groups by a link) | same |
   | Turning on disappearing messages in a conversation with them | any minor in it; an adult never, a friend or relative included: what an adult writes to a minor stays where the minor, and a report, can find it. To the adult it reads as a person who allows it to nobody (who can turn it on in their chats). The minor may turn it on, and off | same |
   | Address-book matching, follow suggestions | minors only | same |
-  | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove. A locked account does not refuse: the request looks like one nobody answers yet and never reaches the minor | same |
+  | Following, follow requests | from any minor, within their own settings; from adults only as friends or friends of friends, locked account or not (a follower reads what is posted for followers, the audience the band limits a minor to); follows made before the rule stay for the minor to remove, those made while the account counted as an adult's end when its birthdate changes to a minor's. A locked account does not refuse: the request looks like one nobody answers yet and never reaches the minor | same |
   | Mentions in notes, shorts and comments | from any minor; from adults only as friends or friends of friends: another adult's `@handle` links like any other and does not reach the minor (they are not told and it is not among their mentions, a reply in their own thread included) | same |
   | Question box open to everyone | any minor; adults only as friends or friends of friends (to other adults, and signed out, it reads as a box for friends only): an anonymous question is a message all the same | same |
   | Locked account | by default (can turn off) | not by default |
@@ -83,13 +83,24 @@ Every feature, in every app and every domain, follows these.
   use to the same effect (who can follow you).
 
   Defaults are decided from the age on the day the birthdate is given and stored, never recomputed: turning 16 or 18
-  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. A
-  birthdate is given once; where it is wrong a moderator corrects it from the console, with the grounds in the
-  audit log, and the account then has the limits and, as a minor, the defaults of one that gave the corrected date that day; a
-  correction to an older age opens nothing by itself (the person is told). Every
+  unlocks nobody. The limits follow the age today: turning 16 lifts the 13–15 ones, turning 18 the others. Every
   person-to-person decision is the reach policy's, one table in code
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).
+- **A birthdate can be put right, not used as a switch.** Who has none gives it once, freely. After that the person
+  corrects it themselves once, and only where it moves them across none of the lines 13 (the minimum age), 16 and 18,
+  nor closer to one still ahead: under 18 they make themselves younger alone, never older, or a date chosen one day short
+  of 18 would make them an adult tomorrow.
+  Everything else, in either direction, is a request with their reason that a moderator decides; one waits at a time,
+  and after a refusal the next one may come in 30 days. While it waits, the stricter of the two dates applies to them
+  everywhere; the screen says so before they send it.
+  - *Found to be a minor*: the account has at once the limits and the defaults of one that gave the date that day.
+    What unknown adults began with it ends like something anyone does every day: their follows, and what they
+    still wait for an answer to. Friends, friends of friends and conversations the person accepted stay.
+  - *Found to be an adult*: nothing turns on by itself; the settings stay as they are and can now be changed.
+  - *Nobody else learns of it*, neither the change nor that one waits: the birthday friends see stays the one on
+    record until it is decided. Which date was replaced by which is kept for a moderator with a case about that person
+    and in the person's own data export, nowhere else.
 - **Where someone was follows where they are.** What a person does may say where they were (a post, a stream, a
   check-in, a trip's recap, a stay at a place). A friend is told only if they saw the person precisely when it happened **and** the
   person does not hide from them now. Hiding (blurring, unfriending, blocking) works at once, on what was posted before
@@ -118,7 +129,7 @@ Every feature, in every app and every domain, follows these.
   whoever used the AI learns that messages were left out, never whose or how many, and a block reads the same.
   A yes is used only while the person can take it back (not while the account is too young, suspended or waiting for
   its address to be confirmed) and means to stay (not once its deletion is scheduled); nobody is asked then either. What somebody answered while
-  under the minimum age never counts, also after the 13th birthday or a corrected birthdate: they are asked anew. The
+  under the minimum age never counts, also after the 13th birthday or a changed birthdate: they are asked anew. The
   same holds for what they agreed to for their own talk with Tokuly Bot, which answers nobody who is shut out. What
   an AI provider was already sent cannot be taken back.
 - **Coins in store builds.** Whether store builds sell coins (store billing, or no purchase entry) is decided before

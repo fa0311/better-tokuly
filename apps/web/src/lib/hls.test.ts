@@ -87,6 +87,49 @@ describe("attachVideo", () => {
     expect(onFail).toHaveBeenCalledTimes(1);
   });
 
+  it("goes on in the MP4 where the stream broke off", async () => {
+    // As a browser does: a new source, or none, starts over and is paused.
+    let [time, paused] = [0, true];
+    const play = vi.fn(async () => {
+      paused = false;
+    });
+    const startOver = () => {
+      [time, paused] = [0, true];
+    };
+    Object.defineProperties(element, {
+      currentTime: {
+        get: () => time,
+        set: (to: number) => {
+          time = to;
+        },
+      },
+      paused: { get: () => paused },
+      play: { value: play },
+      src: { get: () => mp4Url, set: startOver },
+    });
+    const breakOff = async () => {
+      attachVideo(element, urls);
+      await settled();
+      const player = created.at(-1)!;
+      player.destroy = startOver;
+      return () => player.emit("error", { fatal: true });
+    };
+
+    let fail = await breakOff();
+    [time, paused] = [42, false];
+    element.playbackRate = 1.5;
+    fail();
+    expect(time).toBe(42);
+    expect(element.playbackRate).toBe(1.5);
+    expect(play).toHaveBeenCalledTimes(1);
+
+    fail = await breakOff();
+    [time, paused] = [7, true];
+    fail();
+    expect(time).toBe(7);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
   it("plays the MP4 where hls.js cannot, and nothing once detached", async () => {
     FakeHls.supported = false;
     attachVideo(element, urls);

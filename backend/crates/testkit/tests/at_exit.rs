@@ -1,7 +1,13 @@
 //! A test binary removes what it created when it exits, even when its tests
 //! panicked: this test runs a child copy of itself whose only test starts an
-//! app and panics, then checks that nothing of the child's run is left.
-use std::{collections::HashMap, process::Command, time::Duration};
+//! app and panics, then checks that nothing of the child's run is left. What a
+//! killed one leaves, the next one removes.
+use std::{
+    collections::HashMap,
+    io::{BufRead as _, BufReader},
+    process::{Command, Stdio},
+    time::Duration,
+};
 
 use bytes::Bytes;
 use clap::Parser;
@@ -22,39 +28,62 @@ fn config() -> Config {
     EnvConfig::parse_from(["at-exit", "--secret", "test-secret-test-secret-test-secret-test"]).core
 }
 
+/// This binary with the child's test alone; `then` is what it does with its app.
+fn child(then: &str) -> Command {
+    let mut command = Command::new(std::env::current_exe().unwrap());
+    command.args(["--exact", "child_starts_an_app_and_panics", "--nocapture", "--test-threads", "1"]).env(CHILD, then);
+    command
+}
+
+async fn database_exists(cfg: &Config, name: &str) -> bool {
+    let mut admin = PgConnection::connect(&cfg.database_url).await.unwrap();
+    let exists = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)");
+    exists.bind(name).fetch_one(&mut admin).await.unwrap()
+}
+
+#[tokio::test]
+async fn the_next_run_removes_what_a_killed_one_left() {
+    let cfg = config();
+    let mut killed = child("wait").stdout(Stdio::piped()).spawn().expect("run the child");
+    let lines = BufReader::new(killed.stdout.take().unwrap()).lines().map_while(Result::ok);
+    let database = lines
+        .into_iter()
+        .find_map(|line| Some(line.split_once("child-run database=")?.1.to_owned()))
+        .expect("the child printed its database");
+    // Another run beside it leaves a live one alone.
+    child("panic").output().expect("run a second child");
+    assert!(database_exists(&cfg, &database).await, "{database} is in use");
+
+    killed.kill().expect("kill the child");
+    killed.wait().expect("the child is gone");
+    assert!(database_exists(&cfg, &database).await, "nobody removed {database} yet");
+    child("panic").output().expect("run a third child");
+    assert!(!database_exists(&cfg, &database).await, "{database} was removed");
+}
+
 #[tokio::test]
 async fn a_panicking_test_binary_leaves_nothing_behind() {
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "child_starts_an_app_and_panics", "--nocapture", "--test-threads", "1"])
-        .env(CHILD, "1")
-        .output()
-        .expect("run the child");
+    let output = child("panic").output().expect("run the child");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!output.status.success(), "the child's test panics:\n{stdout}");
     // What the child's run created, as it printed it. libtest's own
     // "test … ..." may precede a print on the same line.
     let printed: HashMap<&str, &str> =
         stdout.lines().filter_map(|line| line.split_once("child-run ")?.1.split_once('=')).collect();
-    let child = |key: &str| *printed.get(key).unwrap_or_else(|| panic!("the child printed its {key}:\n{stdout}"));
+    let of_child = |key: &str| *printed.get(key).unwrap_or_else(|| panic!("the child printed its {key}:\n{stdout}"));
     let cfg = config();
 
-    let database = child("database");
-    let mut admin = PgConnection::connect(&cfg.database_url).await.unwrap();
-    let database_left: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)")
-        .bind(database)
-        .fetch_one(&mut admin)
-        .await
-        .unwrap();
-    assert!(!database_left, "{database} was dropped");
+    let database = of_child("database");
+    assert!(!database_exists(&cfg, database).await, "{database} was dropped");
 
-    let nats_prefix = child("nats_prefix");
+    let nats_prefix = of_child("nats_prefix");
     let js = async_nats::jetstream::new(async_nats::connect(&cfg.nats_url).await.unwrap());
     let streams: Vec<String> = js.stream_names().try_collect().await.unwrap();
     let streams_left: Vec<&String> =
         streams.iter().filter(|name| name.starts_with(&format!("{nats_prefix}_"))).collect();
     assert!(streams_left.is_empty(), "the streams of {nats_prefix} were deleted: {streams_left:?}");
 
-    let analytics = child("clickhouse_database");
+    let analytics = of_child("clickhouse_database");
     let clickhouse = clickhouse::Client::default()
         .with_url(&cfg.clickhouse_url)
         .with_user(&cfg.clickhouse_user)
@@ -82,13 +111,13 @@ async fn a_panicking_test_binary_leaves_nothing_behind() {
             .force_path_style(true)
             .build(),
     );
-    for bucket in [child("media_bucket"), child("private_bucket")] {
+    for bucket in [of_child("media_bucket"), of_child("private_bucket")] {
         assert!(bucket.starts_with("tokuly-test-"), "the child had buckets of its own: {bucket}");
         assert!(s3.head_bucket().bucket(bucket).send().await.is_err(), "{bucket} was deleted");
     }
 
     // Meilisearch deletes indexes asynchronously.
-    let index = child("search_index");
+    let index = of_child("search_index");
     let search = meilisearch_sdk::client::Client::new(&cfg.meili_url, Some(&cfg.meili_key)).unwrap();
     let mut index_left = true;
     for _ in 0..50 {
@@ -103,13 +132,15 @@ async fn a_panicking_test_binary_leaves_nothing_behind() {
 
 #[tokio::test]
 async fn child_starts_an_app_and_panics() {
-    if std::env::var(CHILD).is_err() {
-        return;
-    }
+    let Ok(then) = std::env::var(CHILD) else { return };
     let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
     let cfg = &app.core.cfg;
     let database = cfg.database_url.rsplit('/').next().unwrap().split('?').next().unwrap();
     println!("child-run database={database}");
+    if then == "wait" {
+        // To be killed; not for ever, should its parent be.
+        tokio::time::sleep(Duration::from_secs(120)).await;
+    }
     println!("child-run nats_prefix={}", cfg.nats_prefix);
     println!("child-run clickhouse_database={}", cfg.clickhouse_database);
     // Something to empty before the bucket can go.

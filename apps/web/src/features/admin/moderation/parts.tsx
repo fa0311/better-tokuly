@@ -43,6 +43,8 @@ export function useCaseTitle(): (
   const { t } = useTranslation("admin");
   return ({ subjectTitle, subject }) => {
     if (subjectTitle) return subjectTitle;
+    if (subject?.type === common.SubjectType.BIRTHDATE_REQUEST)
+      return t("moderation.birthdate.untitled");
     return subject?.type === common.SubjectType.UPLOAD
       ? t("moderation.uploads.untitled")
       : t("moderation.untitled");

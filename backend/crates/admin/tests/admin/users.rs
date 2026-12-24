@@ -649,10 +649,12 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
     assert_eq!(audit.len(), 2);
     assert_eq!(audit[0].action, "user.birthdate_changed");
     assert_eq!(audit[0].reason, "入力の誤り");
-    assert_eq!(
-        (audit[0].before_json.clone(), audit[0].after_json.clone()),
-        (format!(r#"{{"birthdate":"{fourteen}"}}"#), format!(r#"{{"birthdate":"{twenty}"}}"#))
-    );
+    // Every admin reads the log; the dates are in the record, which is read for a case.
+    assert!(audit.iter().all(|entry| entry.before_json.is_empty() && entry.after_json.is_empty()));
+    let record = app.identity.birthdate_record(user.id).await.unwrap();
+    let last = &record[0];
+    assert_eq!((record.len(), last.decided_by, last.reason.as_str()), (2, Some(moderator.id), "入力の誤り"));
+    assert_eq!((last.previous.unwrap().to_string(), last.birthdate.to_string()), (fourteen, twenty.clone()));
 
     // Under the minimum age: stored, and the account is held as too young.
     set(&user, born(11), "保護者からの連絡").await.unwrap();
@@ -677,7 +679,52 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
         .unwrap();
     let audit = audit_by(&app, &boss, moderator.id).await;
     assert_eq!(audit.len(), 3);
-    assert!(audit.iter().all(|entry| entry.before_json.is_empty() && entry.after_json.is_empty()));
+}
+
+/// Migration 1608: the dates of the corrections made before `birthdate_changes` leave the audit log for it.
+#[tokio::test]
+async fn the_dates_in_the_audit_log_move_to_the_record() {
+    let (app, _admin) = start().await;
+    let (user, moderator) = (app.user("user").await, app.user("mod").await);
+    sqlx::query(
+        "INSERT INTO admin_audit_log (action, actor_id, target_user_id, reason, before, after) VALUES
+         ('user.birthdate_changed', $2, $1, 'first', '{\"birthdate\": null}', '{\"birthdate\": \"2010-05-05\"}'),
+         ('user.birthdate_changed', $2, $1, 'second', '{\"birthdate\": \"2010-05-05\"}', '{\"birthdate\": \"2000-05-05\"}'),
+         ('user.verified', $2, $1, '', '{\"verified\": false}', '{\"verified\": true}')",
+    )
+    .bind(user.id)
+    .bind(moderator.id)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    let sql = include_str!("../../../../migrations/1608_admin_birthdate_changes.sql");
+    for _ in 0..2 {
+        sqlx::raw_sql(sql).execute(&app.core.db).await.unwrap();
+        let record = app.identity.birthdate_record(user.id).await.unwrap();
+        let mut dates: Vec<_> = record
+            .iter()
+            .map(|entry| {
+                (entry.reason.as_str(), entry.previous.map(|date| date.to_string()), entry.birthdate.to_string())
+            })
+            .collect();
+        dates.sort();
+        assert_eq!(
+            dates,
+            [
+                ("first", None, "2010-05-05".to_string()),
+                ("second", Some("2010-05-05".to_string()), "2000-05-05".to_string())
+            ]
+        );
+        assert!(record.iter().all(|entry| entry.decided_by == Some(moderator.id) && entry.origin == "moderator"));
+        let left: Vec<String> = sqlx::query_scalar(
+            "SELECT action FROM admin_audit_log WHERE target_user_id = $1 AND (before IS NOT NULL OR after IS NOT NULL)",
+        )
+        .bind(user.id)
+        .fetch_all(&app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(left, ["user.verified"]);
+    }
 }
 
 /// Migration 1604: the corrections from before `users.answers_void_before` are read from the audit log. It only

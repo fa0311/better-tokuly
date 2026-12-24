@@ -267,10 +267,24 @@ message WatchFriendLocationsResponse {
 
 message GetMyLocationRequest {}
 
+// Whether something the caller posts now "on the map" gets the place where they are.
+enum PostedPlace {
+  POSTED_PLACE_UNSPECIFIED = 0;
+  POSTED_PLACE_READY = 1;
+  // No fresh position of theirs has arrived (or they stopped sharing).
+  POSTED_PLACE_NO_POSITION = 2;
+  // Ghost mode hides them from every friend.
+  POSTED_PLACE_SEEN_BY_NOBODY = 3;
+  // `share_posts_on_map` is off.
+  POSTED_PLACE_OFF = 4;
+}
+
 message GetMyLocationResponse {
   // Unset when the server has no recent sample.
   FriendLocation location = 1;
   bool sharing = 2;
+  // As of this answer; a composer asks again while it is open.
+  PostedPlace posted_place = 3;
 }
 
 message GhostSetting {

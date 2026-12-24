@@ -14,6 +14,12 @@ async function openMap(page: Page, path = "/map") {
   await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
   if (await turnOn.isVisible()) await turnOn.click();
   await expect(pin).toBeVisible({ timeout: 30_000 });
+  // A first visit is brought to the device's position, and for four seconds more kept in the middle
+  // of what the bars and cards around it leave free (`Camera`): until then it only looks at rest.
+  if (path === "/map") {
+    await expect.poll(async () => (await camera(page))[2], { timeout: 15_000 }).toBe(15);
+    await page.waitForTimeout(4_500);
+  }
 }
 
 async function report(request: APIRequestContext, who: Account, at: { lat: number; lng: number }) {
@@ -68,17 +74,32 @@ function expectSame(now: number[], before: number[]) {
     expect(Math.abs(value - before[index]!), `${now} was ${before}`).toBeLessThanOrEqual(1);
 }
 
-/** The map once it no longer moves. */
+/** Whether the map is on its way somewhere. */
+const moving = (page: Page) =>
+  page.evaluate(() => {
+    const holder = document.querySelector("[data-map-frame] .maplibregl-map") as
+      | (Element & { tokulyMap?: { isMoving(): boolean } })
+      | null;
+    return holder?.tokulyMap?.isMoving() ?? true;
+  });
+
+/** The map once it no longer moves: at rest by its own word, since a busy machine draws a flight in jerks. */
 async function rested(page: Page) {
   let before = await camera(page);
   await expect(async () => {
     await page.waitForTimeout(300);
     const now = await camera(page);
-    const still = now.join() === before.join();
+    const still = now.join() === before.join() && !(await moving(page));
     before = now;
     expect(still).toBe(true);
   }).toPass({ timeout: 15_000 });
   return before;
+}
+
+/** The same once the map came to the person, which it does with their first position. */
+async function restedOnMe(page: Page) {
+  await expect.poll(async () => (await camera(page))[2], { timeout: 20_000 }).toBe(15);
+  return rested(page);
 }
 
 test("a place on the map opens its sheet: what friends did there, and what can be done", async ({
@@ -107,7 +128,7 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   }
 
   await openMap(page);
-  const before = await rested(page);
+  const before = await restedOnMe(page);
   await page.locator(`[data-testid="place-pin"][data-place-id="${place}"]`).click();
   const sheet = page.getByTestId("place-sheet");
   await expect(sheet.getByRole("heading", { name: "たまり場カフェ" })).toBeVisible();
@@ -157,7 +178,7 @@ test("pressing the map opens the point there, with a note, a plan and a place fi
   test.slow();
   await agree(request, me);
   await openMap(page);
-  const before = await rested(page);
+  const before = await restedOnMe(page);
   const canvas = page.locator("[data-map-frame] canvas.maplibregl-canvas");
   const box = (await canvas.boundingBox())!;
   // Beside my own pin, and above where a sheet would come.

@@ -75,6 +75,7 @@ describe("the features on the seams", () => {
       ["about", "licenses"],
     ]);
     expect(SETTINGS_ROWS.filter((row) => row.unlisted).map((row) => row.id)).toEqual([
+      "birthdate",
       "security-log",
       "device-login",
       "blocked",
@@ -237,6 +238,7 @@ describe("the features on the seams", () => {
       "search",
       "settings/account",
       "settings/appearance",
+      "settings/birthdate",
       "settings/blocked",
       "settings/chat-ai",
       "settings/comments",

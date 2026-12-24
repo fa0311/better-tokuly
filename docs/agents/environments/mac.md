@@ -84,6 +84,9 @@ streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
 - **No guards**: `memguard.sh`, `diskguard.sh`, `keepalive.sh` and `tsc-gate` read what only Linux has, and macOS
   compresses memory and swaps before it kills anything. So count the heavy work yourself: two agents that build
   Rust, run browsers or the emulator at once, and one type check at a time.
+- **Database tests** of several agents share PostgreSQL's connections as on Linux
+  ([`testing.md`](../../develop/testing.md#backend)). When `infra.sh up` says that PostgreSQL allows fewer than it
+  should, it was started by an older script: `tools/dev/infra.sh restart postgres` once nobody uses it.
 - **The emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before

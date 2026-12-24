@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use tokuly_ask::{Ask, AskConfig};
 use tokuly_community::{Community, CommunityConfig};
 use tokuly_core::{AppResult, Core};
+use tokuly_engagement::{Engagement, EngagementConfig};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
 use tokuly_live::{Live, LiveConfig};
@@ -18,6 +19,7 @@ use tokuly_media::{
 };
 use tokuly_notes::{Notes, NotesConfig};
 use tokuly_plans::{Plans, PlansConfig};
+use tokuly_proto::buffa::Enumeration as _;
 use tokuly_proto::{
     common::SubjectType,
     feed::{FeedEvent, feed_event::Event as FeedPush},
@@ -31,8 +33,8 @@ use tokuly_wallet::{Wallet, WalletConfig};
 use uuid::Uuid;
 
 const MIGRATIONS: &[&str] = &[
-    "0001", "0100", "0200", "0300", "0400", "0500", "0700", "0800", "0900", "1000", "1300", "1400", "1700", "1800",
-    "2000", "2300",
+    "0001", "0100", "0200", "0300", "0400", "0500", "0700", "0800", "0900", "1000", "1100", "1300", "1400", "1600",
+    "1700", "1800", "2000", "2300",
 ];
 /// Where the author is: in the middle of nowhere.
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
@@ -94,15 +96,16 @@ impl World {
             let video = Video::new(c(), i(), VideoConfig::default()).expect("video");
             let shorts = Shorts::new(c(), i(), ShortsConfig::default(), media.ffmpeg()).expect("shorts");
             shorts.set_clip_directory(Arc::new(Clips(c())));
-            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.ffmpeg()).expect("live");
+            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.clone()).expect("live");
             let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
             let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
             let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");
+            let engagement = Engagement::new(c(), i(), EngagementConfig::default()).expect("engagement");
             router = geo.register(social.register(identity.register(router)));
             router = notes.register(feed.register(router));
             router = shorts.register(video.register(router));
             router = ask.register(live.register(router));
-            router = community.register(plans.register(router));
+            router = engagement.register(community.register(plans.register(router)));
             domains = Some((geo, feed, live, video, ask, plans));
             router
         })
@@ -148,14 +151,51 @@ impl World {
             self.feed.handle_event(event).await.expect("the activity log takes an entry");
         }
         let listed = self.call(viewer, "feed.v1.HappeningService/ListHappenings", json!({})).await;
-        let happenings = listed["happenings"].as_array().cloned().unwrap_or_default();
-        happenings
-            .into_iter()
-            .map(|item| {
-                let activity = &item["activity"];
-                (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
-            })
-            .collect()
+        let map = placed(&listed);
+        self.check_posts_say_the_same(viewer, &map).await;
+        map
+    }
+
+    /// Every post of the author's, also one that is gone, says that it is on
+    /// `viewer`'s map (`SubjectEngagement.where_id`) exactly when the map's
+    /// own list has it, and says no more than the ID; the list asked for that
+    /// ID has it at the same spot.
+    async fn check_posts_say_the_same(&self, viewer: &TestUser, map: &[(String, Value)]) {
+        let mut asked = HashSet::new();
+        for event in self.app.events_by("activity.recorded", self.author.id).await {
+            let subject = &event.data["subject"];
+            let Some(kind) = subject[0].as_i64().and_then(|kind| engaged_as(kind as i32)) else { continue };
+            let id = text(&subject[1]);
+            if !asked.insert(id.clone()) {
+                continue;
+            }
+            let request = json!({ "subjects": [{ "type": kind, "id": id }] });
+            let answer = self.call(viewer, "engagement.v1.EngagementService/BatchGetEngagement", request).await;
+            let expected = map.iter().find(|(subject, _)| *subject == id).map_or(&Value::Null, |(_, place)| place);
+            let said = &answer["engagements"][0]["whereId"];
+            // Of a place it says nothing: many things happen at one.
+            if kind == "SUBJECT_TYPE_PLACE" {
+                assert!(said.is_null(), "{kind} for {}", viewer.id);
+                continue;
+            }
+            assert_eq!(said, &expected["id"], "{kind} for {}", viewer.id);
+            assert!(!answer.to_string().contains("\"lat\""), "{answer}");
+            if let Some(where_id) = said.as_str() {
+                assert_eq!(self.happenings_at(viewer, where_id).await, [(id, expected.clone())], "{kind}");
+            }
+        }
+    }
+
+    /// What `viewer`'s map lists for one `Where`.
+    async fn happenings_at(&self, viewer: &TestUser, where_id: &str) -> Vec<(String, Value)> {
+        // Neither the span nor the viewport counts.
+        let long_ago = json!({
+            "whereId": where_id,
+            "from": "2020-01-01T00:00:00Z",
+            "to": "2020-01-02T00:00:00Z",
+            "bounds": { "southWest": { "lat": 1, "lng": 1 }, "northEast": { "lat": 2, "lng": 2 } },
+        });
+        placed(&self.call(viewer, "feed.v1.HappeningService/ListHappenings", long_ago).await)
     }
 
     /// `user` opens the app, which hears what leaves their map.
@@ -308,6 +348,33 @@ async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
         let data = event.data.to_string();
         assert!(!data.contains("41.234") && !data.contains("120.345"), "{}: {data}", event.topic);
     }
+}
+
+/// The happenings of an answer: what each is about, and where it was.
+fn placed(listed: &Value) -> Vec<(String, Value)> {
+    let happenings = listed["happenings"].as_array().cloned().unwrap_or_default();
+    happenings
+        .into_iter()
+        .map(|item| {
+            let activity = &item["activity"];
+            (activity["subject"]["id"].as_str().unwrap_or_default().to_owned(), activity["where"].clone())
+        })
+        .collect()
+}
+
+/// The name of the type of something with a row of reactions, or of a place.
+fn engaged_as(kind: i32) -> Option<&'static str> {
+    [
+        SubjectType::SUBJECT_TYPE_NOTE,
+        SubjectType::SUBJECT_TYPE_STORY,
+        SubjectType::SUBJECT_TYPE_SHORT,
+        SubjectType::SUBJECT_TYPE_VIDEO,
+        SubjectType::SUBJECT_TYPE_LIVE_STREAM,
+        SubjectType::SUBJECT_TYPE_PLACE,
+    ]
+    .into_iter()
+    .find(|known| *known as i32 == kind)
+    .map(|known| known.proto_name())
 }
 
 /// What an open app was told is gone, by the ID of its `Where`.
@@ -612,4 +679,93 @@ async fn a_venue_somebody_named_is_no_position_of_theirs() {
     world.post("community.v1.CommunityEventService/CheckIn", check_in).await;
     named(&world.map_of(&world.author).await.iter().find(|(id, _)| *id == event_id).expect("the event").1);
     assert_eq!(world.map_of(&world.near).await.len(), 1, "nobody else's map has them");
+}
+
+/// A post says that it is on the map to exactly those whose map has it, to
+/// each of them as their map changes ([`World::map_of`] compares the two), and
+/// to whom it is not there as if it had never been anywhere.
+#[tokio::test]
+async fn a_post_says_it_is_on_the_map_only_to_those_whose_map_has_it() {
+    let world = World::start().await;
+    let world = &world;
+    let on_map = async |viewer: &TestUser, id: &str| world.map_of(viewer).await.iter().any(|(on, _)| on == id);
+    let post = async |text_of: &str, more: Value| {
+        let mut note = json!({ "text": text_of, "visibility": "VISIBILITY_PUBLIC" });
+        note.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        text(&world.post("notes.v1.NoteService/CreateNote", note).await["note"]["id"])
+    };
+    let ghost = async |friend: &TestUser, mode: &str| {
+        let rule = json!({ "userIds": [friend.id], "mode": mode });
+        world.post("geo.v1.LocationService/SetGhostMode", rule).await;
+    };
+    let note = post("いい天気", json!({ "onMap": true })).await;
+    let nowhere = post("いい天気", json!({})).await;
+    let (stranger, late) = (world.app.user("stranger").await, world.app.user("late").await);
+    for (from, to) in [(&world.author, &late), (&late, &world.author)] {
+        world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
+    }
+    assert!(on_map(&world.author, &note).await && on_map(&world.near, &note).await);
+
+    // To the others, and signed out, the answer is the one about a post that was never anywhere.
+    let about = async |viewer: Option<&TestUser>, id: &str| {
+        let request = json!({ "subject": { "type": "SUBJECT_TYPE_NOTE", "id": id } });
+        let path = "tokuly.engagement.v1.EngagementService/GetEngagement";
+        let answer: Value = world.app.call(path, viewer, &request).await.expect("everybody may see the note");
+        assert_eq!(answer["engagement"]["subject"]["id"], id);
+        answer.to_string().replace(id, "it")
+    };
+    for viewer in [Some(&world.far), Some(&stranger), Some(&late), None] {
+        if let Some(viewer) = viewer {
+            assert!(!on_map(viewer, &note).await);
+        }
+        assert_eq!(about(viewer, &note).await, about(viewer, &nowhere).await);
+    }
+    assert_ne!(about(Some(&world.near), &note).await, about(Some(&world.near), &nowhere).await);
+    // Whoever has the ID from somebody else gets nothing for it.
+    let where_id = world.where_id(&world.near, &note).await;
+    for viewer in [&world.far, &stranger, &late] {
+        assert!(world.happenings_at(viewer, &where_id).await.is_empty());
+    }
+
+    // Thawed: what was posted meanwhile stays unseen. Blurred: gone at once.
+    ghost(&world.far, "GHOST_MODE_PRECISE").await;
+    assert!(!on_map(&world.far, &note).await, "posted while frozen");
+    ghost(&world.near, "GHOST_MODE_BLURRED").await;
+    assert!(!on_map(&world.near, &note).await, "hidden now");
+    ghost(&world.near, "GHOST_MODE_PRECISE").await;
+    assert!(on_map(&world.near, &note).await, "what they had seen is theirs again");
+    ghost(&world.near, "GHOST_MODE_FROZEN").await;
+    assert!(on_map(&world.near, &note).await, "frozen takes nothing back");
+    ghost(&world.near, "GHOST_MODE_PRECISE").await;
+
+    // A check-in is on the map; its subject is the place, which says nothing.
+    let cafe = json!({
+        "name": "カフェ", "center": { "lat": SPOT.0, "lng": SPOT.1 }, "radiusMeters": 80,
+        "visibility": "VISIBILITY_FRIENDS",
+    });
+    let cafe = text(&world.post("geo.v1.PlaceService/CreatePlace", cafe).await["place"]["id"]);
+    world.post("geo.v1.PlaceService/CheckIn", json!({ "placeId": cafe })).await;
+    assert!(on_map(&world.near, &cafe).await, "the check-in");
+
+    // A place named in public: everybody may read the note, friends have it on the map; a minor's nobody.
+    let venue = json!({ "name": "公園", "location": { "lat": VENUE.0, "lng": VENUE.1 } });
+    let tagged = post("ここ", json!({ "place": venue })).await;
+    assert!(on_map(&world.far, &tagged).await && !on_map(&stranger, &tagged).await);
+    sqlx::query("UPDATE users SET birthdate = (current_date - interval '16 years')::date WHERE id = $1")
+        .bind(world.author.id)
+        .execute(&world.app.core.db)
+        .await
+        .unwrap();
+    assert!(!on_map(&world.far, &tagged).await && on_map(&world.author, &tagged).await, "a minor's public place");
+
+    // Taken off the map, the note stays; and nothing is left between two people in a block.
+    let second = post("もうひとつ", json!({ "onMap": true })).await;
+    assert!(on_map(&world.near, &second).await);
+    world.post("geo.v1.WhereService/RemoveWhere", json!({ "whereId": where_id })).await;
+    for viewer in [&world.near, &world.author] {
+        assert!(!on_map(viewer, &note).await && on_map(viewer, &second).await);
+        assert_eq!(about(Some(viewer), &note).await, about(Some(viewer), &nowhere).await);
+    }
+    world.call(&world.near, "social.v1.FriendService/BlockUser", json!({ "userId": world.author.id })).await;
+    assert!(!on_map(&world.near, &second).await);
 }

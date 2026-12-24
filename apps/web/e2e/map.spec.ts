@@ -7,6 +7,7 @@ import {
   createAccount,
   dragDown,
   expect,
+  make,
   PASSWORD,
   rpc,
   test,
@@ -225,8 +226,10 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
   await expect(async () => {
     await tapHappening(page, aoi);
-    await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`), { timeout: 1_500 });
+    await expect(page.getByTestId("post-card")).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 20_000 });
+  await page.getByTestId("post-card").getByRole("link", { name: "ひらく" }).click();
+  await expect(page).toHaveURL(new RegExp(`/moments/${moment}$`));
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
@@ -340,21 +343,64 @@ test("my own note is on my map until I take it off, and stays a note", async ({
   request,
 }) => {
   await openMap(page);
-  await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
+  // The pin stands at the device's own reading: a note gets its place once the server has it too.
+  await expect
+    .poll(async () => (await myLocation(request, me)).postedPlace, { timeout: 20_000 })
+    .toBe("POSTED_PLACE_READY");
   await postNote(request, me, "ここにいるよ");
   const mine = happeningOf(page, me);
   await expect(mine).toHaveCount(1, { timeout: 20_000 });
   await tapHappening(page, me);
-  const panel = page.getByTestId("happenings-panel");
-  await panel.getByRole("button", { name: "「ここにいるよ」のメニュー" }).click();
-  await page.getByRole("menuitem", { name: "地図から外す" }).click();
+  const card = page.getByTestId("post-card");
+  await expect(card).toContainText("ここにいるよ");
+  await card.getByRole("button", { name: "地図から外す" }).click();
   await expect(page.getByText("地図から外したよ")).toBeVisible();
   await expect(mine).toHaveCount(0);
-  await expect(panel).toHaveCount(0);
+  await expect(card).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId("own-pin")).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(3_000);
   await expect(mine).toHaveCount(0);
+});
+
+test("a composer says why a post would not be on the map, and lets it be once it would", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await createAccount(request, "Aoi");
+  await befriend(request, me, aoi);
+  const service = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(request, `${service}/GetNoteRules`, {}, me);
+  await rpc(request, `${service}/AgreeToNoteRules`, { version }, me);
+  const onTheMap = page.getByRole("switch", { name: /地図にのせる/ });
+  const compose = async () => {
+    await page.goto("/notes?tab=home");
+    await make(page, "ノートを書く");
+    await expect(onTheMap).toBeVisible();
+  };
+
+  // No position of mine has reached the server (this page does not share one).
+  await compose();
+  await expect(page.getByText("いまの場所がとどいてないよ")).toBeVisible();
+  await expect(onTheMap).toBeDisabled();
+  await expect(onTheMap).not.toBeChecked();
+
+  await report(request, me, sample(HERE.lat, HERE.lng));
+  await compose();
+  await expect(page.getByText("正確な位置が見えるともだちにだけ")).toBeVisible();
+  await expect(onTheMap).toBeChecked();
+
+  // Hidden from every friend.
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [], mode: "GHOST_MODE_FROZEN" },
+    me,
+  );
+  await compose();
+  await expect(page.getByText("いまはゴーストモード中だよ")).toBeVisible();
+  await expect(onTheMap).toBeDisabled();
 });
 
 test("a pin shows battery and how long the friend has been there, and so does their sheet", async ({
@@ -1621,7 +1667,7 @@ async function switchAccount(page: Page, to: Account) {
 }
 
 const myLocation = async (request: APIRequestContext, who: Account) =>
-  rpc<{ location?: FriendLocation; sharing?: boolean }>(
+  rpc<{ location?: FriendLocation; sharing?: boolean; postedPlace?: string }>(
     request,
     "tokuly.geo.v1.LocationService/GetMyLocation",
     {},

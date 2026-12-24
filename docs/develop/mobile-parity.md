@@ -19,7 +19,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 |---|---|---|
 | `/signup` | `(auth)/sign-up`: the same rules, errors at their fields, the terms open in the in-app browser, the birthday on the platform's wheels | same |
 | the create button and its sheet, on the map and every primary item | the button beside the tab bar's pill, the same sheet (`features/create`); a screen pushed over the tabs has no bar and so no button | same |
-| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139). One's own pin opens one's own sheet, which leads to ghost mode, trips (drawn on the map, a chip for those that concern the viewer), arrival alerts and links, as the web's (`@tokuly/core/map`); もっと has them too. SOS is the web's (`@tokuly/core/map`): sent and ended from …, a friend's in the line under the title and on their pin, opened by its push (`/map?sos=<id>`). The address opens a friend, a gathering, a place or a point as on the web, and a place (own and saved ones are on the map) or a long press opens the web's sheet of it, with what happened there; a gathering has no pin of its own, only its list of who is there. What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel, plans and events with their countdown, gifts and bumps that fly; no tray of reels, the list of everything only with a screen reader | partial |
+| `/map` | `(tabs)/map`; the live position does not reach friends while realtime is up (#2139). One's own pin opens one's own sheet, which leads to ghost mode, trips (drawn on the map, a chip for those that concern the viewer), arrival alerts and links, as the web's (`@tokuly/core/map`); もっと has them too. SOS is the web's (`@tokuly/core/map`): sent and ended from …, a friend's in the line under the title and on their pin, opened by its push (`/map?sos=<id>`). The address opens a friend, a gathering, a post, a place or a point as on the web, and a place (own and saved ones are on the map) or a long press opens the web's sheet of it, with what happened there; a gathering has no pin of its own, only its list of who is there. What friends do (`@tokuly/core/happenings`) is the web's layer: rings, bubbles, the card of a post with its actions, stacks, the line of a call, what pops, the calm switch; a check-in plays the friend's reel, plans and events with their countdown, gifts and bumps that fly; no tray of reels, the list of everything only with a screen reader | partial |
 | a friend's card on the map | the friend card with every action but friends' stories (#2212): message, call, the way there, an arrival alert, plan, hangout, profile, share and report, the reactions, bump, buzz and knock; for a friend with an SOS running first what they wrote, message and the way there; no travel times | partial |
 | ghost mode | the ghost sheet: everyone, a timer, a row per friend | same |
 
@@ -30,6 +30,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/settings` (home: the eight groups) | `settings/index` (the groups as sections; about a dozen rows open pages that are `missing` below, as web screens) | partial |
 | `/settings/profile` | `settings/profile` | partial |
 | `/settings/profile-book` | `settings/profile-book` (a screen of its own, opened from `settings/profile`) | same |
+| `/settings/birthdate` | `settings/birthdate` (opened from `settings/profile`; also from the notice of an account that is too young) | same |
 | `/settings/accounts` | `accounts` | same |
 | `/settings/account` | `settings/account` | same |
 | `/settings/security` | `settings/security`, `settings/totp` | partial |
@@ -185,7 +186,7 @@ for each web route, the app's screen and how far it is. Screens that stay web-on
 | `/sound/$soundId` | `shorts/sound/[id]` | partial |
 | a creator's shorts (profile, channel tab) | the profile's ショート tab (the whole list, ぜんぶ見る to the channel) and the channel's ショート tab (新着, 人気; 投稿する for the owner) | same |
 | `/stories/$storyId` | `stories/story/[storyId]` | same |
-| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, delete, report, highlights) | same |
+| the story viewer | `stories/[userId]`, `stories/story/[storyId]`, `stories/archive/[storyId]`, `stories/highlight/[highlightId]` (reactions from the deck and the whole picker, reply, viewers, share, show on the map, delete, report, highlights) | same |
 | the story composer | `stories/new` | partial |
 | `/stories/archive` | `stories/archive` (calendar, one day or all, のこす), from ログ's shortcuts | same |
 | highlights (profile) | the profile's highlights row; `stories/highlights` (reorder, edit, delete), `stories/highlights/edit` (name, stories in order), ハイライトに追加 in the viewer | same |
@@ -216,7 +217,7 @@ These areas have not been compared line by line; the rows are the pages known to
 | `/school/exams`, `/school/exams/$examId` | `school/exams`, `school/exam` | unchecked |
 | `/plans/$planId` (the plan's menu) | `plans/[id]` (edit, add to the calendar: the web's `.ics` file through the share sheet, report, leave, cancel) | same |
 | `/plans/free` | `plans/free` | same |
-| `/places` (reactions and comments on a place) | `places`; neither is there (#1760) | partial |
+| `/places` (reactions and comments on a place, friends who are there now, its map leading to the live one) | `places/[id]` | same |
 | `/spaces`, `/spaces/hangouts/$hangoutId` | see Live, rooms, hangouts; the gaps are in #1759 | partial |
 | `/quest/settings` | `quest/settings` | same |
 | `/quest/showcase` | `quest/showcase` | same |

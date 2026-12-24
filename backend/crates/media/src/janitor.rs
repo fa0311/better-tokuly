@@ -10,7 +10,8 @@
 //!   and those purged while an upload URL was still valid are purged again;
 //! - what a late PUT stored under the upload key of a completed upload is
 //!   removed once the URL has expired;
-//! - assets stuck in PROCESSING without a live worker are queued again;
+//! - assets stuck in PROCESSING without a live worker are queued again, and
+//!   a turn for the videos to be remade when nobody is on one;
 //! - stale link preview cache rows are dropped, and cached preview pictures
 //!   older than a day are removed with their objects;
 //! - when an account is deleted, its assets that nothing holds go at once;
@@ -117,6 +118,8 @@ impl Media {
             lifecycle::enqueue_again(core, &asset).await?;
             sweep.requeued_assets += 1;
         }
+
+        sweep.requeued_assets += u64::from(crate::remake::queue_waiting(core).await?);
 
         // The daily transcoding budget looks back 24 hours.
         sqlx::query("DELETE FROM media_transcode_usage WHERE created_at < now() - interval '2 days'")

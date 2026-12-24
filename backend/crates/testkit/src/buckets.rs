@@ -8,7 +8,7 @@ use aws_sdk_s3::{
 };
 use tokuly_core::{config::Config, storage::Storage};
 
-use crate::run::{self, Run};
+use crate::{machine::Gone, run::Run};
 
 const HEAD: &str = "tokuly-test-";
 
@@ -83,12 +83,12 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Deletes the buckets of stale runs; returns how many.
-pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
+/// Deletes the buckets of runs that are gone; returns how many.
+pub(crate) async fn sweep(cfg: &Config, gone: &Gone) -> anyhow::Result<usize> {
     let client = client(cfg);
     let listed = client.list_buckets().send().await?;
     let mut deleted = 0;
-    for bucket in listed.buckets().iter().filter_map(|b| b.name()).filter(|name| run::is_stale(name, HEAD, '-', now)) {
+    for bucket in listed.buckets().iter().filter_map(|b| b.name()).filter(|name| gone.has(name, HEAD, '-')) {
         if delete_bucket(&client, bucket).await.is_ok() {
             deleted += 1;
         }
@@ -101,7 +101,10 @@ pub(crate) mod tests {
     use tokuly_core::storage::Bucket;
 
     use super::*;
-    use crate::{env::base_config, run::STALE_AFTER};
+    use crate::{
+        env::base_config,
+        run::{self, STALE_AFTER},
+    };
 
     pub(crate) async fn exists(cfg: &Config, bucket: &str) -> bool {
         client(cfg).head_bucket().bucket(bucket).send().await.is_ok()
@@ -139,7 +142,7 @@ pub(crate) mod tests {
         let live = Run::started_at(now - 60);
         create_with_objects(&base, &stale).await;
         create_with_objects(&base, &live).await;
-        sweep(&base, now).await.unwrap();
+        sweep(&base, &Gone::nobody(now)).await.unwrap();
         for bucket in names(&stale) {
             assert!(!exists(&base, &bucket).await, "{bucket} was swept");
         }
@@ -147,7 +150,7 @@ pub(crate) mod tests {
             assert!(exists(&base, &bucket).await, "{bucket} was kept");
         }
         // The shared buckets of the dev API are not testkit's.
-        assert!(!run::is_stale(&base.s3_media_bucket, HEAD, '-', now));
+        assert!(!Gone::nobody(now).has(&base.s3_media_bucket, HEAD, '-'));
         remove(&base, &live).await.unwrap();
     }
 }

@@ -46,6 +46,7 @@ mod alerts;
 pub mod announcements;
 mod announcements_svc;
 mod audit;
+mod birthdate;
 mod cases;
 mod cleanup;
 mod client_errors;

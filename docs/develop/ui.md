@@ -162,7 +162,11 @@ profile and their conversation alike, and never asks again who is meant.
 - **Buttons that wait for an answer keep their room**, unseen, until it is there: nothing beside them moves.
 - **From the map, everything is within two taps**: the pin, the place or a press on the map, then the action.
 - **Where something is leads to the map**: a line that names a place (`PlaceLink`) opens the place's sheet there, or the
-  point's when nobody picked a place; the place's own page is one tap further.
+  point's when nobody picked a place; the place's own page is one tap further, and its map leads back. A place
+  found by a search opens there too; the lists of one's own and saved places open the page.
+- **A post is the same everywhere too**, on the map as on its page: a surface that has only the post at hand asks
+  `usePostActions` of `features/engagement`; menus that belong to a feature start with "show on the map"
+  (`useShowOnMap`), absent while the viewer's map does not have the post.
 - **An action that is switched on and off** (saving a place) keeps its name and is filled while it is on (`Slot.on`).
 - **What a person has just been told leads on.** A finished action and a notification each have one next step,
   an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.

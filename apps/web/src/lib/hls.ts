@@ -112,7 +112,7 @@ export function useVideoSource(
 /**
  * Attaches an upload to a plain `<video>`: HLS, so that the quality follows
  * the connection, and the MP4 (which has only the best one) where that cannot
- * be played. `onFail` hears when neither can; with no MP4 and nobody to tell,
+ * be played, from where the stream broke off. `onFail` hears when neither can; with no MP4 and nobody to tell,
  * the player's code is asked for again once the device is back online. Returns
  * what detaches it.
  */
@@ -138,9 +138,16 @@ export function attachVideo(
     player = created;
     created.on(HlsPlayer.Events.ERROR, (_event, data) => {
       if (!data.fatal) return;
+      // Read before the player lets go of the element, which starts it over, paused.
+      const { currentTime, paused, playbackRate } = element;
       created.destroy();
       player = undefined;
-      playFile(mp4Url());
+      const url = mp4Url();
+      playFile(url);
+      if (stopped || !url) return;
+      if (currentTime > 0) element.currentTime = currentTime;
+      element.playbackRate = playbackRate;
+      if (!paused) void element.play().catch(() => {});
     });
     created.loadSource(hlsUrl);
     created.attachMedia(element);

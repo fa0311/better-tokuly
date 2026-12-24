@@ -1,4 +1,4 @@
-import { SUBJECT_TYPE_EMOJI } from "@tokuly/core/engagement";
+import { SUBJECT_TYPE_EMOJI, type Subject } from "@tokuly/core/engagement";
 import { actedLink, linkStateKey, type LinkCard as NamedCard } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
@@ -10,6 +10,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { LINK_ACTIONS } from "#/seams/link-actions";
 import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
+import { useShowOnMap } from "./show-on-map";
 
 /** What a link to this app names, as the viewer may see it. */
 export function useLinkCard(url: string | undefined): NamedCard | undefined {
@@ -102,57 +103,78 @@ function Card({
   const person = card.kind === "user" && card.owner;
   const image = imageFailed ? "" : card.imageUrl;
   return (
+    <div className={cn("relative w-80 max-w-full", className)}>
+      <button
+        type="button"
+        onClick={() => (onOpen ?? openPath)(url)}
+        aria-label={t("link.open", { title: person ? kind : `${kind} ${title}` })}
+        className={cn(FRAME, "pressable w-full border-line hover:border-ink-faint")}
+        data-testid="link-card"
+        data-status="available"
+        data-kind={card.kind}
+      >
+        {/* Own layout, not UserRow or UserByline: the whole card is one link, and a picture or a face takes the same slot. */}
+        {person ? (
+          <UserFace user={person} link={false} size="md" />
+        ) : image ? (
+          <img
+            src={image}
+            alt=""
+            loading="lazy"
+            className="size-14 shrink-0 rounded-xl border-2 border-line object-cover"
+            onError={() => setImageFailed(true)}
+          />
+        ) : (
+          <span
+            aria-hidden
+            className="grid size-14 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2 text-2xl"
+          >
+            {SUBJECT_TYPE_EMOJI[card.kind]}
+          </span>
+        )}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-center gap-1.5 text-[11px] font-black text-brand">
+            <span className="truncate">{kind}</span>
+            <StateBadge card={card} />
+          </span>
+          {person ? (
+            <>
+              <UserName user={person} link={false} className="font-black" />
+              <UserHandle user={person} />
+            </>
+          ) : (
+            <>
+              <span className="line-clamp-2 text-sm font-black leading-snug">{title}</span>
+              {card.owner && (
+                <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-ink-soft">
+                  <UserFace user={card.owner} link={false} size="xs" />
+                  <UserName user={card.owner} link={false} className="truncate" />
+                </span>
+              )}
+            </>
+          )}
+        </span>
+        <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
+      </button>
+      <OnMapButton subject={card.subject} />
+    </div>
+  );
+}
+
+/** A post on the map opens there too: under the arrow, where the card has nothing else. */
+function OnMapButton({ subject }: { subject: Subject }) {
+  const [entry] = useShowOnMap(subject);
+  if (!entry) return null;
+  return (
     <button
       type="button"
-      onClick={() => (onOpen ?? openPath)(url)}
-      aria-label={t("link.open", { title: person ? kind : `${kind} ${title}` })}
-      className={cn(FRAME, "pressable border-line hover:border-ink-faint", className)}
-      data-testid="link-card"
-      data-status="available"
-      data-kind={card.kind}
+      onClick={entry.onSelect}
+      aria-label={entry.label}
+      title={entry.label}
+      className="pressable absolute right-0 bottom-0 grid size-11 place-items-center rounded-xl text-brand [&_svg]:size-5"
+      data-testid="link-card-on-map"
     >
-      {/* Own layout, not UserRow or UserByline: the whole card is one link, and a picture or a face takes the same slot. */}
-      {person ? (
-        <UserFace user={person} link={false} size="md" />
-      ) : image ? (
-        <img
-          src={image}
-          alt=""
-          loading="lazy"
-          className="size-14 shrink-0 rounded-xl border-2 border-line object-cover"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <span
-          aria-hidden
-          className="grid size-14 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2 text-2xl"
-        >
-          {SUBJECT_TYPE_EMOJI[card.kind]}
-        </span>
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex items-center gap-1.5 text-[11px] font-black text-brand">
-          <span className="truncate">{kind}</span>
-          <StateBadge card={card} />
-        </span>
-        {person ? (
-          <>
-            <UserName user={person} link={false} className="font-black" />
-            <UserHandle user={person} />
-          </>
-        ) : (
-          <>
-            <span className="line-clamp-2 text-sm font-black leading-snug">{title}</span>
-            {card.owner && (
-              <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-ink-soft">
-                <UserFace user={card.owner} link={false} size="xs" />
-                <UserName user={card.owner} link={false} className="truncate" />
-              </span>
-            )}
-          </>
-        )}
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
+      {entry.icon}
     </button>
   );
 }

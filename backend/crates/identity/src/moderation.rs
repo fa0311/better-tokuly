@@ -1,26 +1,8 @@
 //! Account-level moderation actions, called by the admin domain.
-use chrono::{NaiveDate, Utc};
 use sqlx::PgConnection;
 use tokuly_core::{events, prelude::*};
 
-use crate::{
-    Identity,
-    age::{self, AgeBand},
-    answers,
-    maintenance::{BirthdateGiven, UserRef},
-    session_source::AccountChanged,
-    settings,
-};
-
-/// Whose word a birthdate is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BirthdateFrom {
-    /// The account's own answer (`SetBirthdate`): once, where none is stored.
-    Owner,
-    /// A moderator's correction ([`Identity::correct_birthdate_on`]): replaces
-    /// the answer.
-    Moderator,
-}
+use crate::{Identity, maintenance::UserRef, session_source::AccountChanged};
 
 impl Identity {
     /// Suspends an account (`reason` set) or lifts the suspension (`None`).
@@ -44,121 +26,6 @@ impl Identity {
         self.account_changed(changed).await;
         Ok(())
     }
-
-    /// Replaces the birthdate of an account with what a moderator found it to
-    /// be, on the caller's transaction, so that the caller records it there too.
-    /// The limits follow the new age at once and the defaults of a minor are put
-    /// in place; a correction to an adult's age opens nothing
-    /// ([`BirthdateGiven::replaces`]), and a date under the minimum age holds the
-    /// account as too young: once the transaction has committed, hand
-    /// [`StoredBirthdate::changed`] to [`Identity::account_changed`]. The same
-    /// date again changes nothing and tells nobody. What the person answered
-    /// before they were old enough by the replaced date stays void, whatever
-    /// the new one ([`crate::answers`]). A bot has no birthdate of its own: it
-    /// goes by its owner's.
-    pub async fn correct_birthdate_on(
-        &self,
-        conn: &mut PgConnection,
-        user_id: Uuid,
-        birthdate: NaiveDate,
-    ) -> AppResult<StoredBirthdate> {
-        self.store_birthdate_on(conn, user_id, birthdate, BirthdateFrom::Moderator).await
-    }
-
-    /// Stores `birthdate` for `user_id` and tells every domain which age group
-    /// the account is in on this day (`identity.user.birthdate_given`).
-    pub(crate) async fn store_birthdate_on(
-        &self,
-        conn: &mut PgConnection,
-        user_id: Uuid,
-        birthdate: NaiveDate,
-        from: BirthdateFrom,
-    ) -> AppResult<StoredBirthdate> {
-        let today = Utc::now().date_naive();
-        let minor = age::minor_on(Some(birthdate), today);
-        let band = AgeBand::on(Some(birthdate), today);
-        #[derive(sqlx::FromRow)]
-        struct Stored {
-            birthdate: Option<NaiveDate>,
-            privacy: serde_json::Value,
-            bot: bool,
-            time_zone: String,
-            created_at: Time,
-        }
-        let stored: Option<Stored> = sqlx::query_as(
-            "SELECT birthdate, privacy, bot, time_zone, created_at FROM users
-             WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
-        )
-        .bind(user_id)
-        .fetch_optional(&mut *conn)
-        .await?;
-        let Stored { birthdate: previous, privacy: stored, bot, time_zone, created_at } =
-            stored.or_not_found("USER_NOT_FOUND", "user not found")?;
-        let replaces = match from {
-            BirthdateFrom::Owner => {
-                ensure!(previous.is_none(), precondition, "BIRTHDATE_ALREADY_SET", "the birthdate is already set");
-                None
-            }
-            BirthdateFrom::Moderator => {
-                ensure!(!bot, precondition, "BOT_HAS_NO_BIRTHDATE", "a bot goes by the birthdate of its owner");
-                if previous == Some(birthdate) {
-                    return Ok(StoredBirthdate { previous, changed: AccountChanged::of(user_id) });
-                }
-                Some(AgeBand::on(previous, today))
-            }
-        };
-        // The defaults of the age group, as at sign-up. A minor's settings so
-        // far were chosen with the defaults for adults in place.
-        let privacy = match minor {
-            true => Some(
-                serde_json::to_value(settings::minor_defaults(settings::privacy_from_json(&stored)))
-                    .map_err(|e| AppError::internal(anyhow::anyhow!("settings encode: {e}")))?,
-            ),
-            false => None,
-        };
-        let void = answers::void_from(previous, &time_zone, self.cfg.min_age, created_at, Utc::now());
-        // (`GREATEST` passes over NULL: an earlier correction's stays.)
-        sqlx::query(
-            "UPDATE users SET birthdate = $2, privacy = COALESCE($3, privacy),
-                answers_void_before = GREATEST(answers_void_before, $4) WHERE id = $1",
-        )
-        .bind(user_id)
-        .bind(birthdate)
-        .bind(&privacy)
-        .bind(void)
-        .execute(&mut *conn)
-        .await?;
-        events::emit(
-            &mut *conn,
-            "identity.user.birthdate_given",
-            Key::of("user", user_id),
-            Some(user_id),
-            &BirthdateGiven { user_id, minor, band: Some(band), replaces },
-        )
-        .await?;
-        // What applies changed either way: a minor got the defaults, an
-        // adult is out of the limits an account without a birthdate has.
-        events::emit(
-            &mut *conn,
-            "identity.user.privacy_changed",
-            Key::of("user", user_id),
-            Some(user_id),
-            &UserRef { user_id },
-        )
-        .await?;
-        Ok(StoredBirthdate { previous, changed: AccountChanged::of(user_id) })
-    }
-}
-
-/// What [`Identity::correct_birthdate_on`] found.
-#[derive(Debug)]
-pub struct StoredBirthdate {
-    /// The birthdate stored before.
-    pub previous: Option<NaiveDate>,
-    /// For [`Identity::account_changed`], once the transaction has committed:
-    /// an account that is too young by the new date is held from its next
-    /// request on, on every device, and one that no longer is is let in.
-    pub changed: AccountChanged,
 }
 
 /// [`Identity::set_banned`] on the caller's transaction, for a domain that

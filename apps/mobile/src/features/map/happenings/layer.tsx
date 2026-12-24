@@ -54,7 +54,7 @@ import {
   sameLine,
   samePlaced,
 } from "./geometry";
-import { openHappening } from "./open";
+import { type OpensOnMap, useOpenHappening } from "./open";
 import { Pop, popLasts } from "./pop";
 import { useHappeningSources } from "./sources";
 import { EDGE, Ring, Sticker } from "./stickers";
@@ -326,12 +326,12 @@ function useBeat(ms: number, lively: boolean, back = false): SharedValue<number>
  */
 export function HappeningPops({
   width,
-  onReel,
+  ...opens
 }: {
   /** The map's, in points. */
   width: number;
-  onReel(userId: string): void;
-}) {
+} & OpensOnMap) {
+  const open = useOpenHappening(opens);
   const things = useDrawnNow((state) => state.things);
   const popping = useHappenings((state) => state.popping);
   const ends = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -368,7 +368,7 @@ export function HappeningPops({
         key={thing.entry.top.id}
         placed={thing}
         width={width}
-        onOpen={() => openHappening(thing.entry.top, onReel)}
+        onOpen={() => open(thing.entry.top)}
       />
     ));
 }
@@ -483,13 +483,14 @@ function usePops(): void {
   }, [quiet]);
 }
 
-/** Opens the one thing there is, or the list of all of them; the viewer's own is taken off the map there. */
-export function openDrawn(
-  entry: Drawn,
-  list: (ids: string[]) => void,
-  reel: (userId: string) => void,
-): void {
-  const { viewerId } = useHappenings.getState().layer;
-  if (entry.more === 0 && !mayTakeOff(entry.top, viewerId)) openHappening(entry.top, reel);
-  else list(entry.things.map((thing) => thing.id));
+/** Opens the one thing there is, or the list of all of them; what of the viewer's is no post is taken off the map there. */
+export function useOpenDrawn(
+  opens: OpensOnMap & { onList(ids: string[]): void },
+): (entry: Drawn) => void {
+  const open = useOpenHappening(opens);
+  return (entry) => {
+    const { viewerId } = useHappenings.getState().layer;
+    if (entry.more === 0 && (entry.top.post || !mayTakeOff(entry.top, viewerId))) open(entry.top);
+    else opens.onList(entry.things.map((thing) => thing.id));
+  };
 }

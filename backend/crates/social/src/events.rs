@@ -168,6 +168,25 @@ pub(crate) struct ApproveWaitingJob {
     pub user_id: Uuid,
 }
 
+/// The job behind an adult's account that turned out to be a minor's: ends
+/// what unknown adults began with them (`age_limits.rs`).
+pub(crate) struct BeginLimits;
+
+impl Kind for BeginLimits {
+    type Payload = BeginLimitsJob;
+    const KIND: JobKind = JobKind::worker("social.begin_limits");
+
+    fn key(job: &BeginLimitsJob) -> Option<String> {
+        Some(job.user_id.to_string())
+    }
+}
+
+/// Payload of [`BeginLimits`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct BeginLimitsJob {
+    pub user_id: Uuid,
+}
+
 /// `social.follow.settings_changed`: `user_id` locked or unlocked their account.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FollowSettingsChanged {

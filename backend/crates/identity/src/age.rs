@@ -52,14 +52,19 @@ pub enum AgeBand {
     Teen16To17,
     /// 18 and over.
     Adult,
-    /// No birthdate (yet): protected like the youngest band, and never a
+    /// No birthdate (yet), or a change between under 16 and 18 or over waits
+    /// for a moderator: protected like the youngest band, and never a
     /// minor others may reach as one.
     Unknown,
+    /// 16 or 17 by one date and 18 or over by the other, while a change of
+    /// the birthdate waits for a moderator: protected like a minor, and never
+    /// a minor others may reach as one.
+    TeenOrAdult,
 }
 
 impl AgeBand {
     /// Every band, in order.
-    pub const ALL: [AgeBand; 4] = [Self::Child13To15, Self::Teen16To17, Self::Adult, Self::Unknown];
+    pub const ALL: [AgeBand; 5] = [Self::Child13To15, Self::Teen16To17, Self::Adult, Self::Unknown, Self::TeenOrAdult];
 
     /// The band of someone born on `birthdate`, on `today`.
     pub fn on(birthdate: Option<NaiveDate>, today: NaiveDate) -> Self {
@@ -68,6 +73,18 @@ impl AgeBand {
             Some(age) if age >= ADULT_AGE => Self::Adult,
             Some(age) if age >= TEEN_AGE => Self::Teen16To17,
             _ => Self::Child13To15,
+        }
+    }
+
+    /// The band of an account in both of whose dates somebody may have been
+    /// born (`users.birthdate`, the later one, and `users.birthdate_oldest`),
+    /// on `today`: as strict as either, towards adults and towards minors.
+    /// The two are the same unless a change waits for a moderator.
+    pub fn between(youngest: Option<NaiveDate>, oldest: Option<NaiveDate>, today: NaiveDate) -> Self {
+        match (Self::on(youngest, today), Self::on(oldest, today)) {
+            (Self::Child13To15, Self::Adult) => Self::Unknown,
+            (Self::Teen16To17, Self::Adult) => Self::TeenOrAdult,
+            (youngest, _) => youngest,
         }
     }
 
@@ -86,7 +103,7 @@ impl AgeBand {
     /// over. 13–15, and an account without a birthdate, post for followers
     /// at most.
     pub const fn may_post_publicly(self) -> bool {
-        matches!(self, Self::Teen16To17 | Self::Adult)
+        matches!(self, Self::Teen16To17 | Self::Adult | Self::TeenOrAdult)
     }
 
     /// The name used in docs and the console.
@@ -96,6 +113,7 @@ impl AgeBand {
             Self::Teen16To17 => "16–17",
             Self::Adult => "18+",
             Self::Unknown => "unknown",
+            Self::TeenOrAdult => "16–17 or 18+",
         }
     }
 }
@@ -204,8 +222,9 @@ async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppR
     if user_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END AS birthdate
+    let rows: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
+        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END,
+                CASE WHEN u.bot THEN owner.birthdate_oldest ELSE u.birthdate_oldest END
          FROM users u LEFT JOIN users owner ON owner.id = u.bot_owner_id
          WHERE u.id = ANY($1)",
     )
@@ -214,8 +233,8 @@ async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppR
     .await?;
     let today = Utc::now().date_naive();
     let mut bands: HashMap<Uuid, AgeBand> = user_ids.iter().map(|id| (*id, AgeBand::Unknown)).collect();
-    for (id, born) in rows {
-        bands.insert(id, AgeBand::on(born, today));
+    for (id, youngest, oldest) in rows {
+        bands.insert(id, AgeBand::between(youngest, oldest, today));
     }
     Ok(bands)
 }
@@ -234,6 +253,33 @@ pub fn minor_on(birthdate: Option<NaiveDate>, today: NaiveDate) -> bool {
 /// young: it counts as a minor ([`minor_on`]).
 pub fn too_young_on(birthdate: Option<NaiveDate>, today: NaiveDate, min_age: u32) -> bool {
     birthdate.is_some_and(|born| today.years_since(born).is_none_or(|age| age < min_age))
+}
+
+/// The ages at which the product's rules turn, by the minimum age of the
+/// deployment: the one place that names them all. Nobody moves themselves
+/// across one, or closer to one, by changing their birthdate
+/// ([`corrects_alone`]).
+pub const fn lines(min_age: u32) -> [u32; 3] {
+    [min_age, TEEN_AGE, ADULT_AGE]
+}
+
+/// Whether born on `a` and born on `b` are on different sides of one of the
+/// [`lines`] on any of `days` (the limits turn by the date in UTC, the
+/// minimum age by the one of the account's time zone).
+pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
+    let reached = |born, day: &NaiveDate, line| !too_young_on(Some(born), *day, line);
+    days.iter().any(|day| lines(min_age).iter().any(|line| reached(a, day, *line) != reached(b, day, *line)))
+}
+
+/// Whether somebody on record as born on `from` may change that to `to`
+/// without anybody deciding: no line lies between the two on any of `days`
+/// ([`crosses_a_line`]), and none that is still ahead of them comes sooner. An
+/// earlier date is therefore for those only who have passed every line: a
+/// fifteen-year-old who turned into somebody of seventeen and 364 days, or of
+/// fifteen and 364 days, would be across the next one tomorrow.
+pub fn corrects_alone(from: NaiveDate, to: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
+    let past_every_line = |day: &NaiveDate| lines(min_age).iter().all(|line| !too_young_on(Some(from), *day, *line));
+    !crosses_a_line(from, to, days, min_age) && (to >= from || days.iter().all(past_every_line))
 }
 
 /// The first day someone born on `born` is no longer [`too_young_on`]: the
@@ -293,28 +339,21 @@ pub fn adult_if_born_by(today: NaiveDate) -> NaiveDate {
 }
 
 /// The age group of each of `user_ids` today, by the birthdate (a bot by its
-/// owner's). Accounts without a birthdate, and unknown IDs, are in neither
-/// and left out.
+/// owner's). Accounts without a birthdate, those a change waits for that would
+/// take them from one to the other, and unknown IDs, are in neither and left
+/// out.
 pub async fn age_groups_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeGroup>> {
-    if user_ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let rows: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
-        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END AS birthdate
-         FROM users u LEFT JOIN users owner ON owner.id = u.bot_owner_id
-         WHERE u.id = ANY($1) AND CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END IS NOT NULL",
-    )
-    .bind(user_ids)
-    .fetch_all(&core.db)
-    .await?;
-    let adult_by = adult_if_born_by(Utc::now().date_naive());
-    Ok(rows
+    let bands = bands_among(core, user_ids).await?;
+    Ok(bands
         .into_iter()
-        .map(|(id, born)| (id, if born <= adult_by { AgeGroup::Adults } else { AgeGroup::Minors }))
+        .filter_map(|(id, band)| match band {
+            AgeBand::Adult => Some((id, AgeGroup::Adults)),
+            _ => band.is_known_minor().then_some((id, AgeGroup::Minors)),
+        })
         .collect())
 }
 
-/// The age group of `user_id` today; `None` without a birthdate.
+/// The age group of `user_id` today; `None` for one in neither.
 pub async fn age_group(core: &Core, user_id: Uuid) -> AppResult<Option<AgeGroup>> {
     Ok(age_groups_among(core, &[user_id]).await?.remove(&user_id))
 }
@@ -385,6 +424,59 @@ mod tests {
             assert_eq!(band.is_minor(), band != AgeBand::Adult);
         }
         assert!(!AgeBand::Unknown.is_known_minor() && AgeBand::Teen16To17.is_known_minor());
+    }
+
+    #[test]
+    fn between_two_dates_the_stricter_rule_holds_both_ways() {
+        let today = day(2026, 6, 1);
+        let (child, teen, adult) = (Some(day(2012, 1, 1)), Some(day(2009, 1, 1)), Some(day(2000, 1, 1)));
+        let between = |youngest, oldest| AgeBand::between(youngest, oldest, today);
+        for same in [child, teen, adult, None] {
+            assert_eq!(between(same, same), AgeBand::on(same, today));
+        }
+        assert_eq!(between(child, teen), AgeBand::Child13To15);
+        assert_eq!(between(child, adult), AgeBand::Unknown);
+        assert_eq!(between(teen, adult), AgeBand::TeenOrAdult);
+        for waits in [between(child, adult), between(teen, adult)] {
+            assert!(waits.is_minor() && !waits.is_known_minor(), "a minor to adults, nobody's fellow minor");
+        }
+        assert!(!between(child, adult).may_post_publicly() && between(teen, adult).may_post_publicly());
+    }
+
+    #[test]
+    fn the_lines_are_where_the_rules_turn() {
+        let today = day(2026, 6, 1);
+        let crosses = |a, b| crosses_a_line(a, b, &[today], 13);
+        for line in lines(13) {
+            let turns = today.checked_sub_months(Months::new(12 * line)).unwrap();
+            assert!(crosses(turns, turns.succ_opt().unwrap()), "{line}");
+            assert!(crosses(turns.succ_opt().unwrap(), turns), "{line}, the other way");
+            assert!(!crosses(turns, turns.pred_opt().unwrap()), "{line}, both past it");
+        }
+        // Every pair in different bands, or with one of them too young, is across a line.
+        let ages: Vec<NaiveDate> = (8..30).map(|age| today - Months::new(12 * age)).collect();
+        for a in &ages {
+            for b in &ages {
+                let differs = AgeBand::on(Some(*a), today) != AgeBand::on(Some(*b), today)
+                    || too_young_on(Some(*a), today, 13) != too_young_on(Some(*b), today, 13);
+                assert_eq!(crosses(*a, *b), differs, "{a} {b}");
+            }
+        }
+        // Alone, nobody gets any line sooner than by the date on record: not today, and on no later day.
+        for from in &ages {
+            for to in &ages {
+                let sooner = lines(13).iter().any(|line| {
+                    let ahead = too_young_on(Some(*from), today, *line);
+                    ahead && old_enough_on(*to, *line) < old_enough_on(*from, *line)
+                });
+                assert_eq!(corrects_alone(*from, *to, &[today], 13), !crosses(*from, *to) && !sooner, "{from} {to}");
+            }
+        }
+        let (sixteen, adult_tomorrow) = (day(2010, 5, 1), day(2008, 6, 2));
+        assert!(!crosses(sixteen, adult_tomorrow) && !corrects_alone(sixteen, adult_tomorrow, &[today], 13));
+        // Thirteen already where the account is, not yet by the date in UTC.
+        let (born, older) = (day(2013, 6, 2), day(2013, 5, 1));
+        assert!(crosses_a_line(born, older, &[today, day(2026, 6, 2)], 13));
     }
 
     #[test]

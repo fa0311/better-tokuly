@@ -64,10 +64,10 @@ pub(crate) async fn lock(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<(
 pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let taken = take_along_tx(core, &mut tx, asset_id).await?;
-    // Work on one that only has an end goes on, and another run may have the claim by now.
+    // Work on an upload that only has an end goes on, and another run may have the claim by now. A remake does not.
     sqlx::query(
         "UPDATE media_assets SET heartbeat_at = NULL
-         WHERE id = $1 AND (held_at IS NOT NULL OR withdrawn_at IS NOT NULL)",
+         WHERE id = $1 AND (held_at IS NOT NULL OR withdrawn_at IS NOT NULL OR (timed AND status = 3))",
     )
     .bind(asset_id)
     .execute(&mut *tx)
@@ -108,7 +108,7 @@ async fn take_along_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid) -> 
 pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(concat!(
         "SELECT id FROM media_assets
-         WHERE status IN (2, 5) AND deleted_at IS NULL AND ",
+         WHERE status IN (2, 3, 5) AND deleted_at IS NULL AND ",
         put_away!(),
         " AND heartbeat_at < now() - make_interval(secs => $1)
          ORDER BY id LIMIT $2",

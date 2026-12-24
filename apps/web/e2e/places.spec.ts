@@ -242,7 +242,7 @@ test("the pin can be placed without a pointer: move the map, then put the pin at
   expect(metersBetween(DEVICE, place!.center)).toBeGreaterThan(20);
 });
 
-test("a place page opens from search, and checking in, saving and reacting work there", async ({
+test("a search result opens the map at the place, its page is one tap further, and checking in, saving and reacting work there", async ({
   page,
   request,
   me,
@@ -271,8 +271,20 @@ test("a place page opens from search, and checking in, saving and reacting work 
   await page.getByRole("searchbox", { name: "場所をさがす" }).fill(name);
   await page.getByRole("link", { name: new RegExp(name) }).click();
 
+  // On the map, with its sheet; its own page is one tap further, and leads back there.
+  const sheet = page.getByTestId("place-sheet");
+  await expect(sheet).toContainText(name);
+  await expect(page).toHaveURL(/\/map/);
+  await sheet.getByRole("link", { name: new RegExp(name) }).click();
   await expect(page).toHaveURL(new RegExp(`/places/${place.id}$`));
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  await page.getByTestId("place-show-on-map").click();
+  await expect(sheet).toContainText(name);
+  // Back closes the sheet, and then leaves the map.
+  await page.goBack();
+  await expect(sheet).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/places/${place.id}$`));
   await expect(page.getByTestId("place-address")).toContainText("東京都");
   // The credit the place-name data asks for is next to the address.
   await expect(page.getByText("Place names ©")).toBeVisible();

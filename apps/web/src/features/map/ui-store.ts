@@ -1,5 +1,6 @@
 import type { geo } from "@tokuly/api";
-import type { MapPoint } from "@tokuly/core/map";
+import type { Happening } from "@tokuly/core/happenings";
+import type { MapPoint, PostRef } from "@tokuly/core/map";
 import { create } from "zustand";
 
 /** What the sheet (phones) / side panel (wide screens) is showing. */
@@ -17,6 +18,8 @@ export type Panel =
   | { kind: "place"; place: geo.Place }
   /** A point of the map somebody pressed, or a link led to. */
   | { kind: "point"; point: MapPoint }
+  /** A post where the map has it. */
+  | { kind: "post"; thing: Happening; post: PostRef; point?: MapPoint }
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 

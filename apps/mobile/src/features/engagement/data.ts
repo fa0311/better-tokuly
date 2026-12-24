@@ -4,10 +4,10 @@ import {
   answerReaction,
   type Engagement,
   engagementKeys,
+  engagementLoader,
   LIKE,
   type ReactionChange,
   type Subject,
-  toEngagement,
   type ViewerReaction,
   withReactionChange,
 } from "@tokuly/core/engagement";
@@ -23,14 +23,16 @@ import { errorMessage } from "#/lib/errors";
 export const engagementClient = () => api().service(engagement.EngagementService);
 export const reactionClient = () => api().service(engagement.ReactionService);
 
-/** Counts and the viewer's own reactions; `null` when the subject is gone or hidden. */
+const loadEngagement = engagementLoader(engagementClient);
+
+/**
+ * Counts, the viewer's own reactions and where the map shows it; `null` when the subject is gone or
+ * hidden. The rows of a list each ask and share one request.
+ */
 export function useEngagement(subject: Subject, enabled = true) {
   return useQuery({
     queryKey: engagementKeys.subject(subject),
-    queryFn: async (): Promise<Engagement | null> => {
-      const { engagement: found } = await engagementClient().getEngagement({ subject });
-      return found ? toEngagement(found) : null;
-    },
+    queryFn: () => loadEngagement(subject),
     enabled: enabled && Boolean(subject.id),
     staleTime: 60_000,
   });

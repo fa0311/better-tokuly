@@ -41,7 +41,8 @@ pub(crate) async fn visible_by_handle(core: &Core, viewer: Uuid, handle: &str) -
 }
 
 /// The age group of each of `user_ids` (`tokuly_identity::age`: by the
-/// birthdate today; an account without a birthdate is in neither).
+/// birthdate today; an account without a birthdate, or that a change waits
+/// for, is in neither).
 ///
 /// Strangers only meet within their own age group where the server puts
 /// them in touch by position or school: the nearby sets and the school query
@@ -68,7 +69,7 @@ pub(crate) async fn schoolmates_of_age_group(core: &Core, user_id: Uuid, limit: 
     Ok(sqlx::query_scalar(
         "SELECT mate.id FROM users me JOIN users mate ON mate.school_name = me.school_name AND mate.id <> me.id
          WHERE me.id = $1 AND me.school_name <> '' AND mate.deleted_at IS NULL AND mate.banned_at IS NULL AND NOT mate.bot
-           AND mate.birthdate IS NOT NULL AND (mate.birthdate <= $3) = $4
+           AND CASE WHEN $4 THEN mate.birthdate <= $3 ELSE mate.birthdate_oldest > $3 END
          ORDER BY mate.id DESC LIMIT $2",
     )
     .bind(user_id)

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, feed, geo } from "@tokuly/api";
+import { Code, ConnectError, create, feed, geo } from "@tokuly/api";
+import { placeKeys } from "@tokuly/core/places";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -152,6 +153,15 @@ describe("a place on the map", () => {
     expect(actions()).toEqual(["checkIn", "note", "plan", "wayThere", "save", "share"]);
     await fireEvent.press(screen.getByTestId("place-p1"));
     expect(router.push).toHaveBeenCalledWith("/places/p1");
+  });
+
+  it("closes when the place is gone", async () => {
+    await openPlace();
+    mockPlaces.mockImplementation(() => {
+      throw new ConnectError("deleted", Code.NotFound);
+    });
+    await act(async () => queryClient.resetQueries({ queryKey: placeKeys.place("p1") }));
+    await waitFor(() => expect(screen.queryByTestId("place-spot")).toBeNull());
   });
 
   it("hands each action the place", async () => {

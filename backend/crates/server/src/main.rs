@@ -118,6 +118,12 @@ enum Command {
         #[command(subcommand)]
         action: ScreeningAction,
     },
+    /// Encode stored videos again from their originals, after a release that changed how videos are
+    /// encoded (docs/operate/hardware.md). Prints how many; `tokuly media` does it, behind every upload.
+    Reprocess {
+        #[command(subcommand)]
+        action: ReprocessAction,
+    },
     /// Write what readers let the news recommender train on (their consent,
     /// adults only, the clicks since they said yes) to a new directory, as
     /// `articles.json` and `interactions.json` in the IDEA dataset shape that
@@ -267,6 +273,46 @@ async fn screening(core: &Core, media: &tokuly_media::Media, action: ScreeningAc
         ScreeningAction::Backfill { limit, again } => {
             media.queue_backfill(limit, again).await.map_err(failed)?;
             println!("queued; the log of `tokuly models` says how far it is");
+        }
+    }
+    Ok(())
+}
+
+#[derive(Subcommand, Clone, Copy)]
+enum ReprocessAction {
+    /// Ask for the videos an older release encoded, newest first. Safe to run again.
+    Start {
+        /// Only those uploaded before this day (UTC), for example 2026-12-01.
+        #[arg(long)]
+        before: Option<chrono::NaiveDate>,
+        /// Only those whose best rendition has a short side above this many pixels: 1080 for 1440p and 4K.
+        #[arg(long)]
+        above: Option<u32>,
+    },
+    /// How many are done, wait and run.
+    Status,
+    /// Take back what is not done. What is done stays, and `start` goes on with the rest.
+    Stop,
+}
+
+async fn reprocess(core: &Core, action: ReprocessAction) -> anyhow::Result<()> {
+    use tokuly_media::remake;
+    let failed = |e: tokuly_core::AppError| anyhow::anyhow!("reprocess: {}", e.message);
+    match action {
+        ReprocessAction::Start { before, above } => {
+            let before = before.map(|day| day.and_time(chrono::NaiveTime::MIN).and_utc());
+            let added = remake::start(core, &remake::Selection { before, above }).await.map_err(failed)?;
+            println!("videos added: {added}; `tokuly reprocess status` says how far it is");
+        }
+        ReprocessAction::Status => {
+            let status = remake::status(core).await.map_err(failed)?;
+            println!("waiting: {}", status.waiting);
+            println!("running: {}", status.running);
+            println!("of an older release and not asked for, or failed: {}", status.older);
+            println!("new uploads waiting for their AV1 renditions: {}", status.av1);
+        }
+        ReprocessAction::Stop => {
+            println!("videos taken back: {}", remake::stop(core).await.map_err(failed)?);
         }
     }
     Ok(())
@@ -434,6 +480,7 @@ async fn main() -> anyhow::Result<()> {
         | Command::Sessions { .. }
         | Command::AccessBlocks { .. }
         | Command::Screening { .. }
+        | Command::Reprocess { .. }
         | Command::NewsTrainingExport { .. } => "tokuly-admin",
         Command::Healthcheck { .. } | Command::Config { .. } | Command::Demo(_) => unreachable!("handled above"),
     };
@@ -522,6 +569,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Sessions { action: SessionsAction::RevokeAll } => revoke_all(&core, &domains).await?,
         Command::AccessBlocks { action } => access_blocks(&core, &domains.admin, action).await?,
         Command::Screening { action } => screening(&core, &domains.media, action).await?,
+        Command::Reprocess { action } => reprocess(&core, action).await?,
         Command::NewsTrainingExport { out, days } => {
             let set = domains.feed.export_news_training(&out, days).await?;
             println!(

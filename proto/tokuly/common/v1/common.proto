@@ -259,6 +259,10 @@ enum SubjectType {
   // An invite to a group chat (tokuly.chat.v1.GroupInvite), named by its code:
   // a link to it shows the group. It takes no comments, reactions or reports.
   SUBJECT_TYPE_GROUP_INVITE = 33;
+  // A change of a birthdate its person asked for: what a moderator decides
+  // (tokuly.admin.v1.ModerationService). Nobody reports one, and it resolves
+  // for nobody.
+  SUBJECT_TYPE_BIRTHDATE_REQUEST = 34;
 }
 
 // Polymorphic reference to a subject.

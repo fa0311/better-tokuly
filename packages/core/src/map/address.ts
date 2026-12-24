@@ -1,7 +1,7 @@
 /**
  * What a link to the map is about: `/map?sos=<id>` (an emergency),
- * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, or `?at=<lat>,<lng>`
- * (a point). Both apps read the address here, so a link means the same in each.
+ * `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`, `?post=<kind>:<id>`
+ * (something posted, where it happened), or `?at=<lat>,<lng>` (a point). Both apps read the address here, so a link means the same in each.
  * The plain `/map` is about nothing.
  *
  * Apart from `./subject`, which asks the server for it: reading an address is part
@@ -9,12 +9,12 @@
  */
 export interface MapSubject {
   kind: (typeof KINDS)[number];
-  /** The ID, or the point as the address writes it. */
+  /** The ID, or the post or the point as the address writes it. */
   id: string;
 }
 
 /** The kinds in the order they are looked for: an emergency before everything else. */
-const KINDS = ["sos", "gathering", "place", "friend", "at"] as const;
+const KINDS = ["sos", "gathering", "place", "friend", "post", "at"] as const;
 
 /** What the query of an address no longer says once its subject was taken from it. */
 export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
@@ -22,6 +22,7 @@ export const NO_SUBJECT: Readonly<Record<MapSubject["kind"], undefined>> = {
   gathering: undefined,
   place: undefined,
   friend: undefined,
+  post: undefined,
   at: undefined,
 };
 
@@ -30,10 +31,33 @@ export function mapSubject(query: Readonly<Record<string, unknown>>): MapSubject
   for (const kind of KINDS) {
     const id = query[kind];
     if (typeof id !== "string" || !id) continue;
-    if (kind !== "at" || pointOf(id)) return { kind, id };
+    if (kind === "at" ? pointOf(id) : kind !== "post" || postOf(id)) return { kind, id };
   }
   return null;
 }
+
+/** The kinds of post, as an address tells them apart. */
+export const POST_KINDS = ["note", "short", "video", "stream", "story", "moment"] as const;
+export type PostKind = (typeof POST_KINDS)[number];
+
+export interface PostRef {
+  kind: PostKind;
+  id: string;
+}
+
+/** `note:<id>` as a post; anything else is none. */
+export function postOf(post: string): PostRef | null {
+  const [, name, id] = /^([a-z]+):([\w-]+)$/.exec(post) ?? [];
+  const kind = POST_KINDS.find((known) => known === name);
+  return kind && id ? { kind, id } : null;
+}
+
+/**
+ * The map at the post, where the server puts it for whoever opens the link: the address says no
+ * place, since who may know it is asked again each time.
+ */
+export const postOnMapPath = ({ kind, id }: PostRef): string =>
+  `/map?post=${encodeURIComponent(`${kind}:${id}`)}`;
 
 /** `35.68,139.76` as a point on the map; anything else is none. */
 export function pointOf(at: string): MapPoint | null {

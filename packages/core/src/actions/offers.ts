@@ -57,8 +57,8 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   },
   profile: { front: 3, here: ["profile"], menu: IN_MENU },
   chatHeader: { front: 2, here: ["message"], menu: IN_MENU },
-  // One row of tiles; joining and answering are the page's main control (`RelationButton`, the RSVP).
-  page: { front: 3, own: ["join", "joinCommunity"], here: ["open", "message"] },
+  // One row of tiles; joining, answering and reacting are the page's own controls (`RelationButton`, the RSVP).
+  page: { front: 3, own: ["join", "joinCommunity", "react"], here: ["open", "message"] },
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
   aside: { front: 1, only: ["message"] },

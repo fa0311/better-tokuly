@@ -1,6 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useRouter } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
+import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import { extraFlag, extraNumber, extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
 import { Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
@@ -150,7 +151,8 @@ export function SuggestionInput({
 }
 
 /**
- * Opens what a suggestion stands for: a result page for a query, the subject's own page for a hit.
+ * Opens what a suggestion stands for: a result page for a query, a place's sheet on the map, the
+ * subject's own page for any other hit.
  * `onMap`: it was asked on the map, so a friend who is on it is shown there.
  */
 export function useOpenSuggestion(
@@ -172,7 +174,7 @@ export function useOpenSuggestion(
         return;
       }
       case "place":
-        go(`/places/${encodeURIComponent(suggestion.found.place.id)}`);
+        go(wherePath({ placeId: suggestion.found.place.id }) ?? "/map");
         return;
       case "app":
         go(suggestion.entry.open);

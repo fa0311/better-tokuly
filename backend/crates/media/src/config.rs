@@ -136,9 +136,16 @@ pub struct MediaConfig {
     /// x264 speed/quality preset for the HLS ladder, when the CPU encodes.
     #[arg(long, env = "TOKULY_MEDIA_X264_PRESET", default_value = "medium")]
     pub x264_preset: String,
-    /// Adds an AV1 rendition of the top rung (smaller files, slower encode).
-    #[arg(long, env = "TOKULY_MEDIA_AV1", default_value_t = false, action = clap::ArgAction::Set)]
+    /// Gives large videos an AV1 ladder beside the H.264 one, for the players
+    /// that take it: the same picture in about 60% of the bytes. It is made
+    /// once the video plays and when no upload waits, on the card if that
+    /// encodes AV1 and by libsvtav1 otherwise.
+    #[arg(long, env = "TOKULY_MEDIA_AV1", default_value_t = true, action = clap::ArgAction::Set)]
     pub av1: bool,
+    /// The videos `TOKULY_MEDIA_AV1` is about: those whose best rendition has a
+    /// short side above this many pixels. 0 is every video.
+    #[arg(long, env = "TOKULY_MEDIA_AV1_ABOVE", default_value_t = 1080)]
+    pub av1_above: u32,
     /// Longest long-form video (`ASSET_PURPOSE_VIDEO`) accepted, in hours.
     /// The other purposes have fixed limits (`recipe::max_duration_seconds`).
     #[arg(long, env = "TOKULY_MEDIA_MAX_VIDEO_HOURS", default_value_t = 3)]
@@ -284,7 +291,8 @@ impl Default for MediaConfig {
             video_crf: 22,
             video_max_kbps: 10_000,
             x264_preset: "medium".to_owned(),
-            av1: false,
+            av1: true,
+            av1_above: 1080,
             max_video_hours: 3,
             transcodes_per_account: 2,
             daily_transcode_minutes: 720,
@@ -463,6 +471,7 @@ impl MediaConfig {
         "video_max_kbps",
         "x264_preset",
         "av1",
+        "av1_above",
         "max_video_hours",
         "transcodes_per_account",
         "daily_transcode_minutes",

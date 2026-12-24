@@ -117,37 +117,59 @@ pub fn master_playlist(variants: &[Variant], audio: Option<&Audio>) -> String {
         })
         .into_iter()
         .collect();
-    let variants = variants
-        .iter()
-        .map(|variant| {
-            // A variant's bandwidth covers everything played with it.
-            let (peak, average, codecs) = match audio {
-                Some(audio) => (
-                    variant.bitrates.peak + audio.bitrates.peak,
-                    variant.bitrates.average + audio.bitrates.average,
-                    format!("{},{}", variant.codecs, audio.codecs),
-                ),
-                None => (variant.bitrates.peak, variant.bitrates.average, variant.codecs.clone()),
-            };
-            VariantStream {
-                uri: variant.uri.clone(),
-                bandwidth: peak,
-                average_bandwidth: Some(average),
-                codecs: Some(codecs),
-                resolution: Some(Resolution { width: variant.width.into(), height: variant.height.into() }),
-                // Three decimals, as players compare them.
-                frame_rate: Some((variant.frame_rate * 1000.0).round() / 1000.0),
-                audio: audio.map(|_| AUDIO_GROUP.to_owned()),
-                ..Default::default()
-            }
-        })
-        .collect();
+    let variants = variants.iter().map(|variant| variant_stream(variant, audio)).collect();
     let master =
         MasterPlaylist { version: Some(7), independent_segments: true, alternatives, variants, ..Default::default() };
+    written(&master)
+}
+
+/// `master` with `added` after the variants it has; what it lists in the codec
+/// of `added` already gives way to them. `None` when it is no master playlist.
+pub fn with_variants(master: &str, added: &[Variant], audio: Option<&Audio>) -> Option<String> {
+    let mut playlist = m3u8_rs::parse_master_playlist_res(master.as_bytes()).ok()?;
+    let codec = |codecs: &str| codecs.split('.').next().unwrap_or_default().to_owned();
+    let new: Vec<String> = added.iter().map(|variant| codec(&variant.codecs)).collect();
+    playlist.variants.retain(|variant| !variant.codecs.as_deref().is_some_and(|codecs| new.contains(&codec(codecs))));
+    playlist.variants.extend(added.iter().map(|variant| variant_stream(variant, audio)));
+    Some(written(&playlist))
+}
+
+/// The directories a master playlist names, relative to its own.
+pub fn directories(master: &str) -> Vec<String> {
+    let Ok(playlist) = m3u8_rs::parse_master_playlist_res(master.as_bytes()) else { return Vec::new() };
+    let sounds = playlist.alternatives.iter().filter_map(|media| media.uri.as_deref());
+    let uris = playlist.variants.iter().map(|variant| variant.uri.as_str()).chain(sounds);
+    uris.filter_map(|uri| Some(uri.rsplit_once('/')?.0.to_owned())).collect()
+}
+
+fn written(master: &MasterPlaylist) -> String {
     let mut out = Vec::new();
     // Writing into a Vec cannot fail; the playlist is ASCII but for what our URIs hold.
     let _ = master.write_to(&mut out);
     String::from_utf8(out).unwrap_or_default()
+}
+
+fn variant_stream(variant: &Variant, audio: Option<&Audio>) -> VariantStream {
+    // A variant's bandwidth covers everything played with it.
+    let (peak, average, codecs) = match audio {
+        Some(audio) => (
+            variant.bitrates.peak + audio.bitrates.peak,
+            variant.bitrates.average + audio.bitrates.average,
+            format!("{},{}", variant.codecs, audio.codecs),
+        ),
+        None => (variant.bitrates.peak, variant.bitrates.average, variant.codecs.clone()),
+    };
+    VariantStream {
+        uri: variant.uri.clone(),
+        bandwidth: peak,
+        average_bandwidth: Some(average),
+        codecs: Some(codecs),
+        resolution: Some(Resolution { width: variant.width.into(), height: variant.height.into() }),
+        // Three decimals, as players compare them.
+        frame_rate: Some((variant.frame_rate * 1000.0).round() / 1000.0),
+        audio: audio.map(|_| AUDIO_GROUP.to_owned()),
+        ..Default::default()
+    }
 }
 
 /// Orders rungs for the master playlist: players begin with the first
@@ -253,6 +275,28 @@ mod tests {
         assert!(silent.contains("CODECS=\"avc1.64001f\",") && !silent.contains("AUDIO="));
         assert!(silent.ends_with("\n240p/index.m3u8\n"));
         assert!(!silent.contains("EXT-X-MEDIA"));
+    }
+
+    #[test]
+    fn variants_of_another_codec_follow_the_ones_there_are() {
+        let variant = |uri: &str, codecs: &str| Variant {
+            uri: uri.to_owned(),
+            width: 1280,
+            height: 720,
+            frame_rate: 30.0,
+            codecs: codecs.to_owned(),
+            bitrates: Bitrates { peak: 1000, average: 500 },
+        };
+        let uris = |text: &str| {
+            let read = m3u8_rs::parse_master_playlist_res(text.as_bytes()).unwrap();
+            read.variants.into_iter().map(|variant| variant.uri).collect::<Vec<_>>()
+        };
+        let master =
+            master_playlist(&[variant("h/index.m3u8", "avc1.64001f"), variant("a/index.m3u8", "av01.0.08M.08")], None);
+        let more = with_variants(&master, &[variant("b/index.m3u8", "av01.0.12M.08")], None).unwrap();
+        assert_eq!(uris(&more), ["h/index.m3u8", "b/index.m3u8"], "the older AV1 one gives way");
+        assert_eq!(with_variants("nothing", &[], None), None);
+        assert_eq!(directories(&more), ["h", "b"]);
     }
 
     /// RFC 8216's examples (section 8), in `tests/fixtures/hls`.

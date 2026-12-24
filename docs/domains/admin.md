@@ -1,6 +1,6 @@
 # admin — 管理・モデレーション
 
-Crate `tokuly-admin`, migrations `1600_admin.sql` to `1607_admin_upload_refused.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
+Crate `tokuly-admin`, migrations `1600_admin.sql` to `1608_admin_birthdate_changes.sql`, API `tokuly.admin.v1` (`ModerationService`, `UserAdminService`,
 `AccessBlockService`, `FeatureFlagService`, `AnnouncementService`, `SystemService`, `ServerSettingsService`). No realtime events.
 Depends on `identity` only; everything else is bridged in by the server (see [For other domains](#for-other-domains)).
 
@@ -58,15 +58,27 @@ lookup such cases stay ownerless and cannot sanction anyone. A hidden owner is h
 **Cases about staff.** A case about a moderator's content or account is not theirs: `GetCase` returns it with
 `conflict_of_interest` and the actions taken but no reports, notes or owner record, and the case RPCs that act on it
 answer `CONFLICT_OF_INTEREST`. Moderators cannot sanction staff or change a staff account's verified badge or
-birthdate (their own included): admins do (`TARGET_IS_STAFF`).
+birthdate, a request for it included (their own too): admins do (`TARGET_IS_STAFF`), and nobody decides their own request.
 
-**Birthdate.** `SetUserBirthdate` corrects the date of birth of an account (any date, also under the minimum age:
+**Birthdate.** A change the person may not make alone ([identity](identity.md#changing-a-birthdate)) is a case of its
+own kind: `identity.birthdate.asked` opens one about `SUBJECT_TYPE_BIRTHDATE_REQUEST`, `automatic`, with the request as its
+subject and the person as its owner. `CHANGE_BIRTHDATE` puts the date they asked for on record; every other decision
+refuses it (DISMISS plainly, WARN, SUSPEND and BAN with their sanction), and removing content or reopening does not apply
+(`ACTION_NOT_APPLICABLE`): a refused person asks again. They hear the outcome (`system.birthdate_changed`,
+`system.birthdate_kept`, with the reason if one was given), without a date. The case goes when the account is erased.
+
+`GetCaseBirthdate` gives the record of the person's birthdate, every change with its dates and grounds, for an open case
+about a request or about the account, and writes `case.birthdate_viewed` to the audit log first. The record is shown
+nowhere else, and the audit log holds no date.
+
+`SetUserBirthdate` corrects the date of an account without a request (any date, also under the minimum age:
 that is how an account found to be too young is held until its 13th birthday). It needs the grounds as its note, kept
-in the audit entry `user.birthdate_changed` with both dates so that a wrong correction can be put back (both go when
-the account is erased), and counts against a moderator's hourly limit of sanctions. Identity stores the date on the
-same transaction and tells the domains (`Identity::correct_birthdate_on`, [identity](identity.md)); the person gets the notice `system.birthdate_corrected`,
-which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). A correction to a minor's age takes the account off other
-servers, and the followers it had there do not return with a later correction: the dialog says so before saving.
+in the audit entry `user.birthdate_changed` and, with both dates, in the record, so that a wrong correction can be put
+back; it counts against a moderator's hourly limit of sanctions. While a request waits it answers
+`BIRTHDATE_REQUEST_WAITING`: the case is to be decided. The person gets the notice `system.birthdate_corrected`,
+which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). A change to a minor's age, or
+one that waits, takes the account off other
+servers, and the followers it had there do not return with a later one: the dialog says so before saving.
 
 **Access blocks (「登録のブロック」).** Moderators keep a banned person from signing up again by blocking an address, a
 range or a mail domain, for a time or until it is lifted; stopping sign-ins there too is a choice of its own, since it

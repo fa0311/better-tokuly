@@ -23,6 +23,7 @@ export {
   withLabel,
   zoomForRadius,
 } from "./editor";
+export { friendsAt } from "./here";
 export { placeKeys } from "./keys";
 export {
   CATEGORIES,

@@ -1,11 +1,13 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { Code, ConnectError, common, create, engagement, geo } from "@tokuly/api";
+import { Code, ConnectError, common, create, engagement, fromDate, geo } from "@tokuly/api";
 import { historyKeys } from "@tokuly/core/history";
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useFriendsById } from "#/features/map/data";
+import { useLocations } from "#/features/map/locations-store";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerConfirm, pendingConfirms, said } from "#/testing/overlays";
@@ -19,6 +21,7 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 jest.mock("#/features/session/store", () => ({
   useMe: () => ({ timeZone: "Asia/Tokyo", user: { id: "me" } }),
 }));
+jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useNavigation: () => ({ isFocused: mockIsFocused }),
@@ -34,6 +37,15 @@ jest.mock("@maplibre/maplibre-react-native", () => {
 
 /** Whether the screen under test is the one in front. */
 const mockIsFocused = jest.fn(() => true);
+
+/** A friend's precise pin of this moment, on the café's meridian. */
+const pin = (userId: string, lat: number) =>
+  create(geo.FriendLocationSchema, {
+    userId,
+    position: { lat, lng: 139.7 },
+    precision: geo.GhostMode.PRECISE,
+    recordedAt: fromDate(new Date()),
+  });
 
 const cafe = create(geo.PlaceSchema, {
   id: "p1",
@@ -99,8 +111,8 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
       unsavePlace: (request: unknown) => write("unsave", request, {}),
       deletePlace: (request: unknown) => write("delete", request, {}),
       checkIn: (request: unknown) => write("checkIn", request, { visit: {} }),
-      getEngagement: async ({ subject }: { subject: unknown }) => ({
-        engagement: {
+      batchGetEngagement: async ({ subjects }: { subjects: unknown[] }) => ({
+        engagements: subjects.map((subject) => ({
           subject,
           reactions: { likeCount: 1n, viewerReactions: [], emojiCounts: [] },
           commentCount: 0n,
@@ -108,7 +120,7 @@ function placesOf({ switchOnWrite = false, held = false, unreachable = false } =
           bookmarkCount: 0n,
           bookmarked: false,
           interactionsEnabled: true,
-        },
+        })),
       }),
       setReaction: (request: unknown) =>
         write("react", request, {
@@ -239,6 +251,31 @@ describe("the places screen", () => {
 });
 
 describe("a place", () => {
+  it("opens on the live map from a search result and from its own still map", async () => {
+    placesOf();
+    await show(<PlacesScreen />);
+    await fireEvent.press(screen.getByTestId("places-tab-search"));
+    await fireEvent.changeText(screen.getByTestId("places-search"), "カフェ");
+    await fireEvent.press(await screen.findByTestId("place-p1"));
+    expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
+    jest.mocked(router.push).mockClear();
+    await show(<PlaceScreen placeId="p1" />);
+    await fireEvent.press(await screen.findByTestId("place-map"));
+    expect(router.push).toHaveBeenLastCalledWith("/map?place=p1");
+  });
+
+  it("says which friends are there now, from the pins of the map", async () => {
+    placesOf();
+    jest
+      .mocked(useFriendsById)
+      .mockReturnValue({ u2: { user: { id: "u2", handle: "mio", displayName: "みお" } } } as never);
+    useLocations.setState({ friends: { u2: pin("u2", 35.66) } });
+    await show(<PlaceScreen placeId="p1" />);
+    expect(await screen.findByTestId("place-friends-here")).toBeTruthy();
+    await act(async () => useLocations.setState({ friends: { u2: pin("u2", 35.7) } }));
+    expect(screen.queryByTestId("place-friends-here")).toBeNull();
+  });
+
   it("is saved by someone it does not belong to", async () => {
     const written = placesOf();
     await show(<PlaceScreen placeId="p1" />);

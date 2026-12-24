@@ -1,20 +1,21 @@
-import { type common, create, media, toMillis } from "@tokuly/api";
+import { type common, create, media, type moments, toMillis } from "@tokuly/api";
 import { wherePath } from "@tokuly/core/map";
 import { latenessText } from "@tokuly/core/moments";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
-import { Flag, MapPin } from "lucide-react-native";
+import { MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { ActionTiles } from "#/features/engagement/action-tiles";
+import { usePostActions } from "#/features/engagement/post-actions";
 import { PhotoViewer } from "#/features/notes/media";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
-import { MomentReportSheet } from "./actions";
 import { useMoment, useMomentToday } from "./data";
 import { MomentReactionPicker, MomentReactionStrip } from "./reactions";
 import { MomentReactionsSheet } from "./reactions-list";
@@ -24,7 +25,6 @@ export function MomentDetailScreen() {
   const { t, i18n } = useTranslation("moments");
   const navigation = useNavigation();
   const { colors } = useTheme();
-  const [reporting, setReporting] = useState(false);
   const [reactionsVisible, setReactionsVisible] = useState(false);
   const [viewing, setViewing] = useState<number>();
   const query = useMoment(momentId);
@@ -160,20 +160,33 @@ export function MomentDetailScreen() {
         </Pressable>
       )}
 
-      {!moment.mine && (
-        <Button
-          variant="secondary"
-          icon={<Flag size={16} color={colors.brand} />}
-          onPress={() => setReporting(true)}
-        >
-          {t("card.report")}
-        </Button>
-      )}
-      <MomentReportSheet
-        momentId={reporting && !moment.mine ? moment.id : null}
-        onClose={() => setReporting(false)}
-      />
+      <MomentActions moment={moment} />
     </Page>
+  );
+}
+
+/** What else can be done with it: answering its author, passing it on, seeing it on the map; as the web's. */
+function MomentActions({ moment }: { moment: moments.Moment }) {
+  const { t } = useTranslation("moments");
+  const { offers, runs, sheets } = usePostActions(
+    {
+      post: { kind: "moment", id: moment.id },
+      author: moment.author,
+      title: moment.caption,
+      whereId: moment.where?.id,
+      locked: moment.locked,
+    },
+    "page",
+  );
+  return (
+    <>
+      <ActionTiles
+        offers={offers}
+        about={t("card.by", { name: nameOf({ user: moment.author }) })}
+        runs={runs}
+      />
+      {sheets}
+    </>
   );
 }
 

@@ -1,4 +1,5 @@
 import { search } from "@tokuly/api";
+import { wherePath } from "../map/address";
 import { extraText, hitExtra } from "./kinds";
 
 const K = search.SearchKind;
@@ -22,8 +23,8 @@ function communityPath(handle: string): string {
  * Where a result leads, as a path of the web app (the phone opens it as it
  * opens any server link). People, channels, notes, hashtags, news, emoji,
  * communities and their threads have pages whose address the web app
- * decides; everything else (answers and audio rooms among them) opens at the
- * path its domain published. `undefined` when there is no usable path: the
+ * decides; a place opens on the map; everything else (answers and audio
+ * rooms among them) opens at the path its domain published. `undefined` when there is no usable path: the
  * app then searches for the hit instead.
  */
 export function hitPath(
@@ -48,6 +49,9 @@ export function hitPath(
       const tag = extraText(extra, "tag") || hit.title.replace(/^[#＃]+/, "");
       return tag ? `/tag/${segment(tag)}` : published;
     }
+    // Where something is leads to the map: the place's sheet there, with its own page one tap further.
+    case K.PLACE:
+      return wherePath({ placeId: hit.id }) ?? published;
     case K.NEWS:
       return `/news/${segment(hit.id)}`;
     case K.EMOJI: {

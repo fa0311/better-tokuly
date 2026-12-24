@@ -1,7 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { geo } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
+import { type Happening, mayTakeOff } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { EllipsisVertical, MapPinOff } from "lucide-react-native";
 import { useState } from "react";
@@ -10,14 +8,12 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace } from "#/components/identity";
-import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
+import { useTakeOff } from "#/features/engagement/post-actions";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { openHappening } from "./open";
+import { type OpensOnMap, useOpenHappening } from "./open";
 import { useUntil } from "./until";
 
 /**
@@ -26,12 +22,8 @@ import { useUntil } from "./until";
  */
 export function HappeningLines({
   things,
-  onReel,
-}: {
-  things: readonly Happening[];
-  /** Something without a screen of its own plays in this person's reel. */
-  onReel(userId: string): void;
-}) {
+  ...opens
+}: { things: readonly Happening[] } & OpensOnMap) {
   const [height, setHeight] = useState(0);
   return (
     <View
@@ -42,109 +34,116 @@ export function HappeningLines({
       }
     >
       {things.map((thing) => (
-        <HappeningRow key={thing.id} thing={thing} onReel={onReel} />
+        <HappeningRow key={thing.id} thing={thing} {...opens} />
       ))}
     </View>
   );
 }
 
-/** One thing that happened; a tap opens it. */
-function HappeningRow({ thing, onReel }: { thing: Happening; onReel(userId: string): void }) {
-  const { t, i18n } = useTranslation("map");
-  const { colors } = useTheme();
-  const until = useUntil();
-  const now = useNow();
+/** One thing that happened; a tap opens it. What can be done with a post is on its card. */
+function HappeningRow({ thing, ...opens }: { thing: Happening } & OpensOnMap) {
+  const { t } = useTranslation("map");
+  const about = useAbout(thing);
+  const open = useOpenHappening(opens);
   const viewerId = useMe()?.user?.id ?? "";
-  const takeOff = useTakeOff();
-  const [menu, setMenu] = useState(false);
-  const picture = mediaUrl(thing.picture);
   const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
-  const what = thing.title || kind;
-  const about = thing.user
-    ? [nameOf({ user: thing.user }), compactAge(i18n, thing.startedAt, now)]
-    : [kind, until(thing)];
   return (
     <View testID="happening-row" className="flex-row items-center">
       <Pressable
         testID={`happening-${thing.kind}`}
         accessibilityRole="button"
         accessibilityLabel={[...about, thing.user && kind, thing.title].filter(Boolean).join(" · ")}
-        onPress={() => openHappening(thing, onReel)}
-        className="min-h-14 min-w-0 flex-1 flex-row items-center gap-3 rounded-2xl p-2 active:bg-surface-2"
+        onPress={() => open(thing)}
+        className="min-w-0 flex-1 rounded-2xl px-2 active:bg-surface-2"
       >
-        <View>
-          {thing.user ? (
-            <>
-              <UserFace link={false} user={thing.user} size="md" />
-              <Text allowFontScaling={false} className="absolute -right-1.5 -bottom-1.5 text-base">
-                {thing.emoji}
-              </Text>
-            </>
-          ) : (
-            <View className="size-11 items-center justify-center rounded-2xl bg-surface-2">
-              <Text allowFontScaling={false} className="text-xl">
-                {thing.emoji}
-              </Text>
-            </View>
-          )}
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={2} className="text-xs font-bold text-ink-soft">
-            {about.filter(Boolean).join(" · ")}
-          </Text>
-          <Text numberOfLines={2} className="text-sm font-black text-ink">
-            {what}
-          </Text>
-        </View>
-        {picture && (
-          <Image
-            source={picture}
-            contentFit="cover"
-            style={{ width: 44, height: 44, borderRadius: 12 }}
-          />
-        )}
+        <HappeningFace thing={thing} />
       </Pressable>
-      {mayTakeOff(thing, viewerId) && (
-        <>
-          <IconButton
-            testID="happening-menu"
-            label={t("happenings.menu", { what })}
-            icon={<EllipsisVertical size={20} color={colors["ink-soft"]} />}
-            onPress={() => setMenu(true)}
-          />
-          <ActionSheet
-            visible={menu}
-            title={what}
-            actions={[
-              {
-                key: "take-off",
-                label: t("happenings.takeOff"),
-                icon: <MapPinOff size={20} color={colors.danger} />,
-                destructive: true,
-                onPress: () => void takeOff(thing),
-              },
-            ]}
-            onClose={() => setMenu(false)}
-          />
-        </>
+      {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+    </View>
+  );
+}
+
+/** Whose it is and when it was, or what it is and until when. */
+function useAbout(thing: Happening): (string | undefined)[] {
+  const { t, i18n } = useTranslation("map");
+  const until = useUntil();
+  const now = useNow();
+  return thing.user
+    ? [nameOf({ user: thing.user }), compactAge(i18n, thing.startedAt, now)]
+    : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)];
+}
+
+/** Who did what, when, with its picture. */
+export function HappeningFace({ thing }: { thing: Happening }) {
+  const { t } = useTranslation("map");
+  const about = useAbout(thing);
+  const picture = mediaUrl(thing.picture);
+  return (
+    <View className="min-h-14 flex-row items-center gap-3 py-2">
+      <View>
+        {thing.user ? (
+          <>
+            <UserFace link={false} user={thing.user} size="md" />
+            <Text allowFontScaling={false} className="absolute -right-1.5 -bottom-1.5 text-base">
+              {thing.emoji}
+            </Text>
+          </>
+        ) : (
+          <View className="size-11 items-center justify-center rounded-2xl bg-surface-2">
+            <Text allowFontScaling={false} className="text-xl">
+              {thing.emoji}
+            </Text>
+          </View>
+        )}
+      </View>
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={2} className="text-xs font-bold text-ink-soft">
+          {about.filter(Boolean).join(" · ")}
+        </Text>
+        <Text numberOfLines={2} className="text-sm font-black text-ink">
+          {(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
+        </Text>
+      </View>
+      {picture && (
+        <Image
+          source={picture}
+          contentFit="cover"
+          style={{ width: 44, height: 44, borderRadius: 12 }}
+        />
       )}
     </View>
   );
 }
 
-/** Takes one of the viewer's own things off everybody's map; the thing itself stays. */
-function useTakeOff(): (thing: Happening) => Promise<void> {
+/** Taking a thing of the viewer's that is no post (a check-in, a trip) off the map; the thing itself stays. */
+function OwnMenu({ thing }: { thing: Happening }) {
   const { t } = useTranslation("map");
-  const queryClient = useQueryClient();
-  return async ({ where }) => {
-    try {
-      const done = await asAccount(async ({ api }) => {
-        await takeOffMap(queryClient, () => api.service(geo.WhereService), where?.id ?? "");
-        return true;
-      });
-      if (done) toast.success(t("happenings.takenOff"));
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "map" }));
-    }
-  };
+  const { colors } = useTheme();
+  const takeOff = useTakeOff();
+  const [open, setOpen] = useState(false);
+  const what = (thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`);
+  return (
+    <>
+      <IconButton
+        testID="happening-menu"
+        label={t("happenings.menu", { what })}
+        icon={<EllipsisVertical size={20} color={colors["ink-soft"]} />}
+        onPress={() => setOpen(true)}
+      />
+      <ActionSheet
+        visible={open}
+        title={what}
+        actions={[
+          {
+            key: "take-off",
+            label: t("happenings.takeOff"),
+            icon: <MapPinOff size={20} color={colors.danger} />,
+            destructive: true,
+            onPress: () => void takeOff(thing.where?.id),
+          },
+        ]}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
 }

@@ -5,33 +5,46 @@ import { type MapPoint, mapKeys, type TripTarget, travelTime } from "@tokuly/cor
 import { placeKeys } from "@tokuly/core/places";
 import { router } from "expo-router";
 import { ChevronRight, MapPinned } from "lucide-react-native";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePlace } from "#/features/places/data";
 import { useFormatDistance } from "#/features/settings/preferences";
+import { notThere } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { placeClient, tripClient } from "../data";
+import type { OpensOnMap } from "../happenings";
 import { useLocations } from "../locations-store";
 import { type SpotActions, usePlaceActions, usePointActions } from "./actions";
 import { HappenedHere } from "./happened";
 
-interface Opens {
-  /** Something without a screen of its own plays in this person's reel. */
-  onReel(userId: string): void;
-}
-
-/** A place of the map: what it is, what can be done there and what happened there; as the web's. */
-export function PlaceSpot({ place: handed, onReel }: { place: geo.Place } & Opens) {
+/**
+ * A place of the map: what it is, what can be done there and what happened there; as the web's.
+ * `onGone`: it was deleted (on its page, one tap further) or is no longer the viewer's to see.
+ */
+export function PlaceSpot({
+  place: handed,
+  onGone,
+  ...opens
+}: { place: geo.Place; onGone(): void } & OpensOnMap) {
   // As the server has it now: saved or not, renamed. What opened the sheet shows until then.
-  const place = usePlace(handed.id).data?.place ?? handed;
+  const { data, error } = usePlace(handed.id);
+  const place = data?.place ?? handed;
+  const gone = notThere(error);
+  useEffect(() => {
+    if (gone) onGone();
+  }, [gone, onGone]);
   const center = place.center ?? handed.center;
   if (!center) return null;
-  return <PlaceHere place={place} center={{ lat: center.lat, lng: center.lng }} onReel={onReel} />;
+  return <PlaceHere place={place} center={{ lat: center.lat, lng: center.lng }} {...opens} />;
 }
 
-function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoint } & Opens) {
+function PlaceHere({
+  place,
+  center,
+  ...opens
+}: { place: geo.Place; center: MapPoint } & OpensOnMap) {
   const { t } = useTranslation("map");
   const { colors } = useTheme();
   return (
@@ -40,7 +53,7 @@ function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoi
       title={place.name}
       actions={usePlaceActions(place, center)}
       spot={{ ...center, placeId: place.id, radiusMeters: place.radiusMeters }}
-      onReel={onReel}
+      {...opens}
     >
       <Pressable
         testID={`place-${place.id}`}
@@ -60,7 +73,7 @@ function PlaceHere({ place, center, onReel }: { place: geo.Place; center: MapPoi
 }
 
 /** A point of the map somebody pressed, or a link led to. */
-export function PointSpot({ point, onReel }: { point: MapPoint } & Opens) {
+export function PointSpot({ point, ...opens }: { point: MapPoint } & OpensOnMap) {
   const { t, i18n } = useTranslation("map");
   const { data } = useQuery({
     queryKey: placeKeys.reverse(point, i18n.language),
@@ -77,7 +90,7 @@ export function PointSpot({ point, onReel }: { point: MapPoint } & Opens) {
       title={title}
       actions={usePointActions(point, name, title)}
       spot={point}
-      onReel={onReel}
+      {...opens}
     >
       <View className="h-11 flex-row items-center gap-2">
         <Text
@@ -118,19 +131,19 @@ function SpotBody({
   actions: { offers, runs, sheets },
   spot,
   children,
-  onReel,
+  ...opens
 }: {
   testID: string;
   title: string;
   actions: SpotActions;
   spot: Spot;
   children: ReactNode;
-} & Opens) {
+} & OpensOnMap) {
   return (
     <View testID={testID} className="gap-2 pt-1">
       <ActionTiles offers={offers} about={title} runs={runs} />
       {children}
-      <HappenedHere spot={spot} onReel={onReel} />
+      <HappenedHere spot={spot} {...opens} />
       {sheets}
     </View>
   );

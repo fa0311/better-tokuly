@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use meilisearch_sdk::{client::Client, indexes::IndexesQuery};
 use tokuly_core::config::Config;
 
-use crate::run::{self, Run};
+use crate::{machine::Gone, run::Run};
 
 const HEAD: &str = "tokuly_test_";
 const PAGE: usize = 1000;
@@ -57,11 +57,11 @@ pub(crate) async fn remove(cfg: &Config, run: &Run) -> anyhow::Result<()> {
     delete_under(&client(cfg)?, &name(run)).await
 }
 
-/// Deletes the indexes of stale runs; returns how many.
-pub(crate) async fn sweep(cfg: &Config, now: u64) -> anyhow::Result<usize> {
+/// Deletes the indexes of runs that are gone; returns how many.
+pub(crate) async fn sweep(cfg: &Config, gone: &Gone) -> anyhow::Result<usize> {
     let client = client(cfg)?;
     let mut deleted = 0;
-    for uid in index_names(&client).await?.iter().filter(|uid| run::is_stale(uid, HEAD, '_', now)) {
+    for uid in index_names(&client).await?.iter().filter(|uid| gone.has(uid, HEAD, '_')) {
         if client.delete_index(uid).await.is_ok() {
             deleted += 1;
         }
@@ -74,7 +74,10 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::{env::base_config, run::STALE_AFTER};
+    use crate::{
+        env::base_config,
+        run::{self, STALE_AFTER},
+    };
 
     async fn create_index(client: &Client, uid: &str) {
         let task = client.create_index(uid, Some("id")).await.expect("create index");
@@ -115,7 +118,7 @@ pub(crate) mod tests {
         for uid in [&stale, &live, &foreign] {
             create_index(&client, uid).await;
         }
-        sweep(&cfg, now).await.unwrap();
+        sweep(&cfg, &Gone::nobody(now)).await.unwrap();
         assert!(!exists(&client, &stale).await, "{stale} was swept");
         for uid in [&live, &foreign] {
             assert!(index_names(&client).await.unwrap().contains(uid), "{uid} was kept");

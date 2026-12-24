@@ -3,6 +3,7 @@ import { findSubject, type MapSubject } from "@tokuly/core/map";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
+import { loadNow } from "#/lib/load-module";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -22,9 +23,17 @@ const clients = {
  * their pin, for an SOS the person in need, for one's own the panel that ends it,
  * a gathering's, a place's or a point's sheet.
  * The page's address is the plain map again afterwards (`onTaken`), so that the same
- * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open. What is over, or not this account's to see, is one line.
+ * link opens it again; a sheet with an address of its own (`MapSheet`) says it while it is open.
+ * Only then does anything open: a sheet over the old address would leave it in the history, and back
+ * would open the sheet again instead of leaving the map. What is over, or not this account's to see, is one line.
  */
-export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; onTaken(): void }) {
+export function OpenSubject({
+  subject,
+  onTaken,
+}: {
+  subject: MapSubject | null;
+  onTaken(): Promise<void>;
+}) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
@@ -41,9 +50,19 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
   useEffect(() => {
     if (!subject) return;
     asked.current = subject;
-    onTaken();
-    void findSubject(queryClient, clients, subject, myId).then(
-      (found) => {
+    useMapUi.getState().close();
+    const finding = findSubject(
+      queryClient,
+      {
+        ...clients,
+        post: async (post) =>
+          (await loadNow(() => import("./happenings"))).findPostHere(queryClient, post, myId ?? ""),
+      },
+      subject,
+      myId,
+    );
+    void Promise.all([finding, onTaken()]).then(
+      ([found]) => {
         if (asked.current !== subject) return;
         const { open } = useMapUi.getState();
         switch (found?.kind) {
@@ -69,6 +88,10 @@ export function OpenSubject({ subject, onTaken }: { subject: MapSubject | null; 
             if (center) flyTo(center.lng, center.lat, 16);
             break;
           }
+          case "post":
+            open({ kind: "post", thing: found.thing, post: found.post, point: found.point });
+            flyTo(found.point.lng, found.point.lat, 16);
+            break;
           case "at":
             open({ kind: "point", point: found.point });
             flyTo(found.point.lng, found.point.lat, 16);

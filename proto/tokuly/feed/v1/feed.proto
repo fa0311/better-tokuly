@@ -289,6 +289,10 @@ message ListHappeningsRequest {
   string user_id = 4;
   // At most 100 per page.
   tokuly.common.v1.PageRequest page = 5;
+  // Only the one with this `where`, however long ago it was: the viewport, the
+  // span and the page do not count then. Nothing is listed when it is not the
+  // caller's to see (any more), whatever the reason.
+  string where_id = 6;
 }
 
 message ListHappeningsResponse {
@@ -359,8 +363,9 @@ message ListMapStoriesRequest {
 
 message ListMapStoriesResponse {
   repeated MapStoryReel reels = 1;
-  // The caller's own reel as their friends see it; unset when empty. Its
-  // items are never counted as unseen.
+  // The caller's own reel as their friends see it: what at least one of them
+  // may have on the map; unset when empty. Its items are never counted as
+  // unseen.
   MapStoryReel my_reel = 2;
   // How far back map stories reach, in hours.
   int32 window_hours = 3;

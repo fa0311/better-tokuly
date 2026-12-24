@@ -24,7 +24,7 @@ function signUp(prefix) {
 }
 
 // `me` with a café of their own (private), somewhere in Tokyo of its own: the database is shared.
-const me = signUp("me");
+const me = signUp(PREFIX || "me");
 const name = `e2e cafe ${me.handle.slice(-6)}`;
 const place = call(
   "tokuly.geo.v1.PlaceService/CreatePlace",

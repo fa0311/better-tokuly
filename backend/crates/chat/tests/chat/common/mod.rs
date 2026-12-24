@@ -165,7 +165,7 @@ impl Ctx {
     pub async fn correct_age(&self, user: &TestUser, years: u32) {
         let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * years);
         let mut tx = self.app.core.db.begin().await.unwrap();
-        let stored = self.app.identity.correct_birthdate_on(&mut tx, user.id, birthdate).await.unwrap();
+        let stored = self.app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "").await.unwrap();
         tx.commit().await.unwrap();
         self.app.identity.account_changed(stored.changed).await;
     }

@@ -15,6 +15,8 @@ export default {
     label: "地図にのせる",
     hint: "正確な位置が見えるともだちにだけ",
     later: "あとで公開するものにはつかないよ",
+    noPosition: "いまの場所がとどいてないよ",
+    hidden: "いまはゴーストモード中だよ",
   },
   nav: {
     map: "マップ",

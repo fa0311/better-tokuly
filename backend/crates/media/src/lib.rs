@@ -39,7 +39,7 @@ use tokuly_core::{
     model_calls::ModelHandle,
     prelude::*,
 };
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{common::SubjectType, media::VideoInfo};
 
 pub mod assets;
 pub mod config;
@@ -55,6 +55,7 @@ pub mod link_preview;
 mod paced;
 mod process;
 mod recipe;
+pub mod remake;
 pub mod remote_av;
 pub mod screening;
 mod service;
@@ -177,6 +178,13 @@ impl Media {
         self.ffmpeg.clone()
     }
 
+    /// What a clip of a stored video is cut from: no larger than a clip is kept
+    /// (`TOKULY_MEDIA_MAX_CLIP_RESOLUTION`), since the cut goes through the
+    /// ladder again. `None` when nothing of it plays.
+    pub fn cut_source(&self, info: &VideoInfo) -> Option<assets::CutSource> {
+        assets::CutSource::of(info, self.live().max_clip_resolution)
+    }
+
     /// The subject of `picture`, as the mask `CutOutSubject` returns, for
     /// `user_id`: a model run on the GPU (or seconds of CPU), so a few a
     /// minute, which is what an editor needs, whichever service asks.
@@ -275,6 +283,13 @@ impl Media {
         self.core.jobs.serve(TranscodeTurn, serve_options(self.cfg.video_concurrency), move |_: ProcessJob| {
             let media = media.clone();
             async move { media.run_transcode_turn().await.map(drop) }
+        });
+
+        let media = self.clone();
+        // Again after success: what is gone is gone.
+        self.core.jobs.serve(remake::OldRenditions, ServeOptions::default(), move |job: remake::Replaced| {
+            let media = media.clone();
+            async move { media.remove_replaced(job).await }
         });
 
         let media = self.clone();

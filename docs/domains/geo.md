@@ -50,11 +50,11 @@ their ghost rule.
   ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push
   opens `/map?sos=<id>`.
-- The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>` or
-  `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
+- The map's address names what it opens on: `?sos=<id>`, `?gathering=<id>`, `?place=<id>`, `?friend=<user id>`,
+  `?post=<kind>:<id>` (something posted, where it happened; the address says no place) or `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
-  On the web a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
+  On the web a post's, a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
   comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
@@ -310,9 +310,22 @@ their faces and lists all of it at a tap.
 neither moves nor grows. Only what is posted in front of the viewer pops: the first look at the map, and a person who
 comes (back) onto it, play nothing again. On a pin with a running SOS nothing is drawn, and nothing may cover it.
 
-The author sees their own things and takes them off the map there (`RemoveWhere`); the post itself stays. Every composer
+**A post has a card on the map** (`PostCard` of `features/map/happenings` in each client): its bubble, its line in a
+list and `/map?post=` open it, except a friend's story still in the tray, which plays at once. It shows who posted what,
+the row to react with, and every action the model has for a post (`usePostActions` of `features/engagement`, for any
+surface that has only the post at hand). The way to it, "show on the map", stands wherever the post's menu or the card of
+a link to it does, and only while `SubjectEngagement.where_id` is set ([feed.md](feed.md)). A link finds a post however
+old it is (`findPost`): the ID the server says, then the entry `ListHappenings` has for it. When the post leaves the map
+its card closes, and nothing offers the way to it any more: at once on an app that is told ([above](#what-leaves-a-map-says-so)),
+which is one whose map was given the post, else when the post is next read; until then the way there ends in the one line.
+
+The author sees their own things and takes them off the map there (`RemoveWhere`): a post on its card, anything else in
+its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
 It starts on and is absent while the setting `share_posts_on_map` is off, which is what the server gives minors.
+`GetMyLocationResponse.posted_place` says whether something posted now gets its place, from the check that decides it
+at the post (`postable`); without a fresh position, and while ghost mode hides the author from every friend, the choice
+is dimmed and says why.
 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so

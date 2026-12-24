@@ -23,6 +23,9 @@ const SEE_FRIEND: Steps = [{ subject: "friend", action: "showOnMap" }];
 /** A check-in at a place, or at a spot nobody named. */
 const SEE_CHECK_IN: Steps = [{ subject: "place", action: "showOnMap" }, ...SEE_FRIEND];
 
+/** A post where the viewer's map has it, for a menu that offers it. */
+export const ON_MAP: Steps = [{ subject: "post", action: "showOnMap" }];
+
 /** After something the viewer did. */
 export const AFTER = {
   notePosted: SEE_POST,

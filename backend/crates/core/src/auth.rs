@@ -307,13 +307,22 @@ pub const ACCOUNT_TOO_YOUNG: &str = "ACCOUNT_TOO_YOUNG";
 
 /// What the session of an account under the minimum age may call: signing
 /// in, out and between accounts, its own account (to show why it cannot use
-/// the app) and the deletion of it. Nothing else of the app.
+/// the app), another birthdate for it (a moderator decides) and the deletion
+/// of it. Nothing else of the app.
 pub fn reachable_while_too_young(path: &str) -> bool {
     let Some((service, method)) = path.strip_prefix('/').unwrap_or(path).split_once('/') else { return false };
     match service {
         "tokuly.identity.v1.AuthService" => true,
         "tokuly.identity.v1.AccountService" => {
-            matches!(method, "GetMe" | "RequestAccountDeletion" | "CancelAccountDeletion")
+            matches!(
+                method,
+                "GetMe"
+                    | "GetBirthdate"
+                    | "PreviewBirthdateChange"
+                    | "ChangeBirthdate"
+                    | "RequestAccountDeletion"
+                    | "CancelAccountDeletion"
+            )
         }
         _ => false,
     }
@@ -679,6 +688,7 @@ mod tests {
             "/tokuly.identity.v1.AuthService/RefreshToken",
             "/tokuly.identity.v1.AuthService/SignOut",
             "/tokuly.identity.v1.AccountService/GetMe",
+            "/tokuly.identity.v1.AccountService/ChangeBirthdate",
             "/tokuly.identity.v1.AccountService/RequestAccountDeletion",
         ] {
             assert!(reachable_while_too_young(path), "{path}");

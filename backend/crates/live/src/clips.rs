@@ -720,9 +720,12 @@ fn path_arg(path: &std::path::Path) -> String {
 
 /// What ffmpeg reads to cut a clip, and where the cut starts in it.
 struct CutInput {
-    args: Vec<String>,
+    /// One input, or the picture and then the sound.
+    inputs: Vec<Vec<String>>,
     position: f64,
-    /// A single file or URL that can be probed for keyframes.
+    /// Where the inputs are read from, at or before `position`; what is before it is decoded and left out.
+    seek: f64,
+    /// A single file that can be probed for keyframes, and copied from one on.
     probe: Option<String>,
 }
 
@@ -900,13 +903,19 @@ impl Live {
             let video = videos::find_by_id(core, video_id).await?.ok_or_else(gone)?;
             let asset = assets::find(core, video.asset_id).await?.ok_or_else(gone)?;
             let info = asset.video().ok_or_else(gone)?;
-            let url = if info.mp4_url.is_empty() { info.hls_url } else { info.mp4_url };
-            ensure!(!url.is_empty(), precondition, "CLIP_SOURCE_NOT_READY", "the video has no playable rendition");
-            let url = internal_media_url(core, &url);
+            let Some(source) = self.media.cut_source(&info) else {
+                bail!(precondition, "CLIP_SOURCE_NOT_READY", "the video has no playable rendition");
+            };
             return Ok(CutInput {
-                args: vec!["-i".to_owned(), url.clone()],
+                inputs: [Some(source.video), source.audio]
+                    .into_iter()
+                    .flatten()
+                    .map(|url| vec!["-i".to_owned(), internal_media_url(core, &url)])
+                    .collect(),
                 position: clip.start_seconds,
-                probe: Some(url),
+                seek: assets::CutSource::seek_before(clip.start_seconds),
+                // Never copied: ffmpeg does not start a copy of an HLS stream at the frame it is sought to.
+                probe: None,
             });
         }
         let stream = match clip.stream_id {
@@ -937,11 +946,12 @@ impl Live {
                     .map_err(|e| AppError::internal(anyhow::anyhow!("cannot write the segment list: {e}")))?;
                 let args =
                     ["-f", "concat", "-safe", "0", "-i", &path_arg(&list)].iter().map(|s| (*s).to_owned()).collect();
-                Ok(CutInput { args, position, probe: None })
+                Ok(CutInput { inputs: vec![args], position, seek: position, probe: None })
             }
             None => {
                 let file = path_arg(&segments[index].path);
-                Ok(CutInput { args: vec!["-i".to_owned(), file.clone()], position, probe: Some(file) })
+                let inputs = vec![vec!["-i".to_owned(), file.clone()]];
+                Ok(CutInput { inputs, position, seek: position, probe: Some(file) })
             }
         }
     }
@@ -955,22 +965,24 @@ impl Live {
         let input = self.cut_input(clip, work.path()).await?;
         let out = work.path().join("clip.mp4");
         let keyframe = match &input.probe {
-            Some(probe) => self.ffmpeg.keyframe_at(probe, input.position, KEYFRAME_TOLERANCE).await.unwrap_or(None),
+            Some(probe) => {
+                self.media.ffmpeg().keyframe_at(probe, input.position, KEYFRAME_TOLERANCE).await.unwrap_or(None)
+            }
             None => None,
         };
-        let cut = Args::new()
-            .arg("-ss")
-            .arg(format!("{:.3}", keyframe.unwrap_or(input.position)))
-            .args(input.args.iter().cloned())
-            .arg("-t")
-            .arg(format!("{:.3}", clip.duration_seconds));
+        let from = format!("{:.3}", keyframe.unwrap_or(input.seek));
+        let mut cut = input.inputs.into_iter().fold(Args::new(), |args, input| args.arg("-ss").arg(&from).args(input));
+        if input.position > input.seek {
+            cut = cut.arg("-ss").arg(format!("{:.3}", input.position - input.seek));
+        }
+        let cut = cut.arg("-t").arg(format!("{:.3}", clip.duration_seconds));
         match keyframe {
             // The cut starts on a keyframe: copy the stream as it is.
             Some(_) => {
                 let copy = cut.args(["-c", "copy", "-avoid_negative_ts", "make_zero", "-movflags", "+faststart"]);
-                self.ffmpeg.run_plain(copy.arg(&out), CUT_TIMEOUT).await?;
+                self.media.ffmpeg().run_plain(copy.arg(&out), CUT_TIMEOUT).await?;
             }
-            None => self.ffmpeg.encode_cut(cut, &out, CUT_TIMEOUT).await?,
+            None => self.media.ffmpeg().encode_cut(cut, &out, CUT_TIMEOUT).await?,
         }
 
         let asset = tokuly_media::create_asset_from_file(

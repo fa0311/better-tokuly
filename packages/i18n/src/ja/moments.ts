@@ -57,8 +57,9 @@ export default {
     deleteTitle: "この瞬間を削除する？",
     deleteBody: "削除しても、今日はもう撮り直せないよ。",
     deleted: "削除したよ",
-    report: "通報",
     place: "撮った場所",
+    replyTo: "⚡ いまの瞬間に返信: {{text}}",
+    replyToCaptioned: "⚡「{{caption}}」に返信: {{text}}",
     by: "{{name}}さんの瞬間",
   },
   reactions: {
@@ -75,14 +76,6 @@ export default {
     sending: "送信中…",
     failed: "リアクションできなかったよ。もう一度試してね。",
     needSelfie: "この顔の顔リアクをまだ撮ってないよ。いま撮ろう！",
-  },
-  report: {
-    confirmTitle: "この瞬間を通報する？",
-    confirmBody: "理由は「{{reason}}」で合ってる？",
-    confirmSend: "通報する",
-    cancel: "キャンセル",
-    sent: "通報を受け付けたよ。教えてくれてありがとう！",
-    failed: "通報を送れなかったよ。もう一度試してね。",
   },
   camera: {
     title: "いまの瞬間を撮る",

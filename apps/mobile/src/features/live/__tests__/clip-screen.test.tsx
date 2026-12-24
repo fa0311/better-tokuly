@@ -48,7 +48,7 @@ function serve({ clip = CLIP as live.Clip | null, switchFirst = false } = {}) {
           throw new ConnectError("", Code.NotFound, { "x-tokuly-error": "CLIP_NOT_FOUND" });
         return { clip };
       },
-      getEngagement: async () => ({}),
+      batchGetEngagement: async () => ({ engagements: [] }),
       listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
       deleteClip: async (request: { clipId: string }) => {
         sent.push(`delete ${request.clipId}`);

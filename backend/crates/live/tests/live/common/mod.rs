@@ -80,19 +80,23 @@ pub async fn start() -> Ctx {
 }
 
 pub async fn start_with(cfg: LiveConfig) -> Ctx {
+    start_configured(cfg, MediaConfig::default()).await
+}
+
+pub async fn start_configured(cfg: LiveConfig, media_cfg: MediaConfig) -> Ctx {
     // Show the cause of internal errors (logged, never sent to clients) in
     // the output of a failing test.
     let _ = tracing_subscriber::fmt().with_max_level(tracing::Level::WARN).with_test_writer().try_init();
     let mut domains = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
-        let media = Media::new(core.clone(), MediaConfig::default()).expect("media domain");
+        let media = Media::new(core.clone(), media_cfg).expect("media domain");
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
         let wallet = Wallet::new(core.clone(), identity.clone(), WalletConfig::default()).expect("wallet domain");
         let video = Video::new(core.clone(), identity.clone(), VideoConfig::default()).expect("video domain");
-        let live = Live::new(core.clone(), identity.clone(), cfg, wallet.clone(), media.ffmpeg()).expect("live domain");
+        let live = Live::new(core.clone(), identity.clone(), cfg, wallet.clone(), media.clone()).expect("live domain");
         let router = live.register(
             video.register(wallet.register(stamp.register(social.register(media.register(identity.register(router)))))),
         );

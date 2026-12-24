@@ -2,12 +2,19 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, isNotFound, toDate, toMillis } from "@tokuly/api";
 import { offers } from "@tokuly/core/actions";
-import { labelMeta, mayNamePlace, placeQueries, visibilityKey } from "@tokuly/core/places";
+import {
+  friendsAt,
+  labelMeta,
+  mayNamePlace,
+  placeQueries,
+  visibilityKey,
+} from "@tokuly/core/places";
 import {
   Bookmark,
   BookmarkCheck,
   EllipsisVertical,
   MapPinCheck,
+  MapPinned,
   Navigation,
   Pencil,
   Trash2,
@@ -37,7 +44,7 @@ import { circlePolygon, GeoLayer, MapFrame, Pin, useIsDark, zoomForRadius } from
 import { accountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { compactAge, compactDuration, distanceMeters } from "#/lib/format";
+import { compactAge, compactDuration } from "#/lib/format";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -55,8 +62,6 @@ import { CheckInDialog } from "./check-in-dialog";
 import { GazetteerCredit } from "./credit";
 import { PlaceBubble } from "./place-row";
 
-/** A friend counts as "here now" while their pin is this fresh. */
-const HERE_FRESHNESS_MS = 15 * 60_000;
 const KNOWN_BADGES = ["GOOD_FOR_GROUPS", "BEST_FRIENDS_HANG_HERE", "LOYAL_REGULARS"];
 
 /** `/places/<id>`: everything about one place, as far as the viewer may know it. */
@@ -180,6 +185,15 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             className="sticker h-64 rounded-card lg:h-[calc(100dvh-9rem)]"
           >
             <PlaceOnMap place={place} />
+            <Link
+              to="/map"
+              search={{ place: place.id }}
+              className="pressable sticker-sm absolute top-3 right-3 z-10 inline-flex h-10 items-center gap-2 rounded-full bg-surface px-4 text-sm font-bold"
+              data-testid="place-show-on-map"
+            >
+              <MapPinned className="size-4" aria-hidden />
+              {t("map:actions.showOnMap")}
+            </Link>
           </MapFrame>
         </div>
 
@@ -454,19 +468,9 @@ function FriendsHere({ place }: { place: geo.Place }) {
     retry: false,
   });
   const friends = useQuery({ queryKey: FRIENDS_KEY, queryFn: loadFriends, staleTime: 60_000 });
-  const center = toLatLng(place.center);
-  if (!center) return null;
-  const now = Date.now();
-  const here = (locations.data?.locations ?? []).filter(
-    (location) =>
-      location.position &&
-      location.precision === geo.GhostMode.PRECISE &&
-      !location.sharingPaused &&
-      now - toMillis(location.recordedAt) <= HERE_FRESHNESS_MS &&
-      distanceMeters(center, location.position) <= (place.radiusMeters || 100),
-  );
-  const users = here.flatMap((location) => {
-    const user = friends.data?.find((friend) => friend.user?.id === location.userId)?.user;
+  const here = friendsAt(place, locations.data?.locations ?? [], Date.now());
+  const users = here.flatMap((userId) => {
+    const user = friends.data?.find((friend) => friend.user?.id === userId)?.user;
     return user ? [user] : [];
   });
   if (users.length === 0) return null;

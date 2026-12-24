@@ -37,6 +37,7 @@ mod account_svc;
 pub mod age;
 pub mod answers;
 mod auth_svc;
+pub mod birthdate;
 pub mod birthdays;
 pub mod bots;
 pub mod challenge;
@@ -266,7 +267,7 @@ impl Identity {
         me.email_verification_required = self.held_unverified(user);
         // A bot agrees to nothing: its owner did.
         me.terms_agreement_required = !user.bot && (user.terms_agreed_version.max(0) as u32) < self.cfg.terms_version;
-        me.extras = self.own_extras(user.id, user.birthdate).await?.into();
+        me.extras = self.own_extras(user.id, user.birthdate_shown).await?.into();
         if let Some(owner) = user.bot_owner_id {
             me.bot_owner = users::summary(&self.core, owner).await?.into();
         }

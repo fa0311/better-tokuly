@@ -18,7 +18,6 @@ use crate::{
     access_blocks::Attempt,
     mailer::SecurityNotice,
     maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
-    moderation::BirthdateFrom,
     session_source::AccountChanged,
     settings, totp,
     users::{self, UserRow},
@@ -358,15 +357,65 @@ impl AccountService for Identity {
             // An answer under the minimum age is stored as well: the account
             // is then too young, and cannot answer again.
             let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
-            let mut tx = core.db.begin().await?;
-            let stored = self.store_birthdate_on(&mut tx, user_id, birthdate, BirthdateFrom::Owner).await?;
-            tx.commit().await?;
-            self.account_changed(stored.changed).await;
+            self.give_birthdate(user_id, birthdate).await?;
             let user = users::get(core, user_id).await?;
             let me = self.me(&user).await?;
             ok(SetBirthdateResponse {
                 settings: settings::settings_from_json(&user.privacy, &user.appearance).into(),
                 me: me.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn get_birthdate(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, GetBirthdateRequest>,
+    ) -> ServiceResult<GetBirthdateResponse> {
+        handle(async {
+            let state = self.birthdate_state(ctx.user_id()?).await?;
+            ok(GetBirthdateResponse { state: state.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn preview_birthdate_change(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, PreviewBirthdateChangeRequest>,
+    ) -> ServiceResult<PreviewBirthdateChangeResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
+            let (route, limits) = self.preview_birthdate(user_id, birthdate).await?;
+            ok(PreviewBirthdateChangeResponse {
+                route: BirthdateChangeRoute::from(route).into(),
+                limits: limits.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn change_birthdate(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ChangeBirthdateRequest>,
+    ) -> ServiceResult<ChangeBirthdateResponse> {
+        handle(async {
+            let user_id = ctx.user_id()?;
+            let core = &self.core;
+            core.cache.rate_limit(&format!("change-birthdate:{user_id}"), 10, Duration::from_secs(3600)).await?;
+            let birthdate = users::validate_birthdate(request.birthdate, 0, Utc::now().date_naive())?;
+            let route = self.change_birthdate(user_id, birthdate, request.reason).await?;
+            let user = users::get(core, user_id).await?;
+            ok(ChangeBirthdateResponse {
+                route: BirthdateChangeRoute::from(route).into(),
+                state: self.birthdate_state(user_id).await?.into(),
+                settings: settings::settings_from_json(&user.privacy, &user.appearance).into(),
+                me: self.me(&user).await?.into(),
                 ..Default::default()
             })
         })

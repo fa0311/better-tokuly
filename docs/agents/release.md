@@ -49,6 +49,12 @@ what counts.
   For a server from before `models`: an `API_MEM_LIMIT` raised for the cut-out goes back to its default and the value
   moves to `MODELS_MEM_LIMIT`, the GPU of `compose.gpu.yaml` is reserved for `models` instead of `api`, and a
   directory of the news ranker mounted into `api` is mounted into `models`. The weights stay in their volume.
+- A release that raises the ladder's version (`VERSION` in `backend/crates/media/src/process/ladder.rs`) changes how
+  videos are encoded: the notes say so, and that older videos keep their renditions until the owner runs
+  `docker compose exec worker tokuly reprocess start` (`--above 1080` for the large ones alone). Give the cost with it: per thousand
+  one-minute videos about 10 hours for 1080p and 45 for 4K on a server with a card, and room for the new renditions beside
+  the old ones for a day (140 and 740 GB). It needs no quiet hours, since uploads go first
+  ([`hardware.md`](../operate/hardware.md#encoding-older-videos-again)). The first release with it counts every video before it as older.
 - The first release with partitioned events (one entity's events in order): its worker also works off what the
   release before had published (`drain_unpartitioned` in `backend/crates/core/src/events/drain.rs`), so all roles of
   the server are updated together. Nothing is lost or handled twice while both run: a row both relays publish has one

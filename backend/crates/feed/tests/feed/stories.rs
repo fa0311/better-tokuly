@@ -145,7 +145,7 @@ async fn reels_group_friends_recent_located_activity() {
     // Someone with no friends and no stories.
     let lonely = stories(&ctx, &stranger).await;
     assert!(lonely.reels.is_empty());
-    assert_eq!(item_ids(lonely.my_reel.as_option().unwrap()).len(), 1, "their own public located entry is their reel");
+    assert!(!lonely.my_reel.is_set(), "no friend sees their entry on the map: there is no reel to show them");
 
     // Signed-in users only.
     let anonymous =

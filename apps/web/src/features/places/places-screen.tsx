@@ -384,6 +384,7 @@ function SearchResult({
   if (result.place) {
     return (
       <PlaceRow
+        onMap
         place={result.place}
         subtitle={
           [result.address || result.place.address, distance].filter(Boolean).join(" · ") ||

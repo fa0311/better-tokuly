@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { View } from "react-native";
+import type { OpensOnMap } from "./open";
 import { HappeningLines } from "./row";
 import { useHappenings } from "./store";
 
@@ -11,13 +12,11 @@ import { useHappenings } from "./store";
 export function HappeningsPanel({
   ids,
   onEmpty,
-  onReel,
+  ...opens
 }: {
   ids: readonly string[] | undefined;
   onEmpty(): void;
-  /** Something without a screen of its own plays in this person's reel. */
-  onReel(userId: string): void;
-}) {
+} & OpensOnMap) {
   const { shown } = useHappenings((state) => state.layer);
   const things = ids ? shown.filter((thing) => ids.includes(thing.id)) : shown;
   const empty = things.length === 0;
@@ -26,7 +25,7 @@ export function HappeningsPanel({
   }, [empty, onEmpty]);
   return (
     <View testID="happenings-panel">
-      <HappeningLines things={things} onReel={onReel} />
+      <HappeningLines things={things} {...opens} />
     </View>
   );
 }

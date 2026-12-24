@@ -4,12 +4,11 @@ import { happenedAt, happenedQuery, type Spot } from "@tokuly/core/happenings";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { LoadFailed, Spinner } from "#/components/page";
-import { useFriendStreams } from "#/features/live/data";
-import { useMe } from "#/features/session/store";
-import { useStoryTray } from "#/features/stories/data";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
+import type { OpensOnMap } from "../happenings/open";
 import { HappeningLines } from "../happenings/row";
+import { useStanding } from "../happenings/standing";
 
 const happeningClient = () => api().service(feed.HappeningService);
 
@@ -17,19 +16,12 @@ const happeningClient = () => api().service(feed.HappeningService);
  * What happened here: the viewer's friends' things and their own, as the server's list gives them
  * to this viewer (`@tokuly/core/happenings`). Nothing else says anything here, not even a number.
  */
-export function HappenedHere({ spot, onReel }: { spot: Spot; onReel(userId: string): void }) {
+export function HappenedHere({ spot, ...opens }: { spot: Spot } & OpensOnMap) {
   const { t } = useTranslation("map");
-  const viewerId = useMe()?.user?.id ?? "";
+  const standing = useStanding();
   const now = useNow();
   const read = useQuery(happenedQuery(happeningClient, spot));
-  const streams = useFriendStreams();
-  const stories = useStoryTray();
-  const things = happenedAt(
-    spot,
-    read.data ?? [],
-    { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] },
-    now,
-  );
+  const things = happenedAt(spot, read.data ?? [], standing, now);
   return (
     <View className="gap-1.5">
       <Text accessibilityRole="header" className="text-xs font-black text-ink-soft">
@@ -51,7 +43,7 @@ export function HappenedHere({ spot, onReel }: { spot: Spot; onReel(userId: stri
             </View>
           </View>
         ) : (
-          <HappeningLines things={things} onReel={onReel} />
+          <HappeningLines things={things} {...opens} />
         )}
       </View>
     </View>

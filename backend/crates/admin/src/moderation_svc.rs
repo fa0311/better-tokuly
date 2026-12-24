@@ -41,6 +41,40 @@ impl Admin {
         );
         Ok(())
     }
+
+    /// The reported account of a case about one, or `NOT_AN_ACCOUNT`.
+    pub(crate) fn account_to_look_into(&self, case: &CaseRow) -> AppResult<Uuid> {
+        ensure!(
+            case.subject_type == SubjectType::SUBJECT_TYPE_USER as i32,
+            invalid,
+            "NOT_AN_ACCOUNT",
+            "this case is about content, not an account"
+        );
+        Ok(case.subject_id)
+    }
+
+    /// Whether `staff` may look at what the account of `case` shows nobody.
+    pub(crate) async fn may_look_into(&self, staff: &Staff, case: &CaseRow) -> AppResult<()> {
+        // A moderator who is the reported account takes no look past its audiences.
+        Self::refuse_own_case(staff, case)?;
+        // Nor one who reported it: filing a report must not open anyone's
+        // account to the reporter.
+        let reported_it: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM moderation_reports WHERE case_id = $1 AND reporter_id = $2)",
+        )
+        .bind(case.id)
+        .bind(staff.id)
+        .fetch_one(&self.core.db)
+        .await?;
+        ensure!(
+            !reported_it,
+            denied,
+            "CONFLICT_OF_INTEREST",
+            "you reported this account; another moderator has to look"
+        );
+        ensure!(case.is_open(), precondition, "CASE_CLOSED", "the case is resolved; reopen it to look again");
+        Ok(())
+    }
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -141,35 +175,26 @@ impl ModerationService for Admin {
         handle(async {
             let staff = Staff::moderator(&ctx)?;
             let case = self.case(parse_id(request.case_id)?).await?;
-            ensure!(
-                case.subject_type == SubjectType::SUBJECT_TYPE_USER as i32,
-                invalid,
-                "NOT_AN_ACCOUNT",
-                "this case is about content, not an account"
-            );
-            // A moderator who is the reported account takes no look past its audiences.
-            Self::refuse_own_case(&staff, &case)?;
-            // Nor one who reported it: filing a report must not open anyone's
-            // profile book to the reporter.
-            let reported_it: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM moderation_reports WHERE case_id = $1 AND reporter_id = $2)",
-            )
-            .bind(case.id)
-            .bind(staff.id)
-            .fetch_one(&self.core.db)
-            .await?;
-            ensure!(
-                !reported_it,
-                denied,
-                "CONFLICT_OF_INTEREST",
-                "you reported this account; another moderator has to look"
-            );
-            ensure!(case.is_open(), precondition, "CASE_CLOSED", "the case is resolved; reopen it to look again");
+            self.account_to_look_into(&case)?;
+            self.may_look_into(&staff, &case).await?;
             // On record before anything is shown.
             Audit::by(&staff, "case.profile_viewed").case(&case).record(&self.core.db).await?;
             let extras = self.identity.extras_for_moderation(case.subject_id).await?;
             let user = tokuly_identity::summary(&self.core, case.subject_id).await?;
             ok(GetReportedProfileResponse { user: user.into(), extras: extras.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn get_case_birthdate(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, GetCaseBirthdateRequest>,
+    ) -> ServiceResult<GetCaseBirthdateResponse> {
+        handle(async {
+            let staff = Staff::moderator(&ctx)?;
+            let case = self.case(parse_id(request.case_id)?).await?;
+            ok(GetCaseBirthdateResponse { changes: self.case_birthdate(&staff, &case).await?, ..Default::default() })
         })
         .await
     }
@@ -321,6 +346,14 @@ impl ModerationService for Admin {
             let case = self.lock_case(&mut tx, case_id).await?;
             Self::refuse_own_case(&staff, &case)?;
             ensure!(!case.is_open(), precondition, "CASE_NOT_RESOLVED", "only resolved cases can be reopened");
+            // Its decision was carried out: the person asks again, or a
+            // moderator corrects the date.
+            ensure!(
+                !case.is_birthdate_request(),
+                precondition,
+                "ACTION_NOT_APPLICABLE",
+                "a decided change of a birthdate is not opened again"
+            );
             // Only one case per subject may be open; reports that arrived
             // since the resolution already opened a newer one.
             let superseded: bool =

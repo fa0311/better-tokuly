@@ -2,11 +2,11 @@
 // Opens a page of the running web app in Chrome (WebGL on the machine's GPU when
 // it has room, software otherwise, so the map renders everywhere), optionally signed in, and saves a screenshot.
 //
-//   node tools/dev/shot.mjs --url /map --out /tmp/map.png --user alice --signup
+//   node tools/dev/shot.mjs --url /map --out test-results/map.png --user alice --signup
 //
 // Options:
 //   --url <path|url>      page to open (paths are relative to --base)
-//   --out <file.png>      where to save the screenshot
+//   --out <file.png>      where to save the screenshot (in your checkout: `/tmp` is everybody's)
 //   --base <origin>       web app origin (default $TOKULY_WEB_URL or http://localhost:3000)
 //   --user <handle>       sign in as this user first (session cached in .dev/browser/)
 //   --password <pw>       password for --user (default "correct horse battery")
