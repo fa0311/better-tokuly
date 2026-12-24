@@ -51,8 +51,9 @@ is not enough, agents forget it.
   change. Do not wait for GitHub Actions. Write a test where a wrong result harms someone or cannot be seen by
   looking (the risky areas, every refusal, two requests at once, deletion); not a spec or a flow for every
   ordinary screen.
-- **Nothing a person entered is deleted without the owner**: a migration or a job that would drop or clear
-  people's data stops there; report it. Keep the rule by withholding at read where that is possible.
+- **Migrate as far as possible; drop what a removed requirement left behind**: a breaking change carries the
+  existing data over. Tables, columns and rows that only a removed requirement needed are dropped in the same
+  change. A migration that would clear what people entered for a feature that stays stops there; report it.
 - **A screen is watched working before it is done**: open the changed screen once, on the emulator for the app
   and at phone width in a browser for the web, do its main action and one failure, and look at the screenshot;
   say what you saw in the pull request. Type checks and unit tests do not show a button under the keyboard, a

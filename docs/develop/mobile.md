@@ -21,8 +21,8 @@ is its own duty:
 - **A write belongs to the account that tapped**, by default: the query client binds every mutation to it
   ([`apps/mobile/README.md`](../../apps/mobile/README.md#writes)), and `asAccount`
   (`features/session/as-account.ts`) does for a write without one. Once another account has taken over it is not
-  sent, and its answer or refusal is dropped instead of applied to the next account. Every mutation has a test that switches
-  accounts mid-request.
+  sent, and its answer or refusal is dropped instead of applied to the next account. The binding is tested once, in the query client; a feature
+  adds a test of its own only for a write that goes around it (`asAccount`).
 - **Leave in `lifecycle.ts`.** `beforeLeave(account)` runs while the leaving account's session
   still works: stop sending, wait for what is in flight, tell the server. A hook has three
   seconds (`LEAVE_TIMEOUT_MS`); after that the account leaves anyway and the hook goes on under

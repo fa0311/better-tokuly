@@ -27,13 +27,10 @@ request which items led to a change.
    test that fires as many concurrent calls as the test pool has connections, from one account.
 2. **No rate limit on something one account can repeat to hurt others or the server**: anything that
    notifies someone, sends a push, writes a row per call, fans out, or is expensive to compute.
-3. **What someone sees changes with another account's state, and that tells them something.** When an
-   account is suspended, deleted, blocked or changes a setting, what moves in other people's lists, counts,
-   rankings, search results and exports? If a feature hides who did something (anonymous authors, secret
-   voters, hidden members, ghost mode), nothing visible to the other side may move with that account's
-   state. The same for errors: two different errors, or one before and another after a charge, answer a
-   yes/no question about someone for free.
-   This is about what a feature promises to hide. What a person can see by looking at their own lists is not
+3. **An anonymous feature keeps its author hidden.** Where a feature promises that nobody learns who did
+   something (an anonymous question, a secret vote), nothing the other side sees may move with that one
+   account's state: not a list, a count or an error that differs. This holds for those features only; it is
+   not a rule for ghost mode, counts, rankings or ordinary errors. What a person can see by looking at their own lists is not
    a leak, and a fix here passes the [security bar](../../agents/review.md#the-security-bar) first.
 4. **An action that removes the handle the victim needs.** If the sender can withdraw, delete, edit or leave
    and the recipient then cannot block, mute or report what they received, harassment is free. Blocking and
@@ -47,8 +44,8 @@ request which items led to a change.
    really run concurrently (`tokio::join!`, `futures::future::join_all`).
 7. **Staff powers used on oneself.** A moderator or admin RPC that reveals hidden information refuses when
    the staff member is a party to the item.
-8. **Small groups defeat anonymity.** "Anonymous among friends" with one friend is not anonymous; an
-   aggregate over one person is that person's value. Such features have a minimum group size.
+8. **An aggregate over one person is that person's value.** A result that is meant to hide who voted is not
+   shown while only one person has.
 9. **Retention and purge clocks.** A purge that counts from creation instead of removal deletes evidence the
    moment the owner removes something old, and a report filed just before cannot be acted on.
 10. **Events arrive at least once, and in order only per key.** Every consumer gives the same result when an
