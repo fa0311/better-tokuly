@@ -54,6 +54,7 @@ import { Byline, ThreadFlags } from "./parts";
 import { PollCard } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { MoreButton, ReplyMenu, ThreadMenu } from "./post-menu";
+import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
@@ -64,6 +65,7 @@ export function ThreadScreen({ handle, threadId }: { handle: string; threadId: s
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const c = useCommunity(handle).data;
+  useCommunitySubject(c);
   useCommunityTopic(c, canRead(c ?? undefined, useMe()?.roles));
   const query = useThread(threadId);
   const thread = query.data;

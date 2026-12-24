@@ -11,7 +11,7 @@ import { HangoutForm } from "#/features/spaces/hangout-form";
 import { useCreate } from "./store";
 
 /**
- * The create sheet and the one form without a screen of its own, over any tab. Nothing is read
+ * The create sheet and the one form without a screen of its own, over any page. Nothing is read
  * before the first press.
  */
 export function CreateHost() {
@@ -26,13 +26,13 @@ function CreateSheet() {
   const { t } = useTranslation("common");
   const { open, subject } = useCreate();
   const [startingHangout, setStartingHangout] = useState(false);
-  const { here, friend } = subject;
+  const { here, friend, community, note } = subject;
   const today = useMomentToday().data;
   const hangouts = useHangouts().data?.hangouts;
   const most = useSpacesConfig().data?.maxHangouts;
   const { front } = offers(
     "me",
-    { here, friend: friend && { id: friend.id, handle: friend.handle } },
+    { here, community, friend: friend && { id: friend.id, handle: friend.handle } },
     {
       today,
       hangouts:
@@ -43,7 +43,7 @@ function CreateSheet() {
     { surface: "createSheet", client: "app" },
   );
   const actions = useSlotActions(front, {
-    note: () => router.push(composeHref(here && placeParams(here))),
+    note: () => router.push(composeHref({ ...note, ...(here && placeParams(here)) })),
     story: () => router.push("/stories/new"),
     checkIn: () => router.push("/places/check-in" as Href),
     hangout: () => setStartingHangout(true),

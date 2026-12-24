@@ -2,7 +2,7 @@ import i18n from "#/lib/i18n";
 import type { ScreenEntry } from "#/seams/screens";
 
 export default [
-  { name: "chat/[id]/index", options: () => ({ headerShown: false }) },
+  { name: "chat/[id]/index", covers: true, options: () => ({ headerShown: false }) },
   { name: "chat/[id]/info", options: () => ({ title: i18n.t("chat:panel.info") }) },
   { name: "chat/[id]/invites/index", options: () => ({ title: i18n.t("chat:invite.title") }) },
   { name: "chat/[id]/invites/[invite]", options: () => ({ title: i18n.t("chat:invite.title") }) },
@@ -13,7 +13,7 @@ export default [
   { name: "chat/[id]/search", options: () => ({ title: i18n.t("chat:panel.search") }) },
   { name: "chat/calls", options: () => ({ title: i18n.t("chat:calls.history") }) },
   { name: "chat/join/[code]", options: () => ({ title: i18n.t("chat:invite.title") }) },
-  { name: "debug-ring", options: () => ({ title: "debug-ring" }) },
+  { name: "debug-ring", covers: true, options: () => ({ title: "debug-ring" }) },
   {
     name: "new-chat",
     options: () => ({ title: i18n.t("chat:new.title"), presentation: "modal" }),

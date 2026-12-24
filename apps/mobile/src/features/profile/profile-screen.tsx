@@ -22,6 +22,7 @@ import {
   ProfileOwnerOnly,
   ProfileTabs,
 } from "#/components/profile";
+import { useCreateSubject } from "#/features/create/store";
 import { ActionButtons, ActionMain, useSlotActions } from "#/features/engagement/action-tiles";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useFriendActions } from "#/features/friends/actions";
@@ -73,6 +74,7 @@ function PersonProfile({
   const { t, i18n } = useTranslation("profile");
   const { colors } = useTheme();
   const { isSelf, isFriend } = relationshipOf(profile);
+  useCreateSubject(() => (isFriend ? { friend: user } : {}));
   const banner = useOwnPicture(profile.banner, isSelf);
   const blocked = profile.relationship === identity.Relationship.BLOCKED;
   const stats = profile.stats;

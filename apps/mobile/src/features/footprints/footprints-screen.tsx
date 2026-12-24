@@ -20,6 +20,7 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useAccountTimeZone } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
+import { openTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { profileClient } from "#/lib/api";
@@ -106,7 +107,7 @@ function MyFootprints() {
           title={t("empty.title")}
           body={t("empty.body")}
           action={
-            <Button variant="lime" onPress={() => router.navigate("/map")}>
+            <Button variant="lime" onPress={() => openTab("map")}>
               {t("empty.action")}
             </Button>
           }

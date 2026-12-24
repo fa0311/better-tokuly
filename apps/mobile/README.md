@@ -32,7 +32,7 @@ and map-asset paths to the dev API: on an Android device or emulator run `adb re
 ## Layout
 
 ```
-app/                 Expo Router routes, thin: (auth) signed out, (app) signed in, (app)/(tabs)
+app/                 Expo Router routes, thin: (auth) signed out, (app) signed in, (app)/(pages)/(tabs)
 src/features/<area>/ one folder per product area: screens, components, hooks, stores
 src/seams/           where features plug into the app (below)
 src/platform/        the device: secure storage, install ID, location and the background task, file transfers
@@ -79,8 +79,8 @@ search finds all of them from the same lists (`src/features/search/in-app.ts`).
 What a person can do with a thing is data beside it (`@tokuly/core/actions`), drawn by `ActionTiles`,
 `ActionButtons` and `ActionMain` of `features/engagement/action-tiles`; for a person, through `useFriendActions` of
 `features/friends/actions`.
-The create button beside the tabs opens everything one can make (`features/create`); a tab that is about something
-(the map) says what with `useCreateSubject`, so that what is made from it starts with that.
+The create button beside the tabs opens everything one can make (`features/create`); a page that is about something
+(the map, a friend, a community) says what with `useCreateSubject`, so that what is made from it starts with that.
 Otherwise a feature never edits the tab bar, the signed-in layout, the settings screen, the profile
 screen, the push targets or the session code. It adds a file with a fixed name to its own folder and
 default-exports what it contributes; `src/seams/*` collects the files (each type is documented
@@ -88,8 +88,8 @@ there). Two features can be built side by side without touching the same file.
 
 | file in `src/features/<area>/` | default export | what it does |
 |---|---|---|
-| `tabs.tsx` | `TabEntry[]` | a tab; its route is `app/(app)/(tabs)/<name>.tsx` |
-| `screens.ts` | `ScreenEntry[]` | how its routes under `app/(app)/` are presented: title, modal, no header |
+| `tabs.tsx` | `TabEntry[]` | a tab; its route is `app/(app)/(pages)/(tabs)/<name>.tsx` |
+| `screens.ts` | `ScreenEntry[]` | how its routes are presented: title, modal, no header, and whether one covers the tab bar (`covers`: its file lies in `app/(app)/`; every other page ends above the bar and lies in `app/(app)/(pages)/`) |
 | `links.ts` | `LinkTarget[]` | which of the server's paths (notifications, pushes) open which of its screens |
 | `link-actions.tsx` | `LinkActions` | what can be done with the area's things from their card in a conversation |
 | `settings-rows.ts` | `SettingsRow[]` | how the app opens pages of the settings (`SETTINGS_PAGES` has their names, groups and words) |

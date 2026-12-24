@@ -15,7 +15,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), back: jest.fn(), dismissTo: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
 }));
 
 const user = (id: string, name: string) => ({ id, handle: id, displayName: name });
@@ -208,7 +208,7 @@ describe("a group's info", () => {
     expect(screen.getByText("放課後メンバーを退出する？")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("leave-conversation-ok"));
     await waitFor(() => expect(sent).toEqual(['leaveConversation {"conversationId":"g1"}']));
-    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/chats"));
+    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith("/chats"));
     expect(said).toHaveBeenCalledWith("グループを退出したよ");
   });
 
@@ -277,7 +277,7 @@ describe("a change answered after an account switch", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     await act(async () => {});
     expect(said).not.toHaveBeenCalled();
-    expect(router.dismissTo).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 });
 

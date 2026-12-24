@@ -17,7 +17,7 @@ jest.mock("#/lib/api", () => ({
   profileClient: jest.fn(),
 }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
+  router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
 }));
 jest.mock("../bot", () => ({ TalkToBotCard: () => null }));
 

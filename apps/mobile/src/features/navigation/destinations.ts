@@ -23,8 +23,11 @@ export function isNative(path: string): boolean {
   return !hrefOf(path).startsWith("/web?");
 }
 
-/** The routes of the tab bar (`app/(app)/(tabs)`): they sit under every pushed screen. */
+/** The routes of the tab bar (`app/(app)/(pages)/(tabs)`): `openTab` leads to one. */
 const TAB_ROUTES: ReadonlySet<string> = new Set(["/map", "/chats", "/notes", "/shorts", "/me"]);
+
+/** Whether an address of the app is a tab's. */
+export const isTabRoute = (path: string) => TAB_ROUTES.has(path);
 
 /** The tab a path stands for, if it is one. */
 export function tabOf(path: string): string | undefined {

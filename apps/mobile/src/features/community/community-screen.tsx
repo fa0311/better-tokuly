@@ -32,6 +32,7 @@ import { CommunityActions } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
 import { CommunityIcon, CommunityMissing } from "./parts";
+import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
 type Tab = "boards" | "news" | "about";
@@ -40,6 +41,7 @@ type Tab = "boards" | "news" | "about";
 export function CommunityScreen({ handle }: { handle: string }) {
   const query = useCommunity(handle);
   const c = query.data;
+  useCommunitySubject(c);
   const readable = canRead(c ?? undefined, useMe()?.roles);
   useCommunityTopic(c, readable);
 

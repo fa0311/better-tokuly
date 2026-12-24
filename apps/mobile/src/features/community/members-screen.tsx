@@ -16,6 +16,7 @@ import { useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useMembers } from "./data";
 import { MemberMenu } from "./member-menu";
 import { CommunityMissing, RoleChip, useWhen } from "./parts";
+import { useCommunitySubject } from "./subject";
 
 const R = community.MemberRole;
 
@@ -32,6 +33,7 @@ export function MembersScreen({ handle }: { handle: string }) {
   const { colors } = useTheme();
   const query = useCommunity(handle);
   const c = query.data;
+  useCommunitySubject(c);
   const roles = useMe()?.roles;
   const allowed = isMember(c ?? undefined) || isSiteModerator(roles);
   const [typed, setTyped] = useState("");

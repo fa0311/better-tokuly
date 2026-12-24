@@ -10,7 +10,7 @@ import {
   suggestionMark,
 } from "@tokuly/core/places";
 import { router } from "expo-router";
-import { FileUp, MapPin, Plus } from "lucide-react-native";
+import { FileUp, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -50,15 +50,6 @@ export function PlacesScreen() {
   const [tab, setTab] = useState<Tab>("mine");
   return (
     <Page testID="places">
-      <Button
-        testID="places-check-in"
-        variant="lime"
-        block
-        icon={<MapPin size={18} color={INK_ON_BRIGHT} />}
-        onPress={() => router.push("/places/check-in")}
-      >
-        {t("checkIn.title")}
-      </Button>
       <Tabs<Tab>
         testID="places-tab"
         items={[

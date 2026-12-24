@@ -89,8 +89,8 @@ channel and a community.
 ## Navigation
 
 - **The primary items are the same in both apps**, in the same order, with the same names and icons. On a
-  phone they are one icon-only pill at the bottom, in both apps and on every tab (each icon carries its name
-  for a screen reader); the app floats it over the map and docks it under the other tabs.
+  phone they are one icon-only pill at the bottom, in both apps (each icon carries its name for a screen
+  reader); the app floats it over the map, and every other page ends above it.
 - **ノート is the home of notes and of stories**, in both apps. It opens on ともだち; its tabs are ともだち, フォロー中,
   みんな and メンション, in that order, for everyone (`NOTES_TABS` of `@tokuly/core/notes`). The friends' stories are the
   row above ともだち and nowhere else: a story is a post of a friend, seen where their other posts are, and answered in
@@ -116,17 +116,21 @@ channel and a community.
   place, whatever the page is (a list, a conversation, a room, a studio, a staff page). A page without a bar (a
   profile under its banner, a player) has the way back at the same spot, laid over it. Moving between pages
   never moves them by a pixel.
-- **The primary items stay on screen** on every page a person scrolls or reads. Only a screen that needs the
-  bottom edge for itself takes their place on a phone: a conversation's composer, a call, a room, a camera, a
-  short opened from elsewhere. The shorts feed is a page of みる and keeps them.
+- **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
+  come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
+  a phone: a conversation (its composer), a call, a room and a hangout, a live stream and its control room, a
+  watch party, a camera (ログ's, the day's vlog, scanning a friend's code), a short opened from elsewhere, a
+  mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
+  app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
+  `ScreenEntry` (`covers`, or a modal presentation), and a test holds the list.
 - **One create button.** It belongs to the frame, not to a page: beside the primary items on a phone, on top of
   the rail on a wide screen, in the same spot on the map and everywhere else, whatever is scrolled. So it covers no
   row and no SOS, and where the primary items make room for a screen, it does too. It opens one sheet with
   everything one can make (the subject `me` of `@tokuly/core/actions`), started with what the page is about: the
   spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
   `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
-  on the plans page included; only an empty list still invites to make its first thing. (In the app a screen
-  pushed over the tabs has no create button, so there an area's page keeps the one for its own kind of thing.)
+  on the plans page included; only an empty list still invites to make its
+  first thing.
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header

@@ -39,17 +39,16 @@ export const touchLogProps: ViewProps = ENABLED
     }
   : {};
 
-/** For the tab bar's `screenListeners`: the tab pressed, and the tab shown. */
+/** For the tab bar: a tab it took, or one pressed past the long-press delay (it still opens). */
+export function logTab(kind: "tab" | "held", name: string): void {
+  if (ENABLED) log(`${kind} ${name}`);
+}
+
+/** For the tabs' `screenListeners`: the tab shown. */
 export function tabLogListeners({
   route,
 }: {
   route: { name: string };
 }): Record<string, () => void> {
-  if (!ENABLED) return {};
-  return {
-    tabPress: () => log(`tab ${route.name}`),
-    // The press lasted past the long-press delay (it still opens the tab).
-    tabLongPress: () => log(`held ${route.name}`),
-    focus: () => log(`shown ${route.name}`),
-  };
+  return ENABLED ? { focus: () => log(`shown ${route.name}`) } : {};
 }

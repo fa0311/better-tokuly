@@ -21,6 +21,7 @@ jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/friends/relation", () => ({ messageFriend: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: () => undefined,
   router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
 }));

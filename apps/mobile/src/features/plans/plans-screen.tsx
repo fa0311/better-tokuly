@@ -67,8 +67,8 @@ export function PlansScreen() {
 
 /**
  * The viewer's plans — what is coming (their own and the ones friends asked
- * them to), invitations waiting for an answer, what is over — and the way
- * to a new one.
+ * them to), invitations waiting for an answer, and
+ * what is over.
  */
 function PlanList() {
   const { t } = useTranslation(["plans", "mobile"]);
@@ -80,13 +80,6 @@ function PlanList() {
 
   return (
     <View className="gap-4">
-      <Button
-        testID="plans-new"
-        icon={<Plus size={18} color={colors["on-brand"]} />}
-        onPress={() => router.push("/plans/new")}
-      >
-        {t("plans:plan.new")}
-      </Button>
       <ChoiceChips<Filter>
         testID="plans-filter"
         label={t("plans:plan.filter.label")}
@@ -125,6 +118,17 @@ function PlanList() {
           emoji={EMPTY_EMOJI[filter]}
           title={t(`plans:plan.empty.${filter}`)}
           body={t(`plans:plan.emptyBody.${filter}`)}
+          action={
+            filter === "upcoming" && (
+              <Button
+                testID="plans-new"
+                icon={<Plus size={18} color={colors["on-brand"]} />}
+                onPress={() => router.push("/plans/new")}
+              >
+                {t("plans:plan.new")}
+              </Button>
+            )
+          }
         />
       )}
     </View>

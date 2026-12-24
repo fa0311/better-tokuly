@@ -29,6 +29,7 @@ import { itemsOf, NS, useAttendees, useCommunity, useEvent } from "./data";
 import { eventOffers, eventSubject, useEventRuns, useRsvp } from "./event-actions";
 import { MyAnswerChip, useEventTime } from "./event-parts";
 import { useJoin } from "./membership";
+import { useCommunitySubject } from "./subject";
 
 const A = community.AttendanceStatus;
 
@@ -51,6 +52,7 @@ export function EventScreen({
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const c = useCommunity(handle).data;
+  useCommunitySubject(c);
   const query = useEvent(eventId);
   const event = query.data;
   const when = useEventTime();

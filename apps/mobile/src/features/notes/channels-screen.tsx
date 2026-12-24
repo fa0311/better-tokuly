@@ -23,12 +23,12 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useCreateSubject } from "#/features/create/store";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { errorMessage, notThere } from "#/lib/errors";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { composeHref } from "./compose-href";
 import { asAccount } from "./data";
 import { NoteList } from "./note-list";
 
@@ -191,6 +191,9 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
+  useCreateSubject(() =>
+    signedIn && channel.data && !channel.data.archived ? { note: { channel: channelId } } : {},
+  );
   if (channel.isPending) return <Spinner />;
   const data = channel.data;
   // A read that failed is not "not found": it says so and can be tried again.
@@ -269,13 +272,6 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
                         : undefined
                     }
                   />
-                  <Button
-                    testID="channel-post"
-                    size="sm"
-                    onPress={() => router.push(composeHref({ channel: channelId }))}
-                  >
-                    {t("post")}
-                  </Button>
                 </View>
               )
             )}

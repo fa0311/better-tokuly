@@ -12,6 +12,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { itemsOf, NS, useCommunity, useEvents } from "./data";
 import { EventCard } from "./event-card";
+import { useCommunitySubject } from "./subject";
 
 /**
  * `/g/<handle>/events`: a community's events, the coming ones or the ones
@@ -23,6 +24,7 @@ export function EventsScreen({ handle }: { handle: string }) {
   const { colors } = useTheme();
   const query = useCommunity(handle);
   const c = query.data;
+  useCommunitySubject(c);
   const [past, setPast] = useState(false);
   const events = useEvents(c?.id ?? "", past);
   const list = itemsOf(events.data);

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
-import Me from "../../../../app/(app)/(tabs)/me";
+import Me from "../../../../app/(app)/(pages)/(tabs)/me";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("react-i18next", () => ({

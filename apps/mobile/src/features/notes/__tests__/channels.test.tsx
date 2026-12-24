@@ -4,6 +4,7 @@ import { create, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useCreate } from "#/features/create/store";
 import { api } from "#/lib/api";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
@@ -15,6 +16,7 @@ import { ChannelScreen, ChannelsScreen, NewChannelScreen } from "../channels-scr
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 jest.mock("#/features/session/store", () => ({ useMe: () => ({ user: { id: "me" } }) }));
@@ -91,8 +93,8 @@ describe("note channels", () => {
     await waitFor(() =>
       expect(written).toEqual([{ name: "follow", request: { channelId: "ch1" } }]),
     );
-    await fireEvent.press(screen.getByTestId("channel-post"));
-    expect(router.push).toHaveBeenCalledWith("/notes/compose?channel=ch1");
+    // The create button beside the tabs starts a note in the channel on screen.
+    expect(useCreate.getState().read?.()).toEqual({ note: { channel: "ch1" } });
   });
 
   it("makes a channel with a colour, and opens it", async () => {

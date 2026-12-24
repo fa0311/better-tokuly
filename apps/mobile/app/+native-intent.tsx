@@ -1,3 +1,4 @@
+import { followLink } from "#/features/navigation/tabs-under";
 import { incomingRoute } from "#/features/web/incoming";
 
 /**
@@ -5,9 +6,16 @@ import { incomingRoute } from "#/features/web/incoming";
  * 「アプリで開く」): the paths are the web's, and the features say which screen each one is
  * (`#/features/web/incoming`). Signed out, the link waits for the sign-in (`(app)/_layout`).
  */
-export function redirectSystemPath({ path }: { path: string; initial: boolean }): string {
+export function redirectSystemPath({
+  path,
+  initial,
+}: {
+  path: string;
+  initial: boolean;
+}): string | null {
   try {
-    return incomingRoute(path);
+    const route = incomingRoute(path);
+    return !initial && followLink(route) ? null : route;
   } catch {
     // Whatever arrived, the app opens: at its start.
     return "/";

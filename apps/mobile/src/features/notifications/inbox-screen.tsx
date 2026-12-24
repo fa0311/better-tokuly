@@ -9,7 +9,6 @@ import {
   type InboxFilter,
   notificationPath,
 } from "@tokuly/core/notifications";
-import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { MailCheck, Trash2, UserRound } from "lucide-react-native";
 import { useState } from "react";
@@ -23,6 +22,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { openHref } from "#/features/navigation/tabs-under";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -76,7 +76,7 @@ function Face({ entry }: { entry: notify.Notification }) {
 function open(queryClient: ReturnType<typeof useQueryClient>, entry: notify.Notification) {
   if (!entry.read) void markRead(queryClient, { ids: [entry.id] }).catch(() => {});
   const target = targetOf(notificationPath(entry.kind, entry.path));
-  if (target?.type === "screen") router.push(target.href as never);
+  if (target?.type === "screen") openHref(target.href);
   else if (target?.type === "web") void WebBrowser.openBrowserAsync(target.url);
 }
 

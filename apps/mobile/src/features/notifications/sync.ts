@@ -11,9 +11,9 @@ import {
   withRemoved,
 } from "@tokuly/core/notifications";
 import { reread } from "@tokuly/core/query";
-import { router } from "expo-router";
 import { useEffect } from "react";
 import { useLive } from "#/features/chat/live";
+import { openHref } from "#/features/navigation/tabs-under";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import {
@@ -107,7 +107,7 @@ export function useNotificationsSync(): void {
         forgetOpeningTap();
         if (tap.notificationId)
           void markRead(queryClient, { ids: [tap.notificationId] }).catch(() => {});
-        router.push(pushRoute(notificationPath(tap.kind, tap.path)) as never);
+        openHref(pushRoute(notificationPath(tap.kind, tap.path)));
       }),
     [queryClient],
   );

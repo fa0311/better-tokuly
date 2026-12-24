@@ -14,7 +14,7 @@ export default [
   { name: "circles/index" },
   // Titled by the screen with the circle's name.
   { name: "circles/[id]", options: () => ({ title: "" }) },
-  { name: "scan-friend", options: () => ({ title: i18n.t("friends:scan.title") }) },
+  { name: "scan-friend", covers: true, options: () => ({ title: i18n.t("friends:scan.title") }) },
   { name: "invite/[code]", options: () => ({ title: "" }) },
   // Titled by the screen with the person's name.
   { name: "u/[handle]/follows", options: () => ({ title: "" }) },
