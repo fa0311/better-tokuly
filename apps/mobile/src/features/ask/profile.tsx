@@ -1,9 +1,9 @@
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileLink } from "#/components/profile";
-import { useHold } from "#/components/show-together";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useAnswers, useBox } from "./data";
 import { QaCard } from "./parts";
@@ -15,7 +15,7 @@ const SHOWN = 3;
 function ProfileAskLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("ask");
   const read = useBox(isSelf ? "" : user.id);
-  useHold(read);
+  useHeld(read);
   const box = read.data;
   if (!isSelf && !box?.open) return null;
   return (

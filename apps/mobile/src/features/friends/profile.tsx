@@ -3,9 +3,9 @@ import { router } from "expo-router";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { useHeld } from "#/components/held";
 import { nameOf, UserFace } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
-import { useHold } from "#/components/show-together";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFollowSummary } from "./data";
@@ -14,17 +14,15 @@ import type { FollowListTab } from "./follows-screen";
 const openList = (handle: string, tab: FollowListTab) =>
   router.push({ pathname: "/u/[handle]/follows", params: { handle, tab } });
 
-/** Two of the header's numbers: followers and following, each opening its list. */
 /** The profile's follow numbers and relation: the card's values first, then the live summary. */
 function useProfileFollows({ profile, user }: ProfileSectionProps) {
-  const summary = useFollowSummary(user.id, summaryFromProfile(profile));
-  useHold(summary);
-  return summary.data;
+  return useFollowSummary(user.id, summaryFromProfile(profile));
 }
 
+/** Two of the header's numbers: followers and following, each opening its list. */
 function FollowStats(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
-  const summary = useProfileFollows(props);
+  const summary = useProfileFollows(props).data;
   const { user } = props;
   if (!summary) return null;
   return (
@@ -49,8 +47,10 @@ function FollowStats(props: ProfileSectionProps) {
 function FollowContext(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
-  const summary = useProfileFollows(props);
+  const { data: summary, isPlaceholderData, isFetching } = useProfileFollows(props);
   const { user, isSelf } = props;
+  // Who among one's own follows follows them comes with the summary, not with the card.
+  useHeld({ isLoading: isPlaceholderData && isFetching && !isSelf });
   if (!summary || isSelf) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);
