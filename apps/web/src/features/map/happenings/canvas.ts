@@ -29,6 +29,8 @@ export interface LayerScene {
   shown: readonly Happening[];
   sosIds: ReadonlySet<string>;
   playing: Playing | null;
+  /** How far down from the top the tabs cover the map. */
+  covered: number;
   calm: boolean;
   /** How lively motion may be; 0 draws only when something changed. */
   motion: number;
@@ -76,6 +78,7 @@ export class HappeningsCanvas {
     shown: [],
     sosIds: new Set(),
     playing: null,
+    covered: 0,
     calm: false,
     motion: 0,
     focusedKey: null,
@@ -265,7 +268,7 @@ export class HappeningsCanvas {
   }
 
   private layOut(hosts: Map<string, PinHost>, now: number): void {
-    const { shown, sosIds, calm } = this.scene;
+    const { shown, sosIds, covered, calm } = this.scene;
     this.laidOutAt = now;
     this.stale = false;
     this.drawn = layOut({
@@ -276,6 +279,7 @@ export class HappeningsCanvas {
       zoom: this.map.getZoom(),
       width: this.width,
       height: this.height,
+      covered,
       calm,
       popping: new Set(this.pops.filter(({ at }) => at <= now).map(({ id }) => id)),
     });

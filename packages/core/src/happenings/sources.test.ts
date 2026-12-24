@@ -67,6 +67,14 @@ describe("what the server lists", () => {
     ]);
   });
 
+  it("names what has no kind of its own as the server does", () => {
+    const listing = [
+      listed("geo.checkin", { kindLabel: "チェックイン" }),
+      listed("note.posted", { kindLabel: "ノート" }),
+    ];
+    expect(things(listing).map(({ called }) => called)).toEqual(["チェックイン", undefined]);
+  });
+
   it("tells a place it is about from where its person was", () => {
     const tagged = listed("note.posted", {
       where: where({ id: "p", source: common.WhereSource.NAMED_PLACE }),

@@ -115,11 +115,13 @@ interface Ground {
   own: Spot | null;
   view: MapView;
   size: { width: number; height: number };
+  /** How far down from the top the tabs cover the map. */
+  covered: number;
   pinHeight: number;
 }
 
 /** What the layer draws in this view of the map, and where. */
-function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
+function useDrawn({ pins, crowds, own, view, size, covered, pinHeight }: Ground): {
   things: Placed[];
   lines: Line[];
 } {
@@ -137,6 +139,7 @@ function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
     zoom: view.zoom,
     width: size.width,
     height: size.height,
+    covered,
     calm,
     popping: new Set(popping),
   });

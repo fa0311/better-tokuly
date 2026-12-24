@@ -36,9 +36,10 @@ export function HappeningLines({ things }: { things: readonly Happening[] }) {
 
 /** One thing that happened; a tap opens it. */
 function HappeningRow({ thing }: { thing: Happening }) {
-  const { t } = useTranslation("map");
   const open = useOpenHappening();
   const until = useUntil();
+  const { t } = useTranslation("map");
+  const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
   const viewerId = useMe()?.user?.id ?? "";
   return (
     <li className="flex items-center" data-testid="happening-row">
@@ -65,14 +66,12 @@ function HappeningRow({ thing }: { thing: Happening }) {
           <span className="line-clamp-2 text-xs font-bold text-ink-soft">
             {(thing.user
               ? [nameOf({ user: thing.user }), compactAge(thing.startedAt)]
-              : [t(`happenings.kinds.${thing.kind}`), until(thing)]
+              : [kind, until(thing)]
             )
               .filter(Boolean)
               .join(" · ")}
           </span>
-          <span className="line-clamp-2 text-sm font-black">
-            {thing.title || t(`happenings.kinds.${thing.kind}`)}
-          </span>
+          <span className="line-clamp-2 text-sm font-black">{thing.title || kind}</span>
         </span>
         {thing.picture && (
           <img src={thing.picture} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
@@ -87,7 +86,7 @@ function HappeningRow({ thing }: { thing: Happening }) {
 function OwnMenu({ thing }: { thing: Happening }) {
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const what = thing.title || t(`happenings.kinds.${thing.kind}`);
+  const what = (thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`);
   const takeOff = useMutation({
     mutationFn: () =>
       takeOffMap(queryClient, () => api().service(geo.WhereService), thing.where?.id ?? ""),

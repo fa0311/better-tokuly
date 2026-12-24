@@ -78,6 +78,8 @@ export interface LayoutInput {
   zoom: number;
   width: number;
   height: number;
+  /** How far down from the top something covers the map (the tabs): no bubble goes under it. */
+  covered: number;
   calm: boolean;
   /**
    * What pops right now, the first first: for that moment its person's pin
@@ -90,13 +92,13 @@ export interface LayoutInput {
 /**
  * Lays the layer out for one view: one thing per pin, places stacked, what
  * pops and then the most urgent in bubbles up to the budget where they do not
- * cover each other, the next as badges, and what is left not at all. Calm:
+ * cover each other and nothing covers them, the next as badges, and what is left not at all. Calm:
  * badges only, for what goes on right now (a stream, a call, a plan). Nothing
  * lies on the pin of someone with a running SOS, and nothing points at it: a pin
  * that lies under theirs, whose bubble would read as theirs, is silent too.
  */
 export function layOut(input: LayoutInput): Drawn[] {
-  const { shown, hosts, sosIds, project, zoom, width, height, calm, popping } = input;
+  const { shown, hosts, sosIds, project, zoom, width, height, covered, calm, popping } = input;
   const candidates: Drawn[] = [];
   const things = calm ? shown.filter(isRunning) : shown;
 
@@ -170,6 +172,7 @@ export function layOut(input: LayoutInput): Drawn[] {
     const roomy =
       !calm &&
       bubbles < budget &&
+      candidate.y - BUBBLE_POINTS / 2 >= covered &&
       !placed.some((other) => covers(candidate, BUBBLE_POINTS, other)) &&
       !hosts.some(
         (host) => candidate.key !== `pin:${host.id}` && hides(candidate, BUBBLE_POINTS, host),

@@ -75,7 +75,7 @@ export function listedHappenings(listing: Listing, standing: Standing): Happenin
     const mine = thing.user?.id === standing.viewerId;
     if (thing.kind === "live") {
       const stream = streams.get(subjectId);
-      if (!stream) return mine ? [{ ...thing, kind: "other" }] : [];
+      if (!stream) return mine ? [{ ...thing, kind: "other", called: activity.kindLabel }] : [];
       return [
         {
           ...thing,
@@ -107,9 +107,11 @@ function fromEntry(entry: feed.Activity): Happening | null {
   if (!actor || !where?.point || FLAGGED.has(entry.kind)) return null;
   // A trip's recap is news where it led.
   const spot = (entry.kind === "geo.trip" && where.route?.points.at(-1)) || where.point;
+  const kind = ENTRY_KINDS[entry.kind];
   return {
     id: `activity:${entry.id}`,
-    kind: ENTRY_KINDS[entry.kind] ?? "other",
+    kind: kind ?? "other",
+    called: kind ? undefined : entry.kindLabel || undefined,
     user: actor,
     at: { lat: spot.lat, lng: spot.lng },
     where: whereOf(where),

@@ -20,18 +20,21 @@ export type Panel =
   /** The things at one pin or place of the happenings layer. */
   | { kind: "happenings"; ids: string[] };
 
+/** What of the map is covered; `tabs`: from the top down to the end of the search field and the tabs, within `top`. */
+export type Side = "top" | "bottom" | "left" | "tabs";
+
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */
   stack: Panel[];
   /** Pixels of the map covered by floating chrome, per reporting element. */
-  insets: Record<string, { side: "top" | "bottom" | "left"; size: number }>;
+  insets: Record<string, { side: Side; size: number }>;
   /** Replaces whatever is open. */
   open(panel: Panel): void;
   /** Opens on top of the current panel, so "back" returns to it. */
   push(panel: Panel): void;
   back(): void;
   close(): void;
-  setInset(id: string, side: "top" | "bottom" | "left", size: number | null): void;
+  setInset(id: string, side: Side, size: number | null): void;
 }
 
 export const useMapUi = create<MapUiStore>((set) => ({

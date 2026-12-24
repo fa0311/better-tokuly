@@ -99,6 +99,30 @@ function flavorFor(style: MapStyleId, dark: boolean): Flavor {
 }
 
 /**
+ * The basemap's layers of one archive. A town hall is among its places and has no icon in its
+ * sprite: it gets the public building's.
+ */
+function basemapLayers(source: string, flavor: Flavor, language: string) {
+  return layers(source, flavor, { lang: language }).map((layer) =>
+    layer.id === "pois" && layer.type === "symbol"
+      ? {
+          ...layer,
+          layout: {
+            ...layer.layout,
+            "icon-image": [
+              "match",
+              ["get", "kind"],
+              "townhall",
+              "building",
+              layer.layout?.["icon-image"],
+            ],
+          },
+        }
+      : layer,
+  );
+}
+
+/**
  * Builds the MapLibre style (GL JS on the web, MapLibre Native on phones).
  *
  * The planet draws at every zoom: past its last zoom the map stretches it, so
@@ -114,11 +138,11 @@ export function buildMapStyle(
 ): StyleSpecification {
   const flavor = flavorFor(style, dark);
 
-  const worldLayers = layers("world", flavor, { lang: language }).map((layer) => ({
+  const worldLayers = basemapLayers("world", flavor, language).map((layer) => ({
     ...layer,
     id: `world-${layer.id}`,
   }));
-  const regionLayers = layers("region", flavor, { lang: language })
+  const regionLayers = basemapLayers("region", flavor, language)
     .filter((layer) => layer.type !== "background")
     .map((layer) => ({ ...layer, id: `region-${layer.id}` }));
 
