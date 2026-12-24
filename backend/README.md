@@ -15,6 +15,7 @@ are listed by `tokuly --help`. `tokuly demo` is a client of the API, not a role:
 proto/tokuly/<domain>/v1/<domain>.proto   API contract (repo root), one package per domain
 backend/migrations/NNNN_<domain>.sql      schema, one numbered range per domain
 backend/crates/proto                      generated messages + Connect service traits, one Cargo feature per package
+backend/crates/api-version                the version of the API (`proto/VERSION`) and which versions of clients are served
 backend/crates/core                       shared foundation: database, cache, bus, events, jobs, model calls, realtime, egress, settings
 backend/crates/testkit                    integration test harness
 backend/crates/<domain>                   one crate per domain
