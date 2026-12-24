@@ -289,8 +289,10 @@ pub(crate) async fn announce_unlocked(core: &Core, user_id: Uuid, badge: &BadgeD
 /// The badges a day earns by itself: an hour of the day, a date, the
 /// player's birthday, how many different things they did, a comeback.
 /// `previous_active_day` is the last day the player earned anything before
-/// this one.
+/// this one. Without `clock_badges` the hour, the date and the birthday
+/// earn nothing.
 pub(crate) fn day_badges(
+    clock_badges: bool,
     day: NaiveDate,
     counters: &DayCounters,
     birthdate: Option<NaiveDate>,
@@ -300,6 +302,7 @@ pub(crate) fn day_badges(
     CATALOG
         .iter()
         .filter(|badge| match badge.criterion {
+            Criterion::Hours { .. } | Criterion::Date { .. } | Criterion::Birthday if !clock_badges => false,
             Criterion::Hours { from, to } => counters.active_between(from, to),
             Criterion::Date { month, day: day_of_month } => day.month() == month && day.day() == day_of_month,
             Criterion::Birthday => birthdate.is_some_and(|born| born.month() == day.month() && born.day() == day.day()),
@@ -592,16 +595,18 @@ mod tests {
     #[test]
     fn a_day_can_earn_date_hour_and_variety_badges() {
         let early = DayCounters { hours: 1 << 6, ..Default::default() };
-        assert_eq!(keys(day_badges(date(2026, 11, 22), &early, None, None)), vec!["early_bird"]);
+        assert_eq!(keys(day_badges(true, date(2026, 11, 22), &early, None, None)), vec!["early_bird"]);
         let late = DayCounters { hours: 1 << 7, ..Default::default() };
-        assert!(day_badges(date(2026, 11, 22), &late, None, None).is_empty());
-        assert_eq!(keys(day_badges(date(2027, 1, 1), &DayCounters::default(), None, None)), vec!["new_year"]);
-        assert_eq!(keys(day_badges(date(2028, 2, 29), &DayCounters::default(), None, None)), vec!["leap_day"]);
+        assert!(day_badges(true, date(2026, 11, 22), &late, None, None).is_empty());
+        assert_eq!(keys(day_badges(true, date(2027, 1, 1), &DayCounters::default(), None, None)), vec!["new_year"]);
+        assert_eq!(keys(day_badges(true, date(2028, 2, 29), &DayCounters::default(), None, None)), vec!["leap_day"]);
         assert_eq!(
-            keys(day_badges(date(2026, 11, 22), &DayCounters::default(), Some(date(2010, 11, 22)), None)),
+            keys(day_badges(true, date(2026, 11, 22), &DayCounters::default(), Some(date(2010, 11, 22)), None)),
             vec!["birthday"]
         );
-        assert!(day_badges(date(2026, 11, 22), &DayCounters::default(), Some(date(2010, 11, 23)), None).is_empty());
+        assert!(
+            day_badges(true, date(2026, 11, 22), &DayCounters::default(), Some(date(2010, 11, 23)), None).is_empty()
+        );
 
         let mut busy = DayCounters::default();
         for source in [
@@ -613,18 +618,34 @@ mod tests {
         ] {
             busy.xp.insert(source, 4);
         }
-        assert!(day_badges(date(2026, 11, 22), &busy, None, None).is_empty());
+        assert!(day_badges(true, date(2026, 11, 22), &busy, None, None).is_empty());
         busy.xp.insert(crate::rules::Source::Study, 10);
-        assert_eq!(keys(day_badges(date(2026, 11, 22), &busy, None, None)), vec!["all_rounder"]);
+        assert_eq!(keys(day_badges(true, date(2026, 11, 22), &busy, None, None)), vec!["all_rounder"]);
+    }
+
+    #[test]
+    fn without_clock_badges_no_day_or_hour_stands_out() {
+        let early = DayCounters { hours: 1 << 6, ..Default::default() };
+        let mut day = date(2028, 1, 1);
+        while day < date(2029, 1, 1) {
+            assert!(day_badges(false, day, &early, Some(day), None).is_empty(), "{day}");
+            day = day.succ_opt().unwrap();
+        }
+        // What the player did still counts.
+        let back = day_badges(false, date(2026, 12, 25), &early, None, Some(date(2026, 10, 23)));
+        assert_eq!(keys(back), vec!["comeback"]);
     }
 
     #[test]
     fn coming_back_after_a_month_is_noticed() {
         let day = date(2026, 11, 22);
-        assert_eq!(keys(day_badges(day, &DayCounters::default(), None, Some(date(2026, 10, 23)))), vec!["comeback"]);
-        assert!(day_badges(day, &DayCounters::default(), None, Some(date(2026, 10, 24))).is_empty());
-        assert!(day_badges(day, &DayCounters::default(), None, Some(day)).is_empty());
-        assert!(day_badges(day, &DayCounters::default(), None, None).is_empty());
+        assert_eq!(
+            keys(day_badges(true, day, &DayCounters::default(), None, Some(date(2026, 10, 23)))),
+            vec!["comeback"]
+        );
+        assert!(day_badges(true, day, &DayCounters::default(), None, Some(date(2026, 10, 24))).is_empty());
+        assert!(day_badges(true, day, &DayCounters::default(), None, Some(day)).is_empty());
+        assert!(day_badges(true, day, &DayCounters::default(), None, None).is_empty());
     }
 
     #[test]

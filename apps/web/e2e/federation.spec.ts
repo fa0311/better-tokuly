@@ -88,7 +88,9 @@ test("an account elsewhere is found, followed, and its post reaches the followin
 
     await page.goto("/notes?tab=following");
     const post = page.getByTestId("remote-note").first();
-    await expect(post).toContainText("ほかのサーバーからやっほー！");
+    // As its author wrote it: Tokuly's own copy has the full-width ！, somebody's words are not changed.
+    await expect(post).toContainText("ほかのサーバーからやっほー!");
+    // As its author wrote it: Tokuly's own copy has the full-width ！, somebody's words are not changed.
     await expect(post).toContainText("ほかのサーバー");
     await expect(post).toContainText(`@bob@${fediverse.host}`);
     await expect(post).not.toContainText("alert");

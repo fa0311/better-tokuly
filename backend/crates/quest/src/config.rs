@@ -77,6 +77,13 @@ pub struct QuestConfig {
     )]
     pub live_rule_days: i64,
 
+    /// Whether being active at a certain time earns a badge: an hour of the
+    /// day, a date such as New Year's Day, the player's birthday. Turn off
+    /// only for automated tests of the apps, which would otherwise find
+    /// another badge, and its card over the screen, on some days and hours.
+    #[arg(id = "quest_clock_badges", long = "quest-clock-badges", env = "TOKULY_QUEST_CLOCK_BADGES", default_value_t = true, action = clap::ArgAction::Set)]
+    pub clock_badges: bool,
+
     /// Seconds between two recomputations of badge rarity.
     #[arg(
         id = "quest_rarity_interval_seconds",
@@ -105,6 +112,7 @@ impl Default for QuestConfig {
             streak_grace_minutes: 10,
             streak_reminder_min_days: 3,
             live_rule_days: 14,
+            clock_badges: true,
             rarity_interval_seconds: 3600,
             keyspace: String::new(),
         }

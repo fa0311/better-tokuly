@@ -137,7 +137,8 @@ impl Quest {
             let first_day =
                 profile.last_active_day.is_none_or(|last| last >= entry.day) && previous_active_day.is_none();
             self.apply(&mut tx, &mut profile, entry.day, &earned, &mut effects).await?;
-            for badge in badges::day_badges(entry.day, counters, birthdate, previous_active_day) {
+            for badge in badges::day_badges(self.cfg.clock_badges, entry.day, counters, birthdate, previous_active_day)
+            {
                 let quiet = badge.quiet || first_day;
                 if badges::award_tx_as(&mut tx, user, badge, serde_json::Value::Null, quiet).await? {
                     effects.badges.push(badge);
