@@ -4,8 +4,8 @@
 //! Three records decide, read together in one round trip to Valkey
 //! ([`SessionStates::standing`]):
 //!
-//! - `auth:session:<session>` ([`SessionRecord`]): whose it is, and whether
-//!   it was revoked;
+//! - `auth:session:<session>` ([`SessionRecord`]): whose it is, whether it
+//!   was revoked, and which rotation of its refresh token was used last;
 //! - `auth:account:<account>` ([`AccountRecord`]): the account's roles,
 //!   until when it is under the minimum age, whether it has yet to confirm
 //!   its address;
@@ -62,6 +62,9 @@ pub struct SessionRecord {
     /// The account it belongs to.
     pub user_id: Uuid,
     pub revoked: bool,
+    /// The last rotation of its refresh token that an access token was used
+    /// of ([`SessionSource::rotation_used`]).
+    pub used_rotation: i32,
 }
 
 /// An account, as its record says (read as strictly as a [`SessionRecord`]).
@@ -92,6 +95,11 @@ pub trait SessionSource: Send + Sync + 'static {
 
     /// Every session made at or before this instant is revoked.
     async fn cut_off(&self) -> AppResult<Option<Time>>;
+
+    /// The first request came with an access token issued with this rotation
+    /// of the session's refresh token: whoever asked for the rotation has its
+    /// answer. Told again until a record says so.
+    async fn rotation_used(&self, session_id: Uuid, rotation: i32) -> AppResult<()>;
 }
 
 /// What a session that is good may do.
@@ -189,8 +197,9 @@ impl SessionStates {
         format!("auth:cut-off{}", self.namespace)
     }
 
-    /// Whether `session_id` is a good session of `user_id`, and what it may do.
-    pub(crate) async fn standing(&self, user_id: Uuid, session_id: Uuid) -> Result<Standing, Refused> {
+    /// Whether `session_id` is a good session of `user_id`, and what it may
+    /// do; with its record.
+    pub(crate) async fn standing(&self, user_id: Uuid, session_id: Uuid) -> Result<(Standing, SessionRecord), Refused> {
         let keys = [self.session_key(session_id), self.cut_off_key(), self.account_key(user_id)];
         let [session_found, cut_off_found, account_found] = self.find(&keys).await;
         let (session, cut_off, account) = tokio::join!(
@@ -199,15 +208,30 @@ impl SessionStates {
             self.record(&keys[2], account_found, |source| async move { source.account(user_id).await }),
         );
         // A revocation known for certain is said even when the rest is not known.
-        let owner = owner_unless_revoked(session_id, session, cut_off)?;
-        if owner != user_id {
+        let session = unless_revoked(session_id, session, cut_off)?;
+        if session.user_id != user_id {
             return Err(Refused::Mismatch);
         }
         let account = account?.ok_or(Refused::Revoked)?;
         if account.user_id != user_id {
             return Err(Refused::Mismatch);
         }
-        Ok(Standing::of(account, Utc::now()))
+        Ok((Standing::of(account, Utc::now()), session))
+    }
+
+    /// Tells the source that a rotation's answer arrived. When that fails the
+    /// request goes on: the next one tells it again.
+    pub(crate) async fn rotation_used(&self, session_id: Uuid, rotation: i32) {
+        let Some(source) = self.source.read().clone() else { return };
+        let told = async {
+            let _permit = self.asking.acquire().await;
+            source.rotation_used(session_id, rotation).await
+        };
+        match tokio::time::timeout(SOURCE_TIMEOUT, told).await {
+            Ok(Ok(())) => self.forget_sessions(&[session_id]).await,
+            Ok(Err(e)) => tracing::warn!(error = %e, "a rotation's first use could not be stored"),
+            Err(_) => tracing::warn!("a rotation's first use could not be stored in time"),
+        }
     }
 
     /// Whether `session_id` was revoked (or is gone).
@@ -218,7 +242,7 @@ impl SessionStates {
             self.record(&keys[0], session_found, |source| async move { source.session(session_id).await }),
             self.record(&keys[1], cut_off_found, |source| async move { source.cut_off().await }),
         );
-        match owner_unless_revoked(session_id, session, cut_off) {
+        match unless_revoked(session_id, session, cut_off) {
             Ok(_) => Ok(false),
             Err(Refused::Unverifiable) => Err(Refused::Unverifiable),
             Err(_) => Ok(true),
@@ -287,19 +311,19 @@ impl SessionStates {
     }
 }
 
-/// Whose session it is, by its record and the cut-off.
-fn owner_unless_revoked(
+/// The session's record, unless that or the cut-off says that it was revoked.
+fn unless_revoked(
     session_id: Uuid,
     session: Result<Option<SessionRecord>, Refused>,
     cut_off: Result<Option<Time>, Refused>,
-) -> Result<Uuid, Refused> {
+) -> Result<SessionRecord, Refused> {
     match (&session, &cut_off) {
         (Ok(None | Some(SessionRecord { revoked: true, .. })), _) => return Err(Refused::Revoked),
         (_, Ok(Some(cut_off))) if made_by(session_id, *cut_off) => return Err(Refused::Revoked),
         _ => {}
     }
     cut_off?;
-    session?.map(|session| session.user_id).ok_or(Refused::Revoked)
+    session?.ok_or(Refused::Revoked)
 }
 
 /// Whether a session was made at or before `cut_off`, by its UUIDv7 ID (to

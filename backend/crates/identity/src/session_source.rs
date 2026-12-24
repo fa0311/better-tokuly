@@ -82,12 +82,16 @@ pub(crate) struct Source(pub(crate) Identity);
 #[async_trait]
 impl SessionSource for Source {
     async fn session(&self, session_id: Uuid) -> AppResult<Option<SessionRecord>> {
-        let row: Option<(Uuid, bool)> =
-            sqlx::query_as("SELECT user_id, revoked_at IS NOT NULL FROM sessions WHERE id = $1")
-                .bind(session_id)
-                .fetch_optional(&self.0.core.db)
-                .await?;
-        Ok(row.map(|(user_id, revoked)| SessionRecord { user_id, revoked }))
+        // The first token of a session came from no rotation that could be repeated.
+        let row: Option<(Uuid, bool, i32)> = sqlx::query_as(
+            "SELECT user_id, revoked_at IS NOT NULL,
+                    CASE WHEN rotation_used_at IS NULL THEN GREATEST(rotation - 1, 0) ELSE rotation END
+             FROM sessions WHERE id = $1",
+        )
+        .bind(session_id)
+        .fetch_optional(&self.0.core.db)
+        .await?;
+        Ok(row.map(|(user_id, revoked, used_rotation)| SessionRecord { user_id, revoked, used_rotation }))
     }
 
     /// None for a suspended account too: its sessions are revoked after the
@@ -120,6 +124,17 @@ impl SessionSource for Source {
 
     async fn cut_off(&self) -> AppResult<Option<Time>> {
         Ok(sqlx::query_scalar("SELECT made_before FROM session_cut_off").fetch_optional(&self.0.core.db).await?)
+    }
+
+    async fn rotation_used(&self, session_id: Uuid, rotation: i32) -> AppResult<()> {
+        sqlx::query(
+            "UPDATE sessions SET rotation_used_at = now() WHERE id = $1 AND rotation = $2 AND rotation_used_at IS NULL",
+        )
+        .bind(session_id)
+        .bind(rotation)
+        .execute(&self.0.core.db)
+        .await?;
+        Ok(())
     }
 }
 

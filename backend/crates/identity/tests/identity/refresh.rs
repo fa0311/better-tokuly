@@ -1,10 +1,10 @@
-//! A refresh whose answer never reached the client can be repeated for a
-//! short while; any other second use of a refresh token ends the session.
+//! A refresh whose answer never reached the client can be repeated until the
+//! client has one, however long that takes; any other second use of a refresh token ends the session.
 use crate::common;
 
 use common::{Browser, Ext, start, unique};
 use serde_json::json;
-use tokuly_core::auth::ClientMeta;
+use tokuly_core::auth::{AuthState, ClientMeta};
 use tokuly_identity::{IdentityConfig, sessions::Issued};
 use uuid::Uuid;
 
@@ -32,14 +32,25 @@ async fn refresh(ext: &Ext, token: &str, client: &ClientMeta) -> Result<Issued, 
     ext.identity.refresh_session(token, client).await.map(|(issued, _)| issued).map_err(|e| e.reason.into_owned())
 }
 
-/// The last rotation of the session was `seconds` ago.
-async fn rotated_ago(ext: &Ext, session: Uuid, seconds: i32) {
-    sqlx::query("UPDATE sessions SET rotated_at = now() - make_interval(secs => $2) WHERE id = $1")
-        .bind(session)
-        .bind(f64::from(seconds))
-        .execute(&ext.app.core.db)
-        .await
-        .unwrap();
+/// A request with an access token, as every process of the server lets it in.
+async fn request_with(ext: &Ext, access_token: &str) {
+    let state = ext.app.core.tokens.authenticate(access_token).await;
+    assert!(matches!(state, AuthState::Authenticated(_)), "{state:?}");
+}
+
+/// `seconds` pass for the session.
+async fn passed(ext: &Ext, session: Uuid, seconds: i32) {
+    sqlx::query(
+        "UPDATE sessions SET rotation_used_at = rotation_used_at - make_interval(secs => $2),
+                last_active_at = last_active_at - make_interval(secs => $2),
+                expires_at = expires_at - make_interval(secs => $2)
+         WHERE id = $1",
+    )
+    .bind(session)
+    .bind(f64::from(seconds))
+    .execute(&ext.app.core.db)
+    .await
+    .unwrap();
 }
 
 async fn revoked(ext: &Ext, session: Uuid) -> bool {
@@ -65,18 +76,77 @@ async fn a_refresh_whose_answer_was_lost_is_repeated_with_the_same_token() {
     let lost = refresh(&ext, &issued.refresh_token, &phone("192.0.2.1")).await.unwrap();
 
     // Again and again, from another network too: the phone lost the answer by leaving the first.
-    for (ago, ip) in [(0, "192.0.2.1"), (20, "198.51.100.7"), (55, "198.51.100.7")] {
-        rotated_ago(&ext, issued.session_id, ago).await;
+    for (later, ip) in [(0, "192.0.2.1"), (61, "198.51.100.7"), (20 * 24 * 3600, "198.51.100.7")] {
+        passed(&ext, issued.session_id, later).await;
+        // What it still had from before the rotation says nothing about the answer.
+        request_with(&ext, &issued.access_token).await;
         let again = refresh(&ext, &issued.refresh_token, &phone(ip)).await.unwrap();
-        assert_eq!(again.refresh_token, lost.refresh_token, "{ago} s later");
+        assert_eq!(again.refresh_token, lost.refresh_token, "{later} s later");
         assert_eq!(again.session_id, issued.session_id);
     }
-    // A repeat does not prolong the period: it still counts from the rotation.
-    rotated_ago(&ext, issued.session_id, 61).await;
-    assert_eq!(refresh(&ext, &issued.refresh_token, &phone("192.0.2.1")).await.unwrap_err(), "REFRESH_INVALID");
-    assert!(revoked(&ext, issued.session_id).await);
-    assert_eq!(reuse_logged(&ext, user).await, 1);
-    assert_eq!(refresh(&ext, &lost.refresh_token, &phone("192.0.2.1")).await.unwrap_err(), "SESSION_EXPIRED");
+    assert_eq!(reuse_logged(&ext, user).await, 0);
+    let (active, expires): (bool, bool) = sqlx::query_as(
+        "SELECT last_active_at > now() - interval '1 minute', expires_at > now() + interval '20 days'
+         FROM sessions WHERE id = $1",
+    )
+    .bind(issued.session_id)
+    .fetch_one(&ext.app.core.db)
+    .await
+    .unwrap();
+    assert!(active && expires, "a repeat counts as being here, like any refresh");
+}
+
+/// Every way a refresh is answered: by the rotation, or by a repeat of it.
+#[tokio::test]
+async fn once_the_answer_is_used_the_replaced_token_is_over_a_moment_later() {
+    let ext = start(IdentityConfig::default()).await;
+    let phone = phone("192.0.2.1");
+    for repeated in [false, true] {
+        let Device { user, issued } = signed_in(&ext).await;
+        let mut answer = refresh(&ext, &issued.refresh_token, &phone).await.unwrap();
+        if repeated {
+            answer = refresh(&ext, &issued.refresh_token, &phone).await.unwrap();
+        }
+        request_with(&ext, &answer.access_token).await;
+        // Another tab's request that was under way.
+        passed(&ext, issued.session_id, 50).await;
+        request_with(&ext, &answer.access_token).await;
+        let tab = refresh(&ext, &issued.refresh_token, &phone).await.unwrap();
+        assert_eq!(tab.refresh_token, answer.refresh_token);
+        // Neither that nor another request prolongs the period.
+        request_with(&ext, &tab.access_token).await;
+        passed(&ext, issued.session_id, 11).await;
+        assert_eq!(refresh(&ext, &issued.refresh_token, &phone).await.unwrap_err(), "REFRESH_INVALID");
+        assert!(revoked(&ext, issued.session_id).await);
+        assert_eq!(reuse_logged(&ext, user).await, 1);
+        assert_eq!(refresh(&ext, &answer.refresh_token, &phone).await.unwrap_err(), "SESSION_EXPIRED");
+    }
+}
+
+/// Every rotation starts anew: what was used of the one before says nothing of it.
+#[tokio::test]
+async fn an_answer_lost_after_others_arrived_is_repeated_too() {
+    let ext = start(IdentityConfig::default()).await;
+    let Device { issued, .. } = signed_in(&ext).await;
+    let phone = phone("192.0.2.1");
+    let arrived = refresh(&ext, &issued.refresh_token, &phone).await.unwrap();
+    request_with(&ext, &arrived.access_token).await;
+    passed(&ext, issued.session_id, 900).await;
+    let lost = refresh(&ext, &arrived.refresh_token, &phone).await.unwrap();
+    passed(&ext, issued.session_id, 3600).await;
+    let again = refresh(&ext, &arrived.refresh_token, &phone).await.unwrap();
+    assert_eq!(again.refresh_token, lost.refresh_token);
+}
+
+/// The app, the browser or the system was updated while the device was offline.
+#[tokio::test]
+async fn an_updated_client_is_still_the_one_that_lost_the_answer() {
+    let ext = start(IdentityConfig::default()).await;
+    let Device { issued, .. } = signed_in(&ext).await;
+    let lost = refresh(&ext, &issued.refresh_token, &phone("192.0.2.1")).await.unwrap();
+    let updated = ClientMeta { user_agent: "Tokuly/2.1 (Android 17)".into(), ..phone("192.0.2.1") };
+    let again = refresh(&ext, &issued.refresh_token, &updated).await.unwrap();
+    assert_eq!(again.refresh_token, lost.refresh_token);
 }
 
 #[tokio::test]
@@ -178,9 +248,10 @@ async fn a_browser_that_lost_the_answer_keeps_its_session() {
     assert_eq!(answered.cookie("tokuly_rt"), lost.cookie("tokuly_rt"));
     assert_eq!(answered.body["sessionId"], signed_up.body["sessionId"]);
 
-    // Sent once more after the period it is a replay: refused for good, so the dead cookie goes.
+    // Sent once more a while after the answer was used it is a replay: refused for good, so the dead cookie goes.
     let session = answered.body["sessionId"].as_str().unwrap().parse().unwrap();
-    rotated_ago(&ext, session, 61).await;
+    request_with(&ext, answered.body["accessToken"].as_str().unwrap()).await;
+    passed(&ext, session, 61).await;
     tab.jar.insert("tokuly_rt".into(), before);
     let refused = tab.call(REFRESH, None, json!({})).await;
     assert_eq!((refused.status, refused.reason.as_str()), (401, "REFRESH_INVALID"));

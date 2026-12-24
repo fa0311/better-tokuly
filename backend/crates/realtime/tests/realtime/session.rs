@@ -303,6 +303,10 @@ impl SessionSource for AwaitsConfirmation {
     async fn cut_off(&self) -> AppResult<Option<tokuly_core::time::Time>> {
         Ok(None)
     }
+
+    async fn rotation_used(&self, _: uuid::Uuid, _: i32) -> AppResult<()> {
+        Ok(())
+    }
 }
 
 /// An account held until it confirms its address loses the connection it
@@ -313,7 +317,7 @@ async fn an_account_with_an_unconfirmed_address_has_no_connection_until_it_confi
     let alice = harness.app.user("alice").await;
     let mut connected = harness.ws_as(Some(&alice), true).await;
     let source = Arc::new(AwaitsConfirmation {
-        session: SessionRecord { user_id: alice.id, revoked: false },
+        session: SessionRecord { user_id: alice.id, revoked: false, used_rotation: 0 },
         confirmed: Default::default(),
     });
     let tokens = &harness.app.core.tokens;
@@ -386,6 +390,10 @@ impl SessionSource for Unreachable {
     }
 
     async fn cut_off(&self) -> AppResult<Option<tokuly_core::time::Time>> {
+        Err(AppError::internal(anyhow::anyhow!("the database is down")))
+    }
+
+    async fn rotation_used(&self, _: uuid::Uuid, _: i32) -> AppResult<()> {
         Err(AppError::internal(anyhow::anyhow!("the database is down")))
     }
 }
