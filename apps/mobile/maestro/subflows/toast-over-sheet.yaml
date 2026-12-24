@@ -1,0 +1,13 @@
+appId: app.tokuly.mobile
+name: Accept a friend on their profile, and open a sheet under the toast that says so
+---
+# HANDLE is who asked. The toast's eight seconds run from the first tap: nothing waits for the
+# screen to settle, and the caller looks for the toast itself.
+- openLink: "tokuly://u/${HANDLE}"
+- runFlow: confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "friend-button" }
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn: { id: "friend-button", waitToSettleTimeoutMs: 300 }
+- tapOn: { id: "profile-more", waitToSettleTimeoutMs: 300 }
