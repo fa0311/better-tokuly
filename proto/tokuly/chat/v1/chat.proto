@@ -1756,6 +1756,11 @@ enum BotTool {
   // Timetables: their own, and those friends show them (with the friend's
   // name), a few days at a time.
   BOT_TOOL_TIMETABLE = 2;
+  // The map: where friends are as the caller's own map shows them (area,
+  // shared badge or place, activity, a rounded distance; with the friend's
+  // name), and places the caller made, saved or searches for. Never
+  // coordinates.
+  BOT_TOOL_MAP = 3;
 }
 
 // The AI services the assistant can send text to.

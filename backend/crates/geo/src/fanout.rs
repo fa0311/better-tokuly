@@ -446,6 +446,11 @@ impl Geo {
 
     /// Every friend's pin as `viewer` may see it.
     pub(crate) async fn friend_locations(&self, viewer: Uuid) -> AppResult<Vec<FriendLocation>> {
+        Ok(self.friend_pins(viewer).await?.into_iter().map(|(pin, _)| pin).collect())
+    }
+
+    /// [`Self::friend_locations`], each with whoever named the place on it.
+    pub(crate) async fn friend_pins(&self, viewer: Uuid) -> AppResult<Vec<(FriendLocation, Option<Uuid>)>> {
         let friends = graph::friend_ids(&self.core, viewer).await?;
         if friends.is_empty() {
             return Ok(Vec::new());
@@ -465,7 +470,9 @@ impl Geo {
             let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
             let subject = Subject { id: *friend, pin, ctx, online: online.contains(friend), weather: weather.as_ref() };
             if let Some(view) = visibility::friend_view(&env, &subject, viewer) {
-                out.push(view);
+                let named_by =
+                    visibility::place_named_by(&subject, viewer.id, now).filter(|_| !view.place_name.is_empty());
+                out.push((view, named_by));
             }
         }
         Ok(out)

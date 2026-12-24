@@ -342,6 +342,17 @@ pub fn friend_view(env: &ViewEnv<'_>, subject: &Subject<'_>, viewer: Viewer) -> 
     }
 }
 
+/// Who named the place that [`friend_view`] shows `viewer` beside the pin, if it shows one: whoever
+/// the place belongs to, which need not be the subject.
+pub fn place_named_by(subject: &Subject<'_>, viewer: Uuid, now: DateTime<Utc>) -> Option<Uuid> {
+    let pin = match sight(subject.ctx, viewer, now) {
+        Sight::Precise { .. } => subject.pin,
+        Sight::Blurred => None,
+        Sight::Frozen(copy) => copy.filter(|copy| copy.base != BLURRED).and_then(|copy| copy.pin.as_ref()),
+    };
+    pin.and_then(|pin| pin.place.as_ref()).map(|place| place.owner_id)
+}
+
 /// The owner's own pin, with nothing withheld.
 pub fn own_view(env: &ViewEnv<'_>, subject: &Subject<'_>) -> Option<FriendLocation> {
     let viewer = Viewer { id: subject.id, ja: subject.ctx.ja };

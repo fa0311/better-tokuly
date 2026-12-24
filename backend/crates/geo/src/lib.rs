@@ -48,6 +48,7 @@ use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 use tokuly_social::Social;
 
+pub mod assistant;
 mod claims;
 pub mod config;
 mod consumers;

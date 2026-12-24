@@ -709,6 +709,9 @@ export default {
     timetableTool: "Let it see timetables",
     timetableToolHint:
       'When on, ask in your DM with Tokuly Bot things like "what\'s my first class tomorrow?" or "who is free this afternoon?" and it looks at your timetable and the ones friends show you (only from those who allow AI use, with their names) to reply. It never uses them in groups.',
+    mapTool: "Let it see the map",
+    mapToolHint:
+      'When on, ask in your DM with Tokuly Bot things like "where is Ren now?" or "any cafés nearby?" and it looks at where your friends are on your map (only those who allow AI use, with their names), the places you made or saved, and what the search finds. It never sends coordinates, and never uses this in groups.',
     leftOut:
       "It answered without the messages of people who didn't allow AI use (only you see this)",
     invite: "Invite Tokuly Bot",

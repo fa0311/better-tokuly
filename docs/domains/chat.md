@@ -226,14 +226,15 @@ writing assistant and Tokuly Bot.
   |---|---|---|
   | `BOT_TOOL_PLANS` | `my_plans` | their plans: title, time, place, their answer |
   | `BOT_TOOL_TIMETABLE` | `my_timetable`, `friend_timetables` | their timetable (two weeks at most), and those friends show them (three days, 30 friends at most) |
+  | `BOT_TOOL_MAP` | `friends_on_map`, `places` | friends as their own map shows them: area, shared badge or place, activity, rounded distance, how old it is; places they made, saved or search for. Never coordinates |
 
   - **Exactly what the asker could open.** A tool is a `BotLookup` that `crates/server/src/bot_lookups.rs` implements
     over the owning domain's read API for assistants, which asks the functions the screens ask
-    (`plans_for_assistant`; `Calendar::load`). The model's arguments choose among that, within bounds; there is no
+    (`plans_for_assistant`; `Calendar::load`; `Geo::friend_pins`, the place lists and the search). The model's arguments choose among that, within bounds; there is no
     second rule about who sees what.
   - **Consent in one place** (`Looking::answer`): a lookup says who wrote each field, and whom a thing is about. A field
     goes only when all its authors said yes, a friend's thing goes whole or not at all. The model is told that something
-    is missing, never whose. Everybody shown is among the answer's sources (above).
+    is missing, never whose. A place beside a friend's pin is by whoever made that place. Everybody shown is among the answer's sources (above).
   - **In a group it looks up nothing**, whatever the asker allows: everybody there reads the answer. What all of them
     may see is not worked out either, since what were missing would tell the group about one member's settings. The bot
     says that it looks such things up in its own conversation only, in the same words for every asker.
