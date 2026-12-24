@@ -1,5 +1,4 @@
 import { attentionHeld } from "@tokuly/core/attention";
-import { useEffect } from "react";
 
 /**
  * Whether a reload the page does by itself (`lib/deploy.ts`) would take something from the person:
@@ -16,10 +15,6 @@ export function holdPage(): () => void {
   return () => {
     holders.delete(holder);
   };
-}
-
-export function useHoldPage(busy: boolean): void {
-  useEffect(() => (busy ? holdPage() : undefined), [busy]);
 }
 
 /** Fields the person typed into since the page loaded. */

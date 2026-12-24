@@ -1,10 +1,10 @@
 import { RefreshCw, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
-import { useVersionNotice } from "#/lib/deploy";
 import { useEmbedded } from "#/lib/embedded";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
+import { useVersionNotice } from "#/lib/version-notice";
 
 type CutOff = "offline" | "oldPage" | "oldServer";
 
@@ -15,7 +15,7 @@ type CutOff = "offline" | "oldPage" | "oldServer";
 function useCutOff(): CutOff | undefined {
   const online = useOnline();
   const embedded = useEmbedded();
-  const mismatch = useVersionNotice((state) => state.mismatch);
+  const mismatch = useVersionNotice();
   if (!online && !embedded) return "offline";
   if (!mismatch) return undefined;
   return mismatch === "CLIENT_OUTDATED" ? "oldPage" : "oldServer";

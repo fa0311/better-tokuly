@@ -1,7 +1,7 @@
 import { useBlocker } from "@tanstack/react-router";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { useHoldPage } from "#/lib/page-held";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 
 export interface LeaveGuard {

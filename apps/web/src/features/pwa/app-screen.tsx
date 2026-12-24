@@ -20,8 +20,9 @@ import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
-import { loadNewBuild, useVersionNotice } from "#/lib/deploy";
+import { loadNewBuild } from "#/lib/deploy";
 import { useTranslation } from "#/lib/use-translation";
+import { useVersionNotice } from "#/lib/version-notice";
 import {
   hasGuide,
   type InstallWay,
@@ -320,7 +321,7 @@ function VersionRow() {
   const { t } = useTranslation("pwa");
   const status = useWorker((state) => state.status);
   const behind = useWorker(pageIsBehind);
-  const refused = useVersionNotice((state) => state.mismatch === "CLIENT_OUTDATED");
+  const refused = useVersionNotice() === "CLIENT_OUTDATED";
   const updateReady = behind || refused;
   const [checking, setChecking] = useState(false);
 

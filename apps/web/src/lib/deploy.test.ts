@@ -47,13 +47,13 @@ describe("a page the server refuses for its version", () => {
     gate.current.close("CLIENT_OUTDATED");
     await settle();
     expect(reload).toHaveBeenCalledOnce();
-    expect(deploy.useVersionNotice.getState().mismatch).toBeUndefined();
+    expect(deploy.versionNotice.getState().mismatch).toBeUndefined();
 
     const again = await pageLoads();
     gate.current.close("CLIENT_OUTDATED");
     await settle();
     expect(reload).toHaveBeenCalledOnce();
-    expect(again.deploy.useVersionNotice.getState().mismatch).toBe("CLIENT_OUTDATED");
+    expect(again.deploy.versionNotice.getState().mismatch).toBe("CLIENT_OUTDATED");
 
     entry = "https://tokuly.test/assets/index-new.js";
     await pageLoads();
@@ -68,7 +68,7 @@ describe("a page the server refuses for its version", () => {
     gate.current.close("CLIENT_OUTDATED");
     await settle();
     expect(reload).not.toHaveBeenCalled();
-    expect(deploy.useVersionNotice.getState().mismatch).toBe("CLIENT_OUTDATED");
+    expect(deploy.versionNotice.getState().mismatch).toBe("CLIENT_OUTDATED");
     release();
   });
 
@@ -77,7 +77,7 @@ describe("a page the server refuses for its version", () => {
     gate.current.close("SERVER_OUTDATED");
     await settle();
     expect(reload).not.toHaveBeenCalled();
-    expect(deploy.useVersionNotice.getState().mismatch).toBe("SERVER_OUTDATED");
+    expect(deploy.versionNotice.getState().mismatch).toBe("SERVER_OUTDATED");
   });
 });
 

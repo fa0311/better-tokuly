@@ -2,8 +2,9 @@ import { Sparkles, X } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { loadNewBuild, useVersionNotice } from "#/lib/deploy";
+import { loadNewBuild } from "#/lib/deploy";
 import { useTranslation } from "#/lib/use-translation";
+import { useVersionNotice } from "#/lib/version-notice";
 
 /** One place for every offer to load a newer Tokuly: a later one takes the earlier one's. */
 const TOAST_ID = "pwa:update";
@@ -51,7 +52,7 @@ function UpdateToast({
  * (`OfflineLine`) stays when it is put away.
  */
 export function VersionToast() {
-  const mismatch = useVersionNotice((state) => state.mismatch);
+  const mismatch = useVersionNotice();
   useEffect(() => {
     if (mismatch) offerReload(mismatch === "CLIENT_OUTDATED" ? useOldPage : useOldServer);
   }, [mismatch]);

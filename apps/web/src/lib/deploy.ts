@@ -1,5 +1,5 @@
 import type { VersionGate, VersionMismatch } from "@tokuly/api";
-import { create } from "zustand";
+import { createStore } from "zustand/vanilla";
 import { pageHeld, watchTyping } from "#/lib/page-held";
 
 /**
@@ -19,8 +19,11 @@ import { pageHeld, watchTyping } from "#/lib/page-held";
 /** The entry this tab reloaded away from once (sessionStorage): it never reloads for it again. */
 const RELOADED_FOR = "tokuly.reloadedFor";
 
-/** What the page has to say of it: it is older than the server, or the server is older than it. */
-export const useVersionNotice = create<{ mismatch: VersionMismatch | undefined }>(() => ({
+/**
+ * What the page has to say of it: it is older than the server, or the server is older than it.
+ * Components read it with `useVersionNotice`: this file is in every embed, which has no React.
+ */
+export const versionNotice = createStore<{ mismatch: VersionMismatch | undefined }>(() => ({
   mismatch: undefined,
 }));
 
@@ -55,7 +58,7 @@ export function watchForRedeploy(versionGate: VersionGate): () => void {
   window.addEventListener("vite:preloadError", check);
   const refused = () => {
     if (versionGate.mismatch === "CLIENT_OUTDATED") void moveOn();
-    else useVersionNotice.setState({ mismatch: versionGate.mismatch });
+    else versionNotice.setState({ mismatch: versionGate.mismatch });
   };
   const stopGate = versionGate.subscribe(refused);
   if (versionGate.mismatch) refused();
@@ -76,7 +79,7 @@ async function moveOn(): Promise<void> {
   leaving = true;
   const stay = () => {
     leaving = false;
-    useVersionNotice.setState({ mismatch: "CLIENT_OUTDATED" });
+    versionNotice.setState({ mismatch: "CLIENT_OUTDATED" });
   };
   await new Promise((resolve) => setTimeout(resolve, SETTLES_MS));
   if (pageHeld() || !firstTimeHere()) return stay();

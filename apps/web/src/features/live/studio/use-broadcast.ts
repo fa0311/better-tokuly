@@ -11,8 +11,8 @@ import {
 } from "@tokuly/webrtc";
 import { useEffect, useRef, useState } from "react";
 import { type CameraAccess, useCameraAccess } from "#/features/media";
-import { useHoldPage } from "#/lib/page-held";
 import { permissionState } from "#/lib/permissions";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { streamClient } from "../api";
 
 /** What this browser has to show, and why it shows nothing. */

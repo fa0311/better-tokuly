@@ -6,8 +6,8 @@ import { ELSEWHERE_WINDOW_MS, exitReasonOf, onStage, spacesKeys } from "@tokuly/
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
-import { useHoldPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { offerReload } from "#/components/update-toast";
-import { useVersionNotice } from "#/lib/deploy";
+import { versionNotice } from "#/lib/deploy";
 import { useTranslation } from "#/lib/use-translation";
 import { pageIsBehind, useWorker } from "./service-worker";
 
@@ -16,7 +16,7 @@ export function useUpdateToast(): void {
     // Once behind, the page stays behind until it reloads: nothing here takes the offer back. (Sonner
     // dismisses over two frames, which a tab in the background gets much later: a dismissal made
     // before there was an offer would remove the one that has come since.)
-    if (updateReady && !useVersionNotice.getState().mismatch) offerReload(useWords);
+    if (updateReady && !versionNotice.getState().mismatch) offerReload(useWords);
   }, [updateReady]);
 }
 

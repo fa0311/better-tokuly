@@ -23,7 +23,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { Sheet } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
-import { useHoldPage } from "#/lib/page-held";
+import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversation } from "../conversations";
