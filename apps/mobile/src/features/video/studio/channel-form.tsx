@@ -295,6 +295,7 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
                 ? "studio.channel.handle.available"
                 : "studio.channel.handle.hint",
             )}
+            otherHints={[t("studio.channel.handle.available"), t("studio.channel.handle.hint")]}
             placeholder="yuru_games"
             autoCapitalize="none"
             autoCorrect={false}
@@ -353,7 +354,7 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
             };
             return (
               <View key={index} className="flex-row items-start gap-2">
-                <View className="min-w-0 flex-1 gap-2">
+                <View className="min-w-0 flex-1 gap-3">
                   <TextField
                     testID={`channel-link-title-${index}`}
                     label={t("studio.channel.linkTitle")}

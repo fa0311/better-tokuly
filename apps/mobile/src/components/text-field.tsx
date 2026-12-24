@@ -1,55 +1,144 @@
-import { type ComponentProps, type ReactNode, useState } from "react";
-import { Text, type TextInputProps, View } from "react-native";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useState,
+} from "react";
+import { Text, type TextInputProps, useWindowDimensions, View } from "react-native";
 import { type SheetTextProps, TextInput } from "#/components/sheet-text";
+import { SteadyText } from "#/components/steady-text";
 import { useTheme } from "#/lib/theme";
 
-export interface TextFieldProps extends TextInputProps, SheetTextProps {
+interface FieldMessages {
+  hint?: string;
+  /** What `hint` says at other times: the longest of them decides the room, and each new one is read out. */
+  otherHints?: readonly string[];
+  /**
+   * What is wrong, in the hint's place. A field given it, `undefined` while nothing is wrong, keeps
+   * a line for it from the start. A field that never has one leaves it out.
+   */
+  error?: string;
+}
+
+export interface TextFieldProps extends TextInputProps, SheetTextProps, FieldMessages {
   ref?: ComponentProps<typeof TextInput>["ref"];
   label: string;
   labelTestID?: string;
-  hint?: string;
-  /** Shown under the field instead of the hint, in the danger colour. */
-  error?: string;
-  /** Keeps room for two lines under the field: a text that comes, goes or grows there moves nothing. */
-  twoLines?: boolean;
+}
+
+function Hint({ hint, otherHints }: { hint: string; otherHints?: readonly string[] }) {
+  return (
+    <SteadyText
+      others={otherHints ?? []}
+      accessibilityLiveRegion={otherHints && "polite"}
+      className="px-1 text-xs font-bold text-ink-soft"
+    >
+      {hint}
+    </SteadyText>
+  );
+}
+
+/** One line of a message, and the space that is always left before the next field (`gap-3`). */
+const LINE = 16;
+const GAP = 12;
+
+/**
+ * The room under a control: its hint, and what is wrong in the hint's place. What it takes is
+ * decided before anything is wrong (a line, or the hint's own lines when it has more), so nothing
+ * around it moves when an error comes or goes. An error that needs a second line writes it into the
+ * space before the next thing, also with the phone's larger letters.
+ */
+function FieldMessage({ hint, otherHints, error }: FieldMessages) {
+  const { fontScale } = useWindowDimensions();
+  return (
+    <View style={{ minHeight: 2 * LINE * Math.max(1, fontScale) - GAP }}>
+      {hint && (
+        <View
+          accessibilityElementsHidden={Boolean(error)}
+          importantForAccessibility={error ? "no-hide-descendants" : "auto"}
+          style={{ opacity: error ? 0 : 1 }}
+        >
+          <Hint hint={hint} otherHints={otherHints} />
+        </View>
+      )}
+      {error && (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion={otherHints && "polite"}
+          // Over the room, whose height it never decides.
+          className="absolute inset-x-1 top-0 text-xs font-bold text-danger"
+        >
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** Tells the row a field is in what is wrong with the field. */
+const RowErrors = createContext<((id: string, error: string | undefined) => void) | null>(null);
+
+/**
+ * Controls side by side of which one can be wrong: they share one line under all of them, as wide as
+ * the row, for the first error among them. A button beside the field stays level with it.
+ */
+export function FieldRow({
+  className = "flex-row items-end gap-2",
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  // In the order of the fields: each says it is there as it appears, and keeps its place.
+  const [errors, setErrors] = useState<ReadonlyMap<string, string | undefined>>(new Map());
+  const tell = useCallback(
+    (id: string, error: string | undefined) => setErrors((now) => new Map(now).set(id, error)),
+    [],
+  );
+  return (
+    <RowErrors value={tell}>
+      <View className="gap-1.5">
+        <View className={className}>{children}</View>
+        <FieldMessage error={[...errors.values()].find(Boolean)} />
+      </View>
+    </RowErrors>
+  );
 }
 
 /**
  * A control under its label, with a hint or an error under it, as the web's field shell: for
  * what is not a text input (chips, a picker's button, a row of choices). `TextField` is one.
  */
-export function Field({
-  label,
-  labelTestID,
-  hint,
-  error,
-  twoLines,
-  children,
-  testID,
-}: {
-  label: string;
-  labelTestID?: string;
-  hint?: string;
-  /** Shown instead of the hint, in the danger colour. */
-  error?: string;
-  /** Keeps room for two lines of either. */
-  twoLines?: boolean;
-  children: ReactNode;
-  testID?: string;
-}) {
+export function Field(
+  given: FieldMessages & {
+    label: string;
+    labelTestID?: string;
+    children: ReactNode;
+    testID?: string;
+  },
+) {
+  const { label, labelTestID, hint, otherHints, error, children, testID } = given;
+  const id = useId();
+  const tellRow = useContext(RowErrors);
+  // Before the screen is drawn: the row says it in the same frame as the field turns red.
+  useLayoutEffect(() => {
+    tellRow?.(id, error);
+    return () => tellRow?.(id, undefined);
+  }, [tellRow, id, error]);
   return (
     <View testID={testID} className="gap-1.5">
       <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
         {label}
       </Text>
       {children}
-      {(error || hint) && (
-        <Text
-          accessibilityLiveRegion={twoLines ? "polite" : undefined}
-          className={`px-1 text-xs font-bold ${twoLines ? "min-h-8" : ""} ${error ? "text-danger" : "text-ink-soft"}`}
-        >
-          {error || hint}
-        </Text>
+      {"error" in given && !tellRow ? (
+        <FieldMessage hint={hint} otherHints={otherHints} error={error} />
+      ) : (
+        hint && <Hint hint={hint} otherHints={otherHints} />
       )}
     </View>
   );
@@ -64,22 +153,20 @@ export function Field({
  * (`ReactEditText.onTouchEvent`). Hence the vertical padding is set (not the
  * platform's) and the height is a minimum.
  */
-export function TextField({
-  label,
-  labelTestID,
-  hint,
-  error,
-  twoLines,
-  onFocus,
-  onBlur,
-  ...input
-}: TextFieldProps) {
+export function TextField(given: TextFieldProps) {
+  const { label, labelTestID, hint, otherHints, error, onFocus, onBlur, ...input } = given;
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
   const box = input.multiline ? "min-h-28 py-3" : "min-h-12 py-0";
   return (
-    <Field label={label} labelTestID={labelTestID} hint={hint} error={error} twoLines={twoLines}>
+    <Field
+      label={label}
+      labelTestID={labelTestID}
+      hint={hint}
+      otherHints={otherHints}
+      {...("error" in given && { error })}
+    >
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors["ink-faint"]}

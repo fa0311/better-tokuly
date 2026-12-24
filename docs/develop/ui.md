@@ -240,8 +240,10 @@ nobody can see is not worth work.
   into the space before the next field, which is therefore 12 px (`gap-3`) or more. A field that cannot be wrong
   (no rule, and nothing the server refuses it for) keeps nothing. **Fields side by side share one line** under
   their row, for the first of them that is wrong, so a dense form pays a line per row and a button beside a field
-  stays level with it. On the web `TextField` and `TextArea` do it by themselves, a row is a `FieldRow`
-  (`#/components/ui/field`), and a control drawn by the feature has `field.Errors`.
+  stays level with it. `TextField` (and the web's `TextArea`) does it by itself on both clients, and a row is a
+  `FieldRow` (`#/components/ui/field`, in the app `#/components/text-field`). A control drawn by the feature has
+  `field.Errors` on the web and stands in a `Field` in the app, where a field is one that can be wrong when it is given
+  `error`, `undefined` included, and a hint that changes names its other texts in `otherHints`.
 - **A form says what is wrong once a field has been left or the submit was pressed**, not while it is typed the first
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
   is about and puts the focus there; one press sends it once ([`apps/web/README.md`](../../apps/web/README.md#forms)).

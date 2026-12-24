@@ -341,6 +341,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
               ? t("settings:profile.handle.available")
               : t("settings:profile.handle.hint")
           }
+          otherHints={[t("settings:profile.handle.available"), t("settings:profile.handle.hint")]}
           error={handleProblem}
           value={handle}
           onChangeText={(value) => setHandle(value.toLowerCase().replace(/[^a-z0-9_-]/g, ""))}
