@@ -72,10 +72,39 @@ main_dir=$(readlink -f "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target/main")
 case "$(readlink -f "${out_dir:-.}")/" in
   "${main_dir:-/nonexistent-target-main}"/*)
     if [ -z "${RUSTC_GATE_BYPASS:-}" ]; then
-      echo "rustc-gate: target/main is the lead's; set CARGO_TARGET_DIR to your own (~/tokuly-dev/target/<task>)" >&2
+      echo "rustc-gate: target/main is the lead's; run: eval \"\$(tools/agent/scratch.sh env)\"" >&2
       exit 1
     fi ;;
 esac
+
+# Every other directory under target/ belongs to the checkout that built in it first: two agents that
+# share one (a copied CARGO_TARGET_DIR) overwrite each other's binaries, and one tests the other's
+# server. The checkout is written into the directory, and a build from another one is refused while
+# that checkout exists. Registry crates are compiled from cargo's own folder and say nothing about it.
+checkout_of() { # <directory>: the nearest one above it with a .git
+  local dir=$1
+  while [ -n "$dir" ]; do [ -e "$dir/.git" ] && { echo "$dir"; return; }; dir=${dir%/*}; done
+}
+targets=$(readlink -f "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/target")
+resolved_out=$(readlink -f "${out_dir:-.}")
+case "$cwd/" in "${CARGO_HOME:-$HOME/.cargo}"/*) checkout= ;; *) checkout=$(checkout_of "$cwd") ;; esac
+if [ -n "$checkout" ] && [ -n "$targets" ] && [ "${resolved_out#"$targets"/}" != "$resolved_out" ]; then
+  build=${resolved_out#"$targets"/}; build=${build%%/*}
+  mark="$targets/$build/.checkout"
+  # Made whole and linked into place: of two that start at once, one wins.
+  if [ ! -e "$mark" ]; then
+    echo "$checkout" >"$mark.$$" && { ln "$mark.$$" "$mark" 2>/dev/null || true; }
+    rm -f "$mark.$$"
+  fi
+  owner=$(cat "$mark" 2>/dev/null)
+  if [ -n "$owner" ] && [ "$owner" != "$checkout" ]; then
+    if [ -e "$owner/.git" ]; then
+      echo "rustc-gate: target/$build is the build directory of $owner; in this checkout run: eval \"\$(tools/agent/scratch.sh env)\"" >&2
+      exit 1
+    fi
+    echo "$checkout" >"$mark.$$" && mv -f "$mark.$$" "$mark" # that checkout is gone
+  fi
+fi
 
 # The lead's integration builds do not queue behind the agents': merging finished work is
 # what unblocks everyone else. (RUSTC_GATE_BYPASS=1 in the environment of that build.)

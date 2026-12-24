@@ -115,6 +115,27 @@ stop_one() {
   fi
   rm -f "$RUN/$1.pid" "$RUN/$1.start"
 }
+# The name of a pair or an extra server belongs to the checkout that started it: its PID file, log,
+# settings and database carry the name, so a second checkout that picked the same one would stop the
+# first one's server and take its database. Refused while a server of that name runs for another checkout.
+claim() { # <name>
+  local mine owner f pid
+  mine=$(git rev-parse --show-toplevel)
+  case "$1" in *[!A-Za-z0-9._-]*) echo "dev.sh: a name is [A-Za-z0-9._-]+" >&2; exit 2 ;; esac
+  exec 6>"$RUN/names.lock"; flock 6
+  owner=$(cat "$RUN/$1.checkout" 2>/dev/null || true)
+  if [ -n "$owner" ] && [ "$owner" != "$mine" ]; then
+    for f in "$RUN"/{api,web,metro,mediamtx}-"$1".pid; do
+      pid=$(cat "$f" 2>/dev/null) || continue
+      if kill -0 "$pid" 2>/dev/null && [ "$(started_at "$pid")" = "$(cat "${f%.pid}.start" 2>/dev/null)" ]; then
+        echo "dev.sh: the name $1 is in use by $owner (${f##*/}); take your checkout's: $("$REPO/tools/agent/scratch.sh" name)" >&2
+        exit 1
+      fi
+    done
+  fi
+  echo "$mine" >"$RUN/$1.checkout"
+  exec 6>&-
+}
 case "${1:-}" in
   api)
     stop_one api
@@ -172,7 +193,7 @@ case "${1:-}" in
   metro-here)
     # Metro for this worktree's JavaScript besides the shared one: one extra at a time (the next waits).
     #   dev.sh metro-here <name> <port>      stop: metro-here-stop <name>
-    name=${2:?name}; port=${3:?port}
+    name=${2:?name}; port=${3:?port}; claim "$name"
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     cd "$(git rev-parse --show-toplevel)/apps/mobile"; pnpm run --silent generated >/dev/null
@@ -188,7 +209,7 @@ case "${1:-}" in
     # Listens on <api port> (API), <api port>+1 (realtime WebSocket), <api port>+2 (WebTransport);
     # while the shared MediaMTX runs, the pair gets its own on <api port>+3 to +9 (`pair_mediamtx`).
     # The database is recreated on every start. logs: $TOKULY_DEV_HOME/logs/api-<name>.log
-    name=${2:?name}; port=${3:?api port}; webport=${4:?web port}
+    name=${2:?name}; port=${3:?api port}; webport=${4:?web port}; claim "$name"
     [ -n "${TOKULY_BIN:-}" ] || { echo "set TOKULY_BIN to the tokuly binary of your build"; exit 1; }
     not_older_than_checkout "$TOKULY_BIN"
     stop_one "api-$name"
@@ -212,7 +233,7 @@ case "${1:-}" in
     # A dev server for the checkout you are in (a git worktree):
     #   dev.sh web-here <name> <port> [<api port>]     default API: the shared one on 58081
     # logs: $TOKULY_DEV_HOME/logs/web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; claim "$name"
     stop_one "web-$name"
     extra_server_gate web "$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
@@ -225,7 +246,7 @@ case "${1:-}" in
     # one on its first visit, which often takes longer than the tests wait.
     #   dev.sh web-build-here <name> <port> [<api port>]     builds, then serves; stop: web-here-stop
     # logs: $TOKULY_DEV_HOME/logs/web-<name>-build.log, web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; claim "$name"
     stop_one "web-$name"
     cd "$(git rev-parse --show-toplevel)/apps/web"; browser_addresses "$api"
     export TOKULY_DEV_API_URL=http://127.0.0.1:$api TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \

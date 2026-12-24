@@ -6,7 +6,8 @@
 //
 // Options:
 //   --url <path|url>      page to open (paths are relative to --base)
-//   --out <file.png>      where to save the screenshot (in your checkout: `/tmp` is everybody's)
+//   --out <file.png>      where to save the screenshot; a bare name goes to the checkout's own
+//                         folder (tools/agent/scratch.sh). Where it went is printed
 //   --base <origin>       web app origin (default $TOKULY_WEB_URL or http://localhost:3000)
 //   --user <handle>       sign in as this user first (session cached in .dev/browser/)
 //   --password <pw>       password for --user (default "correct horse battery")
@@ -19,6 +20,7 @@
 //   --click <text>        click the first element with this visible text before the screenshot (repeatable)
 //   --lat/--lng           mocked device position (default Shibuya)
 //   --full                capture the full scrollable page
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +40,17 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const base = value("base", process.env.TOKULY_WEB_URL ?? "http://localhost:3000");
 const target = value("url", "/");
 const url = target.startsWith("http") ? target : `${base}${target}`;
-const out = value("out");
+const wanted = value("out");
+const out =
+  wanted && path.basename(wanted) === wanted
+    ? path.join(
+        execFileSync(path.join(repo, "tools/agent/scratch.sh"), {
+          cwd: repo,
+          encoding: "utf8",
+        }).trim(),
+        wanted,
+      )
+    : wanted;
 const user = value("user");
 const password = value("password", "correct horse battery");
 const language = value("lang", "ja");
@@ -152,6 +164,7 @@ console.log(
   JSON.stringify(
     {
       url: page.url(),
+      out: out && path.resolve(out),
       eval: evaluated,
       failedRequests: [...failed.entries()].slice(0, 15),
       problems: problems.slice(0, 15),

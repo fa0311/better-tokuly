@@ -9,7 +9,7 @@
 #   tools/ci/native-stack.sh <tokuly binary> [<timeout seconds>]   default 300
 #
 # Everything listens on this machine; the edge is http://localhost:$P_EDGE
-# (8080). Logs: $TOKULY_DEV_HOME/logs (tokuly.log for the backend).
+# (8080). Logs: $TOKULY_DEV_HOME/logs (native-stack.log for the backend; tokuly.log is the shared dev API's).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tokuly="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
@@ -39,18 +39,18 @@ export TOKULY_RT_WS_LISTEN="127.0.0.1:$P_RT_WS"
 export TOKULY_S3_PUBLIC_ENDPOINT="http://localhost:$P_S3"
 export TOKULY_LIVEKIT_PUBLIC_URL="ws://localhost:$P_LIVEKIT"
 
-"$tokuly" migrate >"$logs/migrate.log" 2>&1 || { tail -50 "$logs/migrate.log"; echo "native-stack: migrate failed" >&2; exit 1; }
-nohup "$tokuly" all >"$logs/tokuly.log" 2>&1 &
-echo $! >"$run/tokuly.pid"
+"$tokuly" migrate >"$logs/native-stack-migrate.log" 2>&1 || { tail -50 "$logs/native-stack-migrate.log"; echo "native-stack: migrate failed" >&2; exit 1; }
+nohup "$tokuly" all >"$logs/native-stack.log" 2>&1 &
+echo $! >"$run/native-stack.pid"
 
 # Ready when the API answers through the edge.
 deadline=$((SECONDS + timeout))
 until curl -fs -o /dev/null "http://127.0.0.1:$P_EDGE/api/readyz"; do
-  if ! kill -0 "$(cat "$run/tokuly.pid")" 2>/dev/null; then
-    tail -50 "$logs/tokuly.log"; echo "native-stack: tokuly exited" >&2; exit 1
+  if ! kill -0 "$(cat "$run/native-stack.pid")" 2>/dev/null; then
+    tail -50 "$logs/native-stack.log"; echo "native-stack: tokuly exited" >&2; exit 1
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then
-    tail -50 "$logs/tokuly.log"; echo "native-stack: not ready after ${timeout}s" >&2; exit 1
+    tail -50 "$logs/native-stack.log"; echo "native-stack: not ready after ${timeout}s" >&2; exit 1
   fi
   sleep 2
 done

@@ -1,11 +1,13 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 /**
- * Where one run of the screenshot gallery lives, outside the repository: `$TOKULY_DEV_HOME/screens/<run>/`
- * (or `TOKULY_SCREENS_DIR`) with `world.json`, `routes.json`, the shots under `shots/<client>/` (an
- * image and a record per shot) and `index.html`.
+ * Where one run of the screenshot gallery lives, outside the repository:
+ * `$TOKULY_DEV_HOME/screens/<checkout>/<run>/` (or `TOKULY_SCREENS_DIR`) with `world.json`, `routes.json`,
+ * the shots under `shots/<client>/` (an image and a record per shot) and `index.html`. The checkout's
+ * name is `tools/agent/scratch.sh name`, so runs of one name in two checkouts stay apart.
  */
 export function runDir(): string {
   const dir = process.env.TOKULY_SCREENS_DIR;
@@ -17,7 +19,11 @@ export function runDir(): string {
 export function newRunDir(name?: string): string {
   const home = process.env.TOKULY_DEV_HOME ?? join(homedir(), "tokuly-dev");
   const run = name ?? new Date().toISOString().slice(0, 19).replaceAll(":", "").replace("T", "-");
-  const dir = join(home, "screens", run);
+  const checkout = execFileSync(join(import.meta.dirname, "../agent/scratch.sh"), ["name"], {
+    cwd: import.meta.dirname,
+    encoding: "utf8",
+  }).trim();
+  const dir = join(home, "screens", checkout, run);
   mkdirSync(dir, { recursive: true });
   return dir;
 }

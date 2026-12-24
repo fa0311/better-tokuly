@@ -188,9 +188,9 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   belongs to no test run. The app has no such number: its component tests compare what is there before and
   after a state changes, the gallery the pixels.
 - What both halves share (the gallery page, the run's files, the world's shape, the arguments) is `tools/screens`.
-- **The gallery** is `$TOKULY_DEV_HOME/screens/<run>/index.html` (the run's name is the start time unless
-  `--run` names it), outside the repository with the images beside it: grouped by area, each screen's shots
-  side by side, filters for the area, the client and "has a problem", click to enlarge, left and right to move
+- **The gallery** is `$TOKULY_DEV_HOME/screens/<checkout>/<run>/index.html` (the checkout's name is
+  `tools/agent/scratch.sh name`, the run's is the start time unless `--run` names it), outside the repository
+  with the images beside it: grouped by area, each screen's shots side by side, filters for the area, the client and "has a problem", click to enlarge, left and right to move
   on. Only test data is in it; nothing of it is committed.
 
 ## CI

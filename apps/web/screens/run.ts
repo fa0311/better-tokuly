@@ -4,7 +4,7 @@
 //
 //   pnpm --filter @tokuly/web screens                       # every screen, phone and desktop
 //   pnpm --filter @tokuly/web screens --only notes,chat     # areas, or globs over route files and addresses
-//   pnpm --filter @tokuly/web screens --dark --run <name>   # dark; into $TOKULY_DEV_HOME/screens/<name>
+//   pnpm --filter @tokuly/web screens --dark --run <name>   # dark; into $TOKULY_DEV_HOME/screens/<checkout>/<name>
 //   pnpm --filter @tokuly/web screens --still --project=phone   # fails on a screen that moves while it loads
 //   pnpm --filter @tokuly/web screens --check               # the catalogue against the route files only
 //   pnpm --filter @tokuly/web screens --gallery <dir>       # write a run's index.html again
