@@ -613,7 +613,8 @@ service AccountService {
   rpc PreviewBirthdateChange(PreviewBirthdateChangeRequest) returns (PreviewBirthdateChangeResponse);
   // Changes a birthdate given before. The caller corrects it themselves once,
   // and only when neither the minimum age, 16 nor 18 lies between the two
-  // ages; anything else a moderator decides. While that waits, the stricter
+  // ages, and under 18 only to a later date (an earlier one would bring the
+  // next of them closer); anything else a moderator decides. While that waits, the stricter
   // of the two ages applies everywhere, and the birthday shown stays the one
   // on record. An account whose limits become those of a minor gets the
   // privacy defaults of minors at once; one that becomes an adult's keeps its

@@ -88,7 +88,9 @@ Every feature, in every app and every domain, follows these.
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).
 - **A birthdate can be put right, not used as a switch.** Who has none gives it once, freely. After that the person
-  corrects it themselves once, and only where it moves them across none of the lines 13 (the minimum age), 16 and 18.
+  corrects it themselves once, and only where it moves them across none of the lines 13 (the minimum age), 16 and 18,
+  nor closer to one still ahead: under 18 they make themselves younger alone, never older, or a date chosen one day short
+  of 18 would make them an adult tomorrow.
   Everything else, in either direction, is a request with their reason that a moderator decides; one waits at a time,
   and after a refusal the next one may come in 30 days. While it waits, the stricter of the two dates applies to them
   everywhere; the screen says so before they send it.

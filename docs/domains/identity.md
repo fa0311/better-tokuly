@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0110_identity_rotated_by.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0111_identity_birthdate_changes.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -190,8 +190,8 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
 
 - **By the person** (`AccountService.GetBirthdate`, `PreviewBirthdateChange`, `ChangeBirthdate`; all three also while
   too young). `Route` says which way a change goes: a *correction* at once, once per account and not after a
-  moderator's either, when `age::crosses_a_line` finds none of `age::lines` between the two dates (judged by the date in
-  UTC and in the account's time zone); else a *request* with a reason. One request waits at a time
+  moderator's either, when `age::corrects_alone`: none of `age::lines` lies between the two dates (judged by the date in
+  UTC and in the account's time zone), and none still ahead comes sooner, so under 18 only to a later date; else a *request* with a reason. One request waits at a time
   (`BIRTHDATE_REQUEST_WAITING`), and after a refusal the next may come 30 days later (`BIRTHDATE_REQUEST_TOO_SOON`).
   The preview tells what will begin or be narrowed, so the clients can say it before the person confirms.
 - **By a moderator**: a decision on the request (`Identity::decide_birthdate_on`, on the transaction that closes its

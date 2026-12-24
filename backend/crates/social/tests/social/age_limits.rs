@@ -65,11 +65,7 @@ async fn unknown_adults_follow_no_longer_and_everyone_else_does() {
 
     let mut stay = [friend.id, of_friend.id, minor.id];
     stay.sort();
-    // A fellow minor stays: while it waits they are treated as one who might be fifteen, by whom nothing was begun
-    // that has to end.
-    let left = followers(&ctx, &user).await;
-    assert!([friend.id, of_friend.id].iter().all(|id| left.contains(id)), "{left:?}");
-    assert!(!left.contains(&stranger.id));
+    assert_eq!(followers(&ctx, &user).await, stay, "a friend, a friend's friend and a fellow minor");
     assert_eq!(followers(&ctx, &stranger).await, [user.id], "whom they follow is theirs");
     let sees = follow_state(&ctx, &stranger, &user).await;
     assert!(

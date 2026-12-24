@@ -739,7 +739,7 @@ export default {
       current: "The date on your account",
       formTitle: "If it is wrong",
       formLead:
-        "You can correct it yourself once. A change across the ages of 13, 16 or 18 is decided by the Tokuly team, who read your reason.",
+        "You can correct it yourself once. A change across the ages of 13, 16 or 18, or one that makes you older while you are under 18, is decided by the Tokuly team, who read your reason.",
       formLeadAsked:
         "You have already corrected it yourself. Any other change is decided by the Tokuly team, who read your reason.",
       field: "The right date of birth",

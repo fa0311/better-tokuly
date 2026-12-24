@@ -140,15 +140,18 @@ async fn giving_the_first_one_leaves_the_correction() {
     assert_eq!(change(&app, &user, aged(21), "").await.unwrap().route, CORRECTION);
 }
 
-/// Across the minimum age, 16 and 18, in either direction, nobody moves themselves.
+/// Across the minimum age, 16 and 18, in either direction, nobody moves themselves, nor closer to one from below.
 #[tokio::test]
 async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
     use BirthdateLimits::*;
     let app = app().await;
     for (from, to, route, limits) in [
-        (14, 15, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
-        (16, 17, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (15, 14, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (17, 16, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
         (40, 18, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (18, 40, CORRECTION, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (14, 15, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
+        (16, 17, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (15, 16, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (17, 18, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
         (14, 30, REQUEST, BIRTHDATE_LIMITS_UNSPECIFIED),
@@ -163,6 +166,31 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
         assert_eq!((seen.route, seen.limits), (route.into(), limits.into()), "{from} -> {to}");
         let refused = change(&app, &user, aged(to), "").await;
         assert_eq!(refused.is_ok(), route == CORRECTION, "{from} -> {to}");
+    }
+}
+
+/// The day before a birthday is no way across it: somebody of sixteen who becomes somebody of eighteen tomorrow, or
+/// of fourteen who becomes sixteen tomorrow, waits for a moderator with the limits they had, also after a refusal.
+#[tokio::test]
+async fn nobody_makes_themselves_an_adult_from_tomorrow() {
+    let app = app().await;
+    for (from, line) in [(16, 18), (14, 16)] {
+        let user = person(&app, Some(aged(from))).await;
+        let tomorrow = Utc::now().date_naive().succ_opt().unwrap();
+        let turns = tomorrow.checked_sub_months(Months::new(12 * line)).unwrap();
+        assert_eq!(change(&app, &user, turns, "").await.unwrap_err().reason, "BIRTHDATE_REASON_REQUIRED");
+        assert_eq!(change(&app, &user, turns, "まちがえた").await.unwrap().route, REQUEST);
+        let applies = async || -> NaiveDate {
+            sqlx::query_scalar("SELECT birthdate FROM users WHERE id = $1")
+                .bind(user.id)
+                .fetch_one(&app.core.db)
+                .await
+                .unwrap()
+        };
+        assert_eq!(applies().await, aged(from), "tomorrow's limits are the ones of the date on record");
+        decide(&app, &user, false).await;
+        assert_eq!(change(&app, &user, turns, "").await.unwrap_err().reason, "BIRTHDATE_REQUEST_TOO_SOON");
+        assert_eq!(applies().await, aged(from));
     }
 }
 

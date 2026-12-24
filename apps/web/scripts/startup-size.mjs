@@ -107,7 +107,7 @@
  * unknown one's pin comes (#2291) is 65 bytes more. The budget is the next 5 kB: 1095 kB.
  * Changing a birthdate (#1255) adds 0.8 kB to the root: what the account API says of its three calls,
  * which the session's own calls are defined beside, and one route. Its screens and rules load when
- * opened. The root is at 270.2 kB (269.4 on main); its budget is 273 kB.
+ * opened. The root is at 270.2 kB (269.4 on main); its budget is the next 5 kB: 275 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

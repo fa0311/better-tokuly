@@ -2,7 +2,8 @@
 //!
 //! - The person gives one where there was none ([`Identity::give_birthdate`]).
 //! - The person corrects it themselves, once, and only where no limit turns
-//!   with it ([`age::crosses_a_line`]). Everything else they ask for waits for
+//!   with it, now or sooner than it would have ([`age::corrects_alone`]).
+//!   Everything else they ask for waits for
 //!   a moderator ([`Identity::change_birthdate`], [`Identity::decide_birthdate_on`]):
 //!   `identity.birthdate.asked` opens a case in the admin domain, which decides.
 //! - A moderator corrects it of their own accord ([`Identity::correct_birthdate_on`]).
@@ -109,7 +110,7 @@ pub struct StoredBirthdate {
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct BirthdateChange {
     pub id: Uuid,
-    /// `first`, `correction`, `request` or `moderator` (migration 0110).
+    /// `first`, `correction`, `request` or `moderator` (migration 0111).
     pub origin: String,
     /// `done`, `waiting` or `refused`.
     pub state: String,
@@ -300,7 +301,7 @@ impl Identity {
         let now = Utc::now();
         let history = History::of(conn, user_id).await?;
         let days = [now.date_naive(), age::date_in(&account.time_zone, now)];
-        if !history.corrected && !age::crosses_a_line(on_record, birthdate, &days, self.cfg.min_age) {
+        if !history.corrected && age::corrects_alone(on_record, birthdate, &days, self.cfg.min_age) {
             return Ok((Route::Correction, Dates::Settled(birthdate)));
         }
         ensure!(
