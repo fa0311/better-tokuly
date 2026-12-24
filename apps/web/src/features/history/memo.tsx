@@ -1,18 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { geo, maxItems, media } from "@tokuly/api";
+import { DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { ImagePlus, X } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useAddMedia } from "#/features/media";
-import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { historyClient, historyKeys } from "./api";
 
-const MAX_TEXT = 2000;
 const MAX_PHOTOS = maxItems(geo.SetDayMemoRequestSchema, "photoAssetIds") ?? Infinity;
 
 /** The diary entry of a day: a few words and photos. Saving it empty removes it. */
@@ -24,7 +23,6 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
     assetId: photo.assetId,
     url: pictureUrl(photo, 80),
   }));
-  const [text, setText] = useState(savedText);
   const {
     pictures: photos,
     busy,
@@ -41,78 +39,83 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
     onAdd: (files) => add(files.slice(0, MAX_PHOTOS - photos.length)),
     label: t("memo.addPhoto"),
   });
-  const dirty =
-    text !== savedText ||
-    busy ||
-    assetIds.join() !== savedPhotos.map((photo) => photo.assetId).join();
-
-  const save = useMutation({
-    mutationFn: () =>
-      historyClient().setDayMemo({
-        date,
-        text: text.trim(),
-        photoAssetIds: assetIds,
-      }),
-    onSuccess: async (response) => {
-      setText(response.memo?.text ?? "");
-      await queryClient.invalidateQueries({ queryKey: historyKeys.all });
-      toast.success(
-        response.memo?.text || response.memo?.photos.length ? t("memo.saved") : t("memo.removed"),
-      );
+  const form = useAppForm({
+    defaultValues: { text: savedText },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { memo: saved } = await historyClient().setDayMemo({
+          date,
+          text: value.text.trim(),
+          photoAssetIds: assetIds,
+        });
+        formApi.reset({ text: saved?.text ?? "" });
+        await queryClient.invalidateQueries({ queryKey: historyKeys.all });
+        toast.success(saved?.text || saved?.photos.length ? t("memo.saved") : t("memo.removed"));
+      } catch (error) {
+        showRefusal(formApi, error, { TEXT_TOO_LONG: "text" }, "history");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "history" })),
   });
+  const dirty =
+    useStore(form.store, (state) => state.values.text !== savedText) ||
+    assetIds.join() !== savedPhotos.map((photo) => photo.assetId).join();
 
   return (
     <section className="sticker rounded-card bg-surface p-5" aria-label={t("memo.title")}>
       <h2 className="font-black">📝 {t("memo.title")}</h2>
-      <TextArea
-        className="mt-3"
-        aria-label={t("memo.title")}
-        placeholder={t("memo.placeholder")}
-        rows={3}
-        maxLength={MAX_TEXT}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {photos.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {photos.map((photo) => (
-            <li key={photo.key} className="relative">
-              <img src={photo.url} alt="" className="sticker-sm size-20 rounded-2xl object-cover" />
-              <PictureVeil picture={photo} className="rounded-2xl" />
-              <button
-                type="button"
-                aria-label={t("memo.removePhoto")}
-                onClick={() => remove(photo.key)}
-                className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface"
-              >
-                <X className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-3 flex items-center justify-between gap-2">
-        {fileInput.node}
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<ImagePlus className="size-4" />}
-          disabled={photos.length >= MAX_PHOTOS}
-          onClick={fileInput.open}
-        >
-          {t("memo.addPhoto")}
-        </Button>
-        <Button
-          size="sm"
-          disabled={!dirty || busy}
-          loading={save.isPending}
-          onClick={() => save.mutate()}
-        >
-          {t("memo.save")}
-        </Button>
-      </div>
+      <form.AppForm>
+        <form.Form>
+          <form.AppField name="text" validators={{ onChange: dayMemoRule }}>
+            {(field) => (
+              <field.TextArea
+                className="mt-3"
+                namespace="history"
+                aria-label={t("memo.title")}
+                placeholder={t("memo.placeholder")}
+                rows={3}
+                maxLength={DAY_MEMO_MAX}
+              />
+            )}
+          </form.AppField>
+          {photos.length > 0 && (
+            <ul className="mt-1 flex flex-wrap gap-2">
+              {photos.map((photo) => (
+                <li key={photo.key} className="relative">
+                  <img
+                    src={photo.url}
+                    alt=""
+                    className="sticker-sm size-20 rounded-2xl object-cover"
+                  />
+                  <PictureVeil picture={photo} className="rounded-2xl" />
+                  <button
+                    type="button"
+                    aria-label={t("memo.removePhoto")}
+                    onClick={() => remove(photo.key)}
+                    className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex items-center justify-between gap-2">
+            {fileInput.node}
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<ImagePlus className="size-4" />}
+              disabled={photos.length >= MAX_PHOTOS}
+              onClick={fileInput.open}
+            >
+              {t("memo.addPhoto")}
+            </Button>
+            <form.SubmitButton size="sm" disabled={!dirty || busy}>
+              {t("memo.save")}
+            </form.SubmitButton>
+          </div>
+        </form.Form>
+      </form.AppForm>
     </section>
   );
 }

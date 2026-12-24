@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-form";
 import { errorReason } from "@tokuly/api";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
+import { toast } from "sonner";
 import * as v from "valibot";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { formIsLive } from "#/lib/early-submit";
@@ -49,7 +50,11 @@ import { NeedsScript } from "./needs-script";
  *
  * An error shows once the field has been left or a submit was tried, so a
  * half-typed address is not called wrong; `live` shows it while typing, for a
- * field whose every character counts (a handle).
+ * field whose every character counts (a handle). A submit that is refused puts the focus into the
+ * first field that is wrong, and one press is one submit.
+ *
+ * A form in a dialog is a `FormDialog` (`./form-dialog`). `onSubmit` catches what the server says
+ * and gives it to `showRefusal`, which puts it under its field or says it in a toast.
  */
 
 const { fieldContext, formContext, useFieldContext, useFormContext } = createFormHookContexts();
@@ -263,6 +268,24 @@ function StillLoading() {
   );
 }
 
+/** What the keyboard's focus is on when it is on nothing: the page, or the overlay around the form. */
+const isNowhere = (element: Element | null) =>
+  !element || element === document.body || element.matches("[role=dialog]");
+
+/**
+ * Where the focus goes once a submit has ended with the form still there: into the first field that
+ * is wrong (for one drawn by the feature, on what is said of it), or back to where it was when the
+ * button turned off under it. Someone who went on typing in another field meanwhile stays there.
+ */
+function focusAfterSubmit(form: HTMLFormElement, before: Element | null) {
+  const now = document.activeElement;
+  if (now !== before && !isNowhere(now)) return;
+  const wrong = form.querySelector<HTMLElement>("[aria-invalid=true], [data-field-error]");
+  if (wrong?.matches("[data-field-error]")) wrong.tabIndex = -1;
+  if (wrong) wrong.focus();
+  else if (now !== before && before instanceof HTMLElement && before.isConnected) before.focus();
+}
+
 /**
  * The `<form>` element: submitting runs the rules and then `onSubmit`. The
  * browser's own checks are off (`noValidate`): the rules say what is wrong,
@@ -282,9 +305,23 @@ function Form({
   children: ReactNode;
 }) {
   const form = useFormContext();
+  const sending = useRef(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    // One press at a time: a second one while the first is on its way is that press again.
+    if (sending.current) return;
+    sending.current = true;
+    const before = document.activeElement;
+    try {
+      await send();
+    } finally {
+      sending.current = false;
+    }
+    // Once what is wrong is on the page.
+    requestAnimationFrame(() => element.current && focusAfterSubmit(element.current, before));
+  };
+  const send = async () => {
     // A check still running (a handle asked about a moment ago) would make TanStack Form drop
     // this submit without a word: it is sent once the check has answered.
     await settled(form.store);
@@ -414,7 +451,15 @@ export const useAppForm: typeof hook.useAppForm = (options) =>
   hook.useAppForm({ validationLogic: refusalsStay, ...options });
 export const { withForm } = hook;
 
-export { FormError, FormTextField, useFieldContext, useFieldError };
+export {
+  Form,
+  FormError,
+  FormTextField,
+  SubmitButton,
+  useFieldContext,
+  useFieldError,
+  useFormContext,
+};
 
 /**
  * The reason a rule refuses `value` with, for a validator that picks its
@@ -458,4 +503,15 @@ export function refuseFields<Name extends string>(
     errorMap: { ...meta.errorMap, onServer: reason },
   }));
   return undefined;
+}
+
+/** `refuseFields`, with the text for the whole form said in a toast. */
+export function showRefusal<Name extends string>(
+  form: RefusableForm<Name>,
+  error: unknown,
+  fieldOf: Partial<Record<string, Name>>,
+  namespace?: string,
+): void {
+  const text = refuseFields(form, error, fieldOf, namespace);
+  if (text) toast.error(text);
 }

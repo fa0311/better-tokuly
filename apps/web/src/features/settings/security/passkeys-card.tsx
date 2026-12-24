@@ -1,19 +1,20 @@
 import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason, type identity, toDate } from "@tokuly/api";
+import { type identity, toDate } from "@tokuly/api";
+import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { PasswordField } from "../account/password-field";
+import { FormPasswordField } from "../account/password-field";
 import { keys, refreshMe, useAuthCapabilities, usePasskeysAvailable } from "../data";
 import { Group } from "../shell/settings-page";
 
@@ -172,89 +173,71 @@ function AddPasskeyDialog({
   onAdded(): Promise<unknown>;
 }) {
   const { t } = useTranslation(["settings", "common"]);
-  const [name, setName] = useState(() =>
-    suggestedName(t("settings:security.passkeys.defaultName")),
-  );
-  // A new way to sign in takes the password, not just this session.
-  const [password, setPassword] = useState("");
-  const [passwordError, setPasswordError] = useState<string | null>(null);
-
-  const add = useMutation({
-    mutationFn: async () => {
-      const begin = await authClient().beginPasskeyRegistration({
-        name: name.trim(),
-        currentPassword: password,
-      });
-      const credential = await startRegistration({ optionsJSON: JSON.parse(begin.optionsJson) });
-      return authClient().finishPasskeyRegistration({
-        challengeId: begin.challengeId,
-        credentialJson: JSON.stringify(credential),
-      });
+  const form = useAppForm({
+    // A new way to sign in takes the password, not just this session.
+    defaultValues: {
+      name: suggestedName(t("settings:security.passkeys.defaultName")),
+      password: "",
     },
-    onSuccess: async () => {
-      toast.success(t("settings:security.passkeys.addedToast"));
-      await onAdded();
-      onClose();
-    },
-    onError: (error) => {
-      // Closing the browser's passkey sheet is a decision, not a failure.
-      if (
-        error instanceof Error &&
-        (error.name === "NotAllowedError" || error.name === "AbortError")
-      )
-        return;
-      if (errorReason(error) === "INVALID_CREDENTIALS")
-        setPasswordError(t("settings:account.password.wrongCurrent"));
-      // The authenticator already holds a passkey for this account.
-      else if (error instanceof Error && error.name === "InvalidStateError")
-        toast.error(t("errors:PASSKEY_EXISTS"));
-      else toast.error(errorMessage(error, { namespace: "settings" }));
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const begin = await authClient().beginPasskeyRegistration({
+          name: value.name.trim(),
+          currentPassword: value.password,
+        });
+        const credential = await startRegistration({ optionsJSON: JSON.parse(begin.optionsJson) });
+        await authClient().finishPasskeyRegistration({
+          challengeId: begin.challengeId,
+          credentialJson: JSON.stringify(credential),
+        });
+        toast.success(t("settings:security.passkeys.addedToast"));
+        await onAdded();
+        onClose();
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "";
+        // Closing the browser's passkey sheet is a decision, not a failure.
+        if (name === "NotAllowedError" || name === "AbortError") return;
+        // The authenticator already holds a passkey for this account.
+        if (name === "InvalidStateError") toast.error(t("errors:PASSKEY_EXISTS"));
+        else showRefusal(formApi, error, { INVALID_CREDENTIALS: "password" }, "settings");
+      }
     },
   });
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setPasswordError(null);
-    add.mutate();
-  };
-
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && !add.isPending && onClose()}
-      title={t("settings:security.passkeys.addTitle")}
-      description={t("settings:security.passkeys.addLead")}
-    >
-      <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-        <TextField
-          label={t("settings:security.passkeys.name")}
-          hint={t("settings:security.passkeys.nameHint")}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={60}
-          autoComplete="off"
-          autoFocus
-          required
-        />
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("settings:security.passkeys.addTitle")}
+        description={t("settings:security.passkeys.addLead")}
+        submitLabel={t("settings:security.passkeys.create")}
+        submitProps={{ icon: <KeyRound className="size-4" /> }}
+      >
+        <form.AppField name="name">
+          {(field) => (
+            <field.TextField
+              label={t("settings:security.passkeys.name")}
+              hint={t("settings:security.passkeys.nameHint")}
+              maxLength={60}
+              autoComplete="off"
+              autoFocus
+            />
+          )}
+        </form.AppField>
         {me.hasPassword && (
-          <PasswordField
-            label={t("settings:account.password.current")}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            error={passwordError ?? undefined}
-            autoComplete="current-password"
-            required
-          />
+          <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
+            {() => (
+              <FormPasswordField
+                namespace="settings"
+                label={t("settings:account.password.current")}
+                autoComplete="current-password"
+                required
+              />
+            )}
+          </form.AppField>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={add.isPending}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button type="submit" loading={add.isPending} icon={<KeyRound className="size-4" />}>
-            {t("settings:security.passkeys.create")}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

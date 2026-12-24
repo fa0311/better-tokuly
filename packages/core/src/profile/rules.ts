@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { textRule } from "../text-rules";
 
 /**
  * The rules of the text on a profile, as forms check them before saving:
@@ -56,6 +57,15 @@ export const schoolNameRule = v.pipe(
   v.maxGraphemes(SCHOOL_NAME_MAX, "SCHOOL_NAME_INVALID"),
   v.regex(NO_CONTROLS, "SCHOOL_NAME_INVALID"),
 );
+
+export const STATUS_TEXT_MAX = 60;
+
+/** The few words of a status (`set_status`); with neither words nor an emoji it is cleared. */
+export const statusTextRule = textRule({
+  max: STATUS_TEXT_MAX,
+  reason: "STATUS_INVALID",
+  count: "graphemes",
+});
 
 // ── The プロフ帳 (identity `extras.rs`) ──
 

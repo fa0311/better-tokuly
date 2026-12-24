@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, identity, toMillis } from "@tokuly/api";
+import { deviceCodeRule } from "@tokuly/core/session/rules";
 import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -46,33 +47,35 @@ export function DeviceLoginScreen({
 
 function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
   const { t } = useTranslation("settings");
-  const [value, setValue] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (value.trim()) onSubmit(value.trim());
-  };
+  const form = useAppForm({
+    defaultValues: { code: "" },
+    onSubmit: ({ value }) => onSubmit(value.code.trim()),
+  });
   return (
     <Card>
       <div className="text-5xl">📲</div>
       <h2 className="mt-3 text-xl font-black">{t("security.device.enterTitle")}</h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("security.device.enterLead")}</p>
-      <form method="post" onSubmit={submit} className="mt-5 flex flex-col gap-4">
-        <TextField
-          label={t("security.device.code")}
-          value={value}
-          onChange={(event) => setValue(event.target.value.toUpperCase())}
-          placeholder="ABCD-2345"
-          autoCapitalize="characters"
-          autoComplete="off"
-          spellCheck={false}
-          maxLength={12}
-          autoFocus
-          required
-        />
-        <Button type="submit" disabled={!value.trim()}>
-          {t("security.device.check")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="mt-5 flex flex-col gap-4">
+          <form.AppField name="code" validators={{ onChange: deviceCodeRule }}>
+            {(field) => (
+              <field.TextField
+                label={t("security.device.code")}
+                input={(text) => text.toUpperCase()}
+                placeholder="ABCD-2345"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={12}
+                autoFocus
+                required
+              />
+            )}
+          </form.AppField>
+          <form.SubmitButton>{t("security.device.check")}</form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
     </Card>
   );
 }

@@ -1,12 +1,15 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type identity, toMillis } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
-import { type FormEvent, useState } from "react";
+import { STATUS_TEXT_MAX, statusTextRule } from "@tokuly/core/profile/rules";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow, TextField } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -51,8 +54,6 @@ function durationSeconds(id: DurationId, now = new Date()): number {
       return 0;
   }
 }
-
-const MAX_TEXT = 60;
 
 /** The API takes one or two emoji: keep what was typed last. */
 const lastTwoEmoji = (value: string) => graphemes(value.trim()).slice(-2).join("");
@@ -119,38 +120,35 @@ function StatusDialog({
 }) {
   const { t } = useTranslation(["settings", "common"]);
   const queryClient = useQueryClient();
-  const [emoji, setEmoji] = useState(status?.emoji ?? "");
-  const [text, setText] = useState(status?.text ?? "");
-  const [duration, setDuration] = useState<DurationId>("4h");
-
-  const save = useMutation({
-    mutationFn: (input: { emoji: string; text: string; expiresInSeconds: number }) =>
-      accountClient().setStatus(input),
-    onSuccess: (response, input) => {
-      adoptMe({ ...me, status: response.status });
-      void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
-      toast.success(
-        input.emoji || input.text
-          ? t("settings:profile.status.saved")
-          : t("settings:profile.status.cleared"),
-      );
-      onClose();
-    },
+  const send = async (emoji: string, text: string, expiresInSeconds: number) => {
+    const response = await accountClient().setStatus({ emoji, text, expiresInSeconds });
+    adoptMe({ ...me, status: response.status });
+    void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
+    toast.success(
+      emoji || text ? t("settings:profile.status.saved") : t("settings:profile.status.cleared"),
+    );
+    onClose();
+  };
+  const clear = useMutation({
+    mutationFn: () => send("", "", 0),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
-
-  const trimmed = text.trim();
-  const empty = !emoji && !trimmed;
-  const tooLong = graphemes(trimmed).length > MAX_TEXT;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!empty && !tooLong)
-      save.mutate({
-        emoji: lastTwoEmoji(emoji),
-        text: trimmed,
-        expiresInSeconds: durationSeconds(duration),
-      });
-  };
+  const form = useAppForm({
+    defaultValues: {
+      emoji: status?.emoji ?? "",
+      text: status?.text ?? "",
+      duration: "4h" as DurationId,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await send(lastTwoEmoji(value.emoji), value.text.trim(), durationSeconds(value.duration));
+      } catch (error) {
+        showRefusal(formApi, error, { STATUS_INVALID: "text" }, "settings");
+      }
+    },
+  });
+  const { emoji, text, duration } = useStore(form.store, (state) => state.values);
+  const busy = useStore(form.store, (state) => state.isSubmitting) || clear.isPending;
 
   return (
     <Dialog
@@ -158,115 +156,132 @@ function StatusDialog({
       onOpenChange={(open) => !open && onClose()}
       title={t("settings:profile.status.dialogTitle")}
     >
-      <form method="post" onSubmit={submit} className="flex flex-col gap-5">
-        <div className="flex gap-2">
-          <TextField
-            className="w-16 shrink-0 [&_input]:px-0 [&_input]:text-center [&_input]:text-2xl"
-            aria-label={t("settings:profile.status.emoji")}
-            placeholder="🙂"
-            value={emoji}
-            // Mid-conversion text of a Japanese keyboard is left alone until it is committed.
-            onChange={(event) =>
-              setEmoji(
-                (event.nativeEvent as InputEvent).isComposing
-                  ? event.target.value
-                  : lastTwoEmoji(event.target.value),
-              )
-            }
-            onCompositionEnd={(event) => setEmoji(lastTwoEmoji(event.currentTarget.value))}
-            autoComplete="off"
-          />
-          <TextField
-            className="min-w-0 flex-1"
-            aria-label={t("settings:profile.status.text")}
-            placeholder={t("settings:profile.status.placeholder")}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            error={tooLong ? t("settings:profile.status.tooLong", { max: MAX_TEXT }) : undefined}
-            autoComplete="off"
-            autoFocus
-          />
-        </div>
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-5">
+          <FieldRow className="flex gap-2">
+            <form.AppField name="emoji">
+              {(field) => (
+                <TextField
+                  className="w-16 shrink-0 [&_input]:px-0 [&_input]:text-center [&_input]:text-2xl"
+                  aria-label={t("settings:profile.status.emoji")}
+                  placeholder="🙂"
+                  value={emoji}
+                  // Mid-conversion text of a Japanese keyboard is left alone until it is committed.
+                  onChange={(event) =>
+                    field.handleChange(
+                      (event.nativeEvent as InputEvent).isComposing
+                        ? event.target.value
+                        : lastTwoEmoji(event.target.value),
+                    )
+                  }
+                  onCompositionEnd={(event) =>
+                    field.handleChange(lastTwoEmoji(event.currentTarget.value))
+                  }
+                  autoComplete="off"
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="text"
+              validators={{
+                onChange: ({ value }) =>
+                  reasonOf(statusTextRule, value) &&
+                  t("settings:profile.status.tooLong", { max: STATUS_TEXT_MAX }),
+              }}
+            >
+              {(field) => (
+                <field.TextField
+                  live
+                  className="min-w-0 flex-1"
+                  aria-label={t("settings:profile.status.text")}
+                  placeholder={t("settings:profile.status.placeholder")}
+                  autoComplete="off"
+                  autoFocus
+                />
+              )}
+            </form.AppField>
+          </FieldRow>
 
-        <div>
-          <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
-            {t("settings:profile.status.quick")}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((preset) => {
-              const label = t(`settings:profile.status.presets.${preset.key}`);
-              const active = emoji === preset.emoji && text === label;
-              return (
-                <button
-                  key={preset.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setEmoji(preset.emoji);
-                    setText(label);
-                  }}
+          <div>
+            <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
+              {t("settings:profile.status.quick")}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map((preset) => {
+                const label = t(`settings:profile.status.presets.${preset.key}`);
+                const active = emoji === preset.emoji && text === label;
+                return (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      form.setFieldValue("emoji", preset.emoji);
+                      form.setFieldValue("text", label);
+                    }}
+                    className={cn(
+                      "pressable inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-bold",
+                      active
+                        ? "border-ink bg-lime text-[#17122b]"
+                        : "border-line bg-surface hover:border-ink-faint",
+                    )}
+                  >
+                    <span>{preset.emoji}</span>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <fieldset>
+            <legend className="px-1 pb-2 text-sm font-bold text-ink-soft">
+              {t("settings:profile.status.duration")}
+            </legend>
+            <div className="flex flex-wrap gap-2">
+              {DURATIONS.map((id) => (
+                <label
+                  key={id}
                   className={cn(
-                    "pressable inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-bold",
-                    active
-                      ? "border-ink bg-lime text-[#17122b]"
+                    "inline-flex h-9 cursor-pointer items-center rounded-full border-2 px-3.5 text-sm font-bold has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
+                    duration === id
+                      ? "border-ink bg-brand text-on-brand"
                       : "border-line bg-surface hover:border-ink-faint",
                   )}
                 >
-                  <span>{preset.emoji}</span>
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  <input
+                    type="radio"
+                    name="status-duration"
+                    className="sr-only"
+                    checked={duration === id}
+                    onChange={() => form.setFieldValue("duration", id)}
+                  />
+                  {t(`settings:profile.status.durations.${id}`)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-        <fieldset>
-          <legend className="px-1 pb-2 text-sm font-bold text-ink-soft">
-            {t("settings:profile.status.duration")}
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {DURATIONS.map((id) => (
-              <label
-                key={id}
-                className={cn(
-                  "inline-flex h-9 cursor-pointer items-center rounded-full border-2 px-3.5 text-sm font-bold has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
-                  duration === id
-                    ? "border-ink bg-brand text-on-brand"
-                    : "border-line bg-surface hover:border-ink-faint",
-                )}
+          <div className="flex justify-end gap-2">
+            {status && (
+              <Button
+                variant="ghost"
+                className="mr-auto text-danger"
+                disabled={busy}
+                onClick={() => clear.mutate()}
               >
-                <input
-                  type="radio"
-                  name="status-duration"
-                  className="sr-only"
-                  checked={duration === id}
-                  onChange={() => setDuration(id)}
-                />
-                {t(`settings:profile.status.durations.${id}`)}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        <div className="flex justify-end gap-2">
-          {status && (
-            <Button
-              variant="ghost"
-              className="mr-auto text-danger"
-              disabled={save.isPending}
-              onClick={() => save.mutate({ emoji: "", text: "", expiresInSeconds: 0 })}
-            >
-              {t("settings:profile.status.clear")}
+                {t("settings:profile.status.clear")}
+              </Button>
+            )}
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              {t("common:actions.cancel")}
             </Button>
-          )}
-          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button type="submit" loading={save.isPending} disabled={empty || tooLong}>
-            {t("settings:profile.status.save")}
-          </Button>
-        </div>
-      </form>
+            <form.SubmitButton disabled={clear.isPending || !(emoji || text.trim())}>
+              {t("settings:profile.status.save")}
+            </form.SubmitButton>
+          </div>
+        </form.Form>
+      </form.AppForm>
     </Dialog>
   );
 }

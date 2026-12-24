@@ -242,6 +242,9 @@ nobody can see is not worth work.
   their row, for the first of them that is wrong, so a dense form pays a line per row and a button beside a field
   stays level with it. On the web `TextField` and `TextArea` do it by themselves, a row is a `FieldRow`
   (`#/components/ui/field`), and a control drawn by the feature has `field.Errors`.
+- **A form says what is wrong once a field has been left or the submit was pressed**, not while it is typed the first
+  time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
+  is about and puts the focus there; one press sends it once ([`apps/web/README.md`](../../apps/web/README.md#forms)).
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
   read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
   off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).

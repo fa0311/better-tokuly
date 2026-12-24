@@ -1,19 +1,19 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, identity, toDate } from "@tokuly/api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { create, identity, maxLength, toDate } from "@tokuly/api";
 import { birthdateEffects } from "@tokuly/core/session";
-import { type FormEvent, useState } from "react";
+import { birthdateReasonRule, birthdateRule } from "@tokuly/core/session/rules";
+import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
+import { accountToday } from "#/lib/account-time";
 import { accountClient, api } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe, keys } from "../data";
 import { Group } from "../shell/settings-page";
 
-/** The most characters of a reason (`ChangeBirthdateRequest.reason`). */
-const REASON_MAX = 500;
+/** The most characters of a reason. */
+const REASON_MAX = maxLength(identity.ChangeBirthdateRequestSchema, "reason");
 
 /** The date on record, what waits, and what may still be changed. */
 export function useBirthdate() {
@@ -78,53 +78,31 @@ interface Seen {
   answer: identity.PreviewBirthdateChangeResponse;
 }
 
+/** Which field a refusal of the server belongs under. */
+const FIELD_OF_REASON = { BIRTHDATE_INVALID: "birthdate" } as const;
+const REASON_FIELD = {
+  BIRTHDATE_REASON_REQUIRED: "reason",
+  BIRTHDATE_REASON_TOO_LONG: "reason",
+} as const;
+
 function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateState }) {
   const { t, i18n } = useTranslation("settings");
-  const queryClient = useQueryClient();
-  const day = useDay();
-  const [birthdate, setBirthdate] = useState("");
-  const [reason, setReason] = useState("");
   // The dialog keeps what it shows while it closes.
   const [seen, setSeen] = useState<Seen>();
   const [open, setOpen] = useState(false);
 
-  const preview = useMutation({
-    mutationFn: async (asked: string): Promise<Seen> => ({
-      birthdate: asked,
-      answer: await accountClient().previewBirthdateChange({ birthdate: asked }),
-    }),
-    onSuccess: (next) => {
-      setSeen(next);
-      setOpen(true);
+  const form = useAppForm({
+    defaultValues: { birthdate: "" },
+    onSubmit: async ({ value: { birthdate }, formApi }) => {
+      try {
+        setSeen({ birthdate, answer: await accountClient().previewBirthdateChange({ birthdate }) });
+        setOpen(true);
+      } catch (error) {
+        showRefusal(formApi, error, FIELD_OF_REASON, "settings");
+      }
     },
-  });
-  const change = useMutation({
-    mutationFn: (asked: string) =>
-      accountClient().changeBirthdate({ birthdate: asked, reason: reason.trim() }),
-    onSuccess: async (response) => {
-      setOpen(false);
-      toast.success(
-        t(
-          response.route === identity.BirthdateChangeRoute.CORRECTION
-            ? "birthdate.change.done"
-            : "birthdate.change.asked",
-        ),
-      );
-      if (response.settings) queryClient.setQueryData(keys.settings, response.settings);
-      queryClient.setQueryData(keys.birthdate, response.state);
-      setBirthdate("");
-      adoptMe(response.me);
-      // Too young by it, or no longer: the next token is for what the account may do now.
-      if (response.me?.tooYoung !== me.tooYoung) await api().session.refresh();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
-  const asks = seen?.answer.route === identity.BirthdateChangeRoute.REQUEST;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    preview.mutate(birthdate);
-  };
   return (
     <Group title={t("birthdate.change.formTitle")} lead={t("birthdate.change.formLead")}>
       {state.nextRequestAt && (
@@ -136,62 +114,112 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
           })}
         </p>
       )}
-      <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-        <TextField
-          label={t("birthdate.change.field")}
-          hint={t("birthdate.change.fieldHint")}
-          error={preview.error ? errorMessage(preview.error, { namespace: "settings" }) : undefined}
-          type="date"
-          value={birthdate}
-          onChange={(event) => {
-            setBirthdate(event.target.value);
-            preview.reset();
-          }}
-          required
-        />
-        <Button
-          type="submit"
-          className="self-end"
-          loading={preview.isPending}
-          disabled={!birthdate}
-        >
-          {t("birthdate.change.check")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-4">
+          <form.AppField name="birthdate" validators={{ onChange: birthdateRule(accountToday()) }}>
+            {(field) => (
+              <field.TextField
+                namespace="settings"
+                label={t("birthdate.change.field")}
+                hint={t("birthdate.change.fieldHint")}
+                type="date"
+                required
+              />
+            )}
+          </form.AppField>
+          <form.SubmitButton className="self-end">{t("birthdate.change.check")}</form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
       {seen && (
-        <ConfirmDialog
+        <ConfirmChange
+          me={me}
+          seen={seen}
           open={open}
           onOpenChange={setOpen}
-          title={t("birthdate.change.confirmTitle", { date: day(seen.birthdate) })}
-          confirmLabel={t(
-            asks ? "birthdate.change.confirmRequest" : "birthdate.change.confirmCorrection",
-          )}
-          loading={change.isPending}
-          confirmDisabled={asks && !reason.trim()}
-          onConfirm={() => change.mutate(seen.birthdate)}
-        >
-          <ul
-            data-testid="birthdate-effects"
-            className="flex list-disc flex-col gap-2 rounded-2xl bg-surface-2 py-3 pr-4 pl-8 text-sm leading-relaxed"
-          >
-            {birthdateEffects(seen.answer, me).map((effect) => (
-              <li key={effect}>{t(`birthdate.change.effects.${effect}`)}</li>
-            ))}
-          </ul>
-          {asks && (
-            <TextArea
-              className="mt-4"
-              label={t("birthdate.change.reason")}
-              hint={t("birthdate.change.reasonHint")}
-              placeholder={t("birthdate.change.reasonPlaceholder")}
-              rows={3}
-              maxLength={REASON_MAX}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          )}
-        </ConfirmDialog>
+          onChanged={() => form.reset()}
+        />
       )}
     </Group>
+  );
+}
+
+/** What follows from the change, and the reason where a moderator decides. */
+function ConfirmChange({
+  me,
+  seen,
+  open,
+  onOpenChange,
+  onChanged,
+}: {
+  me: identity.Me;
+  seen: Seen;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  onChanged(): void;
+}) {
+  const { t } = useTranslation("settings");
+  const queryClient = useQueryClient();
+  const day = useDay();
+  const asks = seen.answer.route === identity.BirthdateChangeRoute.REQUEST;
+  const form = useAppForm({
+    defaultValues: { reason: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await accountClient().changeBirthdate({
+          birthdate: seen.birthdate,
+          reason: value.reason.trim(),
+        });
+        onOpenChange(false);
+        toast.success(
+          t(
+            response.route === identity.BirthdateChangeRoute.CORRECTION
+              ? "birthdate.change.done"
+              : "birthdate.change.asked",
+          ),
+        );
+        if (response.settings) queryClient.setQueryData(keys.settings, response.settings);
+        queryClient.setQueryData(keys.birthdate, response.state);
+        onChanged();
+        adoptMe(response.me);
+        // Too young by it, or no longer: the next token is for what the account may do now.
+        if (response.me?.tooYoung !== me.tooYoung) await api().session.refresh();
+      } catch (error) {
+        showRefusal(formApi, error, REASON_FIELD, "settings");
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("birthdate.change.confirmTitle", { date: day(seen.birthdate) })}
+        submitLabel={t(
+          asks ? "birthdate.change.confirmRequest" : "birthdate.change.confirmCorrection",
+        )}
+      >
+        <ul
+          data-testid="birthdate-effects"
+          className="flex list-disc flex-col gap-2 rounded-2xl bg-surface-2 py-3 pr-4 pl-8 text-sm leading-relaxed"
+        >
+          {birthdateEffects(seen.answer, me).map((effect) => (
+            <li key={effect}>{t(`birthdate.change.effects.${effect}`)}</li>
+          ))}
+        </ul>
+        {asks && (
+          <form.AppField name="reason" validators={{ onChange: birthdateReasonRule }}>
+            {(field) => (
+              <field.TextArea
+                label={t("birthdate.change.reason")}
+                hint={t("birthdate.change.reasonHint")}
+                placeholder={t("birthdate.change.reasonPlaceholder")}
+                rows={3}
+                maxLength={REASON_MAX}
+              />
+            )}
+          </form.AppField>
+        )}
+      </FormDialog>
+    </form.AppForm>
   );
 }

@@ -150,7 +150,9 @@ test("a person corrects their birthdate, after reading what it does", async ({ p
   await (await look(page, "2002-04-02")).getByRole("button", { name: "変える" }).click();
   await expect(page.getByTestId("birthdate-on-record")).toHaveText("2002年4月2日");
   const across = await look(page, yearsAgo(17));
-  await expect(across.getByRole("button", { name: "運営にお願いする" })).toBeDisabled();
+  await across.getByRole("button", { name: "運営にお願いする" }).click();
+  await expect(across.getByLabel("変えたい理由")).toBeFocused();
+  await expect(across.getByText("変えたい理由を書いてね")).toBeVisible();
 });
 
 test("a change across 18 waits with the minor's limits until a moderator decides", async ({
