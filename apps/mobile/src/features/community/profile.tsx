@@ -3,7 +3,7 @@ import { communityQueries } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { useHold } from "#/components/show-together";
+import { useHeld } from "#/components/held";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { communityClient, NS } from "./data";
 import { CommunityIcon } from "./parts";
@@ -12,7 +12,7 @@ import { CommunityIcon } from "./parts";
 function ProfileCommunities({ user }: ProfileSectionProps) {
   const { t } = useTranslation(NS);
   const read = useInfiniteQuery(communityQueries.ofUser(communityClient, user.id));
-  useHold(read);
+  useHeld(read);
   const communities = read.data?.pages.flatMap((page) => page.items) ?? [];
   if (communities.length === 0) return null;
   return (
