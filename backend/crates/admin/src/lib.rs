@@ -54,6 +54,7 @@ mod appeals_svc;
 mod audit;
 mod birthdate;
 mod cases;
+mod chat_instructions;
 mod cleanup;
 mod client_errors;
 pub mod config;

@@ -19,8 +19,10 @@ use tokuly_core::{calendar, prelude::*};
 
 use crate::Plans;
 
-/// The most plans [`Plans::plans_for_assistant`] gives.
-pub const ASSISTANT_PLANS: i64 = 20;
+/// The most plans to tell an assistant at once. The caller's to apply.
+pub const ASSISTANT_PLANS: usize = 20;
+/// The most plans [`Plans::plans_for_assistant`] reads.
+pub const ASSISTANT_PLANS_READ: i64 = 200;
 
 /// When a plan happens, as the assistant is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +73,7 @@ pub enum PlanAnswer {
 /// One of the person's plans, as their assistant may be told about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssistantPlan {
+    pub id: Uuid,
     pub title: String,
     pub emoji: String,
     pub when: PlanWhen,
@@ -89,6 +92,7 @@ pub struct AssistantPlan {
 
 #[derive(sqlx::FromRow)]
 struct Row {
+    id: Uuid,
     title: String,
     emoji: String,
     start_kind: i16,
@@ -108,10 +112,10 @@ struct Row {
 impl Plans {
     /// `user_id`'s plans that are not over (and those that ended since
     /// yesterday), soonest first, the undecided ones last: the ones they are
-    /// in and did not decline, not cancelled or removed. At most [`ASSISTANT_PLANS`].
+    /// in and did not decline, not cancelled or removed. At most [`ASSISTANT_PLANS_READ`].
     pub async fn plans_for_assistant(&self, user_id: Uuid) -> AppResult<Vec<AssistantPlan>> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
+            "SELECT p.id, p.title, p.emoji, p.start_kind, p.start_at, p.end_at, p.start_date, p.end_date, p.time_zone,
                     p.place_name, p.place_address, me.rsvp, o.organizer_ids, p.title_authors, p.place_authors
              FROM plans p JOIN plan_participants me ON me.plan_id = p.id AND me.user_id = $1
              CROSS JOIN LATERAL (
@@ -127,7 +131,7 @@ impl Plans {
              LIMIT $2",
         )
         .bind(user_id)
-        .bind(ASSISTANT_PLANS)
+        .bind(ASSISTANT_PLANS_READ)
         .fetch_all(&self.core.db)
         .await?;
         Ok(rows.into_iter().map(|row| row.into_plan(user_id)).collect())
@@ -148,6 +152,7 @@ impl Row {
             _ => PlanAnswer::Invited,
         };
         AssistantPlan {
+            id: self.id,
             title: self.title,
             emoji: self.emoji,
             when,

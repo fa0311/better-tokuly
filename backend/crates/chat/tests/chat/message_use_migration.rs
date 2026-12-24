@@ -1,6 +1,7 @@
 //! Migration 0611: whoever chose whether others may use their messages with an AI
-//! keeps that choice as an answer to the first wording, and a value stored by age is nobody's answer. A module
-//! of its own: the migration changes the tables of the whole database.
+//! keeps that choice as an answer to the first wording, and a value stored by age is nobody's answer. And 0629: an
+//! answer nobody recorded the lookups of is not read again. A module of its own: the migrations change the tables of
+//! the whole database.
 use crate::common::*;
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
@@ -61,12 +62,24 @@ async fn choices_are_carried_over_and_defaults_by_age_count_for_nothing() {
         .unwrap();
 
     let mut sources: Vec<Option<Vec<Uuid>>> = Vec::new();
-    for question in answers {
+    for question in &answers {
         let kept = sqlx::query_scalar("SELECT source_user_ids FROM chat_bot_replies WHERE message_id = $1");
         sources.push(kept.bind(question).fetch_one(&ctx.app.core.db).await.unwrap());
     }
     // Only the direct one may repeat a plan nobody recorded the authors of; a fixed text repeats nobody.
     assert_eq!(sources, [None, Some(vec![]), Some(vec![taro.id])]);
+
+    sqlx::raw_sql("ALTER TABLE chat_bot_replies DROP COLUMN looked_up").execute(&ctx.app.core.db).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/0629_chat_bot_looked_up.sql"))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let mut looked_up: Vec<Option<serde_json::Value>> = Vec::new();
+    for question in &answers {
+        let kept = sqlx::query_scalar("SELECT looked_up FROM chat_bot_replies WHERE message_id = $1");
+        looked_up.push(kept.bind(question).fetch_one(&ctx.app.core.db).await.unwrap());
+    }
+    assert_eq!(looked_up, [None, Some(serde_json::json!([])), Some(serde_json::json!([]))]);
 
     for (user, allow, chosen) in &users {
         let response: GetAssistSettingsResponse =

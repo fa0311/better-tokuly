@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, extract::State, routing::post};
 use common::*;
-use tokuly_chat::{BotLookup, ChatConfig, Found, Thing};
+use tokuly_chat::{BotLookup, ChatConfig, Fits, Found, Thing};
+use tokuly_core::prelude::{AppError, AppResult};
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
@@ -728,18 +729,25 @@ struct Days {
     days: u8,
 }
 
-/// A tool as the bridge gives it: the same things for whoever asks.
+/// A tool as the bridge gives it: the same things for whoever asks, until a test changes them.
 struct FakeLookup {
     leave: BotTool,
     name: &'static str,
     list: &'static str,
-    things: Vec<Thing>,
+    /// `None`: it fails.
+    things: Mutex<Option<Vec<Thing>>>,
+    fits: Option<Fits>,
     asked_with: Mutex<Vec<Days>>,
 }
 
 impl FakeLookup {
     fn new(leave: BotTool, name: &'static str, list: &'static str, things: Vec<Thing>) -> Arc<Self> {
-        Arc::new(Self { leave, name, list, things, asked_with: Mutex::default() })
+        Arc::new(Self { leave, name, list, things: Mutex::new(Some(things)), fits: None, asked_with: Mutex::default() })
+    }
+
+    /// What it gives from now on.
+    fn gives(&self, things: Option<Vec<Thing>>) {
+        *self.things.lock().unwrap() = things;
     }
 }
 
@@ -759,9 +767,11 @@ impl BotLookup for FakeLookup {
         "for a test"
     }
 
-    async fn look_up(&self, _: Uuid, arguments: Days) -> tokuly_core::prelude::AppResult<Found> {
+    async fn look_up(&self, _: Uuid, arguments: Days) -> AppResult<Found> {
         self.asked_with.lock().unwrap().push(arguments);
-        Ok(Found { list: self.list, things: self.things.clone(), ..Found::default() })
+        let things = self.things.lock().unwrap().clone();
+        let things = things.ok_or_else(|| AppError::unavailable("AWAY", "the database is away"))?;
+        Ok(Found { list: self.list, things, fits: self.fits, ..Found::default() })
     }
 }
 
@@ -953,6 +963,97 @@ async fn what_a_friend_shows_the_asker_goes_to_the_ai_with_the_friends_yes_only(
     assert!(!sent.contains("数学") && !sent.contains("はな"), "{sent}");
     let last = answers(&ctx, &taro, &direct.id, bot).await;
     assert!(last.last().unwrap().text.contains(r#""friends":[]"#));
+}
+
+/// An earlier answer is asked for again with the lookup it was made from, with the same arguments, and
+/// goes along only while that still gives everything it gave. What was looked up is the asker's.
+#[tokio::test]
+async fn an_earlier_answer_goes_along_only_while_its_lookup_still_gives_it() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let (hana, ken) = (ctx.app.user("hana").await, ctx.app.user("ken").await);
+    consent(&ctx, &hana, true).await;
+    consent(&ctx, &ken, true).await;
+    let hanas = |lesson: &str| Thing::about(hana.id).with("first_class", lesson);
+    let kens = Thing::about(ken.id).with("first_class", "体育");
+    let both = vec![hanas("数学"), kens.clone()];
+    let friends = FakeLookup::new(BotTool::BOT_TOOL_TIMETABLE, "friend_timetables", "friends", both.clone());
+    ctx.chat.add_bot_lookup(friends.clone());
+    bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
+    ask(&ctx, &taro, &direct.id, "LOOK friend_timetables 1限なに？").await;
+    let again = async || {
+        ask(&ctx, &taro, &direct.id, "ありがとう").await;
+        stub.last_prompt().contains("数学")
+    };
+
+    assert!(again().await);
+    assert!(friends.asked_with.lock().unwrap().iter().all(|with| *with == Days { days: 2 }));
+    // Other lessons by now, and one more friend: nothing the asker would not be shown.
+    friends.gives(Some(vec![hanas("国語"), kens.clone(), Thing::own().with("first_class", "音楽")]));
+    assert!(again().await);
+    // Ken's is gone: the answer named him too.
+    friends.gives(Some(vec![hanas("数学")]));
+    assert!(!again().await);
+    // Nobody can tell: not sent.
+    friends.gives(None);
+    assert!(!again().await);
+    friends.gives(Some(both));
+    assert!(again().await);
+
+    // The export says what was looked up, not whose things came of it; the erased account's is gone.
+    let exporter = ctx.app.core.exporters.all().into_iter().find(|one| one.name() == "chat").expect("a chat exporter");
+    let export = exporter.export(taro.id).await.unwrap();
+    assert_eq!(
+        export["bot_replies"][0]["looked_up"],
+        serde_json::json!([{ "tool": "friend_timetables", "arguments": { "days": 2 } }])
+    );
+    let erased = tokuly_core::events::Event {
+        id: Uuid::now_v7(),
+        topic: "identity.user.deleted".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: serde_json::json!({ "user_id": taro.id }),
+    };
+    ctx.chat.handle_event(&erased).await.unwrap();
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM chat_bot_replies r JOIN chat_messages x ON x.id = r.message_id
+         WHERE x.sender_id = $1 AND r.looked_up <> '[]'",
+    )
+    .bind(taro.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
+/// What does not fit is cut from what may be sent, and the model is told of both apart.
+#[tokio::test]
+async fn a_list_is_cut_after_consent() {
+    let (ctx, stub) = start_with_stub(|_| {}).await;
+    let taro = ctx.app.user("taro").await;
+    let mut people = Vec::new();
+    for name in ["quiet1", "quiet2", "quiet3", "open1", "open2", "open3"] {
+        let user = ctx.app.user(name).await;
+        consent(&ctx, &user, name.starts_with("open")).await;
+        people.push(Thing::about(user.id).with("friend", name));
+    }
+    let mut friends =
+        Arc::into_inner(FakeLookup::new(BotTool::BOT_TOOL_MAP, "friends_on_map", "friends", people)).unwrap();
+    friends.fits = Some(Fits { most: 2, more: "ask by name", stopped: false });
+    ctx.chat.add_bot_lookup(Arc::new(friends));
+    let bot = bot_id(&ctx, &taro).await;
+    let direct = open_bot(&ctx, &taro).await;
+    set_tool(&ctx, &taro, BotTool::BOT_TOOL_MAP, true).await;
+    ask(&ctx, &taro, &direct.id, "LOOK friends_on_map みんなどこ？").await;
+    let replies = answers(&ctx, &taro, &direct.id, bot).await;
+    let told: serde_json::Value =
+        serde_json::from_str(replies.last().unwrap().text.split_once(": ").unwrap().1).unwrap();
+    assert_eq!(told["friends"], serde_json::json!([{ "friend": "open1" }, { "friend": "open2" }]));
+    assert_eq!(told["more_than_fit"], "ask by name");
+    assert_eq!(told["some_left_out"], true);
+    assert!(!stub.last_body().to_string().contains("quiet"));
 }
 
 /// A yes that stands is not enough: what a friend showed the asker goes neither with a new lookup nor

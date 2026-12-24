@@ -210,6 +210,15 @@ impl Chat {
         sqlx::query("DELETE FROM chat_ai_user_settings WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_tool_consents WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        // What the bot looked up for them, with what they had it search for; its answers no longer go
+        // to an AI service, which nobody can ask in their place.
+        sqlx::query(
+            "UPDATE chat_bot_replies r SET looked_up = NULL FROM chat_messages x
+             WHERE x.id = r.message_id AND x.sender_id = $1 AND r.looked_up <> '[]'",
+        )
+        .bind(user_id)
+        .execute(&core.db)
+        .await?;
         instructions::forget_author(core, user_id).await?;
         Ok(())
     }

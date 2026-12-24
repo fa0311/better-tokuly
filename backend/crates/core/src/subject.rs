@@ -15,6 +15,7 @@ use async_trait::async_trait;
 use buffa::Enumeration as _;
 use futures::{StreamExt as _, TryStreamExt as _};
 use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
 use tokuly_proto::common::SubjectType;
 use uuid::Uuid;
@@ -49,6 +50,17 @@ pub struct SubjectInfo {
     /// would be one nobody reads. Comments already there stay readable.
     /// Reactions, bookmarks, shares and reports do not depend on it.
     pub own_replies: bool,
+}
+
+/// What the members of a chat ask of the AI account in it, as it stood when a message of the chat
+/// was reported: what the account said may have come of it. For the moderation team only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatInstructions {
+    pub text: String,
+    /// Everyone who wrote it: it goes when the account of one of them is erased.
+    pub author_ids: Vec<Uuid>,
+    pub changed_by: Option<Uuid>,
+    pub changed_at: Time,
 }
 
 /// What is going on with a subject right now, for a card that links to it.
@@ -120,6 +132,12 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// report and a removal one comes first and the other sees it.
     async fn lock_for_report(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
         Ok(true)
+    }
+
+    /// What a report about the subject takes along of the chat it is in, read on the transaction that
+    /// files the report. Never told to the reporter.
+    async fn chat_instructions(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<Option<ChatInstructions>> {
+        Ok(None)
     }
 
     /// Of `ids`, the subjects that are open to everyone right now, for a page
@@ -342,6 +360,17 @@ impl Subjects {
             return Ok(());
         }
         Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))
+    }
+
+    /// What a report about the subject takes along of its chat (see
+    /// [`SubjectResolver::chat_instructions`]).
+    pub async fn chat_instructions(
+        &self,
+        conn: &mut PgConnection,
+        subject_type: SubjectType,
+        id: Uuid,
+    ) -> AppResult<Option<ChatInstructions>> {
+        self.resolver(subject_type)?.chat_instructions(conn, id).await
     }
 
     /// What a subject, by type number, says to `viewer` right now (see

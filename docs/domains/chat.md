@@ -190,7 +190,12 @@ writing assistant and Tokuly Bot.
     refuses another person's message with `SENDER_DISALLOWS_AI`; the bot leaves them out and tells the asker alone
     (`Message.ai_messages_left_out`). Neither says whose or how many (in a group a number tells whose), and a block
     reads like a missing yes. An answer of the bot keeps everyone whose words it may repeat, the authors of the plans
-    it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes.
+    it looked at included (`chat_bot_replies.source_user_ids`), and is read again only while all of them say yes. It
+    keeps the lookups it was made from too (`looked_up`: the tool, its arguments, whose things it gave), and the same
+    check asks them again: an answer goes along only while they still give all of that, so it ends when a friend stops
+    sharing, the friendship ends, or the asker turns the switch off. A lookup that fails, one of more than 16 behind
+    the messages of one question, and an answer from before this was kept count as gone. That is the asker's own
+    doing or nothing to tell: no message is said to be left out, and nobody is asked.
   - Whose answer counts today is identity's to say (`Identity::answers_of`, read by `message_use_answers`, the one
     reader of the stored answer): one given while the person was too young is void for good, and the person is asked
     anew once let in; while an account is too young, suspended, scheduled for deletion or unconfirmed its yes rests
@@ -224,9 +229,9 @@ writing assistant and Tokuly Bot.
 
   | Switch | Tools | What the model gets |
   |---|---|---|
-  | `BOT_TOOL_PLANS` | `my_plans` | their plans: title, time, place, their answer |
-  | `BOT_TOOL_TIMETABLE` | `my_timetable`, `friend_timetables` | their timetable (two weeks at most), and those friends show them (three days, 30 friends at most) |
-  | `BOT_TOOL_MAP` | `friends_on_map`, `places` | friends as their own map shows them: area, shared badge or place, activity, rounded distance, how old it is; places they made, saved or search for. Never coordinates |
+  | `BOT_TOOL_PLANS` | `my_plans` | their plans (20): title, time, place, their answer. Nobody else in a plan is named or counted; the bot says "someone" |
+  | `BOT_TOOL_TIMETABLE` | `my_timetable`, `friend_timetables` | their timetable (two weeks at most), and those friends show them (three days, 30 friends; `friend`: only those of that name) |
+  | `BOT_TOOL_MAP` | `friends_on_map`, `places` | friends as their own map shows them (`friend`: only those of that name): area, shared badge or place, activity, rounded distance, how old it is; places they made, saved or search for. Never coordinates |
 
   - **Exactly what the asker could open.** A tool is a `BotLookup` that `crates/server/src/bot_lookups.rs` implements
     over the owning domain's read API for assistants, which asks the functions the screens ask
@@ -234,10 +239,15 @@ writing assistant and Tokuly Bot.
     second rule about who sees what.
   - **Consent in one place** (`Looking::answer`): a lookup says who wrote each field, and whom a thing is about. A field
     goes only when all its authors said yes, a friend's thing goes whole or not at all. The model is told that something
-    is missing, never whose. A place beside a friend's pin is by whoever made that place. Everybody shown is among the answer's sources (above).
+    is missing, never whose. The list is cut to what fits after that, so nobody without a yes takes the room of somebody
+    with one, and the model is told of the two apart: `some_left_out` (did not allow AI use) and `more_than_fit`, with
+    how to ask for the rest: by name. An answer about a name says the same (`not_listed`) of a friend who shares
+    nothing and of one who said no yes, since a name would tell whose. A place beside a friend's pin is by whoever made that place. Everybody shown is among the answer's sources (above).
   - **In a group it looks up nothing**, whatever the asker allows: everybody there reads the answer. What all of them
     may see is not worked out either, since what were missing would tell the group about one member's settings. The bot
     says that it looks such things up in its own conversation only, in the same words for every asker.
+  - **A refusal is told in words** the model can act on: a date more than 366 days from today is refused with the reach
+    there is, never taken for today. Of any other failure it learns only that there was one.
   - What a tool returns is material for the answer, like the messages; the server acts on nothing in it, and the bot can
     do nothing but look and answer.
 
@@ -256,6 +266,8 @@ writing assistant and Tokuly Bot.
     over another text than the one there is refused (`revision`).
   - It stays while the bot is away from a group and goes with the conversation. A text an erased account had a part in
     is emptied whole, since its part cannot be told from the others'.
+  - To report instructions, report what the bot said because of them, or any message there: the report takes the text of
+    that moment along, with who changed it last and when, for the moderators only.
 
 ## Secret talk
 

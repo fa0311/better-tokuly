@@ -293,6 +293,14 @@ message CaseSubject {
   string path = 2;
 }
 
+// What a chat asked of Tokuly Bot, kept with a case about one of its messages.
+message CaseChatInstructions {
+  string text = 1;
+  // Who changed it last. Unset when their account is gone.
+  tokuly.common.v1.UserSummary changed_by = 2;
+  google.protobuf.Timestamp changed_at = 3;
+}
+
 // One user's report inside a case.
 message CaseReport {
   // The report ID assigned by the engagement domain.
@@ -671,6 +679,11 @@ message GetCaseResponse {
   // The uploads of the case with what screening found in them. Empty where the
   // caller may not look (`conflict_of_interest`).
   repeated CaseUpload uploads = 6;
+  // For a chat message: what the members of its chat asked of Tokuly Bot there,
+  // as it stood at the latest report that carried it. Unset when there was
+  // nothing, once one of its authors erased their account, and for a caller who
+  // is one of them.
+  CaseChatInstructions chat_instructions = 7;
 }
 
 message ViewCaseUploadRequest {

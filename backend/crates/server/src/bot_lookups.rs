@@ -8,16 +8,18 @@ use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::{Value, json};
-use tokuly_chat::{BotLookup, Found, NoArguments, Thing};
+use serde_json::{Map, Value, json};
+use tokuly_chat::{BotLookup, Fits, Found, NoArguments, Thing};
 use tokuly_core::prelude::*;
-use tokuly_geo::assistant::AssistantPlace;
+use tokuly_geo::assistant::{ASSISTANT_PLACES, ASSISTANT_RESULTS, ASSISTANT_RESULTS_READ, AssistantPlace};
+use tokuly_plans::assistant::{ASSISTANT_PLANS, ASSISTANT_PLANS_READ};
 use tokuly_proto::{
     chat::BotTool,
     geo::{Activity, PlaceLabel},
     school::{ClassStatus, DayKind},
 };
-use tokuly_school::assistant::{AssistantClass, AssistantDay, AssistantTimetable};
+use tokuly_school::assistant::{ASSISTANT_FRIENDS, AssistantClass, AssistantDay, AssistantTimetable};
+use tokuly_social::graph;
 
 use crate::app::Domains;
 
@@ -36,6 +38,44 @@ async fn names_of(core: &Core, people: &[Uuid]) -> AppResult<HashMap<Uuid, Strin
     let users = tokuly_identity::summaries(core, people).await?;
     Ok(users.into_iter().filter(|(_, user)| !user.deleted).map(|(id, user)| (id, user.display_name)).collect())
 }
+
+/// Which of a person's friends a lookup was asked about.
+struct Asked {
+    /// Those with the name it was asked with; `None`: all.
+    called: Option<Vec<Uuid>>,
+}
+
+impl Asked {
+    async fn about(core: &Core, asker: Uuid, name: Option<String>) -> AppResult<Self> {
+        let name: String = name.unwrap_or_default().trim().chars().take(MAX_NAME_CHARS).collect();
+        let called = if name.is_empty() { None } else { Some(graph::friends_called(core, asker, &name).await?) };
+        Ok(Self { called })
+    }
+
+    fn has(&self, friend: Uuid) -> bool {
+        self.called.as_ref().is_none_or(|called| called.contains(&friend))
+    }
+
+    /// What was found of them, of which at most `most` are sent.
+    fn found(self, things: Vec<Thing>, most: usize) -> Found {
+        let mut found = Found {
+            list: "friends",
+            things,
+            fits: Some(Fits { most, more: MORE_FRIENDS, stopped: false }),
+            by_name: self.called.is_some(),
+            ..Found::default()
+        };
+        // The asker's own friend list says so too.
+        if self.called.is_some_and(|called| called.is_empty()) {
+            found.beside.insert("no_friend_has_this_name".to_owned(), true.into());
+        }
+        found
+    }
+}
+
+const MAX_NAME_CHARS: usize = 64;
+const MORE_FRIENDS: &str = "there are more friends than fit here, and whoever is missing may be one of them; ask again \
+                            with `friend` to look at one by name";
 
 /// The asker's plans.
 struct MyPlans {
@@ -56,13 +96,19 @@ impl BotLookup for MyPlans {
 
     fn description(&self) -> &'static str {
         "The asker's own plans (予定) that are not over yet, and those that ended since yesterday, soonest first: \
-         what, when (in the plan's time zone), where, the asker's answer and whether they host it. Use it when the \
+         what, when (in the plan's time zone), where, the asker's answer and whether they host it. Other people in a \
+         plan are neither named nor counted: speak of \"someone\", and never guess who. Use it when the \
          asker asks about their plans: when or where to meet, what is coming up. `now` is the current time in UTC."
     }
 
     async fn look_up(&self, asker: Uuid, _: NoArguments) -> AppResult<Found> {
         use tokuly_plans::PlanAnswer;
         let plans = self.plans.plans_for_assistant(asker).await?;
+        let fits = Fits {
+            most: ASSISTANT_PLANS,
+            more: "there are later plans that do not fit here; the asker sees them in the app",
+            stopped: plans.len() as i64 >= ASSISTANT_PLANS_READ,
+        };
         let things = plans
             .into_iter()
             .map(|plan| {
@@ -72,7 +118,7 @@ impl BotLookup for MyPlans {
                     PlanAnswer::Maybe => "maybe",
                     PlanAnswer::Waitlisted => "waitlisted",
                 };
-                Thing::own()
+                Thing::shared(plan.id)
                     .with("when", plan.when.describe())
                     .with("my_answer", answer)
                     .with("hosting", plan.hosting)
@@ -83,13 +129,13 @@ impl BotLookup for MyPlans {
                     )
             })
             .collect();
-        Ok(Found { list: "plans", things, ..Found::default() })
+        Ok(Found { list: "plans", things, fits: Some(fits), ..Found::default() })
     }
 }
 
 #[derive(Deserialize, JsonSchema)]
 struct TimetableDays {
-    /// The first date, YYYY-MM-DD. Today when left out.
+    /// The first date, YYYY-MM-DD, at most 366 days from today. Today when left out.
     #[schemars(with = "Option<String>")]
     from: Option<NaiveDate>,
     /// How many days from then on, 1 to 14. 7 when left out.
@@ -143,7 +189,9 @@ impl BotLookup for MyTimetable {
 
 #[derive(Deserialize, JsonSchema)]
 struct FriendDays {
-    /// The first date, YYYY-MM-DD. Today when left out.
+    /// Only friends with this name (as the asker says it, without さん, くん or ちゃん). All of them when left out.
+    friend: Option<String>,
+    /// The first date, YYYY-MM-DD, at most 366 days from today. Today when left out.
     #[schemars(with = "Option<String>")]
     from: Option<NaiveDate>,
     /// How many days from then on, 1 to 3. 1 when left out.
@@ -170,29 +218,46 @@ impl BotLookup for FriendTimetables {
 
     fn description(&self) -> &'static str {
         "The school timetables that the asker's friends share with them, by the friend's name, for up to three days, in \
-         the form of my_timetable. A friend who is not in the list does not share a timetable with the asker, or does \
-         not let AI services see it; you cannot tell which. Use it when the asker asks about a friend's classes, or who \
-         is free when."
+         the form of my_timetable; with `friend`, of those with that name. A friend who is not in the list does not share \
+         a timetable with the asker, or does not let AI services see it; you cannot tell which. Only with \
+         `more_than_fit` may they also be missing for want of room: then ask with their name. Use it when the asker \
+         asks about a friend's classes, or who is free when."
     }
 
-    async fn look_up(&self, asker: Uuid, FriendDays { from, days }: FriendDays) -> AppResult<Found> {
-        let timetables = self.school.friend_timetables_for_assistant(asker, from, days.unwrap_or(1)).await?;
-        let mut names = names_of(&self.core, &timetables.iter().map(|one| one.owner).collect::<Vec<_>>()).await?;
-        let things = timetables
+    async fn look_up(&self, asker: Uuid, FriendDays { friend, from, days }: FriendDays) -> AppResult<Found> {
+        let asked = Asked::about(&self.core, asker, friend).await?;
+        let mut sharing = self.school.timetable_friends_for_assistant(asker, from).await?;
+        sharing.retain(|owner| asked.has(*owner));
+        let mut names = names_of(&self.core, &sharing).await?;
+        let things = sharing
             .into_iter()
-            .filter_map(|one| {
-                let name = names.remove(&one.owner)?;
-                Some(
-                    Thing::about(one.owner)
-                        .with("friend", name)
-                        .with("today", weekday(one.today))
-                        .with("time_zone", one.time_zone)
-                        .with("days", one.days.iter().map(day_of).collect::<Vec<_>>()),
-                )
+            .filter_map(|owner| {
+                let name = names.remove(&owner)?;
+                let school = self.school.clone();
+                Some(Thing::about(owner).with("friend", name).filled(move || {
+                    let school = school.clone();
+                    async move {
+                        let shared =
+                            school.friend_timetable_for_assistant(asker, owner, from, days.unwrap_or(1)).await?;
+                        Ok(shared.map(|one| {
+                            Map::from_iter([
+                                ("today".to_owned(), weekday(one.today).into()),
+                                ("time_zone".to_owned(), one.time_zone.into()),
+                                ("days".to_owned(), one.days.iter().map(day_of).collect::<Vec<_>>().into()),
+                            ])
+                        }))
+                    }
+                }))
             })
             .collect();
-        Ok(Found { list: "friends", things, ..Found::default() })
+        Ok(asked.found(things, ASSISTANT_FRIENDS))
     }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct FriendName {
+    /// Only friends with this name (as the asker says it, without さん, くん or ちゃん). All of them when left out.
+    friend: Option<String>,
 }
 
 /// The asker's friends on the map.
@@ -203,7 +268,7 @@ struct FriendsOnMap {
 
 #[async_trait]
 impl BotLookup for FriendsOnMap {
-    type Arguments = NoArguments;
+    type Arguments = FriendName;
 
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_MAP
@@ -218,12 +283,16 @@ impl BotLookup for FriendsOnMap {
          (home, work or school) or place, what they are doing, how far from the asker (`distance_meters`, rounded), how \
          many minutes ago the position was updated and how long they have been there. `approximate`: the friend shows \
          the asker a rough area only, so say it is rough. `sharing_paused`, or an old update: that is where they were, \
-         not where they are now; say so. A friend who is not in the list shows no position to the asker, or does not \
-         let AI services see it; you cannot tell which. Use it when the asker asks where a friend is or who is nearby."
+         not where they are now; say so. With `friend`, only those with that name. A friend who is not in the list shows no \
+         position to the asker, or does not let AI services see it; you cannot tell which. Only with `more_than_fit` \
+         may they also be missing for want of room: then ask with their name. Use it when the asker asks where a \
+         friend is or who is nearby."
     }
 
-    async fn look_up(&self, asker: Uuid, _: NoArguments) -> AppResult<Found> {
-        let friends = self.geo.friends_for_assistant(asker).await?;
+    async fn look_up(&self, asker: Uuid, FriendName { friend }: FriendName) -> AppResult<Found> {
+        let asked = Asked::about(&self.core, asker, friend).await?;
+        let mut friends = self.geo.friends_for_assistant(asker).await?;
+        friends.retain(|one| asked.has(one.user_id));
         let mut names = names_of(&self.core, &friends.iter().map(|one| one.user_id).collect::<Vec<_>>()).await?;
         let things = friends
             .into_iter()
@@ -246,7 +315,7 @@ impl BotLookup for FriendsOnMap {
                 })
             })
             .collect();
-        Ok(Found { list: "friends", things, ..Found::default() })
+        Ok(asked.found(things, tokuly_geo::assistant::ASSISTANT_FRIENDS))
     }
 }
 
@@ -282,26 +351,32 @@ impl BotLookup for Places {
 
     async fn look_up(&self, asker: Uuid, PlaceQuery { query }: PlaceQuery) -> AppResult<Found> {
         let query: String = query.unwrap_or_default().trim().chars().take(100).collect();
-        let lists = if query.is_empty() {
+        let (lists, fits) = if query.is_empty() {
             let places = self.geo.places_for_assistant(asker).await?;
-            vec![("own", places.own), ("saved", places.saved)]
+            let more = "there are more places than fit here; ask with `query` for the others";
+            let fits = Fits { most: ASSISTANT_PLACES, more, stopped: false };
+            (vec![("own", places.own), ("saved", places.saved)], fits)
         } else {
-            vec![("found", self.geo.place_search_for_assistant(asker, &query).await?)]
+            let found = self.geo.place_search_for_assistant(asker, &query).await?;
+            let more = "the search finds more than fits here; a more exact `query` finds the others";
+            let fits = Fits { most: ASSISTANT_RESULTS, more, stopped: found.len() >= ASSISTANT_RESULTS_READ };
+            (vec![("found", found)], fits)
         };
         let things = lists
             .into_iter()
             .flat_map(|(list, places)| places.into_iter().map(move |place| place_in(list, asker, place)))
             .collect();
-        Ok(Found { list: "places", things, ..Found::default() })
+        Ok(Found { list: "places", things, fits: Some(fits), ..Found::default() })
     }
 }
 
 /// A place of somebody else is theirs whole: its name and address are what they wrote.
-fn place_in(list: &str, asker: Uuid, place: AssistantPlace) -> Thing {
-    match place.owner.filter(|owner| *owner != asker) {
-        Some(owner) => Thing::about(owner),
+fn place_in(list: &'static str, asker: Uuid, place: AssistantPlace) -> Thing {
+    match place.id.zip(place.owner.filter(|owner| *owner != asker)) {
+        Some((id, owner)) => Thing::of(id, owner),
         None => Thing::own(),
     }
+    .within(list)
     .with("list", list)
     .with("name", place.name)
     .with("at", badge_of(place.badge))
@@ -401,7 +476,7 @@ mod tests {
         assert_eq!(
             schema["properties"],
             json!({
-                "from": { "type": "string", "description": "The first date, YYYY-MM-DD. Today when left out." },
+                "from": { "type": "string", "description": "The first date, YYYY-MM-DD, at most 366 days from today. Today when left out." },
                 "days": { "type": "integer", "description": "How many days from then on, 1 to 14. 7 when left out." },
             })
         );

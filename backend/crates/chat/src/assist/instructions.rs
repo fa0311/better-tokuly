@@ -18,7 +18,8 @@
 //! unnoticed. The line does not repeat the text.
 use std::time::Duration;
 
-use tokuly_core::{prelude::*, time::opt_ts};
+use sqlx::PgConnection;
+use tokuly_core::{prelude::*, subject::ChatInstructions, time::opt_ts};
 use tokuly_proto::chat as pb;
 
 use crate::{
@@ -168,6 +169,26 @@ impl Chat {
             ..Default::default()
         })
     }
+}
+
+/// The instructions of the chat a message is in, for a report about the message. They are not
+/// reported by themselves: whoever reports what the bot said, or any message there, sends them
+/// along, and learns nothing about them.
+pub(crate) async fn with_report(conn: &mut PgConnection, message_id: Uuid) -> AppResult<Option<ChatInstructions>> {
+    let found: Option<(String, Vec<Uuid>, Option<Uuid>, Time)> = sqlx::query_as(
+        "SELECT i.text, i.author_ids, i.updated_by, i.updated_at
+         FROM chat_messages x JOIN chat_bot_instructions i ON i.conversation_id = x.conversation_id
+         WHERE x.id = $1 AND i.text <> ''",
+    )
+    .bind(message_id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(found.map(|(text, author_ids, changed_by, changed_at)| ChatInstructions {
+        text,
+        author_ids,
+        changed_by,
+        changed_at,
+    }))
 }
 
 /// An erased account's words go: the texts it had a part in are emptied, since nobody can tell its part from the

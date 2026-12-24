@@ -25,6 +25,7 @@ const OTHER_THINGS: &[&str] = &[
     "links",
     "location",
     "look",
+    "looked_up",
     "memo",
     "mentions",
     "meta",

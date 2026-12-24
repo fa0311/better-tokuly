@@ -47,10 +47,18 @@ async fn an_assistant_is_told_the_days_of_the_persons_own_timetable() {
     assert_eq!(first.starts, format!("{:02}:{:02}", screen.start_minute / 60, screen.start_minute % 60));
     assert!(told.days[1].classes.is_empty());
 
-    // What the model asks for is bounded, and a date far off is today.
-    let far = "9999-12-31".parse().ok();
-    let bounded = ctx.school.timetable_for_assistant(aoi.id, far, 1_000_000).await.unwrap().unwrap();
-    assert_eq!((bounded.days.len() as i64, bounded.days[0].date), (ASSISTANT_DAYS, told.today));
+    // What the model asks for is bounded, and a date out of reach is refused in words, never taken for today.
+    let last = "2027-04-14".parse().ok();
+    let bounded = ctx.school.timetable_for_assistant(aoi.id, last, 1_000_000).await.unwrap().unwrap();
+    assert_eq!((bounded.days.len() as i64, bounded.days[0].date.to_string()), (ASSISTANT_DAYS, "2027-04-14".into()));
+    for far in ["2027-04-15", "2025-04-11", "9999-12-31"] {
+        let far = far.parse().ok();
+        let refused = ctx.school.timetable_for_assistant(aoi.id, far, 1).await.unwrap_err();
+        assert_eq!(refused.reason, "DATE_OUT_OF_REACH");
+        assert!(refused.message.contains("up to 366 days from today (2026-04-13)"), "{}", refused.message);
+        let refused = ctx.school.timetable_friends_for_assistant(aoi.id, far).await.unwrap_err();
+        assert_eq!(refused.reason, "DATE_OUT_OF_REACH");
+    }
     assert_eq!(ctx.school.timetable_for_assistant(aoi.id, None, -5).await.unwrap().unwrap().days.len(), 1);
 }
 
@@ -65,8 +73,13 @@ async fn an_assistant_is_told_a_friends_timetable_only_while_the_friend_shares_i
     let term = ctx.term(&ren, |_| {}).await;
     let monday = TimetableEntryInput { memo: "ひみつ".into(), ..class(Weekday::WEEKDAY_MONDAY, 1, &math) };
     ctx.put(&ren, &term, vec![monday]).await;
-    let seen =
-        async |viewer: &TestUser| ctx.school.friend_timetables_for_assistant(viewer.id, None, 100).await.unwrap();
+    let seen = async |viewer: &TestUser| {
+        let sharing = ctx.school.timetable_friends_for_assistant(viewer.id, None).await.unwrap();
+        let shown = ctx.school.friend_timetable_for_assistant(viewer.id, ren.id, None, 100).await.unwrap();
+        // One's own is not a friend's.
+        assert_eq!(sharing == [ren.id], shown.is_some() && viewer.id != ren.id, "listed and shown alike");
+        shown.into_iter().filter(|one| sharing.contains(&one.owner)).collect::<Vec<_>>()
+    };
 
     assert!(seen(&aoi).await.is_empty(), "private until it is shared");
     share(&ctx, &ren, &term, TimetableAudience::TIMETABLE_AUDIENCE_CHOSEN, &[&aoi]).await;

@@ -21,6 +21,7 @@
 //!   address (the payload is not needed).
 //! - [`USER_DELETED`] — [`UserRef`], from identity.
 use serde::{Deserialize, Serialize};
+use tokuly_core::subject::ChatInstructions;
 use uuid::Uuid;
 
 pub use tokuly_identity::birthdate::BIRTHDATE_ASKED;
@@ -122,6 +123,9 @@ pub struct ReportCreated {
     /// `subject_title` is what the reporter could still see.
     #[serde(default)]
     pub reported_content: String,
+    /// What the members of the reported message's chat ask of the AI account there.
+    #[serde(default)]
+    pub chat_instructions: Option<ChatInstructions>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

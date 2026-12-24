@@ -186,6 +186,9 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
           <div className="flex min-w-0 flex-col gap-4">
             {moderationCase.conflictOfInterest && <ConflictNotice own={moderationCase.aboutYou} />}
             <SubjectCard moderationCase={moderationCase} ownerRecord={detail.data.ownerRecord} />
+            {detail.data.chatInstructions && (
+              <ChatInstructions instructions={detail.data.chatInstructions} />
+            )}
             <Uploads caseId={moderationCase.id} uploads={detail.data.uploads} isOpen={isOpen} />
             {/* A reported account's whole プロフ帳: open cases, not one about the viewer. */}
             {isOpen &&
@@ -284,6 +287,32 @@ function ConflictNotice({ own }: { own: boolean }) {
         </p>
       </div>
     </div>
+  );
+}
+
+/** What the members of the reported message's chat asked of Tokuly Bot there: its answer may come of it. */
+function ChatInstructions({ instructions }: { instructions: admin.CaseChatInstructions }) {
+  const { t } = useTranslation("admin");
+  return (
+    <Section title={t("moderation.chatInstructions.title")}>
+      <div className="flex flex-col gap-2 p-4" data-testid="chat-instructions">
+        <p className="text-xs text-ink-soft">{t("moderation.chatInstructions.hint")}</p>
+        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+          {instructions.text}
+        </p>
+      </div>
+      <dl className="divide-y divide-line border-t-2 border-line">
+        <Fact label={t("moderation.chatInstructions.changedBy")}>
+          <UserCell
+            user={instructions.changedBy}
+            fallback={t("moderation.chatInstructions.gone")}
+          />
+        </Fact>
+        <Fact label={t("moderation.chatInstructions.changedAt")}>
+          {formatDateTime(instructions.changedAt)}
+        </Fact>
+      </dl>
+    </Section>
   );
 }
 

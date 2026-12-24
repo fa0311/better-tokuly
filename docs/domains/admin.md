@@ -187,7 +187,10 @@ backups made before still hold it until they are replaced. The one exception is 
 disappeared before it was looked at is looked at before it is deleted. A takedown
 still withholds the uploads, and deletes them once it is final. `ReportCreated.reported_content` keeps every version of content edited or withdrawn
 since, from the latest report that carried it, shown like the reports (in `GetCase` only, not in a case about the
-caller).
+caller). A report about a chat message brings what the members [ask of Tokuly Bot there](chat.md#behaviour) as well
+(`ReportCreated.chat_instructions`): the case keeps the text, who changed it last and when, from the latest report that
+carried it, for as long as `reported_content`. `GetCase` shows it to everybody on the case but those who wrote it, who
+would learn that somebody in the chat reported a message.
 
 **Reported content its owner hid** (a video made private, a comment hidden after the report) appears in `GetCase` as
 `ModerationCase.current_subject` (title and path, never an owner), resolved the way its reporters still see it. Not
@@ -310,10 +313,11 @@ Consumed (durable consumer `admin`, `Admin::handle_event`):
 - `engagement.report.created` — files the report into the open case, opening one if needed; idempotent on
   `report_id`. An unknown `category` is stored as `OTHER`; reporter or owner IDs matching no live account are stored
   as unknown. `reported_content` is kept up to 4000 characters and cleared with the title when the owner's account
-  is erased.
+  is erased. `chat_instructions` likewise.
 - `media.asset.flagged` — opens the case about an upload; idempotent on the event.
 - `identity.user.created`, `identity.user.email_verified` — runs the admin bootstrap.
-- `identity.user.deleted` — reports they filed lose reporter and text; cases about them lose owner, title and path
+- `identity.user.deleted` — reports they filed lose reporter and text; cases about them lose owner, title, path and
+  chat instructions, as do cases whose chat instructions they had a part in,
   and open ones close ("account deleted"); the moderation log keeps its rows with the user reference nulled; the
   audit log nulls them as the affected account but keeps them as the actor; their suspension rows and feature-flag
   allow-list entries are deleted.

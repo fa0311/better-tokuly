@@ -187,6 +187,8 @@ reactions, the feed's entries, search results, one's own reports.
   uploads, whether the subject is still there. For content that can go at any moment: answer under the
   lock its removal takes, so that of a report and a removal one comes first and the other sees it. Which uploads it
   shows comes from its line in `crates/media/src/shown.rs`.
+- `chat_instructions(conn, id)` (optional), asked in the same transaction: what the chat the subject is in asks of the AI
+  account there. For moderators only.
 - `state(id, viewer)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
   `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
   that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),
@@ -227,7 +229,7 @@ Payload structs are in `tokuly_engagement::events`; all are written in the trans
 Emitted:
 
 - `engagement.report.created` — a user reported a subject; actor: the reporter. `subject_owner_id` is null for
-  content that belongs to nobody; `reported_content` is for moderators only. Consumed by admin, and by federation
+  content that belongs to nobody; `reported_content` and `chat_instructions` are for moderators only. Consumed by admin, and by federation
   for `forward_to_remote`.
 - `engagement.comment.published` — a comment entered public view (written and not held, or approved). Actor: the
   author, or the owner who approved.

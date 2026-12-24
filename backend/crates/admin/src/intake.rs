@@ -2,7 +2,7 @@
 //! moderation queue.
 use tokuly_core::{events::Event, prelude::*, text::shorten};
 
-use crate::{Admin, cases::normalize_category, events::ReportCreated};
+use crate::{Admin, cases::normalize_category, chat_instructions, events::ReportCreated};
 
 /// Stored lengths are bounded here because the payload comes from another
 /// domain whose own limits may change.
@@ -88,6 +88,9 @@ impl Admin {
             // A concurrent delivery of the same event won the race; dropping
             // the transaction undoes our increment of the report count.
             return Ok(());
+        }
+        if let Some(instructions) = &report.chat_instructions {
+            chat_instructions::keep(&mut tx, case_id, instructions).await?;
         }
         // From now on an unsend or an edit does not take the uploads with it.
         // One that was faster than this handler did not either: the report held them.

@@ -27,7 +27,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use sqlx::{Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{db, prelude::*};
 use tokuly_proto::identity::{Audience, Relationship};
 
 pub use crate::audience::{
@@ -167,6 +167,20 @@ pub async fn friend_ids(core: &Core, user_id: Uuid) -> AppResult<Vec<Uuid>> {
                 .await?)
         })
         .await
+}
+
+/// The friends of a user that a name finds, as the search in their own friend list does: by display
+/// name, handle, or the nickname they gave them.
+pub async fn friends_called(core: &Core, user_id: Uuid, name: &str) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT f.friend_id FROM friendships f JOIN users u ON u.id = f.friend_id
+         WHERE f.user_id = $1 AND u.deleted_at IS NULL
+           AND (u.display_name ILIKE $2 OR u.handle::text ILIKE $2 OR f.nickname ILIKE $2)",
+    )
+    .bind(user_id)
+    .bind(db::like_contains(name))
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// One of a user's friendships, with what other domains ask about it.
