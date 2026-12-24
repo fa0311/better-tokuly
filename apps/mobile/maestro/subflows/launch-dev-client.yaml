@@ -21,17 +21,7 @@ name: Launch the development build from a local Metro URL
           timeout: 90000
       - openLink: "${DEV_CLIENT_URL}"
       - runFlow: confirm-open-link.yaml
-      # The developer menu's introduction comes up over the app on a fresh install (Continue on
-      # Android, Close on iOS) and hides the screen under it from Maestro until it is dismissed.
-      - extendedWaitUntil:
-          visible: "Continue|Close"
-          timeout: 120000
-      - tapOn:
-          text: "Continue"
-          optional: true
-      - tapOn:
-          text: "Close"
-          optional: true
+      # The first start after Metro's bundles the whole app.
       - extendedWaitUntil:
           visible: { id: "welcome-screen" }
-          timeout: 60000
+          timeout: 180000

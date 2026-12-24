@@ -1,24 +1,19 @@
 #!/usr/bin/env bash
 # `git pull --ff-only` for the checkout the shared Metro serves, without the app reloading in the
-# middle of a Maestro flow: a pull that changes what Metro watches (apps/mobile, packages, the lockfile,
-# the proto files and any package.json, since the steps below rewrite node_modules and the generated
-# API) waits for the locks of all emulators, makes the pull while it holds them, and keeps them a few seconds
-# until Metro has reloaded, so a flow that starts then finds the app settled. Any other pull, a
-# checkout Metro does not serve and a machine without the lock go ahead at once.
+# middle of a Maestro flow. Metro serves the checkout as it was when it started (`dev.sh metro`), so a
+# pull that changes what it serves (apps/mobile, packages, the lockfile, the proto files and any
+# package.json, since the steps below rewrite node_modules and the generated API) starts it again:
+# such a pull waits for the locks of all emulators and holds them until the new Metro is up. Any other
+# pull and a checkout Metro does not serve go ahead at once.
 # In the main checkout (not a worktree) the pull is followed by what the new files need, so Metro
 # does not answer "Failed to compile" from old node_modules or an old generated API:
 #   - `pnpm install --frozen-lockfile` after a change of pnpm-lock.yaml or any package.json;
 #   - `pnpm --filter @tokuly/api run generate` (buf, into the ignored packages/api/src/gen) after a
-#     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml;
-#   - `pnpm --filter @tokuly/mobile run generated` (the app's ignored src/generated: seams, licences,
-#     the cut-out page) after a change of apps/mobile, packages or the lock file. Metro writes them
-#     only when it starts, and the shared one keeps running across pulls;
-#   - a restart of the shared Metro (`dev.sh metro`) after a change of pnpm-lock.yaml: the running one
-#     knows packages by the folders it started with, and a package whose folder is new is then in the
-#     bundle twice (two copies of expo: no `import()` in the app loads any more);
-#   - a restart of the shared web (`dev.sh web`) after a change of pnpm-lock.yaml, for the same reason:
-#     it mixes packages it loaded before with their new versions (two copies of React: every page is
-#     a 500). The app reaches the API through it, so this pull waits for the emulators' locks too.
+#     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml.
+# The app's own generated files (src/generated) are written by `dev.sh metro` as it starts.
+# The shared web (`dev.sh web`) starts again after a change of pnpm-lock.yaml: a running one mixes the
+# packages it loaded before with their new versions (two copies of React: every page is a 500). The app
+# reaches the API through it, so this pull waits for the emulators' locks too.
 # None may leave the checkout dirty: when a tracked file changed, the script says which and
 # exits with status 1 (nothing is reverted).
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
@@ -61,7 +56,7 @@ is_main_checkout() { [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-com
 # What the pull from $1 to HEAD needs: install, then generate. 0 when nothing, 1 when a tracked file
 # changed or a step failed.
 refresh() {
-  local old=$1 server dirty_before dirty_after
+  local old=$1 dirty_before dirty_after
   is_main_checkout || return 0
   [ "$old" != "$(git rev-parse HEAD)" ] || return 0
   dirty_before=$(git status --porcelain --untracked-files=no)
@@ -73,17 +68,6 @@ refresh() {
     echo "pull-main: the API's proto changed: pnpm --filter @tokuly/api run generate" >&2
     pnpm --filter @tokuly/api run generate >&2 || { echo "pull-main: generate failed" >&2; return 1; }
   fi
-  if [ -n "$(git diff --name-only "$old" HEAD -- apps/mobile packages pnpm-lock.yaml)" ]; then
-    echo "pull-main: the app or a package changed: pnpm --filter @tokuly/mobile run generated" >&2
-    pnpm --filter @tokuly/mobile run generated >&2 || { echo "pull-main: the app's generated files failed" >&2; return 1; }
-  fi
-  if [ -n "$(git diff --name-only "$old" HEAD -- pnpm-lock.yaml)" ]; then
-    for server in metro web; do
-      serves "$server" || continue
-      echo "pull-main: dependencies changed: the shared $server starts again" >&2
-      without_locks tools/agent/machine/dev.sh "$server" >&2 || { echo "pull-main: the shared $server did not start" >&2; return 1; }
-    done
-  fi
   dirty_after=$(git status --porcelain --untracked-files=no)
   if [ "$dirty_before" != "$dirty_after" ]; then
     echo "pull-main: install or a generator changed tracked files (a generated file is not ignored?):" >&2
@@ -92,11 +76,26 @@ refresh() {
   fi
 }
 
+# What each shared server has to start again for.
+web_paths=(pnpm-lock.yaml)
+metro_paths=(apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json')
+# Starts the shared servers of this checkout again that the pull from $1 to HEAD left behind.
+restart_servers() {
+  local old=$1 server paths status=0
+  for server in metro web; do
+    paths=("${web_paths[@]}"); [ "$server" = metro ] && paths=("${metro_paths[@]}")
+    serves "$server" && [ -n "$(git diff --name-only "$old" HEAD -- "${paths[@]}")" ] || continue
+    echo "pull-main: the shared $server starts again" >&2
+    without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: the shared $server did not start" >&2; status=1; }
+  done
+  return "$status"
+}
+
 old=$(git rev-parse HEAD)
-# What a flow on an emulator would notice: whatever Metro watches, and a restart of the web.
+# What a flow on an emulator would notice: a restart of either.
 watched=()
-serves web && watched=(pnpm-lock.yaml)
-serves metro && watched=(apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json')
+serves web && watched=("${web_paths[@]}")
+serves metro && watched=("${metro_paths[@]}")
 if [ -e "$(emulator_lock 1)" ] && [ ${#watched[@]} -gt 0 ]; then
   git fetch -q "$@" 2>/dev/null
   upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null || git rev-parse -q --verify origin/main 2>/dev/null || true)
@@ -104,10 +103,12 @@ if [ -e "$(emulator_lock 1)" ] && [ ${#watched[@]} -gt 0 ]; then
     hold_emulators || exit 0
     git pull -q --ff-only "$@"
     status=$?
-    [ "$status" = 0 ] && { refresh "$old" || status=1; }
-    sleep 10
+    [ "$status" = 0 ] && { refresh "$old" || status=1; restart_servers "$old" || status=1; }
     exit "$status"
   fi
 fi
 git pull -q --ff-only "$@" || exit $?
-refresh "$old"
+status=0
+refresh "$old" || status=1
+restart_servers "$old" || status=1
+exit "$status"

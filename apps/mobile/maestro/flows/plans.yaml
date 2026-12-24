@@ -96,7 +96,7 @@ env:
 - runFlow:
     when: { platform: Android }
     commands:
-      - tapOn: { text: "OK" }
+      - tapOn: { id: "android:id/button1" }
 - tapOn: { id: "countdown-save" }
 - extendedWaitUntil:
     visible: { id: "countdown-screen" }
@@ -197,7 +197,7 @@ env:
 - runFlow:
     when: { platform: Android }
     commands:
-      - tapOn: { text: "OK" }
+      - tapOn: { id: "android:id/button1" }
 - tapOn: { id: "plan-form-place" }
 - inputText: "Shinjuku"
 - runFlow:

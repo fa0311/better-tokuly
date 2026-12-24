@@ -88,214 +88,193 @@ const withLegacyBluetooth: ConfigPlugin = (config) =>
   });
 
 /**
- * The development client's floating tools button sits over the top-right header button of every
- * screen (where screens put their actions), so a debug build starts without it; the developer
- * menu still opens with a shake or `adb shell input keyevent 82`. A release has no menu at all.
- */
-const withoutDevMenuButton: ConfigPlugin = (config) =>
-  withAndroidManifest(config, (config) => {
-    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(config.modResults);
-    AndroidConfig.Manifest.addMetaDataItemToMainApplication(
-      application,
-      "EXDevMenuShowFloatingActionButton",
-      "false",
-    );
-    return config;
-  });
-
-/**
  * The native projects are generated (`expo prebuild`, Continuous Native
  * Generation) from this file: everything native is a config plugin here.
  */
 export default ({ config }: ConfigContext): ExpoConfig =>
-  withLegacyBluetooth(
-    withoutDevMenuButton({
-      ...config,
-      name: "Tokuly",
-      slug: "tokuly",
-      scheme: "tokuly",
-      icon: "./assets/icon.png",
-      version: appVersion,
-      // Upright on phones, set at run time by the window's size: a foldable's inner screen and a
-      // tablet turn and are never letterboxed (`platform/orientation.ts`).
-      orientation: "default",
-      userInterfaceStyle: "automatic",
-      backgroundColor: "#f4f1ff",
-      ios: {
-        bundleIdentifier: "app.tokuly.mobile",
-        supportsTablet: true,
-        ...(iosTeamId ? { appleTeamId: iosTeamId } : {}),
-        ...(linkHost && iosTeamId
-          ? { associatedDomains: [`applinks:${linkHost}`, `webcredentials:${linkHost}`] }
-          : {}),
-        infoPlist: {
-          // Rooms and hangouts keep sounding with the screen off.
-          UIBackgroundModes: ["location", "audio"],
-          // The development client's floating tools button (see `withoutDevMenuButton`).
-          EXDevMenuShowFloatingActionButton: false,
-        },
+  withLegacyBluetooth({
+    ...config,
+    name: "Tokuly",
+    slug: "tokuly",
+    scheme: "tokuly",
+    icon: "./assets/icon.png",
+    version: appVersion,
+    // Upright on phones, set at run time by the window's size: a foldable's inner screen and a
+    // tablet turn and are never letterboxed (`platform/orientation.ts`).
+    orientation: "default",
+    userInterfaceStyle: "automatic",
+    backgroundColor: "#f4f1ff",
+    ios: {
+      bundleIdentifier: "app.tokuly.mobile",
+      supportsTablet: true,
+      ...(iosTeamId ? { appleTeamId: iosTeamId } : {}),
+      ...(linkHost && iosTeamId
+        ? { associatedDomains: [`applinks:${linkHost}`, `webcredentials:${linkHost}`] }
+        : {}),
+      infoPlist: {
+        // Rooms and hangouts keep sounding with the screen off.
+        UIBackgroundModes: ["location", "audio"],
       },
-      android: {
-        package: "app.tokuly.mobile",
-        versionCode,
-        adaptiveIcon: {
-          foregroundImage: "./assets/adaptive-icon-foreground.png",
-          backgroundColor: "#17122b",
-          monochromeImage: "./assets/monochrome-icon.png",
-        },
-        permissions: [
-          "ACCESS_COARSE_LOCATION",
-          "ACCESS_FINE_LOCATION",
-          "CAMERA",
-          "RECORD_AUDIO",
-          // Rooms and hangouts (WebRTC): the route of the sound, Bluetooth headsets.
-          "MODIFY_AUDIO_SETTINGS",
-          "BLUETOOTH_CONNECT",
-          "POST_NOTIFICATIONS",
-          // Only the APK on GitHub updates itself; a store build never asks to install apps.
-          ...(selfUpdate ? ["REQUEST_INSTALL_PACKAGES"] : []),
-        ],
-        // LiveKit's library asks for it too; the app never scans for or pairs devices.
-        blockedPermissions: [
-          "android.permission.BLUETOOTH_ADMIN",
-          // The contacts library declares it; the app only reads the address book.
-          "android.permission.WRITE_CONTACTS",
-          // The gallery library declares it for picking single photos to read; the app only adds.
-          "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        ],
-        ...(linkHost
-          ? {
-              intentFilters: [
-                {
-                  action: "VIEW",
-                  autoVerify: true,
-                  // `/chat` and everything under `/chat/`, never `/chatter`.
-                  data: appPaths.flatMap((segment) => [
-                    { scheme: "https", host: linkHost, path: `/${segment}` },
-                    { scheme: "https", host: linkHost, pathPrefix: `/${segment}/` },
-                  ]),
-                  category: ["BROWSABLE", "DEFAULT"],
-                },
-              ],
-            }
-          : {}),
-        ...(googleServicesFile ? { googleServicesFile } : {}),
+    },
+    android: {
+      package: "app.tokuly.mobile",
+      versionCode,
+      adaptiveIcon: {
+        foregroundImage: "./assets/adaptive-icon-foreground.png",
+        backgroundColor: "#17122b",
+        monochromeImage: "./assets/monochrome-icon.png",
       },
-      plugins: [
-        "expo-router",
-        // Secure storage holds the sessions' tokens without Face ID: no prompt for it.
-        ["expo-secure-store", { faceIDPermission: false }],
-        "expo-localization",
-        "expo-web-browser",
-        [
-          "expo-splash-screen",
-          {
-            image: "./assets/splash-icon.png",
-            imageWidth: 120,
-            resizeMode: "contain",
-            backgroundColor: "#f4f1ff",
-            dark: { backgroundColor: "#0d0b14" },
-          },
-        ],
-        "@maplibre/maplibre-react-native",
-        // Long videos keep playing in a small window (and on the lock screen) outside the app.
-        ["expo-video", { supportsPictureInPicture: true, supportsBackgroundPlayback: true }],
-        // Rooms and hangouts: LiveKit's WebRTC set up for voice chat.
-        ["@livekit/react-native-expo-plugin", { android: { audioType: "communication" } }],
-        ["expo-notifications", { mode: apnsMode, color: "#7c5cff" }],
-        // Calls ring on the system's call screen (Android's ConnectionService; CallKit on iOS).
-        "@config-plugins/react-native-callkeep",
-        // The camera of stories and shorts is VisionCamera; these texts are the system's
-        // prompts for it and for the library (the image picker's plugin writes them).
-        [
-          "expo-image-picker",
-          {
-            photosPermission:
-              "トークで送る写真や、記憶・ショートにする写真と動画をえらぶために使います。/ Lets you pick photos and videos for chats, stories and shorts.",
-            cameraPermission:
-              "トークの写真や、記憶・ショート・いまの瞬間を撮るために使います。/ Lets you take photos and videos for chats, stories, shorts and Moments.",
-            microphonePermission:
-              "トークでボイスメッセージを送るとき、ルームやたまり場で話すとき、記憶やショートの動画に音を入れるときに使うよ！/ Lets you send voice messages, talk in rooms and hangouts, and record sound with the videos of your stories and shorts.",
-          },
-        ],
-        // 「端末に保存」 only ever adds to the gallery: nothing here asks to read it.
-        [
-          "expo-media-library",
-          {
-            savePhotosPermission:
-              "トークやノートの写真と動画を、端末に保存するために使います。/ Lets you save photos and videos from chats and notes to your device.",
-            granularPermissions: [],
-          },
-        ],
-        [
-          "expo-location",
-          {
-            locationWhenInUsePermission:
-              "ともだちのマップにあなたのいまを表示したり、いまの瞬間を撮った場所をシェアしたりするために使います。/ Shows where you are on your friends' map and lets you share where you took a Moment.",
-            locationAlwaysAndWhenInUsePermission:
-              "アプリを閉じている間も、ともだちにいまを届けるために使います。/ Keeps your friends up to date while the app is closed.",
-            locationAlwaysPermission:
-              "アプリを閉じている間も、ともだちにいまを届けるために使います。/ Keeps your friends up to date while the app is closed.",
-            locationFullAccuracyPermission:
-              "ともだちのマップにあなたのいまを正確に表示したり、いまの瞬間を撮った場所をシェアしたりするために使います。/ Shows your friends exactly where you are and lets you share where you took a Moment.",
-            // The background task pauses while the phone stays still.
-            motionUsagePermission:
-              "止まっている間は位置の送信をお休みして、電池を長持ちさせるために使います。/ Pauses location updates while you stay still, to save battery.",
-            isIosBackgroundLocationEnabled: true,
-            isAndroidBackgroundLocationEnabled: true,
-            isAndroidForegroundServiceEnabled: true,
-          },
-        ],
-        // 連絡先からさがす reads the address book's email addresses, and never writes to it.
-        [
-          "expo-contacts",
-          {
-            contactsPermission:
-              "連絡先のメールアドレスから、Tokulyにいるともだちをさがすために使います。/ Lets you find friends on Tokuly by the email addresses in your contacts.",
-          },
-        ],
-        // Tokuly in the system's share sheet: pictures, a video, a file, a link or text shared
-        // from another app open the share chooser (`src/features/share`). On iOS that is a share
-        // extension, which hands the content over through an app group (the default one,
-        // `group.<bundle ID>`: the builder's provisioning must allow it).
-        [
-          "expo-sharing",
-          {
-            ios: {
-              enabled: true,
-              activationRule: {
-                supportsText: true,
-                supportsWebUrlWithMaxCount: 1,
-                supportsImageWithMaxCount: 10,
-                supportsMovieWithMaxCount: 1,
-                supportsFileWithMaxCount: 4,
-              },
-            },
-            android: {
-              enabled: true,
-              singleShareMimeTypes: [
-                "text/plain",
-                "image/*",
-                "video/*",
-                "audio/*",
-                "application/*",
-              ],
-              multipleShareMimeTypes: ["image/*", "video/*"],
-            },
-          },
-        ],
-        [
-          "expo-build-properties",
-          {
-            android: {
-              usesCleartextTraffic: plainHttpBuild,
-              // R8 shrinks but renames nothing: a crash's frames name their class and function
-              // (modules/tokuly-crash-log), and the source is public anyway.
-              extraProguardRules: "-dontobfuscate",
-            },
-          },
-        ],
+      permissions: [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO",
+        // Rooms and hangouts (WebRTC): the route of the sound, Bluetooth headsets.
+        "MODIFY_AUDIO_SETTINGS",
+        "BLUETOOTH_CONNECT",
+        "POST_NOTIFICATIONS",
+        // Only the APK on GitHub updates itself; a store build never asks to install apps.
+        ...(selfUpdate ? ["REQUEST_INSTALL_PACKAGES"] : []),
       ],
-      experiments: { reactCompiler: true },
-    }),
-  );
+      // LiveKit's library asks for it too; the app never scans for or pairs devices.
+      blockedPermissions: [
+        "android.permission.BLUETOOTH_ADMIN",
+        // The contacts library declares it; the app only reads the address book.
+        "android.permission.WRITE_CONTACTS",
+        // The gallery library declares it for picking single photos to read; the app only adds.
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+      ],
+      ...(linkHost
+        ? {
+            intentFilters: [
+              {
+                action: "VIEW",
+                autoVerify: true,
+                // `/chat` and everything under `/chat/`, never `/chatter`.
+                data: appPaths.flatMap((segment) => [
+                  { scheme: "https", host: linkHost, path: `/${segment}` },
+                  { scheme: "https", host: linkHost, pathPrefix: `/${segment}/` },
+                ]),
+                category: ["BROWSABLE", "DEFAULT"],
+              },
+            ],
+          }
+        : {}),
+      ...(googleServicesFile ? { googleServicesFile } : {}),
+    },
+    plugins: [
+      // The development client shows nothing of its own over the app: its floating button sits on
+      // the top-right header button of every screen (where screens put their actions), and its
+      // introduction covers the first screen of every fresh start. The developer menu still opens
+      // with a shake or `adb shell input keyevent 82`. A release has no menu at all.
+      ["expo-dev-client", { toolsButton: false, skipOnboarding: true, showMenuAtLaunch: false }],
+      "expo-router",
+      // Secure storage holds the sessions' tokens without Face ID: no prompt for it.
+      ["expo-secure-store", { faceIDPermission: false }],
+      "expo-localization",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          image: "./assets/splash-icon.png",
+          imageWidth: 120,
+          resizeMode: "contain",
+          backgroundColor: "#f4f1ff",
+          dark: { backgroundColor: "#0d0b14" },
+        },
+      ],
+      "@maplibre/maplibre-react-native",
+      // Long videos keep playing in a small window (and on the lock screen) outside the app.
+      ["expo-video", { supportsPictureInPicture: true, supportsBackgroundPlayback: true }],
+      // Rooms and hangouts: LiveKit's WebRTC set up for voice chat.
+      ["@livekit/react-native-expo-plugin", { android: { audioType: "communication" } }],
+      ["expo-notifications", { mode: apnsMode, color: "#7c5cff" }],
+      // Calls ring on the system's call screen (Android's ConnectionService; CallKit on iOS).
+      "@config-plugins/react-native-callkeep",
+      // The camera of stories and shorts is VisionCamera; these texts are the system's
+      // prompts for it and for the library (the image picker's plugin writes them).
+      [
+        "expo-image-picker",
+        {
+          photosPermission:
+            "トークで送る写真や、記憶・ショートにする写真と動画をえらぶために使います。/ Lets you pick photos and videos for chats, stories and shorts.",
+          cameraPermission:
+            "トークの写真や、記憶・ショート・いまの瞬間を撮るために使います。/ Lets you take photos and videos for chats, stories, shorts and Moments.",
+          microphonePermission:
+            "トークでボイスメッセージを送るとき、ルームやたまり場で話すとき、記憶やショートの動画に音を入れるときに使うよ！/ Lets you send voice messages, talk in rooms and hangouts, and record sound with the videos of your stories and shorts.",
+        },
+      ],
+      // 「端末に保存」 only ever adds to the gallery: nothing here asks to read it.
+      [
+        "expo-media-library",
+        {
+          savePhotosPermission:
+            "トークやノートの写真と動画を、端末に保存するために使います。/ Lets you save photos and videos from chats and notes to your device.",
+          granularPermissions: [],
+        },
+      ],
+      [
+        "expo-location",
+        {
+          locationWhenInUsePermission:
+            "ともだちのマップにあなたのいまを表示したり、いまの瞬間を撮った場所をシェアしたりするために使います。/ Shows where you are on your friends' map and lets you share where you took a Moment.",
+          locationAlwaysAndWhenInUsePermission:
+            "アプリを閉じている間も、ともだちにいまを届けるために使います。/ Keeps your friends up to date while the app is closed.",
+          locationAlwaysPermission:
+            "アプリを閉じている間も、ともだちにいまを届けるために使います。/ Keeps your friends up to date while the app is closed.",
+          locationFullAccuracyPermission:
+            "ともだちのマップにあなたのいまを正確に表示したり、いまの瞬間を撮った場所をシェアしたりするために使います。/ Shows your friends exactly where you are and lets you share where you took a Moment.",
+          // The background task pauses while the phone stays still.
+          motionUsagePermission:
+            "止まっている間は位置の送信をお休みして、電池を長持ちさせるために使います。/ Pauses location updates while you stay still, to save battery.",
+          isIosBackgroundLocationEnabled: true,
+          isAndroidBackgroundLocationEnabled: true,
+          isAndroidForegroundServiceEnabled: true,
+        },
+      ],
+      // 連絡先からさがす reads the address book's email addresses, and never writes to it.
+      [
+        "expo-contacts",
+        {
+          contactsPermission:
+            "連絡先のメールアドレスから、Tokulyにいるともだちをさがすために使います。/ Lets you find friends on Tokuly by the email addresses in your contacts.",
+        },
+      ],
+      // Tokuly in the system's share sheet: pictures, a video, a file, a link or text shared
+      // from another app open the share chooser (`src/features/share`). On iOS that is a share
+      // extension, which hands the content over through an app group (the default one,
+      // `group.<bundle ID>`: the builder's provisioning must allow it).
+      [
+        "expo-sharing",
+        {
+          ios: {
+            enabled: true,
+            activationRule: {
+              supportsText: true,
+              supportsWebUrlWithMaxCount: 1,
+              supportsImageWithMaxCount: 10,
+              supportsMovieWithMaxCount: 1,
+              supportsFileWithMaxCount: 4,
+            },
+          },
+          android: {
+            enabled: true,
+            singleShareMimeTypes: ["text/plain", "image/*", "video/*", "audio/*", "application/*"],
+            multipleShareMimeTypes: ["image/*", "video/*"],
+          },
+        },
+      ],
+      [
+        "expo-build-properties",
+        {
+          android: {
+            usesCleartextTraffic: plainHttpBuild,
+            // R8 shrinks but renames nothing: a crash's frames name their class and function
+            // (modules/tokuly-crash-log), and the source is public anyway.
+            extraProguardRules: "-dontobfuscate",
+          },
+        },
+      ],
+    ],
+    experiments: { reactCompiler: true },
+  });

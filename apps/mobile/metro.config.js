@@ -25,4 +25,9 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform);
 };
 
-module.exports = withNativeWind(config, { input: "./global.css" });
+// `CI` stops Metro from following the files (`dev.sh metro`); NativeWind follows them with a Tailwind
+// process of its own unless it writes its styles to a file once, and would still reload the app.
+module.exports = withNativeWind(config, {
+  input: "./global.css",
+  forceWriteFileSystem: Boolean(process.env.CI),
+});
