@@ -9,6 +9,7 @@ mod device_accounts;
 mod handoff;
 mod identity;
 mod leak;
+mod mails;
 mod minor_defaults_migration;
 mod minors;
 mod profile_extras;

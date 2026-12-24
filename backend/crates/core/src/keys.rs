@@ -14,6 +14,8 @@ use hkdf::Hkdf;
 use hmac::{Hmac, Mac as _};
 use sha2::{Digest as _, Sha256};
 
+use crate::error::{AppError, AppResult};
+
 const SALT: &[u8] = b"tokuly/v1";
 
 #[derive(Clone)]
@@ -137,6 +139,32 @@ impl Keys {
             return None;
         }
         open(&derive(previous, &label), sealed)
+    }
+}
+
+/// A value that is stored where it must not be read: in the payload of a job,
+/// say, which the dead letters show ([`crate::dead_letters`]).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct Sealed<T> {
+    text: String,
+    #[serde(skip)]
+    of: std::marker::PhantomData<fn() -> T>,
+}
+
+impl<T: serde::Serialize + serde::de::DeserializeOwned> Sealed<T> {
+    pub fn new(keys: &Keys, label: &str, value: &T) -> AppResult<Self> {
+        let plain = serde_json::to_vec(value).map_err(|e| AppError::internal(anyhow::anyhow!("sealing: {e}")))?;
+        Ok(Self { text: b64url(&keys.seal(label, &plain)), of: std::marker::PhantomData })
+    }
+
+    /// What was sealed under `label`. Fails for good when neither the current
+    /// nor the previous secret opens it.
+    pub fn open(&self, keys: &Keys, label: &str) -> AppResult<T> {
+        b64url_decode(&self.text)
+            .and_then(|sealed| keys.open(label, &sealed))
+            .and_then(|plain| serde_json::from_slice(&plain).ok())
+            .ok_or_else(|| AppError::invalid("SEALED_UNREADABLE", "sealed under another secret"))
     }
 }
 

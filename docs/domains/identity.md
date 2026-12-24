@@ -408,6 +408,16 @@ Consumed:
   domain's exporter) and mails a link to accounts with an address. The archive
   can be downloaded for 7 days; `ListDataExports` shows each request's state and
   hands out a fresh link meanwhile.
+- Job `identity.link_mail` — mails one link (address verification, address
+  change, password reset, undo of an address change). The token's row and the
+  job are written in the transaction that causes them. A link that was used,
+  replaced or made void while its mail waited is not sent, nor one to an address
+  that somebody else has meanwhile.
+- Job `identity.password_reset` — looks for the account behind an address that
+  was entered under "forgot password" and queues its link. The request queues it
+  for every address, so that neither its answer nor its time tells whether the
+  address has an account; `ChangeEmail` does the same work for an address that
+  is taken.
 - Job `identity.profile.links` (`{ user_id }`) — fetches the account's profile
   links that are due through `tokuly_core::egress` and marks a link verified
   while the page has an `<a>` or `<link>` with `rel="me"` pointing at

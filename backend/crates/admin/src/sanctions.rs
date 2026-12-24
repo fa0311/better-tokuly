@@ -14,8 +14,12 @@
 //! identity repeats that from the `identity.user.banned` event until it has
 //! happened.
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
-use tokuly_core::{outbound, prelude::*};
+use sqlx::{PgConnection, Postgres, Transaction};
+use tokuly_core::{
+    mail::{self, Letter},
+    outbound,
+    prelude::*,
+};
 use tokuly_identity::{moderation::set_banned_on, session_source::AccountChanged};
 use tokuly_proto::admin::ModerationActionKind::{
     self, MODERATION_ACTION_KIND_BAN as BAN, MODERATION_ACTION_KIND_SUSPEND as SUSPEND,
@@ -277,9 +281,9 @@ impl Admin {
     pub(crate) async fn lift_suspension(&self, staff: &Staff, target: &Target, note: &str) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let changed = self.lift_on(&mut tx, staff, target, note, END_LIFTED).await?;
+        self.queue_mail(&mut tx, target, notices::suspension_lifted_mail(&target.locale)).await?;
         tx.commit().await?;
         self.identity.account_changed(changed).await;
-        self.send_mail(target.email.clone(), notices::suspension_lifted_mail(&target.locale));
         Ok(())
     }
 
@@ -465,20 +469,32 @@ impl Admin {
             .after(serde_json::json!({ "suspended": false }))
             .record(&mut *tx)
             .await?;
+        // `None`: the account is gone, and nobody is there to be told.
+        if changed.is_some() {
+            let target = Target::load(&mut *tx, user_id).await?;
+            self.queue_mail(&mut tx, &target, notices::suspension_lifted_mail(&target.locale)).await?;
+        }
         tx.commit().await?;
         if let Some(changed) = changed {
             self.identity.account_changed(changed).await;
         }
-        if let Ok(target) = self.target(user_id).await {
-            self.send_mail(target.email, notices::suspension_lifted_mail(&target.locale));
-        }
         Ok(true)
     }
 
+    /// Tells the owner of an account that it is suspended, by mail since they
+    /// cannot sign in, in the transaction that suspends it.
+    pub(crate) async fn mail_suspension(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        target: &Target,
+        action: &ActionRow,
+    ) -> AppResult<()> {
+        self.queue_mail(tx, target, notices::suspension_mail(target, action, &self.core.web_url("login"))).await
+    }
+
     /// What follows a suspension once its transaction has committed: the
-    /// account's requests are refused, it is signed out everywhere, and its
-    /// owner gets the mail.
-    pub(crate) async fn after_suspension(&self, target: &Target, changed: AccountChanged, action: &ActionRow) {
+    /// account's requests are refused, and it is signed out everywhere.
+    pub(crate) async fn after_suspension(&self, target: &Target, changed: AccountChanged) {
         self.identity.account_changed(changed).await;
         // At once, as a rule. Should it fail, identity's own consumer of
         // `identity.user.banned` (committed with the suspension) signs the
@@ -486,19 +502,18 @@ impl Admin {
         if let Err(e) = self.identity.revoke_all_sessions(target.id, None).await {
             tracing::warn!(user_id = %target.id, error = %e, "signing a suspended account out failed");
         }
-        let sign_in = self.core.web_url("login");
-        self.send_mail(target.email.clone(), notices::suspension_mail(target, action, &sign_in));
     }
 
-    /// Sends a mail in the background; a delivery failure is logged and never
-    /// fails the moderation action it reports.
-    pub(crate) fn send_mail(&self, to: Option<String>, mail: Mail) {
-        let Some(to) = to else { return };
-        let core = self.core.clone();
-        tokio::spawn(async move {
-            if let Err(e) = core.mail.send(&to, &mail.subject, &mail.text, &mail.html).await {
-                tracing::warn!(error = %e, subject = %mail.subject, "moderation mail could not be sent");
-            }
-        });
+    /// Queues a mail to `target`, if it has an address, in the transaction
+    /// that does what the mail reports.
+    pub(crate) async fn queue_mail(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        target: &Target,
+        mail: Mail,
+    ) -> AppResult<()> {
+        let Some(to) = target.email.clone() else { return Ok(()) };
+        let letter = Letter { to, subject: mail.subject, text: mail.text, html: mail.html };
+        mail::queue(tx, &self.core.keys, target.id, &letter).await
     }
 }

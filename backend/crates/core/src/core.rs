@@ -24,7 +24,7 @@ use crate::{
     keys::Keys,
     link_names::LinkNames,
     livekit::LiveKit,
-    mail::Mailer,
+    mail::{self, Mailer},
     model_calls::ModelCalls,
     realtime::{Realtime, TopicGuards},
     settings::{self, Settings},
@@ -178,6 +178,7 @@ impl Core {
             shutdown: CancellationToken::new(),
         }));
         failed::register_pruning(&core);
+        mail::register_sending(&core);
         tokio::spawn(written.announce(core.bus.clone(), core.shutdown.clone()));
         core.spawn_system_listeners().await?;
         Ok(core)
