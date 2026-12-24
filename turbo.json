@@ -7,7 +7,8 @@
         "$TURBO_ROOT$/proto/**",
         "$TURBO_ROOT$/buf.yaml",
         "$TURBO_ROOT$/buf.lock",
-        "buf.gen.yaml"
+        "buf.gen.yaml",
+        "scripts/**"
       ],
       "outputs": ["src/gen/**"]
     },

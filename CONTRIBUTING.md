@@ -20,7 +20,7 @@ feature follows: [`docs/product.md`](docs/product.md). The repository is public.
 - Review fixes go on the same PR as further commits.
 - Run what your change touches before pushing:
   - `pnpm lint`, `pnpm typecheck`, `pnpm test` for web, mobile and shared packages;
-  - `buf lint` when `proto/` changed;
+  - `buf lint` and `tools/ci/api-version.py` when `proto/` changed;
   - `cargo test -p <crate>` from `backend/` for each crate you changed, and the crates that implement a changed
     proto service ([`backend/README.md`](backend/README.md)).
 - A pull request gets only the quick checks (what is read without a build, and the web's startup size and unit tests); the full CI runs nightly on `main`, before a

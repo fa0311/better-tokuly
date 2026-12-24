@@ -8,6 +8,9 @@ request which items led to a change.
 
 - `buf lint` (repo root) is clean; `cargo build -p tokuly-<domain>` has no warnings;
   `cargo test -p tokuly-<domain>` passes against the dev infrastructure.
+- A change to `proto/` raised `proto/VERSION`: `tools/ci/api-version.py` (repo root) says to what. A change of meaning
+  the files do not show raises MAJOR by your own judgment: a stricter rule, a field, value or default that means
+  something else, a call that now refuses what it took ([the API's version](../proto.md#the-apis-version)).
 - Every crate you touched builds, and so does the crate that implements a proto service you changed.
 - Every RPC is tested: the happy path, authorization (someone else's data, no account) and the validation
   errors with their reasons ([testing](../testing.md#backend)).

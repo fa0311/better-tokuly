@@ -21,8 +21,29 @@
 - A domain's realtime pushes are a `oneof` inside its `<Domain>Event` message. The gateway carries it by its
   full name (`tokuly.realtime.v1.Event { type, payload }`): keep the name. A first event message is
   registered in three places ([realtime pushes](backend/cross-domain.md#realtime-pushes)).
-- `buf breaking --against '.git#branch=main'` checks wire and JSON compatibility (`WIRE_JSON`). A tightened `buf.validate` rule passes it
-  but rejects what older clients send: say so in the pull request.
+- A change to `proto/` raises the API's version (below).
+
+## The API's version
+
+`proto/VERSION` holds one version for the whole API, `MAJOR.MINOR`, with the meaning
+[semantic versioning](https://semver.org) gives the two numbers: a client works with a server of its own MAJOR
+whose MINOR is its own or higher, and with no other. Breaking the API is ordinary work that costs a MAJOR; nothing is
+kept for clients of another one. The build puts the version into the server (`backend/crates/api-version`) and into
+`@tokuly/api` (`API_VERSION`).
+
+| The change | The version |
+|---|---|
+| a call, message, field or enum value is removed, renamed, renumbered, or changes its type | MAJOR up, MINOR to 0 |
+| the wire stays, the meaning changes: a field, a value or a default means something else, a call that worked is refused (a stricter `buf.validate` rule, a reason clients act on renamed), a realtime push is sent under another type or topic | MAJOR up, MINOR to 0 |
+| a call, message, field or enum value is added; a rule is loosened | MINOR up |
+| comments only | none |
+
+- `tools/ci/api-version.py` holds a branch to it, against the point where it left `origin/main`: `buf breaking` finds
+  what is gone (the rules `PACKAGE` of `buf.yaml`), and asked the other way round what is new. It is a quick check, and
+  `merge-pr.sh` asks again against `main` as it is then, since two branches may each have taken the same step.
+- What the second row names is in no file: the author raises MAJOR, and a reviewer looks for it. The check sees that a
+  field's rule changed, not that it became stricter, and asks for a MINOR.
+- One step per pull request, however much it changes.
 
 ## Comments
 
@@ -43,5 +64,5 @@ The comments are the API reference: the generated reference and the TypeScript t
 - **Realtime events** (`oneof` in `<Domain>Event`): when it is sent and to whom.
 - No history, dates, issue numbers, UI wording or implementation tours; English; Japanese only as product
   names. Links to docs use repo paths (`docs/domains/<d>.md`, `docs/develop/validation.md`).
-- A comment-only change leaves the descriptors identical apart from source info: `buf breaking
-  --against '.git#branch=main'` stays clean and the generated API changes only in its comments.
+- A comment-only change leaves the descriptors identical apart from source info: `tools/ci/api-version.py` asks for no
+  new version, and the generated API changes only in its comments.

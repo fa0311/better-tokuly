@@ -31,7 +31,9 @@ request only when your assignment says so: then commit the fixes onto its branch
    by the database, paging that neither skips nor repeats, time zones, edge cases (empty, maximum, deleted or
    banned accounts, blocked pairs), cleanup on deletion, workers that stop, overlap or fall behind.
 3. **The contract.** Every screen a product of this kind needs can be built from the API without N+1 calls;
-   error reasons are specific; names and comments are accurate.
+   error reasons are specific; names and comments are accurate. A change of meaning that the wire does not show raised
+   MAJOR ([the API's version](../develop/proto.md#the-apis-version)); the quick check sees only the others. Code that
+   keeps an older client or server working is a finding.
 4. **Boundaries.** Files outside the author's area, another domain's tables or internals, logic that already
    exists in `tokuly-core` or another domain's public API, a hand-written version of what a library does or of
    what an RFC or published standard already defines.

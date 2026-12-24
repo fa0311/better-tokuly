@@ -77,6 +77,11 @@ fi
 if git -C "$top" fetch -q origin main "refs/pull/$pr/head" 2>/dev/null; then
   "$top/tools/ci/migration-numbers.sh" origin/main "$head" >/dev/null || { echo "nothing was changed" >&2; exit 1; }
 fi
+# Nor do two that each raised the API's version by the one step their own change needed.
+if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- proto)" ]; then
+  merged=$(git -C "$top" merge-tree --write-tree origin/main "$head")
+  (cd "$top" && tools/ci/api-version.py origin/main "$merged") || { echo "nothing was changed" >&2; exit 1; }
+fi
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" --jq .message
 # A fork's branch lives in the fork: a branch of the same name here is someone else's, with its own
 # stacked PRs. Nothing more to do for it.
