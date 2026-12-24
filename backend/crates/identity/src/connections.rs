@@ -5,6 +5,8 @@
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
+use futures::StreamExt as _;
+use rand::seq::SliceRandom as _;
 use serde::{Deserialize, Serialize};
 use tokuly_core::{keys::random_token, prelude::*};
 use tokuly_proto::identity::{Connection, NowPlaying, PinnedSong};
@@ -16,6 +18,10 @@ const SPOTIFY_SCOPES: &str = "user-read-currently-playing user-read-playback-sta
 /// How long someone may stay at the provider.
 const PENDING_TTL: Duration = Duration::from_secs(600);
 const NOW_PLAYING_TTL: Duration = Duration::from_secs(15);
+/// Of many people, so many are asked for at once...
+const NOW_PLAYING_AT_ONCE: usize = 16;
+/// ...and no longer than this.
+const NOW_PLAYING_WITHIN: Duration = Duration::from_secs(6);
 
 /// A connection begun and not yet finished, kept under [`pending_key`] for [`PENDING_TTL`].
 #[derive(Serialize, Deserialize)]
@@ -307,15 +313,45 @@ impl Identity {
         Ok(Some(tokens.access_token))
     }
 
+    /// What each of `user_ids` listens to right now, of those who connected a
+    /// music service and share what they play. Whether the reader is somebody
+    /// they share it with is the caller's to know. The provider is asked for a
+    /// few at a time and for so long: who is not told of by then is left out.
+    pub async fn now_playing_among(&self, user_ids: &[Uuid]) -> AppResult<Vec<(Uuid, NowPlaying)>> {
+        let mut sharing: Vec<Uuid> = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
+            "SELECT u.id, u.privacy FROM users u JOIN connections c ON c.user_id = u.id AND c.provider = $2
+             WHERE u.id = ANY($1) AND u.deleted_at IS NULL",
+        )
+        .bind(user_ids)
+        .bind(SPOTIFY)
+        .fetch_all(&self.core.db)
+        .await?
+        .into_iter()
+        .filter(|(_, privacy)| crate::settings::privacy_from_json(privacy).share_now_playing)
+        .map(|(id, _)| id)
+        .collect();
+        // Where time runs out, it is not always the same ones who are left out.
+        sharing.shuffle(&mut rand::rng());
+        let mut answers = futures::stream::iter(sharing)
+            .map(|id| async move { (id, self.now_playing(id).await) })
+            .buffer_unordered(NOW_PLAYING_AT_ONCE);
+        let mut found = Vec::new();
+        let deadline = tokio::time::Instant::now() + NOW_PLAYING_WITHIN;
+        while let Ok(Some((id, answer))) = tokio::time::timeout_at(deadline, answers.next()).await {
+            found.extend(answer.filter(|answer| answer.playing).map(|answer| (id, answer)));
+        }
+        Ok(found)
+    }
+
     /// What the user is listening to right now, if they connected a music
     /// service. Cached briefly; provider failures yield `None` rather than an error.
     pub async fn now_playing(&self, user_id: Uuid) -> Option<NowPlaying> {
-        if !self.cfg.spotify_enabled() {
-            return None;
-        }
         let cache_key = format!("id:np:{user_id}");
         if let Ok(Some(CachedNowPlaying(cached))) = self.core.cache.get_json::<CachedNowPlaying>(&cache_key).await {
             return cached.and_then(|v| serde_json::from_value(v).ok());
+        }
+        if !self.cfg.spotify_enabled() {
+            return None;
         }
         let fetched: AppResult<Option<NowPlaying>> = async {
             let Some(token) = self.spotify_access_token(user_id).await? else {

@@ -171,7 +171,7 @@ function UnseenSync() {
 function LayerSync() {
   const viewerId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();
-  const { happenings, viewerRooms } = useHappeningSources(viewerId);
+  const { happenings, rooms } = useHappeningSources(viewerId);
   const pins = useLocations((state) => state.friends);
   const friends = useFriendsById();
   // Things run out and pins grow old by themselves.
@@ -184,10 +184,10 @@ function LayerSync() {
         friendIds: new Set(Object.keys(friends)),
         pins,
         happenings,
-        viewerRooms,
+        rooms,
       }),
     }));
-  }, [viewerId, happenings, viewerRooms, pins, friends, tick]);
+  }, [viewerId, happenings, rooms, pins, friends, tick]);
   // What the server gives of friends goes by who is seen: with that changed, it is asked again.
   useEffect(() => {
     const reader = pinnedReader(queryClient);

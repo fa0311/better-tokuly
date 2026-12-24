@@ -12,6 +12,12 @@ export const friendQueries = {
     queryFn: () => client().listFriends({ query, page: { limit: 100 } }),
   }),
 
+  /** What friends listen to right now, of those who share it. Nothing pushes it: who shows it asks again. */
+  playing: (client: Friends) => ({
+    queryKey: friendKeys.playing,
+    queryFn: async () => (await client().listFriendsPlaying({})).friends,
+  }),
+
   /** Friend requests waiting for the viewer's answer. */
   incoming: (client: Friends) => ({
     queryKey: friendKeys.incoming,

@@ -8,7 +8,7 @@ use tokuly_proto::{
     social::{send_friend_request_request::Target, *},
 };
 
-use crate::{Social, friends::PrefsChange, people, requests::RequestOutcome};
+use crate::{Social, friends::PrefsChange, graph, people, requests::RequestOutcome};
 
 #[protovalidate_buffa::connect_impl]
 impl FriendService for Social {
@@ -128,6 +128,29 @@ impl FriendService for Social {
         handle(async {
             let friendship = self.friendship(ctx.user_id()?, parse_id(request.user_id)?).await?;
             ok(GetFriendshipResponse { friendship: friendship.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_friends_playing(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, ListFriendsPlayingRequest>,
+    ) -> ServiceResult<ListFriendsPlayingResponse> {
+        handle(async {
+            let friend_ids = graph::friend_ids(&self.core, ctx.user_id()?).await?;
+            let playing = self.identity.now_playing_among(&friend_ids).await?;
+            let ids: Vec<Uuid> = playing.iter().map(|(id, _)| *id).collect();
+            let people = tokuly_identity::summaries(&self.core, &ids).await?;
+            let friends = playing
+                .into_iter()
+                .map(|(id, now_playing)| FriendPlaying {
+                    user: tokuly_identity::users::pick(&people, id).into(),
+                    now_playing: now_playing.into(),
+                    ..Default::default()
+                })
+                .collect();
+            ok(ListFriendsPlayingResponse { friends, ..Default::default() })
         })
         .await
     }

@@ -1023,6 +1023,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListFriends", Read, SignedIn),
         ("RemoveFriend", Write, SignedIn),
         ("GetFriendship", Read, SignedIn),
+        ("ListFriendsPlaying", Read, SignedIn),
         ("UpdateFriendPrefs", Write, SignedIn),
         ("ListBestFriends", Read, SignedIn),
         ("ListSuggestions", Read, SignedIn),

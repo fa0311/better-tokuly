@@ -22,6 +22,8 @@ import {
   listedHappenings,
   merged,
   momentHappening,
+  musicHappenings,
+  openRooms,
   planHappenings,
   roomHappenings,
   type Standing,
@@ -210,15 +212,29 @@ describe("together", () => {
     expect(callHappenings(undefined, "ren")).toEqual([]);
   });
 
-  it("is who is in the room the viewer is in, and in no other", () => {
+  it("is who is in the room the viewer is in, and apart from them who is in another", () => {
     const friends = [
       create(spaces.FriendInRoomSchema, { user: aoi, spaceId: "s", since: at }),
-      create(spaces.FriendInRoomSchema, { user: { id: "mei" }, spaceId: "other" }),
+      create(spaces.FriendInRoomSchema, { user: { id: "mei" }, hangoutId: "h", since: at }),
     ];
     expect(roomHappenings(friends, { kind: "space", id: "s" })).toMatchObject([
-      { user: aoi, room: "space:s", path: "/spaces/s" },
+      { kind: "together", user: aoi, room: "space:s", path: "/spaces/s" },
+      { kind: "room", room: "hangout:h", path: "/hangouts/h" },
     ]);
-    expect(roomHappenings(friends, null)).toEqual([]);
+    expect(roomHappenings(friends, null).map(({ kind }) => kind)).toEqual(["room", "room"]);
+    expect([...openRooms(undefined, friends, null)]).toEqual(["space:s", "hangout:h"]);
+    // Alone in one: whoever comes in later is told of with the next answer.
+    expect([...openRooms(undefined, [], { kind: "space", id: "mine" })]).toEqual(["space:mine"]);
+  });
+
+  it("is what a friend listens to, one thing a friend, from when the song began", () => {
+    const friend = create(social.FriendPlayingSchema, {
+      user: { id: "aoi", handle: "aoi" },
+      nowPlaying: { title: "Lilac", artist: "Mrs.", updatedAt: at, progressMs: 400 },
+    });
+    expect(musicHappenings([friend])).toMatchObject([
+      { id: "music:aoi", kind: "music", at: "pin", startedAt: 600, title: "Lilac / Mrs." },
+    ]);
   });
 });
 

@@ -77,7 +77,7 @@ const POP_AFTER_MS = 450;
 export function HappeningsSync({ area }: { area: Area | undefined }) {
   const viewerId = useMe()?.user?.id ?? "";
   const queryClient = useQueryClient();
-  const { happenings, viewerRooms } = useHappeningSources(viewerId, useWatched(), area);
+  const { happenings, rooms } = useHappeningSources(viewerId, useWatched(), area);
   const pins = useLocations((state) => state.friends);
   const friendIds = Object.keys(useFriendsById()).sort().join();
   usePops();
@@ -92,13 +92,13 @@ export function HappeningsSync({ area }: { area: Area | undefined }) {
         friendIds: new Set(friendIds.split(",")),
         pins,
         happenings,
-        viewerRooms,
+        rooms,
       });
       // What left the layer is gone in the middle of its burst, and never bursts out later.
       const there = new Set(layer.shown.map(({ id }) => id));
       return { layer, popping: popping.filter((id) => there.has(id)) };
     });
-  }, [viewerId, happenings, viewerRooms, pins, friendIds, tick]);
+  }, [viewerId, happenings, rooms, pins, friendIds, tick]);
   // What the server gives of friends goes by who is seen: with that changed, it is asked again.
   useEffect(() => {
     const reader = pinnedReader(queryClient);

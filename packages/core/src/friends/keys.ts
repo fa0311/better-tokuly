@@ -9,6 +9,8 @@ export const friendKeys = {
   lists: ["social", "friends", "list"] as const,
   /** The viewer's friends filtered by name or handle (`""`: all of them); the map's list too. */
   list: (query: string) => ["social", "friends", "list", query] as const,
+  /** What friends listen to right now. */
+  playing: ["social", "friends", "playing"] as const,
   requests: ["social", "requests"] as const,
   incoming: ["social", "requests", "incoming"] as const,
   outgoing: ["social", "requests", "outgoing"] as const,
