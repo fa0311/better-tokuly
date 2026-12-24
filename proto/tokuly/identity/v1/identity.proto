@@ -505,7 +505,10 @@ message ListDeviceAccountsRequest {
   // The `state` of a third-party connection that FinishConnection refused with
   // CONNECTION_OF_ANOTHER_ACCOUNT: the account that began it is marked
   // (`DeviceAccount.began_connection`) when it is signed in on this device.
-  string connection_state = 2 [(buf.validate.field).string.max_len = 128];
+  string connection_state = 2 [
+    (buf.validate.field).string.max_len = 128,
+    (tokuly.common.v1.reason) = "CONNECTION_EXPIRED"
+  ];
 }
 
 // An account signed in on this device.

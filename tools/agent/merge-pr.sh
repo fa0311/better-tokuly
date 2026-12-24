@@ -60,6 +60,10 @@ if [ -z "$allow_revert" ] && git -C "$top" fetch -q origin main "refs/pull/$pr/h
     exit 1
   fi
 fi
+# Two pull requests that each took the next free migration number collide only on main.
+if git -C "$top" fetch -q origin main "refs/pull/$pr/head" 2>/dev/null; then
+  "$top/tools/ci/migration-numbers.sh" origin/main "$head" >/dev/null || { echo "nothing was changed" >&2; exit 1; }
+fi
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" --jq .message
 # A fork's branch lives in the fork: a branch of the same name here is someone else's, with its own
 # stacked PRs. Nothing more to do for it.

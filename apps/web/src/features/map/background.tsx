@@ -1,4 +1,4 @@
-import { useFriendPositionsHousekeeping } from "./data";
+import { useFriendPositionsHousekeeping } from "./friend-positions";
 import { useOwnLocationReporting } from "./own-location";
 import { SosHost } from "./sos-host";
 

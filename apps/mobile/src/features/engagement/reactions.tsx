@@ -136,7 +136,7 @@ export function ReactionSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("engagement");
-  const { data } = useEngagement(subject, visible);
+  const { data, isPending } = useEngagement(subject, visible);
   const change = useReactionChange(subject);
   const [more, setMore] = useState(false);
   const offer = reactionOffer(data);
@@ -151,7 +151,7 @@ export function ReactionSheet({
       <Sheet visible={visible && !more} onClose={onClose} testID="reaction-sheet">
         <Text className="px-4 pb-3 text-center font-black text-ink-soft">{t("reactions.add")}</Text>
         <QuickReactions
-          offer={offer}
+          offer={isPending ? undefined : offer}
           selected={selected}
           disabled={data ? !data.interactionsEnabled : false}
           onPick={(emoji) => {

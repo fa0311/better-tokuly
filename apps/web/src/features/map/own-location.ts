@@ -34,8 +34,8 @@ import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
+import { locationClient } from "./clients";
 import { useNow } from "./clock";
-import { locationClient } from "./data";
 
 /** Other tabs hear about a stop through a storage event; give them this long before the server is told. */
 const OTHER_TABS_MS = 300;
