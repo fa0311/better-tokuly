@@ -154,10 +154,10 @@ describe("the agreement before anything is sent", () => {
     await answerNextConfirm(true);
     await waitFor(() => expect(sent).toHaveLength(1));
     // The operator pointed the same provider elsewhere since.
-    recipient = "proxy.example";
+    recipient = "xn--y8j6b9ett.xn--w8j2f.com";
     await press("assist");
     await waitFor(() => expect(pendingConfirms()).toHaveLength(1));
-    expect(pendingConfirms()[0]?.description).toContain("proxy.example");
+    expect(pendingConfirms()[0]?.description).toContain("とくりー.ゆき.com");
     await answerNextConfirm(false);
     await first.unmount();
 

@@ -8,6 +8,7 @@ import {
   repeatAgreed,
   withAgreement,
 } from "@tokuly/core/chat";
+import { shownName } from "@tokuly/core/hosts";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
@@ -36,7 +37,7 @@ function agreementHost(
     ask: async (recipient) => {
       const yes = await confirm({
         title: t("assist.consent.title"),
-        description: t("assist.consent.lead", { recipient: recipient.name }),
+        description: t("assist.consent.lead", { recipient: shownName(recipient.name) }),
         points: agreementPoints(recipient).map((key) => t(key)),
         confirmLabel: t("assist.consent.agree"),
       });

@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import { chat } from "@tokuly/api";
 import { API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
+import { shownName } from "@tokuly/core/hosts";
 import { KeyRound, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -36,6 +37,7 @@ export function AiSettingsScreen() {
     t("aiSettings.saved"),
   );
   const data = settings.data;
+  const standard = data?.providers.find((option) => option.isDefault);
 
   return (
     <Page title={t("aiSettings.title")} back="/settings">
@@ -52,7 +54,7 @@ export function AiSettingsScreen() {
           >
             <Send className="size-4 shrink-0" />
             {data.recipient
-              ? t("aiSettings.nowSending", { recipient: data.recipient.name })
+              ? t("aiSettings.nowSending", { recipient: shownName(data.recipient.name) })
               : t("aiSettings.nowNothing")}
           </p>
 
@@ -72,9 +74,9 @@ export function AiSettingsScreen() {
                   choose.mutate({ provider: chat.AiProvider.UNSPECIFIED, off: false })
                 }
                 title={
-                  data.providers.find((option) => option.isDefault)
+                  standard
                     ? t("aiSettings.followDefault", {
-                        recipient: data.providers.find((option) => option.isDefault)?.recipient,
+                        recipient: shownName(standard.recipient),
                       })
                     : t("aiSettings.followDefaultNone")
                 }
@@ -86,7 +88,7 @@ export function AiSettingsScreen() {
                   onChoose={() => choose.mutate({ provider: option.provider, off: false })}
                   title={providerName(option.provider)}
                   lines={[
-                    t("aiSettings.recipient", { recipient: option.recipient }),
+                    t("aiSettings.recipient", { recipient: shownName(option.recipient) }),
                     t("aiSettings.model", { model: option.model }),
                     ...(option.usable ? [] : [t("aiSettings.needsKey")]),
                   ]}

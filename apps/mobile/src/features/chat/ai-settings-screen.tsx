@@ -1,5 +1,6 @@
 import { chat } from "@tokuly/api";
 import { BOT_TOOL_SWITCHES, type BotToolSwitch } from "@tokuly/core/chat";
+import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { MessageCircle, Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
@@ -63,7 +64,7 @@ export function AiSettingsScreen() {
         <Send size={16} color={INK_ON_BRIGHT} />
         <Text testID="ai-recipient" className="flex-1 font-black text-[#17122b]">
           {data.recipient
-            ? t("aiSettings.nowSending", { recipient: data.recipient.name })
+            ? t("aiSettings.nowSending", { recipient: shownName(data.recipient.name) })
             : t("aiSettings.nowNothing")}
         </Text>
       </View>
@@ -85,7 +86,7 @@ export function AiSettingsScreen() {
             onChoose={() => choose.mutate({ provider: chat.AiProvider.UNSPECIFIED, off: false })}
             title={
               standard
-                ? t("aiSettings.followDefault", { recipient: standard.recipient })
+                ? t("aiSettings.followDefault", { recipient: shownName(standard.recipient) })
                 : t("aiSettings.followDefaultNone")
             }
           />
@@ -98,7 +99,7 @@ export function AiSettingsScreen() {
               onChoose={() => choose.mutate({ provider: option.provider, off: false })}
               title={t(`aiAdmin.providers.${chat.AiProvider[option.provider]}`)}
               lines={[
-                t("aiSettings.recipient", { recipient: option.recipient }),
+                t("aiSettings.recipient", { recipient: shownName(option.recipient) }),
                 t("aiSettings.model", { model: option.model }),
                 ...(option.usable ? [] : [t("aiSettings.needsKey")]),
               ]}

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { agreementPoints, isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
+import { shownName } from "@tokuly/core/hosts";
 import { Languages, Sparkles, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -59,7 +60,9 @@ export function AssistConsent() {
       open={question !== null}
       onOpenChange={(open) => !open && answerQuestion(false)}
       title={t("assist.consent.title")}
-      description={t("assist.consent.lead", { recipient: question?.recipient.name ?? "" })}
+      description={t("assist.consent.lead", {
+        recipient: shownName(question?.recipient.name ?? ""),
+      })}
       confirmLabel={t("assist.consent.agree")}
       onConfirm={() => answerQuestion(true)}
     >

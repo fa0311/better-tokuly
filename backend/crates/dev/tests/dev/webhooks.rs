@@ -531,6 +531,14 @@ async fn an_endpoint_that_keeps_failing_is_disabled_and_its_owner_told() {
         get(&ctx, &alice, &webhook.id).await.unwrap().status.as_known(),
         Some(WebhookStatus::WEBHOOK_STATUS_ACTIVE)
     );
+    // Under a Japanese name, which is how the notice names it.
+    let moved = receiver.url.replace("127.0.0.1", "xn--y8j6b9ett.localhost");
+    sqlx::query("UPDATE dev_webhooks SET url = $1 WHERE account_id = $2")
+        .bind(moved)
+        .bind(alice.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
     ctx.dev.deliver(ids[1]).await.unwrap();
 
     let disabled = get(&ctx, &alice, &webhook.id).await.unwrap();
@@ -538,7 +546,7 @@ async fn an_endpoint_that_keeps_failing_is_disabled_and_its_owner_told() {
     assert!(disabled.disabled_reason.contains("HTTP 500"), "{}", disabled.disabled_reason);
     let notices = ctx.notifications(alice.id, "dev.webhook_disabled").await;
     assert_eq!(notices.len(), 1);
-    assert!(notices[0]["body"]["en"].as_str().unwrap().contains("127.0.0.1"));
+    assert!(notices[0]["body"]["en"].as_str().unwrap().contains("とくりー.localhost"));
     assert_eq!(
         ctx.app.events("dev.webhook.disabled").await.iter().filter(|e| e.data["webhook_id"] == webhook.id).count(),
         1

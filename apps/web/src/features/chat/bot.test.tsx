@@ -111,12 +111,12 @@ it("asks who may receive it before the bot's conversation opens, and opens nothi
 
   // The operator moves the provider while the question is open: asked again, for the new one.
   await press(find("talk-to-bot"));
-  route = "proxy.example";
+  route = "xn--y8j6b9ett.xn--w8j2f.com";
   await press(find("yes"));
-  expect(find("question")?.textContent).toContain("proxy.example");
+  expect(find("question")?.textContent).toContain("とくりー.ゆき.com");
   expect(asked).toEqual([]);
   await press(find("yes"));
-  expect(asked).toEqual(["agreed:proxy.example", "open"]);
+  expect(asked).toEqual(["agreed:xn--y8j6b9ett.xn--w8j2f.com", "open"]);
   expect(onOpen).toHaveBeenCalledWith("c-bot");
 
   // Agreed to: not asked again.
