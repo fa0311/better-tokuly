@@ -449,7 +449,7 @@ export default {
   MINI_APP_SCOPE_UNKNOWN: "One of the permissions cannot be chosen",
   MINI_APP_UNCHANGED: "Change something before submitting it again",
   OWN_APP: "You cannot review your own app",
-  PERSON_NOT_SHAREABLE: "Someone you picked cannot be given to mini apps",
+  PERSON_NOT_SHAREABLE: "Someone you picked is not your friend",
   TOO_MANY_PEOPLE: "At most 20 people can be given at once",
   RECIPIENT_NOT_FOUND: "Someone you picked can't receive it",
   REDIRECT_URI_INVALID: "One of the redirect URIs cannot be used",

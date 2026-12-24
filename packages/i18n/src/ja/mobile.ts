@@ -441,7 +441,6 @@ export default {
       search: "ともだちをさがす",
       none: "まだともだちがいないよ",
       noMatch: "見つからなかったよ",
-      unavailable: "このともだちはミニアプリにわたせないよ",
       give: "{{count}}人をわたす",
     },
     share: {

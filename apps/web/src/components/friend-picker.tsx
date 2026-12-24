@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
 import { friendQueries } from "@tokuly/core/friends";
 import { Check, Search } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
@@ -30,8 +30,7 @@ function Tick({ checked }: { checked: boolean }) {
 
 /**
  * People as rows to tick, the one look of every friend picker. With `single`, a tap chooses
- * and no tick is shown. Once `limit` people are ticked the other rows are greyed out; a row
- * `unavailable` names a reason for is greyed out and says it in place of the handle.
+ * and no tick is shown. Once `limit` people are ticked the other rows are greyed out.
  */
 export function FriendChecklist({
   users,
@@ -39,7 +38,6 @@ export function FriendChecklist({
   onToggle,
   single,
   limit,
-  unavailable,
   className,
 }: {
   users: common.UserSummary[];
@@ -47,7 +45,6 @@ export function FriendChecklist({
   onToggle(user: common.UserSummary): void;
   single?: boolean;
   limit?: number;
-  unavailable?(user: common.UserSummary): string | undefined;
   className?: string;
 }) {
   const full = limit !== undefined && selected.length >= limit;
@@ -55,16 +52,13 @@ export function FriendChecklist({
     <ul className={cn("flex flex-col gap-1", className)}>
       {users.map((user) => {
         const checked = selected.includes(user.id);
-        const why = checked ? undefined : unavailable?.(user);
         return (
           <li key={user.id}>
             <UserRow
               user={user}
               outlined
               checked={single ? undefined : checked}
-              disabled={(!checked && full) || why !== undefined}
-              hideHandle={why !== undefined}
-              detail={why}
+              disabled={!checked && full}
               onClick={() => onToggle(user)}
               className={cn(checked && "bg-brand-soft")}
             >
@@ -106,8 +100,6 @@ export function InlineFriendPicker({
   exclude,
   limit,
   onFull,
-  unavailable,
-  onListed,
   className = "max-h-64 overflow-y-auto",
 }: {
   selected: string[];
@@ -123,9 +115,6 @@ export function InlineFriendPicker({
   limit?: number;
   /** Told when a row is tapped while `limit` are chosen; without it those rows are greyed out. */
   onFull?(): void;
-  unavailable?(user: common.UserSummary): string | undefined;
-  /** Told the IDs of the friends listed, whenever they change. */
-  onListed?(userIds: string[]): void;
   className?: string;
 }) {
   const [query, setQuery] = useState("");
@@ -137,10 +126,6 @@ export function InlineFriendPicker({
   const people = (list ?? []).flatMap((friend) =>
     friend.user && !excluded.has(friend.user.id) ? [friend.user] : [],
   );
-  const listed = people.map((user) => user.id).join(",");
-  useEffect(() => {
-    onListed?.(listed ? listed.split(",") : []);
-  }, [listed, onListed]);
   const toggle = (user: common.UserSummary) => {
     if (selected.includes(user.id))
       return onChange(
@@ -163,7 +148,6 @@ export function InlineFriendPicker({
       selected={selected}
       onToggle={toggle}
       limit={onFull ? undefined : limit}
-      unavailable={unavailable}
     />
   );
   if (search === undefined) return rows;

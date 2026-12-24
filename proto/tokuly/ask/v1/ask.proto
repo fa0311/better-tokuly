@@ -191,8 +191,7 @@ message QuestionBox {
   tokuly.common.v1.UserSummary owner = 1;
   bool open = 2;
   string prompt = 3;
-  // Who may ask, as far as the caller is concerned: a box the reach policy
-  // keeps the caller from is one for friends.
+  // Who may ask.
   AskerAudience audience = 4;
   bool allow_signed = 5;
   bool allow_images = 6;

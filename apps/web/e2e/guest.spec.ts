@@ -124,20 +124,26 @@ test("a guest reads a public note and profile, is asked to sign up for an action
   await expect(page.getByTestId("guest-shell")).toBeHidden();
 });
 
-test("a guest gets no profile of a minor, and every page that is not a public thing asks to sign in", async ({
+test("a guest gets no profile of somebody strangers cannot find, and every page that is not a public thing asks to sign in", async ({
   page,
   request,
 }) => {
-  const minor = await createAccount(request, "minor", { birthdate: "2012-04-02" });
-  await page.goto(`/u/${minor.handle}`);
+  const hidden = await createAccount(request, "hidden");
+  await rpc(
+    request,
+    "tokuly.identity.v1.AccountService/UpdateSettings",
+    { privacyChange: { discoverableTo: "AUDIENCE_NOBODY" } },
+    hidden,
+  );
+  await page.goto(`/u/${hidden.handle}`);
   await expect(page.getByText("ユーザーが見つからないよ")).toBeVisible();
-  await expect(page.getByText(minor.handle)).toBeHidden();
+  await expect(page.getByText(hidden.handle)).toBeHidden();
 
   await page.goto("/map");
   await expect(page).toHaveURL(/\/login\?redirect=%2Fmap$/);
 
   // The logo of a guest's page leads to the front page, not to the sign-in form.
-  await page.goto(`/u/${minor.handle}`);
+  await page.goto(`/u/${hidden.handle}`);
   await page.getByTestId("guest-shell").getByRole("link", { name: "Tokuly" }).click();
   await expect(page).toHaveURL(/\/$/);
 });

@@ -31,17 +31,6 @@ export function useShareTarget(conversationId: string) {
   });
 }
 
-/** Of the friends listed, those who cannot be handed to a mini app (minors). */
-export function useUnshareable(userIds: string[], enabled: boolean) {
-  return useQuery({
-    queryKey: [...miniAppKeys.all, "unshareable", userIds],
-    queryFn: async () =>
-      new Set((await miniAppClient().checkMiniAppFriends({ userIds })).unshareableUserIds),
-    enabled: enabled && userIds.length > 0,
-    staleTime: 60_000,
-  });
-}
-
 /** A text the server sends in both languages, in the one the app is showing. */
 export function localized(text: { ja: string; en: string } | undefined): string {
   if (!text) return "";

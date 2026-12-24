@@ -18,8 +18,8 @@ export function disappearingTimes(conversation: Pick<chat.Conversation, "kind">)
 
 /**
  * Whether the viewer may set the time: either of two people who both
- * accepted, a group's managers. The server may still refuse to turn it on,
- * and does not say whom it is about (`DISAPPEARING_NOT_ALLOWED`).
+ * accepted, a group's managers. The server refuses to turn it on where
+ * the setting of somebody in the conversation does (`DISAPPEARING_NOT_ALLOWED`).
  */
 export function canSetDisappearing(conversation: chat.Conversation): boolean {
   if (isSecret(conversation) || conversation.readOnly) return false;

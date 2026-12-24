@@ -100,14 +100,10 @@ export default {
     unlockTitle: "鍵を外す？",
     unlockBody:
       "待っている{{count}}件のリクエストは順番に承認されるよ！削除したリクエストは、相手に知らせずにそのまま消えるよ。",
-    unlockBodyMinor:
-      "待っている{{count}}件のリクエストは順番に承認されるよ！ただし、知らない大人からのリクエストは承認されずに残るから、自分で決めてね。削除したリクエストは、相手に知らせずにそのまま消えるよ。",
     unlockConfirm: "鍵を外す",
     lockedToast: "鍵アカウントにしたよ🔒",
     unlockedToast: "鍵を外したよ！",
     approvingToast: "鍵を外したよ！待っていたリクエストは順番に承認されるよ",
-    approvingToastMinor:
-      "鍵を外したよ！待っていたリクエストは順番に承認されるよ。知らない大人からのリクエストは残るから、自分で決めてね",
   },
   settingsRow: {
     waiting: "フォローリクエストが{{count}}件届いてるよ",

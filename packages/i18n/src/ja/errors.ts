@@ -447,7 +447,7 @@ export default {
   MINI_APP_SCOPE_UNKNOWN: "えらべない権限が含まれているよ",
   MINI_APP_UNCHANGED: "審査に出しなおす前に、内容を変えてね",
   OWN_APP: "自分のアプリは審査できないよ",
-  PERSON_NOT_SHAREABLE: "ミニアプリにわたせない人がふくまれているよ",
+  PERSON_NOT_SHAREABLE: "ともだちじゃない人がふくまれているよ",
   TOO_MANY_PEOPLE: "一度にわたせるのは20人までだよ",
   RECIPIENT_NOT_FOUND: "送れない相手がいるよ",
   REDIRECT_URI_INVALID: "使えないリダイレクトURIがあるよ",

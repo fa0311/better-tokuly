@@ -135,7 +135,7 @@ message UserSummary {
 // What the viewer may start with a person, beside that person in an answer to
 // the viewer. It is what `OpenDirect` and `StartCall` would say if asked now, so a
 // client leaves out what would be refused. A false never says why: the
-// person's own setting, an age and a block all read the same. Unset where
+// person's own setting and a block read the same. Unset where
 // nobody is signed in.
 message PersonReach {
   // `ConversationService/OpenDirect` opens a conversation both can write in, as a

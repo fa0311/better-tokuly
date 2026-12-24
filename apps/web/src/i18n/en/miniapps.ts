@@ -24,7 +24,6 @@ export default {
   friends: {
     title: "Pick friends",
     lead: 'Only the display name and picture of the friends you pick go to "{{name}}" (up to {{max}}), never their username or Tokuly ID.',
-    unavailable: "This friend cannot be given to mini apps",
     give_one: "Give {{count}} friend",
     give_other: "Give {{count}} friends",
   },

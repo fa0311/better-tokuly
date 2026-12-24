@@ -5,7 +5,6 @@ import { create, identity } from "@tokuly/api";
 import type { SettingsChange } from "@tokuly/core/settings";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
-import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -175,33 +174,5 @@ describe("privacy settings", () => {
 
     await waitFor(() => expect(main.saves).toHaveLength(1));
     expect(other.saves).toHaveLength(0);
-  });
-
-  it("tell a minor that adults reach them only through friends of friends, and offer every audience", async () => {
-    // What the server shows a minor: within the limits.
-    const main = account({
-      friendRequestsFrom: identity.Audience.FRIENDS_OF_FRIENDS,
-      discoverableTo: identity.Audience.FRIENDS_OF_FRIENDS,
-    });
-    jest.mocked(api).mockReturnValue(main.object as never);
-    jest
-      .mocked(currentAccount)
-      .mockReturnValue({ sessionId: "s1", userId: "u1", api: main.object as never });
-    useSessionStore.setState({
-      state: { status: "signedIn", me: create(identity.MeSchema, { minor: true }) } as never,
-    });
-    await open();
-
-    expect(
-      screen.getByText(
-        "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たり、リンクで同じグループに入ったりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
-      ),
-    ).toBeTruthy();
-    for (const field of ["friendRequestsFrom", "discoverableTo"]) {
-      await fireEvent.press(screen.getByTestId(`privacy-${field}`));
-      expect(screen.getByTestId(`privacy-${field}-EVERYONE`)).toBeTruthy();
-      expect(screen.getByTestId(`privacy-${field}-FRIENDS_OF_FRIENDS`)).toBeTruthy();
-    }
-    useSessionStore.setState({ state: { status: "unknown" } });
   });
 });

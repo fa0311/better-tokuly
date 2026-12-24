@@ -7,14 +7,12 @@ test("a received request names the friends both know, whatever the sender shows"
   page,
   request,
 }) => {
-  const year = new Date().getFullYear();
-  const teen = await createAccount(request, "Teen", { birthdate: `${year - 15}-04-02` });
+  const receiver = await createAccount(request, "Receiver");
   const mio = await createAccount(request, "Mio");
   const sora = await createAccount(request, "Sora");
   const sender = await createAccount(request, "Sender");
-  // A minor takes requests from friends of friends only: the teen asks first.
   for (const friend of [mio, sora]) {
-    await befriend(request, teen, friend);
+    await befriend(request, receiver, friend);
     await befriend(request, sender, friend);
   }
   await rpc(
@@ -26,11 +24,11 @@ test("a received request names the friends both know, whatever the sender shows"
   await rpc(
     request,
     "tokuly.social.v1.FriendService/SendFriendRequest",
-    { userId: teen.userId },
+    { userId: receiver.userId },
     sender,
   );
 
-  await signInAs(page, teen);
+  await signInAs(page, receiver);
   await page.goto("/friends");
   await page.getByRole("tab", { name: /リクエスト/ }).click();
   await expect(page.getByText(/(Mio、Sora|Sora、Mio)と共通のともだち/)).toBeVisible();
@@ -186,44 +184,50 @@ test.describe("on a phone", () => {
   });
 });
 
-test("a stranger's profile does not tell an adult who is a minor; the refusal leads to the way that works", async ({
+test("somebody who takes no friend requests: the refusal leads to the way that works", async ({
   page,
+  me: _me,
   request,
 }) => {
-  const year = new Date().getFullYear();
-  const viewer = await createAccount(request, "Viewer");
-  const adult = await createAccount(request, "Grown");
-  const teen = await createAccount(request, "Teen", { birthdate: `${year - 15}-04-02` });
-  await signInAs(page, viewer);
-  const friend = page.getByTestId("friend-button");
-  const follow = page.getByTestId("follow-button");
-
-  const offered: string[][] = [];
-  for (const person of [adult, teen]) {
-    await page.goto(`/u/${person.handle}`);
-    await expect(friend).toBeEnabled();
-    await expect(follow).toBeEnabled();
-    offered.push([await friend.innerText(), await follow.innerText()]);
-  }
-  expect(offered[1]).toEqual(offered[0]);
-
-  // A 15-year-old's account is locked: a follow is asked for and waits, as with any locked account.
-  await follow.click();
-  await expect(follow).toContainText("申請中");
-  await page.reload();
-  await expect(follow).toContainText("申請中");
-  const { requests } = await rpc<{ requests?: unknown[] }>(
+  const closed = await createAccount(request, "Closed");
+  await rpc(
     request,
-    "tokuly.social.v1.FollowService/ListFollowRequests",
-    { direction: "FOLLOW_REQUEST_DIRECTION_INCOMING" },
-    teen,
+    "tokuly.identity.v1.AccountService/UpdateSettings",
+    { privacyChange: { friendRequestsFrom: "AUDIENCE_NOBODY" } },
+    closed,
   );
-  expect(requests ?? []).toEqual([]);
-
-  await friend.click();
+  await page.goto(`/u/${closed.handle}`);
+  await page.getByTestId("friend-button").click();
   await expect(
     page.getByText("知り合いなら、QRコードか招待リンクでともだちになれるよ。"),
   ).toBeVisible();
   await page.getByRole("button", { name: "QR・招待リンク" }).click();
   await expect(page).toHaveURL(/\/friends\?tab=invite/);
+});
+
+test("a minor's profile is one like any other: a stranger's request and follow reach them", async ({
+  page,
+  me: _me,
+  request,
+}) => {
+  const year = new Date().getFullYear();
+  const teen = await createAccount(request, "Teen", { birthdate: `${year - 15}-04-02` });
+  await page.goto(`/u/${teen.handle}`);
+  await page.getByTestId("friend-button").click();
+  await expect(page.getByTestId("friend-button")).toContainText("申請中");
+  // A 15-year-old's account starts locked: the follow is asked for, and they are asked.
+  await page.getByTestId("follow-button").click();
+  await expect(page.getByTestId("follow-button")).toContainText("申請中");
+  for (const [method, direction] of [
+    ["FriendService/ListFriendRequests", "FRIEND_REQUEST_DIRECTION_INCOMING"],
+    ["FollowService/ListFollowRequests", "FOLLOW_REQUEST_DIRECTION_INCOMING"],
+  ]) {
+    const { requests } = await rpc<{ requests?: unknown[] }>(
+      request,
+      `tokuly.social.v1.${method}`,
+      { direction },
+      teen,
+    );
+    expect(requests).toHaveLength(1);
+  }
 });

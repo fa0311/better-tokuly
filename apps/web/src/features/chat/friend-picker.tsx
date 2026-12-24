@@ -16,18 +16,12 @@ export function FriendPicker({
   onChange,
   excludeIds = [],
   limit,
-  onCandidates,
-  unavailable,
 }: {
   selected: common.UserSummary[];
   onChange(selected: common.UserSummary[]): void;
   excludeIds?: string[];
   /** At most this many can be chosen. */
   limit?: number;
-  /** Told the IDs of the friends listed, whenever they change. */
-  onCandidates?(ids: string[]): void;
-  /** Friends listed but not to be chosen, and why. */
-  unavailable?: { ids: ReadonlySet<string>; reason: string };
 }) {
   const { t } = useTranslation("chat");
   const isSelected = (user: common.UserSummary) => selected.some((chosen) => chosen.id === user.id);
@@ -67,8 +61,6 @@ export function FriendPicker({
         noMatch={t("picker.noMatch")}
         exclude={excludeIds}
         limit={limit}
-        unavailable={(user) => (unavailable?.ids.has(user.id) ? unavailable.reason : undefined)}
-        onListed={onCandidates}
         className="-mx-2"
       />
     </div>

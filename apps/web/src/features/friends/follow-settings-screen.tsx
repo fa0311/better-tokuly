@@ -8,15 +8,12 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 
 /** `/settings/follows`: the 鍵アカウント switch and the way to waiting requests. */
 export function FollowSettingsScreen() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
-  // Under 18 a request the age policy would not let through today stays for its owner to decide.
-  const minor = useMe()?.minor ?? false;
   useFollowPushes();
   const settings = useQuery({
     queryKey: followKeys.settings,
@@ -39,7 +36,7 @@ export function FollowSettingsScreen() {
         response.settings?.locked
           ? t("settings.lockedToast")
           : pending > 0
-            ? t(minor ? "settings.approvingToastMinor" : "settings.approvingToast")
+            ? t("settings.approvingToast")
             : t("settings.unlockedToast"),
       );
       return refreshFollows(queryClient);
@@ -90,7 +87,7 @@ export function FollowSettingsScreen() {
         open={confirmUnlock}
         onOpenChange={setConfirmUnlock}
         title={t("settings.unlockTitle")}
-        description={t(minor ? "settings.unlockBodyMinor" : "settings.unlockBody", {
+        description={t("settings.unlockBody", {
           count: pending,
         })}
         confirmLabel={t("settings.unlockConfirm")}

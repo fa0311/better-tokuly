@@ -67,7 +67,6 @@ export function PrivacyScreen() {
   const changeSettings = useChangeSettings();
   const change = (fields: SettingsChange<"privacy">) => changeSettings("privacy", fields);
   const me = useMe();
-  const minor = me?.minor ?? false;
   const userId = me?.user?.id;
   const contacts = useContactsAgreed();
   const errorReports = useClientErrorsEnabled();
@@ -115,10 +114,7 @@ export function PrivacyScreen() {
 
   return (
     <Page testID="privacy-screen">
-      <Section
-        title={t("privacy.groups.connect.title")}
-        lead={minor ? t("privacy.minorLimit") : t("privacy.groups.connect.lead")}
-      >
+      <Section title={t("privacy.groups.connect.title")} lead={t("privacy.groups.connect.lead")}>
         {audience("friendRequestsFrom", REQUEST_AUDIENCES)}
         {audience("followsFrom")}
         {audience("discoverableTo", DISCOVERY_AUDIENCES)}

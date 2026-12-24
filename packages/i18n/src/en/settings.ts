@@ -438,7 +438,7 @@ export default {
     },
     disappearingMessagesFrom: {
       label: "Who can turn on disappearing messages in chats with you",
-      hint: "Once on, messages sent after that disappear by themselves. Someone who is refused is not told why",
+      hint: "Once on, messages sent after that disappear by themselves",
       options: {
         EVERYONE: "People you chat with",
         NOBODY: "Nobody but you",
@@ -453,8 +453,6 @@ export default {
         NOBODY: "Nowhere",
       },
     },
-    minorLimit:
-      "Until you turn 18, adults find you, follow you, send requests and share a group with you by its link only as friends of friends, even on Everyone. Classmates your age can always find you!",
     nearbyDiscoverable: {
       label: "Let people nearby find you",
       hint: "While the add-friend screen is open, people within 50 m see you",
@@ -757,7 +755,7 @@ export default {
         asked: "It changes once the team has checked it. You hear the answer in your notifications",
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
-          "The protections for under-18s begin right away, also while you wait. Adults you do not know can no longer start following or messaging you. The followers and requests you have stay, and you can remove anyone yourself",
+          "The protections for under-18s begin right away, also while you wait. The followers and requests you have stay",
         otherServers:
           "If you are connected to other servers, that ends right away and does not come back, even if the change is refused",
         defaults:

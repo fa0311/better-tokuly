@@ -49,8 +49,7 @@ service GroupInviteService {
   // caller in, so that it tells none: the code is unknown, expired, used up or
   // revoked; the group is full; the caller is in a block with one of the
   // group's managers or the invite's creator, was removed from the group, or is
-  // kept from one of its members by the reach policy (an adult and a minor who
-  // are neither friends nor friends of friends do not meet through an invite).
+  // kept out by a member's `PrivacySettings.group_joins_from`.
   // RATE_LIMITED.
   rpc PreviewGroupInvite(PreviewGroupInviteRequest) returns (PreviewGroupInviteResponse);
   // Joins the group an invite leads to, or asks its managers when the group

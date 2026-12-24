@@ -39,8 +39,7 @@ service FriendService {
   // the same request again returns the pending one.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FRIEND_SELF, USER_BLOCKED
   // (the caller blocked the target), ALREADY_FRIENDS,
-  // FRIEND_REQUESTS_RESTRICTED (the target's privacy, or an adult asking a
-  // minor who is no friend of a friend), FRIEND_LIMIT_REACHED,
+  // FRIEND_REQUESTS_RESTRICTED (the target's privacy), FRIEND_LIMIT_REACHED,
   // TOO_MANY_PENDING_REQUESTS, MESSAGE_TOO_LONG, RATE_LIMITED, REQUEST_CHANGED
   // (aborted: the other side withdrew their request at the same moment; retry).
   rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse);
@@ -118,7 +117,6 @@ service FriendService {
 
   // Nearby discovery: while a client keeps this stream open it is visible to,
   // and receives, other users with the add-friend screen open within ~50 m.
-  // Minors and adults never see each other here.
   // The first message arrives immediately (possibly empty). The server ends
   // the stream after 10 minutes; reopen it to keep going or after moving
   // (at most 20 streams per 10 minutes). A user has one stream at a time:
@@ -480,9 +478,8 @@ service InteractionService {
   // Call when the phone detects a shake. Two attempts within a few seconds and
   // ~30 m of each other become a bump; mutual friends are told
   // "A and B bumped!". Bumping a non-friend creates a friend request; two
-  // strangers only bump when both have `nearby_discoverable` on, both are
-  // minors or both adults (by their birthdates), and each is the other's
-  // best match; one shake bumps at most one stranger. The
+  // strangers only bump when both have `nearby_discoverable` on and each is the
+  // other's best match; one shake bumps at most one stranger. The
   // other participant learns about the bump through SocialEvent.bump.
   // Calling again within a few seconds returns the same bump, not a new one.
   // `location` is checked like DiscoverNearby's: a shake where the caller's
@@ -689,13 +686,12 @@ message GetMapViewsResponse {
 // blocked the caller looks like one that does not exist (USER_NOT_FOUND), and
 // a block ends follows and follow requests in both directions.
 service FollowService {
-  // Follows a user, or asks to when their account is locked. A locked account
-  // never refuses: a request it does not take looks like one that waits.
+  // Follows a user, or asks to when their account is locked.
   // Following someone already followed (or asking again) returns the current
   // state.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FOLLOW_SELF, USER_BLOCKED
-  // (the caller blocked the target), FOLLOW_NOT_ALLOWED (this person takes no
-  // follow from the caller, and nothing says so beforehand or why),
+  // (the caller blocked the target), FOLLOW_NOT_ALLOWED (their
+  // `PrivacySettings.follows_from` leaves the caller out),
   // FOLLOW_LIMIT_REACHED (following plus pending requests), RATE_LIMITED
   // (refused attempts count).
   rpc Follow(FollowRequest) returns (FollowResponse);
@@ -748,8 +744,7 @@ service FollowService {
   // Accounts the caller may want to follow: people who follow the caller,
   // friends of friends, accounts followed by people the caller follows,
   // accounts popular among the caller's schoolmates (and other signals as
-  // domains provide them). Only discoverable accounts in the caller's own
-  // age group.
+  // domains provide them). Only discoverable accounts.
   // Errors: RATE_LIMITED.
   rpc ListFollowSuggestions(ListFollowSuggestionsRequest) returns (ListFollowSuggestionsResponse);
   // Stops suggesting a user to follow, for good.
