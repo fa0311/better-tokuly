@@ -196,6 +196,8 @@ icu_locale_core = { version = "2.4", features = ["alloc"] }
 # Links in plain text.
 linkify = "0.12"
 html-escape = "0.3"
+# HTML written in Rust, escaped by default (what federation sends); MIT OR Apache-2.0.
+maud = "0.28"
 # Streaming HTML tokenizer (Cloudflare): start tags and text of whole pages in linear time.
 lol_html = "3"
 # Small codecs: base62 numbers, "did you mean" distances, durations, media type extensions.
