@@ -180,10 +180,12 @@ export default {
   },
   disappearing: {
     title: "Disappearing messages",
-    lead: "Messages sent from now on disappear for everyone after the time you choose. The ones already here stay.",
+    lead: "Messages sent from now on disappear for everyone once the time you choose has passed since they were sent, read or not. The ones already here stay.",
     caution:
       "Someone can still copy or screenshot a message before it disappears. A notification that already arrived can stay on a phone. A message that is reported is kept for the moderators to look into.",
     off: "Off",
+    minutes_one: "{{count}} minute",
+    minutes_other: "{{count}} minutes",
     hours_one: "{{count}} hour",
     hours_other: "{{count}} hours",
     days_one: "{{count}} day",

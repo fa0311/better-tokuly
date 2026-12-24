@@ -45,9 +45,9 @@ use crate::{
 /// Minutes an expired message can still be reported, and its row is there.
 pub(crate) const REPORT_GRACE_MINUTES: i32 = 10;
 
-const HOUR: i32 = 3600;
-/// The times there are; the shortest is for two people only.
-const TIMES: [i32; 4] = [HOUR, 86_400, 7 * 86_400, 90 * 86_400];
+/// The times there are, in seconds: a minute and an hour between two people only.
+const TIMES_OF_TWO: [i32; 2] = [60, 3600];
+const TIMES: [i32; 3] = [86_400, 7 * 86_400, 90 * 86_400];
 
 /// Changes of the time one person may make per hour: each adds a line.
 const CHANGES_PER_HOUR: u32 = 30;
@@ -167,8 +167,10 @@ impl Chat {
             // Like anything richer than a first message: once both have accepted.
             self.ensure_can_send(&access, Content::Rich).await?;
         }
-        let known = after_seconds == 0 || TIMES.contains(&after_seconds);
-        if !known || (after_seconds == HOUR && !access.conv.is_direct()) {
+        let known = after_seconds == 0
+            || TIMES.contains(&after_seconds)
+            || (access.conv.is_direct() && TIMES_OF_TWO.contains(&after_seconds));
+        if !known {
             return Err(time_invalid());
         }
         if access.conv.disappear_after_seconds == after_seconds {

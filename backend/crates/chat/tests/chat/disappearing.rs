@@ -11,6 +11,7 @@ use tokuly_proto::{
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
+const MINUTE: i32 = 60;
 const HOUR: i32 = 3600;
 const DAY: i32 = 86_400;
 
@@ -144,15 +145,42 @@ async fn either_of_two_people_sets_the_time_and_each_message_keeps_its_own() {
     let messages = ctx.history(&taro, &direct.id).await;
     assert_eq!(setting_lines(&messages), vec![(t, DAY), (h.clone(), HOUR), (h, 0)]);
     assert!(messages.iter().filter(|message| message.system.is_set()).all(|message| message.expires_at.is_unset()));
-    assert_eq!(ctx.disappear_reason(&taro, &direct.id, 60).await, "DISAPPEARING_TIME_INVALID");
+    assert_eq!(ctx.disappear_reason(&taro, &direct.id, 61).await, "DISAPPEARING_TIME_INVALID");
+}
+
+/// The shortest time, waited for: no clock is moved here.
+#[tokio::test]
+async fn a_message_of_a_minute_is_gone_a_minute_later() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let stays = ctx.text(&taro, &direct.id, "のこる").await;
+    ctx.disappear_after(&taro, &direct.id, MINUTE).await;
+    let goes = ctx.text(&taro, &direct.id, "きえる").await;
+
+    tokio::time::sleep(std::time::Duration::from_secs(50)).await;
+    assert_eq!(ctx.texts(&hanako, &direct.id).await, vec!["のこる", "きえる"], "not before its minute");
+    tokio::time::sleep(std::time::Duration::from_secs(11)).await;
+    // By the clock, whether or not a job ran; then the job, while a report may still come.
+    assert_eq!(ctx.texts(&hanako, &direct.id).await, vec!["のこる"]);
+    // Only now: the other tests that sweep do not wait for this minute.
+    let _sweeps = SWEEPS.lock().await;
+    ctx.chat.disappear().await.unwrap();
+    assert_eq!(ctx.unread_there(&hanako, &direct.id).await, (1, 0));
+    assert!(ctx.stored(&goes.id).await && ctx.stored(&stays.id).await);
+    ctx.grace_passes(&[&goes.id]).await;
+    ctx.chat.disappear().await.unwrap();
+    assert!(!ctx.stored(&goes.id).await && ctx.stored(&stays.id).await);
 }
 
 #[tokio::test]
-async fn in_a_group_the_managers_set_it_and_not_to_an_hour() {
+async fn in_a_group_the_managers_set_it_and_not_to_the_short_times() {
     let ctx = start().await;
     let (group, owner, members) = ctx.group_of("部活", 2).await;
     assert_eq!(ctx.disappear_reason(&members[0], &group.id, DAY).await, "NOT_ALLOWED");
-    assert_eq!(ctx.disappear_reason(&owner, &group.id, HOUR).await, "DISAPPEARING_TIME_INVALID");
+    for short in [MINUTE, HOUR] {
+        assert_eq!(ctx.disappear_reason(&owner, &group.id, short).await, "DISAPPEARING_TIME_INVALID");
+    }
     let outsider = ctx.app.user("outsider").await;
     assert_eq!(ctx.disappear_reason(&outsider, &group.id, DAY).await, "CONVERSATION_NOT_FOUND");
     assert_eq!(ctx.disappear_after(&owner, &group.id, 7 * DAY).await.disappear_after_seconds, 7 * DAY);

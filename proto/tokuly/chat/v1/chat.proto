@@ -425,11 +425,12 @@ message UpdateGroupResponse {
 message SetDisappearingRequest {
   string conversation_id = 1;
   // 0 (off), 86400 (24 hours), 604800 (7 days), 7776000 (90 days); in a
-  // direct conversation also 3600 (1 hour).
+  // direct conversation also 60 (1 minute) and 3600 (1 hour).
   int32 after_seconds = 2 [
     (buf.validate.field).int32 = {
       in: [
         0,
+        60,
         3600,
         86400,
         604800,

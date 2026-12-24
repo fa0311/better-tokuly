@@ -62,7 +62,7 @@ writing assistant and Tokuly Bot.
   - Searching every conversation takes two characters, or one that is a word by itself (an ideograph, an emoji);
     a single letter or kana is refused (`QUERY_TOO_SHORT`). In one conversation it is read through instead.
 - **Disappearing messages** (`disappearing.rs`): a conversation has a time (`disappear_after_seconds`: 24 hours, 7
-  or 90 days, between two people also 1 hour; 0 is off), and what people and Tokuly Bot send while it is on goes for
+  or 90 days, between two people also 1 minute and 1 hour; 0 is off), and what people and Tokuly Bot send while it is on goes for
   everyone when that time is over. A POV request can be answered no longer than its message stays.
   - Each message carries its own end (`expires_at`), fixed as it is stored: changing the time or turning it off
     touches no message that is there. An edit moves nothing, and a forwarded copy takes the time of the conversation

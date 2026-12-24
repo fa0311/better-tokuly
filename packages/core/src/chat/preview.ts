@@ -34,9 +34,10 @@ export function chatSentences(i18n: I18n) {
     return (i18n.language.startsWith("ja") ? text.ja : text.en) || text.ja || text.en;
   }
 
-  /** How long messages stay, in a word ("24時間", "7日"; "オフ" for 0). */
+  /** How long messages stay, in a word ("1分", "24時間", "7日"; "オフ" for 0). */
   function disappearingTimeText(seconds: number): string {
     if (seconds <= 0) return t("disappearing.off");
+    if (seconds < 3600) return t("disappearing.minutes", { count: Math.round(seconds / 60) });
     // Up to a day in hours, then in days.
     const hours = Math.round(seconds / 3600);
     return hours <= 24
