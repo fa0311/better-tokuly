@@ -1,11 +1,14 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { emoji as emojiApi } from "@tokuly/api";
+import { EMOJI_CATEGORY_MAX, emojiCategoryRule } from "@tokuly/core/emoji/rules";
 import { GripVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Sortable } from "#/components/ui/sortable";
@@ -13,16 +16,17 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { categoriesKey, emojiAdminClient, useAdminRefresh, useCategories } from "./shared";
 
+/** Where the server's word about a category's name goes. */
+const CATEGORY_FIELDS = { CATEGORY_NAME_INVALID: "name", CATEGORY_EXISTS: "name" } as const;
+
 /** The categories of the picker: add, rename, drag into order, delete (moving their emoji elsewhere). */
 export function Categories() {
   const { t } = useTranslation("emoji");
-  const { t: tCommon } = useTranslation("common");
   const queryClient = useQueryClient();
   const refresh = useAdminRefresh();
   const categories = useCategories();
-  const [name, setName] = useState("");
-  const [renaming, setRenaming] = useState<{ name: string; next: string } | null>(null);
-  const [deleting, setDeleting] = useState<{ name: string; moveTo: string } | null>(null);
+  const [renaming, setRenaming] = useState<string>();
+  const [deleting, setDeleting] = useState<string>();
 
   const list = categories.data?.categories ?? [];
   // Every change answers with the whole list in its new order.
@@ -34,28 +38,20 @@ export function Categories() {
     );
     await refresh();
   };
-  const onError = (error: unknown) => {
-    toast.error(errorMessage(error, { namespace: "emoji" }));
-    void queryClient.invalidateQueries({ queryKey: categoriesKey });
-  };
-  const create = useMutation({
-    mutationFn: () => emojiAdminClient().createCategory({ name: name.trim() }),
-    onSuccess: async (response) => {
-      setName("");
-      toast.success(t("admin.categoryCreated"));
-      await applied(response.categories);
+  const reload = () => queryClient.invalidateQueries({ queryKey: categoriesKey });
+  const form = useAppForm({
+    defaultValues: { name: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await emojiAdminClient().createCategory({ name: value.name.trim() });
+        formApi.reset();
+        toast.success(t("admin.categoryCreated"));
+        await applied(response.categories);
+      } catch (error) {
+        showRefusal(formApi, error, CATEGORY_FIELDS, "emoji");
+        void reload();
+      }
     },
-    onError,
-  });
-  const rename = useMutation({
-    mutationFn: (input: { name: string; next: string }) =>
-      emojiAdminClient().renameCategory({ name: input.name, newName: input.next.trim() }),
-    onSuccess: async (response) => {
-      setRenaming(null);
-      toast.success(t("admin.categoryRenamed"));
-      await applied(response.categories);
-    },
-    onError,
   });
   const reorder = useMutation({
     mutationFn: (names: string[]) => emojiAdminClient().reorderCategories({ names }),
@@ -75,46 +71,36 @@ export function Categories() {
       );
     },
     onSuccess: (response) => applied(response.categories),
-    onError,
-  });
-  const remove = useMutation({
-    mutationFn: (input: { name: string; moveTo: string }) =>
-      emojiAdminClient().deleteCategory(input),
-    onSuccess: async (response) => {
-      setDeleting(null);
-      toast.success(t("admin.categoryDeleted"));
-      await applied(response.categories);
+    onError: (error) => {
+      toast.error(errorMessage(error, { namespace: "emoji" }));
+      void reload();
     },
-    onError,
   });
-
   return (
     <div className="max-w-2xl">
-      <form
-        method="post"
-        className="flex items-end gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (name.trim()) create.mutate();
-        }}
-      >
-        <TextField
-          className="min-w-0 flex-1"
-          label={t("admin.newCategory")}
-          value={name}
-          maxLength={32}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Button
-          type="submit"
-          className="mb-0.5"
-          icon={<Plus className="size-4" />}
-          loading={create.isPending}
-          disabled={!name.trim()}
-        >
-          {t("admin.createCategory")}
-        </Button>
-      </form>
+      <form.AppForm>
+        <form.Form>
+          <FieldRow>
+            <form.AppField name="name" validators={{ onChange: emojiCategoryRule() }}>
+              {(field) => (
+                <field.TextField
+                  className="min-w-0 flex-1"
+                  namespace="emoji"
+                  label={t("admin.newCategory")}
+                  maxLength={EMOJI_CATEGORY_MAX}
+                />
+              )}
+            </form.AppField>
+            <form.Subscribe selector={(state) => state.values.name.trim() === ""}>
+              {(empty) => (
+                <form.SubmitButton icon={<Plus className="size-4" />} disabled={empty}>
+                  {t("admin.createCategory")}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          </FieldRow>
+        </form.Form>
+      </form.AppForm>
       <p className="mt-1.5 px-1 text-xs text-ink-faint">{t("admin.categoryHint")}</p>
 
       <div className="mt-4 rounded-2xl border-2 border-line bg-surface p-2">
@@ -154,7 +140,7 @@ export function Categories() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("admin.renameCategory", { name: entry.name })}
-                  onClick={() => setRenaming({ name: entry.name, next: entry.name })}
+                  onClick={() => setRenaming(entry.name)}
                 >
                   <Pencil className="size-4" />
                 </Button>
@@ -163,7 +149,7 @@ export function Categories() {
                   size="icon-sm"
                   className="text-danger"
                   aria-label={t("admin.deleteCategory", { name: entry.name })}
-                  onClick={() => setDeleting({ name: entry.name, moveTo: "" })}
+                  onClick={() => setDeleting(entry.name)}
                 >
                   <Trash2 className="size-4" />
                 </Button>
@@ -178,68 +164,130 @@ export function Categories() {
         </p>
       )}
 
-      {renaming && (
-        <Dialog
-          open
-          onOpenChange={() => setRenaming(null)}
-          title={t("admin.renameCategory", { name: renaming.name })}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setRenaming(null)}>
-                {tCommon("actions.cancel")}
-              </Button>
-              <Button
-                loading={rename.isPending}
-                disabled={!renaming.next.trim() || renaming.next.trim() === renaming.name}
-                onClick={() => rename.mutate(renaming)}
-              >
-                {t("admin.save")}
-              </Button>
-            </>
-          }
-        >
-          <TextField
-            label={t("admin.categoryName")}
-            value={renaming.next}
-            maxLength={32}
-            onChange={(event) => setRenaming({ ...renaming, next: event.target.value })}
-          />
-        </Dialog>
+      {renaming !== undefined && (
+        <RenameDialog
+          name={renaming}
+          onClose={() => setRenaming(undefined)}
+          onChanged={applied}
+          onRefused={reload}
+        />
       )}
-      {deleting && (
-        <Dialog
-          open
-          onOpenChange={() => setDeleting(null)}
-          title={t("admin.deleteCategory", { name: deleting.name })}
-          description={t("admin.deleteCategoryBody")}
-          footer={
-            <>
-              <Button variant="ghost" onClick={() => setDeleting(null)}>
-                {tCommon("actions.cancel")}
-              </Button>
-              <Button
-                variant="danger"
-                loading={remove.isPending}
-                onClick={() => remove.mutate(deleting)}
-              >
-                {t("admin.delete")}
-              </Button>
-            </>
-          }
-        >
-          <SelectField
-            label={t("admin.moveTo")}
-            value={deleting.moveTo}
-            onChange={(moveTo) => setDeleting({ ...deleting, moveTo })}
-            options={[
-              { value: "", label: t("form.noCategory") },
-              ...list
-                .filter((entry) => entry.name !== deleting.name)
-                .map((entry) => ({ value: entry.name, label: entry.name })),
-            ]}
-          />
-        </Dialog>
+      {deleting !== undefined && (
+        <DeleteDialog
+          name={deleting}
+          others={list.map((entry) => entry.name).filter((name) => name !== deleting)}
+          onClose={() => setDeleting(undefined)}
+          onChanged={applied}
+          onRefused={reload}
+        />
       )}
     </div>
+  );
+}
+
+interface CategoryDialogProps {
+  name: string;
+  onClose(): void;
+  /** With the whole list in its new order. */
+  onChanged(categories: emojiApi.Category[]): Promise<void>;
+  /** Someone else may have changed the list meanwhile. */
+  onRefused(): Promise<void>;
+}
+
+function RenameDialog({ name, onClose, onChanged, onRefused }: CategoryDialogProps) {
+  const { t } = useTranslation("emoji");
+  const form = useAppForm({
+    defaultValues: { name },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await emojiAdminClient().renameCategory({
+          name,
+          newName: value.name.trim(),
+        });
+        onClose();
+        toast.success(t("admin.categoryRenamed"));
+        await onChanged(response.categories);
+      } catch (error) {
+        showRefusal(formApi, error, CATEGORY_FIELDS, "emoji");
+        void onRefused();
+      }
+    },
+  });
+  const unchanged = useStore(form.store, (state) => state.values.name.trim() === name);
+  return (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={onClose}
+        title={t("admin.renameCategory", { name })}
+        submitLabel={t("admin.save")}
+        submitProps={{ disabled: unchanged }}
+      >
+        <form.AppField name="name" validators={{ onChange: emojiCategoryRule() }}>
+          {(field) => (
+            <field.TextField
+              namespace="emoji"
+              label={t("admin.categoryName")}
+              maxLength={EMOJI_CATEGORY_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
+  );
+}
+
+/** Deletes a category; its emoji go to another one, or to none. */
+function DeleteDialog({
+  name,
+  others,
+  onClose,
+  onChanged,
+  onRefused,
+}: CategoryDialogProps & { others: string[] }) {
+  const { t } = useTranslation("emoji");
+  const form = useAppForm({
+    defaultValues: { moveTo: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await emojiAdminClient().deleteCategory({ name, moveTo: value.moveTo });
+        onClose();
+        toast.success(t("admin.categoryDeleted"));
+        await onChanged(response.categories);
+      } catch (error) {
+        showRefusal(formApi, error, {}, "emoji");
+        void onRefused();
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={onClose}
+        title={t("admin.deleteCategory", { name })}
+        description={t("admin.deleteCategoryBody")}
+        submitLabel={t("admin.delete")}
+        danger
+      >
+        <form.AppField name="moveTo">
+          {(field) => (
+            <field.Control>
+              {(moveTo: string, change) => (
+                <SelectField
+                  label={t("admin.moveTo")}
+                  value={moveTo}
+                  onChange={change}
+                  options={[
+                    { value: "", label: t("form.noCategory") },
+                    ...others.map((other) => ({ value: other, label: other })),
+                  ]}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

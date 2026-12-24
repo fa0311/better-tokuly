@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   packDescriptionRule,
   packNameRule,
+  packRejectionRule,
   packTagsRule,
   paidPriceRule,
   parseStampWords,
@@ -94,4 +95,10 @@ describe("the stamp rules", () => {
     expect(reason(stampKeywordsRule, many)).toBe("KEYWORDS_INVALID");
     expect(reason(stampKeywordsRule, "a".repeat(25))).toBe("KEYWORDS_INVALID");
   });
+});
+
+it("a declined pack comes with a reason of up to 500 characters", () => {
+  expect(reason(packRejectionRule, " ")).toBe("REASON_REQUIRED");
+  expect(reason(packRejectionRule, "👨‍👩‍👧".repeat(500))).toBeUndefined();
+  expect(reason(packRejectionRule, "a".repeat(501))).toBe("REASON_REQUIRED");
 });

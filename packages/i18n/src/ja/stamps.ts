@@ -316,7 +316,6 @@ export default {
     rejectBody: "理由はクリエイターにそのまま伝わるよ",
     reason: "却下の理由",
     reasonPlaceholder: "例: 他の作品に似すぎているスタンプがあるよ",
-    reasonRequired: "理由を入力してね",
     history: "これまでの判断",
     decisions: { approved: "承認", rejected: "却下", removed: "公開停止", unknown: "判断" },
     trust: "このクリエイターを信頼する",

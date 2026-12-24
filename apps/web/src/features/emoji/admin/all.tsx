@@ -2,7 +2,12 @@ import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
-import { EMOJI_LICENSE_MAX } from "@tokuly/core/emoji/rules";
+import {
+  aliasWords,
+  EMOJI_LICENSE_MAX,
+  emojiAliasesRule,
+  emojiLicenseRule,
+} from "@tokuly/core/emoji/rules";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -10,7 +15,8 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -86,8 +92,10 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
       setSelected([]);
       await refresh();
     },
-    onError,
   });
+  /** A flag for all of them, set at once from the menu. */
+  const setFlag = (change: emojiApi.BulkUpdateEmojiRequest["change"]) =>
+    bulkUpdate.mutate(change, { onError });
   const bulkDelete = useMutation({
     mutationFn: () => emojiAdminClient().bulkDeleteEmoji({ emojiIds: selected }),
     onSuccess: async ({ deletedCount }) => {
@@ -154,19 +162,19 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
               { label: t("admin.bulkLicense"), onSelect: () => setBulk("license") },
               {
                 label: t("admin.bulkSensitiveOn"),
-                onSelect: () => bulkUpdate.mutate({ case: "setSensitive", value: true }),
+                onSelect: () => setFlag({ case: "setSensitive", value: true }),
               },
               {
                 label: t("admin.bulkSensitiveOff"),
-                onSelect: () => bulkUpdate.mutate({ case: "setSensitive", value: false }),
+                onSelect: () => setFlag({ case: "setSensitive", value: false }),
               },
               {
                 label: t("admin.bulkLocalOn"),
-                onSelect: () => bulkUpdate.mutate({ case: "setLocalOnly", value: true }),
+                onSelect: () => setFlag({ case: "setLocalOnly", value: true }),
               },
               {
                 label: t("admin.bulkLocalOff"),
-                onSelect: () => bulkUpdate.mutate({ case: "setLocalOnly", value: false }),
+                onSelect: () => setFlag({ case: "setLocalOnly", value: false }),
               },
               { label: t("admin.bulkDelete"), danger: true, onSelect: () => setDeleting(true) },
             ]}
@@ -216,9 +224,8 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
           change={bulk}
           count={selected.length}
           categories={names}
-          loading={bulkUpdate.isPending}
           onClose={() => setBulk(null)}
-          onApply={(change) => bulkUpdate.mutate(change)}
+          onApply={bulkUpdate.mutateAsync}
         />
       )}
       <ConfirmDialog
@@ -261,7 +268,6 @@ function Row({
   const disable = useMutation({
     mutationFn: (reason: string) => emojiAdminClient().disableEmoji({ emojiId: entry.id, reason }),
     onSuccess: done("admin.disabled"),
-    onError,
   });
   const enable = useMutation({
     mutationFn: () => emojiAdminClient().enableEmoji({ emojiId: entry.id }),
@@ -350,8 +356,7 @@ function Row({
         onOpenChange={() => setDialog(null)}
         title={t("admin.disableTitle", { code })}
         confirmLabel={t("admin.disable")}
-        loading={disable.isPending}
-        onConfirm={(reason) => disable.mutate(reason)}
+        onConfirm={disable.mutateAsync}
       />
       <ConfirmDialog
         open={dialog === "delete"}
@@ -383,84 +388,94 @@ function BulkDialog({
   change,
   count,
   categories,
-  loading,
   onClose,
   onApply,
 }: {
   change: BulkChange;
   count: number;
   categories: string[];
-  loading: boolean;
   onClose(): void;
-  onApply(change: emojiApi.BulkUpdateEmojiRequest["change"]): void;
+  /** Rejects when the server refuses it: the dialog stays and says why. */
+  onApply(change: emojiApi.BulkUpdateEmojiRequest["change"]): Promise<unknown>;
 }) {
   const { t } = useTranslation("emoji");
-  const { t: tCommon } = useTranslation("common");
-  const [category, setCategory] = useState("");
-  const [text, setText] = useState("");
-  const apply = () => {
-    if (change === "category") onApply({ case: "setCategory", value: category });
-    else if (change === "license") onApply({ case: "setLicense", value: text.trim() });
-    else
-      onApply({
-        case: "addAliases",
-        value: {
-          $typeName: "tokuly.emoji.v1.AliasList",
-          aliases: text
-            .split(/[\s,、，]+/)
-            .map((word) => word.trim().toLowerCase())
-            .filter(Boolean),
-        },
-      });
-  };
-  return (
-    <Dialog
-      open
-      onOpenChange={onClose}
-      title={t(
-        change === "category"
-          ? "admin.bulkCategory"
-          : change === "aliases"
-            ? "admin.bulkAliases"
-            : "admin.bulkLicense",
-      )}
-      description={t("admin.selected", { count })}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={loading}>
-            {tCommon("actions.cancel")}
-          </Button>
-          <Button loading={loading} disabled={change === "aliases" && !text.trim()} onClick={apply}>
-            {t("admin.apply")}
-          </Button>
-        </>
+  const form = useAppForm({
+    defaultValues: { category: "", aliases: "", license: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        if (change === "category") await onApply({ case: "setCategory", value: value.category });
+        else if (change === "license")
+          await onApply({ case: "setLicense", value: value.license.trim() });
+        else
+          await onApply({
+            case: "addAliases",
+            value: { $typeName: "tokuly.emoji.v1.AliasList", aliases: aliasWords(value.aliases) },
+          });
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { ALIASES_INVALID: "aliases", LICENSE_TOO_LONG: "license" },
+          "emoji",
+        );
       }
-    >
-      {change === "category" ? (
-        <SelectField
-          label={t("fields.category")}
-          value={category}
-          onChange={setCategory}
-          options={[
-            { value: "", label: t("form.noCategory") },
-            ...categories.map((name) => ({ value: name, label: name })),
-          ]}
-        />
-      ) : change === "aliases" ? (
-        <TextField
-          label={t("fields.aliases")}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          hint={t("admin.bulkAliasesHint")}
-        />
-      ) : (
-        <TextArea
-          label={t("fields.license")}
-          value={text}
-          maxLength={EMOJI_LICENSE_MAX}
-          onChange={(event) => setText(event.target.value)}
-        />
-      )}
-    </Dialog>
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={onClose}
+        title={t(
+          change === "category"
+            ? "admin.bulkCategory"
+            : change === "aliases"
+              ? "admin.bulkAliases"
+              : "admin.bulkLicense",
+        )}
+        description={t("admin.selected", { count })}
+        submitLabel={t("admin.apply")}
+      >
+        {change === "category" ? (
+          <form.AppField name="category">
+            {(field) => (
+              <field.Control>
+                {(category: string, choose) => (
+                  <SelectField
+                    label={t("fields.category")}
+                    value={category}
+                    onChange={choose}
+                    options={[
+                      { value: "", label: t("form.noCategory") },
+                      ...categories.map((name) => ({ value: name, label: name })),
+                    ]}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        ) : change === "aliases" ? (
+          <form.AppField name="aliases" validators={{ onChange: emojiAliasesRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="emoji"
+                label={t("fields.aliases")}
+                hint={t("admin.bulkAliasesHint")}
+              />
+            )}
+          </form.AppField>
+        ) : (
+          <form.AppField name="license" validators={{ onChange: emojiLicenseRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="emoji"
+                label={t("fields.license")}
+                maxLength={EMOJI_LICENSE_MAX}
+              />
+            )}
+          </form.AppField>
+        )}
+      </FormDialog>
+    </form.AppForm>
   );
 }

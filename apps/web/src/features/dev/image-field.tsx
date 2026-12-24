@@ -64,7 +64,6 @@ export function ImageField({
   purpose,
   value,
   onChange,
-  onBusy,
 }: {
   label: string;
   /** Whose picture it is; its initial stands in while there is none. */
@@ -73,8 +72,6 @@ export function ImageField({
   purpose: media.AssetPurpose;
   value: string | undefined;
   onChange(assetId: string | undefined): void;
-  /** For a form with a button of its own, which waits for the upload. */
-  onBusy?(busy: boolean): void;
 }) {
   const { t } = useTranslation("dev");
   const input = useAddMedia({
@@ -87,9 +84,7 @@ export function ImageField({
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
-    onBusy?.(true);
     const sent = await picture.send(file);
-    onBusy?.(false);
     if (!sent) return;
     setPreview(sent.url);
     onChange(sent.asset.id);

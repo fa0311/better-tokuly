@@ -1,5 +1,6 @@
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { protoItemsRule } from "@tokuly/core/proto-rules";
+import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule } from "@tokuly/core/text-rules";
 import * as v from "valibot";
 
 /**
@@ -14,9 +15,6 @@ import * as v from "valibot";
 const URL_MAX = 2000;
 export const WEBHOOK_URL_MAX = URL_MAX;
 export const WEBHOOK_DESCRIPTION_MAX = 200;
-
-/** Characters as the server counts them (code points), not UTF-16 units. */
-const chars = (text: string) => Array.from(text).length;
 
 /** The length of an address as the server measures it: UTF-8 bytes, as typed. */
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -47,13 +45,15 @@ export const webhookUrlRule = v.pipe(
   v.check(deliverable, "WEBHOOK_URL_INVALID"),
 );
 
-export const webhookDescriptionRule = v.pipe(
-  v.string(),
-  v.trim(),
-  v.check((text) => chars(text) <= WEBHOOK_DESCRIPTION_MAX, "DESCRIPTION_TOO_LONG"),
-  // Line breaks are the only control characters it takes.
-  v.regex(/^(?:\P{Cc}|\n)*$/u, "DESCRIPTION_TOO_LONG"),
-);
+/** Text of at most `max` characters, line breaks the only control characters (`clean_text`). */
+const cleanText = (max: number, reason: string) =>
+  textRule({ max, reason, pattern: NO_CONTROLS_BUT_BREAKS });
+
+/** A required one-line name of at most `max` characters (`clean_name`). */
+const cleanName = (max: number, reason: string) =>
+  textRule({ max, reason, required: true, pattern: NO_CONTROLS });
+
+export const webhookDescriptionRule = cleanText(WEBHOOK_DESCRIPTION_MAX, "DESCRIPTION_TOO_LONG");
 
 export const eventTypesRule = v.pipe(v.array(v.string()), v.minLength(1, "EVENT_TYPES_REQUIRED"));
 
@@ -65,22 +65,6 @@ export const TOKEN_NAME_MAX = 60;
 
 export const APP_NAME_MAX = 60;
 export const APP_DESCRIPTION_MAX = 500;
-
-/** Text of at most `max` characters, line breaks the only control characters (`clean_text`). */
-const cleanText = (max: number, reason: string) =>
-  v.pipe(
-    v.string(),
-    v.trim(),
-    v.check((text) => chars(text) <= max, reason),
-    v.regex(/^(?:\P{Cc}|\n)*$/u, reason),
-  );
-
-/** A required one-line name of at most `max` characters (`clean_name`). */
-const cleanName = (max: number, reason: string) =>
-  v.pipe(
-    cleanText(max, reason),
-    v.check((text) => text !== "" && !text.includes("\n"), reason),
-  );
 
 export const appNameRule = cleanName(APP_NAME_MAX, "APP_NAME_INVALID");
 
@@ -153,3 +137,29 @@ export function redirectUrisRule(confidential: boolean) {
 export const scopesRule = v.pipe(v.array(v.string()), v.minLength(1, "SCOPES_REQUIRED"));
 
 export const tokenNameRule = cleanName(TOKEN_NAME_MAX, "TOKEN_NAME_INVALID");
+
+// ── Mini apps (`mini_apps.rs`) ──
+
+export const MINI_APP_NAME_MAX = 30;
+export const miniAppNameRule = cleanName(MINI_APP_NAME_MAX, "MINI_APP_NAME_INVALID");
+
+export const MINI_APP_DESCRIPTION_MAX = 200;
+export const miniAppDescriptionRule = cleanText(
+  MINI_APP_DESCRIPTION_MAX,
+  "MINI_APP_DESCRIPTION_TOO_LONG",
+);
+
+/** Where a mini app starts: https on a named host, or, in developer mode, the own machine. */
+export const launchUrlRule = v.pipe(
+  v.string(),
+  v.trim(),
+  v.check((text) => {
+    const url = parsed(text);
+    if (!url || bytes(text) > URL_MAX || !plain(url, text)) return false;
+    if (url.protocol === "http:") return loopback(url) || url.hostname === "localhost";
+    return url.protocol === "https:" && /^[a-z0-9.-]+[a-z][a-z0-9-]*$/.test(url.hostname);
+  }, "LAUNCH_URL_INVALID"),
+);
+
+export const REVIEW_NOTE_MAX = 500;
+export const reviewNoteRule = cleanText(REVIEW_NOTE_MAX, "REVIEW_NOTE_TOO_LONG");

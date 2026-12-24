@@ -1,6 +1,8 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { emoji as emojiApi, media, toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
+import { EMOJI_CATEGORY_MAX, emojiCategoryRule } from "@tokuly/core/emoji/rules";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, FileArchive, Upload } from "lucide-react";
@@ -9,7 +11,7 @@ import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -60,39 +62,45 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
   const queryClient = useQueryClient();
   const input = useFilePicker({
     accept: ".zip,application/zip,application/x-zip-compressed",
-    onPick: ([file]) => setFile(file),
+    onPick: ([file]) => form.setFieldValue("pack", file),
     testId: "import-file",
     label: t("admin.importChoose"),
   });
-  const [file, setFile] = useState<File>();
-  const [policy, setPolicy] = useState<"skip" | "rename">("skip");
-  const [category, setCategory] = useState("");
   const [progress, setProgress] = useState(0);
-
-  const start = useMutation({
-    mutationFn: async (pack: File) => {
-      setProgress(0);
-      const asset = await uploadAndProcess(pack, {
-        purpose: media.AssetPurpose.CHAT_FILE,
-        onProgress: setProgress,
-      });
-      return emojiAdminClient().startImport({
-        assetId: asset.id,
-        onConflict:
-          policy === "rename"
-            ? emojiApi.ImportConflictPolicy.RENAME
-            : emojiApi.ImportConflictPolicy.SKIP,
-        category: category.trim(),
-      });
+  const form = useAppForm({
+    defaultValues: {
+      pack: undefined as File | undefined,
+      policy: "skip" as "skip" | "rename",
+      category: "",
     },
-    onSuccess: async (response) => {
-      setFile(undefined);
+    onSubmit: async ({ value, formApi }) => {
+      if (!value.pack) return;
+      setProgress(0);
+      let started: emojiApi.StartImportResponse;
+      try {
+        const asset = await uploadAndProcess(value.pack, {
+          purpose: media.AssetPurpose.CHAT_FILE,
+          onProgress: setProgress,
+        });
+        started = await emojiAdminClient().startImport({
+          assetId: asset.id,
+          onConflict:
+            value.policy === "rename"
+              ? emojiApi.ImportConflictPolicy.RENAME
+              : emojiApi.ImportConflictPolicy.SKIP,
+          category: value.category.trim(),
+        });
+      } catch (error) {
+        return showRefusal(formApi, error, { CATEGORY_NAME_INVALID: "category" }, "emoji");
+      }
+      formApi.setFieldValue("pack", undefined);
       toast.success(t("admin.importStarted"));
-      if (response.import) onStarted(response.import.id);
+      if (started.import) onStarted(started.import.id);
       await queryClient.invalidateQueries({ queryKey: emojiKeys.adminImports });
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
   });
+  const file = useStore(form.store, (state) => state.values.pack);
+  const sending = useStore(form.store, (state) => state.isSubmitting);
 
   return (
     <section
@@ -104,59 +112,72 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
         {t("admin.importTitle")}
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("admin.importLead")}</p>
-      <button
-        type="button"
-        onClick={input.open}
-        disabled={start.isPending}
-        className={cn(
-          "pressable mt-3 flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ink-faint bg-surface-2 px-4 py-4 text-left",
-          file && "border-solid border-ink bg-surface",
-        )}
-      >
-        <FileArchive className="size-7 shrink-0 text-ink-soft" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold">
-            {file ? file.name : t("admin.importChoose")}
-          </span>
-          <span className="block text-xs text-ink-faint">
-            {file ? byteSize(file.size) : t("admin.importChooseHint")}
-          </span>
-        </span>
-      </button>
-      {input.node}
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <SelectField<"skip" | "rename">
-          label={t("admin.conflict")}
-          value={policy}
-          onChange={setPolicy}
-          options={[
-            { value: "skip", label: t("admin.conflictSkip"), hint: t("admin.conflictSkipHint") },
-            {
-              value: "rename",
-              label: t("admin.conflictRename"),
-              hint: t("admin.conflictRenameHint"),
-            },
-          ]}
-        />
-        <TextField
-          label={t("admin.importCategory")}
-          value={category}
-          maxLength={32}
-          onChange={(event) => setCategory(event.target.value)}
-          placeholder={t("admin.importCategoryPlaceholder")}
-        />
-      </div>
-      <Button
-        className="mt-4"
-        block
-        loading={start.isPending}
-        disabled={!file}
-        onClick={() => file && start.mutate(file)}
-      >
-        {start.isPending
-          ? t("form.uploadingPercent", { percent: Math.round(progress * 100) })
-          : t("admin.importStart")}
-      </Button>
+      <form.AppForm>
+        <form.Form>
+          <button
+            type="button"
+            onClick={input.open}
+            disabled={sending}
+            className={cn(
+              "pressable mt-3 flex w-full items-center gap-3 rounded-2xl border-2 border-dashed border-ink-faint bg-surface-2 px-4 py-4 text-left",
+              file && "border-solid border-ink bg-surface",
+            )}
+          >
+            <FileArchive className="size-7 shrink-0 text-ink-soft" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bold">
+                {file ? file.name : t("admin.importChoose")}
+              </span>
+              <span className="block text-xs text-ink-faint">
+                {file ? byteSize(file.size) : t("admin.importChooseHint")}
+              </span>
+            </span>
+          </button>
+          {input.node}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <form.AppField name="policy">
+              {(field) => (
+                <field.Control>
+                  {(value: "skip" | "rename", change) => (
+                    <SelectField<"skip" | "rename">
+                      label={t("admin.conflict")}
+                      value={value}
+                      onChange={change}
+                      options={[
+                        {
+                          value: "skip",
+                          label: t("admin.conflictSkip"),
+                          hint: t("admin.conflictSkipHint"),
+                        },
+                        {
+                          value: "rename",
+                          label: t("admin.conflictRename"),
+                          hint: t("admin.conflictRenameHint"),
+                        },
+                      ]}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+            <form.AppField name="category" validators={{ onChange: emojiCategoryRule(false) }}>
+              {(field) => (
+                <field.TextField
+                  namespace="emoji"
+                  label={t("admin.importCategory")}
+                  maxLength={EMOJI_CATEGORY_MAX}
+                  placeholder={t("admin.importCategoryPlaceholder")}
+                />
+              )}
+            </form.AppField>
+          </div>
+          <form.SubmitButton className="mt-4" block disabled={!file}>
+            {sending
+              ? t("form.uploadingPercent", { percent: Math.round(progress * 100) })
+              : t("admin.importStart")}
+          </form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
     </section>
   );
 }
@@ -380,7 +401,6 @@ function Exports() {
   const queryClient = useQueryClient();
   const dateTime = useDateTime();
   const categories = useCategories();
-  const [scope, setScope] = useState(WHOLE);
   const list = useInfiniteQuery({
     queryKey: emojiKeys.adminExports,
     queryFn: ({ pageParam }) =>
@@ -397,16 +417,19 @@ function Exports() {
         ? 4000
         : false,
   });
-  const start = useMutation({
-    mutationFn: () =>
-      emojiAdminClient().startExport({
-        category: scope === WHOLE ? undefined : scope === NONE ? "" : scope,
-      }),
-    onSuccess: async () => {
+  const form = useAppForm({
+    defaultValues: { scope: WHOLE },
+    onSubmit: async ({ value: { scope }, formApi }) => {
+      try {
+        await emojiAdminClient().startExport({
+          category: scope === WHOLE ? undefined : scope === NONE ? "" : scope,
+        });
+      } catch (error) {
+        return showRefusal(formApi, error, {}, "emoji");
+      }
       toast.success(t("admin.exportStarted"));
       await queryClient.invalidateQueries({ queryKey: emojiKeys.adminExports });
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
   });
   // A download link lasts an hour from the answer that carried it: ask for a fresh one at the click.
   const download = useMutation({
@@ -435,25 +458,33 @@ function Exports() {
         {t("admin.exportTitle")}
       </h2>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("admin.exportLead")}</p>
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <SelectField
-          className="min-w-44 flex-1"
-          label={t("admin.exportScope")}
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: WHOLE, label: t("admin.exportWhole") },
-            ...(categories.data?.categories ?? []).map((entry) => ({
-              value: entry.name,
-              label: entry.name,
-            })),
-            { value: NONE, label: t("browse.uncategorized") },
-          ]}
-        />
-        <Button loading={start.isPending} onClick={() => start.mutate()}>
-          {t("admin.exportStart")}
-        </Button>
-      </div>
+      <form.AppForm>
+        <form.Form className="mt-3 flex flex-wrap items-end gap-2">
+          <form.AppField name="scope">
+            {(field) => (
+              <field.Control>
+                {(scope: string, change) => (
+                  <SelectField
+                    className="min-w-44 flex-1"
+                    label={t("admin.exportScope")}
+                    value={scope}
+                    onChange={change}
+                    options={[
+                      { value: WHOLE, label: t("admin.exportWhole") },
+                      ...(categories.data?.categories ?? []).map((entry) => ({
+                        value: entry.name,
+                        label: entry.name,
+                      })),
+                      { value: NONE, label: t("browse.uncategorized") },
+                    ]}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.SubmitButton>{t("admin.exportStart")}</form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
       {list.isPending ? (
         <Skeleton className="mt-4 h-20" />
       ) : exports.length === 0 ? (

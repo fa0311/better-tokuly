@@ -134,7 +134,8 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
       toast.success(t("admin.rejected", { code }));
       await refresh();
     },
-    onError,
+    // The dialog says why; the queue is shown as it is now.
+    onError: () => void refresh(),
   });
   const trust = useMutation({
     mutationFn: () =>
@@ -244,8 +245,7 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
         onOpenChange={setRejecting}
         title={t("admin.rejectTitle", { code })}
         confirmLabel={t("admin.reject")}
-        loading={reject.isPending}
-        onConfirm={(reason) => reject.mutate(reason)}
+        onConfirm={reject.mutateAsync}
       />
       {editing && <EmojiEditDialog detail={detail} open onOpenChange={setEditing} />}
     </article>
