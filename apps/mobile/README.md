@@ -250,7 +250,12 @@ in (`keepOnly`, `whileNobodyIn`), when a refresh hears that the server ended the
 removed. An account that does not share its position from the phone gets a line that says so, and nobody is kept.
 
 The drawing functions are no React components (the library calls them): no hooks, and `"use no memo"` for the compiler.
-The pictures in the picker (`assets/widget-preview-*.png`) are the widget itself with invented friends.
+Sizes hang on the box and the text size the person chose (`layoutOf`), never on a friend's words, so a refresh moves
+nothing. The pictures in the picker (`assets/widget-preview-*.png`) are the widget itself with invented friends.
+
+On a development build, take the widget off the home screen before clearing the app's data (every flow does): the
+widget is drawn as soon as the app starts again, before the development client has a Metro to load from, and the app
+stays blank. A build that holds its bundle is not affected.
 
 ## What other apps share with Tokuly
 
