@@ -4,6 +4,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  createSharingAccount,
   OF_THE_WEB,
   PASSWORD,
   rpc,
@@ -45,7 +46,7 @@ async function post(request: APIRequestContext, as: Account, text: string) {
 
 /** A friend who talked, posted, and was in Shibuya a while ago. */
 async function friendWithNews(request: APIRequestContext, me: Account, name: string) {
-  const friend = await createAccount(request, name);
+  const friend = await createSharingAccount(request, name);
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,

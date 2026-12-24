@@ -628,17 +628,16 @@ test("what pushes show on the lock screen is chosen and saved", async ({ page, r
   await expect(hidden).toBeChecked();
 });
 
-test("an account of a minor starts with only the sender shown", async ({ page, request }) => {
+test("an account under 18 starts with everything shown, like every other", async ({
+  page,
+  request,
+}) => {
   const teen = await createAccount(request, "teen", {
     birthdate: `${new Date().getFullYear() - 15}-04-02`,
   });
-  // Decided from the sign-up event, a moment after the account exists.
-  await expect
-    .poll(async () => (await preferencesOf(request, teen)).pushPreview)
-    .toBe("PUSH_PREVIEW_SENDER_ONLY");
   await signInAs(page, teen);
   await page.goto("/notifications/settings");
-  await expect(page.getByRole("radio", { name: /^送り主だけ/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^すべて表示/ })).toBeChecked();
 });
 
 test("quiet hours are saved with their times", async ({ page, request, me }) => {
