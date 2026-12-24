@@ -319,6 +319,9 @@ export function embedKindAt(pathname: string): { kind: EmbedKind; id: string } |
   return undefined;
 }
 
+/** Whether a refusal is about the asking (too many, or the API is down) and says nothing of the thing. */
+export const answersLater = (status: number): boolean => status === 429 || status >= 500;
+
 /** How long the server waits for the API. */
 const TIMEOUT_MS = 1500;
 
@@ -345,10 +348,7 @@ export async function askEmbed(
       body: JSON.stringify(ask(id)),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) {
-      const later = response.status === 429 || response.status >= 500;
-      return later ? { state: "unreachable" } : CLOSED;
-    }
+    if (!response.ok) return answersLater(response.status) ? { state: "unreachable" } : CLOSED;
     answer = readEmbed(kind, await response.json());
   } catch {
     return { state: "unreachable" };

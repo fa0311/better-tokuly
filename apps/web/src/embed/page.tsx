@@ -149,7 +149,7 @@ function givenOf(embed: PlayableEmbed, title: string, i18n: I18n): Given {
 }
 
 const BUTTON =
-  "pressable sticker-sm inline-flex h-10 items-center rounded-full px-5 text-sm font-black";
+  "pressable sticker-sm inline-flex h-11 items-center rounded-full px-5 text-sm font-black";
 
 /** The picture with the title over it, and in the middle what can be done with it. */
 function Stage({
@@ -242,7 +242,7 @@ function Notice({ title, body, children }: { title: string; body: string; childr
   return (
     <main className="grid h-full place-items-center bg-bg p-4 text-center text-ink [@media(max-height:160px)]:p-2">
       <div>
-        <h1 className="text-lg font-black">{title}</h1>
+        <h1 className="text-lg font-black [@media(max-height:160px)]:text-sm">{title}</h1>
         <p className="mt-1 text-sm font-bold text-ink-soft [@media(max-height:160px)]:hidden">
           {body}
         </p>

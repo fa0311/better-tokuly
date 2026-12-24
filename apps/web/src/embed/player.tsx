@@ -1,4 +1,3 @@
-import { StayMeter } from "@tokuly/core/shorts/stay";
 import { createInstance } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -11,6 +10,7 @@ import type { EmbedRecording, EmbedStream } from "#/lib/playable";
 import type { Given } from "./given";
 import { EmbedHeader } from "./header";
 import { RpcError, rpc } from "./rpc";
+import { stayReports } from "./stay";
 
 /** Draws the player over the cover the server drew, already playing: somebody pressed play. */
 export function play(stage: HTMLElement, given: Given): void {
@@ -110,21 +110,20 @@ function Video({ given, recording }: { given: Given; recording: EmbedRecording }
 
 /** A view counts as in the feed, by the same rule: the stay is reported when it ends. */
 function Short({ given, recording }: { given: Given; recording: EmbedRecording }) {
-  const meter = useRef(new StayMeter());
   const shortId = given.thing.id;
-  useEffect(() => {
-    const leave = () => {
-      const stay = meter.current.read(performance.now());
-      if (stay.watchedMs === 0) return;
-      meter.current = new StayMeter();
-      const report = { shortId, source: "PLAYBACK_SOURCE_SHARE_LINK", ...stay } as const;
+  const [stay] = useState(() =>
+    stayReports((watched) => {
+      const report = { shortId, source: "PLAYBACK_SOURCE_SHARE_LINK", ...watched } as const;
       void rpc(
         "tokuly.shorts.v1.ShortFeedService/ReportPlayback",
         { reports: [report] },
         { leaving: true },
       ).catch(() => {});
-    };
-    const onVisibility = () => document.visibilityState === "hidden" && leave();
+    }),
+  );
+  useEffect(() => {
+    const { leave } = stay;
+    const onVisibility = () => (document.visibilityState === "hidden" ? leave() : stay.comeBack());
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pagehide", leave);
     return () => {
@@ -132,7 +131,7 @@ function Short({ given, recording }: { given: Given; recording: EmbedRecording }
       window.removeEventListener("pagehide", leave);
       leave();
     };
-  }, [shortId]);
+  }, [stay]);
   const [source] = useState(() => sourceOf(given, recording));
   return (
     <VideoPlayer
@@ -142,11 +141,9 @@ function Short({ given, recording }: { given: Given; recording: EmbedRecording }
       autoPlay
       shortcuts
       className={FILL}
-      onPause={() => meter.current.pause(performance.now())}
-      onEnded={() => meter.current.complete(performance.now())}
-      onWaiting={(waiting) =>
-        waiting ? meter.current.pause(performance.now()) : meter.current.play(performance.now())
-      }
+      onPause={() => stay.moves(false)}
+      onEnded={stay.complete}
+      onWaiting={(waiting) => stay.moves(!waiting)}
     />
   );
 }

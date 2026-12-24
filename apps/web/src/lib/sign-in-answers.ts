@@ -50,7 +50,7 @@ async function capabilities(): Promise<identity.GetAuthCapabilitiesResponse | un
  */
 export const answerSignIn = createIsomorphicFn()
   .server(async (queries: QueryClient, redirect: string | undefined): Promise<void> => {
-    const [offers, card] = await Promise.all([
+    const [offers, shared] = await Promise.all([
       capabilities(),
       redirect
         ? publicCard(
@@ -64,6 +64,6 @@ export const answerSignIn = createIsomorphicFn()
     ]);
     if (offers) queries.setQueryData(AUTH_CAPABILITIES_KEY, offers);
     // No card is an answer too: none comes in later, over what is being typed.
-    if (redirect) queries.setQueryData(sharedThingKey(redirect), card ?? null);
+    if (redirect) queries.setQueryData(sharedThingKey(redirect), shared?.card ?? null);
   })
   .client(async (_queries: QueryClient, _redirect: string | undefined): Promise<void> => {});

@@ -35,6 +35,8 @@ export class PlaybackReporter<Source> {
   private timer: ReturnType<typeof setInterval> | undefined;
   /** The last report on its way, while there is one. */
   private sending: Promise<void> | undefined;
+  /** How often the viewer left: a report made before that is out of date after it. */
+  private left = 0;
 
   constructor(
     private readonly videoId: string,
@@ -42,8 +44,18 @@ export class PlaybackReporter<Source> {
     private readonly deps: PlaybackReporterDeps<Source>,
   ) {}
 
-  /** The open session, for a last report sent by other means as the page goes away. */
+  /** The open session. */
   get sessionId(): string | null {
+    return this.session;
+  }
+
+  /**
+   * The viewer leaves, and the caller says where by other means (a request that outlives the page), at
+   * once: reports that still wait for their turn are older than that one and are not sent after it.
+   * Answers the session to report into, if one is open.
+   */
+  leave(): string | null {
+    this.left += 1;
     return this.session;
   }
 
@@ -66,8 +78,10 @@ export class PlaybackReporter<Source> {
       playing: !ended && this.deps.isPlaying(),
       ended,
     };
-    const before = this.sending;
-    const sending = before ? before.then(() => this.send(report)) : this.send(report);
+    const { left, sending: before } = this;
+    const sending = before
+      ? before.then(() => (left === this.left ? this.send(report) : undefined))
+      : this.send(report);
     this.sending = sending;
     await sending;
     if (this.sending === sending) this.sending = undefined;

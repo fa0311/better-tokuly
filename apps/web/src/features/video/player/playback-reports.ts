@@ -81,7 +81,7 @@ export function usePlaybackReports<Source>({
 
     // Leaving the tab or the page: one last report that survives the page going away.
     const leave = () => {
-      const { sessionId } = current;
+      const sessionId = current.leave();
       if (sessionId)
         calls.reportOnLeave({
           sessionId,

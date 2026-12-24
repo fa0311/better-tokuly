@@ -285,7 +285,14 @@ test("what is not for everybody shows the same plain card, and says nothing of i
     check(html, path).not.toContain("ひみつ");
     check(html, path).not.toContain("放送部");
     check(html, path).not.toMatch(/\/media\//);
-    check((await request.get(`/oembed?path=${path}`)).status(), path).not.toBe(500);
+    // What a visitor with the link may see the card of still has no player.
+    const oembedAnswer = await request.get(`/oembed?path=${path}`);
+    if (path.includes(adults.shortId))
+      check(await oembedAnswer.json(), path).toMatchObject({ type: "link" });
+    else check(oembedAnswer.status(), path).toBe(404);
+    const itsPage = await (await request.get(path, { headers: { cookie: "" } })).text();
+    check(itsPage, path).not.toContain("/embed/");
+    check(itsPage, path).not.toContain("twitter:player");
     const src = new URL(`/embed${path}`, testInfo.project.use.baseURL).href;
     await onAnotherSite(`<iframe src="${src}" width="320" height="180"></iframe>`, async (url) => {
       await page.goto(url);
@@ -299,6 +306,20 @@ test("what is not for everybody shows the same plain card, and says nothing of i
     });
   }
   await shot(page, "closed");
+  // As small as a sidebar's, in the longer language: the way on is whole.
+  const english = await browser.newContext({ locale: "en-US" });
+  const small = await english.newPage();
+  const closed = new URL("/embed/watch/AAAAAAAAAAA", testInfo.project.use.baseURL).href;
+  await onAnotherSite(`<iframe src="${closed}" width="200" height="113"></iframe>`, async (url) => {
+    await small.goto(url);
+    const link = small.frameLocator("iframe").getByRole("link", { name: "Open Tokuly" });
+    await expect(link).toBeVisible();
+    check(
+      await link.evaluate((it) => it.getBoundingClientRect().bottom <= window.innerHeight),
+    ).toBe(true);
+    await shot(small, "closed-small");
+  });
+  await english.close();
   await page.context().close();
 });
 
@@ -323,7 +344,16 @@ test("only the embeds let other sites frame them", async ({ request }) => {
     check(headers["permissions-policy"], path).toContain("camera=()");
     check(headers["cache-control"], path).toContain("private");
   }
-  for (const path of ["/watch/x", "/login", "/embed", "/embed/x", "/embed/clip/x", "/embedded"]) {
+  for (const path of [
+    "/watch/x",
+    "/login",
+    "/embed",
+    "/embed/x",
+    "/embed/watch",
+    "/embed/watch/x/y",
+    "/embed/clip/x",
+    "/embedded",
+  ]) {
     const headers = (await request.get(path)).headers();
     const policy = headers["content-security-policy"] ?? "";
     check(directive(policy, "frame-ancestors"), path).toEqual(["'none'"]);

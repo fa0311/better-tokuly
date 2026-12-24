@@ -10,7 +10,14 @@
  * answer differs.
  */
 
-import { askEmbed, type EmbedThing, embedKindAt, embedPath, isPlayable } from "./playable";
+import {
+  answersLater,
+  askEmbed,
+  type EmbedThing,
+  embedKindAt,
+  embedPath,
+  isPlayable,
+} from "./playable";
 
 /** What the API said the page's link names, for a visitor without an account. */
 export interface PageThing {
@@ -427,16 +434,17 @@ export function thingOf(answer: unknown): PageThing | undefined {
   };
 }
 
-/** The player card of what other sites may play. */
+/** The player card of what other sites may play; `unanswered` when the API said neither yes nor no. */
 async function videoAt(
   api: string,
   pathname: string,
   kind: string,
   visitorAddress?: string,
-): Promise<PageVideo | undefined> {
+): Promise<PageVideo | "unanswered" | undefined> {
   const named = embedKindAt(pathname);
   if (named?.kind !== kind) return undefined;
   const embed = await askEmbed(api, named.kind, named.id, visitorAddress);
+  if (embed.state === "unreachable") return "unanswered";
   if (!isPlayable(embed)) return undefined;
   const recording = embed.state === "recording" ? embed.recording : undefined;
   return {
@@ -461,17 +469,24 @@ const KEPT_MS = 60_000;
 const KEPT_MAX = 2000;
 const kept = new Map<string, { at: number; thing: PageThing | undefined }>();
 
+/** What the API said of a page: the thing, if it names one everyone may see. */
+interface Asked {
+  thing?: PageThing;
+  /** It did not answer, or not whether other sites may play the thing: nothing to keep, or to call "not public". */
+  unanswered?: boolean;
+}
+
 /**
  * Asks the API, as a visitor without an account, what `url` (a page of this
  * server) names. Never throws: no answer is the site's card.
  */
-export async function loadPageThing(
-  api: string,
-  url: string,
-  visitorAddress?: string,
-): Promise<PageThing | undefined> {
+export const loadPageThing = async (
+  ...asked: Parameters<typeof askPageThing>
+): Promise<PageThing | undefined> => (await askPageThing(...asked)).thing;
+
+async function askPageThing(api: string, url: string, visitorAddress?: string): Promise<Asked> {
   const held = kept.get(url);
-  if (held && Date.now() - held.at < KEPT_MS) return held.thing;
+  if (held && Date.now() - held.at < KEPT_MS) return { thing: held.thing };
   let thing: PageThing | undefined;
   try {
     const response = await fetch(`${api}/tokuly.engagement.v1.EngagementService/ResolveLinks`, {
@@ -484,25 +499,26 @@ export async function loadPageThing(
       body: JSON.stringify({ urls: [url] }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) return undefined;
+    if (!response.ok) return { unanswered: answersLater(response.status) };
     thing = thingOf(await response.json());
     // Whether other products may play it is its domain's own answer: a visitor with the link may be
     // shown the card of more than that.
     const video = thing && (await videoAt(api, new URL(url).pathname, thing.kind, visitorAddress));
+    if (video === "unanswered") return { thing, unanswered: true };
     if (thing && video) thing = { ...thing, video };
   } catch {
-    return undefined;
+    return { unanswered: true };
   }
   if (kept.size >= KEPT_MAX) kept.clear();
   kept.set(url, { at: Date.now(), thing });
-  return thing;
+  return { thing };
 }
 
 type Env = Record<string, string | undefined>;
 
 /**
  * `/oembed`'s answer for the page it is asked about (`askedPage`): the card of a thing everyone
- * may see, `undefined` for anything else.
+ * may see, none for anything else; `unanswered` when the API could not be asked just now.
  */
 export async function publicCard(
   asked: URLSearchParams,
@@ -513,19 +529,19 @@ export async function publicCard(
 ) {
   const origin = publicOrigin(env, requestUrl);
   const page = askedPage(asked, origin);
-  if (!page || page.origin !== origin || !namesAThing(page.pathname)) return undefined;
-  const thing = await loadPageThing(
+  if (!page || page.origin !== origin || !namesAThing(page.pathname)) return {};
+  const { thing, unanswered } = await askPageThing(
     serverApiUrl(env),
     new URL(page.pathname, origin).href,
     visitorAddress,
   );
-  if (!thing) return undefined;
+  if (!thing) return { unanswered };
   const card = pageCard(
     page.pathname,
     { origin, title: siteName, description: "", name: siteName },
     { ...thing, kindLabel: siteName },
   );
-  return oembedOf(card, siteName, thing.handle, askedRoom(asked));
+  return { card: oembedOf(card, siteName, thing.handle, askedRoom(asked)), unanswered };
 }
 
 /** Where this server reaches the API from inside (not through the public address). */

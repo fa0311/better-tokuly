@@ -1,5 +1,5 @@
 import { ja } from "@tokuly/i18n";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   askedPage,
   isInvite,
@@ -8,6 +8,7 @@ import {
   pageCard,
   pageCardLinks,
   pageCardMeta,
+  publicCard,
   thingOf,
 } from "./page-card";
 
@@ -351,6 +352,66 @@ describe("every kind of thing with a public page", () => {
       expect(hidden).toBe(undefined);
       expect(pageCard(path, site, undefined)).toMatchObject({ own: false, noindex: true });
     }
+  });
+});
+
+describe("what /oembed answers", () => {
+  const env = { TOKULY_PUBLIC_URL: "https://tokuly.test", TOKULY_API_INTERNAL_URL: "http://api" };
+  const named = {
+    targets: [
+      {
+        subject: {
+          subject: { type: "SUBJECT_TYPE_VIDEO", id: "x" },
+          available: true,
+          title: "文化祭",
+        },
+      },
+    ],
+  };
+  const playable = {
+    video: {
+      summary: { shortId: "x", visibility: "VISIBILITY_PUBLIC" },
+      playback: { hlsUrl: "/media/x.m3u8" },
+    },
+  };
+  const api = (answers: Record<string, object | number>) => {
+    const from: (string | undefined)[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      from.push((init.headers as Record<string, string>)["x-forwarded-for"]);
+      const answer = answers[url.split("/").pop() ?? ""] ?? 404;
+      return typeof answer === "number"
+        ? new Response("{}", { status: answer })
+        : Response.json(answer);
+    });
+    return from;
+  };
+  const ask = (path: string) =>
+    publicCard(new URLSearchParams({ path }), "http://web/oembed", env, "Tokuly", "203.0.113.7");
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks as the address that asks, not as this server", async () => {
+    const from = api({ ResolveLinks: named, GetVideo: playable });
+    expect((await ask("/watch/asker")).card).toMatchObject({ type: "video" });
+    expect(from).toEqual(["203.0.113.7", "203.0.113.7"]);
+  });
+
+  it("does not call a public video closed because the API had no time, and asks again", async () => {
+    api({ ResolveLinks: 429 });
+    expect(await ask("/watch/busy")).toEqual({ unanswered: true });
+    api({ ResolveLinks: named, GetVideo: 503 });
+    expect(await ask("/watch/busy")).toMatchObject({ card: { type: "link" }, unanswered: true });
+    api({ ResolveLinks: named, GetVideo: playable });
+    const answer = await ask("/watch/busy");
+    expect(answer.card).toMatchObject({ type: "video" });
+    expect(answer.unanswered).toBeFalsy();
+  });
+
+  it("has no card and no doubt for what is not public, or not of this server", async () => {
+    api({ ResolveLinks: { targets: [] } });
+    const answer = await ask("/watch/closed");
+    expect(answer.card).toBeUndefined();
+    expect(answer.unanswered).toBeFalsy();
+    expect(await ask("//evil.example/watch/x")).toEqual({});
   });
 });
 

@@ -1,6 +1,9 @@
 import { ArrowUpRight } from "lucide-react";
 import type { EmbedThing } from "#/lib/playable";
 
+/** 44 px to the finger: 8 more than the links are high, all above them, where no play button is. */
+const FINGER = "after:absolute after:inset-x-0 after:-top-2 after:bottom-0";
+
 /**
  * What stands over the picture of every embed: the title and who it is by, and the way to the thing on
  * Tokuly. The server draws it with the page and the player draws the same one over what plays, so
@@ -24,7 +27,7 @@ export function EmbedHeader({
         href={thing.page}
         target="_blank"
         rel="noopener"
-        className="relative min-w-0 flex-1 hover:underline"
+        className={`relative min-w-0 flex-1 hover:underline ${FINGER}`}
       >
         <span className="block truncate text-sm leading-5 font-black" data-testid="embed-title">
           {title}
@@ -37,7 +40,7 @@ export function EmbedHeader({
         rel="noopener"
         aria-label={onTokuly}
         title={onTokuly}
-        className="relative flex h-9 shrink-0 items-center gap-1 rounded-full bg-black/50 px-3 text-xs font-black hover:bg-black/70"
+        className={`relative flex h-9 shrink-0 items-center gap-1 rounded-full bg-black/50 px-3 text-xs font-black hover:bg-black/70 ${FINGER}`}
       >
         Tokuly
         <ArrowUpRight className="size-3.5" />
