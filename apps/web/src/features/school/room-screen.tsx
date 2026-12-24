@@ -8,13 +8,10 @@ import {
   memberSeconds,
   ROOM_REACTIONS,
   refreshSchool,
-  roomFormOf,
-  roomFormValid,
   roomReaction,
   schoolKeys,
   schoolQueries,
   studyTime,
-  updateRoomRequest,
 } from "@tokuly/core/school";
 import {
   DoorOpen,
@@ -51,7 +48,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
 import { Block, SchoolPage, SubjectPill, useNow } from "./parts";
-import { RoomFormFields } from "./rooms-screen";
+import { RoomDialog } from "./rooms-screen";
 import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { studiedSecondsAt, syncClock, timerAt } from "./timer";
@@ -541,9 +538,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           </div>
         </Dialog>
       )}
-      {dialog === "settings" && (
-        <RoomSettingsDialog room={room} onClose={() => setDialog(undefined)} />
-      )}
+      {dialog === "settings" && <RoomDialog room={room} onClose={() => setDialog(undefined)} />}
       {dialog === "invite" && <InviteDialog room={room} onClose={() => setDialog(undefined)} />}
       <ConfirmDialog
         open={dialog === "close"}
@@ -568,52 +563,6 @@ export function RoomScreen({ roomId }: { roomId: string }) {
         title={room.title}
       />
     </SchoolPage>
-  );
-}
-
-/** Host: the room's title, audience, timer and size. */
-function RoomSettingsDialog({ room, onClose }: { room: school.StudyRoom; onClose(): void }) {
-  const { t } = useTranslation("school");
-  const queryClient = useQueryClient();
-  const [form, setForm] = useState(() => roomFormOf(room));
-  const { mode } = roomFormOf(room);
-  const save = useMutation({
-    mutationFn: () => roomClient().updateStudyRoom(updateRoomRequest(room, form)),
-    onSuccess: () => {
-      refreshSchool(queryClient, "rooms");
-      onClose();
-    },
-    onError: toastError,
-  });
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("rooms.settings")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button
-            loading={save.isPending}
-            disabled={!roomFormValid(form)}
-            onClick={() => save.mutate()}
-          >
-            {t("common:actions.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <RoomFormFields form={form} onChange={setForm} />
-        {form.mode !== mode && (
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            {t("rooms.modeChangeNote")}
-          </p>
-        )}
-      </div>
-    </Dialog>
   );
 }
 

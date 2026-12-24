@@ -1,14 +1,23 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
 import { nextSubjectColor, refreshSchool, SUBJECT_COLORS } from "@tokuly/core/school";
+import {
+  SCHOOL_NAME_MAX,
+  SUBJECT_SHORT_NAME_MAX,
+  schoolLineRule,
+  subjectEmojiRule,
+  subjectNameRule,
+  subjectShortNameRule,
+} from "@tokuly/core/school/rules";
 import { ArchiveRestore, Check, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { EmptyState } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -64,19 +73,32 @@ export function SubjectsDialog({
   if (!open && seeded) setSeeded(false);
 
   const changed = () => refreshSchool(queryClient, "subjects", "timetable", "exams", "assignments");
-  const save = useMutation({
-    mutationFn: async (input: Draft) => {
-      if (input.id) await timetableClient().updateSubject({ subjectId: input.id, ...input });
-      else return (await timetableClient().createSubject(input)).subject;
+  const formId = useId();
+  const form = useAppForm({
+    defaultValues: draft ?? blank(nextColor),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const created = value.id
+          ? void (await timetableClient().updateSubject({ subjectId: value.id, ...value }))
+          : (await timetableClient().createSubject(value)).subject;
+        changed();
+        setDraft(undefined);
+        if (created) onCreated?.(created);
+        if (created && startNew) onOpenChange(false);
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { SUBJECT_NAME_INVALID: "name", SUBJECT_NAME_TAKEN: "name" },
+          "school",
+        );
+      }
     },
-    onSuccess: (created) => {
-      changed();
-      setDraft(undefined);
-      if (created) onCreated?.(created);
-      if (created && startNew) onOpenChange(false);
-    },
-    onError: toastError,
   });
+  // Every subject opened starts from what is stored of it.
+  useEffect(() => {
+    if (draft) form.reset();
+  }, [draft, form]);
   const remove = useMutation({
     mutationFn: (subject: school.Subject) =>
       timetableClient().deleteSubject({ subjectId: subject.id }),
@@ -101,7 +123,7 @@ export function SubjectsDialog({
   };
 
   return (
-    <>
+    <form.AppForm>
       <Dialog
         open={open}
         onOpenChange={close}
@@ -122,13 +144,7 @@ export function SubjectsDialog({
               <Button variant="ghost" onClick={() => setDraft(undefined)}>
                 {t("common:actions.back")}
               </Button>
-              <Button
-                loading={save.isPending}
-                disabled={!draft.name.trim()}
-                onClick={() => save.mutate(draft)}
-              >
-                {t("common:actions.save")}
-              </Button>
+              <form.SubmitButton form={formId}>{t("common:actions.save")}</form.SubmitButton>
             </>
           ) : (
             <Button icon={<Plus className="size-4" />} onClick={() => setDraft(blank(nextColor))}>
@@ -138,80 +154,93 @@ export function SubjectsDialog({
         }
       >
         {draft ? (
-          <form
-            method="post"
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (draft.name.trim()) save.mutate(draft);
-            }}
-          >
-            <TextField
-              label={t("subjects.name")}
-              value={draft.name}
-              maxLength={40}
-              placeholder={t("subjects.namePlaceholder")}
-              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-              autoFocus
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label={t("subjects.shortName")}
-                value={draft.shortName}
-                maxLength={8}
-                placeholder={t("subjects.shortNamePlaceholder")}
-                onChange={(event) => setDraft({ ...draft, shortName: event.target.value })}
-              />
-              <TextField
-                label={t("subjects.emoji")}
-                value={draft.emoji}
-                maxLength={8}
-                placeholder="📐"
-                onChange={(event) => setDraft({ ...draft, emoji: event.target.value })}
-              />
-            </div>
-            <div>
-              <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("subjects.color")}</p>
-              <ChoiceGroup
-                label={t("subjects.color")}
-                value={draft.color}
-                onChange={(color) => setDraft({ ...draft, color })}
-                className="flex flex-wrap gap-2"
-              >
-                {SUBJECT_COLORS.map((color) => (
-                  <Choice
-                    key={color}
-                    value={color}
-                    aria-label={color}
-                    className={(checked) =>
-                      cn(
-                        "grid size-9 place-items-center rounded-full border-2 text-[#17122b]",
-                        checked ? "border-ink shadow-pop-sm" : "border-transparent",
-                      )
-                    }
-                    style={{ background: color }}
+          <form.Form id={formId} className="flex flex-col gap-4">
+            <form.AppField name="name" validators={{ onChange: subjectNameRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="school"
+                  label={t("subjects.name")}
+                  maxLength={SCHOOL_NAME_MAX}
+                  placeholder={t("subjects.namePlaceholder")}
+                  autoFocus
+                />
+              )}
+            </form.AppField>
+            <FieldRow className="grid grid-cols-2 gap-3">
+              <form.AppField name="shortName" validators={{ onChange: subjectShortNameRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.shortName")}
+                    maxLength={SUBJECT_SHORT_NAME_MAX}
+                    placeholder={t("subjects.shortNamePlaceholder")}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="emoji" validators={{ onChange: subjectEmojiRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.emoji")}
+                    maxLength={32}
+                    placeholder="📐"
+                  />
+                )}
+              </form.AppField>
+            </FieldRow>
+            <form.AppField name="color">
+              {(field) => (
+                <div>
+                  <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">
+                    {t("subjects.color")}
+                  </p>
+                  <ChoiceGroup
+                    label={t("subjects.color")}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    className="flex flex-wrap gap-2"
                   >
-                    {draft.color === color && <Check className="size-4" />}
-                  </Choice>
-                ))}
-              </ChoiceGroup>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label={t("subjects.teacher")}
-                value={draft.teacher}
-                maxLength={40}
-                onChange={(event) => setDraft({ ...draft, teacher: event.target.value })}
-              />
-              <TextField
-                label={t("subjects.room")}
-                value={draft.room}
-                maxLength={40}
-                onChange={(event) => setDraft({ ...draft, room: event.target.value })}
-              />
-            </div>
-            <button type="submit" hidden />
-          </form>
+                    {SUBJECT_COLORS.map((color) => (
+                      <Choice
+                        key={color}
+                        value={color}
+                        aria-label={color}
+                        className={(checked) =>
+                          cn(
+                            "grid size-9 place-items-center rounded-full border-2 text-[#17122b]",
+                            checked ? "border-ink shadow-pop-sm" : "border-transparent",
+                          )
+                        }
+                        style={{ background: color }}
+                      >
+                        {field.state.value === color && <Check className="size-4" />}
+                      </Choice>
+                    ))}
+                  </ChoiceGroup>
+                </div>
+              )}
+            </form.AppField>
+            <FieldRow className="grid grid-cols-2 gap-3">
+              <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.teacher")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.room")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
+            </FieldRow>
+          </form.Form>
         ) : subjects.isPending ? (
           <RowsSkeleton className="h-12" />
         ) : list.length === 0 ? (
@@ -273,6 +302,6 @@ export function SubjectsDialog({
         loading={remove.isPending}
         onConfirm={() => removing && remove.mutate(removing)}
       />
-    </>
+    </form.AppForm>
   );
 }

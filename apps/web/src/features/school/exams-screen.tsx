@@ -1,15 +1,33 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
-import { addDays, dayLabel, isYmd, refreshSchool, schoolKeys } from "@tokuly/core/school";
+import { addDays, dayLabel, refreshSchool, schoolKeys } from "@tokuly/core/school";
+import {
+  averageRule,
+  DEFAULT_MAX_SCORE,
+  endDateRule,
+  examDayRule,
+  examNameRule,
+  examPeriodRule,
+  MAX_PERIODS,
+  maxScoreRule,
+  rankRule,
+  SCHOOL_MEMO_MAX,
+  SCHOOL_NAME_MAX,
+  schoolDateRule,
+  schoolMemoRule,
+  scoreRule,
+} from "@tokuly/core/school/rules";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -133,87 +151,111 @@ function ExamDialog({ exam, onClose }: { exam?: school.Exam; onClose(): void }) 
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [name, setName] = useState(exam?.name ?? "");
   const today = useAccountToday();
-  const [startDate, setStartDate] = useState(exam?.startDate ?? addDays(today, 14));
-  const [endDate, setEndDate] = useState(exam?.endDate ?? "");
-  const [showOnProfile, setShowOnProfile] = useState(exam?.showOnProfile ?? false);
-  const [memo, setMemo] = useState(exam?.memo ?? "");
-  const save = useMutation({
-    mutationFn: async () => {
-      const input = { name, startDate, endDate: endDate || startDate, showOnProfile, memo };
-      return exam
-        ? (await examClient().updateExam({ examId: exam.id, ...input })).exam
-        : (await examClient().createExam(input)).exam;
+  const form = useAppForm({
+    defaultValues: {
+      name: exam?.name ?? "",
+      startDate: exam?.startDate ?? addDays(today, 14),
+      endDate: exam?.endDate ?? "",
+      showOnProfile: exam?.showOnProfile ?? false,
+      memo: exam?.memo ?? "",
     },
-    onSuccess: (saved) => {
-      refreshSchool(queryClient, "exams");
-      onClose();
-      if (!exam && saved)
-        void navigate({ to: "/school/exams/$examId", params: { examId: saved.id } });
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const input = { ...value, endDate: value.endDate || value.startDate };
+        const { exam: saved } = exam
+          ? await examClient().updateExam({ examId: exam.id, ...input })
+          : await examClient().createExam(input);
+        refreshSchool(queryClient, "exams");
+        onClose();
+        if (!exam && saved)
+          void navigate({ to: "/school/exams/$examId", params: { examId: saved.id } });
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          {
+            EXAM_NAME_INVALID: "name",
+            DATE_RANGE_INVALID: "endDate",
+            DATE_OUTSIDE_EXAM: "endDate",
+          },
+          "school",
+        );
+      }
     },
-    onError: toastError,
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={exam ? t("exams.edit") : t("exams.add")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button
-            loading={save.isPending}
-            disabled={!name.trim() || !isYmd(startDate) || (endDate !== "" && !isYmd(endDate))}
-            onClick={() => save.mutate()}
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={exam ? t("exams.edit") : t("exams.add")}
+        submitLabel={exam ? t("common:actions.save") : t("exams.addAction")}
+      >
+        <form.AppField name="name" validators={{ onChange: examNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="school"
+              label={t("exams.name")}
+              maxLength={SCHOOL_NAME_MAX}
+              placeholder={t("exams.namePlaceholder")}
+              autoFocus
+            />
+          )}
+        </form.AppField>
+        <FieldRow className="grid grid-cols-2 gap-3">
+          <form.AppField name="startDate" validators={{ onChange: schoolDateRule() }}>
+            {(field) => <field.TextField namespace="school" label={t("exams.start")} type="date" />}
+          </form.AppField>
+          <form.AppField
+            name="endDate"
+            validators={{
+              onChangeListenTo: ["startDate"],
+              onChange: ({ value, fieldApi }) =>
+                reasonOf(endDateRule(fieldApi.form.state.values.startDate, true), value),
+            }}
           >
-            {exam ? t("common:actions.save") : t("exams.addAction")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={t("exams.name")}
-          value={name}
-          maxLength={40}
-          placeholder={t("exams.namePlaceholder")}
-          onChange={(event) => setName(event.target.value)}
-          autoFocus
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <TextField
-            label={t("exams.start")}
-            type="date"
-            value={startDate}
-            onChange={(event) => setStartDate(event.target.value)}
-          />
-          <TextField
-            label={t("exams.end")}
-            type="date"
-            value={endDate}
-            min={startDate}
-            onChange={(event) => setEndDate(event.target.value)}
-          />
-        </div>
-        <TextArea
-          label={t("exams.memo")}
-          value={memo}
-          maxLength={500}
-          onChange={(event) => setMemo(event.target.value)}
-        />
+            {(field) => (
+              <form.Subscribe selector={(state) => state.values.startDate}>
+                {(startDate) => (
+                  <field.TextField
+                    type="date"
+                    namespace="school"
+                    label={t("exams.end")}
+                    min={startDate}
+                  />
+                )}
+              </form.Subscribe>
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="school"
+              label={t("exams.memo")}
+              maxLength={SCHOOL_MEMO_MAX}
+            />
+          )}
+        </form.AppField>
         <div className="-mx-3">
-          <SwitchRow
-            label={t("exams.showOnProfile")}
-            hint={t("exams.showOnProfileHint")}
-            checked={showOnProfile}
-            onChange={setShowOnProfile}
-          />
+          <form.AppField name="showOnProfile">
+            {(field) => (
+              <field.Control>
+                {(value: boolean, change) => (
+                  <SwitchRow
+                    label={t("exams.showOnProfile")}
+                    hint={t("exams.showOnProfileHint")}
+                    checked={value}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
         </div>
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
@@ -432,186 +474,247 @@ function ExamSubjectDialog({
 }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [subjectId, setSubjectId] = useState(item?.subject?.id ?? "");
-  const [date, setDate] = useState(item?.date ?? "");
-  const [period, setPeriod] = useState(item?.period ? String(item.period) : "");
-  const [scope, setScope] = useState(item?.scope ?? "");
   const done = () => {
     refreshSchool(queryClient, "exams");
     onClose();
   };
-  const save = useMutation({
-    mutationFn: () =>
-      examClient().putExamSubject({
-        examId: exam.id,
-        examSubjectId: item?.id ?? "",
-        subjectId,
-        date,
-        period: Number(period) || 0,
-        scope,
-      }),
-    onSuccess: done,
-    onError: toastError,
+  const form = useAppForm({
+    defaultValues: {
+      subjectId: item?.subject?.id ?? "",
+      date: item?.date ?? "",
+      period: item?.period ? String(item.period) : "",
+      scope: item?.scope ?? "",
+    },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await examClient().putExamSubject({
+          examId: exam.id,
+          examSubjectId: item?.id ?? "",
+          ...value,
+          period: Number(value.period),
+        });
+        done();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { DATE_OUTSIDE_EXAM: "date", PERIOD_INVALID: "period" },
+          "school",
+        );
+      }
+    },
   });
+  const chosen = useStore(form.store, (state) => state.values.subjectId !== "");
   const remove = useMutation({
     mutationFn: () => examClient().deleteExamSubject({ examSubjectId: item?.id ?? "" }),
     onSuccess: done,
     onError: toastError,
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={
-        item ? t("exams.editSubject", { name: item.subject?.name ?? "" }) : t("exams.addSubject")
-      }
-      footer={
-        <>
-          {item && (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={
+          item ? t("exams.editSubject", { name: item.subject?.name ?? "" }) : t("exams.addSubject")
+        }
+        submitLabel={t("common:actions.save")}
+        cancelLabel={false}
+        submitProps={{ disabled: !chosen }}
+        aside={
+          item && (
             <Button
               variant="ghost"
-              className="mr-auto text-danger"
+              className="text-danger"
               icon={<Trash2 className="size-4" />}
               loading={remove.isPending}
               onClick={() => remove.mutate()}
             >
               {t("exams.removeSubject")}
             </Button>
+          )
+        }
+      >
+        <form.AppField name="subjectId">
+          {(field) => (
+            <field.Control>
+              {(value: string, change) => <SubjectSelect value={value} onChange={change} />}
+            </field.Control>
           )}
-          <Button loading={save.isPending} disabled={!subjectId} onClick={() => save.mutate()}>
-            {t("common:actions.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <SubjectSelect value={subjectId} onChange={setSubjectId} />
-        <div className="grid grid-cols-2 gap-3">
-          <TextField
-            label={t("exams.subjectDate")}
-            type="date"
-            value={date}
-            min={exam.startDate}
-            max={exam.endDate}
-            onChange={(event) => setDate(event.target.value)}
-          />
-          <TextField
-            label={t("exams.subjectPeriod")}
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={12}
-            value={period}
-            onChange={(event) => setPeriod(event.target.value)}
-          />
-        </div>
-        <TextArea
-          label={t("exams.scope")}
-          value={scope}
-          maxLength={1000}
-          placeholder={t("exams.scopePlaceholder")}
-          onChange={(event) => setScope(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        </form.AppField>
+        <FieldRow className="grid grid-cols-2 gap-3">
+          <form.AppField name="date" validators={{ onChange: examDayRule(exam) }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.subjectDate")}
+                type="date"
+                min={exam.startDate}
+                max={exam.endDate}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="period" validators={{ onChange: examPeriodRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.subjectPeriod")}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_PERIODS}
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="scope" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="school"
+              label={t("exams.scope")}
+              maxLength={SCHOOL_MEMO_MAX}
+              placeholder={t("exams.scopePlaceholder")}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
-const numberOrUndefined = (value: string) =>
-  value.trim() === "" || Number.isNaN(Number(value)) ? undefined : Number(value);
+const numberOrUndefined = (value: string) => (value.trim() === "" ? undefined : Number(value));
 
 /** The private note of how one test went: score, average, rank. */
 function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): void }) {
   const { t } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [score, setScore] = useState(item.result?.score?.toString() ?? "");
-  const [maxScore, setMaxScore] = useState(String(item.result?.maxScore || 100));
-  const [average, setAverage] = useState(item.result?.average?.toString() ?? "");
-  const [rank, setRank] = useState(item.result?.rank?.toString() ?? "");
-  const [memo, setMemo] = useState(item.result?.memo ?? "");
-  const save = useMutation({
-    mutationFn: (clear: boolean) =>
-      examClient().setExamResult({
-        examSubjectId: item.id,
-        result: clear
-          ? undefined
-          : {
-              score: numberOrUndefined(score),
-              maxScore: Number(maxScore) || 100,
-              average: numberOrUndefined(average),
-              rank: numberOrUndefined(rank),
-              memo,
-            },
-      }),
-    onSuccess: () => {
-      refreshSchool(queryClient, "exams");
-      onClose();
+  const done = () => {
+    refreshSchool(queryClient, "exams");
+    onClose();
+  };
+  const form = useAppForm({
+    defaultValues: {
+      score: item.result?.score?.toString() ?? "",
+      maxScore: String(item.result?.maxScore || DEFAULT_MAX_SCORE),
+      average: item.result?.average?.toString() ?? "",
+      rank: item.result?.rank?.toString() ?? "",
+      memo: item.result?.memo ?? "",
     },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await examClient().setExamResult({
+          examSubjectId: item.id,
+          result: {
+            score: numberOrUndefined(value.score),
+            maxScore: Number(value.maxScore) || DEFAULT_MAX_SCORE,
+            average: numberOrUndefined(value.average),
+            rank: numberOrUndefined(value.rank),
+            memo: value.memo,
+          },
+        });
+        done();
+      } catch (error) {
+        showRefusal(formApi, error, {}, "school");
+      }
+    },
+  });
+  const clear = useMutation({
+    mutationFn: () => examClient().setExamResult({ examSubjectId: item.id, result: undefined }),
+    onSuccess: done,
     onError: toastError,
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("exams.result.title", { name: item.subject?.name ?? "" })}
-      description={t("exams.result.lead")}
-      footer={
-        <>
-          {item.result && (
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("exams.result.title", { name: item.subject?.name ?? "" })}
+        description={t("exams.result.lead")}
+        submitLabel={t("common:actions.save")}
+        cancelLabel={false}
+        aside={
+          item.result && (
             <Button
               variant="ghost"
-              className="mr-auto text-danger"
-              onClick={() => save.mutate(true)}
+              className="text-danger"
+              loading={clear.isPending}
+              onClick={() => clear.mutate()}
             >
               {t("exams.result.clear")}
             </Button>
+          )
+        }
+      >
+        <FieldRow className="grid grid-cols-2 gap-3">
+          <form.AppField
+            name="score"
+            validators={{
+              onChangeListenTo: ["maxScore"],
+              onChange: ({ value, fieldApi }) =>
+                reasonOf(scoreRule(fieldApi.form.state.values.maxScore), value),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.result.score")}
+                type="number"
+                inputMode="numeric"
+                autoFocus
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="maxScore" validators={{ onChange: maxScoreRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.result.maxScore")}
+                type="number"
+                inputMode="numeric"
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <FieldRow className="grid grid-cols-2 gap-3">
+          <form.AppField
+            name="average"
+            validators={{
+              onChangeListenTo: ["maxScore"],
+              onChange: ({ value, fieldApi }) =>
+                reasonOf(averageRule(fieldApi.form.state.values.maxScore), value),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.result.average")}
+                type="number"
+                inputMode="decimal"
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="rank" validators={{ onChange: rankRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("exams.result.rank")}
+                type="number"
+                inputMode="numeric"
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="school"
+              label={t("exams.result.memo")}
+              maxLength={SCHOOL_MEMO_MAX}
+            />
           )}
-          <Button loading={save.isPending} onClick={() => save.mutate(false)}>
-            {t("common:actions.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-3">
-          <TextField
-            label={t("exams.result.score")}
-            type="number"
-            inputMode="numeric"
-            value={score}
-            onChange={(event) => setScore(event.target.value)}
-            autoFocus
-          />
-          <TextField
-            label={t("exams.result.maxScore")}
-            type="number"
-            inputMode="numeric"
-            value={maxScore}
-            onChange={(event) => setMaxScore(event.target.value)}
-          />
-          <TextField
-            label={t("exams.result.average")}
-            type="number"
-            inputMode="decimal"
-            value={average}
-            onChange={(event) => setAverage(event.target.value)}
-          />
-          <TextField
-            label={t("exams.result.rank")}
-            type="number"
-            inputMode="numeric"
-            value={rank}
-            onChange={(event) => setRank(event.target.value)}
-          />
-        </div>
-        <TextField
-          label={t("exams.result.memo")}
-          value={memo}
-          maxLength={200}
-          onChange={(event) => setMemo(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

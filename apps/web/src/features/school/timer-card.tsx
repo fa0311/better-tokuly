@@ -1,7 +1,9 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { school, toDate } from "@tokuly/api";
 import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@tokuly/core/school";
+import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
 import { DoorOpen, Pause, Play, RotateCw, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +11,8 @@ import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -121,21 +124,9 @@ export function TimerCard() {
   const session = useActiveSession((state) => state.session);
   const loaded = useActiveSession((state) => state.loaded);
   const failed = useActiveSession((state) => state.failed);
-  const settings = useSchoolSettings();
-  const [mode, setMode] = useState<school.StudyMode>(school.StudyMode.STOPWATCH);
-  const [subjectId, setSubjectId] = useState("");
-  const [memo, setMemo] = useState("");
   const [stopping, setStopping] = useState(false);
   const [cheersOpen, setCheersOpen] = useState(false);
 
-  const start = useMutation({
-    mutationFn: () => studyClient().startStudySession({ mode, subjectId, memo }),
-    onSuccess: (response) => {
-      setActiveSession(response.session, response.heartbeatIntervalSeconds);
-      setMemo("");
-    },
-    onError: toastError,
-  });
   const retry = useMutation({
     mutationFn: () => loadActiveSession(() => studyClient().getCurrentStudySession({})),
   });
@@ -175,57 +166,7 @@ export function TimerCard() {
   }
   if (!loaded) return <TimerSkeleton />;
 
-  if (!session) {
-    const pomodoro = settings.data?.pomodoro;
-    return (
-      <section
-        aria-label={t("timer.title")}
-        className="sticker flex flex-col gap-4 rounded-card bg-surface p-5"
-      >
-        <Segmented
-          label={t("timer.mode")}
-          className="w-full"
-          value={mode}
-          onChange={(next: school.StudyMode) => setMode(next)}
-          options={[
-            { value: school.StudyMode.STOPWATCH, label: t("timer.stopwatch") },
-            { value: school.StudyMode.POMODORO, label: t("timer.pomodoro") },
-          ]}
-        />
-        <p className="px-1 text-sm text-ink-soft">
-          {mode === school.StudyMode.POMODORO
-            ? t("timer.pomodoroHint", {
-                work: pomodoro?.workMinutes || 25,
-                rest: pomodoro?.breakMinutes || 5,
-                rounds: pomodoro?.rounds || 4,
-              })
-            : t("timer.stopwatchHint")}
-          {mode === school.StudyMode.POMODORO && (
-            <Link to="/school/settings" className="ml-1 font-bold text-brand">
-              {t("timer.changeLengths")}
-            </Link>
-          )}
-        </p>
-        <SubjectSelect value={subjectId} onChange={setSubjectId} />
-        <TextField
-          label={t("timer.memo")}
-          value={memo}
-          maxLength={200}
-          placeholder={t("timer.memoPlaceholder")}
-          onChange={(event) => setMemo(event.target.value)}
-        />
-        <Button
-          size="lg"
-          block
-          icon={<Play className="size-5" />}
-          loading={start.isPending}
-          onClick={() => start.mutate()}
-        >
-          {t("timer.start")}
-        </Button>
-      </section>
-    );
-  }
+  if (!session) return <StartForm />;
 
   return (
     <section
@@ -310,6 +251,82 @@ export function TimerCard() {
   );
 }
 
+/** Starts a session: the kind of timer, the subject, what will be done. */
+function StartForm() {
+  const { t } = useTranslation("school");
+  const settings = useSchoolSettings();
+  const pomodoro = settings.data?.pomodoro;
+  const form = useAppForm({
+    defaultValues: {
+      mode: school.StudyMode.STOPWATCH as school.StudyMode,
+      subjectId: "",
+      memo: "",
+    },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await studyClient().startStudySession(value);
+        setActiveSession(response.session, response.heartbeatIntervalSeconds);
+      } catch (error) {
+        showRefusal(formApi, error, {}, "school");
+      }
+    },
+  });
+  const mode = useStore(form.store, (state) => state.values.mode);
+  return (
+    <section aria-label={t("timer.title")} className="sticker rounded-card bg-surface p-5">
+      <form.AppForm>
+        <form.Form className="flex flex-col gap-4">
+          <Segmented
+            label={t("timer.mode")}
+            className="w-full"
+            value={mode}
+            onChange={(next: school.StudyMode) => form.setFieldValue("mode", next)}
+            options={[
+              { value: school.StudyMode.STOPWATCH, label: t("timer.stopwatch") },
+              { value: school.StudyMode.POMODORO, label: t("timer.pomodoro") },
+            ]}
+          />
+          <p className="px-1 text-sm text-ink-soft">
+            {mode === school.StudyMode.POMODORO
+              ? t("timer.pomodoroHint", {
+                  work: pomodoro?.workMinutes || 25,
+                  rest: pomodoro?.breakMinutes || 5,
+                  rounds: pomodoro?.rounds || 4,
+                })
+              : t("timer.stopwatchHint")}
+            {mode === school.StudyMode.POMODORO && (
+              <Link to="/school/settings" className="ml-1 font-bold text-brand">
+                {t("timer.changeLengths")}
+              </Link>
+            )}
+          </p>
+          <form.AppField name="subjectId">
+            {(field) => (
+              <field.Control>
+                {(value: string, change) => <SubjectSelect value={value} onChange={change} />}
+              </field.Control>
+            )}
+          </form.AppField>
+          <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="school"
+                label={t("timer.memo")}
+                maxLength={SCHOOL_MEMO_MAX}
+                placeholder={t("timer.memoPlaceholder")}
+              />
+            )}
+          </form.AppField>
+
+          <form.SubmitButton size="lg" block icon={<Play className="size-5" />}>
+            {t("timer.start")}
+          </form.SubmitButton>
+        </form.Form>
+      </form.AppForm>
+    </section>
+  );
+}
+
 function RunningFace({ session }: { session: school.StudySession }) {
   const now = useNow(250);
   return (
@@ -321,48 +338,48 @@ function RunningFace({ session }: { session: school.StudySession }) {
 function StopDialog({ session, onClose }: { session: school.StudySession; onClose(): void }) {
   const { t, i18n } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [memo, setMemo] = useState(session.memo);
-  const stop = useMutation({
-    mutationFn: () => studyClient().stopStudySession({ memo }),
-    onSuccess: (response) => {
-      setActiveSession(undefined);
-      refreshSchool(queryClient, "study", "studying");
-      const seconds = response.session?.studiedSeconds ?? 0;
-      if (
-        response.progress?.goalReached &&
-        response.progress.todaySeconds - seconds < response.progress.goalMinutes * 60
-      )
-        toast.success(t("timer.goalReached"), { icon: "🎉" });
-      else toast.success(t("timer.stopped", { time: studyTime(seconds, i18n.language) }));
-      onClose();
+  const form = useAppForm({
+    defaultValues: { memo: session.memo },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await studyClient().stopStudySession(value);
+        setActiveSession(undefined);
+        refreshSchool(queryClient, "study", "studying");
+        const seconds = response.session?.studiedSeconds ?? 0;
+        if (
+          response.progress?.goalReached &&
+          response.progress.todaySeconds - seconds < response.progress.goalMinutes * 60
+        )
+          toast.success(t("timer.goalReached"), { icon: "🎉" });
+        else toast.success(t("timer.stopped", { time: studyTime(seconds, i18n.language) }));
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, {}, "school");
+      }
     },
-    onError: toastError,
   });
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("timer.stopTitle")}
-      description={t("timer.stopBody")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("timer.keepGoing")}
-          </Button>
-          <Button variant="lime" loading={stop.isPending} onClick={() => stop.mutate()}>
-            {t("timer.finish")}
-          </Button>
-        </>
-      }
-    >
-      <TextField
-        label={t("timer.memo")}
-        value={memo}
-        maxLength={200}
-        placeholder={t("timer.memoPlaceholder")}
-        onChange={(event) => setMemo(event.target.value)}
-      />
-    </Dialog>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("timer.stopTitle")}
+        description={t("timer.stopBody")}
+        submitLabel={t("timer.finish")}
+        cancelLabel={t("timer.keepGoing")}
+      >
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="school"
+              label={t("timer.memo")}
+              maxLength={SCHOOL_MEMO_MAX}
+              placeholder={t("timer.memoPlaceholder")}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 
