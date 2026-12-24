@@ -146,7 +146,7 @@ export interface CommentItemProps {
  * subject's owner — and, for a top-level comment, its replies on demand.
  */
 export function CommentItem({ comment, focused, focusReply, onReply }: CommentItemProps) {
-  const { t, i18n } = useTranslation("comments");
+  const { t, i18n } = useTranslation(["comments", "stamps"]);
   const thread = useThread();
   const queryClient = useQueryClient();
   const root = useRef<HTMLElement>(null);
@@ -392,7 +392,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 <button
                   type="button"
                   className="mt-1.5 block rounded-2xl"
-                  aria-label={t("item.openStamp", { name: comment.stamp.name })}
+                  aria-label={t("stamps:stamp.open", { name: comment.stamp.name })}
                   onClick={() => setOpenStamp(comment.stamp?.id)}
                 >
                   <StampImage stamp={comment.stamp} size={isReply ? 88 : 112} />

@@ -1,4 +1,4 @@
-import { Redirect, usePathname } from "expo-router";
+import { Redirect, useUnstableGlobalHref } from "expo-router";
 import { useEffect } from "react";
 import { ConfirmHost } from "#/components/confirm";
 import { PageStack } from "#/features/navigation/page-stack";
@@ -30,11 +30,12 @@ export const unstable_settings = { anchor: "(pages)" };
 /** Someone signed out who opened a link in here signs in first; the link waits for them. */
 export default function AppLayout() {
   const status = useSessionStore((s) => s.state.status);
-  const path = usePathname();
+  // The whole address, its query included: a way back from another site carries its answer there.
+  const link = useUnstableGlobalHref();
   const to = routeFor(status, "app");
   useEffect(() => {
-    if (to) usePendingLink.getState().remember(path);
-  }, [to, path]);
+    if (to) usePendingLink.getState().remember(link);
+  }, [to, link]);
   // Shown: where this start was to go has been opened.
   useEffect(() => {
     if (!to) usePendingLink.getState().clear();

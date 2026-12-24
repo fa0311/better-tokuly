@@ -6,7 +6,7 @@ import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { identityOf, profileHref, UserFace, UserName } from "#/components/identity";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 
 const { ChatMessageKind, ChatRole } = live;
 
@@ -202,7 +202,7 @@ export function ChatLine({
         <AuthorName message={message} onMention={onMention} />
         {message.kind === ChatMessageKind.STAMP ? (
           stamp && (stamp.imageUrl || stamp.animationUrl) ? (
-            <StampImage stamp={stamp} size={72} />
+            <SentStamp stamp={stamp} size={72} onLongPress={onMore && (() => onMore(message))} />
           ) : (
             <Text className="text-sm text-ink-faint">{t("chat.stampGone")}</Text>
           )

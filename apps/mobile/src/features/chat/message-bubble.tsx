@@ -20,7 +20,7 @@ import {
   miniAppLinkOf,
   openMiniApp,
 } from "#/features/miniapps/card";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
@@ -339,7 +339,7 @@ export function MessageBubble({
             )
           )}
           {place && <PlaceCard place={place} mine={mine} />}
-          {stamp && <StampImage stamp={stamp} size={STAMP_SIZE} />}
+          {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={menu} />}
           {message.deleted ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>
               {t("message.deleted")}

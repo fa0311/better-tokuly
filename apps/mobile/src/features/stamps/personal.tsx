@@ -113,7 +113,9 @@ export function PersonalStamps() {
         </ScrollView>
       )}
       {maker.node}
-      {opened && <StampSheet item={opened} onClose={() => setOpened(undefined)} />}
+      {opened?.stampRef && (
+        <StampSheet stamp={opened.stampRef} item={opened} onClose={() => setOpened(undefined)} />
+      )}
     </>
   );
 }

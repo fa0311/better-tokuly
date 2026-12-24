@@ -30,6 +30,7 @@ import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { useTheme } from "#/lib/theme";
 import { ActionButton, ContentActions, LikeAction } from "./content-actions";
 import { reactionClient, useEngagement, useReactionChange } from "./data";
+import { useSubjectLive } from "./live";
 
 /** Chips beyond this many are folded into the "who reacted" button. */
 const VISIBLE_CHIPS = 8;
@@ -201,8 +202,8 @@ export function ReactAction({ subject, testID }: { subject: Subject; testID?: st
 
 /**
  * The reactions of a subject in one row, as the web's `ReactionBar`: the
- * like, the emoji people reacted with, and adding one. Nothing for a subject
- * the viewer cannot see. In a list that draws other rows in the same view
+ * like, the emoji people reacted with, and adding one, its counts live.
+ * Nothing for a subject the viewer cannot see. In a list that draws other rows in the same view
  * give it the subject's ID as its `key`, or an open sheet moves to another
  * subject.
  */
@@ -216,6 +217,7 @@ export function ReactionBar({
   testID: string;
 }) {
   const { data } = useEngagement(subject);
+  useSubjectLive(subject);
   if (data === null) return null;
   return (
     <ContentActions className="flex-1">

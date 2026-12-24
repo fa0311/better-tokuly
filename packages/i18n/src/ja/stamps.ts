@@ -87,6 +87,7 @@ export default {
     topUp: "コインをチャージ",
   },
   stamp: {
+    open: "スタンプ「{{name}}」をひらく",
     unnamed: "なまえのないスタンプ",
     favorited: "お気に入り",
     pending: "審査待ち",

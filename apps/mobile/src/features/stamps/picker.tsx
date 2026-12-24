@@ -123,8 +123,13 @@ function Picker({ visible, onPick, onClose }: StampPickerProps) {
           )}
         </View>
       </Sheet>
-      {detail && visible && (
-        <StampSheet item={detail} onLeave={onClose} onClose={() => setDetail(undefined)} />
+      {detail?.stampRef && visible && (
+        <StampSheet
+          stamp={detail.stampRef}
+          item={detail}
+          onLeave={onClose}
+          onClose={() => setDetail(undefined)}
+        />
       )}
       {maker.node}
     </>

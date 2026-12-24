@@ -14,8 +14,8 @@ import { useSessionStore } from "#/features/session/store";
 import i18n from "#/lib/i18n";
 
 /**
- * The longest a read may take. The phone's own requests have no limit: one whose connection went
- * dead under it (a tunnel, a server that vanished) is neither answered nor refused.
+ * The longest a read may take, all of it: a query may make several calls, each with a limit of its
+ * own (`ANSWER_LIMIT_MS`).
  */
 const READ_LIMIT_MS = 30_000;
 

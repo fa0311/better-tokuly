@@ -1,9 +1,10 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/query-core";
 import { common, create, engagement } from "@tokuly/api";
-import { type Engagement, engagementKeys, toEngagement } from "@tokuly/core/engagement";
-import { journal } from "@tokuly/core/query";
 import { describe, expect, it } from "vitest";
-import { applyCounters } from "./api";
+import { journal } from "../query";
+import { applyCounters } from "./cache";
+import { engagementKeys } from "./keys";
+import { type Engagement, toEngagement } from "./model";
 
 const NOTE = common.SubjectType.NOTE;
 const subject = { type: NOTE, id: "n1" };

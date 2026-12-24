@@ -9,6 +9,7 @@ import { toast } from "#/components/toast";
 import { canCopy, copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useHiddenFromCapture } from "#/platform/capture";
 
 /** A value to paste elsewhere, under its label, with what can be done with it at its end. */
 function ValueField({
@@ -84,6 +85,7 @@ export function CopyField({
 /**
  * A secret the owner may look at: masked until they ask, copied (or sent on, with `share`) without
  * being shown, and never written anywhere but this field. A URL keeps its host readable while masked.
+ * The screen that has one is kept out of screenshots and recordings (`useHiddenFromCapture`).
  */
 export function SecretField({
   label,
@@ -104,6 +106,7 @@ export function SecretField({
   const { t } = useTranslation(["live", "common"]);
   const ink = useTheme().colors["ink-soft"];
   const [shown, setShown] = useState(false);
+  useHiddenFromCapture();
   return (
     <ValueField label={label} hint={hint}>
       <Text

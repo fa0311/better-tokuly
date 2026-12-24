@@ -84,7 +84,9 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
           {tab === "log" && <UsageLog onOpen={setOpened} />}
         </>
       )}
-      {opened && <StampSheet item={opened} onClose={() => setOpened(undefined)} />}
+      {opened?.stampRef && (
+        <StampSheet stamp={opened.stampRef} item={opened} onClose={() => setOpened(undefined)} />
+      )}
     </SafeAreaView>
   );
 }

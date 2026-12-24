@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { engagement } from "@tokuly/api";
-import { readReaction } from "@tokuly/core/engagement";
-import { applyCounters } from "./api";
+import { applyCounters, readReaction } from "@tokuly/core/engagement";
 import { emitPop } from "./pop-events";
 
 /**

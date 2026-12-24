@@ -19,6 +19,9 @@ import { useAssistAgreement } from "./assist-consent";
  * asks for it, and only once they agreed to who receives it (`./assist-consent`).
  */
 
+/** How long an answer is waited for: the server gives the AI service 45 seconds, and says so if it takes longer. */
+const ASSIST_LIMIT_MS = 60_000;
+
 export interface Assistant {
   /** What the assistant offers for the field as it is: rewriting what is typed, or reply ideas while it is empty. */
   action: SheetAction;
@@ -64,7 +67,10 @@ export function useAssistant({
   const rewriting = useMutation({
     mutationFn: (tone: chat.RewriteTone) =>
       agreement.use((agreedRecipient) =>
-        assistClient().rewriteDraft({ text: text.trim(), tone, agreedRecipient }),
+        assistClient().rewriteDraft(
+          { text: text.trim(), tone, agreedRecipient },
+          { timeoutMs: ASSIST_LIMIT_MS },
+        ),
       ),
   });
   const rewrite = (tone: chat.RewriteTone) => {
@@ -96,7 +102,10 @@ export function useAssistant({
   const suggesting = useMutation({
     mutationFn: () =>
       agreement.use((agreedRecipient) =>
-        assistClient().suggestReplies({ conversationId, agreedRecipient }),
+        assistClient().suggestReplies(
+          { conversationId, agreedRecipient },
+          { timeoutMs: ASSIST_LIMIT_MS },
+        ),
       ),
   });
 

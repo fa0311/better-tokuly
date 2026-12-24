@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { BirthdateField } from "#/components/birthdate-field";
 import { Button } from "#/components/button";
-import { ErrorNote } from "#/components/page";
+import { ErrorLine } from "#/components/page";
 import { api } from "#/lib/api";
 import { refusal, ruleProblem } from "#/lib/field-error";
 import { deviceZone } from "#/platform/device";
@@ -53,7 +53,7 @@ export function BirthdateQuestion({ onLater }: { onLater?: () => void }) {
           setError(null);
         }}
       />
-      {error && !error.field && <ErrorNote>{error.message}</ErrorNote>}
+      <ErrorLine testID="birthdate-problem">{error?.field ? undefined : error?.message}</ErrorLine>
       <Button testID="birthdate-submit" size="lg" block loading={busy} onPress={submit}>
         {t("birthdate.submit")}
       </Button>

@@ -31,6 +31,7 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { useEngagement, useLike } from "#/features/engagement/data";
+import { useSubjectLive } from "#/features/engagement/live";
 import { useAutoplay } from "#/features/settings/preferences";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -155,6 +156,7 @@ function Player({
   const subject = shortSubject(short);
   const like = useLike(subject);
   const { data: counts } = useEngagement(subject);
+  useSubjectLive(subject, playing);
   const liked = counts
     ? counts.viewerReaction?.kind === engagement.ReactionKind.LIKE
     : (short.viewer?.liked ?? false);
