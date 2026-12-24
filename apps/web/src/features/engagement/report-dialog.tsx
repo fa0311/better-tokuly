@@ -1,22 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { REPORT_TEXT_MAX, reportTextRule } from "@tokuly/core/engagement/rules";
 import { Flag } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { LEGAL_PATHS } from "#/lib/legal";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementKeys, reportClient } from "./api";
-
-/** The longest report text the server takes. */
-const TEXT_MAX = 1000;
 
 /** The categories in the order they are offered, each with the emoji that leads its row. */
 export const REPORT_CATEGORIES: {
@@ -79,125 +77,128 @@ export function ReportDialog({
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [category, setCategory] = useState<engagement.ReportCategory>();
-  const [text, setText] = useState("");
-  const [forward, setForward] = useState(false);
   // What is attached takes its share of the text, up to half of it.
-  const attachment = attached ? attached.slice(0, TEXT_MAX / 2) : "";
-  const textMax = attachment ? TEXT_MAX - attachment.length - ATTACHED_SEPARATOR.length : TEXT_MAX;
-
-  const close = () => {
-    onOpenChange(false);
-    setCategory(undefined);
-    setText("");
-    setForward(false);
-  };
-  const send = useMutation({
-    mutationFn: () =>
-      reportClient().createReport({
-        subject,
-        category,
-        text: attachment ? `${text.trim()}${ATTACHED_SEPARATOR}${attachment}` : text.trim(),
-        forwardToRemote: Boolean(remote) && forward,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
-      toast.success(t("report.sent"), {
-        action: {
-          label: t("report.viewMine"),
-          onClick: () => void navigate({ to: "/activity", search: { tab: "reports" } }),
-        },
-      });
-      close();
+  const attachment = attached ? attached.slice(0, REPORT_TEXT_MAX / 2) : "";
+  const taken = attachment ? attachment.length + ATTACHED_SEPARATOR.length : 0;
+  const textMax = REPORT_TEXT_MAX - taken;
+  const form = useAppForm({
+    defaultValues: {
+      category: undefined as engagement.ReportCategory | undefined,
+      text: "",
+      forward: false,
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "engagement" })),
+    onSubmit: async ({ value, formApi }) => {
+      const text = value.text.trim();
+      try {
+        await reportClient().createReport({
+          subject,
+          category: value.category,
+          text: attachment ? `${text}${ATTACHED_SEPARATOR}${attachment}` : text,
+          forwardToRemote: Boolean(remote) && value.forward,
+        });
+        void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
+        toast.success(t("report.sent"), {
+          action: {
+            label: t("report.viewMine"),
+            onClick: () => void navigate({ to: "/activity", search: { tab: "reports" } }),
+          },
+        });
+        onOpenChange(false);
+      } catch (error) {
+        showRefusal(formApi, error, { REPORT_TEXT_TOO_LONG: "text" }, "engagement");
+      }
+    },
   });
+  const { category, text } = useStore(form.store, (state) => state.values);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
-      title={t("report.title")}
-      description={label ? t("report.leadFor", { label }) : t("report.lead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={close} disabled={send.isPending}>
-            {t("report.cancel")}
-          </Button>
-          <Button
-            variant="danger"
-            disabled={category === undefined}
-            loading={send.isPending}
-            onClick={() => send.mutate()}
-          >
-            {t("report.send")}
-          </Button>
-        </>
-      }
-    >
-      <ChoiceGroup
-        label={t("report.reason")}
-        value={category}
-        onChange={setCategory}
-        className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("report.title")}
+        description={label ? t("report.leadFor", { label }) : t("report.lead")}
+        cancelLabel={t("report.cancel")}
+        danger
+        submitLabel={t("report.send")}
+        submitProps={{ disabled: category === undefined }}
+        formClassName=""
       >
-        {REPORT_CATEGORIES.map((entry) => {
-          const selected = entry.category === category;
-          return (
-            <Choice
-              key={entry.key}
-              value={entry.category}
-              className={cn(
-                "flex items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left text-[15px] font-bold transition-colors",
-                selected ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
-              )}
-            >
-              <span aria-hidden className="text-xl leading-none">
-                {entry.emoji}
-              </span>
-              {t(`report.categories.${entry.key}`)}
-            </Choice>
-          );
-        })}
-      </ChoiceGroup>
-      <TextArea
-        className="mt-4"
-        label={t("report.details")}
-        placeholder={t("report.detailsPlaceholder")}
-        value={text}
-        maxLength={textMax}
-        onChange={(event) => setText(event.target.value)}
-        hint={t("report.detailsHint", { count: textMax - text.length })}
-      />
-      {attachment && (
-        <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
-          {t("report.attached")}
-        </p>
-      )}
-      {remote && (
-        <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5">
-          <input
-            type="checkbox"
-            checked={forward}
-            onChange={(event) => setForward(event.target.checked)}
-            className="mt-1 size-4 shrink-0 accent-brand"
-          />
-          <span>
-            <span className="block text-sm font-bold">{t("report.forward")}</span>
-            <span className="block text-xs text-ink-soft">{t("report.forwardHint")}</span>
-          </span>
-        </label>
-      )}
-      {/* What the server allows, for someone unsure whether to report; beside the dialog, so the choice stays. */}
-      <Link
-        to={LEGAL_PATHS.rules}
-        target="_blank"
-        rel="noopener"
-        className="mt-3 flex min-h-11 w-fit items-center text-sm text-ink-soft underline underline-offset-4 hover:text-ink"
-      >
-        {t("report.rules")}
-      </Link>
-    </Dialog>
+        <ChoiceGroup
+          label={t("report.reason")}
+          value={category}
+          onChange={(next) => form.setFieldValue("category", next)}
+          className="grid grid-cols-1 gap-1.5 sm:grid-cols-2"
+        >
+          {REPORT_CATEGORIES.map((entry) => {
+            const selected = entry.category === category;
+            return (
+              <Choice
+                key={entry.key}
+                value={entry.category}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-2xl border-2 px-3 py-2.5 text-left text-[15px] font-bold transition-colors",
+                  selected ? "border-ink bg-brand-soft" : "border-line hover:border-ink-faint",
+                )}
+              >
+                <span aria-hidden className="text-xl leading-none">
+                  {entry.emoji}
+                </span>
+                {t(`report.categories.${entry.key}`)}
+              </Choice>
+            );
+          })}
+        </ChoiceGroup>
+        <form.AppField name="text" validators={{ onChange: reportTextRule(taken) }}>
+          {(field) => (
+            <field.TextArea
+              className="mt-4"
+              namespace="engagement"
+              label={t("report.details")}
+              placeholder={t("report.detailsPlaceholder")}
+              maxLength={textMax}
+              hint={t("report.detailsHint", { count: textMax - text.length })}
+            />
+          )}
+        </form.AppField>
+        {attachment && (
+          <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
+            {t("report.attached")}
+          </p>
+        )}
+        {remote && (
+          <form.AppField name="forward">
+            {(field) => (
+              <field.Control>
+                {(forward: boolean, change) => (
+                  <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-surface-2 px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={forward}
+                      onChange={(event) => change(event.target.checked)}
+                      className="mt-1 size-4 shrink-0 accent-brand"
+                    />
+                    <span>
+                      <span className="block text-sm font-bold">{t("report.forward")}</span>
+                      <span className="block text-xs text-ink-soft">{t("report.forwardHint")}</span>
+                    </span>
+                  </label>
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        )}
+        {/* What the server allows, for someone unsure whether to report; beside the dialog, so the choice stays. */}
+        <Link
+          to={LEGAL_PATHS.rules}
+          target="_blank"
+          rel="noopener"
+          className="mt-3 flex min-h-11 w-fit items-center text-sm text-ink-soft underline underline-offset-4 hover:text-ink"
+        >
+          {t("report.rules")}
+        </Link>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

@@ -1,13 +1,15 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { readReaction, type Subject } from "@tokuly/core/engagement";
+import { COLLECTION_NAME_MAX, collectionNameRule } from "@tokuly/core/engagement/rules";
 import { BookmarkX, Ellipsis, FolderOpen, FolderPlus, Pencil, Trash2, Undo2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -29,7 +31,7 @@ import {
   useUnreact,
 } from "./api";
 import type { BookmarksSearch, BookmarksTab } from "./bookmarks-search";
-import { COLLECTION_NAME_MAX, useCollectionName } from "./collection-chooser";
+import { COLLECTION_FIELD_OF_REASON, useCollectionName } from "./collection-chooser";
 import { openCollectionChooser } from "./collection-chooser-host";
 import { ReactionEmoji } from "./reaction-emoji";
 import { SubjectCard } from "./subject-card";
@@ -234,60 +236,51 @@ function CollectionNameDialog({
 }) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
-  const [name, setName] = useState(collection?.name ?? "");
-  const save = useMutation({
-    mutationFn: async () => {
-      const trimmed = name.trim();
-      const response = collection
-        ? await bookmarkClient().updateCollection({ collectionId: collection.id, name: trimmed })
-        : await bookmarkClient().createCollection({ name: trimmed });
-      return response.collection;
+  const form = useAppForm({
+    defaultValues: { name: collection?.name ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      const name = value.name.trim();
+      try {
+        const { collection: saved } = collection
+          ? await bookmarkClient().updateCollection({ collectionId: collection.id, name })
+          : await bookmarkClient().createCollection({ name });
+        await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
+        toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
+        if (saved) onSaved?.(saved);
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, COLLECTION_FIELD_OF_REASON, "engagement");
+      }
     },
-    onSuccess: async (saved) => {
-      await queryClient.invalidateQueries({ queryKey: engagementKeys.collections });
-      toast.success(collection ? t("bookmarks.renamed") : t("bookmarks.created"));
-      if (saved) onSaved?.(saved);
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "engagement" })),
   });
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (name.trim()) save.mutate();
-  };
+  const unchanged = useStore(
+    form.store,
+    (state) => collection !== undefined && state.values.name.trim() === collection.name,
+  );
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={collection ? t("bookmarks.renameTitle") : t("bookmarks.createTitle")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
-            {t("bookmarks.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="collection-name"
-            disabled={!name.trim() || name.trim() === collection?.name}
-            loading={save.isPending}
-          >
-            {collection ? t("bookmarks.saveName") : t("bookmarks.create")}
-          </Button>
-        </>
-      }
-    >
-      <form method="post" id="collection-name" onSubmit={onSubmit}>
-        <TextField
-          label={t("bookmarks.collectionName")}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={COLLECTION_NAME_MAX}
-          placeholder={t("bookmarks.collectionNamePlaceholder")}
-          autoFocus
-        />
-      </form>
-    </Dialog>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={collection ? t("bookmarks.renameTitle") : t("bookmarks.createTitle")}
+        cancelLabel={t("bookmarks.cancel")}
+        submitLabel={collection ? t("bookmarks.saveName") : t("bookmarks.create")}
+        submitProps={{ disabled: unchanged }}
+      >
+        <form.AppField name="name" validators={{ onChange: collectionNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="engagement"
+              label={t("bookmarks.collectionName")}
+              maxLength={COLLECTION_NAME_MAX}
+              placeholder={t("bookmarks.collectionNamePlaceholder")}
+              autoFocus
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule, webAddressRule } from "../text-rules";
 import { parseTags } from "./model";
 
 /**
@@ -54,3 +55,26 @@ export function spaceStartRule(now: number, maxDays: number) {
     ),
   );
 }
+
+export const HANGOUT_NAME_MAX = 40;
+
+/** A hangout's name: 1–40 characters on one line (`hangout_name`). */
+export const hangoutNameRule = textRule({
+  max: HANGOUT_NAME_MAX,
+  reason: "INVALID_NAME",
+  required: true,
+  pattern: NO_CONTROLS,
+});
+
+export const PIN_TEXT_MAX = 200;
+export const PIN_URL_MAX = 2000;
+
+/** The note pinned in a room. */
+export const pinTextRule = textRule({
+  max: PIN_TEXT_MAX,
+  reason: "INVALID_PIN",
+  pattern: NO_CONTROLS_BUT_BREAKS,
+});
+
+/** The link pinned in a room: none, or an http(s) address. */
+export const pinUrlRule = webAddressRule({ reason: "INVALID_PIN", maxBytes: PIN_URL_MAX });

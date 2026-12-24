@@ -1,13 +1,14 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { isGroup, peerOf } from "@tokuly/core/chat";
+import { POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
 import { povClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -43,69 +44,67 @@ export function PovRequestDialog({
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, capabilities } = useConversationContext();
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
   const peer = peerOf(conversation, me.id);
-
-  const request = async () => {
-    setSending(true);
-    try {
-      const response = await povClient().requestPov({
-        conversationId: conversation.id,
-        note: note.trim(),
-      });
-      if (response.message) storeCreated(queryClient, response.message);
-      useLive.getState().setOpenPov(conversation.id, response.request);
-      setNote("");
-      onOpenChange(false);
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSending(false);
-    }
-  };
+  const form = useAppForm({
+    defaultValues: { note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await povClient().requestPov({
+          conversationId: conversation.id,
+          note: value.note.trim(),
+        });
+        if (response.message) storeCreated(queryClient, response.message);
+        useLive.getState().setOpenPov(conversation.id, response.request);
+        onOpenChange(false);
+      } catch (error) {
+        showRefusal(formApi, error, { NOTE_TOO_LONG: "note" }, "chat");
+      }
+    },
+  });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("pov.requestTitle")}
-      description={
-        isGroup(conversation)
-          ? t("pov.requestLeadGroup", { hours: Math.round(capabilities.povAnswerSeconds / 3600) })
-          : t("pov.requestLead", {
-              name: nameOf({ user: peer }),
-              hours: Math.round(capabilities.povAnswerSeconds / 3600),
-            })
-      }
-      footer={
-        <Button onClick={request} loading={sending} icon={<Camera className="size-4" />}>
-          {t("pov.request")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("pov.requestTitle")}
+        description={
+          isGroup(conversation)
+            ? t("pov.requestLeadGroup", { hours: Math.round(capabilities.povAnswerSeconds / 3600) })
+            : t("pov.requestLead", {
+                name: nameOf({ user: peer }),
+                hours: Math.round(capabilities.povAnswerSeconds / 3600),
+              })
+        }
+        cancelLabel={false}
+        submitLabel={t("pov.request")}
+        submitProps={{ icon: <Camera className="size-4" /> }}
+        formClassName="flex flex-col gap-3"
+      >
         <div className="flex flex-wrap gap-2">
           {NOTE_IDEAS.map((idea) => (
             <button
               key={idea}
               type="button"
-              onClick={() => setNote(t(`pov.ideas.${idea}`))}
+              onClick={() => form.setFieldValue("note", t(`pov.ideas.${idea}`))}
               className="pressable sticker-sm rounded-full bg-surface px-3 py-1 text-sm font-bold"
             >
               {t(`pov.ideas.${idea}`)}
             </button>
           ))}
         </div>
-        <TextArea
-          label={t("pov.note")}
-          placeholder={t("pov.notePlaceholder")}
-          value={note}
-          maxLength={200}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        <form.AppField name="note" validators={{ onChange: povNoteRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="chat"
+              label={t("pov.note")}
+              placeholder={t("pov.notePlaceholder")}
+              maxLength={POV_NOTE_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

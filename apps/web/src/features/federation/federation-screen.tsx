@@ -1,19 +1,22 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type federation, toDate } from "@tokuly/api";
 import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
+import { remoteAccountRule } from "@tokuly/core/federation/rules";
 import { Check, Copy, Globe, KeyRound, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { copyAndSay } from "#/lib/clipboard";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
 import { RemoteAccountCard } from "./remote-account";
@@ -170,7 +173,6 @@ function AddressRow({ address }: { address: string }) {
 /** Finding accounts elsewhere by address, and the ones the caller follows. */
 function Following() {
   const { t } = useTranslation("federation");
-  const [text, setText] = useState("");
   const [address, setAddress] = useState("");
   const found = useQuery({
     ...federationQueries.account(federationClient, address),
@@ -178,42 +180,43 @@ function Following() {
   });
   const following = useInfiniteQuery(federationQueries.following(federationClient));
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
-  const find = () => {
-    const typed = text.trim();
-    if (isRemoteAddress(typed)) setAddress(normalizeAddress(typed));
-    else if (/^https?:\/\//.test(typed)) setAddress(typed);
-    else toast.error(reasonText("INVALID_ADDRESS", { namespace: "federation" }));
-  };
+  const form = useAppForm({
+    defaultValues: { account: "" },
+    onSubmit: ({ value }) => {
+      const typed = value.account.trim();
+      setAddress(isRemoteAddress(typed) ? normalizeAddress(typed) : typed);
+    },
+  });
+  const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
 
   return (
     <>
       <Group title={t("following.search")} lead={t("following.searchHint")}>
-        <form
-          method="post"
-          className="flex items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            find();
-          }}
-        >
-          <TextField
-            className="min-w-0 flex-1"
-            aria-label={t("following.search")}
-            placeholder={t("following.placeholder")}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          <Button
-            type="submit"
-            icon={<Search className="size-4" />}
-            disabled={!text.trim() || found.isFetching}
-          >
-            {t("following.find")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form>
+            <FieldRow className="flex items-end gap-2">
+              <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
+                {(field) => (
+                  <field.TextField
+                    className="min-w-0 flex-1"
+                    namespace="federation"
+                    aria-label={t("following.search")}
+                    placeholder={t("following.placeholder")}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                )}
+              </form.AppField>
+              <form.SubmitButton
+                icon={<Search className="size-4" />}
+                disabled={!typed || found.isFetching}
+              >
+                {t("following.find")}
+              </form.SubmitButton>
+            </FieldRow>
+          </form.Form>
+        </form.AppForm>
         {address && (
           <div className="mt-4">
             {found.isFetching ? (

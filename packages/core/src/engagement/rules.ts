@@ -1,4 +1,5 @@
 import * as v from "valibot";
+import { cleanText, codePoints, textRule } from "../text-rules";
 
 /**
  * The rule of a comment's text as the composer and the edit form check it
@@ -17,15 +18,10 @@ export const COMMENT_MAX = 1000;
 export const COMMENT_INPUT_MAX = COMMENT_MAX * 2 + 200;
 
 /** A comment's text as the server stores it (`text::clean`). */
-export function cleanComment(text: string): string {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .replace(/[^\P{Cc}\n]/gu, "")
-    .trim();
-}
+export const cleanComment = cleanText;
 
 /** How long a comment counts as, for the counter beside it. */
-export const commentLength = (text: string) => Array.from(cleanComment(text)).length;
+export const commentLength = (text: string) => codePoints(cleanComment(text));
 
 /** The text of a comment; empty is fine when it carries a stamp or an image. */
 export function commentTextRule(hasAttachment: boolean) {
@@ -33,7 +29,7 @@ export function commentTextRule(hasAttachment: boolean) {
     v.string(),
     v.transform(cleanComment),
     v.check((text) => text !== "" || hasAttachment, "COMMENT_EMPTY"),
-    v.check((text) => Array.from(text).length <= COMMENT_MAX, "COMMENT_TOO_LONG"),
+    v.check((text) => codePoints(text) <= COMMENT_MAX, "COMMENT_TOO_LONG"),
   );
 }
 
@@ -41,3 +37,56 @@ export function commentTextRule(hasAttachment: boolean) {
 export function commentRefusal(text: string, hasAttachment: boolean): string | undefined {
   return v.safeParse(commentTextRule(hasAttachment), text).issues?.[0]?.message;
 }
+
+/** The longest collection name the server takes. */
+export const COLLECTION_NAME_MAX = 50;
+
+/** A collection's name: one line of 1–50 characters (`collection_name`). */
+export const collectionNameRule = textRule({
+  max: COLLECTION_NAME_MAX,
+  reason: "COLLECTION_NAME_INVALID",
+  required: true,
+  stored: cleanText,
+});
+
+export const REPORT_TEXT_MAX = 1000;
+
+/** What someone adds to a report; `taken` characters of it go to what is attached. */
+export const reportTextRule = (taken = 0) =>
+  textRule({
+    max: REPORT_TEXT_MAX - taken,
+    reason: "REPORT_TEXT_TOO_LONG",
+    stored: cleanText,
+  });
+
+const BLOCKED_WORDS_MAX = 200;
+const BLOCKED_WORD_MAX = 50;
+
+/** Words that hold a comment for review, as typed: several at once, by commas or line breaks. */
+export const parseBlockedWords = (text: string) => [
+  ...new Set(
+    text
+      .split(/[,、\n]/)
+      .map(cleanText)
+      .filter(Boolean),
+  ),
+];
+
+/** Words to add to the `held` there are: each up to 50 characters, 200 in all. */
+export const blockedWordsRule = (held: readonly string[]) =>
+  v.pipe(
+    v.string(),
+    v.transform(parseBlockedWords),
+    v.check(
+      (words) =>
+        words.every((word) => codePoints(word) <= BLOCKED_WORD_MAX) &&
+        held.length + newWords(words, held).length <= BLOCKED_WORDS_MAX,
+      "BLOCKED_WORDS_INVALID",
+    ),
+  );
+
+/** Those of `words` that are not among `held`, whatever their case. */
+export const newWords = (words: readonly string[], held: readonly string[]) => {
+  const known = new Set(held.map((word) => word.toLowerCase()));
+  return words.filter((word) => !known.has(word.toLowerCase()));
+};

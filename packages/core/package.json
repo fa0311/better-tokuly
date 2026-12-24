@@ -15,6 +15,7 @@
     "./text/fold": "./src/text/fold.ts",
     "./format/bytes": "./src/format/bytes.ts",
     "./format/time-zone": "./src/format/time-zone.ts",
+    "./text-rules": "./src/text-rules.ts",
     "./errors": "./src/errors/index.ts",
     "./client-errors": "./src/client-errors/index.ts",
     "./client-errors/kinds": "./src/client-errors/kinds.ts",

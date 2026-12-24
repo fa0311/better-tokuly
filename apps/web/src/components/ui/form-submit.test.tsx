@@ -110,4 +110,25 @@ describe("sending a form", () => {
     expect(input("last").getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(input("last"));
   });
+
+  it("can be sent again after a refusal another field answers", async () => {
+    const send = vi.fn(async ({ first }: { first: string }) => {
+      if (first !== "allowed")
+        throw new ConnectError("taken", Code.AlreadyExists, { "x-tokuly-error": "LAST_TAKEN" });
+    });
+    act(() => root.render(<Names send={send} />));
+    type("first", "a");
+    type("last", "b");
+    await submit();
+    expect(input("last").getAttribute("aria-invalid")).toBe("true");
+    const button = host.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    expect(button.disabled).toBe(false);
+    type("first", "allowed");
+    await submit();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(input("last").getAttribute("aria-invalid")).not.toBe("true");
+    // A broken rule still turns it off.
+    type("last", "");
+    expect(button.disabled).toBe(true);
+  });
 });

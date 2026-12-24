@@ -175,7 +175,11 @@ test("a note goes into a clip from its menu and the clip lists it", async ({
 }) => {
   const author = await createAccount(request, "author");
   await agree(request, author);
-  const note = await post(request, author, { text: `e2e クリップしたいノート ${tag()}` });
+  // Said to be public: a new account's notes go to its followers (#2347).
+  const note = await post(request, author, {
+    text: `e2e クリップしたいノート ${tag()}`,
+    visibility: "VISIBILITY_PUBLIC",
+  });
   const name = `e2e あとで読む ${tag()}`;
 
   await page.goto(`/notes/${note.id}`);

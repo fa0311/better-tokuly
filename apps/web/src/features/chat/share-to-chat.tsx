@@ -3,8 +3,8 @@ import { type common, engagement } from "@tokuly/api";
 import { Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { messageClient } from "./api";
@@ -79,61 +79,53 @@ export function ShareToChat({ open, onOpenChange, share, title, onShared }: Shar
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const resolve = useResolveTargets();
+  // Beside the form's own values: a conversation is too deep a type for them.
   const [targets, setTargets] = useState<Target[]>([]);
-  const [note, setNote] = useState("");
-  const [sending, setSending] = useState(false);
   useEffect(() => {
-    if (open) return;
-    setTargets([]);
-    setNote("");
+    if (open) setTargets([]);
   }, [open]);
-
-  const submit = async () => {
-    setSending(true);
-    try {
-      const { sent, refusal } = await shareInto(queryClient, share, resolve(targets), note.trim());
-      if (refusal) toast.error(errorMessage(refusal));
-      if (sent.length > 0) {
-        toast.success(t("share.done", { count: sent.length }));
-        onShared?.(sent);
-        onOpenChange(false);
+  const form = useAppForm({
+    defaultValues: { note: "" },
+    onSubmit: async ({ value }) => {
+      try {
+        const to = resolve(targets);
+        const { sent, refusal } = await shareInto(queryClient, share, to, value.note.trim());
+        if (refusal) toast.error(errorMessage(refusal));
+        if (sent.length > 0) {
+          toast.success(t("share.done", { count: sent.length }));
+          onShared?.(sent);
+          onOpenChange(false);
+        }
+      } catch (error) {
+        toast.error(errorMessage(error));
       }
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSending(false);
-    }
-  };
+    },
+  });
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("share.title")}
-      description={title}
-      className="sm:h-[min(42rem,calc(100dvh-4rem))]"
-      footer={
-        <Button
-          onClick={submit}
-          loading={sending}
-          disabled={targets.length === 0}
-          icon={<Send className="size-4" />}
-        >
-          {t("share.send", { count: targets.length })}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <input
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder={t("share.note")}
-          aria-label={t("share.note")}
-          maxLength={500}
-          className="h-11 rounded-control border-2 border-line bg-surface px-4 text-[15px] outline-none placeholder:text-ink-faint focus:border-brand"
-        />
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("share.title")}
+        description={title}
+        className="sm:h-[min(42rem,calc(100dvh-4rem))]"
+        cancelLabel={false}
+        submitLabel={t("share.send", { count: targets.length })}
+        submitProps={{ disabled: targets.length === 0, icon: <Send className="size-4" /> }}
+        formClassName="flex flex-col gap-3"
+      >
+        <form.AppField name="note">
+          {(field) => (
+            <field.TextField
+              placeholder={t("share.note")}
+              aria-label={t("share.note")}
+              maxLength={500}
+            />
+          )}
+        </form.AppField>
         <TargetPicker selected={targets} onChange={setTargets} limit={MAX_TARGETS} />
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }
