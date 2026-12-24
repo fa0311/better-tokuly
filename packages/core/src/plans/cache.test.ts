@@ -137,3 +137,25 @@ describe("the answers to the caller's own changes", () => {
     expect(queryClient.getQueryData<plans.Plan>(planKeys.plan("p1"))?.title).toBe("edited");
   });
 });
+
+describe("a friend who becomes free", () => {
+  it("keeps what they take from the person, which the frame cannot say", () => {
+    const queryClient = new QueryClient();
+    const status = (note: string, more: object = {}) =>
+      create(plans.FreeStatusSchema, { user: { id: "aoi" }, note, ...more });
+    queryClient.setQueryData(planKeys.freeFriends, {
+      pages: [{ statuses: [status("", { reach: { messages: true, calls: true } })] }],
+      pageParams: [""],
+    });
+    applyPlansEvent(queryClient, {
+      case: "freeStatusChanged",
+      value: create(plans.FreeStatusChangedSchema, { userId: "aoi", status: status("カラオケ") }),
+    });
+    const board = queryClient.getQueryData<{ pages: { statuses: plans.FreeStatus[] }[] }>(
+      planKeys.freeFriends,
+    );
+    expect(board?.pages[0]?.statuses).toMatchObject([
+      { note: "カラオケ", reach: { messages: true, calls: true } },
+    ]);
+  });
+});

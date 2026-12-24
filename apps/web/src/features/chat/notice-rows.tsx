@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
+import { isGroup } from "@tokuly/core/chat";
 import { Phone, PhoneMissed, PhoneOff, Video } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { joinCall, startCall, useCallSession } from "./calls/session";
+import { CallAgain } from "./calls/call-again";
+import { joinCall, useCallSession } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
 import { callText, systemText } from "./preview";
 import { clock } from "./text";
@@ -95,15 +97,16 @@ export function CallCard({ message }: { message: chat.Message }) {
           {t("call.join")}
         </Button>
       )}
-      {canCall && !live && (
-        <Button
+      {!live && (
+        <CallAgain
+          conversationId={conversation.id}
+          video={call.video}
+          may={isGroup(conversation) ? canCall : Boolean(conversation.viewer?.reach?.calls)}
           size="sm"
-          variant="ghost"
           className="px-3"
-          onClick={() => void startCall(queryClient, conversation.id, call.video)}
         >
           {outgoing ? t("call.again") : t("call.back")}
-        </Button>
+        </CallAgain>
       )}
     </div>
   );

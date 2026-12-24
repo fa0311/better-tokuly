@@ -41,7 +41,7 @@ export interface Subjects {
   event: { id: string; community: string; at?: Point };
   /** By its handle. */
   community: { handle: string };
-  /** A group chat. */
+  /** A conversation as itself: a group chat, or the one a call was in. */
   group: { conversationId: string };
   /** Friends in one spot. */
   gathering: { id: string; memberIds: readonly string[] };
@@ -117,6 +117,8 @@ export interface Said {
     open: boolean;
     /** `Capabilities.calls_enabled`. */
     calls: Told;
+    /** The viewer is in another call, on this device. */
+    inCall?: boolean;
     /** Whether it holds as many people as a group can (`Capabilities.max_group_members`). */
     full: boolean;
   };
@@ -209,6 +211,8 @@ const near =
     return distance <= radius || { key: "map:rules.tooFar", distanceMeters: distance };
   };
 
+const BUSY: Reason = { key: "chat:call.toast.busy" };
+
 const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
   { id: "message", allowed: (said) => when(Boolean(said.reach?.messages)) },
@@ -217,7 +221,7 @@ const FRIEND: readonly Action<"friend">[] = [
     id: "call",
     allowed: (said) => {
       if (!said.reach?.calls) return "never";
-      return said.inCall ? { key: "chat:call.toast.busy" } : true;
+      return said.inCall ? BUSY : true;
     },
   },
   {
@@ -498,7 +502,11 @@ const COMMUNITY: readonly Action<"community">[] = [
 const GROUP: readonly Action<"group">[] = [
   { id: "message", path: ({ conversationId }) => `/chat/${seg(conversationId)}` },
   // `CallService/StartCall`; a call that already runs is joined.
-  { id: "call", allowed: ({ open, calls }) => when(open && calls !== false) },
+  {
+    id: "call",
+    allowed: ({ open, calls, inCall }) =>
+      !open || calls === false ? "never" : inCall ? BUSY : true,
+  },
   {
     // With the friends among its members, the others named: `CreatePlan` takes only friends.
     id: "plan",

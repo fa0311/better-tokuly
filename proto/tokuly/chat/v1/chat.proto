@@ -1396,6 +1396,10 @@ message Call {
   repeated CallParticipant participants = 12;
   // The CALL message in the conversation.
   string message_id = 13;
+  // Only in `ListCalls`: whether the caller may start a call in this
+  // conversation again (`StartCall`). In a direct one that is what
+  // `PersonReach.calls` says of the other person, without a reason either.
+  bool can_call_again = 14;
 }
 
 message CallParticipant {

@@ -107,6 +107,9 @@ message FreeStatus {
   google.protobuf.Timestamp created_at = 10;
   // Whether the caller already answered "あそぼ!".
   bool answered_by_me = 11;
+  // Whether the caller may message and call this friend. Unset on the
+  // caller's own status and in `FreeStatusChanged`, which goes to many.
+  tokuly.common.v1.PersonReach reach = 16;
 
   // The fields below are only filled for the owner.
   FreeAudience audience = 12;
@@ -164,6 +167,9 @@ message FreeAnswer {
   tokuly.common.v1.UserSummary user = 1;
   string message = 2;
   google.protobuf.Timestamp created_at = 3;
+  // Only in `ListFreeAnswers`: whether the caller may message and call whoever
+  // answered.
+  tokuly.common.v1.PersonReach reach = 4;
 }
 
 message AnswerFreeStatusRequest {

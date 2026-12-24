@@ -10,6 +10,8 @@ import {
   ACTIONS,
   AFTER,
   type Client,
+  callAgain,
+  messageTo,
   nextStep,
   offers,
   type Said,
@@ -312,6 +314,31 @@ describe("offers", () => {
     expect(
       friendSlot("call", { inCall: true, reach: { messages: true, calls: false } }),
     ).toBeUndefined();
+  });
+
+  it("lets somebody named inside something else be written to, by their reach alone", () => {
+    for (const client of CLIENTS) {
+      const to = (reach: Said["friend"]["reach"]) => messageTo(friend, reach, client);
+      expect(to({ messages: true, calls: false })).toMatchObject({ id: "message" });
+      // Refused, or not said: the same nothing.
+      expect(to({ messages: false, calls: false })).toBeUndefined();
+      expect(to(undefined)).toBeUndefined();
+      expect(messageTo(undefined, { messages: true, calls: true }, client)).toBeUndefined();
+    }
+    expect(all("friend", "aside").slots.map((slot) => slot.id)).toEqual(["message"]);
+  });
+
+  it("calls again only where a call may start, dimmed while the viewer is in another", () => {
+    for (const client of CLIENTS) {
+      expect(callAgain("c1", { may: false, inCall: false }, client)).toBeUndefined();
+      expect(callAgain("c1", { may: false, inCall: true }, client)).toBeUndefined();
+      const free = callAgain("c1", { may: true, inCall: false }, client);
+      expect(free).toMatchObject({ id: "call" });
+      expect(free?.dimmed).toBeUndefined();
+      expect(callAgain("c1", { may: true, inCall: true }, client)?.dimmed).toEqual({
+        key: "chat:call.toast.busy",
+      });
+    }
   });
 
   it("puts the same first actions of a friend in front wherever they are met", () => {

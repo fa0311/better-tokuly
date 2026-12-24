@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { plans, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
@@ -197,14 +198,16 @@ function Answers() {
                     {answer.message || compactAge(toMillis(answer.createdAt), now)}
                   </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  size="icon-sm"
-                  aria-label={t("free.friend.chat")}
-                  onClick={() => void openDirectChat(answer.user?.id ?? "")}
-                >
-                  <MessageCircle className="size-4" />
-                </Button>
+                {messageTo(answer.user, answer.reach, "web") && (
+                  <Button
+                    variant="secondary"
+                    size="icon-sm"
+                    aria-label={t("free.friend.chat")}
+                    onClick={() => void openDirectChat(answer.user?.id ?? "")}
+                  >
+                    <MessageCircle className="size-4" />
+                  </Button>
+                )}
                 <Button
                   size="icon-sm"
                   aria-label={t("free.friend.plan")}

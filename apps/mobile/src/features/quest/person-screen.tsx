@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { identity, isNotFound, type quest, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, questQueries, streakRuns, streakStatus } from "@tokuly/core/quest";
@@ -130,13 +131,15 @@ export function PersonScreen({ handle }: { handle: string }) {
               {t(`streaks.status.${status === "expiring" ? "expiringSoon" : status}`, { name })}
             </Text>
           </View>
-          <Button
-            size="sm"
-            icon={<MessageCircle size={16} color={colors["on-brand"]} />}
-            onPress={() => void chatWith(user.id)}
-          >
-            {t("streaks.message")}
-          </Button>
+          {messageTo(user, streak.reach, "app") && (
+            <Button
+              size="sm"
+              icon={<MessageCircle size={16} color={colors["on-brand"]} />}
+              onPress={() => void chatWith(user.id)}
+            >
+              {t("streaks.message")}
+            </Button>
+          )}
         </Card>
       )}
 

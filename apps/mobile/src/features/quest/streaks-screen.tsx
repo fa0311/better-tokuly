@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, quest, toMillis } from "@tokuly/api";
+import { messageTo } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
   formatDay,
@@ -337,18 +338,21 @@ function StreakRow({
           </Text>
         </View>
       )}
-      <View className="flex-row items-center justify-between gap-3">
+      {/* The button's height, with it or without. */}
+      <View className="min-h-9 flex-row items-center justify-between gap-3">
         <Text className={`text-xs font-bold ${expiring ? "" : "text-ink-faint"}`} style={ink}>
           {t("streaks.best", { count: streak.bestDays })}
         </Text>
-        <Button
-          size="sm"
-          variant={myMove ? "primary" : "secondary"}
-          icon={<MessageCircle size={16} color={myMove ? colors["on-brand"] : colors.ink} />}
-          onPress={() => void chatWith(friend.id)}
-        >
-          {myMove ? t("streaks.keepGoing") : t("streaks.message")}
-        </Button>
+        {messageTo(friend, streak.reach, "app") && (
+          <Button
+            size="sm"
+            variant={myMove ? "primary" : "secondary"}
+            icon={<MessageCircle size={16} color={myMove ? colors["on-brand"] : colors.ink} />}
+            onPress={() => void chatWith(friend.id)}
+          >
+            {myMove ? t("streaks.keepGoing") : t("streaks.message")}
+          </Button>
+        )}
       </View>
     </View>
   );

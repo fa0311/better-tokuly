@@ -33,6 +33,7 @@ const person = (id: string, role: community.MemberRole) =>
   create(community.MemberSchema, {
     user: { id, handle: `h_${id}`, displayName: `P ${id}` },
     role,
+    reach: { messages: id === "a", calls: false },
   });
 
 function server(
@@ -128,12 +129,14 @@ describe("a member's menu", () => {
     await fireEvent.press(await screen.findByTestId("member-more-h_a"));
     expect(screen.getByTestId("sheet-ban")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-role-moderator")).toBeNull();
+    expect(screen.getByTestId("sheet-message")).toBeOnTheScreen();
     for (const who of ["boss", "me"]) {
       await fireEvent.press(screen.getByTestId(`member-more-h_${who}`));
       expect(screen.getByTestId("sheet-profile")).toBeOnTheScreen();
       expect(screen.queryByTestId("sheet-ban")).toBeNull();
       expect(screen.queryByTestId("sheet-timeout")).toBeNull();
     }
+    // The last one opened is the person's own entry; neither they nor who takes none is written to.
     expect(screen.queryByTestId("sheet-message")).toBeNull();
   });
 

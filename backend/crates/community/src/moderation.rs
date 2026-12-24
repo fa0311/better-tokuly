@@ -352,8 +352,7 @@ impl Community {
         }
         tx.commit().await?;
         self.push_membership(community, user_id).await;
-        let user = tokuly_identity::summary(&self.core, user_id).await?;
-        Ok(updated.to_proto(user, true))
+        self.member_for(Some(actor), &updated, true).await
     }
 
     // ───────────────────────────── settings ─────────────────────────────

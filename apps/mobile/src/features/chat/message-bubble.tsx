@@ -24,7 +24,8 @@ import { StampImage } from "#/features/stamps/stamp-image";
 import { SERVER_URL } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
-import { joinCall, startCall, useCallSession } from "./calls/session";
+import { useCallAgain } from "./calls/call-again";
+import { joinCall, useCallSession } from "./calls/session";
 import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
 import { PovReplyFooter, PovRequestCard } from "./pov";
@@ -83,16 +84,22 @@ function CallCard({
   message,
   myId,
   canCall,
+  canCallAgain,
 }: {
   message: chat.Message;
   myId: string;
   canCall: boolean;
+  canCallAgain: boolean;
 }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const inCall = useCallSession((state) => state.active?.callId);
   const call = message.call;
+  const again = useCallAgain(message.conversationId, {
+    may: canCallAgain && call?.state === chat.CallState.ENDED,
+    video: Boolean(call?.video),
+  });
   if (!call) return null;
   const live = call.state !== chat.CallState.ENDED;
   const outgoing = call.startedById === myId;
@@ -143,15 +150,12 @@ function CallCard({
           {t("call.join")}
         </Button>
       )}
-      {canCall && !live && (
-        <Button
-          testID="call-again"
-          size="sm"
-          variant="ghost"
-          onPress={() => void startCall(queryClient, message.conversationId, call.video)}
-        >
-          {outgoing ? t("call.again") : t("call.back")}
-        </Button>
+      {again && (
+        <View className={again.dimmed ? "opacity-55" : undefined}>
+          <Button testID="call-again" size="sm" variant="ghost" onPress={again.start}>
+            {outgoing ? t("call.again") : t("call.back")}
+          </Button>
+        </View>
       )}
     </View>
   );
@@ -208,6 +212,7 @@ export function MessageBubble({
   readLabel,
   pending,
   canCall = false,
+  canCallAgain = false,
   onLongPress,
   onReact,
   onShowReactions,
@@ -224,8 +229,10 @@ export function MessageBubble({
   /** "既読" / "既読 3" for the viewer's own message, when someone read it. */
   readLabel?: string;
   pending?: PendingState;
-  /** Calls may be started or joined from this conversation. */
+  /** The calls of this conversation may be joined. */
   canCall?: boolean;
+  /** A call may be started in it (in a direct one, the other takes it). */
+  canCallAgain?: boolean;
   onLongPress(): void;
   onReact(emoji: string): void;
   /** A long press on a reaction: who reacted. */
@@ -239,7 +246,7 @@ export function MessageBubble({
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   if (message.kind === chat.MessageKind.CALL)
-    return <CallCard message={message} myId={myId} canCall={canCall} />;
+    return <CallCard message={message} myId={myId} canCall={canCall} canCallAgain={canCallAgain} />;
   if (message.kind === chat.MessageKind.POV_REQUEST)
     return <PovRequestCard message={message} myId={myId} />;
   if (!isBubble(message))
