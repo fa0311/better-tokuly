@@ -574,12 +574,16 @@ impl Dev {
     }
 
     /// Whether the mini app of application `app_id` signs `person` in (`account`): its approved
-    /// copy anybody, its draft only the owner in developer mode. Without a `person`: anybody at all.
+    /// copy anybody who lets it, its draft only the owner in developer mode. Without a `person`:
+    /// anybody at all. A sign-in stands on the person's grant, so one from before a takedown does
+    /// not come back when the mini app is approved again and the person was not asked yet.
     pub(crate) async fn signs_in(&self, app_id: Uuid, person: Option<Uuid>) -> AppResult<bool> {
         Ok(sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id
                 WHERE m.app_id = $1
-                  AND ($2 = ANY(m.live_scopes)
+                  AND (($2 = ANY(m.live_scopes)
+                        AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM dev_mini_app_grants g
+                             WHERE g.app_id = m.app_id AND g.user_id = $3 AND NOT g.draft AND $2 = ANY(g.scopes))))
                     OR ($2 = ANY(m.scopes) AND ($3::uuid IS NULL OR p.owner_id = $3)
                         AND EXISTS (SELECT 1 FROM dev_developer_modes d WHERE d.user_id = p.owner_id))))",
         )

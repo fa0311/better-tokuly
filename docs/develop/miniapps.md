@@ -6,7 +6,7 @@ through a message bridge.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `2411_dev_mini_app_decisions.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
 | Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
 | Web host | `apps/web/src/features/miniapps` (`/miniapps`, `/miniapps/<id>`, `/miniapps/<id>/about`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
@@ -20,6 +20,8 @@ through a message bridge.
 SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniApp─▶ approved (draft copied to live)
        ▲                                         │                   └▶ rejected (note to the owner)
        └──────────── any edit: a new revision, back to draft ◀───────┘
+       ▲                                                             TakeDownMiniApp
+       └──────────── any edit ◀── taken down (no live copy, reason to the owner) ◀── approved
 ```
 
 - A manifest is a name (1-30 characters), a line about it (up to 200 characters, may be empty), an
@@ -31,6 +33,18 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
 - Review pins the name, the line, icon, launch URL and scopes, not what the server at that URL serves: it
   can change its pages at any time, a fake sign-in form included. People report a mini app from
   its page's menu (`SUBJECT_TYPE_APP`); moderation takes the application down.
+- The console (`/admin/mini-apps`) has three lists: waiting, live and taken down (`ListMiniAppReviews`),
+  searched by name. Each shows what the mini app may be given in the words people agree to, marks a
+  scope an update adds, and has the last ten decisions with who made them. The owner reads each
+  reason, not who decided.
+- A moderator takes one mini app down (`TakeDownMiniApp`), with a reason. Nobody opens it, an update
+  under review is abandoned, what people granted it is withdrawn and its server's sign-ins end. The
+  owner is notified (`dev.mini_app_taken_down`) and may submit a changed manifest; approved again, it
+  asks people again, and no sign-in from before counts until they agree. A page that is open at that moment
+  stays until it is closed, and the server hands it nothing more. The application's other uses go on: taking down all of it is moderation's
+  (`SUBJECT_TYPE_APP`).
+- Decisions stay with the application (`dev_mini_app_decisions`): taking the mini app out and putting
+  it back does not clear them, nor the adults-only mark.
 - A mini app goes with its application: unusable while the application is disabled by moderation
   or its owner is suspended, deleted with it. The owner can take it out of Tokuly
   (`DeleteMiniApp`) unless moderation disabled the application.

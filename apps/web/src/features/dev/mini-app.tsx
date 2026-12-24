@@ -31,6 +31,7 @@ const STATE_TONE: Record<dev.MiniAppReviewState, string> = {
   [dev.MiniAppReviewState.IN_REVIEW]: "bg-sun text-[#17122b]",
   [dev.MiniAppReviewState.APPROVED]: "bg-lime text-[#17122b]",
   [dev.MiniAppReviewState.REJECTED]: "bg-danger/10 text-danger",
+  [dev.MiniAppReviewState.TAKEN_DOWN]: "bg-danger/10 text-danger",
 };
 
 /**
@@ -196,6 +197,9 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           </p>
           {state === dev.MiniAppReviewState.REJECTED && (
             <Notice tone="danger">{t("miniApp.rejected", { note: review.reviewNote })}</Notice>
+          )}
+          {state === dev.MiniAppReviewState.TAKEN_DOWN && (
+            <Notice tone="danger">{t("miniApp.takenDown", { note: review.reviewNote })}</Notice>
           )}
         </div>
       )}

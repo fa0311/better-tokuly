@@ -138,9 +138,17 @@ export default {
   miniApp: {
     title: "Mini app",
     lead: "Let this app's web page open inside Tokuly as a mini app. Send its card to a chat and everyone can open it right there. Staff review it before it goes live.",
-    states: { 0: "Draft", 1: "Draft", 2: "In review", 3: "Live", 4: "Not approved" },
+    states: {
+      0: "Draft",
+      1: "Draft",
+      2: "In review",
+      3: "Live",
+      4: "Not approved",
+      5: "Taken down",
+    },
     submittedAt: "Submitted",
     rejected: "Not approved: {{note}}. Fix it and submit it again.",
+    takenDown: "Staff took it down: {{note}}. Fix it and submit it for review again.",
     live: "Live launch URL",
     approvedAt: "Approved",
     share: "Share to a chat",

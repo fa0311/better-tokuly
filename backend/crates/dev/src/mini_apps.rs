@@ -1,14 +1,18 @@
 //! Mini apps (`dev_mini_apps`): an application's web page that people open
 //! inside Tokuly. `MiniAppService` is the owner's manifest and the person's
-//! grant; `MiniAppReviewService` is staff approving a manifest.
+//! grant; `MiniAppReviewService` is staff approving a manifest or taking a mini app down.
 //!
 //! What runs is the approved copy (`live_*`), taken from the draft at the
 //! moment of approval, so an edit is reviewed before anyone sees it. Only the
 //! owner opens the draft, in developer mode. The bridge itself runs in the clients (`docs/develop/miniapps.md`): the server keeps
 //! the manifest, its review and what each person granted.
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
+use sqlx::PgConnection;
 use tokuly_core::{
     db,
     outbound::{self, Localized, NotificationRequest},
@@ -34,6 +38,8 @@ const MAX_STORE_PAGE_SIZE: i64 = 30;
 const MAX_DESCRIPTION_LEN: usize = 200;
 /// Characters of a store search.
 const MAX_QUERY_LEN: usize = 50;
+/// Decisions on one mini app that staff see beside it.
+const DECISIONS_SHOWN: i64 = 10;
 const MODERATOR: &str = "moderator";
 
 /// The mini-app scopes: what the bridge may hand a mini app, in the words
@@ -197,6 +203,7 @@ impl MiniAppRow {
             "in_review" => MiniAppReviewState::MINI_APP_REVIEW_STATE_IN_REVIEW,
             "approved" => MiniAppReviewState::MINI_APP_REVIEW_STATE_APPROVED,
             "rejected" => MiniAppReviewState::MINI_APP_REVIEW_STATE_REJECTED,
+            "taken_down" => MiniAppReviewState::MINI_APP_REVIEW_STATE_TAKEN_DOWN,
             _ => MiniAppReviewState::MINI_APP_REVIEW_STATE_DRAFT,
         }
     }
@@ -247,6 +254,35 @@ impl MiniAppRow {
             ..Default::default()
         }
     }
+}
+
+/// The `LIKE` pattern of a search by name; `None` for no search.
+fn name_pattern(query: &str) -> AppResult<Option<String>> {
+    let query = query.trim();
+    ensure!(query.chars().count() <= MAX_QUERY_LEN, invalid, "QUERY_TOO_LONG", "a search is at most 50 characters");
+    Ok((!query.is_empty()).then(|| db::like_contains(&query.to_lowercase())))
+}
+
+/// Something staff decided about a mini app, as the record keeps it.
+struct Decision<'a> {
+    app_id: Uuid,
+    moderator: Uuid,
+    /// `dev_mini_app_decisions.kind`.
+    kind: &'static str,
+    name: &'a str,
+    launch_url: &'a str,
+    reason: &'a str,
+}
+
+#[derive(sqlx::FromRow)]
+struct DecisionRow {
+    app_id: Uuid,
+    kind: String,
+    name: String,
+    launch_url: String,
+    reason: String,
+    moderator_id: Option<Uuid>,
+    decided_at: Time,
 }
 
 /// The copy `manifest` of application `app_id`'s mini app, as it is opened.
@@ -382,6 +418,67 @@ impl Dev {
             .collect())
     }
 
+    /// Puts a decision on record, in the transaction that carries it out.
+    async fn record_decision(&self, tx: &mut PgConnection, decision: Decision<'_>) -> AppResult<()> {
+        sqlx::query(
+            "INSERT INTO dev_mini_app_decisions (app_id, kind, name, launch_url, reason, moderator_id) VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(decision.app_id)
+        .bind(decision.kind)
+        .bind(decision.name)
+        .bind(decision.launch_url)
+        .bind(decision.reason)
+        .bind(decision.moderator)
+        .execute(tx)
+        .await?;
+        Ok(())
+    }
+
+    /// The last decisions on each of `app_ids`, newest first, for staff.
+    async fn decisions_on(&self, app_ids: &[Uuid]) -> AppResult<HashMap<Uuid, Vec<MiniAppDecision>>> {
+        let rows: Vec<DecisionRow> = sqlx::query_as(
+            "SELECT d.app_id, d.kind, d.name, d.launch_url, d.reason, d.moderator_id, d.decided_at
+             FROM unnest($1::uuid[]) AS a (app_id)
+             CROSS JOIN LATERAL (SELECT * FROM dev_mini_app_decisions WHERE app_id = a.app_id
+                                 ORDER BY decided_at DESC, id DESC LIMIT $2) d
+             ORDER BY d.decided_at DESC, d.id DESC",
+        )
+        .bind(app_ids)
+        .bind(DECISIONS_SHOWN)
+        .fetch_all(&self.core.db)
+        .await?;
+        let moderators: Vec<Uuid> = rows.iter().filter_map(|row| row.moderator_id).collect();
+        let moderators = tokuly_identity::summaries(&self.core, &moderators).await?;
+        let mut decisions: HashMap<Uuid, Vec<MiniAppDecision>> = HashMap::new();
+        for row in rows {
+            let kind = match row.kind.as_str() {
+                "approved" => MiniAppDecisionKind::MINI_APP_DECISION_KIND_APPROVED,
+                "rejected" => MiniAppDecisionKind::MINI_APP_DECISION_KIND_REJECTED,
+                "taken_down" => MiniAppDecisionKind::MINI_APP_DECISION_KIND_TAKEN_DOWN,
+                "marked_adults_only" => MiniAppDecisionKind::MINI_APP_DECISION_KIND_MARKED_ADULTS_ONLY,
+                "unmarked_adults_only" => MiniAppDecisionKind::MINI_APP_DECISION_KIND_UNMARKED_ADULTS_ONLY,
+                _ => MiniAppDecisionKind::MINI_APP_DECISION_KIND_UNSPECIFIED,
+            };
+            decisions.entry(row.app_id).or_default().push(MiniAppDecision {
+                kind: kind.into(),
+                reason: row.reason,
+                name: row.name,
+                launch_url: row.launch_url,
+                moderator: row.moderator_id.and_then(|id| moderators.get(&id).cloned()).into(),
+                decided_at: opt_ts(Some(row.decided_at)),
+                ..Default::default()
+            });
+        }
+        Ok(decisions)
+    }
+
+    /// The review as staff see it: with what was decided before.
+    async fn review_for_staff(&self, app: &AppRow) -> AppResult<MiniAppReview> {
+        let review = self.review_for_owner(app).await?;
+        let decisions = self.decisions_on(&[app.id]).await?.remove(&app.id).unwrap_or_default();
+        Ok(MiniAppReview { decisions, ..review })
+    }
+
     /// Takes back everything `user_id` granted a mini app, both copies of it.
     async fn withdraw_grants(&self, app_id: Uuid, user_id: Uuid) -> AppResult<()> {
         sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2")
@@ -510,9 +607,14 @@ impl MiniAppService for Dev {
             // Looked up before the transaction: it reads through the pool.
             let icon = ImageChange::resolve(self, owner, req.icon_asset_id.as_deref()).await?;
             let mut tx = self.core.db.begin().await?;
-            // Any change is a new revision to review; a review under way is abandoned.
+            // Any change is a new revision to review; a review under way is abandoned. One that was
+            // taken out and put back has the mark staff gave it.
             sqlx::query(
-                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only) VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false))
+                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description, adults_only, marked_adults_only)
+                 VALUES ($1, $2, $3, $4, COALESCE($5, ''), COALESCE($6, false),
+                         COALESCE((SELECT kind = 'marked_adults_only' FROM dev_mini_app_decisions
+                                   WHERE app_id = $1 AND kind IN ('marked_adults_only', 'unmarked_adults_only')
+                                   ORDER BY decided_at DESC, id DESC LIMIT 1), false))
                  ON CONFLICT (app_id) DO UPDATE
                     SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), adults_only = COALESCE($6, dev_mini_apps.adults_only), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
@@ -763,17 +865,10 @@ impl MiniAppService for Dev {
             let user_id = ctx.require_session()?.user_id;
             // A search runs as the person types (debounced by the clients).
             self.limit_consent(user_id, "mini-app-store", 120).await?;
-            let query = request.query.trim();
-            ensure!(
-                query.chars().count() <= MAX_QUERY_LEN,
-                invalid,
-                "QUERY_TOO_LONG",
-                "a search is at most 50 characters"
-            );
+            let pattern = name_pattern(request.query)?;
             let page = Page::from_view(request.page.as_option(), MAX_STORE_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
             let (after_at, after_id) = after.unzip();
-            let pattern = (!query.is_empty()).then(|| db::like_contains(&query.to_lowercase()));
             let mut rows: Vec<MiniAppRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "{SELECT} WHERE live_name IS NOT NULL AND approved_at IS NOT NULL
                    AND ($1::text IS NULL OR lower(live_name) LIKE $1 ESCAPE '\\')
@@ -907,23 +1002,51 @@ impl MiniAppReviewService for Dev {
     ) -> ServiceResult<ListMiniAppReviewsResponse> {
         handle(async {
             ctx.require_role(MODERATOR)?;
+            let pattern = name_pattern(request.query)?;
+            // What is listed, the name it is shown and searched by, by when, and whether the oldest comes first.
+            let (listed, name, at, oldest_first) = match request.list.as_known().unwrap_or_default() {
+                MiniAppReviewList::MINI_APP_REVIEW_LIST_PUBLISHED => {
+                    ("live_name IS NOT NULL AND approved_at IS NOT NULL", "live_name", "approved_at", false)
+                }
+                MiniAppReviewList::MINI_APP_REVIEW_LIST_TAKEN_DOWN => {
+                    ("review_state = 'taken_down'", "name", "reviewed_at", false)
+                }
+                _ => ("review_state = 'in_review'", "name", "submitted_at", true),
+            };
+            let (after_sign, order) = if oldest_first { (">", "ASC") } else { ("<", "DESC") };
             let page = Page::from_view(request.page.as_option(), MAX_PAGE_SIZE);
             let after: Option<(Time, Uuid)> = page.decode()?;
             let (after_at, after_id) = after.unzip();
             let mut rows: Vec<MiniAppRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "{SELECT} WHERE review_state = 'in_review'
-                   AND ($1::timestamptz IS NULL OR (submitted_at, app_id) > ($1, $2))
-                 ORDER BY submitted_at, app_id LIMIT $3"
+                "{SELECT} WHERE {listed}
+                   AND ($1::text IS NULL OR lower({name}) LIKE $1 ESCAPE '\\')
+                   AND ($2::timestamptz IS NULL OR ({at}, app_id) {after_sign} ($2, $3))
+                 ORDER BY {at} {order}, app_id {order} LIMIT $4"
             )))
+            .bind(pattern)
             .bind(after_at)
             .bind(after_id)
             .bind(page.fetch())
             .fetch_all(&self.core.db)
             .await?;
-            let info = page.finish(&mut rows, |row| (row.submitted_at.unwrap_or_default(), row.app_id));
+            let info = page.finish(&mut rows, |row| {
+                let at = match at {
+                    "approved_at" => row.approved_at,
+                    "reviewed_at" => row.reviewed_at,
+                    _ => row.submitted_at,
+                };
+                (at.unwrap_or_default(), row.app_id)
+            });
             let app_ids: Vec<Uuid> = rows.iter().map(|row| row.app_id).collect();
             let mut apps = self.public_apps(&app_ids).await?;
-            let reviews = rows.iter().filter_map(|row| Some(row.to_review(apps.remove(&row.app_id)?))).collect();
+            let mut decisions = self.decisions_on(&app_ids).await?;
+            let reviews = rows
+                .iter()
+                .filter_map(|row| {
+                    let review = row.to_review(apps.remove(&row.app_id)?);
+                    Some(MiniAppReview { decisions: decisions.remove(&row.app_id).unwrap_or_default(), ..review })
+                })
+                .collect();
             ok(ListMiniAppReviewsResponse { reviews, page: info.into(), ..Default::default() })
         })
         .await
@@ -949,7 +1072,7 @@ impl MiniAppReviewService for Dev {
             self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
             // Only the revision the moderator read, and only while it waits.
-            let decided: Option<(String, Option<serde_json::Value>)> = sqlx::query_as(
+            let decided: Option<(String, String, Option<serde_json::Value>)> = sqlx::query_as(
                 "UPDATE dev_mini_apps SET review_state = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
                         review_note = $4, reviewed_by = $5, reviewed_at = now(),
                         live_name = CASE WHEN $3 THEN name ELSE live_name END,
@@ -960,7 +1083,7 @@ impl MiniAppReviewService for Dev {
                         live_adults_only = CASE WHEN $3 THEN adults_only ELSE live_adults_only END,
                         approved_at = CASE WHEN $3 THEN now() ELSE approved_at END
                  WHERE app_id = $1 AND revision = $2 AND review_state = 'in_review'
-                 RETURNING name, icon",
+                 RETURNING name, launch_url, icon",
             )
             .bind(app_id)
             .bind(request.revision)
@@ -969,9 +1092,12 @@ impl MiniAppReviewService for Dev {
             .bind(moderator)
             .fetch_optional(&mut *tx)
             .await?;
-            let (name, icon) = decided.ok_or_else(|| {
+            let (name, launch_url, icon) = decided.ok_or_else(|| {
                 AppError::precondition("REVIEW_OUTDATED", "the manifest changed or was decided since")
             })?;
+            let kind = if request.approve { "approved" } else { "rejected" };
+            let decision = Decision { app_id, moderator, kind, name: &name, launch_url: &launch_url, reason: &note };
+            self.record_decision(&mut tx, decision).await?;
             if request.approve
                 && let Ok(images) = self.images()
             {
@@ -1005,7 +1131,7 @@ impl MiniAppReviewService for Dev {
             .data(serde_json::json!({ "app_id": app_id, "approved": request.approve }));
             outbound::notify(&mut *tx, &notice).await?;
             tx.commit().await?;
-            ok(ReviewMiniAppResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
+            ok(ReviewMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -1027,16 +1153,19 @@ impl MiniAppReviewService for Dev {
             );
             self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
             let mut tx = self.core.db.begin().await?;
-            let changed: Option<String> = sqlx::query_scalar(
+            let changed: Option<(String, String)> = sqlx::query_as(
                 "UPDATE dev_mini_apps SET marked_adults_only = $2 WHERE app_id = $1 AND marked_adults_only <> $2
-                 RETURNING COALESCE(live_name, name)",
+                 RETURNING COALESCE(live_name, name), COALESCE(live_launch_url, launch_url)",
             )
             .bind(app_id)
             .bind(request.adults_only)
             .fetch_optional(&mut *tx)
             .await?;
             // Marked as it already is: nobody is told twice.
-            if let Some(name) = changed {
+            if let Some((name, launch_url)) = changed {
+                let kind = if request.adults_only { "marked_adults_only" } else { "unmarked_adults_only" };
+                let decision = Decision { app_id, moderator, kind, name: &name, launch_url: &launch_url, reason: "" };
+                self.record_decision(&mut tx, decision).await?;
                 let (title, body) = if request.adults_only {
                     (
                         Localized::new("ミニアプリが18歳以上向けになったよ", "Your mini app is now for adults only"),
@@ -1068,7 +1197,64 @@ impl MiniAppReviewService for Dev {
                 outbound::notify(&mut *tx, &notice).await?;
             }
             tx.commit().await?;
-            ok(MarkMiniAppResponse { review: self.review_for_owner(&app).await?.into(), ..Default::default() })
+            ok(MarkMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn take_down_mini_app(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, TakeDownMiniAppRequest>,
+    ) -> ServiceResult<TakeDownMiniAppResponse> {
+        handle(async {
+            let moderator = ctx.require_role(MODERATOR)?.user_id;
+            let app_id = parse_id(request.app_id)?;
+            let reason = clean_text(request.reason, 500, "REVIEW_NOTE_TOO_LONG", "the reason")?;
+            ensure!(!reason.is_empty(), invalid, "REVIEW_NOTE_REQUIRED", "say why it is taken down");
+            let app = self.find_app(app_id).await?.or_not_found("MINI_APP_NOT_FOUND", "mini app not found")?;
+            ensure!(app.owner_id != moderator, denied, "OWN_APP", "a mini app is taken down by somebody else than its owner");
+            self.core.cache.rate_limit(&format!("dev-mini-app-review:{app_id}"), 30, Duration::from_secs(3600)).await?;
+            let mut tx = self.core.db.begin().await?;
+            // A changed draft that waits is not reviewed any more either: its developer reads why first.
+            let taken: Option<(String, String)> = sqlx::query_as(
+                "WITH live AS (SELECT app_id, live_name, live_launch_url FROM dev_mini_apps
+                               WHERE app_id = $1 AND live_name IS NOT NULL FOR UPDATE)
+                 UPDATE dev_mini_apps m
+                 SET review_state = 'taken_down', review_note = $2, reviewed_by = $3, reviewed_at = now(), submitted_at = NULL,
+                     live_name = NULL, live_description = NULL, live_icon = NULL, live_launch_url = NULL, live_scopes = NULL,
+                     live_adults_only = false, approved_at = NULL
+                 FROM live WHERE m.app_id = live.app_id
+                 RETURNING live.live_name, live.live_launch_url",
+            )
+            .bind(app_id)
+            .bind(&reason)
+            .bind(moderator)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let (name, launch_url) = taken.or_not_found("MINI_APP_NOT_FOUND", "no approved mini app")?;
+            // Approved again, it asks people again. Its sign-ins end with the grants (`signs_in`).
+            sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND NOT draft")
+                .bind(app_id)
+                .execute(&mut *tx)
+                .await?;
+            if let Ok(images) = self.images() {
+                images.release(&mut tx, &live_icon_holder(app_id)).await?;
+            }
+            let decision =
+                Decision { app_id, moderator, kind: "taken_down", name: &name, launch_url: &launch_url, reason: &reason };
+            self.record_decision(&mut tx, decision).await?;
+            let notice = NotificationRequest::new(
+                app.owner_id,
+                "dev.mini_app_taken_down",
+                Localized::new("ミニアプリの公開が止められたよ", "Your mini app was taken down"),
+                Localized::new(format!("「{name}」: {reason}"), format!("\"{name}\": {reason}")),
+                format!("/developers/apps/{app_id}"),
+            )
+            .data(serde_json::json!({ "app_id": app_id }));
+            outbound::notify(&mut *tx, &notice).await?;
+            tx.commit().await?;
+            ok(TakeDownMiniAppResponse { review: self.review_for_staff(&app).await?.into(), ..Default::default() })
         })
         .await
     }

@@ -1,36 +1,75 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { miniAppKeys } from "@tokuly/core/miniapps";
+import { useStore } from "@tanstack/react-form";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { toMillis } from "@tokuly/api";
+import { miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
+import { Ban } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
+import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
+import { Tabs } from "#/components/ui/tabs";
 import { useStaffAccess } from "#/features/admin";
 import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { type dev, NS, reviewClient } from "./api";
-import { AppIcon } from "./parts";
+import { dev, localized, miniAppClient, NS, reviewClient } from "./api";
+import { AppIcon, SearchBox } from "./parts";
+import { REVIEW_LISTS, type ReviewList } from "./review-lists";
+
+const LIST: Record<ReviewList, dev.MiniAppReviewList> = {
+  waiting: dev.MiniAppReviewList.WAITING,
+  published: dev.MiniAppReviewList.PUBLISHED,
+  "taken-down": dev.MiniAppReviewList.TAKEN_DOWN,
+};
 
 /**
- * The staff console's mini-app review: manifests waiting, longest first.
- * A decision names the revision it was made on; one the owner changed since
- * comes back as outdated and is read again. Nobody decides on their own app.
+ * The staff console's mini apps: manifests waiting for review, longest first,
+ * the ones people can open, and the ones taken down. A decision names the
+ * revision it was made on; one the owner changed since comes back as outdated
+ * and is read again. Nobody decides on their own app.
  */
-export function ReviewScreen() {
+export function ReviewScreen({ list }: { list: ReviewList }) {
   const { t } = useTranslation(NS);
   const access = useStaffAccess();
+  const navigate = useNavigate();
+  const [text, setText] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(text.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [text]);
   return (
     <Page title={t("review.title")} width="full">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto flex max-w-3xl flex-col gap-4">
         {access.moderator ? (
-          <Queue />
+          <>
+            <Tabs
+              items={REVIEW_LISTS.map((value) => ({ value, label: t(`review.lists.${value}`) }))}
+              value={list}
+              onChange={(next) =>
+                void navigate({
+                  to: "/admin/mini-apps",
+                  search: { list: next === "waiting" ? undefined : next },
+                  replace: true,
+                  resetScroll: false,
+                })
+              }
+            />
+            <SearchBox value={text} onChange={setText} />
+            <List list={list} query={query} />
+          </>
         ) : (
           <EmptyState emoji="🔐" title={t("review.gateTitle")} body={t("review.gateBody")} />
         )}
@@ -39,38 +78,190 @@ export function ReviewScreen() {
   );
 }
 
-function Queue() {
+function List({ list, query }: { list: ReviewList; query: string }) {
   const { t } = useTranslation(NS);
   const queue = useInfiniteQuery({
-    queryKey: miniAppKeys.queue,
+    queryKey: [...miniAppKeys.queue, list, query],
     queryFn: ({ pageParam }) =>
-      reviewClient().listMiniAppReviews({ page: { limit: 20, cursor: pageParam } }),
+      reviewClient().listMiniAppReviews({
+        list: LIST[list],
+        query,
+        page: { limit: 20, cursor: pageParam },
+      }),
     initialPageParam: "",
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
+    // While a new search is on its way the last results of this list stay.
+    placeholderData: (previous, of) => (of?.queryKey[2] === list ? previous : undefined),
   });
   if (queue.isPending) return <Skeleton className="h-48" />;
   if (queue.isError)
     return <LoadFailed error={queue.error} retry={() => void queue.refetch()} namespace={NS} />;
   const reviews = queue.data.pages.flatMap((page) => page.reviews);
-  if (reviews.length === 0)
+  if (reviews.length === 0) {
+    if (query) return <EmptyState emoji="🔍" title={t("store.noMatch")} />;
+    if (list !== "waiting") return <EmptyState emoji="✨" title={t(`review.none.${list}`)} />;
     return <EmptyState emoji="🎉" title={t("review.emptyTitle")} body={t("review.emptyBody")} />;
+  }
   return (
     <div className="flex flex-col gap-4">
       {reviews.map((review) => (
-        <ReviewCard key={`${review.appId}:${review.revision}`} review={review} />
+        <ReviewCard key={`${review.appId}:${review.revision}`} review={review} list={list} />
       ))}
       <LoadMore query={queue} />
     </div>
   );
 }
 
-function ReviewCard({ review }: { review: dev.MiniAppReview }) {
+/** One mini app: the copy the list is about (the draft that waits, or the one people open), and what to do with it. */
+function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewList }) {
   const { t } = useTranslation(NS);
-  const queryClient = useQueryClient();
   const me = useMe();
-  const draft = review.draft;
+  const manifest = list === "published" ? review.live : review.draft;
+  const before = list === "waiting" ? review.live : undefined;
   const owner = review.app?.owner;
   const own = owner?.id === me?.user?.id;
+  if (!manifest) return null;
+  return (
+    <Card className="flex flex-col gap-3 p-4" data-testid="mini-app-review">
+      <div className="flex items-center gap-3">
+        <AppIcon icon={manifest.icon} name={manifest.name} className="size-12" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-black">
+            <EmojiText text={manifest.name} />
+          </p>
+          <p className="flex items-center gap-1.5 truncate text-sm text-ink-soft">
+            {owner && <Avatar user={owner} size="xs" />}
+            {handleOf({ user: owner })} · <EmojiText text={review.app?.name ?? ""} />
+          </p>
+        </div>
+        {before && <Chip>{t("review.update")}</Chip>}
+      </div>
+      <dl className="grid gap-3 text-sm">
+        <div>
+          <dt className="text-xs font-bold text-ink-faint">{t("review.launchUrl")}</dt>
+          <dd className="font-mono text-xs break-all">{manifest.launchUrl}</dd>
+          {before && before.launchUrl !== manifest.launchUrl && (
+            <dd className="font-mono text-xs break-all text-ink-faint line-through">
+              {before.launchUrl}
+            </dd>
+          )}
+        </div>
+        {manifest.description && (
+          <div>
+            <dt className="text-xs font-bold text-ink-faint">{t("review.description")}</dt>
+            <dd className="text-ink-soft">
+              <EmojiText text={manifest.description} />
+            </dd>
+          </div>
+        )}
+        <div>
+          <dt className="mb-1 text-xs font-bold text-ink-faint">{t("review.scopes")}</dt>
+          <dd>
+            <Permissions scopes={manifest.scopes} before={before?.scopes} />
+          </dd>
+        </div>
+      </dl>
+      {list !== "taken-down" && <AdultsOnlyRow review={review} manifest={manifest} own={own} />}
+      {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
+      {own ? (
+        <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
+          {t("review.own")}
+        </p>
+      ) : list === "waiting" ? (
+        <Decide review={review} />
+      ) : list === "published" ? (
+        <TakeDown appId={review.appId} name={manifest.name} />
+      ) : null}
+    </Card>
+  );
+}
+
+/** What a mini app may be given, in the words people agree to; `before` marks what the approved copy did not ask for. */
+function Permissions({ scopes, before }: { scopes: string[]; before?: string[] }) {
+  const { t } = useTranslation(NS);
+  const words = useQuery(miniAppQueries.scopes(miniAppClient));
+  if (scopes.length === 0) return t("about.noGrants");
+  return (
+    <ul className="flex flex-col gap-1.5" data-testid="review-permissions">
+      {scopes.map((scope) => (
+        <li
+          key={scope}
+          className="flex items-start justify-between gap-3 rounded-2xl bg-surface-2 px-3 py-2"
+        >
+          <span className="min-w-0">
+            <span className="block font-mono text-xs font-bold">{scope}</span>
+            <span className="block min-h-5">
+              {localized(words.data?.find((known) => known.scope === scope)?.description)}
+            </span>
+          </span>
+          {before && !before.includes(scope) && (
+            <Chip className="shrink-0 bg-sun text-[#17122b]">{t("review.newScope")}</Chip>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AdultsOnlyRow({
+  review,
+  manifest,
+  own,
+}: {
+  review: dev.MiniAppReview;
+  manifest: dev.MiniAppManifest;
+  own: boolean;
+}) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  const mark = useMutation({
+    mutationFn: (adultsOnly: boolean) =>
+      reviewClient().markMiniApp({ appId: review.appId, adultsOnly }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: miniAppKeys.queue }),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
+  });
+  return (
+    <div className="rounded-2xl border-2 border-line">
+      <SwitchRow
+        label={t("review.adultsOnly")}
+        hint={t(manifest.adultsOnly ? "review.adultsOnlyByDeveloper" : "review.adultsOnlyHint")}
+        checked={manifest.adultsOnly || (mark.isPending ? mark.variables : review.markedAdultsOnly)}
+        disabled={own || manifest.adultsOnly || mark.isPending}
+        onChange={(on) => mark.mutate(on)}
+      />
+    </div>
+  );
+}
+
+/** What staff decided on this one before, newest first. */
+function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
+  const { t } = useTranslation(NS);
+  return (
+    <section className="text-sm">
+      <h3 className="mb-1 text-xs font-bold text-ink-faint">{t("review.decisions")}</h3>
+      <ul className="flex flex-col gap-1.5" data-testid="review-decisions">
+        {decisions.map((decision) => (
+          <li key={`${decision.decidedAt?.seconds}:${decision.decidedAt?.nanos}`}>
+            <span className="font-bold">{t(`review.kinds.${decision.kind}`)}</span>{" "}
+            <span className="text-xs text-ink-soft">
+              {decision.decidedAt && compactAge(toMillis(decision.decidedAt))}
+              {decision.moderator && ` · ${handleOf({ user: decision.moderator })}`}
+            </span>
+            {decision.reason && (
+              <span className="block break-words text-ink-soft">{decision.reason}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const NOTE_REASONS = { REVIEW_NOTE_REQUIRED: "note", REVIEW_NOTE_TOO_LONG: "note" } as const;
+
+function Decide({ review }: { review: dev.MiniAppReview }) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
   const form = useAppForm({
     defaultValues: { note: "", decision: "approve" as "approve" | "decline" },
     onSubmit: async ({ value, formApi }) => {
@@ -84,115 +275,108 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
         });
         toast.success(t(approve ? "review.approved" : "review.rejected"));
       } catch (error) {
-        showRefusal(
-          formApi,
-          error,
-          { REVIEW_NOTE_REQUIRED: "note", REVIEW_NOTE_TOO_LONG: "note" },
-          NS,
-        );
+        showRefusal(formApi, error, NOTE_REASONS, NS);
       }
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
     },
   });
-  const mark = useMutation({
-    mutationFn: (adultsOnly: boolean) =>
-      reviewClient().markMiniApp({ appId: review.appId, adultsOnly }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: miniAppKeys.queue }),
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  if (!draft) return null;
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="mini-app-review">
-      <div className="flex items-center gap-3">
-        <AppIcon icon={draft.icon} name={draft.name} className="size-12" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-black">
-            <EmojiText text={draft.name} />
-          </p>
-          <p className="flex items-center gap-1.5 truncate text-sm text-ink-soft">
-            {owner && <Avatar user={owner} size="xs" />}
-            {handleOf({ user: owner })} · <EmojiText text={review.app?.name ?? ""} />
-          </p>
-        </div>
-        {review.live && <Chip>{t("review.update")}</Chip>}
-      </div>
-      <dl className="grid gap-2 text-sm">
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("review.launchUrl")}</dt>
-          <dd className="font-mono text-xs break-all">{draft.launchUrl}</dd>
-          {review.live && review.live.launchUrl !== draft.launchUrl && (
-            <dd className="font-mono text-xs break-all text-ink-faint line-through">
-              {review.live.launchUrl}
-            </dd>
+    <form.AppForm>
+      <form.Form className="flex flex-col gap-3">
+        <form.AppField name="note" validators={{ onChange: reviewNoteRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace={NS}
+              label={t("review.note")}
+              hint={t("review.noteHint")}
+              maxLength={REVIEW_NOTE_MAX}
+            />
           )}
+        </form.AppField>
+        <div className="flex flex-wrap gap-2">
+          <form.SubmitButton name="decision" value="approve">
+            {t("review.approve")}
+          </form.SubmitButton>
+          <form.Subscribe selector={(state) => state.values.note.trim() === ""}>
+            {(empty) => (
+              <form.SubmitButton
+                name="decision"
+                value="decline"
+                variant="secondary"
+                disabled={empty}
+              >
+                {t("review.reject")}
+              </form.SubmitButton>
+            )}
+          </form.Subscribe>
         </div>
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("review.scopes")}</dt>
-          <dd>
-            {draft.scopes.length === 0
-              ? t("review.noScopes")
-              : draft.scopes.map((scope) => (
-                  <Chip key={scope} className="mr-1.5 font-mono">
-                    {scope}
-                  </Chip>
-                ))}
-          </dd>
-        </div>
-        {draft.description && (
-          <div>
-            <dt className="text-xs font-bold text-ink-faint">{t("review.description")}</dt>
-            <dd className="text-ink-soft">
-              <EmojiText text={draft.description} />
-            </dd>
-          </div>
-        )}
-      </dl>
-      <div className="rounded-2xl border-2 border-line">
-        <SwitchRow
-          label={t("review.adultsOnly")}
-          hint={t(draft.adultsOnly ? "review.adultsOnlyByDeveloper" : "review.adultsOnlyHint")}
-          checked={draft.adultsOnly || (mark.isPending ? mark.variables : review.markedAdultsOnly)}
-          disabled={own || draft.adultsOnly || mark.isPending}
-          onChange={(on) => mark.mutate(on)}
-        />
-      </div>
-      {own ? (
-        <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
-          {t("review.own")}
-        </p>
-      ) : (
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+function TakeDown({ appId, name }: { appId: string; name: string }) {
+  const { t } = useTranslation(NS);
+  const { t: tc } = useTranslation("common");
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const form = useAppForm({
+    defaultValues: { note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await reviewClient().takeDownMiniApp({ appId, reason: value.note.trim() });
+        setOpen(false);
+        toast.success(t("review.takenDown"));
+      } catch (error) {
+        showRefusal(formApi, error, NOTE_REASONS, NS);
+      }
+      await queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
+    },
+  });
+  const sending = useStore(form.store, (state) => state.isSubmitting);
+  return (
+    <>
+      <Button
+        variant="secondary"
+        icon={<Ban className="size-4" />}
+        className="self-start"
+        onClick={() => setOpen(true)}
+      >
+        {t("review.takeDown")}
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        dismissible={!sending}
+        title={t("review.takeDownTitle", { name })}
+        description={t("review.takeDownLead")}
+      >
         <form.AppForm>
-          <form.Form className="flex flex-col gap-3">
+          <form.Form className="flex flex-col gap-4">
             <form.AppField name="note" validators={{ onChange: reviewNoteRule }}>
               {(field) => (
                 <field.TextArea
                   namespace={NS}
-                  label={t("review.note")}
-                  hint={t("review.noteHint")}
+                  label={t("review.takeDownReason")}
                   maxLength={REVIEW_NOTE_MAX}
                 />
               )}
             </form.AppField>
-            <div className="flex flex-wrap gap-2">
-              <form.SubmitButton name="decision" value="approve">
-                {t("review.approve")}
-              </form.SubmitButton>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={sending}>
+                {tc("actions.cancel")}
+              </Button>
               <form.Subscribe selector={(state) => state.values.note.trim() === ""}>
                 {(empty) => (
-                  <form.SubmitButton
-                    name="decision"
-                    value="decline"
-                    variant="secondary"
-                    disabled={empty}
-                  >
-                    {t("review.reject")}
+                  <form.SubmitButton variant="danger" disabled={empty}>
+                    {t("review.takeDown")}
                   </form.SubmitButton>
                 )}
               </form.Subscribe>
             </div>
           </form.Form>
         </form.AppForm>
-      )}
-    </Card>
+      </Dialog>
+    </>
   );
 }
