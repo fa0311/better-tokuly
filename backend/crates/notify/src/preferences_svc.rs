@@ -16,9 +16,9 @@ const MAX_MUTES_PAGE_SIZE: i64 = 100;
 
 /// Mutes or unmutes `muted_user_id` for `user_id` as of `at`. Used by the
 /// RPCs (`at` = now) and by the consumer that mirrors the social domain's
-/// friend preference (`at` = the event's time). A change older than the one
-/// the row reflects is ignored, so the latest change wins whatever order
-/// they are handled in. Returns whether the state flipped.
+/// friend preference (`at` = when the event was committed). A change older
+/// than the one the row reflects is ignored: the two have no order with each
+/// other, and an event may be redriven. Returns whether the state flipped.
 pub(crate) async fn set_mute_state<'e, E: PgExecutor<'e>>(
     executor: E,
     user_id: Uuid,

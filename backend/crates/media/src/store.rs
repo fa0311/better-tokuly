@@ -26,7 +26,11 @@ use aws_sdk_s3::{
 use bytes::Bytes;
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use sha2::{Digest as _, Sha256};
-use tokuly_core::{config::Config, prelude::*, storage::Bucket};
+use tokuly_core::{
+    config::Config,
+    prelude::*,
+    storage::{Bucket, body_failed, request_failed},
+};
 
 /// `Cache-Control` of everything written to the media bucket, and what the
 /// edge sends for it (`infra/caddy/Caddyfile`; a test keeps them equal).
@@ -202,7 +206,7 @@ impl Presigner {
             .content_length(content_length)
             .presigned(presigning(ttl)?)
             .await
-            .map_err(|e| s3_err("presign put", e))?;
+            .map_err(|e| request_failed("presign put", e))?;
         Ok(request.uri().to_owned())
     }
 
@@ -225,7 +229,7 @@ impl Presigner {
             .content_length(content_length)
             .presigned(presigning(ttl)?)
             .await
-            .map_err(|e| s3_err("presign part", e))?;
+            .map_err(|e| request_failed("presign part", e))?;
         Ok(request.uri().to_owned())
     }
 
@@ -254,7 +258,7 @@ impl Presigner {
             .response_content_language("und")
             .presigned(presigning(ttl)?)
             .await
-            .map_err(|e| s3_err("presign get", e))?;
+            .map_err(|e| request_failed("presign get", e))?;
         Ok(request.uri().to_owned())
     }
 }
@@ -274,8 +278,8 @@ impl OriginalStore {
             .range(format!("bytes=0-{}", max_bytes.saturating_sub(1)))
             .send()
             .await
-            .map_err(|e| s3_err("ranged get", e))?;
-        let data = out.body.collect().await.map_err(|e| s3_err("read", e))?;
+            .map_err(|e| request_failed("ranged get", e))?;
+        let data = out.body.collect().await.map_err(|e| body_failed("read", e))?;
         Ok(data.into_bytes())
     }
 
@@ -311,7 +315,7 @@ impl OriginalStore {
                     .body(body)
                     .send()
                     .await
-                    .map_err(|e| s3_err("upload part", e))?;
+                    .map_err(|e| request_failed("upload part", e))?;
                 parts.push((number, part.e_tag().unwrap_or_default().to_owned()));
                 offset += length;
             }
@@ -327,10 +331,17 @@ impl OriginalStore {
 
     /// Lowercase hex SHA-256 of an object, computed while streaming it.
     pub async fn sha256(&self, key: &str) -> AppResult<String> {
-        let out = self.client.get_object().bucket(&self.bucket).key(key).send().await.map_err(|e| s3_err("get", e))?;
+        let out = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(|e| request_failed("get", e))?;
         let mut body = out.body;
         let mut hasher = Sha256::new();
-        while let Some(chunk) = body.try_next().await.map_err(|e| s3_err("read", e))? {
+        while let Some(chunk) = body.try_next().await.map_err(|e| body_failed("read", e))? {
             hasher.update(&chunk);
         }
         Ok(hex::encode(hasher.finalize()))

@@ -11,7 +11,7 @@
 //! | `identity.user.deleted` | their documents are removed for good, their search history is deleted |
 //! | `admin.content.removed` | the moderated subject's document is removed |
 //!
-//! Events arrive at least once and in no guaranteed order. Every effect is
+//! Events arrive at least once, and in order only per key. Every effect is
 //! versioned by the event's ID (see [`crate::registry`]) or is a statement
 //! of current state, so handling an event twice or late changes nothing.
 use tokuly_core::{

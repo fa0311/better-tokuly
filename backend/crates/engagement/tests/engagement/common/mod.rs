@@ -510,7 +510,13 @@ impl Ctx {
 
     /// Hands engagement an event that happened at `at`.
     pub async fn deliver_at(&self, topic: &str, data: serde_json::Value, at: chrono::DateTime<chrono::Utc>) {
-        let event = Event { id: Uuid::now_v7(), topic: topic.to_owned(), actor_id: None, occurred_at: at, data };
+        let event = Event {
+            id: tokuly_testkit::event_id_at(at),
+            topic: topic.to_owned(),
+            actor_id: None,
+            occurred_at: at,
+            data,
+        };
         self.engagement.handle_event(event).await.unwrap_or_else(|error| panic!("{topic} handler failed: {error}"));
     }
 

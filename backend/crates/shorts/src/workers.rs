@@ -12,10 +12,11 @@
 //! | job `shorts.catch_up` | 5 min | [`Shorts::reconcile`]: missed processing results |
 //! | job `shorts.housekeeping` | 1 h | [`Shorts::housekeeping`] |
 //!
-//! # Events arrive at least once, and not always in order
+//! # Events arrive at least once, and in order only per key
 //!
-//! Every handler gives the same result when its event comes twice, late,
-//! or after the row it is about is gone. Three kinds of handler:
+//! Every handler gives the same result when its event comes twice, late
+//! (redriven, or about another entity than the one it crosses with), or after
+//! the row it is about is gone. Three kinds of handler:
 //!
 //! - *State the truth.* Where the current state can be read, the event is
 //!   only a hint that it changed: a ban or its lifting reads the account,
@@ -276,7 +277,7 @@ impl Shorts {
                 let change: ChannelSubscribed = event.data()?;
                 self.on_subscription_changed(change.user_id, change.channel_id, event.topic == CHANNEL_SUBSCRIBED).await
             }
-            REACTION_CHANGED => self.on_reaction_changed(event.data()?, event.occurred_at).await,
+            REACTION_CHANGED => self.on_reaction_changed(event.data()?, event.committed_at()).await,
             COMMENT_PUBLISHED => self.on_comment_published(event.data()?).await,
             REPORT_CREATED => self.on_report_created(event.data()?, event.occurred_at).await,
             REINDEX_REQUESTED => {

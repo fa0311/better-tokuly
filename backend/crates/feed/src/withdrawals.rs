@@ -22,12 +22,13 @@
 //!   question can be answered again under the same ID, so nothing is
 //!   remembered about it.
 //!
-//! Events are not ordered and can arrive twice. The latest change per
-//! subject is remembered (`feed_subject_changes`) for as long as events can
-//! still arrive late: an entry stored afterwards gets the same treatment,
-//! and an older change delivered after a newer one is ignored (ordered by
-//! the producer's own `changed_at` where it gives one, taken after it
-//! locked the content, otherwise by the event's time). A subject that is
+//! Events about one subject arrive in the order they were committed, but one
+//! can arrive twice, or late because it was redriven. The latest change per
+//! subject is remembered (`feed_subject_changes`) for as long as that can
+//! happen: an entry stored afterwards gets the same treatment, and an older
+//! change delivered after a newer one is ignored (compared by the producer's
+//! own `changed_at` where it gives one, taken after it locked the content,
+//! otherwise by when the event was committed). A subject that is
 //! gone stays gone.
 use tokuly_core::{events::Event, prelude::*};
 use tokuly_proto::common::SubjectType;
@@ -59,7 +60,7 @@ pub struct Rule {
     /// The payload field naming the content's owner (for audience changes).
     pub owner_field: Option<&'static str>,
     /// The payload field holding when the change was made (RFC 3339), where
-    /// the event's own time could put two racing changes in the wrong order.
+    /// the producer gives it.
     pub time_field: Option<&'static str>,
     pub change: fn(&Event) -> Option<Change>,
 }
@@ -185,7 +186,7 @@ pub struct SubjectChange {
     pub subject_id: Uuid,
     pub owner_id: Option<Uuid>,
     pub change: Change,
-    /// When the change was made: the producer's `time_field`, or the event's time.
+    /// When the change was made: the producer's `time_field`, or when the event was committed.
     pub changed_at: Time,
 }
 
@@ -210,7 +211,7 @@ pub fn subject_change(event: &Event) -> Option<SubjectChange> {
             .time_field
             .and_then(|field| event.data.get(field))
             .and_then(|value| serde_json::from_value::<Time>(value.clone()).ok())
-            .unwrap_or(event.occurred_at),
+            .unwrap_or_else(|| event.committed_at()),
     })
 }
 

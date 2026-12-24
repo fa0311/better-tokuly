@@ -97,7 +97,7 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "{{ $labels.consumer }} is held up by the event {{ $labels.event }} ({{ $labels.topic }})"
-          description: "This event fails and is tried again; every later event of partition {{ $labels.partition }} of this consumer waits for it. The worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
+          description: "This event fails and is tried again; every later event of partition {{ $labels.partition }} of this consumer waits for it. It is held this long only when something it needs (the database, the search engine) does not answer or its handler hangs: the worker's log has the error. After about twenty minutes of retries it goes to the dead letters and the rest moves on."
       - alert: DeadLetters
         expr: max(tokuly_dead_letters) > 0
         for: 10m

@@ -8,9 +8,9 @@
 //! the hashtag affinity of the for-you feed. The like *count* does not come
 //! from the copy but from engagement's `counter_changed` callback.
 //!
-//! The copy is kept from events, which arrive at least once and not always
-//! in order. Each row remembers the time of the latest change it has seen,
-//! and a change older than that is ignored; a like taken back stays as a
+//! The copy is kept from events. Those of one short arrive in the order they
+//! were committed, except one that was redriven. Each row remembers when the
+//! latest change it has seen was committed, and an older one is ignored; a like taken back stays as a
 //! row (`liked = false`) for a week so that the like it undid cannot
 //! arrive late and resurrect it.
 //!
@@ -182,9 +182,9 @@ impl Shorts {
     }
 
     /// Follows a like given or taken back in the engagement domain at `at`
-    /// (the event's time). A change older than the latest one already seen
-    /// for this user and short is ignored, so events may arrive twice or
-    /// out of order. A like of a short that no longer exists is ignored.
+    /// (when the event was committed). A change older than the latest one
+    /// already seen for this user and short is ignored, so an event may
+    /// arrive twice or be redriven. A like of a short that no longer exists is ignored.
     /// Returns whether the copy changed.
     pub async fn mirror_like(&self, user_id: Uuid, short_id: Uuid, liked: bool, at: Time) -> AppResult<bool> {
         let changed = sqlx::query(

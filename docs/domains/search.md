@@ -140,7 +140,7 @@ administrator called `SearchAdminService.Reindex`; the domain owning `kind`
 republishes all its public documents.
 
 Consumed (durable consumer `search`; every effect is versioned by the event's
-ID or states the current truth, so duplicates and reordering change nothing;
+ID or states the current truth, so duplicates and redriven events change nothing;
 an unreadable payload is logged and acknowledged):
 
 - `search.changed` — the document is stored in or removed from the registry.

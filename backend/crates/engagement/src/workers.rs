@@ -87,11 +87,11 @@ impl Engagement {
             }
             FRIEND_PREFS_CHANGED => {
                 let changed: FriendPrefsChanged = event.data()?;
-                self.on_mute_changed(changed.user_id, changed.friend_id, changed.muted, event.occurred_at).await
+                self.on_mute_changed(changed.user_id, changed.friend_id, changed.muted, event.committed_at()).await
             }
             MUTE_CHANGED => {
                 let changed: MuteChanged = event.data()?;
-                self.on_mute_changed(changed.user_id, changed.muted_user_id, changed.muted, event.occurred_at).await
+                self.on_mute_changed(changed.user_id, changed.muted_user_id, changed.muted, event.committed_at()).await
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,

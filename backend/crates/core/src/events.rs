@@ -10,18 +10,22 @@
 //! Events with the same [`Key`] reach each consumer in the order their
 //! transactions committed, one at a time, across every instance of it:
 //!
-//! - the outbox numbers its rows (`seq`), and one relay at a time publishes
-//!   them in that order;
+//! - the outbox numbers its rows (`seq`) while their transaction commits, one
+//!   transaction at a time (the trigger `outbox_order`), and one relay at a
+//!   time publishes them in that order;
 //! - the subject is `evt.<partition>.<topic>`, the partition a function of the
 //!   key ([`PARTITIONS`]);
 //! - a consumer is one JetStream consumer per partition, each with a single
 //!   event in flight. An event that fails holds its partition until it is
 //!   handled or buried ([`crate::dead_letters`]).
 //!
-//! The order is as good as the lock behind the key: it holds for transactions
-//! that serialize on the keyed entity (they lock or update its row). It ends
-//! for an event that was buried and redriven: that one arrives late, so a
-//! handler that must be right even then compares with what it knows.
+//! The order is that of the commits, whatever the transactions locked. What an
+//! event *says* fits that order only when the producer locked the entity
+//! before it read what it reports.
+//!
+//! The order ends for an event that was buried and redriven: that one arrives
+//! late. A handler that must be right even then keeps [`Event::committed_at`]
+//! of the last change it applied and leaves out an older one.
 //!
 //! Topics are dotted lowercase names `<domain>.<entity>.<verb>`, e.g.
 //! `social.friend.accepted`. The payload is JSON; the producing crate exposes
@@ -61,8 +65,9 @@ pub const PARTITIONS: u8 = 16;
 /// What an event is about, for the order it is handed out in: events with the
 /// same key arrive in the order their transactions committed.
 ///
-/// The key is the entity whose row the emitting transaction locks or updates;
-/// a transaction that serializes on nothing can promise no order. The kind
+/// The key is the entity the event is about, whose row the emitting
+/// transaction locks or updates, so that what it reports is still so when it
+/// commits. The kind
 /// names that entity (`"note"`, `"user"`): every producer of a topic uses the
 /// same one, which `crates/server/tests/server/event_keys.rs` checks against the table in
 /// `docs/develop/backend/cross-domain.md`. Only the ID is stored.
@@ -100,15 +105,37 @@ impl Key {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Event {
+    /// A UUIDv7 made while the transaction committed: of two events the one
+    /// that committed later has the higher ID, as far as the clock of the
+    /// database server never goes back.
     pub id: Uuid,
     pub topic: String,
     /// The user who caused the event, when there is one.
     pub actor_id: Option<Uuid>,
+    /// When the transaction began. It may have waited for a lock since, so
+    /// this does not say which of two events came first
+    /// ([`Self::committed_at`] does); it says since when, at the latest, what
+    /// the event reports may be out of date.
     pub occurred_at: DateTime<Utc>,
     pub data: serde_json::Value,
 }
 
 impl Event {
+    /// When the transaction committed, read from the ID: what to compare to
+    /// tell which of two events of a key is the later one, also when one of
+    /// them was redriven. An ID that holds no time (not a UUIDv7) gives
+    /// `occurred_at`.
+    pub fn committed_at(&self) -> DateTime<Utc> {
+        if self.id.get_version_num() != 7 {
+            return self.occurred_at;
+        }
+        // 48 bits of milliseconds, the version, then 12 bits that PostgreSQL
+        // fills with the fraction of the millisecond.
+        let bits = self.id.as_u128();
+        let (millis, fraction) = ((bits >> 80) as i64, (bits >> 64) as i64 & 0xfff);
+        DateTime::from_timestamp_micros(millis * 1_000 + fraction * 1_000 / 4_096).unwrap_or(self.occurred_at)
+    }
+
     /// Deserializes the payload into the consumer's view of it. One that does
     /// not fit is an error no retry cures ([`AppError::is_permanent`]).
     pub fn data<T: DeserializeOwned>(&self) -> AppResult<T> {
@@ -233,6 +260,23 @@ mod tests {
         assert_eq!(partition(id("ffffffff-ffff-ffff-ffff-ffffffffffff"), event), 15);
         assert_eq!(partition(None, event), 5, "without a key: the event's own");
         assert_eq!(subject(None, event, "notes.note.created"), "evt.5.notes.note.created");
+    }
+
+    #[test]
+    fn an_event_knows_when_it_committed() {
+        let began = DateTime::from_timestamp(1_000, 0).unwrap();
+        let event = |id: &str| Event {
+            id: id.parse().unwrap(),
+            topic: "notes.note.created".into(),
+            actor_id: None,
+            occurred_at: began,
+            data: serde_json::Value::Null,
+        };
+        let micros = |id: &str| event(id).committed_at().timestamp_micros();
+        assert_eq!(micros("0197a3b2-7c1d-7000-8a4b-3c5d6e7f8090"), 0x0197_a3b2_7c1d * 1_000);
+        assert_eq!(micros("0197a3b2-7c1d-7800-8a4b-3c5d6e7f8090"), 0x0197_a3b2_7c1d * 1_000 + 500);
+        assert_eq!(micros("0197a3b2-7c1d-7fff-8a4b-3c5d6e7f8090"), 0x0197_a3b2_7c1d * 1_000 + 999);
+        assert_eq!(event("f47ac10b-58cc-4372-a567-0e02b2c3d479").committed_at(), began, "no time in it");
     }
 
     #[test]

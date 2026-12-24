@@ -61,7 +61,7 @@ pub async fn retention_lock() -> tokio::sync::MutexGuard<'static, ()> {
 
 pub fn event_at(topic: &str, data: impl Serialize, occurred_at: DateTime<Utc>) -> Event {
     Event {
-        id: Uuid::now_v7(),
+        id: tokuly_testkit::event_id_at(occurred_at),
         topic: topic.to_owned(),
         actor_id: None,
         occurred_at,

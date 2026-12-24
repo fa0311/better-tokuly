@@ -67,7 +67,12 @@ impl Mailer {
             .subject(subject)
             .multipart(MultiPart::alternative_plain_html(text.to_owned(), html.to_owned()))
             .map_err(|e| AppError::internal(anyhow::anyhow!("mail build: {e}")))?;
-        transport.send(message).await.map_err(|e| AppError::internal(anyhow::anyhow!("mail send: {e}")))?;
+        transport.send(message).await.map_err(|e| {
+            // Refused for good, or never sent: not the server being away.
+            let own = e.is_permanent() || e.is_client();
+            let source = anyhow::Error::new(e).context("mail send");
+            if own { AppError::internal(source) } else { AppError::outage(source) }
+        })?;
         Ok(())
     }
 }

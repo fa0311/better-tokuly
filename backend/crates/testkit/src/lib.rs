@@ -61,13 +61,25 @@ pub use models_process::ModelsProcess;
 pub use process::Process;
 pub use queries::count_queries;
 use serde::{Serialize, de::DeserializeOwned};
-use tokuly_core::{Core, auth::ClientMeta, events::Event, validation::RequestChecks};
+use tokuly_core::{
+    Core,
+    auth::ClientMeta,
+    events::{self, Event, Key},
+    validation::RequestChecks,
+};
 use tokuly_identity::{Identity, IdentityConfig, UserRow};
 pub use tokuly_proto::realtime::ServerFrame;
 use tokuly_proto::{RealtimeEvent, common::SubjectType};
 use tower::ServiceExt as _;
 use uuid::Uuid;
 pub use warned::Warned;
+
+/// The ID of an event whose transaction committed at `at`: what a consumer
+/// tells the later of two events by (`Event::committed_at`).
+pub fn event_id_at(at: chrono::DateTime<chrono::Utc>) -> Uuid {
+    let seconds = u64::try_from(at.timestamp()).expect("testkit: a time after 1970");
+    Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, seconds, at.timestamp_subsec_nanos()))
+}
 
 /// A private prefix for resources owned by the calling test's module
 /// (`tokuly_test_<started>_<id>`), suitable for keys in a shared service.
@@ -546,6 +558,27 @@ impl TestApp {
         rows.into_iter()
             .map(|(id, topic, actor_id, data, occurred_at)| Event { id, topic, actor_id, occurred_at, data })
             .collect()
+    }
+
+    /// Two events of one key whose transactions cross: the one of `last`
+    /// begins and writes its event first and commits last. Returned as the
+    /// relay hands them out.
+    pub async fn crossing(
+        &self,
+        key: Key,
+        first: (&str, serde_json::Value),
+        last: (&str, serde_json::Value),
+    ) -> [Event; 2] {
+        let mut early = self.core.db.begin().await.expect("testkit: begin");
+        events::emit(&mut *early, last.0, key, None, &last.1).await.expect("testkit: emit");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let mut late = self.core.db.begin().await.expect("testkit: begin");
+        events::emit(&mut *late, first.0, key, None, &first.1).await.expect("testkit: emit");
+        late.commit().await.expect("testkit: commit");
+        early.commit().await.expect("testkit: commit");
+        let mut found = self.events("").await;
+        found.retain(|event| [&first, &last].iter().any(|(topic, data)| event.topic == *topic && event.data == *data));
+        found.try_into().unwrap_or_else(|found: Vec<Event>| panic!("testkit: {} events, not two", found.len()))
     }
 
     /// Whether `subject.deleted` is in the outbox for this subject (`id`:
