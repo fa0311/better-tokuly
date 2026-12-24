@@ -6,6 +6,12 @@
 //! rung is the source's own size (capped), and the standard rungs below it
 //! follow.
 
+/// The ladder's version, kept with every video (`media_assets.ladder_version`;
+/// 0 is any from before versions were kept). Raise it when videos should look
+/// or cost different from now on: `tokuly reprocess` finds by it what was made
+/// before (`crate::remake`).
+pub const VERSION: i32 = 1;
+
 /// Length of an HLS segment; every rung has a keyframe at each multiple.
 pub const SEGMENT_SECONDS: u32 = 4;
 

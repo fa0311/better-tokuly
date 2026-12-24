@@ -1,14 +1,8 @@
 import type Hls from "hls.js";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { createHls, loadHls, playsHlsItself, useVideoSource } from "#/lib/hls";
+import { type QualityLevel, qualityLevels } from "./levels";
 import { scriptUrl } from "./media-url";
-
-/** One rung of the quality ladder, as the menu lists it. */
-export interface QualityLevel {
-  /** Index in the stream's level list (what `setLevel` takes). */
-  index: number;
-  height: number;
-}
 
 /** Everything the controls show about the media element. */
 export interface MediaState {
@@ -230,15 +224,11 @@ export function useMediaEngine(
         // Back online after a dropped connection: pick the stream up again (unless the player is gone by then).
         resumeLoading = () => hls.current === player && player.startLoad();
         player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
-          patch({
-            levels: player.levels
-              .map((level, index) => ({ index, height: level.height }))
-              .filter((level) => level.height > 0),
-          });
+          patch({ levels: qualityLevels(player.levels, -1) });
           begin();
         });
         player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, data) =>
-          patch({ playingLevel: data.level }),
+          patch({ playingLevel: data.level, levels: qualityLevels(player.levels, data.level) }),
         );
         player.on(HlsPlayer.Events.ERROR, (_event, data) => {
           if (!data.fatal) return;

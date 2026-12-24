@@ -342,15 +342,6 @@ impl Ffmpeg {
         listing.lines().any(|line| line.split_whitespace().nth(1) == Some(name))
     }
 
-    /// `-threads N` for encoders and filters, when a limit is configured.
-    pub fn thread_args(&self) -> Vec<String> {
-        if self.threads == 0 {
-            Vec::new()
-        } else {
-            vec!["-threads".into(), self.threads.to_string(), "-filter_threads".into(), self.threads.to_string()]
-        }
-    }
-
     fn spawn_error(binary: &Path, error: std::io::Error) -> ProcessError {
         ProcessError::transient(format!("cannot run {} (is ffmpeg installed and on PATH?): {error}", binary.display()))
     }

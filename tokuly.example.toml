@@ -629,9 +629,16 @@
 # (TOKULY_MEDIA_X264_PRESET; console; restart: api, worker, media, models)
 # x264_preset = "medium"
 
-# Adds an AV1 rendition of the top rung (smaller files, slower encode).
+# Gives large videos an AV1 ladder beside the H.264 one, for the players that take it: the same
+# picture in about 60% of the bytes. It is made once the video plays and when no upload waits, on
+# the card if that encodes AV1 and by libsvtav1 otherwise.
 # (TOKULY_MEDIA_AV1; console; restart: api, worker, media, models)
-# av1 = false
+# av1 = true
+
+# The videos `TOKULY_MEDIA_AV1` is about: those whose best rendition has a short side above this
+# many pixels. 0 is every video.
+# (TOKULY_MEDIA_AV1_ABOVE; console; restart: api, worker, media, models)
+# av1_above = 1080
 
 # Longest long-form video (`ASSET_PURPOSE_VIDEO`) accepted, in hours. The other purposes have fixed
 # limits (`recipe::max_duration_seconds`).
