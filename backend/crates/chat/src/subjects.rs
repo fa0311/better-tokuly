@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use connectrpc::ErrorCode;
 use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
@@ -64,7 +65,7 @@ pub(crate) fn register_invites(chat: &Chat) {
 
 /// `SUBJECT_TYPE_GROUP_INVITE`: an invite to a group, by its code, for the
 /// card of a link to it. It shows what the invite's page shows and to the
-/// same people: nothing to whoever it would not let in, with no word on why.
+/// same people: nothing to whoever it would not let in.
 struct InviteSubjects {
     chat: Chat,
 }
@@ -74,7 +75,14 @@ impl SubjectResolver for InviteSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (invite_id, group) = match self.chat.invite_seen_by(viewer, id).await {
             Ok((invite_id, group, _)) => (invite_id, group),
-            Err(error) if error.is_not_found() => return Ok(None),
+            Err(error)
+                if matches!(
+                    error.code,
+                    ErrorCode::NotFound | ErrorCode::PermissionDenied | ErrorCode::FailedPrecondition
+                ) =>
+            {
+                return Ok(None);
+            }
             Err(error) => return Err(error),
         };
         Ok(Some(SubjectInfo {

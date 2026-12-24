@@ -26,10 +26,11 @@ writing assistant and Tokuly Bot.
     messages, not who made it. So the picture counts as open content from the first link on
     ([screening](media.md#screening)): one that may not be shown to everyone refuses the link, and a new picture is
     refused while a link works.
-  - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
-    unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
-    the reach policy (`Action::JoinGroup`), which asks each member's own setting `group_joins_from` (everyone, or
-    friends of friends). A block with an ordinary member refuses nothing, as when a
+  - A full group says so (`TOO_MANY_MEMBERS`, or `TOO_MANY_JOIN_REQUESTS` when too many wait for approval), and so
+    does a removal (`REMOVED_FROM_GROUP`). `INVITE_INVALID` is the one answer for an unknown, ended or used-up code, a
+    block with a manager or with the invite's creator, or the reach policy (`Action::JoinGroup`), which asks each
+    member's own setting `group_joins_from` (everyone, or friends of friends). A block with an ordinary member refuses
+    nothing, as when a
     friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
   - With `join_approval` people wait until a manager lets them in; the wait holds one use, given back when it ends.
     Declining is silent: the page says "waiting" to whoever asked, also once the link has ended, and withdrawing

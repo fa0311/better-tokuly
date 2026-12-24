@@ -40,8 +40,8 @@ service FriendService {
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FRIEND_SELF, USER_BLOCKED
   // (the caller blocked the target), ALREADY_FRIENDS,
   // FRIEND_REQUESTS_RESTRICTED (the target's privacy, or an adult asking a
-  // minor who is no friend of a friend), FRIEND_LIMIT_REACHED,
-  // TOO_MANY_PENDING_REQUESTS, MESSAGE_TOO_LONG, RATE_LIMITED, REQUEST_CHANGED
+  // minor who is no friend of a friend), FRIEND_LIMIT_REACHED (the caller's),
+  // THEIR_FRIEND_LIMIT_REACHED, TOO_MANY_PENDING_REQUESTS, MESSAGE_TOO_LONG, RATE_LIMITED, REQUEST_CHANGED
   // (aborted: the other side withdrew their request at the same moment; retry).
   rpc SendFriendRequest(SendFriendRequestRequest) returns (SendFriendRequestResponse);
   // Withdraws a request the caller sent, named by its ID or by the person it
@@ -50,7 +50,8 @@ service FriendService {
   rpc CancelFriendRequest(CancelFriendRequestRequest) returns (CancelFriendRequestResponse);
   // Accepts or declines a request addressed to the caller. Declining is
   // silent: the sender keeps seeing the request as pending.
-  // Errors: REQUEST_NOT_FOUND, FRIEND_LIMIT_REACHED.
+  // Errors: REQUEST_NOT_FOUND, FRIEND_LIMIT_REACHED (the caller's),
+  // THEIR_FRIEND_LIMIT_REACHED.
   rpc RespondFriendRequest(RespondFriendRequestRequest) returns (RespondFriendRequestResponse);
   // Pending requests in one direction, newest first.
   rpc ListFriendRequests(ListFriendRequestsRequest) returns (ListFriendRequestsResponse);
@@ -689,8 +690,7 @@ message GetMapViewsResponse {
 // blocked the caller looks like one that does not exist (USER_NOT_FOUND), and
 // a block ends follows and follow requests in both directions.
 service FollowService {
-  // Follows a user, or asks to when their account is locked. A locked account
-  // never refuses: a request it does not take looks like one that waits.
+  // Follows a user, or asks to when their account is locked.
   // Following someone already followed (or asking again) returns the current
   // state.
   // Errors: MISSING_TARGET, USER_NOT_FOUND, CANNOT_FOLLOW_SELF, USER_BLOCKED

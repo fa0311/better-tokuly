@@ -191,15 +191,16 @@ describe("the page an invite opens", () => {
     expect(screen.queryByTestId("group-invite-join")).toBeNull();
   });
 
-  it("says the one thing it says of any link that does not work", async () => {
+  it.each([
+    ["INVITE_INVALID", Code.NotFound, "この招待は使えないみたい"],
+    ["TOO_MANY_MEMBERS", Code.FailedPrecondition, "メンバーがいっぱいだよ"],
+    ["REMOVED_FROM_GROUP", Code.PermissionDenied, "このグループから外されているよ"],
+  ])("says why a link lets them in no more: %s", async (reason, code, text) => {
     server({
-      previewGroupInvite: new ConnectError(
-        "no",
-        Code.NotFound,
-        new Headers({ "x-tokuly-error": "INVITE_INVALID" }),
-      ),
+      previewGroupInvite: new ConnectError("no", code, new Headers({ "x-tokuly-error": reason })),
     });
     await show(<GroupInviteScreen code="abc" />);
     expect(await screen.findByTestId("group-invite-invalid")).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 });
