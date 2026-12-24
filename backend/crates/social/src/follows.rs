@@ -12,10 +12,9 @@
 //!   is silent: the requester keeps seeing it as pending. Unlocking drops the
 //!   declined ones and has a job approve those still waiting, in batches
 //!   ([`Social::approve_waiting`]), where the reach policy lets each through.
-//! - Who may follow is the reach policy's (the person's own setting, and no
-//!   unknown adult of a minor). A locked account says nothing of it: the
-//!   request is stored declined, so it looks like any request nobody answers.
-//!   An account that is not locked refuses with one reason for both.
+//! - Who may follow, or ask to, is the reach policy's: the person's own
+//!   setting. An account it keeps out is told so (`FOLLOW_NOT_ALLOWED`),
+//!   whether the other account is locked or not.
 //! - Blocks: a block ends follows and requests in both directions and keeps
 //!   new ones out; to the blocked user the blocker does not exist.
 //! - Lists and counts show active accounts only and leave out people in a
@@ -303,10 +302,9 @@ impl Social {
         core.cache.rate_limit(&format!("follow-day:{follower}"), 1000, 24 * HOUR).await?;
         // Following and unfollowing again must not become a way to ping someone.
         core.cache.rate_limit(&format!("follow-pair:{follower}:{followee}"), 10, 24 * HOUR).await?;
-        // Whether a follow or a request may reach them is the reach policy's:
-        // their own setting, or an unknown adult and a minor. Asked before the
-        // transaction (it reads through the pool), answered below.
+        // Their own setting. Asked before the transaction (it reads through the pool).
         let welcome = reach::may(core, Some(follower), followee, reach::Action::Follow).await?;
+        ensure!(welcome, denied, "FOLLOW_NOT_ALLOWED", "this account does not take follows from you");
         let sender = users::summary(core, follower).await?;
 
         let mut tx = core.db.begin().await?;
@@ -337,30 +335,15 @@ impl Social {
         );
         let name = people::name_of(&sender);
         let locked = is_locked(&mut *tx, followee).await?;
-        // One answer for the setting and for age: either alone would tell
-        // which it was, and so who is a minor.
-        ensure!(welcome || locked, denied, "FOLLOW_NOT_ALLOWED", "this account does not take follows from you");
-
         if locked {
-            // A request that may not reach them is declined as it arrives: who
-            // asked sees it wait, as with every request to a locked account
-            // that is not answered, and the followee never hears of it.
             let request: RequestRow = sqlx::query_as(
-                "INSERT INTO follow_requests (follower_id, followee_id, declined_at)
-                 VALUES ($1, $2, CASE WHEN $3 THEN NULL ELSE now() END)
+                "INSERT INTO follow_requests (follower_id, followee_id) VALUES ($1, $2)
                  RETURNING id, follower_id, followee_id, created_at",
             )
             .bind(follower)
             .bind(followee)
-            .bind(welcome)
             .fetch_one(&mut *tx)
             .await?;
-            if !welcome {
-                tx.commit().await?;
-                return Ok(FollowOutcome::Requested(
-                    self.follow_requests_to_proto(follower, vec![request]).await?.remove(0),
-                ));
-            }
             events::emit(
                 &mut *tx,
                 FOLLOW_REQUESTED,
@@ -1038,8 +1021,8 @@ impl Social {
 
     /// Approves the requests waiting for `user_id` since before they
     /// unlocked, a batch at a time; returns how many. Only those the reach
-    /// policy would let through today: one of an unknown adult to a minor,
-    /// from before the policy, stays for its owner to decide. Ends early when
+    /// policy would let through today; the others stay for their owner to
+    /// decide. Ends early when
     /// the account is locked again: what is left then waits for its owner.
     /// Safe to repeat: an approved request is gone.
     pub async fn approve_waiting(&self, user_id: Uuid) -> AppResult<usize> {

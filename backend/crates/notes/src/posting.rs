@@ -375,9 +375,6 @@ pub(crate) struct Mentioned {
     pub user_id: Uuid,
     /// The handle as written in the text, lowercased.
     pub handle: String,
-    /// Whether the mention reaches them: they are told, and it is among their
-    /// mentions. The author is not told when it does not.
-    pub reached: bool,
 }
 
 impl Mentioned {
@@ -397,15 +394,13 @@ pub(crate) async fn save_mentions(
     }
     let people: Vec<Uuid> = mentioned.iter().map(|person| person.user_id).collect();
     let handles: Vec<&str> = mentioned.iter().map(|person| person.handle.as_str()).collect();
-    let reached: Vec<bool> = mentioned.iter().map(|person| person.reached).collect();
     sqlx::query(
-        "INSERT INTO note_mentions (note_id, user_id, handle, reached)
-         SELECT $1, * FROM unnest($2::uuid[], $3::text[], $4::bool[]) ON CONFLICT DO NOTHING",
+        "INSERT INTO note_mentions (note_id, user_id, handle)
+         SELECT $1, * FROM unnest($2::uuid[], $3::text[]) ON CONFLICT DO NOTHING",
     )
     .bind(note_id)
     .bind(&people)
     .bind(&handles)
-    .bind(&reached)
     .execute(conn)
     .await?;
     Ok(())
@@ -462,21 +457,11 @@ impl Notes {
                 .await?;
         let by_handle: HashMap<String, Uuid> =
             found.into_iter().map(|(id, handle)| (handle.to_ascii_lowercase(), id)).collect();
-        // The reach policy decides whom a mention reaches (an unknown adult's
-        // does not reach a minor); a reply is no exception: taking part in a
-        // conversation is no tie. It links either way: a handle that stayed
-        // text would tell the author who is a minor.
-        let ids: Vec<Uuid> = by_handle.values().copied().collect();
-        let reachable = reach::may_many(&self.core, viewer.id, &ids, reach::Action::Mention).await?;
         Ok(handles
             .iter()
             .filter_map(|handle| by_handle.get(handle).map(|id| (*id, handle)))
             .filter(|(id, _)| !viewer.hides(*id))
-            .map(|(id, handle)| Mentioned {
-                user_id: id,
-                handle: handle.clone(),
-                reached: viewer.is(id) || reachable.contains(&id),
-            })
+            .map(|(id, handle)| Mentioned { user_id: id, handle: handle.clone() })
             .collect())
     }
 
@@ -718,7 +703,7 @@ impl Notes {
             .iter()
             .chain(&quoted)
             .map(|note| note.author_id)
-            .chain(mentioned.iter().filter(|person| person.reached).map(|person| person.user_id))
+            .chain(mentioned.iter().map(|person| person.user_id))
             .chain(shared.direct.iter().copied());
         for user_id in candidates.filter(|user_id| *user_id != author) {
             if let Entry::Vacant(slot) = audience.entry(user_id) {
@@ -871,7 +856,7 @@ impl Notes {
         if let Some(recipient) = quoted.as_ref().and_then(|quoted| tell(quoted.author_id)) {
             outbound::notify(&mut *tx, &copy::quote(&actor, recipient, &note)).await?;
         }
-        for person in mentioned.iter().filter(|person| person.reached) {
+        for person in &mentioned {
             if let Some(recipient) = tell(person.user_id) {
                 outbound::notify(&mut *tx, &copy::mention(&actor, recipient, &note)).await?;
             }

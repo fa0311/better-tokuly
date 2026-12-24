@@ -188,42 +188,25 @@ async fn a_banned_account_has_no_card_for_anyone() {
 #[tokio::test]
 async fn a_guest_gets_a_profile_only_where_a_strangers_search_would_find_it() {
     let ctx = start().await;
-    let (open, minor, private, bob) = (
-        ctx.app.user("Open").await,
-        ctx.app.user("Minor").await,
-        ctx.app.user("Private").await,
-        ctx.app.user("Bob").await,
-    );
-    // A 15-year-old, whose settings say "everyone": the limits for minors still apply.
-    sqlx::query(
-        "UPDATE users SET birthdate = current_date - interval '15 years',
-                privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_EVERYONE') WHERE id = $1",
-    )
-    .bind(minor.id)
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
-    // An adult found by friends only.
+    let (open, private, bob) = (ctx.app.user("Open").await, ctx.app.user("Private").await, ctx.app.user("Bob").await);
     sqlx::query("UPDATE users SET privacy = jsonb_build_object('discoverableTo', 'AUDIENCE_FRIENDS') WHERE id = $1")
         .bind(private.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
     let url = |user: &TestUser| ctx.url(&format!("/u/{}", user.handle));
-    let urls = [url(&open), url(&minor), url(&private), ctx.url("/u/nobody_has_this_handle")];
+    let urls = [url(&open), url(&private), ctx.url("/u/nobody_has_this_handle")];
 
     let guest = ctx.resolve(None, &urls).await;
-    assert!(guest[0].subject.available, "an adult anyone may find");
+    assert!(guest[0].subject.available, "anyone may find them");
     assert_eq!(guest[0].owner.handle, open.handle);
-    assert_hidden(&guest[1], SubjectType::SUBJECT_TYPE_USER, "a minor is never shown to someone without an account");
-    assert_hidden(&guest[2], SubjectType::SUBJECT_TYPE_USER, "found by friends only");
+    assert_hidden(&guest[1], SubjectType::SUBJECT_TYPE_USER, "found by friends only");
     // Nothing tells a hidden profile from a handle nobody has.
-    assert_eq!(guest[1].subject, guest[3].subject);
-    assert_eq!(guest[2].subject, guest[3].subject);
+    assert_eq!(guest[1].subject, guest[2].subject);
 
     // Someone with an account opens the profile by its link, as the app lets them: the card follows.
     let signed_in = ctx.resolve(Some(&bob), &urls).await;
-    assert!(signed_in[..3].iter().all(|target| target.subject.available));
+    assert!(signed_in[..2].iter().all(|target| target.subject.available));
 }
 
 #[tokio::test]

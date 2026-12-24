@@ -4,9 +4,6 @@
 //! live GEO set (see [`crate::livegeo`]) and receives the set of other such
 //! users within ~50 m whenever it changes. Being in the set is the only way
 //! to see it, and users who switched off `nearby_discoverable` cannot join.
-//! There is one set per age group, since strangers only meet within theirs
-//! (see [`people::age_groups_among`]): a session searches its own, so in a
-//! crowd the other group does not take the places of the people it may meet.
 //!
 //! Sessions learn about arrivals and departures without polling each other:
 //! whoever joins or leaves publishes a wake-up on the bus for their map cell
@@ -25,7 +22,7 @@ use futures::{Stream, StreamExt as _};
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tokuly_core::{geoindex, prelude::*};
-use tokuly_identity::{age::AgeGroup, settings};
+use tokuly_identity::settings;
 use tokuly_proto::social::{DiscoverNearbyResponse, NearbyUser};
 
 use crate::{
@@ -33,7 +30,6 @@ use crate::{
     claims::Claim,
     graph,
     livegeo::LiveGeoSet,
-    people,
     reach::{self, Action},
 };
 
@@ -67,23 +63,14 @@ fn coarse_distance(meters: f64) -> f64 {
     DISTANCE_BANDS.into_iter().find(|band| meters <= *band).unwrap_or(DISTANCE_BANDS[DISTANCE_BANDS.len() - 1])
 }
 
-const NEARBY_MINORS: LiveGeoSet =
-    LiveGeoSet::new("social:nearby:minors:geo", "social:nearby:minors:seen", PRESENCE_TTL);
-const NEARBY_ADULTS: LiveGeoSet =
-    LiveGeoSet::new("social:nearby:adults:geo", "social:nearby:adults:seen", PRESENCE_TTL);
-/// The set of everyone from before the split: only pruned, it empties itself
-/// once no server of an older release checks anyone in.
-const NEARBY_BEFORE_AGE_GROUPS: LiveGeoSet = LiveGeoSet::new("social:nearby:geo", "social:nearby:seen", PRESENCE_TTL);
-/// Every nearby set, for leaving and pruning.
-pub(crate) const NEARBY_SETS: [&LiveGeoSet; 3] = [&NEARBY_MINORS, &NEARBY_ADULTS, &NEARBY_BEFORE_AGE_GROUPS];
-
-/// The set of the people of `group`.
-fn nearby_set(group: AgeGroup) -> &'static LiveGeoSet {
-    match group {
-        AgeGroup::Minors => &NEARBY_MINORS,
-        AgeGroup::Adults => &NEARBY_ADULTS,
-    }
-}
+/// Everyone who has the add-friend screen open.
+pub(crate) const NEARBY: LiveGeoSet = LiveGeoSet::new("social:nearby:geo", "social:nearby:seen", PRESENCE_TTL);
+/// The sets of earlier releases: only pruned, they empty themselves once no
+/// server of one checks anyone in.
+pub(crate) const FORMER_SETS: [LiveGeoSet; 2] = [
+    LiveGeoSet::new("social:nearby:minors:geo", "social:nearby:minors:seen", PRESENCE_TTL),
+    LiveGeoSet::new("social:nearby:adults:geo", "social:nearby:adults:seen", PRESENCE_TTL),
+];
 
 /// How long being shown someone by nearby discovery counts as having met
 /// them in person, for a friend request (`SendFriendRequest` with source
@@ -106,10 +93,6 @@ const SESSION_KEY_TTL: Duration = Duration::from_secs(MAX_SESSION.as_secs() + 60
 #[derive(Debug, Clone, Copy)]
 struct Spot {
     user_id: Uuid,
-    /// The user's age group when the session opened: the set they are in
-    /// and search. Without one they are in none and meet nobody (see
-    /// [`people::age_groups_among`]).
-    age_group: Option<AgeGroup>,
     lat: f64,
     lng: f64,
     radius_meters: f64,
@@ -160,15 +143,12 @@ impl Social {
 
         let allowance =
             if accuracy_meters.is_finite() { accuracy_meters.clamp(0.0, MAX_ACCURACY_ALLOWANCE) } else { 0.0 };
-        let age_group = people::age_groups_among(core, &[user_id]).await?.remove(&user_id);
-        let spot = Spot { user_id, age_group, lat, lng, radius_meters: self.cfg.nearby_radius_meters + allowance };
+        let spot = Spot { user_id, lat, lng, radius_meters: self.cfg.nearby_radius_meters + allowance };
 
         // Listen before showing up, so nobody arriving after our first look
         // goes unnoticed.
         let wakeups = core.bus.subscribe(wake_subject(cell_of(lat, lng))).await?;
-        if let Some(group) = age_group {
-            nearby_set(group).check_in(&core.cache, user_id, lat, lng).await?;
-        }
+        NEARBY.check_in(&core.cache, user_id, lat, lng).await?;
         self.announce_nearby_change(lat, lng).await;
 
         let (sender, receiver) = mpsc::channel(4);
@@ -202,9 +182,7 @@ impl Social {
                 _ = &mut timeout => break,
                 _ = self.core.shutdown.cancelled() => break,
                 _ = heartbeat.tick() => {
-                    if let Some(group) = spot.age_group
-                        && let Err(e) = nearby_set(group).check_in(cache, spot.user_id, spot.lat, spot.lng).await
-                    {
+                    if let Err(e) = NEARBY.check_in(cache, spot.user_id, spot.lat, spot.lng).await {
                         tracing::warn!(error = %e, "nearby heartbeat failed");
                     }
                 }
@@ -244,10 +222,7 @@ impl Social {
             }
             last_sent = Some(seen_now);
         }
-        if let Some(group) = spot.age_group
-            && let Err(e) = nearby_set(group)
-                .leave_unless_taken_over(cache, spot.user_id, &session_key(spot.user_id), &session)
-                .await
+        if let Err(e) = NEARBY.leave_unless_taken_over(cache, spot.user_id, &session_key(spot.user_id), &session).await
         {
             tracing::warn!(error = %e, "could not leave nearby discovery; the entry expires by itself");
         }
@@ -260,10 +235,7 @@ impl Social {
     pub(crate) async fn end_nearby_discovery(&self, user_id: Uuid) -> AppResult<()> {
         let cache = &self.core.cache;
         cache.del(&session_key(user_id)).await?;
-        for set in NEARBY_SETS {
-            set.leave(cache, user_id).await?;
-        }
-        Ok(())
+        NEARBY.leave(cache, user_id).await
     }
 
     /// Whether nearby discovery showed `target` to `viewer` within
@@ -283,23 +255,19 @@ impl Social {
     }
 
     /// Everyone else in discovery around `spot`, nearest first: up to
-    /// [`MAX_NEARBY`] of the user's age group. People in a block with the
-    /// user are left out, in both directions.
+    /// [`MAX_NEARBY`]. People in a block with the user are left out, in both
+    /// directions.
     async fn nearby_users(&self, spot: &Spot) -> AppResult<Vec<(Uuid, NearbyUser)>> {
         let core = &self.core;
-        let Some(group) = spot.age_group else {
-            return Ok(Vec::new());
-        };
         let hidden = graph::blocked_ids_either(core, spot.user_id).await?;
         let scan = (MAX_NEARBY + 1 + hidden.len()).min(MAX_SCAN);
-        let mut found: Vec<(Uuid, f64)> = nearby_set(group)
+        let mut found: Vec<(Uuid, f64)> = NEARBY
             .within(&core.cache, spot.lat, spot.lng, spot.radius_meters, scan)
             .await?
             .into_iter()
             .filter(|(id, _)| *id != spot.user_id && !hidden.contains(id))
             .collect();
-        // A set holds the group of when a session opened: someone who
-        // turned 18 since is in the other one now. The policy decides.
+        // Someone may have switched discovery off since: the policy decides.
         let candidates: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
         let allowed = reach::may_many(core, Some(spot.user_id), &candidates, Action::Nearby).await?;
         found.retain(|(id, _)| allowed.contains(id));

@@ -10,7 +10,7 @@ writing assistant and Tokuly Bot.
 ## Behaviour
 
 - A direct conversation is unique per pair; who may start one, and who may call, is decided by the reach policy
-  (`tokuly_social::reach`: the recipient's privacy audience, blocks, and no adult stranger reaching a minor). A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
+  (`tokuly_social::reach`: the recipient's privacy audience, and blocks). A non-friend's first messages are a message request the recipient accepts or declines; friends need none.
   A declined request stays declined. Whether the viewer may write to and call a person is told beside them
   (`PersonReach`, `src/reach.rs`): the policy and the request's state, by the functions `OpenDirect`, sending and `StartCall` decide with. In a
   conversation the two already have, it says what is true of that conversation. `ListCalls` says of each call whether
@@ -28,10 +28,8 @@ writing assistant and Tokuly Bot.
     refused while a link works.
   - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
     unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
-    the reach policy (`Action::JoinGroup`: an adult and a minor who are neither friends nor friends of friends do not
-    meet through an invite, whichever of them is in the group already), which also asks each member's own setting
-    `group_joins_from` (everyone, or friends of friends): without that choice for adults, a link that refuses one
-    more adult would tell that a minor is in the group. A block with an ordinary member refuses nothing, as when a
+    the reach policy (`Action::JoinGroup`), which asks each member's own setting `group_joins_from` (everyone, or
+    friends of friends). A block with an ordinary member refuses nothing, as when a
     friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
   - With `join_approval` people wait until a manager lets them in; the wait holds one use, given back when it ends.
     Declining is silent: the page says "waiting" to whoever asked, also once the link has ended, and withdrawing
@@ -69,12 +67,11 @@ writing assistant and Tokuly Bot.
     touches no message that is there. An edit moves nothing, and a forwarded copy takes the time of the conversation
     it goes to. System lines and calls stay. A secret talk has no time.
   - Either of two people sets it once both have accepted, in a group its managers; a line tells everyone. Turning it
-    on asks the reach policy about every other member (`Action::Disappearing`): an adult cannot with someone under 18
-    or of unknown age, whatever their relationship, and nobody with a person who chose that only they themselves may
-    (`disappearing_messages_from`). Both are the one answer `DISAPPEARING_NOT_ALLOWED`. Someone under 18 may turn it
-    on, and turning it off is always allowed to whoever may set it. When somebody joins with whom the person who
-    turned it on could not have, it goes off by itself, with a line that names nobody and no reason. What was sent
-    with an end keeps it. A birthdate that changes later leaves it on.
+    on asks the reach policy about every other member (`Action::Disappearing`): nobody can with a person who chose
+    that only they themselves may (`disappearing_messages_from`; `DISAPPEARING_NOT_ALLOWED`). Turning it off is always
+    allowed to whoever may set it. When somebody joins with whom the person who turned it on could not have, it goes
+    off by itself, with a line that names nobody. What was sent with an end keeps it. A birthdate that changes
+    leaves it on.
   - A join and the turning off are one transaction, under the lock on the conversation (`chat_conversations`,
     `FOR UPDATE`) that every send takes too and reads the time from: a message stored after the join has no end.
   - **At its end nobody can read it.** Every query reads the view `chat_live_messages`, which leaves it out by the
@@ -302,8 +299,6 @@ Consumed by durable consumer `chat`, every handler idempotent:
   requests and disappearing messages stay as they are.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
-- `chat.member.joined` — asks once more whether disappearing messages may stay on with the new member, for an age that
-  became known while they joined (the join itself turns them off, see Behaviour).
 - `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a

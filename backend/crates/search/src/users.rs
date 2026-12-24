@@ -9,9 +9,7 @@
 //! its privacy settings let anyone find it (`discoverable_to` everyone:
 //! `tokuly_identity::settings::findable_by_anyone`). Who among the searchers
 //! gets it is the reach policy's at query time (`tokuly_social::reach`,
-//! `Action::Find`): a minor's account reaches other minors, and adults only
-//! as a friend of a friend.
-//! Besides the name and bio,
+//! `Action::Find`). Besides the name and bio,
 //! the public parts of its プロフ帳 are found: the long bio as text, its
 //! favourite things and 推し as tags (`tokuly_identity::extras::search_terms`),
 //! none of it for a locked account (its public parts reach followers and

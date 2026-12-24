@@ -171,20 +171,15 @@ impl Social {
         for candidate in &friends_of_friends {
             consider(*candidate, SuggestionReason::FriendOfFriend);
         }
-        // A school is whatever an account says it is. Where that is all two
-        // people have in common, they are suggested within their own age
-        // group only (as nearby discovery does); someone also found through
-        // a friend keeps that reason, whatever their age.
-        for candidate in people::schoolmates_of_age_group(core, user_id, CANDIDATES_PER_SOURCE).await? {
+        for candidate in people::schoolmates(core, user_id, CANDIDATES_PER_SOURCE).await? {
             consider(candidate, SuggestionReason::SameSchool);
         }
         reasons.remove(&user_id);
 
         // 2. Drop everyone who should not be suggested (the reach policy).
-        //    Someone let in only as a friend of a friend (an adult shown a
-        //    minor, or anyone shown someone found by friends of friends only)
-        //    is suggested as one, and only as one: no other reason may give
-        //    away an address book, an invite or a school.
+        //    Someone found by friends of friends only is suggested as one, and
+        //    only as one: no other reason may give away an address book, an
+        //    invite or a school.
         let candidate_ids: Vec<Uuid> = reasons.keys().copied().collect();
         let grants = self.suggestable_among(user_id, &candidate_ids).await?;
         let friends_of_friends: HashSet<Uuid> = friends_of_friends.into_iter().collect();

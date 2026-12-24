@@ -83,8 +83,7 @@ so a corrected address receives what was waiting.
 and the deletion. Who owns it is the account's `users.bot_owner_id`, the only record of it, which this domain reads in
 joins and changes only through identity; every change of owner holds the bot's `dev_bots` row lock. A bot answers to its owner: a block
 between the owner and someone else stands between the bot and them wherever blocks are checked
-([social](social.md#blocks-and-bots)), and the reach policy judges it by its owner's age, so it reaches no minor its
-owner could not. A bot token writes where a person writes except location, school and federation (`geo`, `school`,
+([social](social.md#blocks-and-bots)). A bot token writes where a person writes except location, school and federation (`geo`, `school`,
 `federation`), and holds no wallet scope (`SCOPE_NOT_FOR_BOTS`; also at verification). A bot earns and spends nothing:
 the ledger refuses its account ([wallet](wallet.md)). The bots of demo operators (`TOKULY_DEV_DEMO_OPERATORS`, who also
 know `TOKULY_DEV_DEMO_PASSWORD`) write everywhere but the wallet. What a bot sent stays with its recipients, who can

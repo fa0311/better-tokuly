@@ -85,7 +85,7 @@ impl Notes {
         let mentioned = self.resolve_mentions(&author, &said.facts.handles).await?;
         let before: Vec<Uuid> = note.mentions().iter().filter_map(|m| Uuid::parse_str(&m.user_id).ok()).collect();
         let mut newly: HashMap<Uuid, Viewer> = HashMap::new();
-        for person in mentioned.iter().filter(|person| person.reached).map(|person| person.user_id) {
+        for person in mentioned.iter().map(|person| person.user_id) {
             if person != user_id && !before.contains(&person) && !newly.contains_key(&person) {
                 newly.insert(person, Viewer::load(core, Some(person)).await?);
             }

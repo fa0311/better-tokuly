@@ -18,8 +18,7 @@
 //!
 //! Suggested are only accounts the user has no tie with yet (no follow or
 //! request, not a friend, no block either way, not dismissed), that are
-//! active and discoverable, take a follow from the user, and are in the user's
-//! own age group.
+//! active and discoverable, and take a follow from the user.
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,

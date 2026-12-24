@@ -599,50 +599,23 @@ async fn a_received_request_shows_the_friends_both_know_whatever_the_senders_aud
     assert_eq!((sent.mutual_friend_count, sent.mutual_friends.len()), (0, 0));
 }
 
-/// Minors ask any minor; an adult stranger cannot ask a minor, a friend of a
-/// friend can, and holding the minor's QR code or invite link (meeting in
-/// person) always gets the request through.
+/// Holding someone's QR code or invite link (meeting in person) gets the
+/// request through whatever their setting; another code does not.
 #[tokio::test]
-async fn minors_ask_minors_and_adults_reach_them_through_friends_or_in_person() {
+async fn the_own_code_of_a_person_gets_a_request_through_a_closed_setting() {
     let ctx = start().await;
-    let (kid, classmate, adult, fof_adult, friend) = (
-        ctx.app.user("kid").await,
-        ctx.app.user("classmate").await,
-        ctx.app.user("adult").await,
-        ctx.app.user("fofadult").await,
-        ctx.app.user("friend").await,
-    );
-    for minor in [&kid, &classmate] {
-        ctx.make_minor(minor).await;
-    }
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '30 years' WHERE id = ANY($1)")
-        .bind(vec![adult.id, fof_adult.id, friend.id])
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    ctx.befriend(&kid, &friend).await;
-    ctx.befriend(&friend, &fof_adult).await;
-
-    assert_eq!(ctx.request(&classmate, &kid).await.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
-    let denied = ctx
-        .friends::<_, SendFriendRequestResponse>("SendFriendRequest", &adult, &request_to(kid.id))
-        .await
-        .unwrap_err();
-    assert_eq!(denied.reason, "FRIEND_REQUESTS_RESTRICTED", "an unknown adult never asks a minor");
-    assert_eq!(ctx.request(&fof_adult, &kid).await.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
-
-    // The kid's own setting closes requests to everyone; the QR code still works.
-    ctx.set_privacy(&kid, |p| p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
-    let invite: GetMyInviteResponse = ctx.friends("GetMyInvite", &kid, &GetMyInviteRequest::default()).await.unwrap();
-    let code = invite.invite.as_option().unwrap().code.clone();
-    let mut wrong = request_to(kid.id);
+    let (closed, asker) = (ctx.app.user("closed").await, ctx.app.user("asker").await);
+    ctx.set_privacy(&closed, |p| p.friend_requests_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
+    let invite: GetMyInviteResponse =
+        ctx.friends("GetMyInvite", &closed, &GetMyInviteRequest::default()).await.unwrap();
+    let mut wrong = request_to(closed.id);
     wrong.invite_code = "notacode123".into();
-    let denied = ctx.friends::<_, SendFriendRequestResponse>("SendFriendRequest", &adult, &wrong).await.unwrap_err();
-    assert_eq!(denied.reason, "FRIEND_REQUESTS_RESTRICTED", "only the kid's own code counts");
-    let mut in_person = request_to(kid.id);
+    let denied = ctx.friends::<_, SendFriendRequestResponse>("SendFriendRequest", &asker, &wrong).await.unwrap_err();
+    assert_eq!(denied.reason, "FRIEND_REQUESTS_RESTRICTED", "only their own code counts");
+    let mut in_person = request_to(closed.id);
     in_person.source = FriendSource::FRIEND_SOURCE_QR.into();
-    in_person.invite_code = code;
-    let sent: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &adult, &in_person).await.unwrap();
+    in_person.invite_code = invite.invite.code.clone();
+    let sent: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &asker, &in_person).await.unwrap();
     assert_eq!(sent.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
 }
 
