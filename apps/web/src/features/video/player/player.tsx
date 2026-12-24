@@ -52,7 +52,7 @@ import { speakAppLanguage } from "./chrome-language";
 import { type CueNode, cuePlainText } from "./cue-rich-text";
 import { useMediaEngine } from "./engine";
 import { scriptUrl } from "./media-url";
-import { SettingsMenu } from "./settings-menu";
+import { PlayerSettings } from "./settings-menu";
 import {
   PLAYER_KEYS,
   PLAYER_POSITION_KEYS,
@@ -364,15 +364,10 @@ export function VideoPlayer({
   const onSurfaceClick = (event: MouseEvent) => {
     // Fingers are handled on pointer-up (taps and double-taps mean other things).
     if ((event.nativeEvent as PointerEvent).pointerType === "touch") return;
-    if (menuOpen) setMenuOpen(false);
-    else run({ type: "toggle" });
+    run({ type: "toggle" });
   };
   const onSurfaceTouch = (event: ReactPointerEvent) => {
     if (event.pointerType !== "touch") return;
-    if (menuOpen) {
-      setMenuOpen(false);
-      return;
-    }
     const now = Date.now();
     const zone = zoneOf(event);
     const previous = lastTap.current;
@@ -447,9 +442,10 @@ export function VideoPlayer({
         )}
       </video>
 
-      {/* The surface under the controls: click or tap the picture itself. */}
+      {/* The surface under the controls: click or tap the picture itself. With the menu open it is
+          not there to press: that press closes the menu and means nothing else. */}
       <div
-        className="absolute inset-0"
+        className={cn("absolute inset-0", menuOpen && "pointer-events-none")}
         onClick={onSurfaceClick}
         onDoubleClick={(event) =>
           (event.nativeEvent as PointerEvent).pointerType !== "touch" && toggleFullscreen()
@@ -602,10 +598,10 @@ export function VideoPlayer({
               {trackId ? <Captions className="size-5" /> : <CaptionsOff className="size-5" />}
             </ControlButton>
           )}
-          <SettingsMenu
+          <PlayerSettings
             open={menuOpen}
             onOpenChange={setMenuOpen}
-            container={container}
+            container={fullscreen ? container : undefined}
             trigger={
               <ControlButton label={t("player.settings")}>
                 <Settings className={cn("size-5 transition-transform", menuOpen && "rotate-45")} />
@@ -618,7 +614,6 @@ export function VideoPlayer({
             onRate={controls.setRate}
             onLevel={controls.setLevel}
             onTrack={selectTrack}
-            onClose={() => setMenuOpen(false)}
           />
           {pipSupported && (
             <MediaPipButton className={cn(CHROME_BUTTON, "@max-md:hidden")}>

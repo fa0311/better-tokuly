@@ -303,8 +303,9 @@ nobody can see is not worth work.
 On the web these are kept by the primitives of `components/ui`: `Dialog`, `ConfirmDialog` and `Modal` (a
 `Sheet` on phones, Base UI's Drawer), `Popover` (a panel by its trigger, a `Sheet` on phones), `Sheet` (also
 full screen, for viewers), `Menu`, `ContextActions` and `SelectField` (a list by the trigger or the pointer; a
-`ChoiceSheet` on phones, headed by the menu's required `title`); the exceptions are their `dismissible`
-prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
+`ChoiceSheet` on phones, headed by the menu's required `title`), `SettingsMenu` (settings of one choice each on a
+picture, as the player's gear: submenus of radio items, a page per setting in the `ChoiceSheet`); the exceptions
+are their `dismissible` prop. Sheets over the map are `MapSheet` (`features/map`): a `Sheet` that leaves the map usable on phones, where
 a tap on the map itself is the tap outside.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).

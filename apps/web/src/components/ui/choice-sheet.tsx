@@ -1,4 +1,10 @@
-import { type KeyboardEvent, type ReactElement, type ReactNode, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useRef,
+} from "react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
 /** One entry of a `ChoiceSheet`, the size a finger needs. */
@@ -6,8 +12,8 @@ export const sheetChoiceClass =
   "flex min-h-12 w-full cursor-default select-none items-center gap-3 rounded-2xl px-4 py-2.5 text-start text-base font-bold outline-none focus-visible:bg-surface-2 active:bg-surface-2 disabled:opacity-40";
 
 /** The arrow keys, Home and End walk the entries, as in the lists of a wide screen. */
-function walk(event: KeyboardEvent<HTMLElement>): void {
-  const entries = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled)")];
+function walk(event: KeyboardEvent, list: HTMLElement | null): void {
+  const entries = [...(list?.querySelectorAll<HTMLElement>("button:not(:disabled)") ?? [])];
   const at = entries.indexOf(document.activeElement as HTMLElement);
   const next = {
     ArrowDown: at + 1,
@@ -32,19 +38,28 @@ export function ChoiceSheet({
   description,
   role,
   layer,
+  container,
+  className,
+  "data-testid": testId,
   children,
 }: {
   open: boolean;
-  onOpenChange(open: boolean): void;
+  /** `how` it closed, as `Sheet` says it. */
+  onOpenChange(open: boolean, how?: string): void;
   trigger?: ReactElement<Record<string, unknown>>;
   title: ReactNode;
   /** A line under the title: the words of a message. */
   description?: ReactNode;
   role: "menu" | "listbox";
   layer?: string;
+  /** Where it is drawn (default: the end of the page). */
+  container?: RefObject<HTMLElement | null>;
+  className?: string;
+  "data-testid"?: string;
   children: ReactNode;
 }) {
   const popup = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   return (
     <Sheet
       open={open}
@@ -53,6 +68,11 @@ export function ChoiceSheet({
       popupRef={popup}
       initialFocus={popup}
       layer={layer}
+      container={container}
+      className={className}
+      // On the sheet, which has the focus when it opens: the first arrow already walks.
+      onKeyDown={(event) => walk(event, list.current)}
+      data-testid={testId}
     >
       <header className="px-6 pt-3 pb-2 text-center">
         <SheetTitle className="line-clamp-2 font-black [overflow-wrap:anywhere]">
@@ -67,9 +87,9 @@ export function ChoiceSheet({
       <SheetContent className="min-h-0 flex-1 overflow-y-auto px-3 pb-safe">
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: a menu and a listbox both take a label. */}
         <div
+          ref={list}
           role={role}
           aria-label={typeof title === "string" ? title : undefined}
-          onKeyDown={walk}
           className="flex flex-col pb-3"
         >
           {children}

@@ -460,8 +460,8 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   // The gear menu changes the speed.
   await player(page).getByRole("button", { name: "設定" }).click();
   const menu = page.getByTestId("player-settings");
-  await menu.getByRole("button", { name: /再生速度/ }).click();
-  await menu.getByRole("radio", { name: "1.5×" }).click();
+  await menu.getByRole("menuitem", { name: /再生速度/ }).click();
+  await page.getByRole("menuitemradio", { name: "1.5×" }).click();
   expect(
     await page.locator("video").evaluate((element: HTMLVideoElement) => element.playbackRate),
   ).toBe(1.5);
@@ -506,6 +506,86 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   await page.goto(`/watch/${video.shortId}?t=30`);
   await expectPlaying(page);
   expect(await currentTime(page)).toBeGreaterThanOrEqual(30);
+});
+
+test("the gear is a menu: keys walk it and pick, and nothing of the player or the page moves", async ({
+  page,
+  request,
+  me,
+}) => {
+  await makeChannel(request, me, `歯車${suffix()}`);
+  const video = await makeVideo(request, me, `歯車 ${suffix()}`);
+  await page.goto(`/watch/${video.shortId}`);
+  await expectPlaying(page);
+  await page.keyboard.press("k");
+  await expect(player(page)).toHaveAttribute("data-state", "paused");
+  const rate = () =>
+    page.locator("video").evaluate((element: HTMLVideoElement) => element.playbackRate);
+  /** Where the page and the controls of the player are laid out, and how wide the page is. */
+  const laidOut = () =>
+    page.evaluate(() => [
+      `page ${document.documentElement.clientWidth}`,
+      ...[
+        ...document.querySelectorAll(
+          "h1, [data-testid=video-player], [data-testid=video-player] > div :is(button, media-play-button, media-time-range, media-fullscreen-button)",
+        ),
+      ]
+        .filter((element) => !element.closest("[role=menu], [role=dialog]"))
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return `${element.tagName} ${[box.x, box.y, box.width, box.height].map(Math.round)}`;
+        }),
+    ]);
+  const gear = player(page).getByRole("button", { name: "設定" });
+  await gear.focus();
+  const at = await currentTime(page);
+  const before = await laidOut();
+
+  await page.keyboard.press("Enter");
+  const speed = page.getByRole("menuitem", { name: /再生速度/ });
+  await expect(speed).toBeVisible();
+  await expect(speed).toHaveAttribute("aria-haspopup", "menu");
+  // A phone's sheet has the focus itself, and the first arrow goes to its first entry.
+  if (test.info().project.name === "phone") {
+    await expect(page.getByTestId("player-settings")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(speed).toBeFocused();
+  expect(await laidOut()).toEqual(before);
+  await page.keyboard.press("Enter");
+  const normal = page.getByRole("menuitemradio", { name: "標準" });
+  await expect(normal).toHaveAttribute("aria-checked", "true");
+  expect(await laidOut()).toEqual(before);
+
+  // Escape leaves the choices, not the menu.
+  await expect(page.getByRole("menuitemradio").and(page.locator(":focus"))).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(normal).toHaveCount(0);
+  await expect(speed).toBeFocused();
+
+  // The arrows only walk: a speed is taken by Enter or Space, which closes the menu.
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitemradio").and(page.locator(":focus"))).toHaveCount(1);
+  await page.keyboard.press("End");
+  await expect(page.getByRole("menuitemradio", { name: "2×", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByRole("menuitemradio", { name: "1.75×" })).toBeFocused();
+  expect(await rate()).toBe(1);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(gear).toBeFocused();
+  expect(await rate()).toBe(1.75);
+
+  // Pressing the picture closes the menu and does nothing else, and no key reached the player.
+  await gear.click();
+  await expect(speed).toBeVisible();
+  // Every entry can be pressed: the bar of a phone's page does not lie over the last one.
+  await page.getByRole("menuitem").last().click({ trial: true });
+  await player(page).click({ position: { x: 40, y: 40 }, force: true });
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(player(page)).toHaveAttribute("data-state", "paused");
+  expect(await currentTime(page)).toBe(at);
+  await expect.poll(laidOut).toEqual(before);
 });
 
 test("chapters, a thumbnail and subtitles set in the studio show up for viewers", async ({
