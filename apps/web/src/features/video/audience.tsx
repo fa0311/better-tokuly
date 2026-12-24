@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
+import { circleChoice, customCirclesQuery } from "@tokuly/core/friends";
 import { Lock } from "lucide-react";
 import { useEffect } from "react";
 import { SelectField } from "#/components/ui/select";
@@ -15,13 +16,8 @@ import { api } from "#/lib/api";
 /** The caller's custom circles (close friends has a choice of its own). */
 export function useOwnCircles(enabled = true) {
   return useQuery({
-    queryKey: ["social", "circles", "custom"],
+    ...customCirclesQuery(() => api().service(social.CircleService)),
     enabled,
-    staleTime: 60_000,
-    queryFn: async () =>
-      (await api().service(social.CircleService).listCircles({})).circles.filter(
-        (circle) => circle.kind === social.CircleKind.CUSTOM,
-      ),
   });
 }
 
@@ -33,25 +29,6 @@ export function useAccountLocked(): boolean {
     queryFn: () => followClient().getFollowSettings({}),
   });
   return settings.data?.settings?.locked ?? false;
-}
-
-/**
- * What the circle field does with the chosen `value` given the caller's
- * circles (`undefined` while they load): the circle to pick by itself (only
- * for an empty choice), what the select shows, and whether the chosen
- * circle is gone.
- */
-export function circleChoice(
-  value: string,
-  circleIds: string[] | undefined,
-): { autoPick?: string; selected: string; missing: boolean } {
-  if (!circleIds) return { selected: value, missing: false };
-  const known = circleIds.includes(value);
-  return {
-    autoPick: value === "" ? circleIds[0] : undefined,
-    selected: known ? value : "",
-    missing: value !== "" && !known,
-  };
 }
 
 /**

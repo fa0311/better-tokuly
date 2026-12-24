@@ -8,6 +8,7 @@ export {
   mapStyleOf,
   vibrates,
 } from "./preferences";
+export { settingsKey, settingsQuery } from "./query";
 
 /**
  * Changing the account's settings: a save names the settings the person

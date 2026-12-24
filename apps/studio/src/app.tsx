@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { SessionState, video } from "@tokuly/api";
+import type { video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { videoKeys } from "@tokuly/core/video/keys";
 import { Layers, LogOut, Radio, ShieldCheck } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { followOwnStreams } from "#/features/chat/room";
@@ -16,18 +16,11 @@ import { CreateStreamDialog } from "#/features/streams/create-dialog";
 import { useMyChannels } from "#/features/streams/queries";
 import { NoChannel, StreamList } from "#/features/streams/stream-list";
 import { StreamView } from "#/features/streams/stream-view";
+import { useSession } from "#/lib/account";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { SERVER_URL } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
-
-/** The session as it is now; the app shows sign-in, the studio, or nothing yet. */
-function useSession(): SessionState {
-  return useSyncExternalStore(
-    (listener) => api.session.subscribe(listener),
-    () => api.session.state,
-  );
-}
 
 export function App() {
   return SERVER_URL ? <OnServer /> : <ServerScreen />;

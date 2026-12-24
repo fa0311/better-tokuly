@@ -4,8 +4,8 @@ import {
   LiveChats,
   liveKeys,
   liveQueries,
-  patchStream,
   pushedEncoder,
+  pushedStream,
   refreshStream,
 } from "@tokuly/core/live";
 import { reread } from "@tokuly/core/query";
@@ -94,11 +94,7 @@ export function followOwnStreams(queryClient: QueryClient): () => void {
     if (frame.body.case !== "live" || frame.topic) return;
     const event = frame.body.value.event;
     if (event.case === "streamUpdated") {
-      const summary = event.value;
-      patchStream(queryClient, summary.id, (stream) => ({ ...stream, summary }));
-      refreshStream(queryClient, summary.id);
-      // A list being read may have been answered before the change: it is read again, not joined.
-      void reread(queryClient, [liveKeys.lists]);
+      pushedStream(queryClient, event.value);
     } else if (event.case === "encoderState") {
       pushedEncoder(queryClient, event.value);
     }

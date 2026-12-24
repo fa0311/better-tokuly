@@ -11,6 +11,8 @@ import {
   type SettingsChange,
   type SettingsGroup,
   savedSettings,
+  settingsKey,
+  settingsQuery,
   settingsRequest,
   UnsavedSettings,
 } from "@tokuly/core/settings";
@@ -23,7 +25,7 @@ import { errorMessage } from "#/lib/errors";
 const accountService = (from: Api) => from.service(identity.AccountService);
 
 export const settingsKeys = {
-  settings: ["identity", "settings"] as const,
+  settings: settingsKey,
   birthdate: birthdateKey,
   blocked: ["social", "blocked"] as const,
 };
@@ -83,12 +85,7 @@ export function useBirthdate() {
 
 /** The account's privacy and appearance settings. */
 export function useSettings() {
-  return useQuery({
-    queryKey: settingsKeys.settings,
-    queryFn: async () =>
-      (await accountService(api()).getSettings({})).settings ?? create(identity.SettingsSchema),
-    staleTime: 5 * 60_000,
-  });
+  return useQuery(settingsQuery(() => accountService(api())));
 }
 
 /**

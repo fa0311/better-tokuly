@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createAccount, createChannel, rpc, signIn, userIdOf } from "./helpers";
+import { expect } from "@playwright/test";
+import { createAccount, createChannel, rpc, signIn, test, userIdOf } from "./helpers";
 
 test("a streamer appoints a moderator, lifts a ban and keeps banned words", async ({
   page,

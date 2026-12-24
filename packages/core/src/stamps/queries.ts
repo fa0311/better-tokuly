@@ -95,6 +95,21 @@ export const stampQueries = {
     getNextPageParam: nextCursor,
   }),
 
+  /** Every installed pack: the tabs of a picker, when the library's first ones are not all. */
+  allInstalled: (client: Library) => ({
+    queryKey: [...stampKeys.installed, "all"],
+    queryFn: async () => {
+      const packs: stamp.PackSummary[] = [];
+      let cursor = "";
+      do {
+        const page = await client().listInstalledPacks({ page: { limit: 200, cursor } });
+        packs.push(...page.packs);
+        cursor = page.page?.nextCursor ?? "";
+      } while (cursor);
+      return packs;
+    },
+  }),
+
   /** The stamps the person has or may send that match a word or an emoji. */
   librarySearch: (client: Library, query: string) => ({
     queryKey: stampKeys.librarySearch(query),

@@ -5,12 +5,17 @@
  * stream put on air from a real encoder.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { type APIRequestContext, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 
 const API = `${(process.env.VITE_TOKULY_URL ?? "http://localhost:3000").replace(/\/+$/, "")}/api`;
 
+const PASSWORD = "correct horse battery";
+
 export interface Account {
   handle: string;
+  /** The display name. */
+  name: string;
   accessToken: string;
 }
 
@@ -35,22 +40,44 @@ export async function rpc<T>(
 export const suffix = () =>
   `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
 
-/** A new account; its display name is `name`, its handle `name` with a unique suffix. */
+/** The accounts the running test has made (a worker runs one test at a time). */
+const made: Account[] = [];
+
+/** Playwright's `test`, which deletes the accounts a test made once it is over. */
+export const test = base.extend<{ cleanUp: undefined }>({
+  cleanUp: [
+    async ({ request }, use) => {
+      await use(undefined);
+      for (const account of made.splice(0))
+        await rpc(
+          request,
+          "tokuly.identity.v1.AccountService/RequestAccountDeletion",
+          { currentPassword: PASSWORD },
+          account,
+        );
+    },
+    { auto: true },
+  ],
+});
+
+/** A new account called `name`; its handle says that a check made it. */
 export async function createAccount(request: APIRequestContext, name: string): Promise<Account> {
-  const handle = `${name}_${suffix()}`;
+  const handle = `devtest-${suffix()}`;
   const auth = await rpc<{ accessToken: string }>(
     request,
     "tokuly.identity.v1.AuthService/SignUp",
     {
       email: `${handle}@e2e.tokuly.test`,
-      password: "correct horse battery",
+      password: PASSWORD,
       handle,
       displayName: name,
       birthdate: "2000-04-02",
       acceptTerms: true,
     },
   );
-  return { handle, accessToken: auth.accessToken };
+  const account = { handle, name, accessToken: auth.accessToken };
+  made.push(account);
+  return account;
 }
 
 /** Makes `as` a channel called `name`; returns its ID. */
@@ -102,7 +129,7 @@ export async function signIn(page: Page, request: APIRequestContext, as: Account
     { userCode: code, approve: true },
     as,
   );
-  await expect(page.getByText(`${as.handle.split("_")[0]} でログイン中`)).toBeVisible();
+  await expect(page.getByText(`${as.name} でログイン中`)).toBeVisible();
 }
 
 /** Whether this machine has ffmpeg, the encoder `goLive` uses (`test.skip` the test without it). */
@@ -190,5 +217,55 @@ export async function grantCoins(request: APIRequestContext, to: Account): Promi
     "tokuly.wallet.v1.WalletService/StartPurchase",
     { packageId: hundred?.id },
     to,
+  );
+}
+
+/** Gives `as` a stamp of their own called `name`, ready to send. */
+export async function personalStamp(
+  request: APIRequestContext,
+  as: Account,
+  name: string,
+): Promise<void> {
+  const file = await readFile(new URL("../../web/e2e/fixtures/remote-emoji.png", import.meta.url));
+  const created = await rpc<{
+    assetId: string;
+    uploadId: string;
+    putUrl: string;
+    putHeaders?: Record<string, string>;
+  }>(
+    request,
+    "tokuly.media.v1.MediaService/CreateUpload",
+    {
+      purpose: "ASSET_PURPOSE_STAMP",
+      fileName: "stamp.png",
+      contentType: "image/png",
+      sizeBytes: String(file.length),
+    },
+    as,
+  );
+  const put = await request.put(created.putUrl, { data: file, headers: created.putHeaders ?? {} });
+  expect(put.ok(), "stamp upload").toBeTruthy();
+  await rpc(
+    request,
+    "tokuly.media.v1.MediaService/CompleteUpload",
+    { uploadId: created.uploadId },
+    as,
+  );
+  await expect
+    .poll(async () => {
+      const { asset } = await rpc<{ asset: { status: string } }>(
+        request,
+        "tokuly.media.v1.MediaService/GetAsset",
+        { assetId: created.assetId },
+        as,
+      );
+      return asset.status;
+    })
+    .toBe("ASSET_STATUS_READY");
+  await rpc(
+    request,
+    "tokuly.stamp.v1.StampLibraryService/CreatePersonalStamp",
+    { assetId: created.assetId, name },
+    as,
   );
 }

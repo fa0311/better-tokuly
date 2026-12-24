@@ -1,6 +1,11 @@
-import { type InputHTMLAttributes, type ReactNode, useId } from "react";
+import {
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+  useId,
+} from "react";
 
-const SHAPE = "h-11 rounded-control border-2 bg-surface px-3 font-medium";
+const SHAPE = "h-11 min-w-0 rounded-control border-2 bg-surface px-3 font-medium";
 const CONTROL = `${SHAPE} border-line focus:border-brand`;
 /** A control whose value is refused: the border says so even while it has focus. */
 const REFUSED = `${SHAPE} border-danger focus:border-danger`;
@@ -41,24 +46,29 @@ export function TextInput({
   );
 }
 
-/** A labelled choice among a few options. */
+/** A labelled choice among a few options, with an optional hint below. */
 export function SelectInput({
   label,
+  hint,
   value,
   options,
   onChange,
   disabled,
 }: {
   label: string;
+  hint?: string;
   value: string;
   options: { value: string; label: string }[];
   onChange(value: string): void;
   disabled?: boolean;
 }) {
+  const id = useId();
   return (
-    <label className="flex flex-col gap-1.5 text-sm font-bold">
-      {label}
+    <div className="flex flex-col gap-1.5 text-sm font-bold">
+      <label htmlFor={id}>{label}</label>
       <select
+        id={id}
+        aria-describedby={hint ? `${id}-note` : undefined}
         className={`${CONTROL} disabled:opacity-50`}
         value={value}
         disabled={disabled}
@@ -70,7 +80,12 @@ export function SelectInput({
           </option>
         ))}
       </select>
-    </label>
+      {hint && (
+        <span id={`${id}-note`} className="text-xs font-medium text-ink-soft">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -90,7 +105,7 @@ export function CheckRow({
     <label className="flex items-center gap-3 rounded-xl px-1 py-2 text-sm font-bold">
       <input
         type="checkbox"
-        className="size-4 accent-[var(--brand)]"
+        className="size-4 shrink-0 accent-[var(--brand)]"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
@@ -105,4 +120,20 @@ export function CheckRow({
 /** Two fields side by side where there is room. */
 export function Pair({ children }: { children: ReactNode }) {
   return <div className="grid gap-3 sm:grid-cols-2">{children}</div>;
+}
+
+/** A labelled text of several lines. */
+export function TextBox({
+  label,
+  ...input
+}: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <label className="flex flex-col gap-1.5 text-sm font-bold">
+      {label}
+      <textarea
+        className="min-h-28 rounded-control border-2 border-line bg-surface px-3 py-2 font-medium focus:border-brand"
+        {...input}
+      />
+    </label>
+  );
 }

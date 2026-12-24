@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   createAccount,
   createChannel,
@@ -7,6 +7,7 @@ import {
   signIn,
   streamStatus,
   suffix,
+  test,
 } from "./helpers";
 
 test("a streamer on air raids another stream, which ends theirs", async ({ page, request }) => {

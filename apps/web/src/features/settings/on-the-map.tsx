@@ -2,9 +2,9 @@ import { Switch } from "@base-ui/react/switch";
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import {
+  type OnTheMapChoice,
+  onTheMapChoice,
   postedPlaceQuery,
-  postedPlaceRefusal,
-  postedPlaceStartsOff,
   postingFixQuery,
 } from "@tokuly/core/map";
 import { MapPin } from "lucide-react";
@@ -17,42 +17,23 @@ import { useSettings } from "./data";
 
 const locationClient = () => api().service(geo.LocationService);
 
-/** Whether what is about to be posted carries where its author is. */
-export interface OnTheMap {
-  /** What to send as `on_map`. */
-  onMap: boolean;
-  /** Whether it is theirs to choose; `undefined` until it is known where the choice starts. */
-  offered: boolean | undefined;
+/** Whether what is about to be posted carries where its author is, and the way to say so. */
+export interface OnTheMap extends OnTheMapChoice {
   choose(onMap: boolean): void;
-  /** Why it would not be on the map now (the words' key): the choice is dimmed and says so. */
-  refused: ReturnType<typeof postedPlaceRefusal>;
-  /** It is off because they hide their position from everybody, and not by their choice. */
-  startedOff: boolean;
 }
 
 /**
- * The choice every composer has: it starts where the setting "show on the map
- * what you post" is, but off while they hide their position from everybody:
- * then they turn it on for the thing. With the setting off there is nothing to choose.
- * What the server says would not be on the map now is not offered as if it were.
- * While it is open, the server is told where they are now: that is where it goes.
+ * The choice, for a composer (`onTheMapChoice`). While it is open, the server is told where they
+ * are now: that is where it goes.
  */
 export function useOnTheMap(): OnTheMap {
   const settings = useSettings();
   const enabled = settings.data?.privacy?.sharePostsOnMap === true;
-  const { data: place, isPending } = useQuery({ ...postedPlaceQuery(locationClient), enabled });
-  const offered = settings.isPending || (enabled && isPending) ? undefined : enabled;
+  const place = useQuery({ ...postedPlaceQuery(locationClient), enabled });
   const fix = useQuery({ ...postingFixQuery(reportFreshFix), enabled });
-  const refused = postedPlaceRefusal(place, fix.isPending);
-  const startsOff = postedPlaceStartsOff(place);
   const [chosen, choose] = useState<boolean>();
-  return {
-    onMap: offered === true && (chosen ?? !startsOff) && !refused,
-    offered,
-    choose,
-    refused,
-    startedOff: chosen === undefined && startsOff,
-  };
+  const setting = settings.isPending ? undefined : enabled;
+  return { ...onTheMapChoice({ setting, place, looking: fix.isPending, chosen }), choose };
 }
 
 /**

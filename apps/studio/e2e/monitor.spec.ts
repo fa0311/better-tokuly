@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createAccount, createChannel, goLive, hasFfmpeg, rpc, signIn } from "./helpers";
+import { expect } from "@playwright/test";
+import { createAccount, createChannel, goLive, hasFfmpeg, rpc, signIn, test } from "./helpers";
 
 test("a streamer watches their stream as viewers get it, and reaches its archive once over", async ({
   page,

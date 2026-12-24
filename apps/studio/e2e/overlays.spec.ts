@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { channelOf, createAccount, createChannel, rpc, signIn } from "./helpers";
+import { expect } from "@playwright/test";
+import { channelOf, createAccount, createChannel, rpc, signIn, test } from "./helpers";
 
 test("a streamer adds an OBS widget, copies its URL and sees a test alert in its preview", async ({
   page,

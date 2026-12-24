@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   createAccount,
   createChannel,
@@ -7,6 +7,7 @@ import {
   hasFfmpeg,
   rpc,
   signIn,
+  test,
 } from "./helpers";
 
 test("a streamer on air sees who is watching and the gifts as they come in", async ({

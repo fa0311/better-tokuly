@@ -1,24 +1,40 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common } from "@tokuly/api";
-import { parseStreamTags, storeStream } from "@tokuly/core/live";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { live } from "@tokuly/api";
+import {
+  createStage,
+  editedForm,
+  editStage,
+  lastStreamQuery,
+  newStreamChat,
+  newStreamForm,
+  type StageEdits,
+  storeStream,
+  TITLE_LENGTH,
+} from "@tokuly/core/live";
 import { CalendarClock, Radio } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
-import { api, streamClient } from "#/lib/api";
+import { TextInput } from "#/components/fields";
+import { useAccountTimeZone, useMe } from "#/lib/account";
+import { streamClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { AboutFields, DeliveryFields, detailsOf } from "./details-fields";
-import { AUDIENCES, CONTROL, localInput } from "./fields";
-
-const { Visibility } = common;
+import { copyStreamLink } from "./link";
+import { OnTheMapRow, useOnTheMap } from "./on-the-map";
+import {
+  AboutFields,
+  AudienceFields,
+  DeliveryFields,
+  formReady,
+  ScheduleFields,
+} from "./stream-fields";
 
 /**
  * Makes a stream on the channel: right away (it goes on air when the encoder
- * connects) or scheduled, which lists it with a countdown; with its genre,
- * game, tags, thumbnail and delivery options, as on the web's form.
+ * connects) or scheduled, which lists it with a countdown. It starts with the
+ * settings of the channel's last stream, as on the web (`newStreamForm`).
  */
 export function CreateStreamDialog({
   channelId,
@@ -32,120 +48,110 @@ export function CreateStreamDialog({
   onCreated(streamId: string): void;
 }) {
   const { t } = useTranslation("studio");
-  const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [visibility, setVisibility] = useState<common.Visibility>(Visibility.PUBLIC);
-  const [scheduled, setScheduled] = useState(false);
-  const [when, setWhen] = useState(() => localInput(Date.now() + 60 * 60_000));
-  const [details, setDetails] = useState(() => detailsOf());
-  const [uploading, setUploading] = useState(false);
-  const change = (patch: Partial<typeof details>) => setDetails((now) => ({ ...now, ...patch }));
-  // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
-  const minor = api.session.state.status === "signedIn" && Boolean(api.session.state.me.minor);
-  const create = useMutation({
-    mutationFn: () =>
-      streamClient().createStream({
-        channelId,
-        title: title.trim(),
-        visibility,
-        scheduledAt: scheduled ? timestampFromMs(new Date(when).getTime()) : undefined,
-        category: details.category,
-        game: details.game.trim(),
-        tags: parseStreamTags(details.tags),
-        thumbnailAssetId: details.thumbnailAssetId ?? "",
-        lowLatency: details.lowLatency,
-        dvrEnabled: details.dvrEnabled,
-        autoArchive: details.autoArchive,
-        autoStart: details.autoStart,
-        giftsEnabled: details.giftsEnabled,
-      }),
-    onSuccess: ({ stream }) => {
-      storeStream(queryClient, stream);
-      toast.success(t("live:form.created"));
-      setTitle("");
-      setScheduled(false);
-      setDetails(detailsOf());
-      if (stream?.summary) onCreated(stream.summary.id);
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+  // Read before the dialog is opened, so that it opens on its fields.
+  const last = useQuery(lastStreamQuery(streamClient, channelId));
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={t("create.title")}
       description={t("live:form.scheduleLead")}
-      footer={
-        <Button
-          icon={scheduled ? <CalendarClock /> : <Radio />}
-          disabled={title.trim() === "" || uploading}
-          loading={create.isPending}
-          onClick={() => create.mutate()}
-        >
-          {scheduled ? t("create.submitScheduled") : t("create.submit")}
-        </Button>
-      }
     >
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (title.trim() && !uploading) create.mutate();
-        }}
-      >
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          {t("create.titleLabel")}
-          <input
-            className={CONTROL}
-            value={title}
-            maxLength={100}
-            placeholder={t("live:form.titlePlaceholder")}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          {t("live:form.visibility")}
-          <select
-            className={CONTROL}
-            value={visibility}
-            onChange={(event) => setVisibility(Number(event.target.value) as common.Visibility)}
-          >
-            {AUDIENCES.map((audience) => (
-              <option key={audience.key} value={audience.value}>
-                {t(`live:visibility.${audience.key}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-sm font-bold">
-          <input
-            type="checkbox"
-            className="size-4 accent-[var(--brand)]"
-            checked={scheduled}
-            onChange={(event) => setScheduled(event.target.checked)}
-          />
-          {t("create.schedule")}
-        </label>
-        {scheduled && (
-          <label className="flex flex-col gap-1.5 text-sm font-bold">
-            {t("create.when")}
-            <input
-              type="datetime-local"
-              className={CONTROL}
-              value={when}
-              onChange={(event) => setWhen(event.target.value)}
-            />
-          </label>
-        )}
-        <AboutFields value={details} onChange={change} onUploading={setUploading} />
-        <DeliveryFields
-          value={details}
-          onChange={change}
-          started={false}
-          giftsAgeRestricted={minor}
+      {last.isPending ? (
+        <div className="h-96 animate-pulse rounded-2xl bg-surface-2" />
+      ) : (
+        // Without the last stream's settings (the read failed) it starts with the usual ones.
+        <CreateForm
+          channelId={channelId}
+          last={last.data}
+          onDone={(streamId) => {
+            onCreated(streamId);
+            onClose();
+          }}
         />
-      </form>
+      )}
     </Dialog>
+  );
+}
+
+function CreateForm({
+  channelId,
+  last,
+  onDone,
+}: {
+  channelId: string;
+  last: live.Stream | null | undefined;
+  onDone(streamId: string): void;
+}) {
+  const { t } = useTranslation("studio");
+  const queryClient = useQueryClient();
+  const zone = useAccountTimeZone();
+  // Gifts are for streamers of 18 and over: a younger one sees why viewers cannot send any.
+  const minor = Boolean(useMe()?.minor);
+  // What the form starts with is what it opened with: a read behind it moves nothing.
+  const [before] = useState(() => newStreamForm(last, "", zone));
+  const [chat] = useState(() => newStreamChat(last));
+  const [edits, setEdits] = useState<StageEdits>({});
+  const [uploading, setUploading] = useState(false);
+  const map = useOnTheMap(true);
+  const form = editedForm(before, edits);
+  const change = (patch: StageEdits) => setEdits((now) => editStage(before, now, patch));
+  const ready = formReady(form) && !uploading;
+  const create = useMutation({
+    mutationFn: () =>
+      createStage(streamClient, channelId, {
+        form,
+        chat,
+        zone,
+        onMap: map.onMap && !form.scheduled,
+      }),
+    onSuccess: (stream) => {
+      const summary = stream.summary;
+      storeStream(queryClient, stream);
+      toast.success(
+        t("live:form.created"),
+        // A planned stream is announced: its link is the next step.
+        summary && form.scheduled
+          ? {
+              duration: 8000,
+              action: { label: t("stream.copyLink"), onClick: () => void copyStreamLink(summary) },
+            }
+          : undefined,
+      );
+      if (summary) onDone(summary.id);
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready && !create.isPending) create.mutate();
+      }}
+    >
+      <TextInput
+        label={t("create.titleLabel")}
+        value={form.title}
+        maxLength={TITLE_LENGTH}
+        placeholder={t("live:form.titlePlaceholder")}
+        onChange={(event) => change({ title: event.target.value })}
+      />
+      <AudienceFields form={form} onChange={change} />
+      <ScheduleFields form={form} onChange={change} zone={zone} />
+      <AboutFields form={form} onChange={change} onUploading={setUploading} />
+      <DeliveryFields form={form} onChange={change} giftsAgeRestricted={minor} />
+      <OnTheMapRow place={map} idle={form.scheduled} />
+      <footer className="flex justify-end">
+        <Button
+          type="submit"
+          icon={form.scheduled ? <CalendarClock /> : <Radio />}
+          disabled={!ready}
+          loading={create.isPending}
+        >
+          {form.scheduled ? t("create.submitScheduled") : t("create.submit")}
+        </Button>
+      </footer>
+    </form>
   );
 }
