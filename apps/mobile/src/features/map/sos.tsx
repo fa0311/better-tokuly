@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, type geo, identity, toMillis } from "@tokuly/api";
+import { type common, type geo, identity, type social, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { mapKeys, SOS_HOLD_MS, SOS_TIMEOUT_MS, sosEnded, sosTold } from "@tokuly/core/map";
 import { Siren } from "lucide-react-native";
@@ -32,7 +32,7 @@ import { useFriendActions } from "#/features/friends/actions";
 import { useHaptics } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
-import { safetyClient, useActiveSos } from "./data";
+import { friendName, safetyClient, useActiveSos } from "./data";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
 
 /**
@@ -346,7 +346,15 @@ export function SosPanel() {
  * wrote, and the ways to answer. When it is over it says so in its place, and
  * one they send after it takes that place.
  */
-export function SosAnswer({ sos: opened, now }: { sos: geo.Sos; now: number }) {
+export function SosAnswer({
+  sos: opened,
+  friend,
+  now,
+}: {
+  sos: geo.Sos;
+  friend: social.Friend;
+  now: number;
+}) {
   const { t, i18n } = useTranslation("map");
   const { data } = useActiveSos();
   const current = data?.friends.find(({ user }) => user?.id === opened.user?.id);
@@ -368,31 +376,43 @@ export function SosAnswer({ sos: opened, now }: { sos: geo.Sos; now: number }) {
       <Text className="text-xs font-bold text-ink-soft">
         {t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
       </Text>
-      {sos.user && <SosAnswers user={sos.user} name={name} />}
+      {friend.user && <SosAnswers friend={friend} user={friend.user} />}
     </View>
   );
 }
 
 /** The card's own message and way there, larger: offered, dimmed and explained as they are there. */
-function SosAnswers({ user, name }: { user: common.UserSummary; name: string }) {
+function SosAnswers({ friend, user }: { friend: social.Friend; user: common.UserSummary }) {
   const { offers, runs, sheets } = useFriendActions(
-    { user, name, relationship: identity.Relationship.FRIENDS },
+    {
+      user,
+      name: friendName(friend),
+      relationship: identity.Relationship.FRIENDS,
+      reach: friend.reach,
+    },
     "mapCard",
   );
-  const slots = [...offers.front, ...offers.more].filter(
-    ({ id }) => id === "message" || id === "wayThere",
+  const slots = [...offers.front, ...offers.more];
+  // Whether they take messages is known once the friends are read: until then its place is kept.
+  const places = (["message", "wayThere"] as const).filter(
+    (id) => !friend.reach || slots.some((slot) => slot.id === id),
   );
   return (
     <View className="flex-row gap-2">
-      {slots.map((slot) => (
-        <View key={slot.id} className="flex-1">
-          <ActionMain
-            slot={slot}
-            runs={runs}
-            variant={slot.id === "message" ? "primary" : "secondary"}
-          />
-        </View>
-      ))}
+      {places.map((id) => {
+        const slot = slots.find((offered) => offered.id === id);
+        return (
+          <View key={id} className="flex-1">
+            {slot && (
+              <ActionMain
+                slot={slot}
+                runs={runs}
+                variant={id === "message" ? "primary" : "secondary"}
+              />
+            )}
+          </View>
+        );
+      })}
       {sheets}
     </View>
   );

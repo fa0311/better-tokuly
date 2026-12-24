@@ -621,7 +621,9 @@ export function MapScreen() {
                 />
               ) : panel.kind === "friend" ? (
                 <>
-                  {panel.sos && panelUser && <SosAnswer sos={panel.sos} now={now} />}
+                  {panel.sos && panelFriend && (
+                    <SosAnswer sos={panel.sos} friend={panelFriend} now={now} />
+                  )}
                   <FriendCard friend={panelFriend} location={locations[panel.userId]} now={now} />
                 </>
               ) : panel.kind === "list" ? (

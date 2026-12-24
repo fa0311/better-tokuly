@@ -90,7 +90,9 @@ beforeEach(() => {
   useLocations.getState().clear();
   jest.mocked(useLocalSearchParams).mockReturnValue({});
   mockGetActiveSos.mockResolvedValue(running());
-  mockListFriends.mockResolvedValue({ friends: [create(social.FriendSchema, { user: aoi })] });
+  mockListFriends.mockResolvedValue({
+    friends: [create(social.FriendSchema, { user: aoi, reach: { messages: true, calls: true } })],
+  });
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s", me: { user: { id: "me" } } } as never,
   });
