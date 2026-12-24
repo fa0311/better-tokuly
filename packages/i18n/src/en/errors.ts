@@ -228,6 +228,7 @@ export default {
   CALL_IN_PROGRESS: "A call is already running in this chat",
   CALL_NOT_ALLOWED: "This person isn't accepting calls right now",
   CALL_NOT_FOUND: "This call couldn't be found",
+  CALL_STILL_RINGS: "This call is still ringing",
   CALL_UNAVAILABLE: "Calls can't connect right now. Try again in a moment",
   CANNOT_CHANGE_OWN_ROLE: "You can't change your own role",
   CANNOT_MESSAGE_SELF: "You can't message yourself",

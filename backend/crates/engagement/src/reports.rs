@@ -184,7 +184,12 @@ impl Engagement {
     }
 
     /// The caller's reports, newest first (`ReportService.ListMyReports`).
-    pub(crate) async fn reports_by(&self, reporter_id: Uuid, page: &Page) -> AppResult<(Vec<ReportRow>, PageInfo)> {
+    pub(crate) async fn reports_by(
+        &self,
+        reporter_id: Uuid,
+        language: &str,
+        page: &Page,
+    ) -> AppResult<(Vec<ReportRow>, PageInfo)> {
         let after: Option<Uuid> = page.decode()?;
         let mut rows: Vec<ReportRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {REPORT_COLUMNS} FROM reports WHERE reporter_id = $1 AND ($2::uuid IS NULL OR id < $2) ORDER BY id DESC LIMIT $3"
@@ -195,6 +200,14 @@ impl Engagement {
         .fetch_all(&self.core.db)
         .await?;
         let info = page.finish(&mut rows, |row| row.id);
+        // The title is what it said then; a warning may be over that by now.
+        let subjects = rows.iter().map(|row| (row.subject_type, row.subject_id));
+        let warned = self.core.subjects.behind_warning(subjects, Some(reporter_id)).await?;
+        for row in &mut rows {
+            if let Some(warning) = warned.get(&row.subject_id) {
+                row.subject_title = warning.pick(language).to_owned();
+            }
+        }
         Ok((rows, info))
     }
 

@@ -46,9 +46,12 @@ read that decides **when it is read** what the reader may see.
    every list shares (`push_not_involving`) leaves them out: lists, profiles,
    map stories, their tray and seen marks. A withheld entry takes no place on
    a page and joins no burst. The author keeps their own entries.
+9. The words and the picture of something behind a **content warning** now are
+   shown as its warning, to its author too
+   ([the rule](engagement.md#words-behind-a-content-warning)).
 
 A friendship that ends, a block or a changed preference therefore needs no
-clean-up. Apart from rule 8, what the *content* behind an entry became is not
+clean-up. Apart from rules 8 and 9, what the *content* behind an entry became is not
 known at read time, so the producing domains' events are followed (see [Events](#events)): entries
 about gone content are deleted, entries follow a changed audience or
 publication state and an expired story's entry becomes its owner's own

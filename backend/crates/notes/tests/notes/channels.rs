@@ -637,7 +637,12 @@ async fn a_moderator_takes_a_note_out_of_the_channel_and_its_author_is_told() {
     let channel = ctx.create_channel(&owner, "rules").await;
     ctx.add_moderator(&owner, &channel, &moderator).await;
     ctx.follow_channel(&reader, &channel).await;
-    let off_topic = ctx.post_in(&author, &channel, "off topic").await;
+    let off_topic = ctx
+        .post_with(&author, "off topic", |request| {
+            request.channel_id = channel.id.clone();
+            request.content_warning_text = "べつの話".into();
+        })
+        .await;
     let kept = ctx.post_in(&author, &channel, "on topic").await;
     let _: PinChannelNoteResponse =
         ctx.channel("PinChannelNote", Some(&owner), &pin(&channel, &off_topic)).await.unwrap();
@@ -661,7 +666,9 @@ async fn a_moderator_takes_a_note_out_of_the_channel_and_its_author_is_told() {
     // The note lives on, outside the channel.
     let note = ctx.get_note(None, &off_topic.id).await.unwrap();
     assert!(note.channel.as_option().is_none());
-    assert_eq!(ctx.notifications_for(author.id, "notes.channel_removed").await.len(), 1);
+    let told = ctx.notifications_for(author.id, "notes.channel_removed").await;
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].data["body"]["ja"], "⚠️ べつの話");
     assert_eq!(ctx.get_note(None, &kept.id).await.unwrap().channel.id, channel.id);
     // A moderator taking out their own note is not told about it.
     let own = ctx.post_in(&moderator, &channel, "mine").await;

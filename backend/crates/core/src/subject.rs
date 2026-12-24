@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::{
     error::{AppError, AppResult},
+    outbound::Localized,
     time::Time,
 };
 
@@ -29,7 +30,10 @@ pub struct SubjectInfo {
     pub id: Uuid,
     /// The user who owns the subject (receives notifications about it).
     pub owner_id: Uuid,
-    /// Short human description for notifications and reports, e.g. a video title.
+    /// Short human description for whoever reads about it, e.g. a video title:
+    /// a notification, a bookmark, a card. Words behind a content warning are
+    /// for whoever opens the thing, so its warning names it; only
+    /// [`SubjectResolver::resolve_for_report`] answers with the words.
     pub title: String,
     /// Path of the subject in the web app, e.g. `/watch/dQw4w9WgXcQ`.
     pub path: String,
@@ -150,6 +154,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(HashMap::new())
     }
 
+    /// Of `ids`, the subjects whose author keeps their words behind a content
+    /// warning right now, each with what names it to `viewer` instead. Whoever
+    /// stores a copy of a subject's words (an inbox entry, a search document)
+    /// asks when it shows the copy: the warning may be younger than that.
+    async fn behind_warning(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Localized>> {
+        Ok(HashMap::new())
+    }
+
     /// What is going on, at this moment, with a subject that [`Self::resolve`]
     /// just answered for `viewer`. Domains whose content happens at a time (a
     /// stream, a plan, an event, an audio room, a watch party) answer; the rest
@@ -166,8 +178,7 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// [`Self::resolve`] and [`Self::state`], which it asks one by one; a
     /// domain whose things are linked often answers for all at once, since a
     /// page of notifications or search results asks for as many as it has
-    /// links. What a card must not say though the subject is there (the words
-    /// behind a content warning) is left out here.
+    /// links.
     async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
         let asked = futures::stream::iter(ids.to_vec()).map(|id| async move {
             let info = match self.resolve(&id, viewer).await {
@@ -278,6 +289,29 @@ impl Subjects {
             }
         }
         Ok(withheld)
+    }
+
+    /// Of `subjects` (type and ID, as stored), those whose words are behind a
+    /// content warning right now, with what names them to `viewer` (see
+    /// [`SubjectResolver::behind_warning`]). A type this process does not
+    /// serve has nobody to ask.
+    pub async fn behind_warning(
+        &self,
+        subjects: impl IntoIterator<Item = (i32, Uuid)>,
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, Localized>> {
+        let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
+        for (kind, id) in subjects {
+            asked.entry(kind).or_default().insert(id);
+        }
+        let mut warned = HashMap::new();
+        for (kind, ids) in asked {
+            let resolver = self.resolvers.read().get(&kind).cloned();
+            if let Some(resolver) = resolver {
+                warned.extend(resolver.behind_warning(&Vec::from_iter(ids), viewer).await?);
+            }
+        }
+        Ok(warned)
     }
 
     /// Of `ids`, those that are there for `viewer` right now (see

@@ -1365,6 +1365,66 @@ test("the AI assistant rewrites a draft, suggests replies and translates, once t
 
 // ───────────────────────────── Calls and the microphone ─────────────────────────────
 
+// Starting a call opens its screen and asks for the microphone in the same moment: whichever code
+// arrives last, the question is the one thing in reach until it is answered, and then the call is.
+for (const late of ["call-screen", "permission-dialog"]) {
+  test(`the microphone question over a starting call is in reach, the call behind it is not (${late} late)`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    const { conversationId } = await withFriend(request, me);
+    await page.addInitScript(() => {
+      const query = navigator.permissions.query.bind(navigator.permissions);
+      navigator.permissions.query = async (descriptor) => {
+        const status = await query(descriptor);
+        if ((descriptor.name as string) === "microphone")
+          Object.defineProperty(status, "state", { value: "denied" });
+        return status;
+      };
+    });
+    await page.route(new RegExp(`/${late}[^/]*$`), async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    });
+    await openConversation(page, conversationId);
+    await page.getByRole("button", { name: "音声通話" }).click();
+    const screen = page.getByTestId("call-screen");
+    const hangUp = page.getByRole("button", { name: "通話を終了" });
+    const question = page.getByRole("dialog", { name: "マイクがオフになってるよ" });
+    await expect(screen).toBeVisible();
+    await expect(question).toBeVisible();
+    await expect(question).toHaveCount(1);
+
+    // The focus is in it and stays there; the call is out of reach by role, by Tab and by touch.
+    const holdsFocus = (layer: Locator) =>
+      expect
+        .poll(() => layer.evaluate((element) => element.contains(document.activeElement)))
+        .toBe(true);
+    await holdsFocus(question);
+    for (let press = 0; press < 6; press++) {
+      await page.keyboard.press("Tab");
+      await holdsFocus(question);
+    }
+    await expect(hangUp).toHaveCount(0);
+    const inFront = await screen.locator("button").evaluateAll(
+      (buttons) =>
+        buttons.filter((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        }).length,
+    );
+    expect(inFront).toBe(0);
+
+    await question.getByRole("button", { name: "あとで" }).click();
+    await expect(question).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "との通話" })).toBeVisible();
+    await holdsFocus(screen);
+    await hangUp.click();
+    await expect(screen).toHaveCount(0);
+  });
+}
+
 test("a call rings on the other person's screen wherever they are, and declining ends it", async ({
   page,
   request,

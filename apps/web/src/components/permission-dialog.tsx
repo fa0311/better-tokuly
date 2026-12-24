@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { browserFamily, permissionState, requestPermission } from "#/lib/permissions";
@@ -7,7 +7,14 @@ import { PermissionFace } from "./permission";
 import { type PendingPermission, settlePermission } from "./permission-queue";
 
 /** `askPermission`'s dialog: the explanation before the browser's prompt, or how to allow it again. */
-export default function PermissionDialog({ question }: { question: PendingPermission }) {
+export default function PermissionDialog({
+  question,
+  over,
+}: {
+  question: PendingPermission;
+  /** The full-screen layer it is asked over (`PermissionHost`). */
+  over?: { layer: string; element: RefObject<HTMLElement | null> };
+}) {
   const { t } = useTranslation("permissions");
   const [open, setOpen] = useState(true);
   const [asking, setAsking] = useState(false);
@@ -29,6 +36,8 @@ export default function PermissionDialog({ question }: { question: PendingPermis
     return (
       <Dialog
         open={open}
+        layer={over?.layer}
+        finalFocus={over?.element}
         onOpenChange={(next) => !next && close(false)}
         dismissible={!asking}
         title={question.title ?? t(`kinds.${kind}.title`)}
@@ -54,6 +63,8 @@ export default function PermissionDialog({ question }: { question: PendingPermis
   return (
     <Dialog
       open={open}
+      layer={over?.layer}
+      finalFocus={over?.element}
       onOpenChange={(next) => !next && close(false)}
       title={question.view === "refused" ? t("denied.title", { name }) : name}
       description={

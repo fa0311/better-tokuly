@@ -21,6 +21,8 @@ use tokuly_proto::{
     notify::{Notification, UnreadCount},
 };
 
+use crate::warnings;
+
 /// Columns of [`NotificationRow`], for `SELECT` and `RETURNING`.
 macro_rules! notification_columns {
     () => {
@@ -312,13 +314,16 @@ pub async fn unread_now(core: &Core, user_id: Uuid) -> AppResult<UnreadCount> {
     unread_count(&core.db, user_id, &withheld).await
 }
 
-/// The entries of `user_id` as API messages in `locale`, with their actors' summaries.
+/// The entries of `user_id` as API messages in `locale`, with their actors'
+/// summaries, and with the warning of what has one in place of its words.
 pub async fn to_protos(
     core: &Core,
     user_id: Uuid,
     rows: &[NotificationRow],
     locale: &str,
 ) -> AppResult<Vec<Notification>> {
+    let mut rows = rows.to_vec();
+    warnings::cover(core, user_id, &mut rows).await?;
     // An unnamed actor is not even looked up.
     let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
     actor_ids.sort_unstable();

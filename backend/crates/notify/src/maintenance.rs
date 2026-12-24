@@ -15,7 +15,8 @@ use crate::{
     consumer::{CONSUMER_NAME, TOPICS},
     delivery::{Push, PushJob, SERVE, UrgentPush},
     devices,
-    inbox::{Withheld, not_withheld},
+    inbox::{NotificationRow, Withheld, not_withheld, notification_columns},
+    warnings,
 };
 
 /// Removes what is past its keep-by date, every hour.
@@ -257,6 +258,28 @@ pub(crate) struct NotifyExporter {
     pub core: Core,
 }
 
+/// An inbox entry in the archive.
+fn exported(row: &NotificationRow) -> serde_json::Value {
+    serde_json::json!({
+        "id": row.id,
+        "kind": row.kind,
+        "category": row.category,
+        "actor_id": row.shown_actor_id(),
+        "title_ja": row.title_ja,
+        "title_en": row.title_en,
+        "body_ja": row.body_ja,
+        "body_en": row.body_en,
+        "image_url": row.image_url,
+        "path": row.path,
+        "collapse_key": row.collapse_key,
+        "data": row.data,
+        "urgent": row.urgent,
+        "group_count": row.group_count,
+        "read_at": row.read_at,
+        "occurred_at": row.occurred_at,
+    })
+}
+
 /// Runs a query that returns one JSON document.
 async fn json(core: &Core, sql: &'static str, user_id: Uuid) -> AppResult<serde_json::Value> {
     Ok(sqlx::query_scalar(sql).bind(user_id).fetch_one(&core.db).await?)
@@ -272,18 +295,19 @@ impl DataExporter for NotifyExporter {
         let core = &self.core;
         // As the inbox shows it: what is kept from the user is in neither.
         let withheld = Withheld::of(core, user_id).await?;
-        let notifications: serde_json::Value = sqlx::query_scalar(concat!(
-            "SELECT COALESCE(jsonb_agg(to_jsonb(n) ORDER BY n.occurred_at DESC), '[]'::jsonb) FROM (
-                 SELECT id, kind, category, CASE WHEN actor_unnamed THEN NULL ELSE actor_id END AS actor_id, title_ja, title_en, body_ja, body_en, image_url, path,
-                        collapse_key, data, urgent, group_count, read_at, occurred_at
-                 FROM notifications WHERE user_id = $1",
+        let mut rows: Vec<NotificationRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            notification_columns!(),
+            " FROM notifications WHERE user_id = $1",
             not_withheld!("$2"),
-            ") n"
+            "ORDER BY occurred_at DESC"
         ))
         .bind(user_id)
         .bind(withheld.ids())
-        .fetch_one(&core.db)
+        .fetch_all(&core.db)
         .await?;
+        warnings::cover(core, user_id, &mut rows).await?;
+        let notifications: Vec<serde_json::Value> = rows.iter().map(exported).collect();
         let settings = json(
             core,
             "SELECT COALESCE((

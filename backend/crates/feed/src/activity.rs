@@ -128,6 +128,11 @@ impl ActivityRow {
         Localized::new(&self.summary_ja, &self.summary_en)
     }
 
+    /// What the entry is about: type and ID.
+    fn about(&self) -> Option<(i32, Uuid)> {
+        self.subject_type.zip(self.subject_id)
+    }
+
     /// The lines of the entry a client shows in `locale`.
     fn words(&self, locale: &str) -> impl Iterator<Item = String> + '_ {
         let data = DATA_LINES.iter().filter_map(|key| self.data.get(*key)?.as_str()).map(str::to_owned);
@@ -430,16 +435,31 @@ pub(crate) struct Context {
     pub wheres: HashMap<Uuid, Where>,
     /// What the links in their words name to the reader.
     pub links: NamedLinks,
+    /// What names those of their subjects that are behind a content warning
+    /// now: an entry keeps the words it was stored with.
+    pub warned: HashMap<Uuid, Localized>,
 }
 
 impl Context {
-    /// The entry's data with its links named in the lines the clients show.
+    /// What names the subject of the entry in place of its words, when they
+    /// are behind a content warning.
+    fn warning_over(&self, row: &ActivityRow) -> Option<&Localized> {
+        row.subject_id.and_then(|id| self.warned.get(&id))
+    }
+
+    /// The entry's data with its links named in the lines the clients show, and
+    /// with the warning in place of the words behind one.
     fn data(&self, row: &ActivityRow, reader: &Reader) -> serde_json::Value {
         let mut data = row.data.clone();
+        let warning = self.warning_over(row);
         for key in DATA_LINES {
             if let Some(serde_json::Value::String(line)) = data.get_mut(key) {
-                *line = self.links.in_line(line, &reader.locale);
+                let shown = warning.map_or(line.as_str(), |warning| warning.pick(&reader.locale));
+                *line = self.links.in_line(shown, &reader.locale);
             }
+        }
+        if let (Some(_), Some(data)) = (warning, data.as_object_mut()) {
+            data.insert("content_warning".to_owned(), true.into());
         }
         data
     }
@@ -540,10 +560,13 @@ impl Feed {
         ids.sort_unstable();
         ids.dedup();
         let people = tokuly_identity::summaries(&self.core, &ids).await?;
-        let words: Vec<String> = rows.iter().flat_map(|row| row.words(&reader.locale)).collect();
+        let warned =
+            self.core.subjects.behind_warning(rows.iter().filter_map(|row| row.about()), reader.viewer).await?;
+        let mut words: Vec<String> = rows.iter().flat_map(|row| row.words(&reader.locale)).collect();
+        words.extend(warned.values().map(|warning| warning.pick(&reader.locale).to_owned()));
         let public_url = self.core.cfg.public_url();
         let links = self.core.link_names.read(public_url, reader.viewer, words.iter().map(String::as_str)).await;
-        Ok(Context { people, links, ..Default::default() })
+        Ok(Context { people, links, warned, ..Default::default() })
     }
 
     /// What the rows refer to, for this reader.
@@ -612,7 +635,7 @@ pub(crate) fn to_activity(
         with_users,
         summary: context.links.in_line(row.summary().pick(&reader.locale), &reader.locale),
         path: row.path.clone(),
-        image_url: row.image_url.clone().unwrap_or_default(),
+        image_url: row.image_url.clone().filter(|_| context.warning_over(row).is_none()).unwrap_or_default(),
         r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(Where::to_proto).into(),
         data_json: if row.data.is_null() { String::new() } else { context.data(row, reader).to_string() },
         occurred_at: ts(row.occurred_at),

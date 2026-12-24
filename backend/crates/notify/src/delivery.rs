@@ -34,7 +34,7 @@ use crate::{
     edits::{self, Current},
     inbox, preferences, preview,
     push::{PushMessage, PushOutcome, PushPriority},
-    withdraw,
+    warnings, withdraw,
 };
 
 /// The job that sends a notification to the devices of its recipient.
@@ -267,6 +267,10 @@ impl Notify {
         if devices.is_empty() {
             return Ok(report);
         }
+        // A content warning put over the quoted words while the push waited.
+        let mut job = job.clone();
+        warnings::cover(&self.core, job.user_id, std::slice::from_mut(&mut job)).await?;
+        let job = &job;
         let account_locale = inbox::locale_of(&self.core, job.user_id).await?;
         // Read now rather than when the push was queued: a change to what
         // pushes show applies to everything not yet sent.

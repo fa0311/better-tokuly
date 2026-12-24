@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
+import { PermissionHost } from "#/components/permission-host";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { Sheet } from "#/components/ui/sheet";
@@ -315,6 +316,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   const call = useLiveCall(active.callId);
   const conversation = useConversation(active.conversationId).data;
   const [view, setView] = useState<"speaker" | "grid">("speaker");
+  const screen = useRef<HTMLDivElement>(null);
   const line = callLine(active, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const waitingForAnswer = active.startedByMe && call?.state !== chat.CallState.ACTIVE;
@@ -377,9 +379,11 @@ export function CallScreen({ active }: { active: ActiveCall }) {
       fullScreen
       title={t("call.title", { name: title })}
       viewportClassName="z-[60]"
+      popupRef={screen}
       className="bg-[#17122b] bg-[radial-gradient(120%_80%_at_50%_0%,color-mix(in_srgb,var(--brand)_55%,transparent),transparent)]"
       data-testid="call-screen"
     >
+      <PermissionHost over={{ layer: "z-[70]", element: screen }} />
       <header className="flex shrink-0 items-center gap-3 px-4 pt-safe pb-2">
         <button
           type="button"

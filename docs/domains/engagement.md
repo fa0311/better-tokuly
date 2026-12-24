@@ -136,8 +136,25 @@ of the card and for whoever reads the line (`tokuly_core::link_names`, answered 
 - Not named: what staff read of a report, the data export, webhooks and what bots get, which are the text itself.
 - Each kind is asked once for all the links of a response (`SubjectResolver::cards`), and at most 100 different
   addresses are named in one response: those after them read as 🔗 リンク.
-- A note with a content warning is named by its warning (⚠️ ネタバレ), here and on its card, never by its words.
+- A thing with a content warning is named by its warning, as [below](#words-behind-a-content-warning).
 - When links cannot be read, the line goes out with the addresses, and the server logs a warning.
+
+### Words behind a content warning
+
+What an author puts behind a content warning is for whoever opens the thing. Everywhere else the warning names it
+(⚠️ ネタバレ; 注意書きのついたノート when the author wrote no line): notifications, pushes, cards, bookmarks,
+reactions, the feed's entries, search results, one's own reports.
+
+- **The domain answers with the warning**: `SubjectInfo.title`, the text of its notifications and of its activity
+  entries (`tokuly_notes::model::named` for notes). Only `resolve_for_report` answers with the words, for the
+  moderation team.
+- **A copy of the words is never shown as it is.** The warning can be younger than the copy, so whoever stored one
+  asks each time it is shown, `core.subjects.behind_warning(subjects, viewer)`, once for the whole response, and
+  puts the warning in its place, without the picture. The copy itself stays as it was stored. These ask: the
+  inbox, its live events, a push when it is sent and the export of the inbox ([`notify.md`](notify.md)), the log and
+  the feeds, search hits, and `ListMyReports`.
+- A search still finds a note by the words behind its warning; the hit shows the warning, with no excerpt, tags
+  or picture.
 
 ## For other domains
 
@@ -159,6 +176,8 @@ of the card and for whoever reads the line (`tokuly_core::link_names`, answered 
   whose content can be withdrawn after it reached someone (an unsent chat message) answers here with what the viewer
   received, so a withdrawal does not prevent the report. Its `title` (e.g. every version of an edited message) goes to
   moderators only as `reported_content`; the reporter's copy shows what `resolve` answers now, or a generic label.
+- `behind_warning(ids, viewer)` (optional) answers which of the subjects have a content warning now, each with what
+  names it instead of its words. A domain whose content can have one answers.
 - `state(id, viewer)` (optional) says what is going on with a subject that happens at a time (`Upcoming`, `OnAir`,
   `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
   that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),

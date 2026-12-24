@@ -145,3 +145,63 @@ async fn fetch_unbounded(
     }
     Err(FetchError::TooManyRedirects)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    use super::*;
+
+    /// A page that sends its reader to `localhost`, a name for a loopback
+    /// address on every system, and what is there. Returns its port and how
+    /// many requests came.
+    async fn site_leading_inward() -> (u16, Arc<AtomicUsize>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counted = hits.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                counted.fetch_add(1, Ordering::Relaxed);
+                let mut request = [0u8; 4096];
+                let read = socket.read(&mut request).await.unwrap_or_default();
+                let answer = if request[..read].starts_with(b"GET /inside") {
+                    "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\nsecret".to_owned()
+                } else {
+                    format!(
+                        "HTTP/1.1 302 Found\r\nlocation: http://localhost:{port}/inside\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+                    )
+                };
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        (port, hits)
+    }
+
+    /// The name of a redirect says nothing of where it leads: what counts is
+    /// the address it resolves to when the hop is made.
+    #[tokio::test]
+    async fn a_redirect_to_a_name_with_an_inward_address_is_not_followed() {
+        let test = Policy { allow_loopback: true };
+        let (port, hits) = site_leading_inward().await;
+        let start = Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap();
+
+        // The first page is on loopback itself, so the checks of the URL and
+        // of the peer let loopback through here; the names go through the
+        // client's resolver, with the rules of production.
+        let client = guarded_client(Policy::default(), "test").unwrap();
+        let refused = fetch(&client, test, start.clone(), "*/*").await.unwrap_err();
+        assert!(matches!(refused, FetchError::Refused(Refusal::Address(ip)) if ip.is_loopback()), "{refused}");
+        assert_eq!(hits.load(Ordering::Relaxed), 1, "only the page that redirects was asked");
+
+        // It is the address that was refused: the redirect itself works.
+        let open = guarded_client(test, "test").unwrap();
+        assert_eq!(fetch(&open, test, start, "*/*").await.unwrap().body.as_ref(), b"secret");
+        assert_eq!(hits.load(Ordering::Relaxed), 3);
+    }
+}

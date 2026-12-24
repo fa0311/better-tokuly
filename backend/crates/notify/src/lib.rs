@@ -39,6 +39,7 @@ pub mod preview;
 pub mod push;
 mod push_svc;
 pub mod sanitize;
+mod warnings;
 pub mod withdraw;
 
 pub use config::NotifyConfig;

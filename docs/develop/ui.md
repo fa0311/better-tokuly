@@ -526,6 +526,10 @@ on) calls that module's `requestPermission` from its button. The lint rules `no-
 (`apps/web/lint`, `apps/mobile/lint`) fail on the platform's calls anywhere else; `e2e/permissions.spec.ts`
 checks the explanation, a later and a refusal.
 
+On the web `PermissionHost` draws the question. A full-screen layer that can open in the same moment as a question
+(a call) holds a `PermissionHost` of its own, told what it is `over`: two modals side by side hide each other from
+screen readers, one inside the other does not.
+
 ## The two apps
 
 The app is the web made native ([`product.md`](../product.md#rules)): the same areas, names, order, icons and

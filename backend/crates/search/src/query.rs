@@ -155,6 +155,25 @@ impl From<SearchResult<HitDoc>> for RawHit {
     }
 }
 
+impl RawHit {
+    /// Shows `warning` in place of the words, the hashtags among them and the picture.
+    fn go_behind(&mut self, warning: &str) {
+        self.doc.title = warning.to_owned();
+        (self.title, self.text) = (None, None);
+        self.doc.text.clear();
+        self.doc.tags.clear();
+        self.doc.image_url = None;
+        if let Some(extra) = self.doc.extra.as_object_mut() {
+            extra.insert("content_warning".to_owned(), true.into());
+        }
+    }
+}
+
+/// The hits as subjects (type and ID), those of a kind that is one.
+fn warnable(hits: &[RawHit]) -> impl Iterator<Item = (i32, Uuid)> + '_ {
+    hits.iter().filter_map(|hit| Some((kinds::subject_type(&hit.doc.kind)? as i32, hit.doc.id)))
+}
+
 pub(crate) struct EngineAnswer {
     /// At most `limit` hits.
     pub hits: Vec<RawHit>,
@@ -470,6 +489,9 @@ impl Search {
         }
         let withheld = self.withheld_by_source(&by_kind, caller).await?;
         drop(by_kind);
+        // The words of a document are matched, but not shown, while a content
+        // warning is over them.
+        let warned = self.core.subjects.behind_warning(warnable(&hits), caller).await?;
         let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
         // The bodies of `presented`, one each.
@@ -491,6 +513,9 @@ impl Search {
                 Some(owner_id) => known.get(&owner_id).cloned(),
                 None => None,
             };
+            if let Some(warning) = warned.get(&hit.doc.id) {
+                hit.go_behind(warning.pick(language));
+            }
             let title_segments = match &hit.title {
                 Some(formatted) => parse_highlight(formatted),
                 None => plain_segments(&hit.doc.title),

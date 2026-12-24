@@ -225,6 +225,7 @@ export default {
   CALL_IN_PROGRESS: "このトークではもう通話がはじまっているよ",
   CALL_NOT_ALLOWED: "この人はいま通話を受け付けていないよ",
   CALL_NOT_FOUND: "この通話は見つからなかったよ",
+  CALL_STILL_RINGS: "まだ呼び出し中だよ",
   CALL_UNAVAILABLE: "いま通話をつなげないよ。少ししてからためしてね",
   CANNOT_CHANGE_OWN_ROLE: "自分の役割は変えられないよ",
   CANNOT_MESSAGE_SELF: "自分にはメッセージを送れないよ",

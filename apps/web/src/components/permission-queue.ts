@@ -30,6 +30,21 @@ export const subscribePending = (listener: () => void) => {
 
 export const pendingPermissions = () => pending;
 
+/** The hosts of the full-screen layers that are open, the topmost last (`PermissionHost`'s `over`). */
+let layers: string[] = [];
+
+export const topLayerHost = (): string | undefined => layers.at(-1);
+
+/** Has the questions drawn by `host` from now on; the function it returns gives them back. */
+export function hostOverLayer(host: string): () => void {
+  layers = [...layers, host];
+  changed();
+  return () => {
+    layers = layers.filter((item) => item !== host);
+    changed();
+  };
+}
+
 export function enqueuePermission(question: Omit<PendingPermission, "id">): void {
   pending = [...pending, { ...question, id: nextId++ }];
   changed();

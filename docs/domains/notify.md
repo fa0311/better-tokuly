@@ -98,6 +98,10 @@ minor's first push never shows everything.
 things reads as what it names for the recipient at that moment, in the language it is shown in
 ([engagement](engagement.md#links-in-a-line-of-text)).
 
+**Content warnings.** The text of an entry and of a queued push is a copy, so what a kind quotes (`warnings::quoted`:
+the note of every `notes.*` kind, the thing liked or commented on) is asked about when it is shown, by
+[engagement's rule](engagement.md#words-behind-a-content-warning). A new kind that quotes something is added there.
+
 **Unnamed actors.** Producers leave the actor out of anonymous notifications, and mark one whose text deliberately
 does not name its actor with `NotificationRequest::unnamed_actor` (stamp's "someone bought your pack"). Such an
 actor is never returned to the recipient (`actor_unnamed = true`, no `actor_id` in the data export) and blocks and

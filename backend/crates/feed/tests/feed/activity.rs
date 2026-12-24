@@ -799,3 +799,25 @@ async fn a_link_in_an_entry_reads_as_what_it_names_to_the_reader() {
         assert_eq!(data["link"], link, "only lines of text are written for the reader");
     }
 }
+
+#[tokio::test]
+async fn an_entry_stored_before_the_warning_shows_the_warning() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let notes = std::sync::Arc::new(tokuly_testkit::Warned::default());
+    ctx.app.core.subjects.register(SubjectType::SUBJECT_TYPE_NOTE, notes.clone());
+    let about = uuid::Uuid::now_v7();
+    let entry = note(&alice)
+        .data(serde_json::json!({ "text": "犯人はヤス", "note_id": about, "content_warning": false }))
+        .image("https://media.example/cover.webp")
+        .subject(SubjectType::SUBJECT_TYPE_NOTE, about);
+    ctx.deliver(&entry, Utc::now()).await;
+    let shown = async || {
+        let entry = ctx.my_log(&alice).await.remove(0);
+        let data: serde_json::Value = serde_json::from_str(&entry.data_json).unwrap();
+        (data["text"].as_str().unwrap().to_owned(), data["content_warning"] == true, entry.image_url.is_empty())
+    };
+    assert_eq!(shown().await, ("犯人はヤス".to_owned(), false, false));
+    notes.put(about, "⚠️ ネタバレ");
+    assert_eq!(shown().await, ("⚠️ ネタバレ".to_owned(), true, true));
+}

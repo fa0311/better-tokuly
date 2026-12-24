@@ -10,7 +10,7 @@ use tokuly_social::graph;
 
 use crate::{
     Notes, copy,
-    model::{NOTE_COLUMNS, NoteRow, note_path},
+    model::{NOTE_COLUMNS, NoteRow, TITLE_CHARS, note_path},
 };
 
 /// Recipients told per transaction.
@@ -87,7 +87,7 @@ fn new_post(author: &UserSummary, recipient: Uuid, note: &NoteRow) -> Notificati
         recipient,
         "notes.post",
         Localized::new(format!("{name}さんがノートしたよ！"), format!("{name} posted a note")),
-        Localized::same(note.title()),
+        note.line(TITLE_CHARS),
         note_path(note.id),
     )
     .actor(note.author_id)
