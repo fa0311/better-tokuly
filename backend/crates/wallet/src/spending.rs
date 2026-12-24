@@ -25,10 +25,13 @@
 //! lock every movement of that account takes first: two charges at once are
 //! counted one after the other. A purchase that was paid is never refused
 //! when it completes; it was counted when it started.
-use chrono::{Datelike, Months, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{Datelike, Months};
 use chrono_tz::Asia::Tokyo;
 use sqlx::{PgExecutor, Postgres, Transaction};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    calendar::{day_of, start_of_day},
+    prelude::*,
+};
 use tokuly_identity::age;
 use tokuly_proto::wallet::SpendingLimit;
 
@@ -46,17 +49,9 @@ pub(crate) fn purchase_yen(currency: &str, price_minor: i64, coins: i64) -> i64 
 /// The calendar month in Japan time that `at` falls in: its first instant
 /// and the first instant of the next month.
 pub(crate) fn month_of(at: Time) -> (Time, Time) {
-    let first = at.with_timezone(&Tokyo).date_naive().with_day(1).expect("every month has a first day");
+    let first = day_of(at, Tokyo).with_day(1).expect("every month has a first day");
     let next = first.checked_add_months(Months::new(1)).expect("a date far from the end of time");
-    (midnight_in_japan(first), midnight_in_japan(next))
-}
-
-fn midnight_in_japan(day: NaiveDate) -> Time {
-    Tokyo
-        .from_local_datetime(&day.and_time(NaiveTime::MIN))
-        .single()
-        .expect("Japan has no daylight saving time")
-        .with_timezone(&Utc)
+    (start_of_day(first, Tokyo), start_of_day(next, Tokyo))
 }
 
 /// The smallest UUIDv7 of the millisecond `at`. Entries have UUIDv7 keys,
@@ -188,6 +183,8 @@ impl Wallet {
 
 #[cfg(test)]
 mod tests {
+    use chrono::Utc;
+
     use super::*;
 
     fn at(rfc3339: &str) -> Time {

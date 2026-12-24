@@ -201,7 +201,8 @@ lol_html = "3"
 # Small codecs: base62 numbers, "did you mean" distances, durations, media type extensions.
 base62 = "2.2"
 strsim = "0.11"
-jiff = "1"
+# The rules of the time zones are in the binary: the runtime image has none.
+jiff = { version = "1", features = ["tzdb-bundle-always"] }
 mime2ext = "0.1"
 # Unicode's emoji list (sequences, skin tones, flags, keycaps).
 emojis = "0.9"

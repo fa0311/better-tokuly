@@ -4,9 +4,9 @@
 //! receiving side) and grants posted to their earnings account (impression
 //! rewards). A transfer that was refunded later is left out of every number
 //! here, so the sums are what the creator actually kept.
-use chrono::Duration;
+use chrono::{Duration, NaiveDate};
 use chrono_tz::Tz;
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar::start_of_day, prelude::*};
 use tokuly_proto::wallet::{
     EarningsBucket, EarningsByReason, EarningsPoint, EarningsTotals, GetEarningsSummaryResponse, PayoutTerms,
 };
@@ -182,19 +182,20 @@ impl Wallet {
     async fn earnings_series(&self, user_id: Uuid, period: Period, time_zone: Tz) -> AppResult<Vec<EarningsPoint>> {
         // Sum per bucket first, then lay the sums over the full run of
         // buckets: joining raw entries to buckets would sort every entry.
-        let rows: Vec<(Time, i64, i64, i64)> = sqlx::query_as(
+        let rows: Vec<(NaiveDate, i64, i64, i64)> = sqlx::query_as(
             "WITH earned AS (
-                 SELECT date_trunc($4::text, e.created_at, $5::text) AS start_at, sum(e.amount) AS gross, sum(e.fee) AS fee, count(*) AS transfers
+                 SELECT date_trunc($4::text, e.created_at AT TIME ZONE $5::text) AS starts_on, sum(e.amount) AS gross, sum(e.fee) AS fee, count(*) AS transfers
                  FROM wallet_entries e
                  WHERE e.to_user_id = $1 AND e.kind IN ('transfer', 'grant') AND e.refunded_at IS NULL AND e.created_at >= $2 AND e.created_at < $3
                    AND EXISTS (SELECT 1 FROM wallet_postings p WHERE p.entry_id = e.id AND p.account = 'user:' || $1::text || ':earnings' AND p.delta > 0)
                  GROUP BY 1
              )
-             SELECT b.start_at, COALESCE(earned.gross, 0)::bigint, COALESCE(earned.fee, 0)::bigint, COALESCE(earned.transfers, 0)
-             FROM generate_series(date_trunc($4::text, $2::timestamptz, $5::text), $3::timestamptz - interval '1 microsecond',
-                                  ('1 ' || $4::text)::interval, $5::text) AS b (start_at)
-             LEFT JOIN earned ON earned.start_at = b.start_at
-             ORDER BY b.start_at",
+             SELECT b.starts_on::date, COALESCE(earned.gross, 0)::bigint, COALESCE(earned.fee, 0)::bigint, COALESCE(earned.transfers, 0)
+             FROM generate_series(date_trunc($4::text, $2::timestamptz AT TIME ZONE $5::text),
+                                  ($3::timestamptz - interval '1 microsecond') AT TIME ZONE $5::text,
+                                  ('1 ' || $4::text)::interval) AS b (starts_on)
+             LEFT JOIN earned ON earned.starts_on = b.starts_on
+             ORDER BY b.starts_on",
         )
         .bind(user_id)
         .bind(period.from)
@@ -205,8 +206,8 @@ impl Wallet {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|(start_at, gross, fee, count)| EarningsPoint {
-                period_start: ts(start_at),
+            .map(|(starts_on, gross, fee, count)| EarningsPoint {
+                period_start: ts(start_of_day(starts_on, time_zone)),
                 totals: totals(gross, fee, count).into(),
                 ..Default::default()
             })

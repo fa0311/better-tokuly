@@ -82,6 +82,14 @@ TCP peer, or the client named in `X-Forwarded-For` when the peer is a trusted pr
 (`tokuly_core::request_limits`): a floor, not a replacement for your own limit. `TOKULY_RATE_LIMITS=false`
 switches all of them off for browser and load tests.
 
+## Days in a time zone
+
+Which day an instant is, when a day begins or ends, and which instant a time on someone's clocks is come from
+`tokuly_core::calendar`, never from `chrono-tz`'s own conversions (`with_timezone`, `from_local_datetime`: their
+rules are older) and never from SQL's `date_trunc` in a zone (it takes the second of two midnights). The module
+decides once what a skipped and a repeated midnight mean. The domain decides whose zone counts, and what a stored
+name that is no zone falls back to. `(at AT TIME ZONE zone)::date` in SQL is fine for grouping by date.
+
 ## Text from the server
 
 Text the server writes for people (notification titles, activity summaries, notices) is given in Japanese

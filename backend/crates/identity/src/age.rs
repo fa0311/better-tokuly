@@ -24,10 +24,13 @@
 //! account only (`tokuly_core::auth::reachable_while_too_young`).
 use std::collections::{HashMap, HashSet};
 
-use chrono::{Datelike, Months, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{Datelike, Months, NaiveDate, Utc};
 use chrono_tz::Tz;
 use sqlx::{PgConnection, PgExecutor};
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    calendar::{day_of, start_of_day},
+    prelude::*,
+};
 
 /// The age from which the limits for minors no longer apply.
 pub const ADULT_AGE: u32 = 18;
@@ -149,24 +152,10 @@ pub fn old_enough_on(born: NaiveDate, min_age: u32) -> NaiveDate {
     if birthday.day() == born.day() { birthday } else { birthday.succ_opt().unwrap_or(NaiveDate::MAX) }
 }
 
-/// The date at `now` in `time_zone`, an account's (`users.time_zone`); UTC
-/// for a name that is not a time zone.
-pub fn date_in(time_zone: &str, now: Time) -> NaiveDate {
-    match time_zone.parse::<Tz>() {
-        Ok(tz) => now.with_timezone(&tz).date_naive(),
-        Err(_) => now.date_naive(),
-    }
-}
-
-/// When `day` begins in `time_zone` ([`date_in`]). Where the clocks skip
-/// midnight, it begins when they land.
-pub fn start_of_day(day: NaiveDate, time_zone: &str) -> Time {
-    let midnight = day.and_time(NaiveTime::MIN);
-    let Ok(tz) = time_zone.parse::<Tz>() else { return midnight.and_utc() };
-    (0..=120)
-        .step_by(5)
-        .find_map(|minutes| tz.from_local_datetime(&(midnight + chrono::Duration::minutes(minutes))).earliest())
-        .map_or_else(|| midnight.and_utc(), |start| start.with_timezone(&Utc))
+/// The time zone an account's days are counted in, from its name
+/// (`users.time_zone`); UTC for a name that is not a time zone.
+pub fn zone_of(time_zone: &str) -> Tz {
+    time_zone.parse().unwrap_or(Tz::UTC)
 }
 
 impl crate::Identity {
@@ -175,14 +164,14 @@ impl crate::Identity {
     /// without a session of its own (API tokens, bots, webhooks, the
     /// applications it owns).
     pub fn too_young(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> bool {
-        too_young_on(birthdate, date_in(time_zone, Utc::now()), self.cfg.min_age)
+        too_young_on(birthdate, day_of(Utc::now(), zone_of(time_zone)), self.cfg.min_age)
     }
 
     /// When a [`Self::too_young`] account is let in (`Me.too_young_until`):
     /// the start of [`old_enough_on`] in its time zone.
     pub fn too_young_until(&self, birthdate: Option<NaiveDate>, time_zone: &str) -> Option<Time> {
         let born = birthdate.filter(|_| self.too_young(birthdate, time_zone))?;
-        Some(start_of_day(old_enough_on(born, self.cfg.min_age), time_zone))
+        Some(start_of_day(old_enough_on(born, self.cfg.min_age), zone_of(time_zone)))
     }
 }
 
@@ -323,9 +312,9 @@ mod tests {
     #[test]
     fn the_date_is_the_one_of_the_account_s_time_zone() {
         // 09:00 in Tokyo is midnight UTC: before it, Tokyo is a day ahead.
-        assert_eq!(date_in("Asia/Tokyo", at("2026-11-27T20:00:00Z")), day(2026, 11, 28));
-        assert_eq!(date_in("America/Los_Angeles", at("2026-11-28T05:00:00Z")), day(2026, 11, 27));
-        assert_eq!(date_in("not a zone", at("2026-11-27T20:00:00Z")), day(2026, 11, 27));
+        assert_eq!(day_of(at("2026-11-27T20:00:00Z"), zone_of("Asia/Tokyo")), day(2026, 11, 28));
+        assert_eq!(day_of(at("2026-11-28T05:00:00Z"), zone_of("America/Los_Angeles")), day(2026, 11, 27));
+        assert_eq!(day_of(at("2026-11-27T20:00:00Z"), zone_of("not a zone")), day(2026, 11, 27));
     }
 
     /// `too_young_until` (what a session's lookup goes by) turns at the very
@@ -333,21 +322,13 @@ mod tests {
     #[test]
     fn the_instant_an_account_is_let_in_is_the_one_its_date_turns() {
         for zone in ["Asia/Tokyo", "UTC", "America/Los_Angeles", "Pacific/Kiritimati", "America/Santiago", "nowhere"] {
+            let zone = zone_of(zone);
             for born in [day(2013, 11, 28), day(2012, 2, 29), day(2013, 9, 6), day(2013, 12, 31)] {
                 let until = start_of_day(old_enough_on(born, 13), zone);
-                let too_young = |at: Time| too_young_on(Some(born), date_in(zone, at), 13);
+                let too_young = |at: Time| too_young_on(Some(born), day_of(at, zone), 13);
                 assert!(too_young(until - chrono::Duration::milliseconds(1)), "{born} {zone}");
                 assert!(!too_young(until), "{born} {zone}");
             }
         }
-    }
-
-    #[test]
-    fn a_day_starts_at_midnight_in_the_time_zone() {
-        assert_eq!(start_of_day(day(2026, 11, 28), "Asia/Tokyo"), at("2026-11-27T15:00:00Z"));
-        assert_eq!(start_of_day(day(2026, 11, 28), "UTC"), at("2026-11-28T00:00:00Z"));
-        // Santiago skips from midnight to 01:00 when summer time begins.
-        assert_eq!(start_of_day(day(2026, 9, 6), "America/Santiago"), at("2026-09-06T04:00:00Z"));
-        assert_eq!(start_of_day(day(2026, 11, 28), "not a zone"), at("2026-11-28T00:00:00Z"));
     }
 }

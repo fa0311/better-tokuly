@@ -70,7 +70,7 @@ icu_properties = { version = "2" }
 idna = { version = "1" }
 indexmap = { version = "2", features = ["serde"] }
 inout = { version = "0.2", default-features = false, features = ["block-padding"] }
-jiff = { version = "1", features = ["serde"] }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }
@@ -195,7 +195,7 @@ icu_properties = { version = "2" }
 idna = { version = "1" }
 indexmap = { version = "2", features = ["serde"] }
 inout = { version = "0.2", default-features = false, features = ["block-padding"] }
-jiff = { version = "1", features = ["serde"] }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
 memchr = { version = "2" }

@@ -113,6 +113,40 @@ async fn creator_with_earnings(app: &TestApp, net: i64) -> TestUser {
     creator
 }
 
+/// Havana's clocks went from 01:00 back to midnight on 2 November 2025: the day begins at the first midnight,
+/// and what came in before the second one is that day's.
+#[tokio::test]
+async fn earnings_of_a_day_with_two_midnights_are_counted_from_the_first() {
+    let (app, _) = app().await;
+    let creator = app.user("creator").await;
+    let (_, entry) = earn(&app, &creator, 100, "live.gift").await;
+    let at = |rfc3339: &str| rfc3339.parse::<tokuly_core::time::Time>().unwrap();
+    sqlx::query("UPDATE users SET time_zone = 'America/Havana' WHERE id = $1")
+        .bind(creator.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE wallet_entries SET created_at = $2 WHERE id = $1")
+        .bind(entry)
+        .bind(at("2025-11-02T04:30:00Z"))
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let request = GetEarningsSummaryRequest {
+        from: tokuly_core::time::ts(at("2025-11-01T12:00:00Z")),
+        to: tokuly_core::time::ts(at("2025-11-03T12:00:00Z")),
+        ..Default::default()
+    };
+    let series = summary(&app, &creator, &request).await.unwrap().series;
+    let days: Vec<(i64, i32)> = series
+        .iter()
+        .map(|point| (point.period_start.as_option().unwrap().seconds, point.totals.as_option().unwrap().count))
+        .collect();
+    let starts =
+        ["2025-11-01T04:00:00Z", "2025-11-02T04:00:00Z", "2025-11-03T05:00:00Z"].map(|day| at(day).timestamp());
+    assert_eq!(days, [(starts[0], 0), (starts[1], 1), (starts[2], 0)]);
+}
+
 #[tokio::test]
 async fn earnings_summary_breaks_income_down_by_reason_and_day() {
     let (app, _) = app().await;

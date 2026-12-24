@@ -20,7 +20,7 @@
 //! export, nowhere else.
 use chrono::{Duration, NaiveDate, Utc};
 use sqlx::PgConnection;
-use tokuly_core::{events, prelude::*};
+use tokuly_core::{calendar::day_of, events, prelude::*};
 use tokuly_proto::identity::{BirthdateChangeRoute, BirthdateLimits, BirthdateState, WaitingBirthdate};
 
 use crate::{
@@ -292,7 +292,7 @@ impl Identity {
         );
         ensure!(on_record != birthdate, invalid, "BIRTHDATE_UNCHANGED", "that is the birthdate on record");
         let now = Utc::now();
-        let days = [now.date_naive(), age::date_in(&account.time_zone, now)];
+        let days = [now.date_naive(), day_of(now, age::zone_of(&account.time_zone))];
         if !age::crosses_a_line(on_record, birthdate, &days, self.cfg.min_age) {
             return Ok((Route::Correction, Dates::Settled(birthdate)));
         }

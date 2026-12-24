@@ -8,9 +8,13 @@
 //! rule is what makes time zone changes harmless: after claiming for a day,
 //! no zone you switch to can make that day (or an earlier one) claimable
 //! again.
-use chrono::{NaiveDate, NaiveTime, TimeZone as _, Utc};
+use chrono::NaiveDate;
 use chrono_tz::Tz;
-use tokuly_core::{analytics::AnalyticsEvent, prelude::*};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    calendar::{day_of, start_of_day},
+    prelude::*,
+};
 use tokuly_proto::wallet::DailyBonus;
 
 use crate::{Wallet, ledger_tx};
@@ -26,22 +30,6 @@ struct BonusRow {
 }
 
 const BONUS_COLUMNS: &str = "last_claimed_on, streak, longest_streak, total_claims";
-
-/// The calendar day it is for someone living in `tz`.
-fn local_date(at: Time, tz: Tz) -> NaiveDate {
-    at.with_timezone(&tz).date_naive()
-}
-
-/// The first instant of `date` in `tz`. Where clocks jump forward over
-/// midnight the day starts at the first wall-clock time that exists.
-fn start_of_day(date: NaiveDate, tz: Tz) -> Time {
-    let midnight = date.and_time(NaiveTime::MIN);
-    (0..24 * 4)
-        .map(|quarter| midnight + chrono::Duration::minutes(15 * quarter))
-        .find_map(|wall_clock| tz.from_local_datetime(&wall_clock).earliest())
-        .map(|start| start.with_timezone(&Utc))
-        .unwrap_or_else(|| Utc.from_utc_datetime(&midnight))
-}
 
 /// Whether a claim is allowed on `today`: only for a day after the last claim.
 fn can_claim(last_claimed_on: Option<NaiveDate>, today: NaiveDate) -> bool {
@@ -114,7 +102,7 @@ impl Wallet {
         .bind(user_id)
         .fetch_optional(&self.core.db)
         .await?;
-        Ok(status(&row.unwrap_or_default(), local_date(now(), tz), tz, &self.daily_cycle))
+        Ok(status(&row.unwrap_or_default(), day_of(now(), tz), tz, &self.daily_cycle))
     }
 
     /// Claims today's bonus: grants the coins and advances the streak in one
@@ -140,7 +128,7 @@ impl Wallet {
         .await?;
         // "Today" is read after the row lock is ours, so of two racing claims
         // the second one sees the first one's date.
-        let today = local_date(now(), tz);
+        let today = day_of(now(), tz);
         ensure!(
             can_claim(row.last_claimed_on, today),
             precondition,
@@ -196,22 +184,6 @@ mod tests {
     }
 
     const LADDER: &[i64] = &[10, 10, 15, 50];
-
-    #[test]
-    fn the_day_follows_the_users_time_zone() {
-        let instant = at("2026-03-10T15:30:00Z");
-        assert_eq!(local_date(instant, chrono_tz::Asia::Tokyo), day("2026-03-11"), "already tomorrow in Tokyo");
-        assert_eq!(local_date(instant, chrono_tz::America::Los_Angeles), day("2026-03-10"));
-        assert_eq!(local_date(instant, chrono_tz::UTC), day("2026-03-10"));
-    }
-
-    #[test]
-    fn days_start_at_local_midnight() {
-        assert_eq!(start_of_day(day("2026-03-11"), chrono_tz::Asia::Tokyo), at("2026-03-10T15:00:00Z"));
-        assert_eq!(start_of_day(day("2026-07-01"), chrono_tz::Europe::Paris), at("2026-06-30T22:00:00Z"));
-        // Clocks in São Paulo jumped from 00:00 to 01:00 on 2018-11-04: that day began at 01:00 local.
-        assert_eq!(start_of_day(day("2018-11-04"), chrono_tz::America::Sao_Paulo), at("2018-11-04T03:00:00Z"));
-    }
 
     #[test]
     fn one_claim_per_day_and_never_for_a_past_day() {

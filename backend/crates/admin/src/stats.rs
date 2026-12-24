@@ -6,10 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Days, Utc};
 use tokuly_core::{
     backlog::{self, ConsumerBacklog},
     bus::{ConnectionState, STREAM_ANALYTICS, STREAM_EVENTS, STREAM_JOBS, STREAM_LOCATIONS},
+    calendar::{day_of, start_of_day},
     prelude::*,
 };
 use tokuly_proto::admin::{
@@ -116,47 +117,52 @@ impl Admin {
     }
 
     async fn user_stats(&self) -> AppResult<UserStats> {
-        let zone = &self.cfg.stats_time_zone;
+        let zone = self.cfg.stats_time_zone.parse().unwrap_or(chrono_tz::UTC);
+        let today = day_of(now(), zone);
+        let first_day = today - Days::new(13);
         let (total, new_today, new_7d, suspended, deletion_scheduled, verified): (i64, i64, i64, i64, i64, i64) =
             sqlx::query_as(
                 "SELECT count(*),
-                    count(*) FILTER (WHERE created_at >= date_trunc('day', now(), $1)),
+                    count(*) FILTER (WHERE created_at >= $1),
                     count(*) FILTER (WHERE created_at >= now() - interval '7 days'),
                     count(*) FILTER (WHERE banned_at IS NOT NULL),
                     count(*) FILTER (WHERE deletion_scheduled_at IS NOT NULL),
                     count(*) FILTER (WHERE verified)
              FROM users WHERE deleted_at IS NULL",
             )
-            .bind(zone)
+            .bind(start_of_day(today, zone))
             .fetch_one(&self.core.db)
             .await?;
         let (active_sessions, active_today, active_7d, active_30d): (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT count(*) FILTER (WHERE revoked_at IS NULL AND expires_at > now()),
-                    count(DISTINCT user_id) FILTER (WHERE last_active_at >= date_trunc('day', now(), $1)),
+                    count(DISTINCT user_id) FILTER (WHERE last_active_at >= $1),
                     count(DISTINCT user_id) FILTER (WHERE last_active_at >= now() - interval '7 days'),
                     count(DISTINCT user_id) FILTER (WHERE last_active_at >= now() - interval '30 days')
              FROM sessions",
         )
-        .bind(zone)
+        .bind(start_of_day(today, zone))
         .fetch_one(&self.core.db)
         .await?;
         // Deleted accounts count too: a wave of sign-ups that staff removed
         // was still a wave.
         let days: Vec<(String, i64, i64)> = sqlx::query_as(
             "WITH days AS (
-                SELECT generate_series((now() AT TIME ZONE $1)::date - 13, (now() AT TIME ZONE $1)::date, interval '1 day')::date AS day
+                SELECT generate_series($2::date, $3::date, interval '1 day')::date AS day
              ), counts AS (
                 SELECT (created_at AT TIME ZONE $1)::date AS day,
                        count(*) AS signed_up,
                        count(*) FILTER (WHERE email_verified_at IS NOT NULL) AS confirmed
                 FROM users
-                WHERE created_at >= date_trunc('day', now(), $1) - interval '13 days'
+                WHERE created_at >= $4
                 GROUP BY 1
              )
              SELECT to_char(day, 'YYYY-MM-DD'), coalesce(signed_up, 0), coalesce(confirmed, 0)
              FROM days LEFT JOIN counts USING (day) ORDER BY day",
         )
-        .bind(zone)
+        .bind(zone.name())
+        .bind(first_day)
+        .bind(today)
+        .bind(start_of_day(first_day, zone))
         .fetch_all(&self.core.db)
         .await?;
         let signups_by_day = days

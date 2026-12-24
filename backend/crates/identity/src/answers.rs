@@ -22,11 +22,11 @@
 use std::collections::HashMap;
 
 use chrono::{NaiveDate, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{calendar::start_of_day, prelude::*};
 
 use crate::{
     Identity,
-    age::{old_enough_on, start_of_day},
+    age::{old_enough_on, zone_of},
 };
 
 /// What the answers of one account are worth ([`Identity::answers_of`]).
@@ -88,7 +88,7 @@ pub(crate) fn void_from(
     created_at: Time,
     now: Time,
 ) -> Option<Time> {
-    let old_enough = start_of_day(old_enough_on(previous?, min_age), time_zone);
+    let old_enough = start_of_day(old_enough_on(previous?, min_age), zone_of(time_zone));
     Some(old_enough.min(now)).filter(|until| *until > created_at)
 }
 
@@ -122,8 +122,9 @@ impl Identity {
         Ok(rows
             .into_iter()
             .map(|row| {
-                let old_enough =
-                    row.birthdate.map(|born| start_of_day(old_enough_on(born, self.cfg.min_age), &row.time_zone));
+                let old_enough = row
+                    .birthdate
+                    .map(|born| start_of_day(old_enough_on(born, self.cfg.min_age), zone_of(&row.time_zone)));
                 let answers = Answers {
                     since: since(old_enough.max(row.answers_void_before), row.created_at),
                     may_act: !row.banned
