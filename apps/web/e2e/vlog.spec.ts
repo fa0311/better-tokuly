@@ -132,12 +132,11 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   page,
   me,
   request,
-  browser,
 }) => {
   const aoi = await createAccount(request, "Aoi");
   await befriend(request, me, aoi);
-  await postVlog(request, browser, aoi, { caption: "おひる" });
-  await postVlog(request, browser, aoi, { caption: "デザート" });
+  await postVlog(request, aoi, { caption: "おひる" });
+  await postVlog(request, aoi, { caption: "デザート" });
 
   await page.goto("/vlog");
   const hours = page.getByTestId("vlog-hour");
@@ -151,14 +150,15 @@ test("friends' vlogs stand by the hour, and a reply is written on one's page", a
   const box = page.locator("#comments").getByRole("textbox");
   await box.fill("おいしそう！");
   await box.press("Control+Enter");
-  await expect(page.locator("#comments").getByText("おいしそう！")).toBeVisible();
+  await expect(
+    page.locator("#comments").getByTestId("comment-text").getByText("おいしそう！"),
+  ).toBeVisible();
 });
 
 test("a group chat's vlogs stack by the hour, are filmed for it, and play in order", async ({
   page,
   me,
   request,
-  browser,
 }) => {
   await page.goto("/vlog");
   await page.getByRole("tab", { name: "グループ" }).click();
@@ -169,7 +169,7 @@ test("a group chat's vlogs stack by the hour, are filmed for it, and play in ord
   await befriend(request, me, aoi);
   await befriend(request, aoi, mei);
   const group = await createGroup(request, aoi, "放課後", [me, mei]);
-  await postVlog(request, browser, mei, { caption: "部活", group });
+  await postVlog(request, mei, { caption: "部活", group });
 
   await page.goto("/vlog?tab=groups");
   await expect(page).toHaveURL(new RegExp(`group=${group}$`));
@@ -199,17 +199,12 @@ test("a group chat's vlogs stack by the hour, are filmed for it, and play in ord
   await expect(player).toBeHidden({ timeout: 15_000 });
 
   // A vlog that comes in while the page is open joins the list.
-  await postVlog(request, browser, aoi, { caption: "おやつ", group });
+  await postVlog(request, aoi, { caption: "おやつ", group });
   await expect(list.getByTestId("vlog-tile")).toHaveCount(3);
 });
 
-test("the calendar leads to a day of one's own, and back", async ({
-  page,
-  me,
-  request,
-  browser,
-}) => {
-  await postVlog(request, browser, me, { caption: "あさ" });
+test("the calendar leads to a day of one's own, and back", async ({ page, me, request }) => {
+  await postVlog(request, me, { caption: "あさ" });
   // Opened by its address: the words made outside a component are there too.
   await page.goto("/vlog?tab=mine");
   await expect(page.getByTestId("vlog-day")).toHaveText(/^きょう/);

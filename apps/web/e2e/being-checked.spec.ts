@@ -266,10 +266,9 @@ test("a video and a short on their way say that they are being checked, where th
   page,
   me,
   request,
-  browser,
 }) => {
   test.setTimeout(240_000);
-  const file = await makeTestVideo(browser, "checked", { width: 320, height: 180, seconds: 2 });
+  const file = makeTestVideo("checked", { width: 320, height: 180, seconds: 2 });
   await makeVideoChannel(request, me, "放送部");
   const clip = await makeVideo(request, me, file, "文化祭のダンス");
   const short = await makeShort(request, me, file, "リハーサル");

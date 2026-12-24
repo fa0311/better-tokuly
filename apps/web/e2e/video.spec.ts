@@ -35,8 +35,9 @@ let videoFile = "";
 /** Every worker makes one test video before its first test (`makeTestVideo`). */
 const test = baseTest.extend<object, { testVideo: string }>({
   testVideo: [
-    async ({ browser }, use) => {
-      videoFile = await makeTestVideo(browser, "video", {
+    // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
+    async ({}, use) => {
+      videoFile = makeTestVideo("video", {
         width: 320,
         height: 180,
         seconds: VIDEO_SECONDS,

@@ -464,6 +464,8 @@ async fn an_address_waiting_for_its_undo_cannot_be_taken() {
         app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&tag)).await.unwrap();
     let owner: uuid::Uuid = auth.me.as_option().unwrap().user.as_option().unwrap().id.parse().unwrap();
     let old = format!("{tag}@example.com");
+    // Sent before the address changes: the job of a mail to an address given up sends nothing.
+    s.server.wait_for(&old, 1).await;
     // The account moved away from `old`; its undo link is out.
     sqlx::query("UPDATE users SET email = $2::citext, email_verified_at = now() WHERE id = $1")
         .bind(owner)

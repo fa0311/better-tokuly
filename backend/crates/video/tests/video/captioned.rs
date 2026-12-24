@@ -1,5 +1,7 @@
 //! The HLS playlist that lists a video's subtitle tracks: fetched over HTTP
 //! the way a player does it, and read by ffprobe.
+use std::collections::BTreeSet;
+
 use crate::{common, pipeline::processed_video};
 
 use common::*;
@@ -106,12 +108,14 @@ async fn a_player_finds_the_tracks_in_the_playlist_as_they_are_now() {
 
     // ffmpeg finds picture, sound and both tracks in it. (It gives no packets of a track beside
     // fMP4 segments, not even of a playlist it wrote itself, so the text is read from the track's own.)
+    // Some versions list a playlist's streams once more, under its program: each counts once.
     let kinds = ffmpeg_tool(
         "ffprobe",
-        &["-show_entries", "stream=codec_type,codec_name:stream_tags=language", "-of", "csv=p=0", master.as_str()],
+        &["-show_entries", "stream=index,codec_type,codec_name", "-of", "csv=p=0", master.as_str()],
     )
     .await;
-    assert_eq!(kinds.matches("webvtt,subtitle").count(), 2, "{kinds}");
+    let found: BTreeSet<&str> = kinds.lines().collect();
+    assert_eq!(found.iter().filter(|stream| stream.contains("webvtt,subtitle")).count(), 2, "{kinds}");
     assert!(kinds.contains("video") && kinds.contains("audio"), "{kinds}");
     let shown = ffmpeg_tool("ffmpeg", &["-i", ja.as_str(), "-f", "webvtt", "-"]).await;
     assert!(shown.contains("00:00.200 --> 00:01.500\nこんにちは"), "{shown}");

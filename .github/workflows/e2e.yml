@@ -254,6 +254,10 @@ jobs:
       - name: Install the browser (when the runner has none)
         run: google-chrome --version || pnpm --filter @tokuly/web exec playwright install --with-deps chrome
 
+      # Makes the tests' videos.
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
       - name: Browser tests
         env:
           TOKULY_WEB_URL: http://localhost

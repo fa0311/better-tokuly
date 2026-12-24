@@ -105,11 +105,10 @@ const shot = async (page: Page, name: string) => {
 };
 
 async function withFile<T>(
-  browser: Browser,
   size: { width: number; height: number; seconds: number },
   use: (file: string) => Promise<T>,
 ): Promise<T> {
-  const file = await makeTestVideo(browser, `embed-${tag()}`, size);
+  const file = makeTestVideo(`embed-${tag()}`, size);
   try {
     return await use(file);
   } finally {
@@ -129,7 +128,7 @@ test("a public video plays in a frame on another site, and nothing there moves o
 }, testInfo) => {
   const owner = await makeOwner(request);
   const title = `埋め込み動画 ${tag()}`;
-  const video = await withFile(browser, { width: 640, height: 360, seconds: 12 }, (file) =>
+  const video = await withFile({ width: 640, height: 360, seconds: 12 }, (file) =>
     makeVideo(request, owner, file, title),
   );
   const answer = await oembed(request, `/watch/${video.shortId}`);
@@ -239,7 +238,7 @@ test("a public short plays in a frame of its shape, and its view is reported", a
 }, testInfo) => {
   const owner = await makeOwner(request);
   const caption = `埋め込みショート ${tag()}`;
-  const short = await withFile(browser, { width: 360, height: 640, seconds: 4 }, (file) =>
+  const short = await withFile({ width: 360, height: 640, seconds: 4 }, (file) =>
     makeShort(request, owner, file, caption),
   );
   const answer = await oembed(request, `/shorts/${short.shortId}`);
@@ -275,7 +274,7 @@ test("what is not for everybody shows the same plain card, and says nothing of i
   const owner = await makeOwner(request);
   const title = `ひみつの動画 ${tag()}`;
   const make = (fields: Record<string, unknown>) =>
-    withFile(browser, { width: 320, height: 180, seconds: 2 }, (file) =>
+    withFile({ width: 320, height: 180, seconds: 2 }, (file) =>
       makeVideo(request, owner, file, title, { fields }),
     );
   const friends = await make({ visibility: "VISIBILITY_FRIENDS" });
@@ -377,7 +376,6 @@ test("only the embeds let other sites frame them", async ({ request }) => {
 
 test("the share sheet copies the code of a public video, and says so when there is none", async ({
   context,
-  browser,
   page,
   request,
   me,
@@ -385,7 +383,7 @@ test("the share sheet copies the code of a public video, and says so when there 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await makeVideoChannel(request, me, "わたしのチャンネル");
   const make = (fields: Record<string, unknown>) =>
-    withFile(browser, { width: 320, height: 180, seconds: 2 }, (file) =>
+    withFile({ width: 320, height: 180, seconds: 2 }, (file) =>
       makeVideo(request, me, file, `シェア ${tag()}`, { fields }),
     );
   const open = await make({});

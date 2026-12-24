@@ -288,8 +288,9 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
   useEffect(() => {
     // Never squeeze the visible part to nothing on a short screen.
     const room = Math.max(0, map.getContainer().clientHeight - 180);
-    const scale = top + bottom > room ? room / (top + bottom) : 1;
-    const padding = { top: top * scale, bottom: bottom * scale, left, right: 0 };
+    // A sheet hides what is under it; what floats along the top is seen through, and gives way.
+    const under = Math.min(bottom, room);
+    const padding = { top: Math.min(top, room - under), bottom: under, left, right: 0 };
     const own = useLocations.getState().own;
     const covered = padding.top + padding.bottom + padding.left;
     const target = takeAim(covered > coveredBefore.current);

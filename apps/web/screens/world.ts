@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { APIRequestContext, Browser } from "@playwright/test";
+import type { APIRequestContext } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
 import {
   createCommunity,
@@ -55,7 +55,7 @@ const COLOURS: Rgb[] = [
   [180, 110, 240],
 ];
 
-export async function seedWorld(request: APIRequestContext, browser: Browser): Promise<World> {
+export async function seedWorld(request: APIRequestContext): Promise<World> {
   const gaps: World["gaps"] = [];
   /** Runs one step; a failure is written down and the world goes on without it. */
   async function step<T>(name: string, fallback: T, run: () => Promise<T>): Promise<T> {
@@ -654,12 +654,12 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   );
 
   // ── Videos, live, shorts ───────────────────────────────────────────────
-  const videoFile = await makeTestVideo(browser, "screens-video", {
+  const videoFile = makeTestVideo("screens-video", {
     width: 640,
     height: 360,
     seconds: 12,
   });
-  const shortFile = await makeTestVideo(browser, "screens-short", {
+  const shortFile = makeTestVideo("screens-short", {
     width: 360,
     height: 640,
     seconds: 6,
@@ -794,13 +794,11 @@ export async function seedWorld(request: APIRequestContext, browser: Browser): P
   // ── Spaces, school, quest ──────────────────────────────────────────────
   await step("friend's vlogs", undefined, async () => {
     for (const caption of ["おひるごはん🍜", "", "部活おわり！"])
-      await postVlog(request, browser, friends[0]!, { caption });
+      await postVlog(request, friends[0]!, { caption });
     for (const [index, caption] of ["朝練！", "教室なう", "🍙"].entries())
-      await postVlog(request, browser, friends[index]!, { caption, group: chat.group });
+      await postVlog(request, friends[index]!, { caption, group: chat.group });
   });
-  const vlog = await step("vlog", "", () =>
-    postVlog(request, browser, me, { caption: "今日の帰り道🚃" }),
-  );
+  const vlog = await step("vlog", "", () => postVlog(request, me, { caption: "今日の帰り道🚃" }));
   const spaces = await step("spaces", { space: "", hangout: "" }, async () => {
     const { space } = await rpc<{ space: { id: string } }>(
       request,

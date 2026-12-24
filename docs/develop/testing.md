@@ -93,7 +93,7 @@ Playwright runs against the web app at `TOKULY_WEB_URL` (default `http://localho
 the API behind `/api`, once on a phone viewport and once on a desktop one, in the time
 zone `Asia/Tokyo` (`TOKULY_E2E_TIMEZONE` moves the device to another day than the account's: nothing
 may depend on it). Tests make their own accounts and never rely on existing data, so any
-stack with open sign-up works. Without CI, each run writes into its own `test-results/run-…`
+stack with open sign-up works. The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
@@ -219,7 +219,7 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `quick.yml` | every pull request | `tools/ci/doc-links.py`, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`: seconds, the checks that catch a broken tree |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the web's build, startup size and unit tests: about two minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |
 | `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |

@@ -215,7 +215,6 @@ test("a friend's vlog joins what happened at a place, opens its page, and goes w
   page,
   me,
   request,
-  browser,
 }) => {
   test.slow();
   const hina = await createSharingAccount(request, "Hina");
@@ -232,7 +231,7 @@ test("a friend's vlog joins what happened at a place, opens its page, and goes w
   const top = (await tile.boundingBox())?.y;
 
   // It comes into the open sheet by itself; nothing above it and nothing on the map moves.
-  const vlog = await postVlog(request, browser, hina, { onMap: true, caption: "放課後のアイス" });
+  const vlog = await postVlog(request, hina, { onMap: true, caption: "放課後のアイス" });
   const row = happened.getByTestId("happening-row");
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await expect(row).toContainText("放課後のアイス");

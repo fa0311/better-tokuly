@@ -4,6 +4,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  createSharingAccount,
   OF_THE_WEB,
   PASSWORD,
   rpc,
@@ -45,7 +46,7 @@ async function post(request: APIRequestContext, as: Account, text: string) {
 
 /** A friend who talked, posted, and was in Shibuya a while ago. */
 async function friendWithNews(request: APIRequestContext, me: Account, name: string) {
-  const friend = await createAccount(request, name);
+  const friend = await createSharingAccount(request, name);
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,
@@ -178,7 +179,7 @@ test("without a connection the app opens with what was last seen, and catches up
 });
 
 /**
- * What can be read or pressed on the page and where it is (the map's own pins and what
+ * What can be read or pressed on the page and where it is (the map's own pins, the picture of a short and what
  * floats up and down for show left out), and which of it the offline line lies over.
  */
 const placed = (page: Page) =>
@@ -202,7 +203,7 @@ const placed = (page: Page) =>
     };
     const shown = (element: Element) =>
       !line?.contains(element) &&
-      !element.closest(".maplibregl-canvas-container, .sr-only, .animate-float") &&
+      !element.closest(".maplibregl-canvas-container, [data-surface], .sr-only, .animate-float") &&
       element.checkVisibility();
     for (const control of document.querySelectorAll("button, a, [role=tab]"))
       if (shown(control))

@@ -33,6 +33,12 @@ for (const [who, lat, lng] of [
   [me, 35.658, 139.7016],
   [friend, 35.6625, 139.6985],
 ]) {
+  // An account starts hidden from its friends' maps.
+  call(
+    "tokuly.geo.v1.LocationService/SetGhostMode",
+    { userIds: [], mode: "GHOST_MODE_PRECISE" },
+    who.token,
+  );
   call(
     "tokuly.geo.v1.LocationService/ReportLocations",
     {
