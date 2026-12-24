@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, fromDate, isNotFound, type media, toMillis, video } from "@tokuly/api";
@@ -17,8 +18,8 @@ import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -31,7 +32,7 @@ import { removeVideoEverywhere, storeVideo, useVideo, videoClient, videoKeys } f
 import { toLocalInput } from "../format";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
 import { type RangeDays, RangePicker, VideoAnalytics } from "./analytics";
-import { type Audience, AudienceFields } from "./audience-fields";
+import { AudienceFields } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
 import { FormSection, ProcessingProgress, VideoStateChips } from "./shared";
@@ -95,6 +96,13 @@ export function VideoEditorScreen({
   );
 }
 
+/** Which field a refusal of the details belongs under. */
+const DETAILS_REFUSALS = {
+  TITLE_INVALID: "title",
+  DESCRIPTION_TOO_LONG: "description",
+  GAME_INVALID: "game",
+} as const;
+
 function Editor({
   item,
   videoKey,
@@ -112,9 +120,28 @@ function Editor({
   const summary = item.summary as video.VideoSummary;
   const asset = useProcessing(item, videoKey);
   const checking = useBeingChecked(item.studio?.assetId, Boolean(item.playback));
-  const [draft, setDraft] = useState<DetailsDraft>(() => draftFrom(item));
   // What the server holds, in the draft's shape: the form is "changed" while it differs.
   const [saved, setSaved] = useState<DetailsDraft>(() => draftFrom(item));
+  const save = async (next: DetailsDraft) => {
+    const response = await videoClient().updateVideo({
+      videoId: summary.id,
+      ...draftToUpdate(next),
+    });
+    store(response.video);
+    setSaved(next);
+  };
+  const form = useAppForm({
+    defaultValues: saved,
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save(value);
+        toast.success(t("studio.toast.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, DETAILS_REFUSALS, "video");
+      }
+    },
+  });
+  const draft = useStore(form.store, (state) => state.values);
   const [days, setDays] = useState<RangeDays>(28);
   const dirty = draftSignature(draft) !== draftSignature(saved);
   const guard = useLeaveGuard(dirty);
@@ -126,23 +153,14 @@ function Editor({
     void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
   };
 
-  const save = useMutation({
-    mutationFn: async (next: DetailsDraft) =>
-      (await videoClient().updateVideo({ videoId: summary.id, ...draftToUpdate(next) })).video,
-    onSuccess: (updated, next) => {
-      store(updated);
-      setSaved(next);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
-  });
-
   /** Publishing can change the audience: the form follows, so a later save does not undo it. */
   const storePublished = (updated: video.Video | undefined) => {
     store(updated);
     const visibility = updated?.summary?.visibility;
     if (!visibility) return;
     const circleId = updated?.studio?.circleId ?? "";
-    setDraft((current) => ({ ...current, visibility, circleId }));
+    form.setFieldValue("visibility", visibility);
+    form.setFieldValue("circleId", circleId);
     setSaved((current) => ({ ...current, visibility, circleId }));
   };
 
@@ -158,7 +176,7 @@ function Editor({
             draft={draft}
             dirty={dirty}
             problem={problem}
-            saveDraft={() => save.mutateAsync(draft)}
+            saveDraft={() => save(form.state.values)}
             onStored={storePublished}
             leave={guard.leave}
           />
@@ -201,37 +219,34 @@ function Editor({
             ]}
           />
           {tab === "details" && (
-            <>
-              <DetailsForm
-                draft={draft}
-                onChange={setDraft}
-                durationSeconds={summary.durationSeconds}
-                playerTime={item.playback ? () => player.current?.currentTime() ?? 0 : undefined}
-              />
-              <div
-                className={cn(
-                  "sticky bottom-24 z-10 mt-5 flex items-center justify-end gap-3 md:bottom-4",
-                  !dirty && "pointer-events-none opacity-0",
-                )}
-                aria-hidden={!dirty}
-              >
-                <p className="sticker-sm rounded-full bg-surface px-4 py-2 text-sm font-bold">
-                  {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
-                </p>
-                <Button
-                  size="lg"
-                  className="shadow-pop"
-                  disabled={!dirty || problem !== null}
-                  loading={save.isPending}
-                  tabIndex={dirty ? 0 : -1}
-                  onClick={() =>
-                    save.mutate(draft, { onSuccess: () => toast.success(t("studio.toast.saved")) })
-                  }
+            <form.AppForm>
+              <form.Form>
+                <DetailsForm
+                  form={form}
+                  durationSeconds={summary.durationSeconds}
+                  playerTime={item.playback ? () => player.current?.currentTime() ?? 0 : undefined}
+                />
+                <div
+                  className={cn(
+                    "sticky bottom-24 z-10 mt-5 flex items-center justify-end gap-3 md:bottom-4",
+                    !dirty && "pointer-events-none opacity-0",
+                  )}
+                  aria-hidden={!dirty}
                 >
-                  {t("actions.save")}
-                </Button>
-              </div>
-            </>
+                  <p className="sticker-sm rounded-full bg-surface px-4 py-2 text-sm font-bold">
+                    {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+                  </p>
+                  <form.SubmitButton
+                    size="lg"
+                    className="shadow-pop"
+                    disabled={!dirty || problem !== null}
+                    tabIndex={dirty ? 0 : -1}
+                  >
+                    {t("actions.save")}
+                  </form.SubmitButton>
+                </div>
+              </form.Form>
+            </form.AppForm>
           )}
           {tab === "subtitles" && <SubtitlesTab videoId={summary.id} />}
           {tab === "analytics" && (
@@ -321,13 +336,7 @@ function StatusCard({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const summary = item.summary as video.VideoSummary;
-  // The dialog starts afresh every time it is opened: `opened` counts the openings and keys it.
   const [publishing, setPublishing] = useState(false);
-  const [opened, setOpened] = useState(0);
-  const openPublish = () => {
-    setOpened((count) => count + 1);
-    setPublishing(true);
-  };
   const [deleting, setDeleting] = useState(false);
   const failed = summary.processing === ProcessingState.FAILED;
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
@@ -381,14 +390,18 @@ function StatusCard({
             size="sm"
             icon={<Rocket className="size-4" />}
             disabled={failed}
-            onClick={openPublish}
+            onClick={() => setPublishing(true)}
           >
             {t("studio.publish.action")}
           </Button>
         ) : (
           <>
             {summary.status === VideoStatus.SCHEDULED && (
-              <Button size="sm" icon={<Rocket className="size-4" />} onClick={openPublish}>
+              <Button
+                size="sm"
+                icon={<Rocket className="size-4" />}
+                onClick={() => setPublishing(true)}
+              >
                 {t("studio.publish.change")}
               </Button>
             )}
@@ -426,7 +439,6 @@ function StatusCard({
       </div>
 
       <PublishDialog
-        key={opened}
         open={publishing}
         onOpenChange={setPublishing}
         summary={summary}
@@ -477,101 +489,100 @@ function PublishDialog({
   const { t } = useTranslation("video");
   const first = common.Visibility.PUBLIC;
   const map = useOnTheMap();
-  // "Publish" on a video that is still private means: show it to people.
-  const [audience, setAudience] = useState<Audience>({
-    visibility: visibility === common.Visibility.PRIVATE ? first : visibility,
-    circleId,
-  });
-  const [when, setWhen] = useState<"now" | "later">(
-    summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now",
-  );
-  const [at, setAt] = useState(() =>
-    toLocalInput(
-      summary.scheduledAt
-        ? new Date(toMillis(summary.scheduledAt))
-        : new Date(Date.now() + 3_600_000),
-    ),
-  );
-  const atDate = new Date(at);
-  const validTime =
-    when === "now" || (!Number.isNaN(atDate.getTime()) && atDate.getTime() > Date.now());
-
-  const publish = useMutation({
-    mutationFn: async () => {
-      await beforePublish?.();
-      return (
-        await videoClient().publishVideo({
+  const form = useAppForm({
+    defaultValues: {
+      // "Publish" on a video that is still private means: show it to people.
+      visibility: (visibility === common.Visibility.PRIVATE
+        ? first
+        : visibility) as common.Visibility,
+      circleId,
+      when: (summary.scheduledAt && !publishesWhenReady(summary) ? "later" : "now") as
+        | "now"
+        | "later",
+      at: toLocalInput(
+        summary.scheduledAt
+          ? new Date(toMillis(summary.scheduledAt))
+          : new Date(Date.now() + 3_600_000),
+      ),
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const later = value.when === "later";
+      try {
+        await beforePublish?.();
+        const { video: updated } = await videoClient().publishVideo({
           videoId: summary.id,
-          visibility: audience.visibility,
-          circleId: audience.visibility === common.Visibility.CIRCLE ? audience.circleId : "",
-          publishAt: when === "later" ? fromDate(atDate) : undefined,
-          onMap: map.onMap && when === "now",
-        })
-      ).video;
+          visibility: value.visibility,
+          circleId: value.visibility === common.Visibility.CIRCLE ? value.circleId : "",
+          publishAt: later ? fromDate(new Date(value.at)) : undefined,
+          onMap: map.onMap && !later,
+        });
+        onPublished(updated);
+        onOpenChange(false);
+        toast.success(
+          updated?.summary?.status === VideoStatus.PUBLISHED
+            ? t("studio.toast.published")
+            : later
+              ? t("studio.toast.scheduled")
+              : t("studio.toast.publishWhenReady"),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, { PUBLISH_TIME_INVALID: "at" }, "video");
+      }
     },
-    onSuccess: (updated) => {
-      onPublished(updated);
-      onOpenChange(false);
-      const status = updated?.summary?.status;
-      toast.success(
-        status === VideoStatus.PUBLISHED
-          ? t("studio.toast.published")
-          : when === "later"
-            ? t("studio.toast.scheduled")
-            : t("studio.toast.publishWhenReady"),
-      );
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
+  const { when, ...audience } = useStore(form.store, (state) => state.values);
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("studio.publish.title")}
-      description={
-        summary.processing === ProcessingState.PROCESSING
-          ? t("studio.publish.leadProcessing")
-          : t("studio.publish.lead")
-      }
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            {t("actions.cancel")}
-          </Button>
-          <Button
-            icon={
-              when === "later" ? <CalendarClock className="size-4" /> : <Eye className="size-4" />
-            }
-            disabled={!validTime || blocked}
-            loading={publish.isPending}
-            onClick={() => publish.mutate()}
-          >
-            {when === "later" ? t("studio.publish.schedule") : t("studio.publish.now")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <AudienceFields value={audience} onChange={setAudience} />
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("studio.publish.title")}
+        description={
+          summary.processing === ProcessingState.PROCESSING
+            ? t("studio.publish.leadProcessing")
+            : t("studio.publish.lead")
+        }
+        submitLabel={when === "later" ? t("studio.publish.schedule") : t("studio.publish.now")}
+        submitProps={{
+          icon:
+            when === "later" ? <CalendarClock className="size-4" /> : <Eye className="size-4" />,
+          disabled: blocked,
+        }}
+      >
+        <AudienceFields
+          value={audience}
+          onChange={(next) => {
+            form.setFieldValue("visibility", next.visibility);
+            form.setFieldValue("circleId", next.circleId);
+          }}
+        />
         <Tabs<"now" | "later">
           value={when}
-          onChange={setWhen}
+          onChange={(next) => form.setFieldValue("when", next)}
           items={[
             { value: "now", label: t("studio.publish.whenNow") },
             { value: "later", label: t("studio.publish.whenLater") },
           ]}
         />
         {when === "later" && (
-          <TextField
-            label={t("studio.publish.at")}
-            type="datetime-local"
-            value={at}
-            min={toLocalInput(new Date())}
-            error={validTime ? undefined : t("studio.publish.atInvalid")}
-            hint={t("studio.publish.atHint")}
-            onChange={(event) => setAt(event.target.value)}
-          />
+          <form.AppField
+            name="at"
+            validators={{
+              onChange: ({ value }) =>
+                new Date(value).getTime() > Date.now() ? undefined : t("studio.publish.atInvalid"),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="video"
+                label={t("studio.publish.at")}
+                type="datetime-local"
+                min={toLocalInput(new Date())}
+                hint={t("studio.publish.atHint")}
+              />
+            )}
+          </form.AppField>
         )}
         {blocked && (
           <p role="alert" className="text-sm font-normal text-danger">
@@ -579,7 +590,7 @@ function PublishDialog({
           </p>
         )}
         <OnTheMapSwitch place={map} idle={when === "later"} />
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

@@ -1261,3 +1261,45 @@ test("a video is reported from its card's menu and from the watch page, and sent
   await page.getByTestId("profile-more").click();
   await expect(page.getByRole("menuitem", { name: "通報する" })).toBeVisible();
 });
+
+test("a clip is cut from a video and renamed: without a title the field says so and nothing is made", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request, `切り抜きの元 ${suffix()}`);
+  const clips = async () =>
+    (
+      await rpc<{ clips?: { title: string }[] }>(
+        request,
+        "tokuly.live.v1.ClipService/ListClips",
+        { creatorId: me.userId },
+        me,
+      )
+    ).clips ?? [];
+  await page.goto(`/live/clips/new?video=${video.id}`);
+  const title = page.getByLabel("タイトル", { exact: true });
+  await expect(title).toHaveValue(/^切り抜きの元/);
+  await title.fill("");
+  await page.getByRole("button", { name: "クリップを公開する" }).click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleDescription(/タイトルは1〜64文字で入力してね/);
+  expect(await clips()).toHaveLength(0);
+
+  const name = `名場面 ${suffix()}`;
+  await title.fill(name);
+  await title.press("Enter");
+  await expect(page.getByTestId("clip-page")).toBeVisible();
+  await expect(page.getByText(name).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "その他" }).first().click();
+  await page.getByRole("menuitem", { name: "タイトルを変える" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("タイトル").fill(" ");
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog.getByLabel("タイトル")).toBeFocused();
+  await dialog.getByLabel("タイトル").fill(`${name}2`);
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(`${name}2`).first()).toBeVisible();
+});

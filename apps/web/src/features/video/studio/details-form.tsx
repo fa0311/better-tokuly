@@ -1,19 +1,24 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
-import { common, type video } from "@tokuly/api";
+import { common } from "@tokuly/api";
 import {
   type ChapterDraft,
+  DESCRIPTION_MAX,
   type DetailsDraft,
   MAX_CHAPTERS,
   MAX_TAGS,
   normalizeTag,
+  TITLE_MAX,
   validateChapters,
   withChapterAt,
 } from "@tokuly/core/video";
+import { GAME_MAX, gameRule, videoDescriptionRule, videoTitleRule } from "@tokuly/core/video/rules";
 import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { type FormTextField, reasonOf, withForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -31,151 +36,173 @@ const NO_CATEGORY = "0";
  * chapters, who may see it, and the switches (age restriction, comments,
  * telling subscribers).
  */
-export function DetailsForm({
-  draft,
-  onChange,
-  durationSeconds,
-  playerTime,
-}: {
-  draft: DetailsDraft;
-  onChange(draft: DetailsDraft): void;
-  durationSeconds: number /** The preview player's position, for "add a chapter here"; undefined while there is no player. */;
-  playerTime?: () => number;
-}) {
-  const { t } = useTranslation("video");
-  const set = <K extends keyof DetailsDraft>(key: K, value: DetailsDraft[K]) =>
-    onChange({ ...draft, [key]: value });
+export const DetailsForm = withForm({
+  defaultValues: {} as DetailsDraft,
+  props: {} as {
+    durationSeconds: number;
+    /** The preview player's position, for "add a chapter here"; undefined while there is no player. */
+    playerTime?: () => number;
+  },
+  render: function Details({ form, durationSeconds, playerTime }) {
+    const { t } = useTranslation("video");
+    const draft = useStore(form.store, (state) => state.values);
 
-  return (
-    <div className="flex flex-col gap-5">
-      <FormSection title={t("studio.editor.basics")}>
-        <TextField
-          label={t("studio.editor.title")}
-          value={draft.title}
-          maxLength={100}
-          placeholder={t("studio.editor.titlePlaceholder")}
-          error={draft.title.trim() ? undefined : t("studio.editor.titleRequired")}
-          onChange={(event) => set("title", event.target.value)}
-        />
-        <TextArea
-          label={t("studio.editor.description")}
-          value={draft.description}
-          maxLength={5000}
-          placeholder={t("studio.editor.descriptionPlaceholder")}
-          hint={t("studio.editor.descriptionHint")}
-          onChange={(event) => set("description", event.target.value)}
-        />
-        <TagsField tags={draft.tags} onChange={(tags) => set("tags", tags)} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <SelectField
-            label={t("studio.editor.category")}
-            value={String(draft.category)}
-            onChange={(value) => set("category", Number(value) as video.VideoCategory)}
-            options={[
-              { value: NO_CATEGORY, label: t("studio.editor.noCategory") },
-              ...CATEGORIES.map((entry) => ({
-                value: String(entry.value),
-                label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
-              })),
-            ]}
-          />
-          <GameField game={draft.game} onChange={(game) => set("game", game)} />
-        </div>
-      </FormSection>
+    return (
+      <div className="flex flex-col gap-5">
+        <FormSection title={t("studio.editor.basics")}>
+          <form.AppField
+            name="title"
+            validators={{
+              onChange: ({ value }) =>
+                value.trim() ? reasonOf(videoTitleRule, value) : t("studio.editor.titleRequired"),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                namespace="video"
+                label={t("studio.editor.title")}
+                maxLength={TITLE_MAX}
+                placeholder={t("studio.editor.titlePlaceholder")}
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="description" validators={{ onChange: videoDescriptionRule }}>
+            {(field) => (
+              <field.TextArea
+                namespace="video"
+                label={t("studio.editor.description")}
+                maxLength={DESCRIPTION_MAX}
+                placeholder={t("studio.editor.descriptionPlaceholder")}
+                hint={t("studio.editor.descriptionHint")}
+              />
+            )}
+          </form.AppField>
 
-      <FormSection title={t("studio.chapters.title")} lead={t("studio.chapters.lead")}>
-        <ChaptersField
-          chapters={draft.chapters}
-          durationSeconds={durationSeconds}
-          playerTime={playerTime}
-          onChange={(chapters) => set("chapters", chapters)}
-        />
-      </FormSection>
+          <TagsField tags={draft.tags} onChange={(tags) => form.setFieldValue("tags", tags)} />
+          <FieldRow className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              label={t("studio.editor.category")}
+              value={String(draft.category)}
+              onChange={(value) => form.setFieldValue("category", Number(value))}
+              options={[
+                { value: NO_CATEGORY, label: t("studio.editor.noCategory") },
+                ...CATEGORIES.map((entry) => ({
+                  value: String(entry.value),
+                  label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
+                })),
+              ]}
+            />
+            <form.AppField name="game" validators={{ onChange: gameRule }}>
+              {(field) => <GameField game={field.state.value} field={field} />}
+            </form.AppField>
+          </FieldRow>
+        </FormSection>
 
-      <FormSection title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
-        <ChoiceGroup
-          label={t("studio.editor.audience")}
-          value={draft.visibility}
-          onChange={(visibility) => set("visibility", visibility)}
-          className="flex flex-col gap-2"
-        >
-          {VIDEO_VISIBILITIES.map((option) => {
-            const Icon = option.icon;
-            const selected = draft.visibility === option.value;
-            return (
-              <Choice
-                key={option.value}
-                value={option.value}
-                className={cn(
-                  "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors",
-                  selected
-                    ? "border-ink bg-brand-soft"
-                    : "border-line bg-surface hover:border-ink-faint",
-                )}
-              >
-                <span
+        <FormSection title={t("studio.chapters.title")} lead={t("studio.chapters.lead")}>
+          {/* Every row says itself what is wrong with it. */}
+          <form.AppField
+            name="chapters"
+            validators={{
+              onChange: ({ value }) =>
+                validateChapters(value, durationSeconds).some(Boolean) ? "chapters" : undefined,
+            }}
+          >
+            {(field) => (
+              <ChaptersField
+                chapters={field.state.value}
+                durationSeconds={durationSeconds}
+                playerTime={playerTime}
+                onChange={field.handleChange}
+              />
+            )}
+          </form.AppField>
+        </FormSection>
+
+        <FormSection title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
+          <ChoiceGroup
+            label={t("studio.editor.audience")}
+            value={draft.visibility}
+            onChange={(visibility) => form.setFieldValue("visibility", visibility)}
+            className="flex flex-col gap-2"
+          >
+            {VIDEO_VISIBILITIES.map((option) => {
+              const Icon = option.icon;
+              const selected = draft.visibility === option.value;
+              return (
+                <Choice
+                  key={option.value}
+                  value={option.value}
                   className={cn(
-                    "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-                    selected ? "bg-brand text-on-brand" : "bg-surface-2",
+                    "flex items-center gap-3 rounded-2xl border-2 p-3 text-left transition-colors",
+                    selected
+                      ? "border-ink bg-brand-soft"
+                      : "border-line bg-surface hover:border-ink-faint",
                   )}
                 >
-                  <Icon className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-black">{t(`visibility.${option.key}`)}</span>
-                  <span className="block text-sm text-ink-soft">
-                    {t(`visibility.${option.key}Hint`)}
+                  <span
+                    className={cn(
+                      "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
+                      selected ? "bg-brand text-on-brand" : "bg-surface-2",
+                    )}
+                  >
+                    <Icon className="size-5" />
                   </span>
-                </span>
-              </Choice>
-            );
-          })}
-        </ChoiceGroup>
-        {draft.visibility === common.Visibility.CIRCLE && (
-          <CircleField
-            label={t("visibility.circlePick")}
-            emptyText={t("visibility.circleNone")}
-            missingText={t("visibility.circleMissing")}
-            value={draft.circleId}
-            onChange={(circleId) => set("circleId", circleId)}
-          />
-        )}
-        {draft.visibility === common.Visibility.FRIENDS && (
-          <SwitchRow
-            label={t("studio.editor.allowLink")}
-            hint={t("studio.editor.allowLinkHint")}
-            checked={draft.allowLink}
-            onChange={(value) => set("allowLink", value)}
-          />
-        )}
-        <LockedNote text={t("visibility.lockedNote")} />
-      </FormSection>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-black">{t(`visibility.${option.key}`)}</span>
+                    <span className="block text-sm text-ink-soft">
+                      {t(`visibility.${option.key}Hint`)}
+                    </span>
+                  </span>
+                </Choice>
+              );
+            })}
+          </ChoiceGroup>
+          {draft.visibility === common.Visibility.CIRCLE && (
+            <CircleField
+              label={t("visibility.circlePick")}
+              emptyText={t("visibility.circleNone")}
+              missingText={t("visibility.circleMissing")}
+              value={draft.circleId}
+              onChange={(circleId) => form.setFieldValue("circleId", circleId)}
+            />
+          )}
+          {draft.visibility === common.Visibility.FRIENDS && (
+            <SwitchRow
+              label={t("studio.editor.allowLink")}
+              hint={t("studio.editor.allowLinkHint")}
+              checked={draft.allowLink}
+              onChange={(value) => form.setFieldValue("allowLink", value)}
+            />
+          )}
+          <LockedNote text={t("visibility.lockedNote")} />
+        </FormSection>
 
-      <FormSection title={t("studio.editor.options")}>
-        <div className="-mx-2 -my-2">
-          <SwitchRow
-            label={t("studio.editor.comments")}
-            hint={t("studio.editor.commentsHint")}
-            checked={draft.commentsEnabled}
-            onChange={(value) => set("commentsEnabled", value)}
-          />
-          <SwitchRow
-            label={t("studio.editor.notify")}
-            hint={t("studio.editor.notifyHint")}
-            checked={draft.notifySubscribers}
-            onChange={(value) => set("notifySubscribers", value)}
-          />
-          <SwitchRow
-            label={t("studio.editor.ageRestricted")}
-            hint={t("studio.editor.ageRestrictedHint")}
-            checked={draft.ageRestricted}
-            onChange={(value) => set("ageRestricted", value)}
-          />
-        </div>
-      </FormSection>
-    </div>
-  );
-}
+        <FormSection title={t("studio.editor.options")}>
+          <div className="-mx-2 -my-2">
+            <SwitchRow
+              label={t("studio.editor.comments")}
+              hint={t("studio.editor.commentsHint")}
+              checked={draft.commentsEnabled}
+              onChange={(value) => form.setFieldValue("commentsEnabled", value)}
+            />
+            <SwitchRow
+              label={t("studio.editor.notify")}
+              hint={t("studio.editor.notifyHint")}
+              checked={draft.notifySubscribers}
+              onChange={(value) => form.setFieldValue("notifySubscribers", value)}
+            />
+            <SwitchRow
+              label={t("studio.editor.ageRestricted")}
+              hint={t("studio.editor.ageRestrictedHint")}
+              checked={draft.ageRestricted}
+              onChange={(value) => form.setFieldValue("ageRestricted", value)}
+            />
+          </div>
+        </FormSection>
+      </div>
+    );
+  },
+});
 
 /** Tags as chips: Enter, a comma or a space adds what was typed; Backspace on an empty field takes the last one off. */
 function TagsField({ tags, onChange }: { tags: string[]; onChange(tags: string[]): void }) {
@@ -242,7 +269,7 @@ function TagsField({ tags, onChange }: { tags: string[]; onChange(tags: string[]
 }
 
 /** The game being played, with titles other creators used offered while typing. */
-function GameField({ game, onChange }: { game: string; onChange(game: string): void }) {
+function GameField({ game, field }: { game: string; field: { TextField: typeof FormTextField } }) {
   const { t } = useTranslation("video");
   const listId = useId();
   const [query, setQuery] = useState(game);
@@ -257,14 +284,13 @@ function GameField({ game, onChange }: { game: string; onChange(game: string): v
   });
   return (
     <>
-      <TextField
+      <field.TextField
+        namespace="video"
         label={t("studio.editor.game")}
-        value={game}
-        maxLength={100}
+        maxLength={GAME_MAX}
         list={listId}
         autoComplete="off"
         placeholder={t("studio.editor.gamePlaceholder")}
-        onChange={(event) => onChange(event.target.value)}
       />
       <datalist id={listId}>
         {suggestions.data?.games.map((title) => (

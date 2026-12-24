@@ -2,11 +2,11 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate } from "@tanstack/react-router";
 import { isNotFound, type video } from "@tokuly/api";
 import { partyRoomKey } from "@tokuly/core/video";
+import { GUEST_NAME_MAX, guestNameRule } from "@tokuly/core/video/rules";
 import { PartyPopper } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LogoMark } from "#/components/ui/logo";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -39,7 +39,7 @@ export function PartyGuestScreen({ code }: { code: string }) {
   const status = useSessionStatus();
   const queryClient = useQueryClient();
   const preview = usePartyPreview(code);
-  const [name, setName] = useState(() => remembered(NAME_KEY));
+  const [rememberedName] = useState(() => remembered(NAME_KEY));
   const [seat, setSeat] = useState<{ session: video.PartySession; token: string } | null>(null);
   const [left, setLeft] = useState(false);
 
@@ -71,6 +71,13 @@ export function PartyGuestScreen({ code }: { code: string }) {
     },
   });
 
+  const form = useAppForm({
+    defaultValues: { name: rememberedName },
+    // What went wrong is said by the joining itself.
+    onSubmit: ({ value }) =>
+      join.mutateAsync({ guestName: value.name.trim(), guestToken: "" }).catch(() => undefined),
+  });
+
   // A reload of the tab takes the same seat again.
   const rejoin = join.mutate;
   useEffect(() => {
@@ -91,7 +98,10 @@ export function PartyGuestScreen({ code }: { code: string }) {
           guestToken={seat.token}
           standalone
           onRejoin={() =>
-            join.mutate({ guestName: seat.session.self?.name ?? name, guestToken: "" })
+            join.mutate({
+              guestName: seat.session.self?.name ?? form.state.values.name,
+              guestToken: "",
+            })
           }
           onLeft={() => {
             try {
@@ -108,7 +118,6 @@ export function PartyGuestScreen({ code }: { code: string }) {
   }
 
   const party = preview.data?.party;
-  const trimmed = name.trim();
   return (
     <main className="flex min-h-dvh flex-col bg-bg">
       <header className="flex h-16 items-center gap-3 px-4">
@@ -125,7 +134,9 @@ export function PartyGuestScreen({ code }: { code: string }) {
         </Link>
       </header>
       <div className="grid flex-1 place-items-center p-4">
-        {status === "unknown" || preview.isPending || (join.isPending && !trimmed) ? (
+        {status === "unknown" ||
+        preview.isPending ||
+        (join.isPending && !join.variables.guestName) ? (
           <PaneSpinner />
         ) : preview.isError || !party ? (
           preview.isError && !isNotFound(preview.error) ? (
@@ -145,34 +156,26 @@ export function PartyGuestScreen({ code }: { code: string }) {
               <p className="mb-3 text-sm font-bold text-ink-soft">{t("party.guest.left")}</p>
             )}
             {party.allowGuests ? (
-              <form
-                method="post"
-                className="flex flex-col gap-3 text-left"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  if (trimmed) join.mutate({ guestName: trimmed, guestToken: "" });
-                }}
-              >
-                <TextField
-                  label={t("party.guest.name")}
-                  value={name}
-                  maxLength={24}
-                  autoComplete="nickname"
-                  placeholder={t("party.guest.namePlaceholder")}
-                  hint={t("party.guest.nameHint")}
-                  onChange={(event) => setName(event.target.value)}
-                />
-                <Button
-                  type="submit"
-                  size="lg"
-                  block
-                  icon={<PartyPopper className="size-5" />}
-                  disabled={!trimmed}
-                  loading={join.isPending}
-                >
-                  {t("party.guest.join")}
-                </Button>
-              </form>
+              <form.AppForm>
+                <form.Form className="flex flex-col gap-3 text-left">
+                  <form.AppField name="name" validators={{ onChange: guestNameRule }}>
+                    {(field) => (
+                      <field.TextField
+                        namespace="video"
+                        label={t("party.guest.name")}
+                        maxLength={GUEST_NAME_MAX}
+                        autoComplete="nickname"
+                        placeholder={t("party.guest.namePlaceholder")}
+                        hint={t("party.guest.nameHint")}
+                      />
+                    )}
+                  </form.AppField>
+
+                  <form.SubmitButton size="lg" block icon={<PartyPopper className="size-5" />}>
+                    {t("party.guest.join")}
+                  </form.SubmitButton>
+                </form.Form>
+              </form.AppForm>
             ) : (
               <>
                 <p className="text-sm leading-relaxed text-ink-soft">
