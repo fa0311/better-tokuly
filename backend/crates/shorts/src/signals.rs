@@ -58,7 +58,7 @@ const MAX_STAY_MS: i64 = 3_600_000;
 const MAX_COMPLETIONS: i64 = 11;
 /// How long a like, comment, save or share of one account keeps counting
 /// as given: the period the ranking looks back on.
-const SIGNAL_PERIOD_SECONDS: u64 = 7 * 86_400;
+const SIGNAL_PERIOD: Duration = Duration::from_secs(7 * 86_400);
 /// Shorts flushed per statement.
 const FLUSH_BATCH: usize = 500;
 /// How long a watched short may be credited with a new subscription.
@@ -370,19 +370,30 @@ impl Shorts {
     /// The owner's own actions never count. A signal is claimed with a
     /// marker in Valkey, so the same event delivered twice, or a like taken
     /// back and given again, counts once.
-    pub(crate) async fn count_signal(&self, short: &ShortRow, signal: Engagement, account: Uuid) -> AppResult<bool> {
+    ///
+    /// `count` writes it. `None` when the signal does not count, and `count`
+    /// did not run. If it fails, the account's next attempt counts.
+    pub(crate) async fn count_signal<T: Send + 'static>(
+        &self,
+        short: &ShortRow,
+        signal: Engagement,
+        account: Uuid,
+        count: impl Future<Output = AppResult<T>> + Send + 'static,
+    ) -> AppResult<Option<T>> {
         if account == short.owner_id || !self.carries_weight(account).await? {
-            return Ok(false);
+            return Ok(None);
         }
-        self.claim_signal(short, signal, account).await
+        self.core.cache.claimed(signal_key(short.id, signal, account), "1".to_owned(), SIGNAL_PERIOD, count).await
     }
 
     /// The claim alone, for an account already known to carry weight
     /// ([`Self::carries_weight`]). It talks to Valkey only, so it may be
-    /// made while a transaction is open.
+    /// made while a transaction is open. The caller gives it back with
+    /// [`Self::release_signal`] and runs under [`tokuly_core::to_end`], so
+    /// that a dropped request does so too.
     pub(crate) async fn claim_signal(&self, short: &ShortRow, signal: Engagement, account: Uuid) -> AppResult<bool> {
         let key = signal_key(short.id, signal, account);
-        self.core.cache.set_nx(&key, "1", Duration::from_secs(SIGNAL_PERIOD_SECONDS)).await
+        self.core.cache.set_nx(&key, "1", SIGNAL_PERIOD).await
     }
 
     /// Gives a claimed signal back: the write it stood for did not happen,

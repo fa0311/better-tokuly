@@ -1,6 +1,7 @@
-import type { QueryClient } from "@tanstack/query-core";
+import type { InfiniteData, QueryClient } from "@tanstack/query-core";
 import type { moments } from "@tokuly/api";
-import { type ClientSource, journal, nextCursor, reread } from "../query";
+import { type ClientSource, forgetQueries, journal, nextCursor, pushToAll, reread } from "../query";
+import { vlogKeys } from "./keys";
 
 type Vlogs = ClientSource<typeof moments.VlogService>;
 
@@ -8,19 +9,6 @@ type Vlogs = ClientSource<typeof moments.VlogService>;
 export const VLOG_SECONDS = 2;
 /** The longest comment on a vlog; one line. */
 export const VLOG_CAPTION_MAX = 100;
-
-/** Query keys of the 2-second vlog. */
-export const vlogKeys = {
-  all: ["vlogs"] as const,
-  /** Friends' vlogs of the last 24 hours (infinite). */
-  friends: ["vlogs", "friends"] as const,
-  /** The caller's own vlogs of one day (`YYYY-MM-DD`). */
-  day: (date: string) => ["vlogs", "day", date] as const,
-  days: ["vlogs", "day"] as const,
-  calendar: (year: number, month: number) => ["vlogs", "calendar", year, month] as const,
-  calendars: ["vlogs", "calendar"] as const,
-  vlog: (vlogId: string) => ["vlogs", "vlog", vlogId] as const,
-};
 
 /** Query options of the vlog. Each app adds `enabled` and its hooks around them. */
 export const vlogQueries = {
@@ -85,18 +73,60 @@ export function vlogHours(vlogs: readonly moments.Vlog[]): VlogHour[] {
   return hours;
 }
 
+/** Where these vlogs were filmed is not for the caller any more: they stay, off the map. */
+export function dropVlogPlaces(
+  queryClient: QueryClient,
+  gone: (vlog: moments.Vlog) => boolean,
+): void {
+  const placeless = (vlog: moments.Vlog) =>
+    vlog.where && gone(vlog) ? { ...vlog, where: undefined } : vlog;
+  const all = (list: moments.Vlog[]) => {
+    const next = list.map(placeless);
+    return next.some((vlog, index) => vlog !== list[index]) ? next : list;
+  };
+  pushToAll<moments.Vlog>(queryClient, vlogKeys.vlogs, placeless);
+  pushToAll<moments.Vlog[]>(queryClient, vlogKeys.days, all);
+  pushToAll<InfiniteData<moments.ListFriendVlogsResponse>>(
+    queryClient,
+    vlogKeys.friends,
+    (data) => {
+      const pages = data.pages.map((page) => {
+        const vlogs = all(page.vlogs);
+        return vlogs === page.vlogs ? page : { ...page, vlogs };
+      });
+      return pages.some((page, index) => page !== data.pages[index]) ? { ...data, pages } : data;
+    },
+  );
+}
+
+/**
+ * A vlog is gone: what holds it by itself forgets it, and a screen that shows it asks the server,
+ * which says so.
+ */
+const forgetVlog = (queryClient: QueryClient, vlogId: string): void =>
+  void queryClient.resetQueries({ queryKey: vlogKeys.vlog(vlogId), exact: true });
+
+/** After an unfriend or a block: that person's vlogs are not for the caller any more. */
+export function forgetUserVlogs(queryClient: QueryClient, userId: string): void {
+  if (!userId) return;
+  void queryClient.resetQueries({
+    queryKey: vlogKeys.vlogs,
+    predicate: ({ state }) => (state.data as moments.Vlog | undefined)?.author?.id === userId,
+  });
+  void forgetQueries(queryClient, [vlogKeys.friends]);
+}
+
 /** What a pushed vlog event changes: the lists are read again as the caller may see them. */
 export function applyVlogEvent(
   queryClient: QueryClient,
   event: { case: "vlogPosted" | "vlogDeleted"; value: moments.VlogRef },
 ): void {
-  if (event.case === "vlogDeleted")
-    queryClient.removeQueries({ queryKey: vlogKeys.vlog(event.value.vlogId) });
+  if (event.case === "vlogDeleted") forgetVlog(queryClient, event.value.vlogId);
   void reread(queryClient, [vlogKeys.friends, vlogKeys.days, vlogKeys.calendars]);
 }
 
 /** After the caller posted or deleted a vlog: their days and the calendar are read again. */
 export function vlogsChanged(queryClient: QueryClient, deletedId?: string): void {
-  if (deletedId) queryClient.removeQueries({ queryKey: vlogKeys.vlog(deletedId) });
+  if (deletedId) forgetVlog(queryClient, deletedId);
   void reread(queryClient, [vlogKeys.days, vlogKeys.calendars]);
 }

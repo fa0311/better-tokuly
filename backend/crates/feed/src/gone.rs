@@ -31,6 +31,7 @@ pub const VIDEO_RESTRICTED: &str = "video.video.restricted";
 pub const VIDEO_OWNER_SUSPENDED: &str = "video.owner.suspended";
 pub const LIVE_OWNER_SUSPENDED: &str = "live.owner.suspended";
 pub const MOMENT_DELETED: &str = "moments.moment.deleted";
+pub const VLOG_EXPIRED: &str = "moments.vlog.expired";
 /// Emitted and followed here: someone hides a kind of entry from others.
 pub const KIND_HIDDEN: &str = "feed.activity.kind_hidden";
 
@@ -49,6 +50,7 @@ pub const TOPICS: &[&str] = &[
     CIRCLE_MEMBERS_CHANGED,
     CIRCLE_DELETED,
     MOMENT_DELETED,
+    VLOG_EXPIRED,
 ];
 
 /// People looked at at the same time.
@@ -71,6 +73,13 @@ struct AnswerPublished {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct MomentEvent {
     pub moment_id: Uuid,
+    pub owner_id: Uuid,
+}
+
+/// `moments.vlog.posted` and `.expired`, mirrored from the moments domain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct VlogEvent {
+    pub vlog_id: Uuid,
     pub owner_id: Uuid,
 }
 
@@ -128,6 +137,11 @@ impl Feed {
             // The moment itself left with its `Where`. Without one of today
             // its owner's friends' are locked again.
             MOMENT_DELETED => self.recheck_moments_for(event.data::<MomentEvent>()?.owner_id).await,
+            VLOG_EXPIRED => {
+                let expired: VlogEvent = event.data()?;
+                let place = self.place_of(expired.owner_id, SubjectType::SUBJECT_TYPE_VLOG, expired.vlog_id).await?;
+                self.recheck(expired.owner_id, place.as_slice(), None).await
+            }
             _ => {
                 let Some(change) = withdrawals::subject_change(event) else { return Ok(()) };
                 self.recheck_subjects(change.subject_type, &[change.subject_id], None).await?;
@@ -252,7 +266,7 @@ impl Feed {
     }
 
     /// People left a circle of `owner`'s: what was shared with it (a moment
-    /// for close friends), and what was made from the owner's footage.
+    /// for close friends, a vlog), and what was made from the owner's footage.
     async fn recheck_circle(&self, owner: Uuid, left: &[Uuid]) -> AppResult<()> {
         if left.is_empty() {
             return Ok(());

@@ -66,7 +66,6 @@ const MAX_ENDED_INVITES: i64 = 20;
 /// longest one of them has its turn.
 const TURN_WAIT: Duration = Duration::from_secs(10);
 const TURN: Duration = Duration::from_secs(5);
-const TURN_POLL: Duration = Duration::from_millis(40);
 /// Tries per account, and per address (a whole class sits behind one).
 const PREVIEWS_PER_MINUTE: (u32, u32) = (30, 240);
 const JOINS_PER_HOUR: (u32, u32) = (30, 400);
@@ -725,34 +724,24 @@ impl Chat {
         }
     }
 
-    /// Waits for the others that join this group right now, so that a class
-    /// opening one link together does not decide over and over against each
-    /// other. Only a courtesy: the lock and the comparison under it decide,
-    /// and whoever waited too long goes ahead.
-    /// Returns the turn to give back, if it is this one's.
-    async fn take_turn(&self, conversation_id: Uuid) -> Option<String> {
-        let key = format!("chat-join-turn:{conversation_id}");
-        let started = std::time::Instant::now();
-        while started.elapsed() < TURN_WAIT {
-            match self.core.cache.set_nx(&key, "1", TURN).await {
-                Ok(true) => return Some(key),
-                Ok(false) => tokio::time::sleep(TURN_POLL).await,
-                Err(_) => break,
-            }
-        }
-        None
-    }
-
     pub(crate) async fn join_by_invite(&self, user_id: Uuid, ip: &str, code: &str) -> AppResult<Joined> {
         self.limit_tries("join", Some(user_id), ip, JOINS_PER_HOUR, Duration::from_secs(3600)).await?;
         let invite = self.find_invite(Some(user_id), code).await?;
-        let turn = self.take_turn(invite.conversation_id).await;
-        let joined = self.join_with(user_id, &invite).await;
-        // A turn nobody gives back runs out by itself.
-        if let Some(turn) = turn {
-            self.core.cache.del(&turn).await.ok();
+        // Those that join this group right now take turns, so that a class
+        // opening one link together does not decide over and over against each
+        // other. Only a courtesy: the lock and the comparison under it decide,
+        // and whoever waited too long goes ahead.
+        let turn = format!("chat-join-turn:{}", invite.conversation_id);
+        let (chat, theirs) = (self.clone(), invite.clone());
+        let joined = self
+            .core
+            .cache
+            .locked(turn, TURN, TURN_WAIT, move |_| async move { chat.join_with(user_id, &theirs).await })
+            .await?;
+        match joined {
+            Some(joined) => Ok(joined),
+            None => self.join_with(user_id, &invite).await,
         }
-        joined
     }
 
     async fn join_with(&self, user_id: Uuid, invite: &InviteRow) -> AppResult<Joined> {

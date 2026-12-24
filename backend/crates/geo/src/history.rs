@@ -348,11 +348,13 @@ impl Geo {
             Some(state) if !state.odometer.pending.is_empty() => {}
             _ => return Ok(()),
         }
-        self.with_state(user_id, async |state| {
-            if let Some(bucket) = state.odometer.take() {
-                self.store_hours(user_id, &bucket, &state.pin.area, &state.region).await?;
-            }
-            Ok(())
+        self.with_state(user_id, move |geo, state| {
+            Box::pin(async move {
+                if let Some(bucket) = state.odometer.take() {
+                    geo.store_hours(user_id, &bucket, &state.pin.area, &state.region).await?;
+                }
+                Ok(())
+            })
         })
         .await
     }

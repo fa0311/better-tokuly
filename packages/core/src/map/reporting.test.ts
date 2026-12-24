@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/query-core";
 import { toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,10 +9,13 @@ import {
   locationSample,
   mayFallBack,
   NOTHING_DELIVERED,
+  nextReport,
   nextSequence,
   type OwnPosition,
+  onConnectionBack,
   reportDecision,
   reportSample,
+  retryNow,
   skippedSuffices,
   withReport,
 } from "./reporting";
@@ -29,7 +33,7 @@ const fix = (overrides: Partial<OwnPosition> = {}): OwnPosition => ({
   ...overrides,
 });
 const sent = (secondsAgo: number, position = fix({ recordedAt: NOW - secondsAgo * 1000 })) =>
-  ({ at: NOW - secondsAgo * 1000, position }) satisfies LastReport;
+  ({ at: NOW - secondsAgo * 1000, position, lostBefore: 0 }) satisfies LastReport;
 
 describe("reportDecision", () => {
   it("sends the first fix at once", () => {
@@ -79,6 +83,58 @@ describe("a report the server did not take", () => {
 
   it("may be repeated with the same fix", () => {
     expect(reportDecision(lost(6).position, lost(6), CADENCE, NOW, true)).toBe("send");
+  });
+});
+
+describe("reports that keep failing", () => {
+  /** How many seconds after `count` lost in a row the next one is due, also while moving. */
+  const pauseAfter = (count: number) => {
+    const position = fix({ speedMps: 3 });
+    let last: LastReport | null = null;
+    for (let i = 0; i < count; i += 1)
+      last = { ...nextReport(last, position, NOW), arrived: false };
+    return Array.from({ length: 200 }, (_, second) => second).find(
+      (second) => reportDecision(position, last, CADENCE, NOW + second * 1000) === "send",
+    );
+  };
+
+  it("wait twice as long each time, up to the stationary pace", () => {
+    expect([1, 2, 3, 4, 5, 9].map(pauseAfter)).toEqual([5, 10, 20, 40, 60, 60]);
+  });
+
+  it("start over once one arrives", () => {
+    const failing: LastReport = { ...sent(0), arrived: false, lostBefore: 4 };
+    expect(nextReport(failing, fix(), NOW).lostBefore).toBe(5);
+    expect(nextReport({ ...failing, arrived: true }, fix(), NOW).lostBefore).toBe(0);
+  });
+
+  it("go at once when the network or the realtime connection is back", () => {
+    let status: (status: string) => void = () => {};
+    const last: LastReport = { ...sent(1), arrived: false, lostBefore: 4 };
+    const onStatus = (listener: typeof status) => {
+      status = listener;
+      return () => {};
+    };
+    const stop = onConnectionBack({ onStatus }, () => retryNow(last));
+    status("reconnecting");
+    expect(freshFixDue(last, CADENCE, NOW)).toBe(false);
+    status("connected");
+    expect(freshFixDue(last, CADENCE, NOW)).toBe(true);
+    Object.assign(last, sent(1), { arrived: false, lostBefore: 4 });
+    onlineManager.setOnline(false);
+    expect(freshFixDue(last, CADENCE, NOW)).toBe(false);
+    onlineManager.setOnline(true);
+    expect(freshFixDue(last, CADENCE, NOW)).toBe(true);
+    stop();
+  });
+
+  it("do not hurry one that is still on its way or was taken", () => {
+    const waiting: LastReport = { ...sent(1), lostBefore: 4 };
+    retryNow(waiting);
+    expect(awaitsAnswer(waiting, NOW)).toBe(true);
+    const taken: LastReport = { ...sent(1), arrived: true };
+    retryNow(taken);
+    expect(freshFixDue(taken, CADENCE, NOW)).toBe(false);
   });
 });
 

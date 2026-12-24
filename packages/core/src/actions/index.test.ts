@@ -388,6 +388,10 @@ describe("offers", () => {
     expect(ids("moment")).not.toContain("save");
     expect(ids("moment", true)).not.toContain("react");
     expect(ids("note", true)).not.toContain("report");
+    // A vlog is answered in comments, lasts a day, and its author may react to it too.
+    expect(ids("vlog")).toEqual(expect.arrayContaining(["react", "comments", "showOnMap", "open"]));
+    for (const id of ["answer", "save", "delete"]) expect(ids("vlog")).not.toContain(id);
+    expect(ids("vlog", true)).toEqual(expect.arrayContaining(["react", "delete"]));
   });
 
   it("offers to answer a story or a moment only where its author takes messages", () => {

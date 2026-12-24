@@ -595,31 +595,30 @@ impl Notes {
         }
         let key = format!("notes:idem:note:{author}:{idempotency_key}");
         let note_id = new_id();
-        if !self.core.cache.set_nx(&key, &note_id.to_string(), IDEMPOTENCY_WINDOW).await? {
-            // Someone got there first: the earlier request, or one still running.
-            let earlier = self.core.cache.get_string(&key).await?.and_then(|id| Uuid::parse_str(&id).ok());
-            let viewer = Viewer::load(&self.core, Some(author)).await?;
-            return match earlier {
-                Some(id) => match self.find_note(&viewer, id).await? {
-                    Some(note) => Ok(note),
-                    None => Err(AppError::unavailable(
-                        "REQUEST_IN_PROGRESS",
-                        "the first request with this key has not finished; retry shortly",
-                    )),
-                },
-                None => Err(AppError::unavailable("REQUEST_IN_PROGRESS", "retry shortly")),
-            };
+        let notes = self.clone();
+        // A request that fails posted nothing: the key is free for the corrected one.
+        let posted = self
+            .core
+            .cache
+            .claimed(key.clone(), note_id.to_string(), IDEMPOTENCY_WINDOW, async move {
+                notes.create_note_with_id(author, note_id, input).await
+            })
+            .await?;
+        if let Some(note) = posted {
+            return Ok(note);
         }
-        let result = async {
-            self.admit_post(author).await?;
-            self.store_note(author, note_id, input).await
+        // Someone got there first: the earlier request, or one still running.
+        let earlier = self.core.cache.get_string(&key).await?.and_then(|id| Uuid::parse_str(&id).ok());
+        let viewer = Viewer::load(&self.core, Some(author)).await?;
+        match earlier {
+            Some(id) => self.find_note(&viewer, id).await?.ok_or_else(|| {
+                AppError::unavailable(
+                    "REQUEST_IN_PROGRESS",
+                    "the first request with this key has not finished; retry shortly",
+                )
+            }),
+            None => Err(AppError::unavailable("REQUEST_IN_PROGRESS", "retry shortly")),
         }
-        .await;
-        if result.is_err() {
-            // Nothing was posted: the key is free for the corrected request.
-            let _ = self.core.cache.del(&key).await;
-        }
-        result
     }
 
     /// Validates and stores a note with everything that follows from it.

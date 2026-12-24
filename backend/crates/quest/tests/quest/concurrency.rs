@@ -845,3 +845,34 @@ async fn one_account_cannot_stall_the_api_for_everyone() {
     assert_eq!(ctx.coins(&alice).await, 10 + 5);
     assert_eq!(ctx.streak(&alice, &bob).await.days, 5);
 }
+
+/// A page that is left while it reads the player's numbers.
+#[tokio::test]
+async fn a_read_dropped_halfway_leaves_no_lock_and_its_xp_is_announced() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    // A first write, so that the player has a row to lock.
+    ctx.send_stamps(&alice, 1).await;
+    ctx.flush(&[&alice]).await;
+    ctx.send_stamps(&alice, 1).await;
+    let mut listener = ctx.app.listen_user(alice.id).await;
+
+    // The write waits for the player's row, under the flush lock.
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM quest_profiles WHERE user_id = $1 FOR UPDATE")
+        .bind(alice.id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let dropped = tokio::time::timeout(Duration::from_millis(500), ctx.quest.flush_user(alice.id)).await;
+    assert!(dropped.is_err(), "the read was dropped halfway");
+    holder.rollback().await.unwrap();
+
+    let started = std::time::Instant::now();
+    ctx.quest.flush_user(alice.id).await.expect("the next read is answered");
+    assert!(started.elapsed() < Duration::from_secs(4), "it did not wait for a lock nobody holds");
+    assert_eq!(ctx.counter(&alice, "stamps_sent").await, 2);
+    let gained =
+        pushes(&mut listener).await.into_iter().filter(|push| matches!(push, quest_event::Event::XpGained(_))).count();
+    assert_eq!(gained, 1, "what the dropped read wrote was announced once");
+}

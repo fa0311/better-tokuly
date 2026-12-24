@@ -650,3 +650,27 @@ async fn a_payment_of_an_official_pack_stuck_on_a_lock_gives_up_too() {
     holder.rollback().await.unwrap();
     assert_eq!(ctx.balance(&buyer).await.coins, 100);
 }
+
+/// The buyer hangs up while the payment runs, and taps "buy" again.
+#[tokio::test]
+async fn a_purchase_whose_buyer_hung_up_is_finished_and_holds_nobody_up() {
+    let ctx = start().await;
+    let (creator, buyer) = (ctx.app.user("creator").await, ctx.app.user("buyer").await);
+    let id = id_of(&ctx.published(&creator, "きれたでんわ", 100, &[], 1).await);
+    ctx.grant_coins(&buyer, 300).await;
+    let buy = PurchasePackRequest { pack_id: id.clone(), expected_price: 100, ..Default::default() };
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM wallet_accounts WHERE user_id = $1 FOR UPDATE")
+        .bind(buyer.id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    let first = ctx.call::<_, PurchasePackResponse>("Library", "PurchasePack", Some(&buyer), &buy);
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(1), first).await.is_err(), "dropped halfway");
+    holder.rollback().await.unwrap();
+
+    let again: PurchasePackResponse = ctx.call("Library", "PurchasePack", Some(&buyer), &buy).await.unwrap();
+    assert!(again.pack.viewer.owned);
+    assert_eq!(ctx.balance(&buyer).await.coins, 200, "charged once");
+    assert_eq!((purchases_of(&ctx, &id).await, open_orders(&ctx, &id).await), (1, 0));
+}

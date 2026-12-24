@@ -11,6 +11,7 @@ import { errorReason } from "@tokuly/api";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import * as v from "valibot";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
+import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
@@ -163,7 +164,19 @@ function FormTextArea({
   );
 }
 
-/** A check box whose label is `children`; its error shows under it. */
+/**
+ * An error on a line that is there from the start, empty: what stands under it (the button about to
+ * be pressed) stays where it is when the error comes and goes.
+ */
+function ErrorLine({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <p role={children ? "alert" : undefined} className={cn("px-1 text-sm text-danger", className)}>
+      {children}
+    </p>
+  );
+}
+
+/** A check box whose label is `children`; its error shows under it, on a line kept for it. */
 function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNode }) {
   const field = useFieldContext<boolean>();
   const checked = useStore(field.store, (state) => state.value);
@@ -189,11 +202,7 @@ function FormCheckbox({ children, namespace }: Namespaced & { children: ReactNod
         />
         <span>{children}</span>
       </label>
-      {error && (
-        <p role="alert" className="px-1 text-sm font-normal text-danger">
-          {error}
-        </p>
-      )}
+      <ErrorLine className="min-h-5 font-normal">{error}</ErrorLine>
     </div>
   );
 }
@@ -215,16 +224,11 @@ function FormControl<Value>({
 
 /**
  * The error of a field drawn by the feature itself (a list of check boxes),
- * for under it.
+ * for under it, on a line kept for it.
  */
 function FormErrors({ namespace }: Namespaced) {
   const error = useFieldError(false, namespace);
-  if (!error) return null;
-  return (
-    <p role="alert" className="mt-1.5 px-1 text-sm font-normal text-danger">
-      {error}
-    </p>
-  );
+  return <ErrorLine className="mt-1.5 min-h-5 font-normal">{error}</ErrorLine>;
 }
 
 /** Resolves once no check of the form is running. */
@@ -357,14 +361,12 @@ function SubmitButton({ disabled, ...props }: Omit<ButtonProps, "type" | "loadin
   );
 }
 
-/** A form-level error (not of one field): `errors.<REASON>` or the error's message. */
+/**
+ * A form-level error (not of one field): `errors.<REASON>` or the error's message. The room for
+ * two lines of it is kept over the button.
+ */
 function FormError({ error }: { error: string | null | undefined }) {
-  if (!error) return null;
-  return (
-    <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-bold text-danger">
-      {error}
-    </p>
-  );
+  return <ErrorLine className="min-h-10 font-bold">{error}</ErrorLine>;
 }
 
 const hook = createFormHook({

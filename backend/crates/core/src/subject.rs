@@ -157,7 +157,7 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// Of `ids`, what a map gives `viewer` right now of subjects that are on
     /// maps without an entry in the activity log, because who sees them hangs
     /// on more than an entry's audience (a moment is locked until the viewer
-    /// has posted theirs, and gone with its day). The answer goes to the
+    /// has posted theirs, and gone with its day; a vlog is shown for some hours). The answer goes to the
     /// viewer: a domain that remembers what it showed to whom does so here.
     /// The owner has all of their own. Asked only of a domain that names a
     /// [`Self::map_scope`].

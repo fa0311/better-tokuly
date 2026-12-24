@@ -2,6 +2,7 @@ import { geo } from "@tokuly/api";
 import {
   type LastReport,
   locationSample,
+  nextReport,
   type OwnPosition,
   reportDecision,
   reportSample,
@@ -47,7 +48,7 @@ async function reportInBackground(positions: OwnPosition[]): Promise<void> {
   const newest = positions.reduce((a, b) => (b.recordedAt > a.recordedAt ? b : a));
   // The OS already paces the fixes (distance, deferred batches); only a repeat is dropped.
   if (reportDecision(newest, last, ANY_PACE, Date.now(), true) !== "send") return;
-  const report: LastReport = { at: Date.now(), position: newest };
+  const report = nextReport(last, newest, Date.now());
   last = report;
   const battery = await readBattery();
   await loadSequence(owner);

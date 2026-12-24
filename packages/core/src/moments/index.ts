@@ -13,7 +13,7 @@ export {
   removeMoment,
   setMyReaction,
 } from "./cache";
-export { momentKeys } from "./keys";
+export { momentKeys, vlogKeys } from "./keys";
 export { momentQueries } from "./queries";
 export { momentReply } from "./reply";
 export {
@@ -27,15 +27,15 @@ export {
   reactionBlocker,
   realmojiGlyph,
 } from "./rules";
-export { countdownText, latenessText, momentDayLabel } from "./text";
+export { countdownText, latenessText, momentDayLabel, vlogTime, vlogWhen } from "./text";
 export {
   applyVlogEvent,
   cleanVlogCaption,
+  dropVlogPlaces,
   VLOG_CAPTION_MAX,
   VLOG_SECONDS,
   type VlogHour,
   vlogHours,
-  vlogKeys,
   vlogQueries,
   vlogsChanged,
 } from "./vlog";

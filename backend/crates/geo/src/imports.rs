@@ -602,20 +602,22 @@ impl Geo {
         if row.shared == shared {
             return Ok(row.to_proto());
         }
-        self.with_state(user_id, async |state| {
-            let mut tx = self.core.db.begin().await?;
-            sqlx::query("UPDATE geo_imports SET shared = $2 WHERE id = $1")
-                .bind(row.id)
-                .bind(shared)
-                .execute(&mut *tx)
-                .await?;
-            let changed = resync(self, &mut tx, user_id).await?;
-            tx.commit().await?;
-            // Cells that left the shared map may be uncovered live again.
-            if changed && !shared {
-                state.recent_cells.clear();
-            }
-            Ok(())
+        self.with_state(user_id, move |geo, state| {
+            Box::pin(async move {
+                let mut tx = geo.core.db.begin().await?;
+                sqlx::query("UPDATE geo_imports SET shared = $2 WHERE id = $1")
+                    .bind(row.id)
+                    .bind(shared)
+                    .execute(&mut *tx)
+                    .await?;
+                let changed = resync(geo, &mut tx, user_id).await?;
+                tx.commit().await?;
+                // Cells that left the shared map may be uncovered live again.
+                if changed && !shared {
+                    state.recent_cells.clear();
+                }
+                Ok(())
+            })
         })
         .await?;
         Ok(self.own_import(user_id, import_id).await?.to_proto())
@@ -640,20 +642,22 @@ impl Geo {
         if row.status != COMPLETED {
             return Ok(row.to_proto());
         }
-        self.with_state(user_id, async |state| {
-            let mut tx = self.core.db.begin().await?;
-            sqlx::query("UPDATE geo_imports SET status = $2 WHERE id = $1")
-                .bind(row.id)
-                .bind(UNDONE)
-                .execute(&mut *tx)
-                .await?;
-            let changed = resync(self, &mut tx, user_id).await?;
-            discard(&mut tx, row.id).await?;
-            tx.commit().await?;
-            if changed {
-                state.recent_cells.clear();
-            }
-            Ok(())
+        self.with_state(user_id, move |geo, state| {
+            Box::pin(async move {
+                let mut tx = geo.core.db.begin().await?;
+                sqlx::query("UPDATE geo_imports SET status = $2 WHERE id = $1")
+                    .bind(row.id)
+                    .bind(UNDONE)
+                    .execute(&mut *tx)
+                    .await?;
+                let changed = resync(geo, &mut tx, user_id).await?;
+                discard(&mut tx, row.id).await?;
+                tx.commit().await?;
+                if changed {
+                    state.recent_cells.clear();
+                }
+                Ok(())
+            })
         })
         .await?;
         Ok(self.own_import(user_id, import_id).await?.to_proto())
@@ -877,12 +881,17 @@ impl Geo {
         size: u64,
         suggested: usize,
     ) -> Result<(), Halt> {
-        let user_id = import.user_id;
+        let (user_id, import_id) = (import.user_id, import.id);
+        let mut codes: Vec<i16> = formats.iter().copied().map(format_code).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        let (points_read, points_used) = (collected.points_read as i64, collected.points_used as i64);
+        let (oldest, newest) = (collected.oldest, collected.newest);
         let completed = self
-            .with_state(user_id, async |_state| {
-                let mut tx = self.core.db.begin().await?;
+            .with_state(user_id, move |geo, _state| Box::pin(async move {
+                let mut tx = geo.core.db.begin().await?;
                 let status: Option<i16> = sqlx::query_scalar("SELECT status FROM geo_imports WHERE id = $1 FOR UPDATE")
-                    .bind(import.id)
+                    .bind(import_id)
                     .fetch_optional(&mut *tx)
                     .await?;
                 if status != Some(READING) {
@@ -896,7 +905,7 @@ impl Geo {
                        AND NOT EXISTS (SELECT 1 FROM geo_import_cells o JOIN geo_imports i ON i.id = o.import_id
                                        WHERE o.user_id = $2 AND o.res = 9 AND o.cell = ic.cell AND o.import_id <> $1 AND i.status = 3)",
                 )
-                .bind(import.id)
+                .bind(import_id)
                 .bind(user_id)
                 .fetch_all(&mut *tx)
                 .await?;
@@ -908,7 +917,7 @@ impl Geo {
                            WHERE o.user_id = $1 AND o.res = 9 AND o.import_id <> $2 AND i.status = 3",
                 )
                 .bind(user_id)
-                .bind(import.id)
+                .bind(import_id)
                 .fetch_all(&mut *tx)
                 .await?
                 .into_iter()
@@ -917,30 +926,27 @@ impl Geo {
                 let new_countries = fresh(new_cells.iter().map(|(country, _)| country).collect());
                 let new_admin1s = fresh(new_cells.iter().map(|(_, admin1)| admin1).collect());
 
-                let mut codes: Vec<i16> = formats.iter().copied().map(format_code).collect();
-                codes.sort_unstable();
-                codes.dedup();
                 let row: ImportRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "UPDATE geo_imports SET status = 3, formats = $2, bytes_read = $3, points_read = $4, points_used = $5,
                          new_cell_count = $6, new_country_count = $7, new_admin1_count = $8, suggestion_count = $9,
                          oldest_at = $10, newest_at = $11, finished_at = now()
                      WHERE id = $1 RETURNING {IMPORT_COLUMNS}"
                 )))
-                .bind(import.id)
+                .bind(import_id)
                 .bind(&codes)
                 .bind(size as i64)
-                .bind(collected.points_read as i64)
-                .bind(collected.points_used as i64)
+                .bind(points_read)
+                .bind(points_used)
                 .bind(new_cells.len() as i64)
                 .bind(new_countries)
                 .bind(new_admin1s)
                 .bind(suggested as i32)
-                .bind(collected.oldest)
-                .bind(collected.newest)
+                .bind(oldest)
+                .bind(newest)
                 .fetch_one(&mut *tx)
                 .await?;
                 if row.shared {
-                    resync(self, &mut tx, user_id).await?;
+                    resync(geo, &mut tx, user_id).await?;
                 }
                 // To the owner alone: an import is never news for friends.
                 let (title, body) = completed_copy(&row);
@@ -950,7 +956,7 @@ impl Geo {
                 outbound::notify(&mut *tx, &notification).await?;
                 tx.commit().await?;
                 Ok(Some(row))
-            })
+            }))
             .await?;
         match completed {
             Some(row) => {

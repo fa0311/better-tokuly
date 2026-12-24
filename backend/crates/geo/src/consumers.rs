@@ -233,18 +233,18 @@ impl Geo {
             .execute(&self.core.db)
             .await?;
         if !ctx.privacy.record_history {
-            self.with_state(user_id, async |state| {
+            self.with_state(user_id, move |geo, state| Box::pin(async move {
                 if let Some(visit_id) = state.visit_id.take() {
                     sqlx::query("UPDATE geo_visits SET departed_at = GREATEST(arrived_at, now()) WHERE id = $1 AND departed_at IS NULL")
                         .bind(visit_id)
-                        .execute(&self.core.db)
+                        .execute(&geo.core.db)
                         .await?;
                 }
                 state.night = None;
                 state.odometer.take();
                 state.odometer.disconnect();
                 Ok(())
-            })
+            }))
             .await?;
         }
         self.refresh_friends(user_id).await
@@ -346,10 +346,7 @@ impl Geo {
         // the account's pipeline lock, so a sample that was already being
         // processed has finished and cannot write anything back afterwards.
         self.invalidate_ctx(&[user_id]).await;
-        let lock = self.lock_user(user_id).await?;
-        let forgotten = self.forget_user_locked(user_id).await;
-        self.unlock_user(lock).await;
-        forgotten
+        self.with_lock(user_id, move |geo, _| async move { geo.forget_user_locked(user_id).await }).await
     }
 
     async fn forget_user_locked(&self, user_id: Uuid) -> AppResult<()> {

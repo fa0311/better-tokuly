@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { moments, notes, shorts, video } from "@tokuly/api";
 import { DELETING, type DeletablePost } from "@tokuly/core/actions";
 import { dropSubject } from "@tokuly/core/happenings";
-import { removeMoment } from "@tokuly/core/moments";
+import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
 import { removeStory } from "@tokuly/core/stories";
 import { removeVideoEverywhere } from "@tokuly/core/video";
@@ -55,6 +55,10 @@ const DELETE: Record<
   moment: async (queryClient, api, momentId) => {
     await api.service(moments.MomentService).deleteMoment({ momentId });
     removeMoment(queryClient, momentId);
+  },
+  vlog: async (queryClient, api, vlogId) => {
+    await api.service(moments.VlogService).deleteVlog({ vlogId });
+    vlogsChanged(queryClient, vlogId);
   },
   short: async (queryClient, api, shortId) => {
     await api.service(shorts.ShortService).deleteShort({ shortId });

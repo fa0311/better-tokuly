@@ -28,7 +28,8 @@ their ghost rule.
   screen first, then the app) floats only on calm pages, never on the map.
 - What a client says about sharing follows what the server took (`deliveryState` in `@tokuly/core/map`), never what was
   sent: "sharing" only after a position was accepted (an upload it answered without taking the sample changes nothing); after two in a row that were not, 「いまの場所がとどいてないよ」 with
-  when the last one arrived, and the next goes out at the moving pace even from a device that lies still.
+  when the last one arrived, and the next goes out at the moving pace even from a device that lies still, twice as late after
+  each further one up to the stationary pace, and at once when the network or the realtime connection is back.
 - Fixes worse than 100 m move the pin only when no good fix arrived recently and never feed stays, distance or
   footprints. Mock locations move the pin but leave no footprints.
 - A user who switched off `record_history` still shares live (pin, time on the spot, place badge) but gets no visits,
@@ -212,7 +213,8 @@ remembers which map was given what, and a client ignores an ID it does not know.
   or when a pin grows stale.
 
 A moment also leaves for a friend when their own of the day is deleted (it is locked again) or they leave the owner's close
-friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. Map
+friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. A 2-second vlog leaves the open
+maps of friends when its 24 hours are over, and stays on its owner's. Map
 stories are read again when they are opened; the two events take entries out of a reel that is open.
 
 ### Check-ins

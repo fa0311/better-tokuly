@@ -1,6 +1,8 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import * as SecureStore from "expo-secure-store";
+import { testQueryClient } from "#/testing/query";
 import { choiceKey, useSharing } from "../sharing";
 import { SharingCard, STOP_NOTICE_MS } from "../sharing-card";
 
@@ -26,6 +28,13 @@ const NOT_ASKED = {
   approximate: false,
 };
 
+const renderCard = () =>
+  render(
+    <QueryClientProvider client={testQueryClient()}>
+      <SharingCard />
+    </QueryClientProvider>,
+  );
+
 beforeEach(() => {
   useSharing.setState({
     userId: "me",
@@ -39,7 +48,7 @@ beforeEach(() => {
 
 describe("SharingCard", () => {
   it("asks for consent first, explaining what the OS will ask", async () => {
-    await render(<SharingCard />);
+    await renderCard();
     expect(screen.getByText("いまどこ？をシェアしよう！")).toBeOnTheScreen();
     expect(screen.getByText(/アプリの使用中は許可/)).toBeOnTheScreen();
     expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
@@ -52,7 +61,7 @@ describe("SharingCard", () => {
     jest
       .mocked(Location.getForegroundPermissionsAsync)
       .mockResolvedValue(permission(true) as never);
-    await render(<SharingCard />);
+    await renderCard();
     await fireEvent.press(screen.getByTestId("sharing-turn-on"));
     await waitFor(() => expect(useSharing.getState().choice).toBe("on"));
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith(choiceKey("me"), "on", expect.anything());
@@ -66,7 +75,7 @@ describe("SharingCard", () => {
     jest
       .mocked(Location.getForegroundPermissionsAsync)
       .mockResolvedValue({ ...permission(false), canAskAgain: false } as never);
-    await render(<SharingCard />);
+    await renderCard();
     await fireEvent.press(screen.getByTestId("sharing-turn-on"));
     await waitFor(() => expect(useSharing.getState().choice).toBe("on"));
     expect(useSharing.getState().access?.foreground).toBe("denied");
@@ -75,7 +84,7 @@ describe("SharingCard", () => {
 
   it("sends to the settings app when the permission was taken away while sharing", async () => {
     useSharing.setState({ choice: "on", access: { ...NOT_ASKED, foreground: "denied" } });
-    await render(<SharingCard />);
+    await renderCard();
     expect(screen.getByText("位置情報がオフになってるよ")).toBeOnTheScreen();
     expect(screen.getByText("設定をひらく")).toBeOnTheScreen();
   });
@@ -86,7 +95,7 @@ describe("SharingCard", () => {
       access: { ...NOT_ASKED, foreground: "granted" },
       delivery: { acceptedAt: Date.now() - 5 * 60_000, missed: 2 },
     });
-    await render(<SharingCard />);
+    await renderCard();
     expect(screen.getByText("いまの場所がとどいてないよ")).toBeOnTheScreen();
     expect(screen.getByText(/5分前/)).toBeOnTheScreen();
     expect(screen.queryByText("いまを共有中")).toBeNull();
@@ -98,7 +107,7 @@ describe("SharingCard", () => {
     jest.useFakeTimers();
     try {
       useSharing.setState({ choice: "off", stopOwed: true });
-      await render(<SharingCard />);
+      await renderCard();
       // On its way: no alarm for a request that is about to be answered.
       expect(screen.queryByText("共有を止めたことを、まだ伝えられていないよ。")).toBeNull();
       await act(() => jest.advanceTimersByTime(STOP_NOTICE_MS));

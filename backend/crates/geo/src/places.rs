@@ -674,22 +674,24 @@ impl Geo {
         self.invalidate_ctx(&[owner]).await;
         let ctx = self.ctx_of(owner).await?;
         let changed = self
-            .with_state(owner, async |state| {
-                let Some(center) = state.stay.current().map(|anchor| anchor.center()) else { return Ok(false) };
-                let place = self.match_place(owner, &ctx, center).await?;
-                if place == state.pin.place {
-                    return Ok(false);
-                }
-                if let Some(visit_id) = state.visit_id {
-                    sqlx::query("UPDATE geo_visits SET place_id = $2, place_name = $3 WHERE id = $1")
-                        .bind(visit_id)
-                        .bind(place.as_ref().map(|p| p.id))
-                        .bind(place.as_ref().map_or("", |p| p.name.as_str()))
-                        .execute(&self.core.db)
-                        .await?;
-                }
-                state.pin.place = place;
-                Ok(true)
+            .with_state(owner, move |geo, state| {
+                Box::pin(async move {
+                    let Some(center) = state.stay.current().map(|anchor| anchor.center()) else { return Ok(false) };
+                    let place = geo.match_place(owner, &ctx, center).await?;
+                    if place == state.pin.place {
+                        return Ok(false);
+                    }
+                    if let Some(visit_id) = state.visit_id {
+                        sqlx::query("UPDATE geo_visits SET place_id = $2, place_name = $3 WHERE id = $1")
+                            .bind(visit_id)
+                            .bind(place.as_ref().map(|p| p.id))
+                            .bind(place.as_ref().map_or("", |p| p.name.as_str()))
+                            .execute(&geo.core.db)
+                            .await?;
+                    }
+                    state.pin.place = place;
+                    Ok(true)
+                })
             })
             .await?;
         if changed {

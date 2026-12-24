@@ -1,3 +1,4 @@
+import { moments, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
 import { durationClock } from "../format";
@@ -29,4 +30,29 @@ export function momentDayLabel(date: string, language: string): string {
         dateStyle: "long",
       }).format(day)
     : date;
+}
+
+/** The time of day a vlog was posted at, in the reader's own writing of it. */
+export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language: string): string {
+  if (!postedAt) return "";
+  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
+    timeStyle: "short",
+  }).format(new Date(toMillis(postedAt)));
+}
+
+const VLOG_AUDIENCES = {
+  [moments.VlogAudience.UNSPECIFIED]: undefined,
+  [moments.VlogAudience.FRIENDS]: "moments:vlog.review.audienceFriends",
+  [moments.VlogAudience.CLOSE_FRIENDS]: "moments:vlog.review.audienceCloseFriends",
+  [moments.VlogAudience.CIRCLE]: "moments:vlog.review.circle",
+} as const;
+
+/** When a vlog was posted and, on one's own, who sees it. */
+export function vlogWhen(
+  i18n: I18n,
+  vlog: Pick<moments.Vlog, "date" | "postedAt" | "mine" | "audience">,
+): string {
+  const when = `${momentDayLabel(vlog.date, i18n.language)} ${vlogTime(vlog, i18n.language)}`;
+  const audience = vlog.mine && VLOG_AUDIENCES[vlog.audience];
+  return audience ? `${when} · ${i18n.t(audience)}` : when;
 }

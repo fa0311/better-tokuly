@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { applyMomentsEvent, momentKeys } from "@tokuly/core/moments";
+import { applyMomentsEvent, momentKeys, vlogKeys } from "@tokuly/core/moments";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { useMe } from "#/features/session/store";
@@ -14,7 +14,7 @@ export function useMomentsSync(): void {
     if (!myId) return;
     const client = realtime();
     // Whatever happened before the connection was up, or while it was down, was not announced.
-    const offWelcome = rereadOnWelcome(queryClient, client, [momentKeys.all]);
+    const offWelcome = rereadOnWelcome(queryClient, client, [momentKeys.all, vlogKeys.all]);
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "moments") {

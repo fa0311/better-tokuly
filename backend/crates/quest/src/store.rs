@@ -34,7 +34,6 @@ const DAY_TTL_SECONDS: i64 = 3 * 24 * 3600;
 /// How long an applied deed is remembered. Events older than this are not
 /// counted at all (see `ingest.rs`), so nothing can be applied twice.
 pub(crate) const SEEN_TTL_SECONDS: i64 = 48 * 3600;
-const LOCK_TTL_MS: u64 = 30_000;
 
 /// Adds one deed to a day. Returns `{status, xp credited}`: -1 the day is
 /// not loaded, 0 the deed was applied before, 1 applied.
@@ -85,24 +84,15 @@ redis.call('ZADD', KEYS[2], ARGV[3], ARGV[1])
 return 0
 ";
 
-const RELEASE: &str =
-    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
-
 pub(crate) struct Scripts {
     apply: redis::Script,
     seed: redis::Script,
     written: redis::Script,
-    release: redis::Script,
 }
 
 impl Scripts {
     pub(crate) fn new() -> Self {
-        Self {
-            apply: redis::Script::new(APPLY),
-            seed: redis::Script::new(SEED),
-            written: redis::Script::new(WRITTEN),
-            release: redis::Script::new(RELEASE),
-        }
+        Self { apply: redis::Script::new(APPLY), seed: redis::Script::new(SEED), written: redis::Script::new(WRITTEN) }
     }
 }
 
@@ -173,12 +163,6 @@ impl DirtyDay {
         let (user, day) = member.split_once('|')?;
         Some(Self { user: Uuid::parse_str(user).ok()?, day: clock::parse_date(day)? })
     }
-}
-
-/// The lock on a player's days while they are written.
-pub(crate) struct FlushLock {
-    key: String,
-    token: String,
 }
 
 impl Quest {
@@ -317,33 +301,9 @@ impl Quest {
         Ok(())
     }
 
-    /// Takes the lock on a player's days; `None` when another process holds it.
-    pub(crate) async fn try_lock_flush(&self, user: Uuid) -> AppResult<Option<FlushLock>> {
-        let key = self.key(format_args!("flush:{user}"));
-        let token = Uuid::now_v7().to_string();
-        let taken: Option<String> = redis::cmd("SET")
-            .arg(&key)
-            .arg(&token)
-            .arg("NX")
-            .arg("PX")
-            .arg(LOCK_TTL_MS)
-            .query_async(&mut self.core.cache.conn())
-            .await?;
-        Ok(taken.map(|_| FlushLock { key, token }))
-    }
-
-    pub(crate) async fn unlock_flush(&self, lock: FlushLock) {
-        let released: Result<i64, _> = self
-            .scripts
-            .release
-            .prepare_invoke()
-            .key(&lock.key)
-            .arg(&lock.token)
-            .invoke_async(&mut self.core.cache.conn())
-            .await;
-        if let Err(e) = released {
-            tracing::warn!(error = %e, "quest: flush lock not released; it expires by itself");
-        }
+    /// The lock on a player's days while they are written.
+    pub(crate) fn flush_lock_key(&self, user: Uuid) -> String {
+        self.key(format_args!("flush:{user}"))
     }
 
     /// What is known about the player's part of a streak day towards a

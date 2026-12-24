@@ -4,7 +4,8 @@ import type { feed, geo } from "@tokuly/api";
 import { dropWhere, rereadWheres } from "../engagement/cache";
 import { mapKeys } from "../map/keys";
 import { dropMomentPlaces } from "../moments/cache";
-import { momentKeys } from "../moments/keys";
+import { momentKeys, vlogKeys } from "../moments/keys";
+import { dropVlogPlaces } from "../moments/vlog";
 import { type ClientSource, journal, nextCursor, pushToAll, reread } from "../query";
 
 /**
@@ -185,14 +186,16 @@ export function dropHappening(queryClient: QueryClient, whereId: string): void {
   if (!whereId) return;
   dropEntries(queryClient, isAt(whereId));
   dropMomentPlaces(queryClient, ({ where }) => where?.id === whereId);
+  dropVlogPlaces(queryClient, ({ where }) => where?.id === whereId);
   dropWhere(queryClient, whereId);
 }
 
-/** {@link dropPerson} everywhere, and the places in their moments. */
+/** {@link dropPerson} everywhere, and the places in their moments and vlogs. */
 export function dropHappeningsOf(queryClient: QueryClient, userId: string): void {
   if (!userId) return;
   dropEntries(queryClient, isBy(userId));
   dropMomentPlaces(queryClient, ({ author }) => author?.id === userId);
+  dropVlogPlaces(queryClient, ({ author }) => author?.id === userId);
 }
 
 /** A thing is deleted, as its own feature says (a story): where it happened goes with it. */
@@ -231,7 +234,13 @@ export function applyFeedEvent(queryClient: QueryClient, event: feed.FeedEvent["
     case "goneUserId":
       dropHappeningsOf(queryClient, event.value);
       // Some of it may still be theirs to see: a place the person named.
-      void reread(queryClient, [...HAPPENING_KEYS, momentKeys.friends, momentKeys.moments]);
+      void reread(queryClient, [
+        ...HAPPENING_KEYS,
+        momentKeys.friends,
+        momentKeys.moments,
+        vlogKeys.friends,
+        vlogKeys.vlogs,
+      ]);
       void rereadWheres(queryClient);
       void rereadTray(queryClient);
       break;

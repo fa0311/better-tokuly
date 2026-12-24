@@ -10,7 +10,7 @@
 //! Writing is safe to repeat and safe to interrupt: the counters are
 //! absolute, only the difference is applied, and a day leaves the queue
 //! only once it was written and has not changed since.
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::Duration};
 
 use chrono::NaiveDate;
 use futures::StreamExt as _;
@@ -30,8 +30,9 @@ const BATCH: isize = 400;
 /// Players written at the same time by one process.
 const CONCURRENCY: usize = 4;
 /// How long [`Quest::flush_user`] waits for another process that is writing the same player.
-const LOCK_WAIT_ROUNDS: u32 = 100;
-const LOCK_WAIT_STEP: std::time::Duration = std::time::Duration::from_millis(50);
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+/// The lock's lifetime, should its holder's process die.
+const LOCK_TTL: Duration = Duration::from_secs(30);
 
 impl Quest {
     /// Writes the days whose delay is over. Returns how many players were
@@ -44,20 +45,16 @@ impl Quest {
             by_player.entry(entry.user).or_default().push(entry);
         }
         let written = futures::stream::iter(by_player)
-            .map(|(user, days)| async move {
-                let Some(lock) = self.try_lock_flush(user).await? else { return Ok::<bool, AppError>(false) };
-                let result = self.write_days(user, &days).await;
-                self.unlock_flush(lock).await;
-                result.map(|()| true)
-            })
+            .map(|(user, days)| self.write_locked(user, Duration::ZERO, Some(days)))
             .buffer_unordered(CONCURRENCY)
             .collect::<Vec<_>>()
             .await;
         let mut count = 0;
         for result in written {
             match result {
-                Ok(true) => count += 1,
-                Ok(false) => {}
+                Ok(Some(())) => count += 1,
+                // Someone else is writing this player.
+                Ok(None) => {}
                 // The day stays queued and is tried again next round.
                 Err(e) => tracing::error!(error = %e, "quest: writing a player's earnings failed; will retry"),
             }
@@ -69,21 +66,31 @@ impl Quest {
     /// waiting for the delay: before an RPC reads the player's numbers, and
     /// in tests after feeding events.
     pub async fn flush_user(&self, user_id: Uuid) -> AppResult<()> {
-        let days = self.dirty_days_of(user_id).await?;
-        if days.is_empty() {
+        if self.dirty_days_of(user_id).await?.is_empty() {
             return Ok(());
         }
-        for _ in 0..LOCK_WAIT_ROUNDS {
-            if let Some(lock) = self.try_lock_flush(user_id).await? {
-                // Whoever held the lock may have written them already.
-                let days = self.dirty_days_of(user_id).await?;
-                let result = if days.is_empty() { Ok(()) } else { self.write_days(user_id, &days).await };
-                self.unlock_flush(lock).await;
-                return result;
-            }
-            tokio::time::sleep(LOCK_WAIT_STEP).await;
-        }
-        Err(AppError::unavailable("QUEST_BUSY", "your progress is being updated; try again in a moment"))
+        self.write_locked(user_id, LOCK_WAIT, None)
+            .await?
+            .ok_or_else(|| AppError::unavailable("QUEST_BUSY", "your progress is being updated; try again in a moment"))
+    }
+
+    /// Writes the given days of one player (all that wait, with `None`) as
+    /// the only one doing so. `None` when someone else was at it for `wait`.
+    /// The announcement is part of it: what is written is told, also when the
+    /// request that caused it is gone.
+    async fn write_locked(&self, user: Uuid, wait: Duration, days: Option<Vec<DirtyDay>>) -> AppResult<Option<()>> {
+        let quest = self.clone();
+        self.core
+            .cache
+            .locked(self.flush_lock_key(user), LOCK_TTL, wait, move |_| async move {
+                let days = match days {
+                    Some(days) => days,
+                    // Read under the lock: whoever held it may have written them already.
+                    None => quest.dirty_days_of(user).await?,
+                };
+                if days.is_empty() { Ok(()) } else { quest.write_days(user, &days).await }
+            })
+            .await
     }
 
     /// Writes the given days of one player. The caller holds the flush lock.

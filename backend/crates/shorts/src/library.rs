@@ -17,7 +17,7 @@
 //! What a save or a share adds to a short's ranking is counted once per
 //! account ([`Shorts::count_signal`]): saving and unsaving in a loop, or
 //! sharing a hundred times, moves nothing.
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, to_end};
 use tokuly_proto::common::PageInfo;
 
 use crate::{
@@ -39,6 +39,11 @@ impl Shorts {
     /// Adds `short` to the saved list of `user_id` and returns the short's
     /// save count. Saving a saved short changes nothing.
     pub async fn save(&self, user_id: Uuid, short: &ShortRow) -> AppResult<i64> {
+        let (shorts, short) = (self.clone(), short.clone());
+        to_end(async move { shorts.save_and_count(user_id, &short).await }).await
+    }
+
+    async fn save_and_count(&self, user_id: Uuid, short: &ShortRow) -> AppResult<i64> {
         let core = &self.core;
         // Read before the transaction: nothing below may wait for a second
         // connection while it holds the lock on the saved list.
@@ -244,30 +249,23 @@ impl Shorts {
     pub async fn share(&self, user_id: Option<Uuid>, short: &ShortRow, target: i32) -> AppResult<i64> {
         let core = &self.core;
         let Some(sharer) = user_id else { return Ok(short.share_count) };
-        if !self.count_signal(short, Engagement::Share, sharer).await? {
-            return Ok(short.share_count);
-        }
-        let written = async {
-            let mut tx = core.db.begin().await?;
-            let share_count: Option<i64> = sqlx::query_scalar(
-                "UPDATE shorts SET share_count = share_count + 1 WHERE id = $1 RETURNING share_count",
-            )
-            .bind(short.id)
-            .fetch_optional(&mut *tx)
+        let (db, short_id) = (core.db.clone(), short.id);
+        let counted = self
+            .count_signal(short, Engagement::Share, sharer, async move {
+                let mut tx = db.begin().await?;
+                let share_count: Option<i64> = sqlx::query_scalar(
+                    "UPDATE shorts SET share_count = share_count + 1 WHERE id = $1 RETURNING share_count",
+                )
+                .bind(short_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                let share_count = share_count.ok_or_else(crate::shorts::not_found)?;
+                signals::bump_hourly(&mut *tx, short_id, Engagement::Share, 1).await?;
+                tx.commit().await?;
+                Ok(share_count)
+            })
             .await?;
-            let share_count = share_count.ok_or_else(crate::shorts::not_found)?;
-            signals::bump_hourly(&mut *tx, short.id, Engagement::Share, 1).await?;
-            tx.commit().await?;
-            AppResult::Ok(share_count)
-        }
-        .await;
-        let share_count = match written {
-            Ok(share_count) => share_count,
-            Err(error) => {
-                self.release_signal(short, Engagement::Share, sharer).await;
-                return Err(error);
-            }
-        };
+        let Some(share_count) = counted else { return Ok(short.share_count) };
         signals::track(core, "short.share", short, user_id, 1.0, serde_json::json!({ "target": target })).await;
         Ok(share_count)
     }
