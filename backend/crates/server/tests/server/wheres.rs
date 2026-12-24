@@ -94,7 +94,7 @@ impl World {
             let video = Video::new(c(), i(), VideoConfig::default()).expect("video");
             let shorts = Shorts::new(c(), i(), ShortsConfig::default(), media.ffmpeg()).expect("shorts");
             shorts.set_clip_directory(Arc::new(Clips(c())));
-            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.ffmpeg()).expect("live");
+            let live = Live::new(c(), i(), LiveConfig::default(), wallet, media.clone()).expect("live");
             let ask = Ask::new(c(), i(), AskConfig::default()).expect("ask");
             let plans = Plans::new(c(), i(), PlansConfig::default()).expect("plans");
             let community = Community::new(c(), i(), CommunityConfig::default()).expect("community");

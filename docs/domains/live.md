@@ -306,7 +306,9 @@ is public).
   exists without its stream naming it; then deletes the segments. A stream deleted meanwhile gets no video, one edited
   meanwhile is tried again as it is now. Resumable, FAILED keeps the recording for a retry.
   One attempt has a stream at a time: it renews `archive_changed_at` while it joins and stores.
-- Job `live.clip` (media role) — queued with the clip; cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
+- Job `live.clip` (media role) — queued with the clip; cuts a clip and stores it as an asset. A recording is a stream copy when a keyframe is
+  near enough, else `Ffmpeg::encode_cut` of the media domain; a video is always `encode_cut`, from the best rung no
+  larger than a clip is kept (`Media::cut_source`), never from the original or the largest rung.
 - Job `live.reconcile` (`TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS`) — the reconciler: follows MediaMTX, ends abandoned and
   over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
   wakes up, from applying what it saw beside the one that took over.

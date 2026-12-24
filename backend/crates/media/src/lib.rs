@@ -39,7 +39,7 @@ use tokuly_core::{
     model_calls::ModelHandle,
     prelude::*,
 };
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{common::SubjectType, media::VideoInfo};
 
 pub mod assets;
 pub mod config;
@@ -175,6 +175,13 @@ impl Media {
     /// every domain (live's clips and archives, the covers of shorts).
     pub fn ffmpeg(&self) -> Arc<Ffmpeg> {
         self.ffmpeg.clone()
+    }
+
+    /// What a clip of a stored video is cut from: no larger than a clip is kept
+    /// (`TOKULY_MEDIA_MAX_CLIP_RESOLUTION`), since the cut goes through the
+    /// ladder again. `None` when nothing of it plays.
+    pub fn cut_source(&self, info: &VideoInfo) -> Option<assets::CutSource> {
+        assets::CutSource::of(info, self.live().max_clip_resolution)
     }
 
     /// The subject of `picture`, as the mask `CutOutSubject` returns, for

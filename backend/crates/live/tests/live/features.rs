@@ -798,6 +798,68 @@ async fn clips_follow_their_source_and_belong_to_their_creator() {
     }
 }
 
+/// Runs an `ffmpeg` or `ffprobe` of the tests and returns what it printed.
+async fn tool(program: &str, args: &[&str]) -> Vec<u8> {
+    let output = tokio::process::Command::new(program).args(["-v", "error"]).args(args).output().await.unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    output.stdout
+}
+
+#[tokio::test]
+async fn a_clip_of_a_large_video_is_cut_where_it_was_asked_to_at_the_size_of_a_clip() {
+    let media_cfg = tokuly_media::MediaConfig { max_clip_resolution: 360, ..Default::default() };
+    let ctx = start_configured(test_config(), media_cfg).await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "大きいch").await;
+    // Red for five seconds, then blue, larger than a clip; five seconds in is in the middle of a segment.
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+    let (red, blue) = ("color=red:size=1280x720:rate=30:duration=5", "color=blue:size=1280x720:rate=30:duration=5");
+    let inputs = ["-f", "lavfi", "-i", red, "-f", "lavfi", "-i", blue, "-f", "lavfi", "-i", "sine=duration=10"];
+    let (join, source) = ("[0:v][1:v]concat=n=2,format=yuv420p", file("source.mp4"));
+    let encode = ["-filter_complex", join, "-map", "2:a", "-c:v", "libx264", "-preset", "ultrafast", &source];
+    tool("ffmpeg", &[&inputs[..], &encode[..]].concat()).await;
+    let purpose = AssetPurpose::ASSET_PURPOSE_VIDEO;
+    let asset =
+        tokuly_media::create_asset_from_file(core, alice.id, purpose, source.as_ref(), "source.mp4").await.unwrap();
+    ctx.media.process_now(asset.id).await.unwrap();
+    let video = NewVideo { publish: true, ..NewVideo::new(id(&channel.summary.id), asset.id, "元動画") };
+    let video = NewVideo { visibility: Visibility::VISIBILITY_PUBLIC, ..video };
+    let video_id = videos::create_from_asset(core, video).await.unwrap();
+
+    let cut = CreateClipRequest {
+        video_id: video_id.to_string(),
+        title: "青くなるところ".into(),
+        start_seconds: 5.1,
+        duration_seconds: 2.0,
+        ..Default::default()
+    };
+    let created: CreateClipResponse = ctx.call(CLIPS, "CreateClip", Some(&alice), &cut).await.unwrap();
+    let clip_id = id(&created.clip.as_option().unwrap().id);
+    ctx.live.cut_clip(tokuly_live::events::ClipJob { clip_id }).await.unwrap();
+    let clip = clips::find_by_id(core, clip_id).await.unwrap().unwrap();
+    let made = tokuly_media::assets::find(core, clip.asset_id.expect(&clip.error)).await.unwrap().unwrap();
+
+    // What was cut, before the ladder it goes through as an upload.
+    let bytes = tokuly_media::assets::read_original(core, &made, 1 << 30).await.unwrap();
+    let out = file("clip.mp4");
+    tokio::fs::write(&out, &bytes).await.unwrap();
+    let show = ["-show_entries", "stream=codec_type,width,height,start_time,duration", "-of", "json", &out];
+    let probed: serde_json::Value = serde_json::from_slice(&tool("ffprobe", &show).await).unwrap();
+    let stream =
+        |kind: &str| probed["streams"].as_array().unwrap().iter().find(|s| s["codec_type"] == kind).expect(kind);
+    let (picture, sound) = (stream("video"), stream("audio"));
+    assert_eq!((picture["width"].as_i64(), picture["height"].as_i64()), (Some(640), Some(360)));
+    for stream in [picture, sound] {
+        let seconds = |field: &str| stream[field].as_str().unwrap().parse::<f64>().unwrap();
+        assert!(seconds("start_time") < 0.1 && (seconds("duration") - 2.0).abs() < 0.1, "{stream}");
+    }
+    let first = ["-i", &out, "-frames:v", "1", "-vf", "scale=1:1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"];
+    let pixel = tool("ffmpeg", &first).await;
+    assert!(pixel[2] > 200 && pixel[0] < 50, "it starts after the change to blue: {pixel:?}");
+}
+
 #[tokio::test]
 async fn a_channel_owner_clipping_their_own_channel_speaks_as_the_channel() {
     let ctx = start().await;
