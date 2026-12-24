@@ -20,13 +20,13 @@ use sqlx::PgConnection;
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
 
 use crate::{
     Federation,
     events::{INTERACTION_EDITED, INTERACTION_WITHDRAWN, InteractionEdited, InteractionWithdrawn},
-    html,
     inbox::Answer,
     instances::covering_hosts,
     remote::RemoteActor,
@@ -287,8 +287,8 @@ struct Removed {
 fn preview(text: &str, warning: Option<&str>) -> Localized {
     match warning {
         Some("") => Localized::new("注意書きのついた投稿", "A post with a content warning"),
-        Some(line) => Localized::same(format!("⚠️ {}", html::excerpt(line, EXCERPT_CHARS))),
-        None => Localized::same(html::excerpt(text, EXCERPT_CHARS)),
+        Some(line) => Localized::same(format!("⚠️ {}", excerpt(line, EXCERPT_CHARS))),
+        None => Localized::same(excerpt(text, EXCERPT_CHARS)),
     }
 }
 

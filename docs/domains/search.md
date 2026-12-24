@@ -85,7 +85,10 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
 - **Highlights** are `TextSegment`s of plain text, never markup. The engine
   marks matches with two private-use characters that are removed (with control
   characters) from every document before indexing, so content can neither
-  inject markup nor forge a highlight.
+  inject markup nor forge a highlight. A link to one of Tokuly's own things in a
+  title or an excerpt reads as what it names for the searcher
+  ([engagement](engagement.md#links-in-a-line-of-text)); a match within the
+  address is not marked.
 - **Trending and completions.** A search counts when it is the first page of
   a signed-in user's search, found something, was not flagged `skip_history`,
   the user has not paused their history, and the query is short and not

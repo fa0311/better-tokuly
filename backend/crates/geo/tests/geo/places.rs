@@ -738,6 +738,32 @@ async fn places_are_subjects_and_can_be_taken_down() {
         assert_eq!(subjects.resolve(place, &shared.id, viewer).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
     }
     assert_eq!(subjects.resolve(place, "not-a-uuid", Some(aoi.id)).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
+    let asked = [public.id.as_str(), &shared.id, "not-a-uuid"];
+    let named = async |viewer: Option<&TestUser>| {
+        let titles = ctx.app.card_titles(place, &asked, viewer.map(|user| user.id)).await;
+        (titles.contains_key(&public.id), titles.contains_key(&shared.id))
+    };
+    for (viewer, seen) in [
+        (Some(&aoi), (true, true)),
+        (Some(&ren), (true, true)),
+        (Some(&stranger), (true, false)),
+        (None, (true, false)),
+    ] {
+        assert_eq!(named(viewer).await, seen);
+    }
+    // Under 18 it is a place for friends, a link to it included.
+    let born = async |years: i32| {
+        sqlx::query("UPDATE users SET birthdate = current_date - make_interval(years => $2) WHERE id = $1")
+            .bind(aoi.id)
+            .bind(years)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    born(17).await;
+    assert_eq!(named(Some(&ren)).await, (true, true));
+    assert_eq!((named(Some(&stranger)).await, named(None).await), ((false, false), (false, false)));
+    born(25).await;
 
     // The photo is deleted by the media domain (a takedown): the place loses it.
     ctx.deliver("media.asset.deleted", aoi.id, serde_json::json!({ "asset_id": photo.id, "owner_id": aoi.id, "purpose": AssetPurpose::ASSET_PURPOSE_PLACE_PHOTO as i32, "kind": 1 })).await;

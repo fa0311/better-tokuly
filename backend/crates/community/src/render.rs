@@ -6,7 +6,7 @@
 //! moderation. The author alone learns it is theirs (`viewer.mine`).
 use std::collections::HashMap;
 
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_proto::{
     common::{StampRef, UserSummary},
     community as pb,
@@ -17,7 +17,6 @@ use crate::{
     access::Access,
     model::{CommunityRow, ReplyRow, ThreadRow, posting, state},
     pseudonym::pseudonym,
-    text,
 };
 
 /// Longest excerpt of a quoted reply.
@@ -288,7 +287,7 @@ impl Community {
                             .map(|id| pseudonym_of(core, row.thread_id, id))
                             .into(),
                         excerpt: if available {
-                            text::excerpt(row.quoted_body.as_deref().unwrap_or_default(), QUOTE_CHARS)
+                            excerpt(row.quoted_body.as_deref().unwrap_or_default(), QUOTE_CHARS)
                         } else {
                             String::new()
                         },

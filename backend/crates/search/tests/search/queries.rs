@@ -638,3 +638,29 @@ async fn missing_indexes_are_created_on_the_first_search() {
         "the test cleaned up after itself"
     );
 }
+
+#[tokio::test]
+async fn a_link_in_a_result_reads_as_what_it_names_to_the_searcher() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.app.core.link_names.register(std::sync::Arc::new(tokuly_testkit::OneNote { reader: alice.id }));
+    let word = unique("link");
+    let link = ctx.app.core.web_url("/notes/1");
+    let mut note = doc("note", Some(bob.id), &format!("{word} {link}"));
+    note.text = format!("{} {word} {link} {}", "まえの話。".repeat(40), "あとの話。".repeat(40));
+    ctx.index(std::slice::from_ref(&note)).await;
+
+    for (searcher, named) in [
+        (Some(&alice), "📝 ノート: はじめてのノート"),
+        (Some(&bob), "🫥 ここからは見られないよ"),
+        (None, "🫥 ここからは見られないよ"),
+    ] {
+        let hit = ctx.find(searcher, &word).await.hits.remove(0);
+        assert_eq!(hit.title, format!("{word} {named}"));
+        assert_eq!(joined(&hit.title_segments), hit.title);
+        assert_eq!(highlighted(&hit.title_segments), [word.as_str()]);
+        let snippet = joined(&hit.snippet);
+        assert!(snippet.contains(&format!("{word} {named}")) && !snippet.contains("/notes/"), "{snippet}");
+        assert_eq!(highlighted(&hit.snippet), [word.as_str()]);
+    }
+}

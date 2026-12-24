@@ -17,13 +17,24 @@
 //! only where a stranger's search inside Tokuly would find the account:
 //! discoverable to everyone, and never a minor.
 //!
+//! In a line of text the server writes (a push, the inbox, a search result) a
+//! link reads as what its card shows: this domain is the [`LinkNamer`] of
+//! `tokuly_core::link_names`.
+//!
 //! [`KINDS`] is the one table of pages that name a thing: a new kind of
 //! content gets its card by registering a subject resolver and adding its
 //! line here.
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
-use futures::StreamExt as _;
-use tokuly_core::{prelude::*, subject::SubjectState as State};
+use async_trait::async_trait;
+use tokuly_core::{
+    link_names::{LinkName, LinkNamer},
+    prelude::*,
+    subject::SubjectState as State,
+};
 use tokuly_identity::users;
 use tokuly_proto::{
     common::{SubjectRef, SubjectType},
@@ -33,11 +44,9 @@ use url::Url;
 
 use crate::{
     Engagement,
-    subjects::{Subject, is_absent},
+    subjects::{Subject, SubjectKey},
 };
 
-/// Links resolved at once.
-const RESOLVE_CONCURRENCY: usize = 8;
 /// Calls per minute from one account (or one guest address): a screenful of
 /// messages is one call, since clients batch.
 const CALLS_PER_MINUTE: u32 = 120;
@@ -169,12 +178,14 @@ fn unavailable(url: String, kind: SubjectType) -> LinkTarget {
 }
 
 impl Engagement {
-    /// `ResolveLinks`: one target per URL, in order. `client_ip` tells
-    /// guests apart for the rate limit.
+    /// `ResolveLinks`: one target per URL, in order. `client_ip` tells guests
+    /// apart for the rate limit; `language` is the one a title that holds a
+    /// link itself is written in.
     pub(crate) async fn resolve_links(
         &self,
         viewer: Option<Uuid>,
         client_ip: &str,
+        language: &str,
         urls: Vec<String>,
     ) -> AppResult<Vec<LinkTarget>> {
         let caller = match viewer {
@@ -185,41 +196,7 @@ impl Engagement {
             .cache
             .rate_limit(&format!("engagement:links:{caller}"), CALLS_PER_MINUTE, Duration::from_secs(60))
             .await?;
-
-        let public_url = self.core.cfg.public_url();
-        let named: Vec<(String, Option<(SubjectType, String)>)> = urls
-            .into_iter()
-            .map(|url| {
-                // A kind no domain of this build serves is a plain link.
-                let named = subject_of(&url, public_url).filter(|(kind, _)| self.core.subjects.is_registered(*kind));
-                (url, named)
-            })
-            .collect();
-        // One cached lookup of the viewer's blocks instead of one per link.
-        let hidden = self.hidden_from(viewer).await?;
-        let hidden = &hidden;
-        let mut resolving = futures::stream::iter(named)
-            .map(|(url, named)| async move {
-                let Some((kind, id)) = named else { return Ok((url, None)) };
-                let subject = match self.subject_unguarded(kind, &id, viewer).await {
-                    Ok(subject) if viewer != subject.owner() && hidden.contains(&subject.info.owner_id) => None,
-                    Ok(subject) => match self.core.subjects.state(kind, subject.key.id, viewer).await? {
-                        State::Removed => None,
-                        state => Some((subject, state)),
-                    },
-                    Err(error) if is_absent(&error) => None,
-                    Err(error) => return Err(error),
-                };
-                Ok((url, Some((kind, subject))))
-            })
-            .buffered(RESOLVE_CONCURRENCY);
-        let mut resolved: Vec<Resolved> = Vec::new();
-        while let Some(next) = resolving.next().await {
-            resolved.push(next?);
-        }
-        drop(resolving);
-
-        let resolved = self.without_withheld_people(viewer, resolved).await?;
+        let resolved = self.named_by(viewer, urls).await?;
 
         let owners: Vec<Uuid> = resolved
             .iter()
@@ -231,7 +208,7 @@ impl Engagement {
         let owners: HashMap<Uuid, _> =
             if owners.is_empty() { HashMap::new() } else { users::summaries(&self.core, &owners).await? };
 
-        Ok(resolved
+        let mut targets: Vec<LinkTarget> = resolved
             .into_iter()
             .map(|(url, named)| match named {
                 None => LinkTarget { url, ..Default::default() },
@@ -247,6 +224,86 @@ impl Engagement {
                     state: state_of(state).into(),
                     ..Default::default()
                 },
+            })
+            .collect();
+        self.name_links_in(viewer, language, targets.iter_mut().filter_map(|target| target.subject.as_option_mut()))
+            .await;
+        Ok(targets)
+    }
+
+    /// Puts what the links in the titles of `previews` name for `viewer` in
+    /// place of their addresses: a note that only shares a video is titled with
+    /// that video.
+    pub(crate) async fn name_links_in<'a>(
+        &self,
+        viewer: Option<Uuid>,
+        language: &str,
+        previews: impl IntoIterator<Item = &'a mut SubjectPreview>,
+    ) {
+        let mut previews: Vec<&mut SubjectPreview> = previews.into_iter().collect();
+        let titles: Vec<String> = previews.iter().map(|preview| preview.title.clone()).collect();
+        let links =
+            self.core.link_names.read(self.core.cfg.public_url(), viewer, titles.iter().map(String::as_str)).await;
+        for preview in &mut previews {
+            preview.title = links.in_line(&preview.title, language);
+        }
+    }
+
+    /// What each of `urls` names for `viewer`, in order: what a card shows and
+    /// what a line of text says are both made of this.
+    async fn named_by(&self, viewer: Option<Uuid>, urls: Vec<String>) -> AppResult<Vec<Resolved>> {
+        let public_url = self.core.cfg.public_url();
+        let named: Vec<(String, Option<(SubjectType, String)>)> = urls
+            .into_iter()
+            .map(|url| {
+                // A kind no domain of this build serves is a plain link.
+                let named = subject_of(&url, public_url).filter(|(kind, _)| self.core.subjects.is_registered(*kind));
+                (url, named)
+            })
+            .collect();
+        // Each kind is asked once for all its links.
+        let mut asked: BTreeMap<i32, (SubjectType, Vec<String>)> = BTreeMap::new();
+        for (kind, id) in named.iter().filter_map(|(_, named)| named.as_ref()) {
+            let (_, ids) = asked.entry(*kind as i32).or_insert_with(|| (*kind, Vec::new()));
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        let mut cards = HashMap::new();
+        for (kind, ids) in asked.into_values() {
+            cards.insert(kind as i32, self.core.subjects.cards(kind, &ids, viewer).await?);
+        }
+        // One cached lookup of the viewer's blocks instead of one per link.
+        let hidden = self.hidden_from(viewer).await?;
+        let resolved = named
+            .into_iter()
+            .map(|(url, named)| {
+                let Some((kind, id)) = named else { return (url, None) };
+                let card = cards.get(&(kind as i32)).and_then(|cards| cards.get(&id)).cloned();
+                let shown = card
+                    .map(|(info, state)| (Subject { key: SubjectKey::new(kind, info.id), info }, state))
+                    .filter(|(subject, _)| viewer == subject.owner() || !hidden.contains(&subject.info.owner_id));
+                (url, Some((kind, shown)))
+            })
+            .collect();
+        self.without_withheld_people(viewer, resolved).await
+    }
+}
+
+/// The names of links in the lines of text the server writes: the rules of the
+/// card, for whoever reads the line. Not counted against anyone's calls.
+#[async_trait]
+impl LinkNamer for Engagement {
+    async fn names(&self, viewer: Option<Uuid>, urls: Vec<String>) -> AppResult<Vec<Option<LinkName>>> {
+        let resolved = self.named_by(viewer, urls).await?;
+        Ok(resolved
+            .into_iter()
+            .map(|(_, named)| {
+                let (kind, subject) = named?;
+                Some(match subject {
+                    Some((subject, _)) => LinkName::Thing { kind, title: subject.info.title },
+                    None => LinkName::Unavailable,
+                })
             })
             .collect())
     }

@@ -430,17 +430,18 @@ async fn a_mention_tells_a_person_once_however_the_caption_is_edited() {
     assert_eq!(ctx.notified(bob.id).await, ["shorts.mention"], "bob heard of this short once");
 
     // Pinging someone and deleting the short does not put it out of reach:
-    // whoever was notified can still point at it, to report it.
+    // whoever was notified can still report it. No link names it any more.
     let subjects = &ctx.app.core.subjects;
     ctx.update(&alice, &caption("もう名前は出さない".into())).await.unwrap();
     ctx.delete(&alice, &short.id).await;
     assert_eq!(ctx.get(Some(&bob), &short.id).await.unwrap_err().reason, "SHORT_NOT_FOUND");
-    let reportable =
-        subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.id, Some(bob.id)).await.expect("bob can report it");
+    const SHORT: SubjectType = SubjectType::SUBJECT_TYPE_SHORT;
+    let reportable = subjects.resolve_for_report(SHORT, &short.id, Some(bob.id)).await.expect("bob can report it");
+    assert!(ctx.app.card_titles(SHORT, &[&short.id, &short.short_id], Some(bob.id)).await.is_empty());
     assert_eq!((reportable.owner_id, reportable.interactions_enabled), (alice.id, false));
     let outsider = ctx.app.user("outsider").await;
-    assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.id, Some(outsider.id)).await.is_err());
-    assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_SHORT, &short.id, None).await.is_err());
+    assert!(subjects.resolve_for_report(SHORT, &short.id, Some(outsider.id)).await.is_err());
+    assert!(subjects.resolve_for_report(SHORT, &short.id, None).await.is_err());
     assert_eq!(ctx.row(&short.id).await.status, tokuly_shorts::access::WITHDRAWN, "kept for the retention period");
     // A block made after the caption was written holds too.
     let carol = ctx.app.user("carol").await;

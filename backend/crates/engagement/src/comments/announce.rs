@@ -11,13 +11,13 @@ use sqlx::PgConnection;
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 
 use super::CommentRow;
 use crate::{
     Engagement,
     subjects::{Subject, comment_path, is_absent},
-    text,
 };
 
 pub(crate) const KIND_COMMENT: &str = "engagement.comment";
@@ -86,7 +86,7 @@ pub(crate) struct Sender {
 
 /// What a notification shows of the comment itself.
 pub(crate) fn body_of(row: &CommentRow) -> Localized {
-    let excerpt = text::excerpt(&row.text, 100);
+    let excerpt = excerpt(&row.text, 100);
     if !excerpt.is_empty() {
         Localized::same(excerpt)
     } else if row.stamp_id.is_some() {
@@ -97,7 +97,7 @@ pub(crate) fn body_of(row: &CommentRow) -> Localized {
 }
 
 pub(crate) fn title_of(reason: Reason, sender: &str, subject_title: &str) -> Localized {
-    let subject_title = text::excerpt(subject_title, 30);
+    let subject_title = excerpt(subject_title, 30);
     match reason {
         Reason::Reply => {
             Localized::new(format!("{sender}さんが返信したよ！"), format!("{sender} replied to your comment"))

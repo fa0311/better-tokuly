@@ -7,13 +7,14 @@
 use tokuly_core::{
     outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_media::assets::preview_url;
 use tokuly_proto::common::{SubjectType, UserSummary};
 
 use crate::{
     model::{NoteRow, StoryRow, note_path, story_path},
-    text, visibility,
+    visibility,
 };
 
 /// Longest note excerpt quoted in a notification body.
@@ -27,7 +28,7 @@ pub fn display_name(user: &UserSummary) -> String {
 /// The note as a notification body: its text, or a stand-in for a note
 /// that is only pictures or a stamp.
 fn note_body(note: &NoteRow) -> Localized {
-    let excerpt = text::excerpt(&note.text, BODY_CHARS);
+    let excerpt = excerpt(&note.text, BODY_CHARS);
     if !excerpt.is_empty() {
         Localized::same(excerpt)
     } else if !note.asset_ids.is_empty() {
@@ -113,7 +114,7 @@ pub fn story_reaction(actor: &UserSummary, actor_id: Uuid, story: &StoryRow, emo
     let body = if story.title.is_empty() {
         Localized::new("あなたの記憶", "Your story")
     } else {
-        Localized::same(text::excerpt(&story.title, BODY_CHARS))
+        Localized::same(excerpt(&story.title, BODY_CHARS))
     };
     let mut request =
         NotificationRequest::new(story.owner_id, "notes.story_reaction", title, body, story_path(story.id))
@@ -150,7 +151,7 @@ pub fn note_activity(note: &NoteRow) -> ActivityEntry {
         .with(note.reply_to_author_id.filter(|author| *author != note.author_id))
         .data(serde_json::json!({
             "note_id": note.id,
-            "text": text::excerpt(&note.text, 140),
+            "text": excerpt(&note.text, 140),
             "reply_to_id": note.reply_to_id,
             "quote_of_id": note.quote_of_id,
             "content_warning": note.content_warning,

@@ -1,5 +1,6 @@
 import { common } from "@tokuly/api";
 
+// The server names links with the same kinds and emoji, from `kinds.json`; a test keeps them equal.
 const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.USER]: "user",
   [common.SubjectType.CHANNEL]: "channel",

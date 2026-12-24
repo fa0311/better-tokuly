@@ -119,7 +119,7 @@ impl Feed {
             along.insert(trip_id, self.on_map(reader, wheres).await?);
         }
         let all: Vec<&OnMap> = items.iter().chain(along.values().flatten()).collect();
-        let mut context = self.people_of(all.iter().map(|item| &item.row)).await?;
+        let mut context = self.shown_in(reader, all.iter().map(|item| &item.row)).await?;
         context.wheres = all.iter().map(|item| (item.place.id, item.place.clone())).collect();
         let shown = |item: &OnMap| to_activity(&item.row, reader, &context, None);
         Ok(items

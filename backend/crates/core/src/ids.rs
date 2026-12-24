@@ -55,6 +55,41 @@ impl Ref {
     }
 }
 
+/// References as clients or links carry them, taken apart for one query that
+/// finds all of them: `id = ANY(ids) OR short_id = ANY(short_ids)`. What is
+/// neither form names nothing.
+#[derive(Debug, Default)]
+pub struct Refs {
+    pub ids: Vec<Uuid>,
+    pub short_ids: Vec<String>,
+}
+
+impl Refs {
+    pub fn parse(references: &[String]) -> Self {
+        let mut refs = Self::default();
+        for reference in references {
+            match Ref::parse(reference) {
+                Ok(Ref::Id(id)) => refs.ids.push(id),
+                Ok(Ref::Short(short_id)) => refs.short_ids.push(short_id),
+                Err(_) => {}
+            }
+        }
+        refs
+    }
+
+    /// Those of `references` that name the thing with this ID and short ID.
+    pub fn naming(references: &[String], id: Uuid, short_id: &str) -> impl Iterator<Item = String> {
+        references
+            .iter()
+            .filter(move |asked| match Ref::parse(asked) {
+                Ok(Ref::Id(asked)) => asked == id,
+                Ok(Ref::Short(asked)) => asked == short_id,
+                Err(_) => false,
+            })
+            .cloned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -165,6 +165,35 @@ pub async fn find_by_handle(core: &Core, handle: &str) -> AppResult<Option<UserR
     .await?)
 }
 
+/// The accounts, erased ones aside, that `references` name: IDs, or handles
+/// however they are written.
+pub async fn find_by_references(core: &Core, references: &[String]) -> AppResult<Vec<UserRow>> {
+    let ids: Vec<Uuid> = references.iter().filter_map(|reference| Uuid::parse_str(reference).ok()).collect();
+    let handles: Vec<String> = references.iter().filter_map(|reference| normalize_handle(reference).ok()).collect();
+    if ids.is_empty() && handles.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        user_columns!(),
+        " FROM users WHERE (id = ANY($1) OR handle = ANY($2::text[]::citext[])) AND deleted_at IS NULL"
+    ))
+    .bind(ids)
+    .bind(handles)
+    .fetch_all(&core.db)
+    .await?)
+}
+
+impl UserRow {
+    /// Whether `reference` is one [`find_by_references`] finds this account by.
+    pub fn is_named_by(&self, reference: &str) -> bool {
+        match Uuid::parse_str(reference) {
+            Ok(id) => id == self.id,
+            Err(_) => normalize_handle(reference).is_ok_and(|handle| handle.eq_ignore_ascii_case(&self.handle)),
+        }
+    }
+}
+
 /// Whether `email` cannot be given to an account (other than `for_user`):
 /// another account has it, or it is reserved for an unused undo link of
 /// another account (whose owner must be able to move back to it; a fresh

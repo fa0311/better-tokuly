@@ -29,6 +29,7 @@ use tokuly_core::{
     events as core_events,
     outbound::{self, SearchDoc},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
@@ -43,7 +44,6 @@ use crate::{
     access::{self, FRIENDS, PUBLIC},
     events::{SHORT_PUBLISHED, SHORT_VISIBILITY_CHANGED, ShortVisibilityChanged},
     shorts::{self, ShortRow, Tx},
-    text,
 };
 
 /// What a change to a short needs to know from other domains: the channel
@@ -358,7 +358,7 @@ async fn sync_hashtags_in(tx: &mut Tx<'_>, row: &ShortRow, hashtags: &[String]) 
 }
 
 pub(crate) fn search_doc(row: &ShortRow, channel: &ChannelRow) -> SearchDoc {
-    let title = text::excerpt(&row.caption, 80);
+    let title = excerpt(&row.caption, 80);
     SearchDoc {
         kind: "short".to_owned(),
         id: row.id,
@@ -399,7 +399,7 @@ pub(crate) fn short_data(row: &ShortRow, channel: &ChannelRow) -> serde_json::Va
 /// friends only, also for public shorts: a channel does not reveal which
 /// account is behind it to strangers.
 fn activity_entry(row: &ShortRow, channel: &ChannelRow, context: &Context) -> outbound::ActivityEntry {
-    let caption = text::excerpt(&row.caption, 60);
+    let caption = excerpt(&row.caption, 60);
     let summary = if caption.is_empty() {
         outbound::Localized::new("ショートを投稿したよ！", "posted a short")
     } else {
@@ -445,7 +445,7 @@ async fn notify_mentions_in(
         if already || !reached.contains(&recipient) {
             continue;
         }
-        let caption = text::excerpt(&row.caption, 60);
+        let caption = excerpt(&row.caption, 60);
         let mut request = outbound::NotificationRequest::new(
             recipient,
             "shorts.mention",

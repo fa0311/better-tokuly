@@ -68,6 +68,18 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
     let info = subjects.resolve(note_type, &sensitive.id, None).await.unwrap();
     assert!(info.image_url.is_none() && !info.title.is_empty());
 
+    // A link to a note with a warning names the warning, to the author too.
+    let spoiler = ctx.post_with(&alice, "犯人はヤス", |r| r.content_warning_text = "ネタバレ".into()).await;
+    let asked = [public.id.as_str(), &for_friends.id, &sensitive.id, &spoiler.id, "not-an-id"];
+    for (viewer, seen) in [(Some(alice.id), true), (Some(friend.id), true), (Some(stranger.id), false), (None, false)] {
+        let titles = ctx.app.card_titles(note_type, &asked, viewer).await;
+        assert_eq!(titles[&public.id], "見て見て！ これすごい");
+        assert_eq!(titles[&sensitive.id], "注意書きのついたノート");
+        assert_eq!(titles[&spoiler.id], "⚠️ ネタバレ");
+        assert_eq!(titles.contains_key(&for_friends.id), seen);
+        assert_eq!(titles.len(), 3 + usize::from(seen));
+    }
+
     let story = ctx.post_story(&alice, "海").await;
     let story_type = SubjectType::SUBJECT_TYPE_STORY;
     let info = subjects.resolve(story_type, &story.id, Some(friend.id)).await.unwrap();
@@ -81,7 +93,15 @@ async fn notes_and_stories_resolve_as_subjects_for_those_who_may_see_them() {
     );
     for viewer in [Some(stranger.id), None] {
         assert_eq!(subjects.resolve(story_type, &story.id, viewer).await.unwrap_err().reason, "SUBJECT_NOT_FOUND");
+        assert!(ctx.app.card_titles(story_type, &[&story.id], viewer).await.is_empty());
     }
+    assert_eq!(ctx.app.card_titles(story_type, &[&story.id], Some(friend.id)).await[&story.id], "海");
+
+    // A block and a deletion after the link was sent.
+    ctx.block(&friend, &alice).await;
+    assert!(ctx.app.card_titles(note_type, &asked, Some(friend.id)).await.is_empty());
+    ctx.delete_note(&alice, &public).await;
+    assert_eq!(ctx.app.card_titles(note_type, &asked[..2], Some(alice.id)).await.len(), 1);
     assert_eq!(
         subjects.resolve(story_type, "not-an-id", Some(friend.id)).await.unwrap_err().reason,
         "SUBJECT_NOT_FOUND"

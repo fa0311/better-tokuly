@@ -381,18 +381,34 @@ impl Geo {
 
     /// Those of the places `ids` that `viewer` may see.
     pub(crate) async fn visible_places(&self, viewer: Uuid, ids: &[Uuid]) -> AppResult<Vec<PlaceRow>> {
+        self.places_seen_by(Some(viewer), ids).await
+    }
+
+    /// [`Self::visible_places`], for a visitor too (`None`): [`Self::can_see_place`] for many.
+    pub(crate) async fn places_seen_by(&self, viewer: Option<Uuid>, ids: &[Uuid]) -> AppResult<Vec<PlaceRow>> {
         let stored: Vec<StoredPlace> =
             sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {PLACE_COLUMNS} FROM geo_places WHERE id = ANY($1)")))
                 .bind(ids)
                 .fetch_all(&self.core.db)
                 .await?;
-        let mut visible = Vec::with_capacity(stored.len());
-        for place in self.shown_places(stored).await? {
-            if self.can_see_place(viewer, &place).await? {
-                visible.push(place);
-            }
+        let mut places = self.shown_places(stored).await?;
+        let Some(viewer) = viewer else {
+            places.retain(|place| place.visibility == PUBLIC);
+            return Ok(places);
+        };
+        if places.iter().any(|place| place.owner_id != viewer) {
+            let (hidden, friends) =
+                tokio::try_join!(graph::blocked_ids_either(&self.core, viewer), graph::friend_ids(&self.core, viewer))?;
+            places.retain(|place| {
+                place.owner_id == viewer
+                    || match place.visibility {
+                        PUBLIC => !hidden.contains(&place.owner_id),
+                        FRIENDS => friends.contains(&place.owner_id),
+                        _ => false,
+                    }
+            });
         }
-        Ok(visible)
+        Ok(places)
     }
 
     /// A place by ID that `owner` owns, as stored, or `PLACE_NOT_FOUND`.

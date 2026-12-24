@@ -112,7 +112,7 @@ impl Feed {
 
     async fn reels_to_proto(&self, reader: &Reader, reels: &[Reel]) -> AppResult<Vec<MapStoryReel>> {
         let items: Vec<&OnMap> = reels.iter().flat_map(|reel| reel.items.iter().map(|(item, _)| item)).collect();
-        let mut context = self.people_of(items.iter().map(|item| &item.row)).await?;
+        let mut context = self.shown_in(reader, items.iter().map(|item| &item.row)).await?;
         context.wheres = items.iter().map(|item| (item.place.id, item.place.clone())).collect();
         Ok(reels.iter().map(|reel| reel_to_proto(reel, reader, &context)).collect())
     }

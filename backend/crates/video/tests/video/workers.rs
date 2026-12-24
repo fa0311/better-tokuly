@@ -498,6 +498,13 @@ async fn generic_domains_resolve_channels_videos_and_playlists() {
             "SUBJECT_NOT_FOUND"
         );
     }
+    // The same for many at once, as links name them.
+    let asked =
+        [&card(&video).id, &card(&video).short_id, &card(&private).id, &card(&draft).short_id].map(String::as_str);
+    for (viewer, seen) in [(None, 2), (Some(bob.id), 2), (Some(alice.id), 4), (Some(blocked.id), 0)] {
+        let titles = ctx.app.card_titles(SubjectType::SUBJECT_TYPE_VIDEO, &asked, viewer).await;
+        assert_eq!(titles.len(), seen, "{viewer:?}");
+    }
     // The comment counter belongs to the engagement domain; likes of videos have their own RPC.
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_VIDEO, id(&card(&video).id), "comment_count", 3).await.unwrap();
     subjects.counter_changed(SubjectType::SUBJECT_TYPE_VIDEO, id(&card(&video).id), "comment_count", -1).await.unwrap();

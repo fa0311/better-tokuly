@@ -220,7 +220,7 @@ impl SearchService for Search {
             let answer = self.ask_engine(&query).await?;
             let next_offset = offset + limit;
             let has_more = answer.has_more && next_offset < MAX_TOTAL_HITS;
-            let hits = self.present_hits(caller, &hidden, answer.hits).await?;
+            let hits = self.present_hits(caller, &ctx.reading_language(), &hidden, answer.hits).await?;
 
             if first_page {
                 if let Some(user_id) = caller
@@ -326,7 +326,7 @@ impl SearchService for Search {
                         owner_kinds_only: false,
                     })
                     .await?;
-                self.present_hits(caller, &hidden, answer.hits).await
+                self.present_hits(caller, &ctx.reading_language(), &hidden, answer.hits).await
             };
             let (completions, hits) = tokio::join!(completions, hits);
             ok(SuggestResponse { completions: completions?, hits: hits?, ..Default::default() })

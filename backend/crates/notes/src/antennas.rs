@@ -48,6 +48,7 @@ use tokio::sync::RwLock;
 use tokuly_core::{
     outbound::{self, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_identity::users::pick;
 use tokuly_proto::{
@@ -509,7 +510,7 @@ fn antenna_notice(watch: &Watch, note: &NoteRow) -> NotificationRequest {
         format!("アンテナ「{}」に新しいノートが届いたよ！", watch.name),
         format!("New notes in your antenna \"{}\"", watch.name),
     );
-    let excerpt = text::excerpt(&note.text, 80);
+    let excerpt = excerpt(&note.text, 80);
     let body = if note.content_warning {
         Localized::new("注意書きのついたノート", "A note with a content warning")
     } else if excerpt.is_empty() {

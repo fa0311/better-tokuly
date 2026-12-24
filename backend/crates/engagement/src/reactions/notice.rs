@@ -3,13 +3,14 @@
 use tokuly_core::{
     outbound::{Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::engagement::{EngagementEvent, Reaction, ReactionAdded};
 
 use tokuly_social::graph;
 
 use super::{DISLIKE, EMOJI, KIND_LIKE, LIKE, Stored, rules::Rules};
-use crate::{Engagement, stats, subjects::Subject, text};
+use crate::{Engagement, stats, subjects::Subject};
 
 /// Pops one subject's topic carries per second at most. A burst beyond
 /// that is still counted; only the animation is skipped.
@@ -149,7 +150,7 @@ pub(super) fn applause(
         owner_id,
         KIND_LIKE,
         title,
-        Localized::same(text::excerpt(&subject.info.title, 100)),
+        Localized::same(excerpt(&subject.info.title, 100)),
         &subject.info.path,
     )
     .actor(actor_id)

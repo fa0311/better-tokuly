@@ -30,7 +30,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import { TextLinkCard } from "#/features/engagement/link-card";
+import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
@@ -293,6 +293,7 @@ function ReplyRow({
 }) {
   const { t, i18n } = useTranslation(NS);
   const quoted = reply.replyTo;
+  const quote = useTextInLine(quoted?.excerpt ?? "");
   return (
     <View testID={`reply-${reply.number}`} className="gap-2 border-b border-line px-4 py-3">
       <View className="flex-row items-start gap-1">
@@ -327,7 +328,7 @@ function ReplyRow({
           <Text numberOfLines={2} className="text-xs text-ink-soft">
             {quoted.unavailable
               ? t("reply.quoteGone")
-              : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quoted.excerpt}`}
+              : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quote}`}
           </Text>
         </View>
       )}

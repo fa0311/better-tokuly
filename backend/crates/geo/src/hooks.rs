@@ -6,14 +6,17 @@ use chrono::{DateTime, Utc};
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_identity::ProfileExtension;
 use tokuly_media::assets::{image_from_json, preview_url};
 use tokuly_proto::identity::Profile;
 use tokuly_social::graph;
 
-use crate::{Geo, math, places::PUBLIC};
+use crate::{
+    Geo, math,
+    places::{PUBLIC, PlaceRow},
+};
 
 /// Raw points included in an export at most (the newest ones).
 const EXPORT_POINTS: usize = 50_000;
@@ -55,6 +58,18 @@ impl ProfileExtension for Geo {
 /// Resolves `SUBJECT_TYPE_PLACE` for the generic domains.
 pub(crate) struct PlaceSubjects(pub Geo);
 
+fn place_info(place: &PlaceRow) -> SubjectInfo {
+    SubjectInfo {
+        id: place.id,
+        owner_id: place.owner_id,
+        title: place.name.clone(),
+        path: format!("/places/{}", place.id),
+        image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
+        interactions_enabled: true,
+        own_replies: false,
+    }
+}
+
 #[async_trait]
 impl SubjectResolver for PlaceSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
@@ -64,15 +79,20 @@ impl SubjectResolver for PlaceSubjects {
             Some(viewer) => self.0.can_see_place(viewer, &place).await?,
             None => place.visibility == PUBLIC,
         };
-        Ok(visible.then(|| SubjectInfo {
-            id: place.id,
-            owner_id: place.owner_id,
-            title: place.name.clone(),
-            path: format!("/places/{}", place.id),
-            image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
-            interactions_enabled: true,
-            own_replies: false,
-        }))
+        Ok(visible.then(|| place_info(&place)))
+    }
+
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let asked: Vec<(&String, Uuid)> = ids.iter().filter_map(|id| Some((id, Uuid::parse_str(id).ok()?))).collect();
+        let place_ids: Vec<Uuid> = asked.iter().map(|(_, id)| *id).collect();
+        let places = self.0.places_seen_by(viewer, &place_ids).await?;
+        Ok(asked
+            .into_iter()
+            .filter_map(|(id, place_id)| {
+                let place = places.iter().find(|place| place.id == place_id)?;
+                Some((id.clone(), (place_info(place), SubjectState::Timeless)))
+            })
+            .collect())
     }
 }
 

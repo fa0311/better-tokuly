@@ -29,6 +29,7 @@ use connectrpc::RequestContext;
 use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
     events::Event,
+    link_names::NamedLinks,
     outbound::{ActivityAudience as EntryAudience, ActivityEntry, Localized},
     prelude::*,
     wheres::Where,
@@ -125,6 +126,12 @@ impl ActivityRow {
 
     pub fn summary(&self) -> Localized {
         Localized::new(&self.summary_ja, &self.summary_en)
+    }
+
+    /// The lines of the entry a client shows in `locale`.
+    fn words(&self, locale: &str) -> impl Iterator<Item = String> + '_ {
+        let data = DATA_LINES.iter().filter_map(|key| self.data.get(*key)?.as_str()).map(str::to_owned);
+        std::iter::once(self.summary().pick(locale).to_owned()).chain(data)
     }
 
     /// Everyone the entry shows: the author and the people it names.
@@ -410,6 +417,10 @@ pub(crate) fn push_place_known(query: &mut QueryBuilder<Postgres>, alias: &str, 
     query.push("))");
 }
 
+/// The members of an entry's data that are a line of somebody's text (a note's
+/// words, a video's title), which clients show in place of the summary.
+const DATA_LINES: [&str; 2] = ["text", "title"];
+
 /// What the entries of one response refer to.
 #[derive(Debug, Default)]
 pub(crate) struct Context {
@@ -417,6 +428,21 @@ pub(crate) struct Context {
     pub people: HashMap<Uuid, UserSummary>,
     /// Where they happened, as far as the reader may have it.
     pub wheres: HashMap<Uuid, Where>,
+    /// What the links in their words name to the reader.
+    pub links: NamedLinks,
+}
+
+impl Context {
+    /// The entry's data with its links named in the lines the clients show.
+    fn data(&self, row: &ActivityRow, reader: &Reader) -> serde_json::Value {
+        let mut data = row.data.clone();
+        for key in DATA_LINES {
+            if let Some(serde_json::Value::String(line)) = data.get_mut(key) {
+                *line = self.links.in_line(line, &reader.locale);
+            }
+        }
+        data
+    }
 }
 
 impl Feed {
@@ -503,17 +529,26 @@ impl Feed {
         Ok(learned)
     }
 
-    /// Everyone the rows show.
-    pub(crate) async fn people_of(&self, rows: impl Iterator<Item = &ActivityRow>) -> AppResult<Context> {
-        let mut ids: Vec<Uuid> = rows.flat_map(|row| row.people()).collect();
+    /// Everyone the rows show, and what the links in their words name to `reader`.
+    pub(crate) async fn shown_in(
+        &self,
+        reader: &Reader,
+        rows: impl Iterator<Item = &ActivityRow>,
+    ) -> AppResult<Context> {
+        let rows: Vec<&ActivityRow> = rows.collect();
+        let mut ids: Vec<Uuid> = rows.iter().flat_map(|row| row.people()).collect();
         ids.sort_unstable();
         ids.dedup();
-        Ok(Context { people: tokuly_identity::summaries(&self.core, &ids).await?, ..Default::default() })
+        let people = tokuly_identity::summaries(&self.core, &ids).await?;
+        let words: Vec<String> = rows.iter().flat_map(|row| row.words(&reader.locale)).collect();
+        let public_url = self.core.cfg.public_url();
+        let links = self.core.link_names.read(public_url, reader.viewer, words.iter().map(String::as_str)).await;
+        Ok(Context { people, links, ..Default::default() })
     }
 
     /// What the rows refer to, for this reader.
     pub(crate) async fn context_of(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<Context> {
-        let mut context = self.people_of(rows.iter().copied()).await?;
+        let mut context = self.shown_in(reader, rows.iter().copied()).await?;
         let ids: Vec<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
         let mut wheres = self.geo.seen_wheres(reader.viewer, &ids).await?;
         let open: Vec<Uuid> = rows
@@ -575,11 +610,11 @@ pub(crate) fn to_activity(
         audience: audience_of(row.audience).into(),
         subject: subject.into(),
         with_users,
-        summary: row.summary().pick(&reader.locale).to_owned(),
+        summary: context.links.in_line(row.summary().pick(&reader.locale), &reader.locale),
         path: row.path.clone(),
         image_url: row.image_url.clone().unwrap_or_default(),
         r#where: row.where_id.and_then(|id| context.wheres.get(&id)).map(Where::to_proto).into(),
-        data_json: if row.data.is_null() { String::new() } else { row.data.to_string() },
+        data_json: if row.data.is_null() { String::new() } else { context.data(row, reader).to_string() },
         occurred_at: ts(row.occurred_at),
         hidden_from_others: own_hidden_kinds
             .is_some_and(|hidden| hidden.iter().any(|prefix| kinds::matches(&row.kind, prefix))),

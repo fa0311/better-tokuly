@@ -15,7 +15,7 @@ use std::collections::HashSet;
 
 use futures::{StreamExt as _, TryStreamExt as _};
 use sqlx::{PgExecutor, Postgres, Transaction};
-use tokuly_core::{outbound::Localized, prelude::*};
+use tokuly_core::{link_names::NamedLinks, outbound::Localized, prelude::*};
 use tokuly_proto::{
     common::{SubjectRef, UserSummary},
     notify::{Notification, UnreadCount},
@@ -70,9 +70,10 @@ impl NotificationRow {
         self.actor_id.filter(|_| !self.actor_unnamed)
     }
 
-    /// The entry as its recipient sees it, in their language. `actor` is
-    /// dropped for an unnamed actor, whatever the caller passes.
-    pub fn to_proto(&self, locale: &str, actor: Option<UserSummary>) -> Notification {
+    /// The entry as its recipient sees it, in their language, with what the
+    /// links in it name to them (`links`). `actor` is dropped for an unnamed
+    /// actor, whatever the caller passes.
+    pub fn to_proto(&self, locale: &str, links: &NamedLinks, actor: Option<UserSummary>) -> Notification {
         let actor = actor.filter(|_| !self.actor_unnamed);
         let subject = match (self.subject_type, self.subject_id) {
             (Some(subject_type), Some(id)) => {
@@ -85,8 +86,8 @@ impl NotificationRow {
             kind: self.kind.clone(),
             category: self.category.clone(),
             actor: actor.into(),
-            title: self.title().pick(locale).to_owned(),
-            body: self.body().pick(locale).to_owned(),
+            title: links.in_line(self.title().pick(locale), locale),
+            body: links.in_line(self.body().pick(locale), locale),
             image_url: self.image_url.clone().unwrap_or_default(),
             path: self.path.clone(),
             subject: subject.into(),
@@ -311,16 +312,24 @@ pub async fn unread_now(core: &Core, user_id: Uuid) -> AppResult<UnreadCount> {
     unread_count(&core.db, user_id, &withheld).await
 }
 
-/// Rows as API messages for a reader with `locale`, with their actors' summaries.
-pub async fn to_protos(core: &Core, rows: &[NotificationRow], locale: &str) -> AppResult<Vec<Notification>> {
+/// The entries of `user_id` as API messages in `locale`, with their actors' summaries.
+pub async fn to_protos(
+    core: &Core,
+    user_id: Uuid,
+    rows: &[NotificationRow],
+    locale: &str,
+) -> AppResult<Vec<Notification>> {
     // An unnamed actor is not even looked up.
     let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
     actor_ids.sort_unstable();
     actor_ids.dedup();
     let actors = tokuly_identity::summaries(core, &actor_ids).await?;
+    let texts: Vec<Localized> = rows.iter().flat_map(|row| [row.title(), row.body()]).collect();
+    let links = core.link_names.read(core.cfg.public_url(), Some(user_id), texts.iter().map(|text| text.pick(locale)));
+    let links = links.await;
     Ok(rows
         .iter()
-        .map(|row| row.to_proto(locale, row.shown_actor_id().and_then(|id| actors.get(&id).cloned())))
+        .map(|row| row.to_proto(locale, &links, row.shown_actor_id().and_then(|id| actors.get(&id).cloned())))
         .collect())
 }
 
@@ -366,10 +375,13 @@ mod tests {
         let summary = || UserSummary { id: actor_id.to_string(), handle: "buyer".into(), ..Default::default() };
         let named = NotificationRow { actor_id: Some(actor_id), ..row() };
         assert_eq!(named.shown_actor_id(), Some(actor_id));
-        assert_eq!(named.to_proto("ja", Some(summary())).actor.as_option().map(|a| a.handle.as_str()), Some("buyer"));
+        assert_eq!(
+            named.to_proto("ja", &NamedLinks::default(), Some(summary())).actor.as_option().map(|a| a.handle.as_str()),
+            Some("buyer")
+        );
         let unnamed = NotificationRow { actor_unnamed: true, ..named };
         assert_eq!(unnamed.shown_actor_id(), None);
-        let proto = unnamed.to_proto("ja", Some(summary()));
+        let proto = unnamed.to_proto("ja", &NamedLinks::default(), Some(summary()));
         assert!(proto.actor.as_option().is_none(), "even when a caller hands one in");
         assert!(proto.actor_unnamed, "clients are told someone did it");
     }
@@ -377,16 +389,16 @@ mod tests {
     #[test]
     fn text_follows_the_reader_locale() {
         let row = row();
-        let ja = row.to_proto("ja-JP", None);
+        let ja = row.to_proto("ja-JP", &NamedLinks::default(), None);
         assert_eq!((ja.title.as_str(), ja.body.as_str()), ("新着メッセージ", "やっほー"));
-        let en = row.to_proto("en", None);
+        let en = row.to_proto("en", &NamedLinks::default(), None);
         assert_eq!((en.title.as_str(), en.body.as_str()), ("New message", "Hi there"));
     }
 
     #[test]
     fn optional_parts_map_to_empty_fields() {
         let mut row = row();
-        let full = row.to_proto("ja", None);
+        let full = row.to_proto("ja", &NamedLinks::default(), None);
         assert!(!full.read && full.read_at.as_option().is_none());
         assert_eq!(full.group_count, 3);
         assert_eq!(full.collapse_key, "chat:1");
@@ -397,7 +409,7 @@ mod tests {
         row.subject_id = None;
         row.collapse_key = None;
         row.read_at = Some(now());
-        let bare = row.to_proto("ja", None);
+        let bare = row.to_proto("ja", &NamedLinks::default(), None);
         assert!(bare.read && bare.read_at.as_option().is_some());
         assert!(bare.subject.as_option().is_none());
         assert!(bare.data_json.is_empty() && bare.collapse_key.is_empty());

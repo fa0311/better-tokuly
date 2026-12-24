@@ -95,6 +95,12 @@ impl AppError {
         self.code == ErrorCode::NotFound
     }
 
+    /// Whether it says, of something looked up for someone, that there is no
+    /// such thing for them, rather than that the lookup failed.
+    pub fn is_absent(&self) -> bool {
+        self.is_not_found() || self.code == ErrorCode::InvalidArgument
+    }
+
     pub fn is_already_exists(&self) -> bool {
         self.code == ErrorCode::AlreadyExists
     }

@@ -24,7 +24,12 @@
 //!   video on a channel.
 use std::collections::HashMap;
 
-use tokuly_core::{events as core_events, ids::Ref, outbound, prelude::*};
+use tokuly_core::{
+    events as core_events,
+    ids::{Ref, Refs},
+    outbound,
+    prelude::*,
+};
 use tokuly_identity::age::Everyone;
 use tokuly_media::assets::{self, AssetRow, image_from_json};
 use tokuly_proto::{
@@ -260,6 +265,19 @@ pub async fn find(core: &Core, reference: &Ref) -> AppResult<Option<VideoRow>> {
 
 pub async fn find_by_id(core: &Core, video_id: Uuid) -> AppResult<Option<VideoRow>> {
     find(core, &Ref::Id(video_id)).await
+}
+
+/// The videos that links name, whatever their state.
+pub(crate) async fn find_refs(core: &Core, refs: &Refs) -> AppResult<Vec<VideoRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        video_columns!(),
+        " FROM videos v WHERE v.id = ANY($1) OR v.short_id = ANY($2)"
+    ))
+    .bind(&refs.ids)
+    .bind(&refs.short_ids)
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// The videos with the given IDs, whatever their state, keyed by ID.

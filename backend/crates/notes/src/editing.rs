@@ -10,6 +10,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions},
     outbound,
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::notes::{
     AttachmentDetailsInput, DraftContent, NoteEdit, NoteEdited, PollInput, RichText, notes_event::Event as Push,
@@ -186,7 +187,7 @@ impl Notes {
                 note_id: updated.id,
                 author_id: user_id,
                 version: updated.edit_count,
-                text: crate::text::excerpt(&updated.text, 140),
+                text: excerpt(&updated.text, 140),
                 content_warning: updated.content_warning,
             },
         )

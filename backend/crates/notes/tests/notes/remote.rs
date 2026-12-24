@@ -187,6 +187,8 @@ async fn muted_words_reports_and_takedowns_apply() {
     assert!(!info.interactions_enabled);
     assert_eq!(info.title, "ふつう リンク");
     assert!(subjects.resolve(note, &id, Some(other.id)).await.is_err());
+    assert_eq!(ctx.app.card_titles(note, &[&id], Some(me.id)).await[&id], "ふつう リンク");
+    assert!(ctx.app.card_titles(note, &[&id], Some(other.id)).await.is_empty());
     assert!(subjects.resolve_for_report(note, &id, Some(other.id)).await.is_ok());
     assert!(subjects.resolve_for_report(note, &id, None).await.is_err());
 
@@ -243,6 +245,7 @@ async fn one_id_per_author_minors_see_none_and_old_posts_go() {
     assert!(texts_of(&timeline(&ctx, &me, 10, "").await).is_empty());
     let subjects = &ctx.app.core.subjects;
     assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_NOTE, &id, Some(me.id)).await.is_err());
+    assert!(ctx.app.card_titles(SubjectType::SUBJECT_TYPE_NOTE, &[&id], Some(me.id)).await.is_empty());
     assert!(subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_NOTE, &id, Some(me.id)).await.is_ok());
     sqlx::query("UPDATE users SET birthdate = '2000-04-02' WHERE id = $1")
         .bind(me.id)

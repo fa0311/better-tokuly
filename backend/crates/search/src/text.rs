@@ -8,6 +8,9 @@
 //! document before it is indexed ([`clean`]), so content cannot forge a
 //! highlight, and since clients receive text rather than HTML, user-written
 //! `<script>` stays the eight characters it is.
+use std::{borrow::Cow, ops::Range};
+
+use tokuly_core::link_names::{Piece, pieces};
 use tokuly_proto::search::TextSegment;
 use unicode_normalization::UnicodeNormalization as _;
 
@@ -15,6 +18,9 @@ use unicode_normalization::UnicodeNormalization as _;
 pub const HIGHLIGHT_START: char = '\u{E000}';
 /// Marks the end of a match.
 pub const HIGHLIGHT_END: char = '\u{E001}';
+
+/// Stands where the engine cut an excerpt.
+pub const CROP_MARKER: &str = "…";
 
 /// Longest query accepted, in characters.
 pub const MAX_QUERY_CHARS: usize = 100;
@@ -110,6 +116,94 @@ pub fn parse_highlight(formatted: &str) -> Vec<TextSegment> {
     }
     flush(&mut current, highlighted, &mut segments);
     segments
+}
+
+/// An excerpt of a body and where in the body it is. A crop falls between
+/// words, so also within an address, and only the body has it whole.
+pub struct Excerpt<'a> {
+    context: Cow<'a, str>,
+    /// Where the excerpt begins and ends in `context`.
+    at: Range<usize>,
+    /// The bytes of the crop marker before it.
+    marker: usize,
+}
+
+impl<'a> Excerpt<'a> {
+    /// The excerpt `segments` of `body`.
+    pub fn of(body: &'a str, segments: &[TextSegment]) -> Self {
+        let shown: String = segments.iter().map(|segment| segment.text.as_str()).collect();
+        // A body may hold the marker itself, so what is there comes first.
+        let head = shown.strip_prefix(CROP_MARKER);
+        let candidates = [
+            (0, Some(shown.as_str())),
+            (0, shown.strip_suffix(CROP_MARKER)),
+            (CROP_MARKER.len(), head),
+            (CROP_MARKER.len(), head.and_then(|head| head.strip_suffix(CROP_MARKER))),
+        ];
+        let found = candidates.into_iter().find_map(|(marker, part)| {
+            let part = part.filter(|part| !part.is_empty())?;
+            let start = body.find(part)?;
+            Some((marker, start..start + part.len()))
+        });
+        let Some((marker, part)) = found else {
+            let at = 0..shown.len();
+            return Self { context: Cow::Owned(shown), at, marker: 0 };
+        };
+        // Out to the ends of an address the crop fell into: a link is ASCII without spaces.
+        let in_link = |c: &char| c.is_ascii_graphic();
+        let before = body[..part.start].chars().rev().take_while(in_link).count();
+        let after = body[part.end..].chars().take_while(in_link).count();
+        let from = part.start - before;
+        Self { context: Cow::Borrowed(&body[from..part.end + after]), at: before..before + part.len(), marker }
+    }
+
+    /// The text to find the links of the excerpt in.
+    pub fn context(&self) -> &str {
+        &self.context
+    }
+
+    /// `labels` of [`Self::context`] as they stand in the excerpt.
+    pub fn labels(&self, labels: &[(Range<usize>, String)]) -> Vec<(Range<usize>, String)> {
+        labels
+            .iter()
+            .filter(|(link, _)| link.start < self.at.end && link.end > self.at.start)
+            .map(|(link, label)| {
+                let within = |at: usize| at.clamp(self.at.start, self.at.end) - self.at.start + self.marker;
+                (within(link.start)..within(link.end), label.clone())
+            })
+            .collect()
+    }
+}
+
+/// `segments` with `labels` in place of the byte ranges of their joined text.
+pub fn with_labels(segments: &[TextSegment], labels: &[(Range<usize>, String)]) -> Vec<TextSegment> {
+    if labels.is_empty() {
+        return segments.to_vec();
+    }
+    let text: String = segments.iter().map(|segment| segment.text.as_str()).collect();
+    let mut named: Vec<TextSegment> = Vec::new();
+    let mut push = |text: &str, highlighted: bool| match named.last_mut() {
+        _ if text.is_empty() => {}
+        Some(last) if last.highlighted == highlighted => last.text.push_str(text),
+        _ => named.push(TextSegment { text: text.to_owned(), highlighted, ..Default::default() }),
+    };
+    for piece in pieces(&text, labels) {
+        match piece {
+            Piece::Named(label) => push(&label, false),
+            Piece::Kept(kept) => {
+                let mut start = 0;
+                for segment in segments {
+                    let end = start + segment.text.len();
+                    let (from, to) = (kept.start.max(start), kept.end.min(end));
+                    if from < to {
+                        push(&text[from..to], segment.highlighted);
+                    }
+                    start = end;
+                }
+            }
+        }
+    }
+    named
 }
 
 /// A text without matches as its single segment (nothing for an empty text).
@@ -212,5 +306,39 @@ mod tests {
     fn plain_segments_skip_empty_text() {
         assert!(plain_segments("").is_empty());
         assert_eq!(runs(&plain_segments("渋谷")), vec![("渋谷", false)]);
+    }
+
+    fn excerpt(text: &str) -> Vec<TextSegment> {
+        parse_highlight(&text.replace('[', "\u{E000}").replace(']', "\u{E001}"))
+    }
+
+    /// `shown` as an excerpt of `body`, with "note" in place of its links.
+    fn named(body: &str, shown: &str) -> Vec<(String, bool)> {
+        let segments = excerpt(shown);
+        let excerpt = Excerpt::of(body, &segments);
+        let links = tokuly_core::links::http_links(excerpt.context());
+        let labels: Vec<_> = links.map(|link| (link, "note".to_owned())).collect();
+        let named = with_labels(&segments, &excerpt.labels(&labels));
+        named.into_iter().map(|segment| (segment.text, segment.highlighted)).collect()
+    }
+
+    #[test]
+    fn an_address_in_an_excerpt_is_replaced_whole_wherever_the_crop_fell() {
+        let body = "きのうの話 https://tokuly.example/notes/0190a1b2-0000 とても楽しかった";
+        let plain = |text: &str| vec![(text.to_owned(), false)];
+        assert_eq!(named(body, body), plain("きのうの話 note とても楽しかった"));
+        assert_eq!(
+            named(body, "…notes/0190a1b2-0000 とても[楽しかっ]た"),
+            [("…note とても".to_owned(), false), ("楽しかっ".to_owned(), true), ("た".to_owned(), false)]
+        );
+        assert_eq!(
+            named(body, "きのうの[話] https://tokuly.example/[notes]…"),
+            [("きのうの".to_owned(), false), ("話".to_owned(), true), (" note…".to_owned(), false)],
+            "a match within the address is not marked"
+        );
+        assert_eq!(named(body, "…tokuly.example/notes…"), plain("…note…"));
+        assert_eq!(named(body, "…とても[楽しかっ]た").len(), 3, "a link outside the excerpt is not drawn into it");
+        assert_eq!(named("", ""), []);
+        assert_eq!(named("…はじめ", "…はじ[め]").len(), 2, "a body may begin with the marker");
     }
 }

@@ -15,15 +15,15 @@ use std::{collections::HashSet, sync::Arc};
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
+    ids::Refs,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{Cards, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_proto::common::SubjectType;
 
 use crate::{
     Clips,
     access::{self, Viewer},
-    hydrate,
     shorts::{self, ShortRow, short_columns},
     signals,
 };
@@ -64,20 +64,19 @@ impl SubjectResolver for ShortSubjects {
         let Some(short) = shorts::find_ref(&self.core, id).await? else { return Ok(None) };
         let viewer = Viewer::load(&self.core, viewer).await?;
         let clips = self.clips.read().clone();
+        // Being told of a mention makes a short reportable (below), not
+        // visible: one made private or deleted since has no card.
         let watchable = shorts::can_watch_now(&self.core, clips.as_deref(), &viewer, &short).await?;
-        // Someone who was notified of a mention in this short can always
-        // point at it, whatever its owner did with it since: made it
-        // private, took the mention out, deleted it. What the clip it was
-        // posted from keeps from them has no card all the same: they can
-        // still report it (below).
-        let was_told = viewer.user_id.is_some_and(|user_id| short.mentions_told.contains(&user_id));
-        if !watchable
-            && (!was_told
-                || !hydrate::withheld_by_clip(clips.as_deref(), &viewer, std::iter::once(&short)).await?.is_empty())
-        {
-            return Ok(None);
-        }
-        Ok(Some(Self::info(&short, watchable)))
+        Ok(watchable.then(|| Self::info(&short, true)))
+    }
+
+    async fn cards(&self, ids: &[String], viewer: Option<Uuid>) -> AppResult<Cards> {
+        let viewer = Viewer::load(&self.core, viewer).await?;
+        let clips = self.clips.read().clone();
+        let rows = shorts::find_refs(&self.core, &Refs::parse(ids)).await?;
+        let rows = shorts::watchable_of(&self.core, clips.as_deref(), &viewer, rows).await?;
+        let card = |row: &ShortRow| (Self::info(row, true), SubjectState::Timeless);
+        Ok(rows.iter().flat_map(|row| Refs::naming(ids, row.id, &row.short_id).map(|id| (id, card(row)))).collect())
     }
 
     /// A short stays reportable for whoever was told of a mention in it, and,
@@ -101,7 +100,6 @@ impl SubjectResolver for ShortSubjects {
         shorts::open_among(&self.core, clips.as_deref(), ids).await
     }
 
-    /// Being told of a mention makes a short reportable, not visible.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let clips = self.clips.read().clone();

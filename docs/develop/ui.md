@@ -430,9 +430,12 @@ screens `/share-chat` and `/share-thread` for picking where.
   for each. The first such link of a text gets
   the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
-  the chat list, the quote above a reply, a pinned or found message. While it is read the line says リンク, and of
+  the chat list, the quote above a reply, a pinned or found message, a notification and a push, a search result,
+  the title of a thing made from its text. While it is read the line says リンク, and of
   what the viewer may not see only that. In a secret talk the address stays, since asking would tell the server
-  what was said.
+  what was said. A line the app makes goes through `namedLink` and `textInLine` (`@tokuly/core/link-cards`; a hook
+  of each app, `useTextInLine`), one the server makes through `Core::link_names`, in the same words
+  ([`engagement.md`](../domains/engagement.md#links-in-a-line-of-text)).
 - **The card follows who looks, never who sent the link.** What the viewer may not see, or what is gone,
   is one card that says only that: no title, no picture, and no difference between the two.
 - A tap opens the thing inside the app. The card is one control: the name and the picture in it are not

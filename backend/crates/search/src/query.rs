@@ -42,7 +42,7 @@ use crate::{
     Search,
     indexes::{LOCALES, MAX_TOTAL_HITS, REQUEST_TIMEOUT, engine_error, engine_timeout, is_code},
     kinds::{self, KINDS, Kind},
-    text::{HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments},
+    text::{CROP_MARKER, Excerpt, HIGHLIGHT_END, HIGHLIGHT_START, parse_highlight, plain_segments, with_labels},
 };
 
 /// Kinds that show something of a third person inside: their picture and some
@@ -50,8 +50,12 @@ use crate::{
 /// page (`SubjectResolver::shown_now`).
 const SHOWS_A_SOURCE: &[(&str, SubjectType)] = &[("playlist", SubjectType::SUBJECT_TYPE_PLAYLIST)];
 
-/// Document fields returned with a hit (the body comes back as a snippet).
+/// Document fields returned with a hit.
 const RETRIEVE: &[&str] = &["id", "kind", "title", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
+/// [`RETRIEVE`] with the body the excerpt is cut from: an address the crop cut
+/// is only known by it.
+const RETRIEVE_WITH_TEXT: &[&str] =
+    &["id", "kind", "title", "text", "tags", "owner_id", "image_url", "path", "created_at", "extra"];
 const COUNT_ONLY: &[&str] = &["id"];
 /// How many of a query's matches per kind are asked about before it is counted
 /// ([`Search::kept_from`]).
@@ -61,7 +65,6 @@ const HIGHLIGHT_TITLE_AND_TEXT: &[&str] = &["title", "text"];
 const CROP_TEXT: &[(&str, Option<usize>)] = &[("text", None)];
 /// Snippet length in engine words (for Japanese: morphemes).
 const SNIPPET_WORDS: usize = 30;
-const CROP_MARKER: &str = "…";
 const ON_TAGS: &[&str] = &["tags"];
 const ON_NAMES: &[&str] = &["title", "handle", "tags"];
 const START_TAG: &str = "\u{E000}";
@@ -120,6 +123,8 @@ pub(crate) struct HitDoc {
     kind: String,
     #[serde(default)]
     title: String,
+    #[serde(default)]
+    text: String,
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
@@ -205,7 +210,7 @@ fn index_query<'a>(index: &'a Index, query: &'a EngineQuery) -> SearchQuery<'a, 
     built
         .with_query(&query.text)
         .with_locales(LOCALES)
-        .with_attributes_to_retrieve(Selectors::Some(RETRIEVE))
+        .with_attributes_to_retrieve(Selectors::Some(if query.snippets { RETRIEVE_WITH_TEXT } else { RETRIEVE }))
         .with_attributes_to_highlight(Selectors::Some(if query.snippets {
             HIGHLIGHT_TITLE_AND_TEXT
         } else {
@@ -430,10 +435,12 @@ impl Search {
 
     /// Turns engine hits into API hits: drops what the caller must not see
     /// and attaches owner summaries — except to channel content, which does
-    /// not name the account behind it to anyone but that account.
+    /// not name the account behind it to anyone but that account. A link to one
+    /// of our own things reads as what it names for the caller, in `language`.
     pub(crate) async fn present_hits(
         &self,
         caller: Option<Uuid>,
+        language: &str,
         hidden: &[Uuid],
         hits: Vec<RawHit>,
     ) -> AppResult<Vec<SearchHit>> {
@@ -465,6 +472,8 @@ impl Search {
         drop(by_kind);
         let mut shown = self.shown_by_source(&hits, caller).await?;
         let mut presented = Vec::with_capacity(hits.len());
+        // The bodies of `presented`, one each.
+        let mut bodies: Vec<String> = Vec::with_capacity(hits.len());
         for mut hit in hits {
             if withheld.contains(&hit.doc.id) || hit.doc.kind == kinds::USER && !findable.contains(&hit.doc.id) {
                 continue;
@@ -495,6 +504,7 @@ impl Search {
                 }
             }
             let extra_json = if hit.doc.extra.is_object() { hit.doc.extra.to_string() } else { "{}".to_owned() };
+            bodies.push(hit.doc.text);
             presented.push(SearchHit {
                 kind: kind.proto.into(),
                 id: hit.doc.id.to_string(),
@@ -510,7 +520,24 @@ impl Search {
                 ..Default::default()
             });
         }
+        self.name_links(caller, language, &mut presented, &bodies).await;
         Ok(presented)
+    }
+
+    /// Puts what the links in titles and excerpts name for the caller in place
+    /// of their addresses, those an excerpt shows a part of too. What matched
+    /// within an address is not marked: it is not shown.
+    async fn name_links(&self, caller: Option<Uuid>, language: &str, hits: &mut [SearchHit], bodies: &[String]) {
+        let excerpts: Vec<Excerpt<'_>> =
+            hits.iter().zip(bodies).map(|(hit, body)| Excerpt::of(body, &hit.snippet)).collect();
+        let titles: Vec<String> = hits.iter().map(|hit| hit.title.clone()).collect();
+        let texts = titles.iter().map(String::as_str).chain(excerpts.iter().map(Excerpt::context));
+        let links = self.core.link_names.read(self.core.cfg.public_url(), caller, texts).await;
+        for (hit, excerpt) in hits.iter_mut().zip(&excerpts) {
+            hit.title_segments = with_labels(&hit.title_segments, &links.labels(&hit.title, language));
+            hit.title = links.in_line(&hit.title, language);
+            hit.snippet = with_labels(&hit.snippet, &excerpt.labels(&links.labels(excerpt.context(), language)));
+        }
     }
 
     /// Of `matched` (IDs by kind), those made from something else that are not shown to `caller`

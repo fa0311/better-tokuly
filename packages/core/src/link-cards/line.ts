@@ -39,12 +39,28 @@ export function namedLink(
   return { url, label: title ? t("link.line", { kind, title }) : kind };
 }
 
-/** `text` on one line, with the address of `link` replaced by what it names. */
+/**
+ * `text` on one line, with the address of `link` replaced by what it names. The lines the
+ * server writes (a push, the inbox, search) say the same: `backend/crates/core/src/link_names.rs`.
+ */
 export function textInLine(text: string, link?: NamedLink): string {
   // By its place, not by a search: another address may begin with the same characters.
   const at = link && findLinks(text).find((found) => found.url === link.url);
   if (!link || !at) return oneLine(text);
-  return oneLine(`${text.slice(0, at.start)} ${link.label} ${text.slice(at.end)}`);
+  const before = text.slice(0, at.start);
+  const after = text.slice(at.end);
+  // A label glued to a word would read as part of it; brackets and marks part it already.
+  return oneLine(
+    [
+      before,
+      /[\p{L}\p{N}]$/u.test(before) && " ",
+      link.label,
+      /^[\p{L}\p{N}]/u.test(after) && " ",
+      after,
+    ]
+      .filter(Boolean)
+      .join(""),
+  );
 }
 
 /** The own link a text is nothing but: its card then stands for the whole text, without the address. */

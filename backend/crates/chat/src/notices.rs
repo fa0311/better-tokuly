@@ -19,6 +19,7 @@
 use tokuly_core::{
     outbound::{CallSignal, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::{
     common::{SubjectType, UserSummary},
@@ -62,7 +63,7 @@ pub(crate) fn conversation_collapse_key(conversation_id: Uuid) -> String {
 
 /// What a message says, in one line, for people who are not looking at it.
 pub(crate) fn teaser(row: &MessageRow) -> Localized {
-    let caption = content::snippet(&row.text, content::NOTIFICATION_SNIPPET_CHARS);
+    let caption = excerpt(&row.text, content::NOTIFICATION_SNIPPET_CHARS);
     match row.kind {
         msg::STAMP => Localized::new("スタンプを送信しました", "Sent a stamp"),
         msg::LOCATION => Localized::new("📍 位置情報を送信しました", "📍 Shared a location"),

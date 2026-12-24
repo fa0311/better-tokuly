@@ -36,6 +36,7 @@ use async_trait::async_trait;
 use tokuly_core::{
     prelude::*,
     subject::{SubjectInfo, SubjectResolver},
+    text::excerpt,
 };
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::common::SubjectType;
@@ -44,7 +45,6 @@ use tokuly_social::graph;
 use crate::{
     prompts::{prompt_path, response_in_box},
     questions::{ANSWERED, FRIENDS, PUBLIC, REMOVED_BY_MODERATION, in_box, question_path},
-    text,
 };
 
 /// `SubjectInfo::owner_id` of something that, for this viewer, belongs to
@@ -337,7 +337,7 @@ impl AskSubjects {
         Ok(Some(SubjectInfo {
             id,
             owner_id: self.owner_id(decision.owner, row.owner_id, staff, Item::Question, id).await?,
-            title: text::excerpt(&row.text, TITLE_CHARS),
+            title: excerpt(&row.text, TITLE_CHARS),
             path: question_path(id),
             image_url: image_from_json(row.answer_image.as_ref())
                 .map(|image| image.url)
@@ -364,7 +364,7 @@ impl AskSubjects {
         Ok(Some(SubjectInfo {
             id,
             owner_id: row.owner_id,
-            title: text::excerpt(&row.text, TITLE_CHARS),
+            title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(id),
             image_url: None,
             interactions_enabled: false,
@@ -402,7 +402,7 @@ impl AskSubjects {
         Ok(Some(SubjectInfo {
             id,
             owner_id: self.owner_id(decision.owner, row.owner_id, staff, Item::PromptResponse, id).await?,
-            title: text::excerpt(&row.text, TITLE_CHARS),
+            title: excerpt(&row.text, TITLE_CHARS),
             path: prompt_path(row.prompt_id),
             image_url: None,
             interactions_enabled: false,

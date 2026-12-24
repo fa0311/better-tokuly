@@ -5,11 +5,16 @@ import {
   linkCardTopic,
   linkTargetKeys,
   linkTargetLoader,
+  namedLink,
+  textInLine,
   toLinkCard,
 } from "@tokuly/core/link-cards";
+import { firstOwnLink } from "@tokuly/core/links";
 import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
+import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { useTranslation } from "#/lib/use-translation";
 import { engagementClient } from "./api";
 import { useCardTopic } from "./live";
 
@@ -31,6 +36,21 @@ export function useLinkTarget(url: string | undefined) {
 export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | undefined {
   if (query.isError) return { status: "plain" };
   return query.isSuccess ? toLinkCard(query.data) : undefined;
+}
+
+/**
+ * A text on one line, as a quote shows it: its first link to one of this app's own things reads as
+ * what it names. Chat has its own (`features/chat/named-link.ts`), which asks nothing about a
+ * secret talk and knows mini apps.
+ */
+export function useTextInLine(text: string): string {
+  // The words are in this namespace; the line is drawn again when they arrive.
+  useTranslation("engagement");
+  const url = text.includes(window.location.host)
+    ? firstOwnLink(text, window.location.origin)
+    : undefined;
+  const target = useLinkTarget(url);
+  return textInLine(text, url ? namedLink(i18n, url, linkCardOf(target)) : undefined);
 }
 
 /**

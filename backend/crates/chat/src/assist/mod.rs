@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, de::DeserializeOwned};
 use sha2::{Digest as _, Sha256};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_proto::chat::{self as pb, AiProvider};
 
 use crate::{
@@ -433,7 +433,7 @@ impl Chat {
             .iter()
             .map(|row| {
                 let speaker = if row.sender_id == Some(user_id) { "me" } else { "other" };
-                format!("{speaker}: {}", content::snippet(&row.text, SUGGESTION_CONTEXT_CHARS))
+                format!("{speaker}: {}", excerpt(&row.text, SUGGESTION_CONTEXT_CHARS))
             })
             .collect();
         let prompt = format!("<conversation>\n{}\n</conversation>", lines.join("\n"));

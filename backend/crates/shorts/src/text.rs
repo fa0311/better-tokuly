@@ -50,15 +50,6 @@ pub fn clean_line(input: &str) -> String {
     clean(input).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A single line of at most `max` characters for notification bodies and
-/// search titles; longer text ends in an ellipsis.
-pub fn excerpt(text: &str, max: usize) -> String {
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut graphemes = line.graphemes(true);
-    let head: String = graphemes.by_ref().take(max).collect();
-    if graphemes.next().is_some() { format!("{head}…") } else { head }
-}
-
 /// The parts of a caption the server acts on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Parsed {
@@ -182,8 +173,6 @@ mod tests {
     fn cleaning_keeps_line_breaks_and_drops_control_characters() {
         assert_eq!(clean("  1行目\r\n2行目\u{7}\r3行目  "), "1行目\n2行目\n3行目");
         assert_eq!(clean_line("  夜に\n 駆ける\t "), "夜に 駆ける");
-        assert_eq!(excerpt("とても  長い\nキャプション", 5), "とても 長…");
-        assert_eq!(excerpt("短い", 5), "短い");
     }
 
     #[test]

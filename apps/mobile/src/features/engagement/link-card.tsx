@@ -8,6 +8,8 @@ import {
   linkStateKey,
   linkTargetKeys,
   linkTargetLoader,
+  namedLink,
+  textInLine,
   toLinkCard,
 } from "@tokuly/core/link-cards";
 import { firstOwnLink, ownLinkPath } from "@tokuly/core/links";
@@ -21,6 +23,7 @@ import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { openPath } from "#/features/history/open";
 import { useCardTopic } from "#/lib/card-topic";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
+import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { LINK_ACTIONS } from "#/seams/link-actions";
@@ -40,6 +43,19 @@ export function useLinkCard(url: string | undefined): Card | undefined {
   });
   if (query.isLoadingError) return { status: "plain" };
   return query.data ? toLinkCard(query.data) : undefined;
+}
+
+/**
+ * A text on one line, as a quote shows it: its first link to one of this server's own things reads
+ * as what it names. Chat has its own (`features/chat/named-link.ts`), which asks nothing about a
+ * secret talk and knows mini apps.
+ */
+export function useTextInLine(text: string): string {
+  // Its words: the line is drawn again when the language changes.
+  useTranslation("engagement");
+  const url = ownLinkIn(text);
+  const card = useLinkCard(url);
+  return textInLine(text, url ? namedLink(i18n, url, card) : undefined);
 }
 
 /**

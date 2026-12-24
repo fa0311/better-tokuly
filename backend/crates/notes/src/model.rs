@@ -1,6 +1,6 @@
 //! Database rows and the pieces of them that map straight onto API messages.
 use chrono::{DateTime, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{prelude::*, text::excerpt};
 use tokuly_media::assets::preview_url;
 use tokuly_proto::{
     common::{Image, LatLng},
@@ -8,7 +8,7 @@ use tokuly_proto::{
     notes::{Mention, NoteCounters, PlaceTag, StoryItem},
 };
 
-use crate::{text, visibility};
+use crate::visibility;
 
 /// Web paths of the things this domain owns (notifications, activity
 /// entries, search results and reports link to them).
@@ -219,7 +219,7 @@ impl NoteRow {
     /// One line describing the note where only a title fits (reports,
     /// search results, notification bodies).
     pub fn title(&self) -> String {
-        let line = text::excerpt(&self.text, 60);
+        let line = excerpt(&self.text, 60);
         if !line.is_empty() {
             line
         } else if !self.asset_ids.is_empty() {
@@ -277,7 +277,7 @@ impl StoryRow {
     }
 
     pub fn title_or_default(&self) -> String {
-        if self.title.is_empty() { "記憶".to_owned() } else { text::excerpt(&self.title, 60) }
+        if self.title.is_empty() { "記憶".to_owned() } else { excerpt(&self.title, 60) }
     }
 }
 

@@ -37,7 +37,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use serde::{Deserialize, Serialize};
-use tokuly_core::{jobs::JobKind, prelude::*, server_locale};
+use tokuly_core::{jobs::JobKind, prelude::*, server_locale, text::excerpt};
 use tokuly_identity::bots;
 use tokuly_proto::chat as pb;
 use tokuly_social::graph;
@@ -490,7 +490,7 @@ fn conversation_prompt(recent: &[MessageRow], asker: Uuid, bot: Uuid, question: 
                 let next = members.len() + 1;
                 format!("member{}", members.entry(sender).or_insert(next))
             };
-            Some(format!("{speaker}: {}", content::snippet(&row.text, CONTEXT_CHARS)))
+            Some(format!("{speaker}: {}", excerpt(&row.text, CONTEXT_CHARS)))
         })
         .collect();
     format!("<conversation>\n{}\n</conversation>\n\n<question>\n{}\n</question>", lines.join("\n"), question.trim())

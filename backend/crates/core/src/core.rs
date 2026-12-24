@@ -22,6 +22,7 @@ use crate::{
     job_coverage,
     jobs::{Jobs, failed},
     keys::Keys,
+    link_names::LinkNames,
     livekit::LiveKit,
     mail::Mailer,
     model_calls::ModelCalls,
@@ -64,6 +65,8 @@ pub struct CoreInner {
     /// settings are present.
     pub livekit: LiveKit,
     pub subjects: Subjects,
+    /// What a link to one of our own things reads as in a line of text.
+    pub link_names: LinkNames,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -165,6 +168,7 @@ impl Core {
             http,
             livekit,
             subjects: Subjects::default(),
+            link_names: LinkNames::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));

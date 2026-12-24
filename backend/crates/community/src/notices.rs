@@ -9,13 +9,14 @@
 use tokuly_core::{
     outbound::{ActivityAudience, ActivityEntry, Localized, NotificationRequest},
     prelude::*,
+    text::excerpt,
 };
 use tokuly_proto::common::{SubjectType, UserSummary};
 
 use crate::{
     model::{CommunityRow, EventRow, ReplyRow, ThreadRow},
     permissions::Role,
-    pseudonym, text,
+    pseudonym,
 };
 
 /// Longest post excerpt in a notification body.
@@ -47,7 +48,7 @@ fn display_name(user: &UserSummary) -> String {
 
 /// What a post says, in one line: its text, or what it is made of.
 fn post_excerpt(body: &str, fallback: &str) -> String {
-    let excerpt = text::excerpt(body, EXCERPT_CHARS);
+    let excerpt = excerpt(body, EXCERPT_CHARS);
     if excerpt.is_empty() { fallback.to_owned() } else { excerpt }
 }
 
@@ -114,8 +115,8 @@ pub fn reply(
         recipient,
         "community.reply",
         Localized::new(
-            format!("「{}」に返信がきたよ！", text::excerpt(&thread.title, 40)),
-            format!("New reply in \"{}\"", text::excerpt(&thread.title, 40)),
+            format!("「{}」に返信がきたよ！", excerpt(&thread.title, 40)),
+            format!("New reply in \"{}\"", excerpt(&thread.title, 40)),
         ),
         Localized::new(format!("{}: {said}", speaker.name.ja), format!("{}: {said}", speaker.name.en)),
         reply.path(community),
@@ -366,7 +367,7 @@ pub fn moderation(
     path: String,
     notice: &PostNotice,
 ) -> NotificationRequest {
-    let post = text::excerpt(title, 40);
+    let post = excerpt(title, 40);
     let (heading, body, what) = match notice {
         PostNotice::Held => (
             Localized::new(
@@ -439,8 +440,8 @@ pub fn author_revealed(
             format!("{} looked up the author of an anonymous post", display_name(actor)),
         ),
         Localized::new(
-            format!("「{}」・理由: {reason}", text::excerpt(thread_title, 40)),
-            format!("\"{}\" · reason: {reason}", text::excerpt(thread_title, 40)),
+            format!("「{}」・理由: {reason}", excerpt(thread_title, 40)),
+            format!("\"{}\" · reason: {reason}", excerpt(thread_title, 40)),
         ),
         format!("{}/log", community.path()),
     )
