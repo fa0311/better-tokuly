@@ -17,9 +17,9 @@
 //!   for what happened between two people. It is called from one place,
 //!   [`Geo::update_maps`], which moves the person's pin too.
 //!
-//! A person who freezes is not said to be gone: towards whoever they froze
-//! for they look like someone whose phone went silent, and what those have
-//! goes with the age of the pin ([`visibility::lost_precise_pin`]).
+//! Nothing is said, and nothing goes, when a person freezes or their phone
+//! falls silent: the two look the same, and what a friend saw before stays
+//! ([`visibility::keeps_past`]).
 //!
 //! What is remembered is itself about people (who was shown whose things), so
 //! it holds IDs only, no RPC, export or staff tool reads it, each ID is
@@ -37,7 +37,7 @@ use chrono::Utc;
 use tokuly_core::prelude::*;
 use tokuly_proto::feed::{FeedEvent, feed_event::Event as Push};
 
-use crate::{Geo, ctx::OwnerCtx, state::Pin, visibility};
+use crate::{Geo, ctx::OwnerCtx, visibility};
 
 /// How long something handed out is remembered after it was last handed out:
 /// longer than an app stays open without reading its map again.
@@ -154,10 +154,9 @@ pub(crate) enum Losing<'a> {
     /// These people, all of them: the two are friends no more, or the person
     /// is on nobody's map.
     These(&'a [Uuid]),
-    /// Whoever holds a position of the person and openly lost their pin.
-    OutOfSight { ctx: &'a OwnerCtx, pin: Option<&'a Pin> },
-    /// These people, the person's positions: they go back to an older pin.
-    Sight(&'a [Uuid]),
+    /// The person's positions, of whoever the person hides from
+    /// ([`visibility::keeps_past`]).
+    Hidden(&'a OwnerCtx),
     /// Everybody: the account is deleted.
     Everyone,
 }
@@ -356,13 +355,9 @@ impl Geo {
                     viewers.retain(|viewer| these.contains(viewer));
                     false
                 }
-                Losing::OutOfSight { ctx, pin } => {
+                Losing::Hidden(ctx) => {
                     let now = Utc::now();
-                    viewers.retain(|viewer| *viewer != owner && visibility::lost_precise_pin(ctx, pin, *viewer, now));
-                    true
-                }
-                Losing::Sight(these) => {
-                    viewers.retain(|viewer| these.contains(viewer));
+                    viewers.retain(|viewer| *viewer != owner && !visibility::keeps_past(ctx, *viewer, now));
                     true
                 }
                 Losing::Everyone => false,

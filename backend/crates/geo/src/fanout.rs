@@ -164,13 +164,15 @@ impl Geo {
             return Ok(());
         }
         let ctx = self.ctx_of(owner).await?;
-        let state = self.load_state(owner).await?;
-        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
         let shown = match news {
-            PinNews::Shown(recipients, cause) => self.fan_out(owner, pin, &ctx, recipients, cause).await,
+            PinNews::Shown(recipients, cause) => {
+                let state = self.load_state(owner).await?;
+                let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+                self.fan_out(owner, pin, &ctx, recipients, cause).await
+            }
             _ => Ok(()),
         };
-        self.lose_happenings(owner, Losing::OutOfSight { ctx: &ctx, pin }).await;
+        self.lose_happenings(owner, Losing::Hidden(&ctx)).await;
         shown
     }
 

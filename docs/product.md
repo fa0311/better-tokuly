@@ -90,10 +90,10 @@ Every feature, in every app and every domain, follows these.
   ([`docs/develop/backend/cross-domain.md`](develop/backend/cross-domain.md#reach-policy)); details:
   [`docs/domains/identity.md`](domains/identity.md).
 - **Where someone was follows where they are.** What a person does may say where they were (a post, a stream, a trip's
-  recap). A friend is told only if they have the person's precise, live pin now **and** saw them when it happened.
-  Hiding works at once, on what was posted before too. Freezing promises something else, that the friend sees a phone
-  that stopped updating: what they had already seen goes with the frozen pin's age, minutes later, never at the moment
-  of the freeze, and nothing new is added. Lifting ghost mode, unfreezing, unblurring, becoming friends or being
+  recap, a stay at a place). A friend is told only if they saw the person precisely when it happened **and** the
+  person does not hide from them now. Hiding (blurring, unfriending, blocking) works at once, on what was posted before
+  too. A phone that falls silent takes nothing back, and neither does freezing, which promises that the friend sees
+  just that: what they had seen stays, and nothing new is added. Lifting ghost mode, unfreezing, unblurring, becoming friends or being
   unblocked never reveals what was posted meanwhile. Others never get a route to the door of a private place. What is
   deleted or no longer for a viewer is off their map at the next look
   ([`docs/domains/geo.md`](domains/geo.md#where-things-happened)).

@@ -431,6 +431,7 @@ async fn a_place_tells_its_owner_nothing_about_people_they_do_not_see() {
     ctx.befriend(&aoi, &ren).await;
     ctx.befriend(&aoi, &kai).await;
     ctx.befriend(&ren, &kai).await;
+    ctx.friends_since(&aoi, &kai, minutes_ago(60)).await;
     let spot = somewhere();
     // Ren lays a large place over the area; a stranger a public one next to it.
     let trap = create_place(&ctx, &ren, "見張り", spot, 1000.0, Visibility::VISIBILITY_FRIENDS).await;

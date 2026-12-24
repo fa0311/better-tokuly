@@ -129,13 +129,6 @@ async fn losing_sight_of_a_person_takes_all_they_did_off_the_map() {
     scene.told("lifted", &[], &[]).await;
     assert_eq!(ctx.on_map(&scene.loses.user).await, [scene.note]);
 
-    // The author stops sharing.
-    let mut scene = Scene::set(&ctx, relay).await;
-    let _: StopSharingResponse =
-        ctx.location("StopSharing", &scene.author, &StopSharingRequest::default()).await.unwrap();
-    let gone = scene.all_of_them();
-    scene.told("sharing stopped", from_ref(&gone), from_ref(&gone)).await;
-
     // The end of a friendship, by either, and a block, by either.
     for (path, authors) in [
         ("FriendService/RemoveFriend", true),
@@ -173,7 +166,7 @@ async fn losing_sight_of_a_person_takes_all_they_did_off_the_map() {
 
 /// Rules that end by themselves.
 #[tokio::test]
-async fn sight_that_was_lent_for_a_while_ends_with_the_same_event() {
+async fn sight_that_was_lent_for_a_while_ends_without_a_word_in_a_freeze() {
     let ctx = start().await;
     let relay = &mut Relay::default();
     let author = ctx.app.user("author").await;
@@ -212,7 +205,12 @@ async fn sight_that_was_lent_for_a_while_ends_with_the_same_event() {
     // (The context of a minute ago still has the rule's old end.)
     ctx.set_privacy(&author, |privacy| privacy.share_battery = Some(false)).await;
     assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
-    told(&mut readers, "the exception is over", [0, 1, 0]).await;
+    // Back under the freeze, which takes nothing.
+    told(&mut readers, "the exception is over", [0, 0, 0]).await;
+    assert_eq!(ctx.on_map(&readers[1].user).await, [note]);
+    // With a blurred default it would have been told, as at any blur.
+    ctx.ghost(&author, &[], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    told(&mut readers, "blurred for everyone", [0, 1, 0]).await;
 }
 
 /// Everything about one thing: that thing's event, the same whatever it was.
@@ -443,49 +441,82 @@ async fn a_route_that_narrows_a_thing_takes_it_from_who_is_shut_out_on_the_way()
 }
 
 /// A person who freezes looks like one whose phone went silent: what a friend
-/// has of them stays until the pin is too old, without a word at the freeze
-/// or then, and nothing the person does in between shows.
+/// has of them stays, however long it lasts and without a word, on the map and
+/// on place cards, and nothing the person does meanwhile shows, then or later.
 #[tokio::test]
-async fn a_freeze_looks_like_a_phone_that_went_silent() {
+async fn a_freeze_and_a_silent_phone_take_nothing_and_look_the_same() {
     let ctx = start().await;
     let relay = &mut Relay::default();
     let ren = ctx.app.user("ren").await;
     let mut app = Reader { app: ctx.open_app(&ren).await, user: ren };
     let (silent, still, roams) =
         (ctx.app.user("silent").await, ctx.app.user("still").await, ctx.app.user("roams").await);
-    let last_fix = Utc::now() - chrono::Duration::seconds(270);
-    let mut notes = Vec::new();
-    for author in [&silent, &still, &roams] {
-        ctx.befriend(author, &app.user).await;
+    let authors = [&silent, &still, &roams];
+    let since = Utc::now() - chrono::Duration::minutes(8);
+    let mut places = Vec::new();
+    let mut spots = Vec::new();
+    for author in authors {
         let spot = somewhere();
-        ctx.report(author, vec![sample(spot, last_fix)]).await;
-        notes.push((spot, ctx.note(author).await));
+        let place = CreatePlaceRequest {
+            name: "カフェ".into(),
+            center: lat_lng(spot).into(),
+            visibility: tokuly_proto::common::Visibility::VISIBILITY_FRIENDS.into(),
+            ..Default::default()
+        };
+        ctx.befriend(author, &app.user).await;
+        ctx.friends_since(author, &app.user, since - chrono::Duration::hours(1)).await;
+        let created: CreatePlaceResponse = ctx.places("CreatePlace", author, &place).await.unwrap();
+        places.push(created.place.as_option().unwrap().id.clone());
+        ctx.stay(author, spot, since, Utc::now()).await;
+        ctx.note(author).await;
+        spots.push(spot);
     }
     relay.run(&ctx).await;
-    let before = ctx.on_map(&app.user).await;
-    assert_eq!(before.len(), 3);
+    let seen = async |app: &Reader| {
+        let mut stays = Vec::new();
+        for place_id in &places {
+            let request = GetPlaceRequest { place_id: place_id.clone(), ..Default::default() };
+            let card: GetPlaceResponse = ctx.places("GetPlace", &app.user, &request).await.unwrap();
+            stays.push((card.total_visit_count, card.friends_visited.len()));
+        }
+        (ctx.on_map(&app.user).await, stays)
+    };
+    let before = seen(&app).await;
+    assert_eq!((before.0.len(), &before.1), (3, &vec![(1, 1); 3]));
     app.app.drain(QUIET).await;
 
     for author in [&still, &roams] {
         ctx.ghost(author, &[&app.user], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     }
-    // One goes elsewhere, posts there, pauses, changes the status.
-    ctx.at(&roams, offset(notes[2].0, 0.0, 3000.0)).await;
+    ctx.fell_silent(&silent, chrono::Duration::days(1)).await;
+    ctx.fell_silent(&still, chrono::Duration::days(1)).await;
+    // One goes elsewhere, posts there, comes back, pauses, changes a setting.
+    ctx.at(&roams, offset(spots[2], 0.0, 3000.0)).await;
     ctx.note(&roams).await;
     ctx.set_privacy(&roams, |privacy| privacy.share_battery = Some(false)).await;
-    let _: StopSharingResponse = ctx.location("StopSharing", &roams, &StopSharingRequest::default()).await.unwrap();
-    relay.run(&ctx).await;
-    assert_eq!(ctx.on_map(&app.user).await, before, "as before the freeze");
-    assert_eq!(app.told().await, []);
-    assert!(Utc::now() < last_fix + chrono::Duration::minutes(5), "too slow to say anything");
-
-    let old = (last_fix + chrono::Duration::seconds(301) - Utc::now()).to_std().unwrap();
-    tokio::time::sleep(old).await;
-    assert!(ctx.on_map(&app.user).await.is_empty(), "all three at the same moment");
-    ctx.at(&roams, offset(notes[2].0, 0.0, 5000.0)).await;
+    ctx.at(&roams, spots[2]).await;
     ctx.note(&roams).await;
+    let _: StopSharingResponse = ctx.location("StopSharing", &roams, &StopSharingRequest::default()).await.unwrap();
+    // Nor does it matter whether the others' phones say that they stop.
+    let _: StopSharingResponse = ctx.location("StopSharing", &silent, &StopSharingRequest::default()).await.unwrap();
     relay.run(&ctx).await;
-    assert_eq!(app.told().await, []);
+    assert_eq!(seen(&app).await, before, "all three as before");
+    assert!(app.app.drain(QUIET).await.iter().all(|frame| frame.event::<FeedEvent>().is_none()), "not a word");
+
+    // Lifted: still nothing of what happened meanwhile.
+    ctx.ghost(&roams, &[&app.user], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    relay.run(&ctx).await;
+    assert_eq!(seen(&app).await, before);
+    // Hiding is another matter, and takes the stays along.
+    for author in authors {
+        ctx.ghost(author, &[&app.user], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    }
+    assert_eq!(seen(&app).await, (vec![], vec![(0, 0); 3]));
+    let mut gone = app.told().await;
+    gone.sort_by_key(|event| format!("{event:?}"));
+    let mut expected = authors.map(|author| FeedPush::GoneUserId(author.id.to_string()));
+    expected.sort_by_key(|event| format!("{event:?}"));
+    assert_eq!(gone, expected);
 }
 
 /// What is remembered of who was shown what goes with the thing, also of

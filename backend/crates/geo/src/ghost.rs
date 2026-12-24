@@ -15,7 +15,6 @@ use crate::{
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
     footprints::FootprintSnapshot,
-    holders::Losing,
     state::Pin,
     visibility::{self, Sight},
 };
@@ -36,8 +35,8 @@ fn frozen_copy(ctx: &OwnerCtx, viewer: Option<Uuid>, pin: Option<&Pin>, now: Dat
         // Already frozen (by this rule or, for an override, by the default):
         // the viewer keeps the pin they have. Freezing again must not refresh it.
         Some(rule) if rule.mode == FROZEN => rule.frozen.clone(),
-        Some(rule) if rule.mode == BLURRED => pin.map(|pin| FrozenPin { pin: pin.clone(), base: BLURRED }),
-        _ => pin.map(|pin| FrozenPin { pin: pin.clone(), base: PRECISE }),
+        Some(rule) if rule.mode == BLURRED => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
+        _ => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
     }
 }
 
@@ -302,7 +301,7 @@ impl Geo {
         .filter(|(before, _)| before.mode != PRECISE && !rule.fresh);
         let frozen = match (rule.mode == FROZEN, rule.fresh) {
             (false, _) => None,
-            (true, true) => pin.map(|pin| FrozenPin { pin: pin.clone(), base: PRECISE }),
+            (true, true) => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
             (true, false) => frozen_copy(ctx, rule.viewer, pin, now),
         };
         let frozen = frozen.and_then(|frozen| serde_json::to_value(frozen).ok());
@@ -517,18 +516,11 @@ impl Geo {
     async fn end_ghost_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
         let default_ended = viewers.iter().any(Uuid::is_nil);
         let lock = self.lock_user(owner).await?;
-        let stored: AppResult<(u64, Vec<Uuid>)> = async {
+        let stored: AppResult<u64> = async {
             let now = Utc::now();
             let ctx = self.ctx_of(owner).await?;
             let state = self.load_state(owner).await?;
             let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-            // Friends whose exception to a stricter default is over get the
-            // default's pin, which is an older one than they had.
-            let sent_back: Vec<Uuid> = viewers
-                .iter()
-                .copied()
-                .filter(|viewer| ctx.ghost.overrides.get(viewer).is_some_and(|rule| rule.mode == PRECISE))
-                .collect();
             let default = ctx.ghost.default_rule(now.timestamp_millis()).filter(|rule| rule.mode != PRECISE);
             let mut tx = self.core.db.begin().await?;
             let mut ended = 0;
@@ -543,7 +535,7 @@ impl Geo {
                         let frozen = match (default.mode == FROZEN, &expired.frozen) {
                             (false, _) => None,
                             (true, Some(copy)) if expired.mode == FROZEN => Some(copy.clone()),
-                            (true, _) => pin.map(|pin| FrozenPin { pin: pin.clone(), base: BLURRED }),
+                            (true, _) => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
                         };
                         ended += sqlx::query(
                             "UPDATE geo_ghost_rules SET mode = $3, since = $4, until = $5, frozen = $6 WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
@@ -599,20 +591,17 @@ impl Geo {
                 .await?;
             }
             tx.commit().await?;
-            Ok((ended, sent_back))
+            Ok(ended)
         }
         .await;
         self.invalidate_ctx(&[owner]).await;
         self.unlock_user(lock).await;
-        let (ended, mut sent_back) = stored?;
+        let ended = stored?;
 
         let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
         if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
             tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
         }
-        let (ctx, now) = (self.ctx_of(owner).await?, Utc::now());
-        sent_back.retain(|viewer| !visibility::sees_precisely(&ctx, *viewer, now));
-        self.lose_happenings(owner, Losing::Sight(&sent_back)).await;
         Ok(ended)
     }
 
@@ -649,7 +638,7 @@ mod tests {
         let now = Utc::now();
         let live = pin(35.0);
         let copy = frozen_copy(&ctx(GhostConfig::default()), None, Some(&live), now).unwrap();
-        assert_eq!((copy.pin.lat, copy.base), (35.0, PRECISE));
+        assert_eq!((copy.pin.unwrap().lat, copy.base), (35.0, PRECISE));
         let blurred = ctx(GhostConfig { everyone: Some(rule(BLURRED, None)), ..Default::default() });
         assert_eq!(frozen_copy(&blurred, None, Some(&live), now).unwrap().base, BLURRED);
         // A friend with their own override is frozen from what the override showed.
@@ -662,7 +651,7 @@ mod tests {
     #[test]
     fn freezing_again_keeps_the_first_copy() {
         let now = Utc::now();
-        let original = FrozenPin { pin: pin(35.0), base: PRECISE };
+        let original = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
         let frozen = ctx(GhostConfig { everyone: Some(rule(FROZEN, Some(original.clone()))), ..Default::default() });
         let moved = pin(36.0);
         assert_eq!(frozen_copy(&frozen, None, Some(&moved), now), Some(original.clone()));
@@ -671,14 +660,15 @@ mod tests {
     }
 
     #[test]
-    fn freezing_without_a_position_keeps_nothing() {
-        assert_eq!(frozen_copy(&ctx(GhostConfig::default()), None, None, Utc::now()), None);
+    fn freezing_without_a_position_keeps_how_the_owner_was_seen() {
+        let copy = frozen_copy(&ctx(GhostConfig::default()), None, None, Utc::now());
+        assert_eq!(copy, Some(FrozenPin { pin: None, base: PRECISE }));
     }
 
     #[test]
     fn an_expired_frozen_rule_does_not_carry_over() {
         let now = Utc::now();
-        let stale = FrozenPin { pin: pin(35.0), base: PRECISE };
+        let stale = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
         let expired = GhostRule {
             mode: FROZEN,
             since_ms: 0,
@@ -688,6 +678,6 @@ mod tests {
         };
         let config = ctx(GhostConfig { everyone: Some(expired), ..Default::default() });
         let fresh = frozen_copy(&config, None, Some(&pin(36.0)), now).unwrap();
-        assert_eq!(fresh.pin.lat, 36.0);
+        assert_eq!(fresh.pin.unwrap().lat, 36.0);
     }
 }

@@ -61,7 +61,7 @@ async fn agree(seed: u64) {
         };
         let mode = [GhostMode::GHOST_MODE_PRECISE, GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN]
             [rng.random_range(0..3)];
-        let step = match rng.random_range(0..13) {
+        let step = match rng.random_range(0..14) {
             0 | 1 if friends[whom] => {
                 ctx.ghost(&author, &[&reader], mode, 0).await.unwrap();
                 format!("{mode:?} for {whom}")
@@ -112,6 +112,10 @@ async fn agree(seed: u64) {
                 let _: StopSharingResponse =
                     ctx.location("StopSharing", &author, &StopSharingRequest::default()).await.unwrap();
                 "stopped sharing".to_owned()
+            }
+            10 => {
+                ctx.fell_silent(&author, chrono::Duration::days(1)).await;
+                "fell silent".to_owned()
             }
             _ => {
                 ctx.at(&author, somewhere()).await;

@@ -1,5 +1,5 @@
 //! Every kind of thing that says where it happened, posted through its own
-//! domain's API: the friend who sees the author's precise, live position
+//! domain's API: the friend who sees the author's precise position
 //! finds it on the map, the one who does not finds nothing, and no domain
 //! keeps or tells the position itself (`tokuly_core::wheres`).
 use std::{collections::HashSet, sync::Arc};

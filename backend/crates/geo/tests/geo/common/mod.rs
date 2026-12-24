@@ -222,6 +222,30 @@ impl Ctx {
             .expect("accept");
     }
 
+    /// The two have been friends since then.
+    pub async fn friends_since(&self, a: &TestUser, b: &TestUser, since: DateTime<Utc>) {
+        let core = &self.app.core;
+        sqlx::query("UPDATE friendships SET created_at = $3 WHERE (user_id, friend_id) IN (($1, $2), ($2, $1))")
+            .bind(a.id)
+            .bind(b.id)
+            .bind(since)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        for user in [a, b] {
+            core.cache.del(&format!("social:friend-links:{}", user.id.simple())).await.unwrap();
+        }
+    }
+
+    /// The phone has reported nothing since this long ago.
+    pub async fn fell_silent(&self, user: &TestUser, ago: chrono::Duration) {
+        let (cache, key) = (&self.app.core.cache, format!("geo:state:{}", user.id.simple()));
+        let mut state: serde_json::Value = cache.get_json(&key).await.unwrap().expect("a live state");
+        assert!(state["pin"]["recorded_ms"].is_i64());
+        state["pin"]["recorded_ms"] = (Utc::now() - ago).timestamp_millis().into();
+        cache.set_json(&key, &state, None).await.unwrap();
+    }
+
     /// Ends a friendship through the social API and delivers the event the geo domain would consume.
     pub async fn unfriend(&self, a: &TestUser, b: &TestUser) {
         let _: RemoveFriendResponse = self

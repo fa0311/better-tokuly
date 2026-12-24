@@ -77,7 +77,7 @@ posts with a position on the way.
 |---|---|
 | PRECISE | the true pin, minus what `share_battery`, `share_activity`, `share_online_status`, `share_place_labels` withhold |
 | BLURRED | a stand-in point for the ~5 km² H3 cell (resolution 7) the person is in. It depends only on (owner, viewer, cell): stable inside the cell, different per viewer, not reversible. Coarse accuracy; no speed, heading, activity, sleep, time on the spot, place, trip or weather |
-| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy, and what they saw the person post before stays on their map until that pin is too old to be live ([below](#where-things-happened)) |
+| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy, and what they saw of the person before the freeze stays theirs ([below](#where-things-happened)) |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
 Rules are a default for everyone plus per-friend overrides, optionally timed. A minor (no birthdate counts as one; a bot
@@ -106,9 +106,11 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   are under the default rule) gets them as of the moment that rule chain began (`geo_ghost_rules.hidden_since` and
   the totals kept in `footprint`); with `EVERYONE`, a friend cannot get around a ghost rule by signing out. While the
   owner's default rule is not PRECISE they are out of the global ranking.
-- Places: every visit records who saw the visitor precisely when it began (`geo_visits.audience`). A place card shows
-  the caller's own visits and friends' visits they were in the audience of; the owner of a place learns nothing about
-  visitors they do not see. No number anyone can see moves when someone visits (a place's search score is 0).
+- Places: every visit records who saw the visitor precisely when it began (`geo_visits.audience`). Place cards and
+  place search show the caller's own visits and those of friends whose pin they saw there, for as long as that friend
+  does not hide from them (`Geo::visitors`, the rule of [an own position](#where-things-happened)): like the pin, a
+  stay outlasts a silent phone and a freeze, and goes with a blur. The owner of a place learns nothing about visitors
+  they do not see. No number anyone can see moves when someone visits (a place's search score is 0).
 - Activity entries can only go to all friends or none, so they go to friends only while every friend sees the person
   precisely; otherwise they are private. Check-in notifications go to the friends who see the pin.
 - Tags in a check-in say where the tagged friend is. The tagger and the tagged friend always see the tag; a check-in
@@ -140,13 +142,16 @@ is decided on every read, by its source:
 | the owner's **own position** | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map`, the position is live and some friend sees it precisely | the owner; a friend for whom both halves of the ghost rule hold (below) |
 | a **place they named** (a venue, a place tag) | whatever the setting: it is not their position | whoever may see the thing it is on; one everyone could see is withheld while the author is under 18 |
 
-**The ghost rule has two halves, and an own position needs both**: the viewer has the author's precise, live pin on
-their map *now* (`visibility::has_live_pin`), *and* saw them precisely when it was recorded (the stored `Audience`, and
-they were friends by then). Blurring, stopping, the end of a friendship and a block take effect on what was posted
-before, at the next read. **Freezing does not say that it happened**: the frozen pin counts as the pin the viewer has,
-so what they saw before stays until that pin is older than the live window (five minutes), as with a phone that went
-silent, and goes then. It tells them nothing new: they had it, and nothing posted after the freeze is ever added.
-Were it withdrawn at the freeze, things that vanish under a pin that stays would be the one sign of it. Lifting ghost mode, unfreezing, unblurring, becoming
+**The ghost rule has two halves, and an own position needs both**: the viewer saw the author precisely *when it was
+recorded* (the stored `Audience`, which leaves out whoever the author is frozen for; and they were friends by then),
+*and* the author does not hide from them *now* (`visibility::keeps_past`): they are friends with no block between them,
+the author is not blurred for them and shows a position at all (a minor who has not turned sharing on does not).
+Blurring, the end of a friendship and a block take effect on what was posted before, at the next read.
+
+**A silent phone and a freeze take nothing back**, and neither does `StopSharing`, which is the phone saying that it
+will be silent: the pin stays where it was, and so does what the viewer saw. Neither the age of the last position nor a
+freeze is asked about, so a frozen friend and a silent phone look the same in the pin and in what is around it; what
+is recorded during a freeze is never given. Lifting ghost mode, unfreezing, unblurring, becoming
 friends or being unblocked never reveals what was posted meanwhile. The property test (`ghost_property.rs`) holds both
 halves for every kind of thing.
 
@@ -199,8 +204,8 @@ nothing: the list refuses all the same, and an app that was away reads before it
 
 | Cause | Event |
 |---|---|
-| the pin blurred (by a rule, or when an SOS ends), sharing stopped, a timed exception to a stricter default that ends | `gone_user_id`, to who holds an own position of the person and lost the precise pin |
-| the pin frozen, by a rule or when an SOS ends | nothing: what was seen stays as long as the pin is live |
+| the pin blurred: by a rule, or because an SOS or a timed exception to one ends | `gone_user_id`, to who holds an own position of the person |
+| the pin frozen, in the same ways; the phone silent, or saying so (`StopSharing`) | nothing: what was seen stays |
 | the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's (who loses the pin with it) | `gone_user_id`, to who holds anything of the person |
 | `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people, its kind hidden in the log, a stream along a trip whose owner somebody no longer sees | `gone_where_id` |
 | what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
@@ -220,8 +225,7 @@ nothing: the list refuses all the same, and an app that was away reads before it
   back into focus. On `gone_where_id` they drop that item, `along` a recap too; on `gone_user_id` they drop everything
   of that person and read again. Both go through the read journal, and an ID they do not know is ignored.
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
-  or when a pin grows stale, frozen or not: that is time passing, which the client sees by itself. It drops a person's
-  own positions when their pin is older than the live window.
+  or when a pin grows stale or is frozen (nothing leaves the map then).
 
 Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened.
 

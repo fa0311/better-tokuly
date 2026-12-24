@@ -10,11 +10,12 @@
 //! - its owner, always;
 //! - a place the owner **named**: whoever may see the thing it is on, which
 //!   the caller has decided;
-//! - the owner's **own position**: a friend who has the owner's precise,
-//!   live pin on their map at the moment of reading
-//!   ([`visibility::has_live_pin`]: a frozen one until it is too old), and
-//!   saw them precisely when it was recorded: the stored [`Audience`], and
-//!   they were friends by then. Lifting ghost mode, or becoming friends (again), does
+//! - the owner's **own position**: a friend who saw the owner precisely when
+//!   it was recorded (the stored [`Audience`], which leaves out who is frozen
+//!   out, and they were friends by then), and whom the owner does not hide
+//!   from at the moment of reading ([`visibility::keeps_past`]: neither a
+//!   freeze nor a silent phone takes back what a friend saw). Lifting ghost
+//!   mode, or becoming friends (again), does
 //!   not reveal what was posted meanwhile. Everyone else gets the thing
 //!   without it, exactly as if nothing had been recorded.
 //!
@@ -231,9 +232,9 @@ const WHERES: &str = "geo_wheres w LEFT JOIN geo_trips t ON t.id = w.trip_id";
 /// [`WhereRow::began`] in SQL.
 const BEGAN: &str = "LEAST(w.at, w.route_started_at)";
 
-/// The friends whose precise, live pin a viewer has right now, each with
-/// since when the two are friends.
-type SeenLive = HashMap<Uuid, DateTime<Utc>>;
+/// The friends whose past a viewer keeps ([`visibility::keeps_past`]), each
+/// with since when the two are friends.
+type Kept = HashMap<Uuid, DateTime<Utc>>;
 
 impl WhereRow {
     fn named(&self) -> bool {
@@ -256,11 +257,11 @@ impl WhereRow {
     }
 
     /// The rule (see the module documentation).
-    fn may_be_had(&self, viewer: Option<Uuid>, live: &SeenLive) -> bool {
+    fn may_be_had(&self, viewer: Option<Uuid>, kept: &Kept) -> bool {
         self.named()
             || viewer.is_some_and(|viewer| {
                 viewer == self.owner_id
-                    || live.get(&self.owner_id).is_some_and(|since| self.was_seen_by(viewer, *since))
+                    || kept.get(&self.owner_id).is_some_and(|since| self.was_seen_by(viewer, *since))
             })
     }
 
@@ -314,33 +315,56 @@ pub struct Found {
 }
 
 impl Geo {
-    /// Those of `owners` who are friends of `viewer` and whose precise, live
-    /// pin the viewer has right now.
-    async fn seen_live(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<SeenLive> {
+    /// Those of `owners` who are friends of `viewer` and do not hide from
+    /// them right now.
+    async fn kept(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<Kept> {
         if owners.iter().all(|owner| *owner == viewer) {
-            return Ok(SeenLive::new());
+            return Ok(Kept::new());
         }
         let owners: HashSet<Uuid> = owners.iter().copied().filter(|owner| *owner != viewer).collect();
-        let since: SeenLive = graph::friend_links(&self.core, viewer)
+        let mut kept: Kept = graph::friend_links(&self.core, viewer)
             .await?
             .into_iter()
             .filter(|link| owners.contains(&link.friend_id))
             .map(|link| (link.friend_id, link.since))
             .collect();
-        let friends: Vec<Uuid> = since.keys().copied().collect();
+        let friends: Vec<Uuid> = kept.keys().copied().collect();
         let contexts = self.ctx_many(&friends).await?;
-        let states = self.load_states(&friends).await?;
         let now = Utc::now();
-        Ok(friends
-            .into_iter()
-            .zip(states)
-            .filter(|(friend, state)| {
-                contexts.get(friend).is_some_and(|ctx| {
-                    visibility::has_live_pin(ctx, state.as_ref().map(|state| &state.pin), viewer, now)
-                })
-            })
-            .map(|(friend, _)| (friend, since[&friend]))
-            .collect())
+        kept.retain(|friend, _| contexts.get(friend).is_some_and(|ctx| visibility::keeps_past(ctx, viewer, now)));
+        Ok(kept)
+    }
+
+    /// How often `viewer`, and those of `friends` whose stays they may know
+    /// of, have been to each of these places: `(place, visitor, visits)`, most
+    /// often first. A stay is where the friend's pin was, so it counts for
+    /// whoever saw the pin there and keeps what they saw.
+    pub(crate) async fn visitors(
+        &self,
+        viewer: Uuid,
+        friends: &[Uuid],
+        place_ids: &[Uuid],
+    ) -> AppResult<Vec<(Uuid, Uuid, i64)>> {
+        if place_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (kept, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.kept(viewer, friends).await?.into_iter().unzip();
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT v.place_id, v.user_id, count(*) FROM geo_visits v
+             WHERE v.place_id = ANY($1)
+               AND (v.user_id = $2
+                    OR (v.user_id = ANY($3) AND {had}
+                        AND EXISTS (SELECT 1 FROM unnest($3::uuid[], $4::timestamptz[]) AS kept (friend_id, since)
+                                    WHERE kept.friend_id = v.user_id AND kept.since <= v.arrived_at)))
+             GROUP BY v.place_id, v.user_id ORDER BY count(*) DESC, v.user_id",
+            had = Audience::sql_includes("v.audience", "v.audience_ids", "$2"),
+        )))
+        .bind(place_ids)
+        .bind(viewer)
+        .bind(kept)
+        .bind(since)
+        .fetch_all(&self.core.db)
+        .await?)
     }
 
     /// Leaves those whose thing `viewer` may see at this moment, as the
@@ -372,11 +396,11 @@ impl Geo {
     /// sure they may see the things ([`Self::with_their_things`]).
     async fn shown(&self, viewer: Option<Uuid>, rows: Vec<WhereRow>) -> AppResult<Vec<Where>> {
         let owners: Vec<Uuid> = rows.iter().filter(|row| !row.named()).map(|row| row.owner_id).collect();
-        let live = match viewer {
-            Some(viewer) => self.seen_live(viewer, &owners).await?,
-            None => SeenLive::new(),
+        let kept = match viewer {
+            Some(viewer) => self.kept(viewer, &owners).await?,
+            None => Kept::new(),
         };
-        Ok(rows.into_iter().filter(|row| row.may_be_had(viewer, &live)).map(|row| row.shown_to(viewer)).collect())
+        Ok(rows.into_iter().filter(|row| row.may_be_had(viewer, &kept)).map(|row| row.shown_to(viewer)).collect())
     }
 
     /// Those of these `Where`s that `viewer` (`None`: a visitor) may have
@@ -397,8 +421,8 @@ impl Geo {
     /// What `viewer` may have of these owners' `Where`s in a time span and a
     /// viewport, newest first.
     pub async fn wheres_near(&self, viewer: Uuid, query: &Nearby<'_>) -> AppResult<Found> {
-        let live = self.seen_live(viewer, query.owners).await?;
-        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = live.iter().map(|(owner, since)| (*owner, *since)).unzip();
+        let kept = self.kept(viewer, query.owners).await?;
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = kept.iter().map(|(owner, since)| (*owner, *since)).unzip();
         let (south_west, north_east) = query.bounds.unwrap_or(((-90.0, -180.0), (90.0, 180.0)));
         let rows: Vec<WhereRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {WHERE_COLUMNS} FROM {WHERES}
@@ -431,7 +455,7 @@ impl Geo {
         let rows = self.with_their_things(Some(viewer), rows).await?;
         let wheres = rows
             .into_iter()
-            .filter(|row| row.may_be_had(Some(viewer), &live))
+            .filter(|row| row.may_be_had(Some(viewer), &kept))
             .map(|row| row.shown_to(Some(viewer)))
             .collect();
         Ok(Found { wheres, next })
@@ -440,7 +464,7 @@ impl Geo {
     /// The recaps of these friends that `viewer` may have right now: the
     /// entries that show them exist for the viewer only then.
     pub async fn recaps_seen(&self, viewer: Uuid, owners: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.seen_live(viewer, owners).await?.into_iter().unzip();
+        let (seen, since): (Vec<Uuid>, Vec<DateTime<Utc>>) = self.kept(viewer, owners).await?.into_iter().unzip();
         if seen.is_empty() {
             return Ok(Vec::new());
         }
@@ -507,15 +531,14 @@ impl Geo {
             return Ok(friends.to_vec());
         }
         let ctx = self.ctx_of(row.owner_id).await?;
-        let state = self.load_state(row.owner_id).await?;
-        let (pin, now) = (state.as_ref().map(|state| &state.pin), Utc::now());
+        let now = Utc::now();
         let since = graph::friends_since_many(&self.core, row.owner_id, friends).await?;
         Ok(friends
             .iter()
             .copied()
             .filter(|friend| {
                 since.get(friend).is_some_and(|since| row.was_seen_by(*friend, *since))
-                    && visibility::has_live_pin(&ctx, pin, *friend, now)
+                    && visibility::keeps_past(&ctx, *friend, now)
             })
             .collect())
     }

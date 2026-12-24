@@ -23,9 +23,8 @@
 //!   stays live (online halo, status), exactly like a phone that stopped
 //!   reporting. Everything asked on the viewer's behalf afterwards (distance
 //!   on a profile, directions, a trip towards the person) is answered from
-//!   that copy, as it would be for a stale pin; and what the viewer saw the
-//!   person post before stays on their map as long as it would under a stale
-//!   pin ([`has_live_pin`]).
+//!   that copy, as it would be for a stale pin; and what the viewer saw of
+//!   the person before stays theirs, as it does then ([`keeps_past`]).
 //! - An active **SOS** shows the people it alerted the precise, live pin with
 //!   nothing withheld, whatever the ghost rules say.
 //!
@@ -112,7 +111,7 @@ pub enum Sight<'a> {
         sos: bool,
     },
     Blurred,
-    /// The copy made when freezing began (`None`: nothing was known then).
+    /// The copy made when freezing began (`None`: the viewer is shown nothing).
     Frozen(Option<&'a FrozenPin>),
 }
 
@@ -332,19 +331,15 @@ pub fn friend_view(env: &ViewEnv<'_>, subject: &Subject<'_>, viewer: Viewer) -> 
         Sight::Blurred => Some(blurred_view(env, subject, subject.pin?, viewer)),
         Sight::Frozen(frozen) => {
             let frozen = frozen?;
+            let pin = frozen.pin.as_ref()?;
             // Rendered exactly as it was shown before freezing. No weather and
             // no trip: both would be news about the present.
-            let stale = Subject {
-                id: subject.id,
-                pin: Some(&frozen.pin),
-                ctx: subject.ctx,
-                online: subject.online,
-                weather: None,
-            };
+            let stale =
+                Subject { id: subject.id, pin: Some(pin), ctx: subject.ctx, online: subject.online, weather: None };
             let mut view = if frozen.base == BLURRED {
-                blurred_view(env, &stale, &frozen.pin, viewer)
+                blurred_view(env, &stale, pin, viewer)
             } else {
-                precise_view(env, &stale, &frozen.pin, friend)
+                precise_view(env, &stale, pin, friend)
             };
             view.trip_id.clear();
             Some(view)
@@ -396,9 +391,10 @@ pub fn seen_pin(env: &ViewEnv<'_>, subject: &Subject<'_>, viewer: Uuid) -> Optio
     match sight(subject.ctx, viewer, env.now) {
         Sight::Precise { .. } => subject.pin.map(|pin| SeenPin { position: pin.position(), sharing: pin.sharing }),
         Sight::Blurred => subject.pin.map(|pin| SeenPin { position: stand_in(pin), sharing: pin.sharing }),
-        Sight::Frozen(copy) => copy.map(|copy| SeenPin {
-            position: if copy.base == BLURRED { stand_in(&copy.pin) } else { copy.pin.position() },
-            sharing: copy.pin.sharing,
+        Sight::Frozen(copy) => copy.and_then(|copy| {
+            let pin = copy.pin.as_ref()?;
+            let position = if copy.base == BLURRED { stand_in(pin) } else { pin.position() };
+            Some(SeenPin { position, sharing: pin.sharing })
         }),
     }
 }
@@ -416,37 +412,20 @@ pub fn is_live(pin: &Pin, now: DateTime<Utc>) -> bool {
     pin.sharing && now.timestamp_millis() - pin.recorded_ms <= LIVE_WINDOW.num_milliseconds()
 }
 
-/// The precise pin `viewer` has of the subject: the true one while they see
-/// it, and under FROZEN the copy they were left with, if that was precise.
+/// Whether `viewer` keeps what they saw of the subject's past: where the
+/// subject was when they posted, stayed or checked in while `viewer` saw them
+/// ([`crate::wheres`]). The subject takes it away by blurring, and a minor by
+/// showing nothing; a freeze and a silent phone take nothing. The two must not
+/// differ, and nothing the person does after freezing changes the answer.
 /// Callers make sure the two are friends.
-fn precise_pin<'a>(ctx: &'a OwnerCtx, pin: Option<&'a Pin>, viewer: Uuid, now: DateTime<Utc>) -> Option<&'a Pin> {
-    if !ctx.active {
-        return None;
-    }
-    match sight(ctx, viewer, now) {
-        Sight::Precise { .. } => pin,
-        Sight::Frozen(Some(copy)) if copy.base == PRECISE => Some(&copy.pin),
-        _ => None,
-    }
-}
-
-/// Whether `viewer` has the subject's precise pin on their map, and it is
-/// live: the condition for still being shown where the subject was when they
-/// posted something that the viewer saw them post ([`crate::wheres`]). A
-/// frozen pin counts until it is as old as any pin that is not live: a person
-/// who freezes looks like one whose phone stopped reporting, whose things
-/// leave the map with the pin's last freshness and not at that moment.
-/// Nothing the person does after freezing changes the answer.
-pub fn has_live_pin(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
-    precise_pin(ctx, pin, viewer, now).is_some_and(|pin| is_live(pin, now))
-}
-
-/// Whether `viewer` openly lost the subject's precise pin (blurred, paused,
-/// off the map), so that what they have of the subject's happenings may be
-/// said to be gone. Not when it is only frozen, and not when it is old
-/// either: then nothing may be said, since that is what gives a freeze away.
-pub fn lost_precise_pin(ctx: &OwnerCtx, pin: Option<&Pin>, viewer: Uuid, now: DateTime<Utc>) -> bool {
-    !precise_pin(ctx, pin, viewer, now).is_some_and(|pin| pin.sharing)
+pub fn keeps_past(ctx: &OwnerCtx, viewer: Uuid, now: DateTime<Utc>) -> bool {
+    ctx.active
+        && match sight(ctx, viewer, now) {
+            Sight::Precise { .. } => true,
+            // It goes on for whoever saw the subject precisely until then.
+            Sight::Frozen(copy) => copy.is_some_and(|copy| copy.base == PRECISE),
+            Sight::Blurred => false,
+        }
 }
 
 /// The friends who see someone's true, live position at one moment: the
@@ -686,8 +665,8 @@ pub(crate) mod tests {
         }
 
         fn ghost_everyone(&mut self, mode: GhostMode) {
-            let frozen =
-                (mode == GhostMode::GHOST_MODE_FROZEN).then(|| FrozenPin { pin: self.pin.clone(), base: PRECISE });
+            let frozen = (mode == GhostMode::GHOST_MODE_FROZEN)
+                .then(|| FrozenPin { pin: Some(self.pin.clone()), base: PRECISE });
             self.ctx.ghost.everyone = Some(rule(mode, frozen));
         }
     }
@@ -1046,7 +1025,7 @@ pub(crate) mod tests {
         world.ghost_everyone(GhostMode::GHOST_MODE_BLURRED);
         let before = world.seen().unwrap();
         world.ctx.ghost.everyone =
-            Some(rule(GhostMode::GHOST_MODE_FROZEN, Some(FrozenPin { pin: world.pin.clone(), base: BLURRED })));
+            Some(rule(GhostMode::GHOST_MODE_FROZEN, Some(FrozenPin { pin: Some(world.pin.clone()), base: BLURRED })));
         let later = noon() + Duration::hours(1);
         world.pin = pin_at(math::destination(HOME.0, HOME.1, 200.0, 15_000.0), later);
         let view = world.seen_at(later).unwrap();
@@ -1060,6 +1039,29 @@ pub(crate) mod tests {
         let mut world = World::new();
         world.ctx.ghost.everyone = Some(rule(GhostMode::GHOST_MODE_FROZEN, None));
         assert!(world.seen().is_none());
+    }
+
+    #[test]
+    fn only_hiding_takes_back_what_was_seen() {
+        let mut world = World::new();
+        let keeps = |world: &World, now| keeps_past(&world.ctx, world.viewer.id, now);
+        // However long the phone is silent.
+        assert!(keeps(&world, noon()) && keeps(&world, noon() + Duration::days(30)));
+        let copy = |base| Some(FrozenPin { pin: Some(world.pin.clone()), base });
+        let (precise, blurred) = (copy(PRECISE), copy(BLURRED));
+        for (mode, copy, kept) in [
+            (GhostMode::GHOST_MODE_FROZEN, precise, true),
+            (GhostMode::GHOST_MODE_FROZEN, blurred, false),
+            // The default a minor starts with.
+            (GhostMode::GHOST_MODE_FROZEN, None, false),
+            (GhostMode::GHOST_MODE_BLURRED, None, false),
+        ] {
+            world.ctx.ghost.everyone = Some(rule(mode, copy));
+            assert_eq!(keeps(&world, noon() + Duration::days(30)), kept, "{mode:?}");
+        }
+        world.ctx.ghost.everyone = None;
+        world.ctx.active = false;
+        assert!(!keeps(&world, noon()));
     }
 
     #[test]
@@ -1091,7 +1093,7 @@ pub(crate) mod tests {
             mode: FROZEN,
             since_ms: 0,
             until_ms: Some(until.timestamp_millis()),
-            frozen: Some(FrozenPin { pin: world.pin.clone(), base: PRECISE }),
+            frozen: Some(FrozenPin { pin: Some(world.pin.clone()), base: PRECISE }),
             hidden_since_ms: 0,
         });
         let moved = math::destination(HOME.0, HOME.1, 0.0, 3000.0);
@@ -1313,7 +1315,7 @@ pub(crate) mod tests {
         // Frozen while blurred: the stand-in of the copy.
         let mut world = World::new();
         world.ctx.ghost.everyone =
-            Some(rule(GhostMode::GHOST_MODE_FROZEN, Some(FrozenPin { pin: world.pin.clone(), base: BLURRED })));
+            Some(rule(GhostMode::GHOST_MODE_FROZEN, Some(FrozenPin { pin: Some(world.pin.clone()), base: BLURRED })));
         let expected = blur(&test_mac, world.owner, world.viewer.id, HOME);
         world.pin = pin_at(math::destination(HOME.0, HOME.1, 60.0, 12_000.0), later);
         assert_eq!(seen_pin(&env(later), &world.subject(), world.viewer.id).unwrap().position, expected);

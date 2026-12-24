@@ -79,7 +79,7 @@ On time is up to the announcement plus the window (and an upload grace);
 | the owner | every own moment, every day, in full, with the location |
 | a friend (or close friend, by the moment's audience) | the owner's moment of the owner's day; never across a block, never of a suspended or deleted account; without the region, which says roughly where the owner is |
 | … without a live moment of their own day | the same, **locked**: pictures as ThumbHash and colour only, no caption, location or reactions; a deleted own moment locks again, and so does a prompt on its way to the viewer |
-| … unlocked | everything; the location only if they have the owner's precise live pin now and saw them when it was taken, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
+| … unlocked | everything; the location only if they saw the owner precisely when it was taken and the owner does not hide from them now, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
 | anyone else | nothing (`MOMENT_NOT_FOUND`, as for a moment that does not exist) |
 
 Reactions are listed without people on either side of a block with the viewer
@@ -100,7 +100,7 @@ owner's date and hour when it was posted, so several of one hour stack.
 | Viewer | Sees |
 |---|---|
 | the owner | every own vlog, day by day (`ListMyVlogs`, `GetVlogCalendar`), with the location, the audience and the circle |
-| a friend in the vlog's audience (friends, close friends, or the members of one circle of the owner who are friends) | the vlog for 24 hours after it was posted; never across a block, never of a suspended or deleted account; the location only while they have the owner's precise live pin; never which circle |
+| a friend in the vlog's audience (friends, close friends, or the members of one circle of the owner who are friends) | the vlog for 24 hours after it was posted; never across a block, never of a suspended or deleted account; the location by the same rule as a moment's; never which circle |
 | anyone else | nothing (`VLOG_NOT_FOUND`) |
 
 Replies are the shared comments on `SUBJECT_TYPE_VLOG`. A vlog shown to someone
