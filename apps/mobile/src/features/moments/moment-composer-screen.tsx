@@ -397,6 +397,7 @@ function MomentComposer() {
         </Text>
         <View className="flex-row gap-3">
           <PhotoSlot
+            testID="moment-photo-back"
             label={t("card.back")}
             action={photos.back ? t("camera.retake") : t("camera.shoot")}
             photo={photos.back}
@@ -404,6 +405,7 @@ function MomentComposer() {
             onPress={() => setCameraFor("back")}
           />
           <PhotoSlot
+            testID="moment-photo-front"
             label={t("card.front")}
             action={photos.front ? t("camera.retake") : t("camera.shoot")}
             photo={photos.front}
@@ -511,12 +513,14 @@ function MomentComposer() {
 }
 
 function PhotoSlot({
+  testID,
   label,
   action,
   photo,
   disabled = false,
   onPress,
 }: {
+  testID: string;
   label: string;
   action: string;
   photo?: CapturedPhoto;
@@ -528,6 +532,7 @@ function PhotoSlot({
     <View className="flex-1 gap-2">
       <Text className="px-1 text-xs font-black text-ink-soft">{label}</Text>
       <Pressable
+        testID={testID}
         accessibilityRole="button"
         accessibilityLabel={action}
         disabled={disabled}

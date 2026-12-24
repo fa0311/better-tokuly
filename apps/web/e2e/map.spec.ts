@@ -1,5 +1,6 @@
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
-import { postMoment, promptReached } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
   type Account,

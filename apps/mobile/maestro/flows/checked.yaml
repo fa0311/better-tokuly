@@ -1,0 +1,102 @@
+appId: app.tokuly.mobile
+name: A stamp, a video's new file and a moment say that they are being checked, and go on after it
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# Needs the stand-in for the server's screening between the app and the server (its header says how):
+#   node apps/mobile/maestro/checked.mjs http://localhost:53000 58096
+#   maestro test maestro/flows/checked.yaml --env SERVER=… --env CHECKED=http://localhost:58096
+# Elsewhere (CI's stack) nothing is checked, and the flow ends here.
+- runScript: ../scripts/checked.js
+- runFlow:
+    when:
+      true: ${output.run == 'yes'}
+    commands:
+      - addMedia:
+          - "../fixtures/short.mp4"
+          - "../fixtures/story.jpg"
+      - runFlow: ../subflows/launch.yaml
+      - tapOn: { id: "welcome-sign-in" }
+      - runFlow:
+          file: ../subflows/sign-in.yaml
+          env:
+            ACCOUNT: ${output.me}
+
+      # A stamp from a photo: in the pack's own place for the one on its way.
+      - openLink: "tokuly://stamps/studio/${output.packId}"
+      - extendedWaitUntil:
+          visible: { id: "studio-pack" }
+          timeout: 15000
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: waiting } }
+      - runFlow:
+          file: ../subflows/tap-in-view.yaml
+          env: { ID: studio-add }
+      - tapOn: { id: "sheet-photos" }
+      - runFlow: ../subflows/add-from-library.yaml
+      - extendedWaitUntil:
+          visible: { id: "upload-veil-checking" }
+          timeout: 30000
+      - takeScreenshot: 90-checked-stamp
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: none } }
+      - extendedWaitUntil:
+          visible: { id: "studio-stamps" }
+          timeout: 15000
+      - assertNotVisible: { id: "upload-veil-checking" }
+      - takeScreenshot: 91-checked-stamp-added
+
+      # A new file for a video that is out.
+      - openLink: "tokuly://studio"
+      - extendedWaitUntil:
+          visible: { id: "studio-upload" }
+          timeout: 15000
+      - tapOn: { id: "studio-upload" }
+      - tapOn: { id: "upload-pick" }
+      - runFlow: ../subflows/add-from-library.yaml
+      - extendedWaitUntil:
+          visible: { id: "upload-file" }
+          timeout: 15000
+      - tapOn: { id: "upload-title" }
+      - inputText: ${output.title}
+      - hideKeyboard
+      - tapOn: { id: "upload-publish" }
+      - extendedWaitUntil:
+          visible: { id: "editor-player" }
+          timeout: 180000
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: waiting } }
+      - runFlow:
+          file: ../subflows/tap-in-view.yaml
+          env: { ID: replace-pick }
+      - runFlow: ../subflows/add-from-library.yaml
+      - tapOn: { id: "confirm-ok" }
+      - extendedWaitUntil:
+          visible: { id: "replace-processing" }
+          timeout: 60000
+      - extendedWaitUntil:
+          visible: "(確認中だよ|Being checked)"
+          timeout: 60000
+      - takeScreenshot: 92-checked-new-file
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: none } }
+
+      # A moment: the day's prompt has to reach the account first.
+      - runScript: { file: ../scripts/checked-set.js, env: { PROMPT: "${output.meId}" } }
+      - openLink: "tokuly://moments"
+      - extendedWaitUntil:
+          visible: { id: "moment-composer" }
+          timeout: 15000
+      - tapOn: { id: "moment-photo-back" }
+      - runFlow: ../subflows/moment-photo.yaml
+      # The other camera opens by itself.
+      - runFlow: ../subflows/moment-photo.yaml
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: waiting } }
+      - runFlow:
+          file: ../subflows/tap-in-view.yaml
+          env: { ID: moment-post }
+      - extendedWaitUntil:
+          visible: "(確認中|Being checked)"
+          timeout: 30000
+      - takeScreenshot: 93-checked-moment
+      - runScript: { file: ../scripts/checked-set.js, env: { CHECK: none } }
+      - extendedWaitUntil:
+          visible: "(今日の瞬間をシェアしたよ！|You shared today's moment!)"
+          timeout: 30000
+      - takeScreenshot: 94-checked-moment-posted

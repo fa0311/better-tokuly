@@ -2,7 +2,8 @@ import { createECDH, randomBytes } from "node:crypto";
 import { fromBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { notify } from "@tokuly/api";
-import { postMoment, promptReached } from "./moments";
+import { promptReached } from "./moment-prompt";
+import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
 import {
   type Account,

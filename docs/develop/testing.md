@@ -136,6 +136,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   reach that emulator without being told which.
 - Flows screenshot each main screen into the run's `--test-output-dir`
   (`apps/mobile/maestro/screenshots` with `pnpm e2e`, the `mobile-screenshots` artifact in CI).
+- Nothing is screened where flows run, so nothing waits to be checked. `flows/checked.yaml` sees "being
+  checked" with `maestro/checked.mjs` between the app and the server (its header says how), and passes
+  without doing anything elsewhere.
 - What a flow cannot do is covered by component tests: the emulator has no camera (pictures are
   put in its library; the camera screen has a component test), and a flow's script cannot upload
   a video (playback is a component test of the watch screen).

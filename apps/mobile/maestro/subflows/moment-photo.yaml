@@ -1,0 +1,17 @@
+appId: app.tokuly.mobile
+name: One side of a moment, with the camera or, where there is none, from the library
+---
+- extendedWaitUntil:
+    visible: "(写真をえらぶ|Choose a photo|まずは外カメ！|Back camera first!|つぎは内カメで自分！|Now the front camera, you!)"
+    timeout: 15000
+- runFlow:
+    when:
+      visible: { id: "camera-shutter" }
+    commands:
+      - tapOn: { id: "camera-shutter" }
+- runFlow:
+    when:
+      visible: "(写真をえらぶ|Choose a photo)"
+    commands:
+      - tapOn: "(写真をえらぶ|Choose a photo)"
+      - runFlow: add-from-library.yaml
