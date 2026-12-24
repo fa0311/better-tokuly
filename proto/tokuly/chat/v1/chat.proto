@@ -1701,8 +1701,9 @@ service AssistService {
   // The caller's answer to whether other people's reply suggestions and
   // translations, and Tokuly Bot's answers to them, may send the caller's
   // messages (what they wrote into shared plans and as instructions for the
-  // bot included), and what the caller shows those people in the app (their
-  // timetable, their place on the map, with their name) to an AI service: the
+  // bot included), what the caller shows those people in the app (their
+  // timetable, their pin on the map and what they are doing there, with their
+  // name), and the places the caller made on the map, to an AI service: the
   // server's or one those people chose. One answer per person, whoever asks
   // and wherever it goes; kept with its time and the question's wording.
   // Errors: AI_QUESTION_OUTDATED (a yes to a `wording` that is not today's;
@@ -1942,9 +1943,9 @@ message RemoveOwnApiKeyResponse {
 message SetAiMessageConsentRequest {
   bool allow = 1;
   // Which wording of the question the caller was shown, kept with the
-  // answer. Now 3 (1 was the switch from before answers were recorded, 2 named
-  // messages and plans only). It is raised when the question comes to name
-  // something more.
+  // answer. Now 4 (1 was the switch from before answers were recorded, 2 named
+  // messages and plans only, 3 also the timetable and where the caller is). It
+  // is raised when the question comes to name something more.
   int32 wording = 2;
 }
 
@@ -1973,7 +1974,7 @@ message SetBotEnabledRequest {
   // use, there. Unset: only the switch changes.
   AssistRecipient agreed_recipient = 2;
   // With `agreed_recipient`: which wording of the question the caller was
-  // shown, kept with the agreement. Now 2. It is raised when the bot comes to
+  // shown, kept with the agreement. Now 3. It is raised when the bot comes to
   // send something the question did not name; any other one, or none, is refused
   // (AI_RECIPIENT_NOT_AGREED).
   int32 agreed_wording = 3;

@@ -86,7 +86,7 @@ it("asks until there is an answer, and is a switch from then on", async () => {
   expect(find("ai-message-use")?.textContent).toContain("aiConsent.question");
   expect(host.querySelector('[role="switch"]')).toBeNull();
   await press("aiConsent.yes");
-  expect(asked).toEqual([{ allow: true, wording: 3 }]);
+  expect(asked).toEqual([{ allow: true, wording: 4 }]);
   expect(find("ai-message-use")).toBeNull();
   expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
 });
@@ -104,7 +104,7 @@ it("asks in a conversation only where the server says so, and not after an answe
   expect(find("question")).not.toBeNull();
   await show(<AiLeftOutBanner conversation={conversation(true)} />);
   await press("aiConsent.no");
-  expect(asked).toEqual([{ allow: false, wording: 3 }]);
+  expect(asked).toEqual([{ allow: false, wording: 4 }]);
   expect(find("ai-left-out")).toBeNull();
   expect(find("question")).toBeNull();
 });

@@ -4,7 +4,7 @@ import { aiMessageUseAnswer, asksAiMessageUse, chatKeys, putAnswer } from "@toku
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Skeleton } from "#/components/page";
@@ -142,11 +142,14 @@ export function AiLeftOutBanner({ conversation }: { conversation: chat.Conversat
         </Pressable>
       )}
       <Sheet visible={open} onClose={close} dismissible={!busy} testID="ai-left-out-question">
-        <View className="gap-3 px-3 pt-2 pb-1">
+        <View className="shrink gap-3 px-3 pt-2 pb-1">
           <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
             {t("aiConsent.leftOut")}
           </Text>
-          <Text className="text-sm leading-5 text-ink-soft">{t("aiConsent.question")}</Text>
+          {/* The answers stay in reach on a small phone or with large text. */}
+          <ScrollView className="shrink grow-0">
+            <Text className="text-sm leading-5 text-ink-soft">{t("aiConsent.question")}</Text>
+          </ScrollView>
           {choice("yes", () => answer.write(true))}
           {choice("no", () => answer.write(false))}
           {choice("notNow", () => putOff.write(conversation.id))}

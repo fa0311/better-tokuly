@@ -27,7 +27,7 @@ use buffa::Enumeration as _;
 use rig_core::{
     message::ToolName,
     schemars::JsonSchema,
-    tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput, args_schema},
+    tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput, args_schema, decode_args},
 };
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
@@ -88,7 +88,7 @@ impl<L: BotLookup> AnyLookup for L {
     }
 
     async fn look_up(&self, asker: Uuid, arguments: Value) -> Result<Found, ToolExecutionError> {
-        let arguments = serde_json::from_value(arguments).map_err(|e| {
+        let arguments = decode_args(&arguments).map_err(|e| {
             ToolExecutionError::new(ToolErrorKind::InvalidArgs, format!("the arguments do not fit: {e}"))
         })?;
         BotLookup::look_up(self, asker, arguments).await.map_err(|e| failed(BotLookup::name(self), &e))
