@@ -316,6 +316,13 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://yet-another-react-lightbox.com/",
           "MIT",
         ),
+        library("zxcvbn-ts", "@zxcvbn-ts/core", "https://github.com/zxcvbn-ts/zxcvbn", "MIT"),
+        library(
+          "zxcvbn-ts common words",
+          "@zxcvbn-ts/language-common",
+          "https://github.com/zxcvbn-ts/zxcvbn",
+          "MIT",
+        ),
         library("Zustand", "zustand", "https://github.com/pmndrs/zustand", "MIT"),
       ],
     },
