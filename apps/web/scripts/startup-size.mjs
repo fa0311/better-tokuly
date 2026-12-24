@@ -117,6 +117,9 @@
  * without friends among them: a strip that loaded later would move what stands above it. The frame
  * does not carry it. With them and with the cards of plans, events and gatherings (#2227) the map is at
  * 1102.5 kB; its budget is the next 5 kB: 1105 kB.
+ * Vlogs on the map (#2346), friends on the map shared with the app (#2405) and the field's message
+ * line (#2400) brought the map to 1105.2 kB on main, over that budget, because the quick checks are not
+ * waited for. What the web keeps on disk (#1597) adds 1.4 kB. Its budget is the next 5 kB: 1110 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
