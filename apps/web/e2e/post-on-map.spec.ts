@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import { type Account, befriend, createAccount, expect, make, rpc, test } from "./support";
 
 /** A post leads to its spot on the map, and its card there has the post's own actions. */
 
@@ -184,4 +184,38 @@ test("the card of a link to it leads to the map too, and nothing in it moves for
   expect(Math.abs(outer!.x + outer!.width - (inner!.x + inner!.width))).toBeLessThanOrEqual(1);
   await onMap.click();
   await expect(card(page)).toContainText("ソラマチ", { timeout: 30_000 });
+});
+
+test("a note goes where its author is as they write, not where the last map left them", async ({
+  page,
+  context,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  await agreeToRules(request, me);
+  await page.goto("/map");
+  const pin = page.getByTestId("own-pin");
+  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
+  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
+  if (await turnOn.isVisible()) await turnOn.click();
+  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await page.goto("/notes?tab=home");
+  await context.setGeolocation({ latitude: SPOT.lat, longitude: SPOT.lng, accuracy: 10 });
+
+  const told = page.waitForResponse((answer) => answer.url().includes("ReportLocations"));
+  await make(page, "ノートを書く");
+  await told;
+  const composer = page.getByTestId("composer");
+  await composer.getByRole("textbox", { name: "今何してる？" }).fill("ここにいるよ");
+  await expect(page.getByTestId("on-the-map").getByRole("switch")).toBeChecked();
+  await page.getByRole("dialog").getByRole("button", { name: "ノートする" }).click();
+  await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
+
+  const { happenings } = await rpc<{
+    happenings: { activity: { where: { point: { lat: number; lng: number } } } }[];
+  }>(request, "tokuly.feed.v1.HappeningService/ListHappenings", {}, me);
+  const point = happenings[0]?.activity.where.point;
+  expect(point?.lat).toBeCloseTo(SPOT.lat, 3);
+  expect(point?.lng).toBeCloseTo(SPOT.lng, 3);
 });

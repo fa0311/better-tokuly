@@ -293,7 +293,10 @@ has the same switch, `OnTheMapSwitch`, right above its post button (`features/se
 It is absent while the setting `share_posts_on_map` is off, and starts on, but off while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
 the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
 fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
-says why.
+says why. While a composer is open the client
+takes one fix as it opens and one a minute and sends it (`postingFixQuery` with each client's `reportFreshFix`), then
+asks again: what is posted goes where the author is now, not where the last map left them. Only a device that already
+shares does so; it never prompts.
 
 **A trip's recap opens as its way** (`RecapSheet` and `RecapLayer` on the web, `RecapPanel` and `RecapLayer` in the
 app): the map goes to it and draws the route the activity carries (`Happening.way`; the server has already cut it where
