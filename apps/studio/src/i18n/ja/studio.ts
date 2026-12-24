@@ -132,6 +132,9 @@ export default {
   chat: {
     unpin: "固定をはずす",
     unpinned: "固定をはずしたよ",
+    openWindow: "チャットを別のウィンドウで開く",
+    closeWindow: "チャットのウィンドウを閉じる",
+    windowRefused: "ウィンドウを開けなかったよ。もう一度ためしてね。",
   },
   confirm: {
     yes: "はい",

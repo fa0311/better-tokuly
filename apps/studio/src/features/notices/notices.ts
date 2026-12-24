@@ -4,6 +4,7 @@ import type { ServerFrame } from "@tokuly/realtime";
 import { storedMark } from "#/lib/desktop";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { studioHasFocus } from "#/lib/second-window";
 
 /**
  * The system's notifications of the Studio: what happens to the streamer while its window is
@@ -97,10 +98,10 @@ export class Restful {
   }
 }
 
-/** Tells what happens while the window does not have the focus. Returns the unsubscribe. */
+/** Tells what happens while the Studio does not have the focus. Returns the unsubscribe. */
 export function followNotices(): () => void {
   const restful = new Restful(({ title, body }) => {
-    if (noticesOn() && !document.hasFocus()) new Notification(title, { body });
+    if (noticesOn() && !studioHasFocus()) new Notification(title, { body });
   });
   return realtime.onFrame((frame) => {
     const notice = noticeOf(frame);
