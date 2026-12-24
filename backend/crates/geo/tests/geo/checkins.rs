@@ -274,8 +274,10 @@ async fn a_check_in_during_a_freeze_does_not_put_the_stay_on_the_card() {
         .unwrap();
     assert_eq!(visits, 1, "the check-in belongs to the stay");
     let number = async |reader| {
-        let card: GetPlaceResponse =
-            ctx.places("GetPlace", reader, &GetPlaceRequest { place_id: cafe.clone(), ..Default::default() }).await.unwrap();
+        let card: GetPlaceResponse = ctx
+            .places("GetPlace", reader, &GetPlaceRequest { place_id: cafe.clone(), ..Default::default() })
+            .await
+            .unwrap();
         card.total_visit_count
     };
     assert_eq!((number(&aoi).await, number(&mio).await, number(&ren).await), (1, 1, 0));

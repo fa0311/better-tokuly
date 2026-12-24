@@ -310,7 +310,10 @@ mod tests {
             path: "/map?friend=aoi".into(),
         });
         let data = notification_data(&request);
-        assert_eq!((data["title"]["en"].as_str(), data["path"].as_str()), (Some("Aoi checked in"), Some("/map?friend=aoi")));
+        assert_eq!(
+            (data["title"]["en"].as_str(), data["path"].as_str()),
+            (Some("Aoi checked in"), Some("/map?friend=aoi"))
+        );
         assert!(!data.to_string().to_lowercase().contains("mocha"), "{data}");
     }
 }
