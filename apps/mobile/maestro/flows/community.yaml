@@ -29,10 +29,15 @@ env:
 - takeScreenshot: 31-communities-find
 - tapOn: { id: "${'community-' + output.handle}" }
 
-# A public community's board is open to read; joining is one tap.
+# A public community's board is open to read (its threads are below the fold); joining is one tap.
 - extendedWaitUntil:
-    visible: { id: "${'thread-' + output.thread}" }
+    visible: { id: "community-join" }
     timeout: 15000
+- scrollUntilVisible:
+    element: { id: "${'thread-' + output.thread}" }
+- scrollUntilVisible:
+    element: { id: "community-join" }
+    direction: UP
 - tapOn: { id: "community-join" }
 - extendedWaitUntil:
     visible: { id: "community-joined" }
