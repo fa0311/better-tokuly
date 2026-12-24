@@ -42,6 +42,31 @@ async fn an_update_replaces_the_document() {
     assert_eq!(found.hits[0].title, after);
 }
 
+/// Two transactions about one document that cross: the version is that of the
+/// commit, so the one that wrote its event first and committed last wins.
+#[tokio::test]
+async fn the_change_that_committed_last_is_the_document() {
+    let ctx = start().await;
+    let word = unique("commit");
+    let video = doc("video", None, &word);
+    let payload = |change| serde_json::to_value(change).unwrap();
+    let [upsert, delete] = ctx
+        .app
+        .crossing(
+            tokuly_core::events::Key::of("subject", video.id),
+            (SEARCH_TOPIC, payload(upsert_of(&video))),
+            (SEARCH_TOPIC, payload(removal_of("video", video.id))),
+        )
+        .await;
+    assert!(!upsert.data["doc"].is_null(), "the document was stored first");
+    // The last time is the redrive of the older one.
+    for event in [upsert.clone(), delete, upsert] {
+        ctx.deliver(event).await;
+    }
+    ctx.flush().await;
+    assert!(ctx.find(None, &word).await.hits.is_empty(), "an unindexed document stays away");
+}
+
 #[tokio::test]
 async fn a_delete_never_loses_to_an_older_upsert() {
     let ctx = start().await;

@@ -1,11 +1,13 @@
 //! The document registry (`search_documents`): what the indexes should hold.
 //!
 //! Every change carries a version, the ID of the event that caused it. IDs
-//! are UUIDv7, so comparing them compares time; a change is applied only if
-//! its version is newer than the stored one. That single rule makes the
-//! consumer idempotent (a redelivery has the stored version) and keeps the
-//! order per document (a delete leaves a tombstone, so an older upsert
-//! arriving later is recognized and dropped).
+//! are UUIDv7 made while the event's transaction commits, so comparing them
+//! compares the commits; a change is applied only if its version is newer
+//! than the stored one. That single rule makes the consumer idempotent (a
+//! redelivery has the stored version) and keeps the order per document where
+//! the events do not: between keys, and for one that was redriven (a delete
+//! leaves a tombstone, so an older upsert arriving later is recognized and
+//! dropped).
 //!
 //! A row is pending when `generation > synced_generation`; the indexer
 //! ([`crate::indexer`]) writes pending rows to Meilisearch. Storing a
