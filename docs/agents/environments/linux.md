@@ -99,7 +99,9 @@ Copy this section into each delegate's brief.
   twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
   pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
   after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
-  of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed). Do not `git pull` or switch
+  of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed).
+  After a change of the lockfile it also restarts the shared Metro, whose bundle would otherwise hold a
+  package twice. Do not `git pull` or switch
   branches in the main checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
 - The emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.

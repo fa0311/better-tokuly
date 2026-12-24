@@ -1,19 +1,21 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, type geo, type social, toMillis } from "@tokuly/api";
+import type { common, geo, social } from "@tokuly/api";
 import {
   activeSosQuery,
   activeTripsQuery,
   gatheringsQuery,
   geoEventTold,
+  keepSnapshots,
   liveSharesQuery,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
   nextGhostEnd,
   placeAlertsQuery,
+  readPositions,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { noteServerTime, serverNow } from "@tokuly/core/server/clock";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
@@ -156,30 +158,13 @@ function applySocialEvent(
       void queryClient.invalidateQueries({ queryKey: ["social", "bumps"] });
       break;
     }
-    case "mapView":
-      queryClient.setQueryData<social.GetMapViewsResponse>(mapKeys.mapViews, (current) =>
-        current ? { ...current, viewerCount: event.value.viewerCount24h } : current,
-      );
-      void queryClient.invalidateQueries({ queryKey: mapKeys.mapViews });
-      break;
-    case "friendRequestAccepted":
-      void queryClient.invalidateQueries({ queryKey: mapKeys.friends });
-      break;
     default:
       break;
   }
 }
 
-/** Reads where every friend is into the store, unless whoever asked is gone by then. */
-async function readPositions(cancelled: () => boolean): Promise<true> {
-  const ticket = useLocations.getState().askSnapshot();
-  const response = await locationClient().listFriendLocations({});
-  if (!cancelled()) {
-    noteServerTime(toMillis(response.serverTime));
-    useLocations.getState().setSnapshot(response, ticket);
-  }
-  return true;
-}
+const readFriendPositions = (cancelled: () => boolean) =>
+  readPositions(locationClient, useLocations.getState(), cancelled);
 
 /**
  * Where friends are, for a screen without the map that offers the way to one: read once for all who
@@ -189,35 +174,29 @@ export const useFriendPositions = (enabled: boolean) =>
   useQuery({
     enabled,
     queryKey: mapKeys.positions,
-    queryFn: ({ signal }) => readPositions(() => signal.aborted),
+    queryFn: async ({ signal }) => {
+      await readFriendPositions(() => signal.aborted);
+      return true;
+    },
     staleTime: 60_000,
   });
 
 /**
  * Keeps everything the map shows in step with the server: one snapshot when
  * the connection (re)establishes, then the events pushed over the realtime
- * connection — pins, gatherings, trips, alerts, SOS, and the things friends
- * throw at each other.
+ * connection — gatherings, trips, alerts, SOS, and the things friends throw at
+ * each other (friends' pins: `./friend-positions.ts`, on every page).
  */
 export function useMapSync(): void {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
   useEffect(() => {
     const client = realtime();
-    let cancelled = false;
-
-    // The live stream still delivers updates where this fails; the next reconnect retries.
-    const loadSnapshot = () => readPositions(() => cancelled).catch(() => {});
-
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames (a public share) belong to whoever subscribed.
       if (frame.body.case === "geo") applyGeoEvent(queryClient, frame.body.value, myId);
       else if (frame.body.case === "social")
         applySocialEvent(queryClient, frame.body.value.event, myId);
-      else if (frame.body.case === "presence")
-        useLocations.getState().setOnline(frame.body.value.userId, frame.body.value.online);
-      // Anything missed while disconnected is covered by a fresh look.
-      else if (frame.body.case === "welcome") void loadSnapshot();
     });
     // Pushed before the connection was up, or while it was down: an SOS must not wait for a refetch.
     const offWelcome = rereadOnWelcome(queryClient, client, [
@@ -227,15 +206,12 @@ export function useMapSync(): void {
       mapKeys.sos,
       mapKeys.alerts,
     ]);
-    // Friends' pins are pushed only while the app is in front: back, look again.
-    const offForeground = client.onForeground(() => void loadSnapshot());
     client.start();
-    void loadSnapshot();
+    const offSnapshots = keepSnapshots(client, readFriendPositions);
     return () => {
-      cancelled = true;
       offFrame();
       offWelcome();
-      offForeground();
+      offSnapshots();
     };
   }, [queryClient, myId]);
 }

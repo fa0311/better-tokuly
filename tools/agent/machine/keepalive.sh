@@ -267,9 +267,9 @@ while :; do
   else check infra 1; fi
 
   # The servers need the infrastructure, and are left alone while someone starts them (an agent's
-  # `dev.sh api`, or the refresh from CI).
+  # `dev.sh api`, a pull's `dev.sh metro`, or the refresh from CI).
   [ -n "$infra_down" ] && continue
-  if pgrep -f 'dev\.sh (api|web)( |$)|dev-api-from-ci' >/dev/null; then continue; fi
+  if pgrep -f 'dev\.sh (api|web|metro)( |$)|dev-api-from-ci' >/dev/null; then continue; fi
   api_up && ok=1 || ok=0
   check api "$ok" setsid -w "$DEV" api
   port_open "$P_WEB" && ok=1 || ok=0

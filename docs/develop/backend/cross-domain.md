@@ -397,7 +397,8 @@ core.rt.to_user(user_id, &event).await?;              // the same, but a failure
 
 The `notify_*` methods log a failed publish instead of returning it: a push is an optimization on top of
 committed state. A domain's first event message is added in three places that tests keep in step: the list
-at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/events.ts`.
+at `Event` in `realtime.proto`, `backend/crates/proto/src/events.rs` and `packages/realtime/src/`
+(`events.ts`, `schemas.ts`, `schemas.native.ts`).
 
 A topic's guard (`core.topic_guards`) runs when someone subscribes. When access may have ended (bans,
 removals, leaving, blocks, unfriending), end the subscriptions after the change is committed:

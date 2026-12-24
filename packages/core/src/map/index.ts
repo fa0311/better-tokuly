@@ -153,6 +153,14 @@ export {
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
 export { type FoundSubject, findSubject, type SubjectClients } from "./subject";
+export {
+  type FriendPositions,
+  friendsTold,
+  keepSnapshots,
+  type MapConnection,
+  type MapFrame,
+  readPositions,
+} from "./sync";
 export { travelTime } from "./travel";
 export {
   activeTripsQuery,
