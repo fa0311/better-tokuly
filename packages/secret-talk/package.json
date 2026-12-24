@@ -1,0 +1,36 @@
+{
+  "name": "@tokuly/secret-talk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Secret talks: the end-to-end encryption (MLS, RFC 9420) and what a device keeps of it, for the web and the phone app; the screens are each app's.",
+  "license": "MIT",
+  "sideEffects": false,
+  "exports": {
+    "./client": "./src/client.ts",
+    "./devices": "./src/devices.ts",
+    "./payload": "./src/payload.ts",
+    "./talks": "./src/talks.ts",
+    "./state": "./src/state.ts",
+    "./view": "./src/view.ts",
+    "./idb": "./src/idb.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "catalog:",
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@tokuly/api": "workspace:*",
+    "@tokuly/core": "workspace:*",
+    "ts-mls": "2.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "fake-indexeddb": "6.2.9",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

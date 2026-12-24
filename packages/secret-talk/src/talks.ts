@@ -1,0 +1,360 @@
+/**
+ * An account's secret talks on one device: the engine bound to the server's clients and to the
+ * app's store, and what the screens read of it. Each app makes one for the account signed in, with
+ * its own storage, and only when a secret talk is opened or changes: this file brings the
+ * cryptography with it.
+ */
+import { ConnectError, type chat, errorReason, fromDate } from "@tokuly/api";
+import type { ClientSource } from "@tokuly/core/query";
+import {
+  type Claimed,
+  type MessagePage,
+  type Plain,
+  type SecretApi,
+  SecretApiError,
+  SecretEngine,
+  type TalkDevices,
+  type WireMessage,
+} from "./engine";
+import type { Payload } from "./payload";
+import type { SecretState, TalkStatus } from "./state";
+import type { DeviceStore } from "./store";
+
+export interface TalksOptions {
+  /** The signed-in account. */
+  userId: string;
+  talks: ClientSource<typeof chat.SecretTalkService>;
+  messages: ClientSource<typeof chat.MessageService>;
+  openStore(): DeviceStore;
+  /** Runs work alone where several of the account's pages share the store. */
+  lock?: <T>(work: () => Promise<T>) => Promise<T>;
+  /** Changes the state the screens read. */
+  change(update: (state: SecretState) => Partial<SecretState>): void;
+  /** What a person is told who sends before the keys are there. */
+  notReady(): string;
+}
+
+/** How often a device that stays open looks after its KeyPackages. */
+const PREPARE_EVERY_MS = 24 * 3600 * 1000;
+
+/** Server errors as the engine reads them: by reason, the original's words kept. */
+async function call<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    const reason = errorReason(error);
+    if (reason) throw new SecretApiError(reason, error instanceof Error ? error.message : reason);
+    throw error;
+  }
+}
+
+function wire(message: chat.Message): WireMessage {
+  return {
+    id: message.id,
+    seq: Number(message.seq),
+    senderId: message.sender?.id ?? "",
+    clientId: message.clientId,
+    deleted: message.deleted,
+    encrypted: message.encrypted && {
+      ciphertext: message.encrypted.ciphertext,
+      epoch: Number(message.encrypted.epoch),
+      deviceId: message.encrypted.deviceId,
+      control: message.encrypted.control,
+    },
+  };
+}
+
+/** The server as the engine sees it; `sent` gets each stored message as the server answered. */
+function serverApi(
+  { talks, messages }: Pick<TalksOptions, "talks" | "messages">,
+  sent: Map<string, chat.Message>,
+): SecretApi {
+  return {
+    registerDevice: (signatureKey) =>
+      call(async () => (await talks().registerDevice({ signatureKey })).device?.id ?? ""),
+    listDevices: () => call(async () => (await talks().listDevices({})).devices.map((d) => d.id)),
+    uploadKeyPackages: (deviceId, keyPackages, replace) =>
+      call(
+        async () =>
+          (
+            await talks().uploadKeyPackages({
+              deviceId,
+              keyPackages: keyPackages.map(({ keyPackage, expiresAt }) => ({
+                keyPackage,
+                expiresAt: fromDate(new Date(expiresAt)),
+              })),
+              replace,
+            })
+          ).keyPackageIds,
+      ),
+    getGroup: (conversationId) =>
+      call(async () => {
+        const group = await talks().getGroup({ conversationId });
+        return {
+          epoch: Number(group.epoch),
+          open: group.open,
+          devices: group.devices.map((d) => ({
+            deviceId: d.deviceId,
+            userId: d.userId,
+            signatureKey: d.signatureKey,
+            addable: d.addable,
+          })),
+        };
+      }),
+    listDeviceKeys: (conversationId, deviceIds) =>
+      call(async () =>
+        (await talks().listDeviceKeys({ conversationId, deviceIds })).keys.map((key) => ({
+          deviceId: key.deviceId,
+          userId: key.userId,
+          signatureKey: key.signatureKey,
+        })),
+      ),
+    claimKeyPackages: (conversationId, deviceId, deviceIds) =>
+      call(async () =>
+        (await talks().claimKeyPackages({ conversationId, deviceId, deviceIds })).keyPackages.map(
+          (kp): Claimed => ({
+            deviceId: kp.deviceId,
+            keyPackageId: kp.keyPackageId,
+            keyPackage: kp.keyPackage,
+          }),
+        ),
+      ),
+    commit: (conversationId, deviceId, epoch, commit, welcomes) =>
+      call(async () =>
+        Number(
+          (
+            await talks().commit({
+              conversationId,
+              deviceId,
+              epoch: BigInt(epoch),
+              commit,
+              welcomes,
+            })
+          ).epoch,
+        ),
+      ),
+    reportEpoch: (conversationId, deviceId, epoch) =>
+      call(async () => {
+        await talks().reportEpoch({ conversationId, deviceId, epoch: BigInt(epoch) });
+      }),
+    listCommits: (conversationId, fromEpoch) =>
+      call(async () =>
+        (await talks().listCommits({ conversationId, fromEpoch: BigInt(fromEpoch) })).commits.map(
+          (c) => ({
+            epoch: Number(c.epoch),
+            commit: c.commit,
+          }),
+        ),
+      ),
+    listWelcomes: (deviceId) =>
+      call(async () =>
+        (await talks().listWelcomes({ deviceId })).welcomes.map((w) => ({
+          conversationId: w.conversationId,
+          epoch: Number(w.epoch),
+          keyPackageId: w.keyPackageId,
+          welcome: w.welcome,
+        })),
+      ),
+    deleteWelcome: (deviceId, conversationId) =>
+      call(async () => {
+        await talks().deleteWelcome({ deviceId, conversationId });
+      }),
+    sendEncrypted: (conversationId, clientId, deviceId, epoch, ciphertext, control) =>
+      call(async () => {
+        const { message } = await talks().sendEncrypted({
+          conversationId,
+          clientId,
+          deviceId,
+          epoch: BigInt(epoch),
+          ciphertext,
+          control,
+        });
+        if (!message) throw new Error("no message in the answer");
+        sent.set(message.id, message);
+        return wire(message);
+      }),
+    listUnsent: (conversationId, after) =>
+      call(async () => {
+        const page = await talks().listUnsent({ conversationId, after: BigInt(after) });
+        return { messageIds: page.messageIds, last: Number(page.last), hasMore: page.hasMore };
+      }),
+    listMessages: (conversationId, position, limit) =>
+      call(async (): Promise<MessagePage> => {
+        const page = await messages().listMessages({
+          conversationId,
+          limit,
+          position:
+            position.after !== undefined
+              ? { case: "after", value: position.after }
+              : position.before !== undefined
+                ? { case: "before", value: position.before }
+                : { case: undefined },
+        });
+        return {
+          messages: page.messages.map(wire),
+          olderCursor: page.olderCursor,
+          hasOlder: page.hasOlder,
+          newerCursor: page.newerCursor,
+          hasNewer: page.hasNewer,
+        };
+      }),
+  };
+}
+
+export class SecretTalks {
+  private open:
+    | { engine: Promise<SecretEngine>; store: DeviceStore; preparedAt: number }
+    | undefined;
+  private closed = false;
+  /** The messages the engine sent, as the server answered, for the timeline. */
+  private readonly sent = new Map<string, chat.Message>();
+  /** Talks synced here with their two people, so events can sync them again. */
+  private readonly members = new Map<string, string[]>();
+  /** Talks whose kept messages the screens were given. */
+  private readonly shown = new Set<string>();
+  /** Syncs running, and whether another was asked for meanwhile. */
+  private readonly running = new Map<string, { again: boolean }>();
+
+  constructor(private readonly options: TalksOptions) {}
+
+  /** Brings a talk up to date; how far it is stands in the state. */
+  async sync(conversationId: string, members: string[]): Promise<void> {
+    this.members.set(conversationId, members);
+    const busy = this.running.get(conversationId);
+    if (busy) {
+      busy.again = true;
+      return;
+    }
+    const state = { again: false };
+    this.running.set(conversationId, state);
+    try {
+      const engine = await this.device();
+      if (!this.shown.has(conversationId)) {
+        this.setStatus(conversationId, "loading");
+        // What was unsent goes before anything is shown, so no reply quotes it for a moment. When the
+        // server does not answer, the sync below says so.
+        await engine.forgetUnsent(conversationId).catch(() => {});
+        const devices = await engine.devices(conversationId);
+        if (devices) this.publishDevices(conversationId, devices);
+        const read = await engine.read(conversationId);
+        this.publish(conversationId, [...read.entries()], []);
+        this.shown.add(conversationId);
+      }
+      do {
+        state.again = false;
+        this.setStatus(conversationId, await engine.sync(conversationId, members));
+      } while (state.again);
+    } catch (error) {
+      if (this.closed) return;
+      console.error("secret talk: sync failed", error);
+      this.setStatus(conversationId, "failed");
+    } finally {
+      this.running.delete(conversationId);
+    }
+  }
+
+  /** Something changed on the server: syncs a talk that was synced here before. */
+  syncAgain(conversationId: string): void {
+    const members = this.members.get(conversationId);
+    if (members) void this.sync(conversationId, members);
+  }
+
+  /** Messages were unsent: what they said leaves this device, whether the talk was opened or not. */
+  async forget(conversationId: string, messageIds: string[]): Promise<void> {
+    await (await this.engine()).forget(conversationId, messageIds);
+  }
+
+  /** Encrypts and sends; resolves with the message as the server stored it. */
+  async send(
+    conversationId: string,
+    members: string[],
+    clientId: string,
+    payload: Payload,
+  ): Promise<chat.Message> {
+    this.members.set(conversationId, members);
+    const engine = await this.device();
+    try {
+      const message = await engine.send(conversationId, members, clientId, payload);
+      const stored = this.sent.get(message.id);
+      this.sent.delete(message.id);
+      if (!stored) throw new Error("the sent message went missing");
+      return stored;
+    } catch (error) {
+      if (error instanceof SecretApiError && error.reason === "SECRET_TALK_NOT_READY")
+        throw new Error(this.options.notReady());
+      if (error instanceof SecretApiError)
+        throw new ConnectError(
+          error.message,
+          undefined,
+          new Headers({ "x-tokuly-error": error.reason }),
+        );
+      throw error;
+    }
+  }
+
+  /** Lets go of the store, so it can be deleted. Nothing is shown or kept from here on. */
+  async close(): Promise<void> {
+    this.closed = true;
+    const held = this.open;
+    this.open = undefined;
+    await held?.store.close();
+  }
+
+  private engine(): Promise<SecretEngine> {
+    if (this.closed) return Promise.reject(new Error("the account's secret talks are closed"));
+    if (this.open && !this.open.store.broken) return this.open.engine;
+    void this.open?.store.close();
+    const store = this.options.openStore();
+    const engine = SecretEngine.create({
+      api: serverApi(this.options, this.sent),
+      store,
+      userId: this.options.userId,
+      lock: this.options.lock,
+      onPlain: (conversationId, puts, removed) => this.publish(conversationId, puts, removed),
+      onDevices: (conversationId, devices) => this.publishDevices(conversationId, devices),
+    });
+    this.open = { engine, store, preparedAt: 0 };
+    // An engine that could not start is made anew on the next try.
+    engine.catch(() => {
+      if (this.open?.engine === engine) this.open = undefined;
+    });
+    return engine;
+  }
+
+  /** The engine for taking part in talks: this is a device from here on, with KeyPackages to be added by. */
+  private device(): Promise<SecretEngine> {
+    const engine = this.engine();
+    // Topping up and replacing KeyPackages is not urgent; a failure is tried again next time.
+    const held = this.open;
+    if (held && Date.now() - held.preparedAt > PREPARE_EVERY_MS) {
+      held.preparedAt = Date.now();
+      void engine
+        .then((e) => e.prepare())
+        .catch(() => {
+          held.preparedAt = 0;
+        });
+    }
+    return engine;
+  }
+
+  private change(update: (state: SecretState) => Partial<SecretState>): void {
+    if (!this.closed) this.options.change(update);
+  }
+
+  private publish(conversationId: string, puts: Array<[string, Plain]>, removed: string[]): void {
+    this.change((state) => {
+      const next = { ...(state.plain[conversationId] ?? {}) };
+      for (const [id, plain] of puts) next[id] = plain;
+      for (const id of removed) delete next[id];
+      return { plain: { ...state.plain, [conversationId]: next } };
+    });
+  }
+
+  private publishDevices(conversationId: string, devices: TalkDevices): void {
+    this.change((state) => ({ devices: { ...state.devices, [conversationId]: devices } }));
+  }
+
+  private setStatus(conversationId: string, status: TalkStatus): void {
+    this.change((state) => ({ status: { ...state.status, [conversationId]: status } }));
+  }
+}

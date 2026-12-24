@@ -1,7 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { chat, common, create, toMillis } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import type { Plain, TalkDevices } from "./talk";
+import type { Plain, TalkDevices } from "./state";
 import { showSecret } from "./view";
 
 const ME = "me";

@@ -1,4 +1,4 @@
-import type { SecretStore } from "./store";
+import type { DeviceStore } from "./store";
 
 /**
  * A secret-talk store in IndexedDB: one database per account on this browser,
@@ -22,14 +22,14 @@ function open(name: string): Promise<IDBDatabase> {
   return request(req);
 }
 
-export class IdbStore implements SecretStore {
+export class IdbStore implements DeviceStore {
   private readonly db: Promise<IDBDatabase>;
   /** The database could not be opened: the next try needs a new store. */
   broken = false;
 
   constructor(userId: string) {
     this.db = open(`${PREFIX}${userId}`);
-    // A database that cannot open fails each use; the runtime makes a new store next time.
+    // A database that cannot open fails each use; `SecretTalks` makes a new store next time.
     this.db.catch(() => {
       this.broken = true;
     });
@@ -49,6 +49,12 @@ export class IdbStore implements SecretStore {
       request(store.getAll(range)),
     ]);
     return keys.map((key, i) => [String(key), values[i] as T]);
+  }
+
+  async keys(prefix: string): Promise<string[]> {
+    const db = await this.db;
+    const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+    return (await request(db.transaction(STORE).objectStore(STORE).getAllKeys(range))).map(String);
   }
 
   async write(puts: Array<[string, unknown]>, deletes: string[] = []): Promise<void> {

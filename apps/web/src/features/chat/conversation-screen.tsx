@@ -12,6 +12,7 @@ import {
   peerOf,
   reachedSeq,
 } from "@tokuly/core/chat";
+import { showSecret } from "@tokuly/secret-talk/view";
 import {
   type DragEvent,
   type HTMLAttributes,
@@ -85,8 +86,7 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { contentText } from "./preview";
-import { syncSecretTalk, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
-import { showSecret } from "./secret/view";
+import { secretTalks, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { useOnceViewer } from "./view-once";
 
 /** Whether the page is on screen (and not a background tab). */
@@ -277,7 +277,7 @@ function OpenConversation({
   const talkDevices = useTalkDevices(conversationId);
   const memberIds = conversation.members.map((member) => member.id).join(",");
   useEffect(() => {
-    if (secret && accepted) syncSecretTalk(conversationId, memberIds.split(","), me.id);
+    if (secret && accepted) secretTalks.sync(conversationId, memberIds.split(","), me.id);
   }, [secret, accepted, conversationId, memberIds, me.id]);
 
   // ── Co-presence: "has the conversation open", while it is on screen (in any of the deck's columns) ──
@@ -495,7 +495,7 @@ function OpenConversation({
             (message) => message.clientId === item.clientId && message.sender?.id === me.id,
           ),
       )
-      .map((item) => previewMessage(item, me)),
+      .map((item) => previewMessage(item, me, secret)),
     unreadAfterSeq: unreadAfter ?? undefined,
     myId: me.id,
   });

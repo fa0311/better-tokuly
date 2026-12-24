@@ -68,7 +68,7 @@ const secretTalk = (use: (talk: typeof import("./secret/talk")) => void) =>
   loadModule(() => import("./secret/talk"), use);
 
 function secretMessage(message: chat.Message, myId: string): void {
-  secretTalk((talk) => talk.secretMessageChanged(message, myId));
+  secretTalk((talk) => talk.secretTalks.messageChanged(message, myId));
 }
 
 /**
@@ -80,7 +80,7 @@ function noteSecretTalk(queryClient: QueryClient, conversationId: string, myId: 
   const conversation = readConversation(queryClient, conversationId);
   if (!conversation || conversation.viewer?.requestState !== chat.RequestState.ACCEPTED) return;
   const members = conversation.members.map((member) => member.id);
-  secretTalk((talk) => talk.syncSecretTalk(conversationId, members, myId));
+  secretTalk((talk) => talk.secretTalks.sync(conversationId, members, myId));
 }
 
 /** Applies one pushed `ChatEvent` to everything the client holds. */

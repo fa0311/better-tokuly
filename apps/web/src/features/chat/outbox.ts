@@ -81,8 +81,9 @@ export function settle(conversationId: string, clientId: string): void {
 export function previewMessage(
   item: Outgoing,
   me: common.UserSummary,
+  secret: boolean,
 ): { message: chat.Message; state: PendingState } {
-  return preview(item, item.files.map(localAttachment), me);
+  return preview(item, item.files.map(localAttachment), me, secret);
 }
 
 const queue = new SendQueue();
@@ -150,7 +151,12 @@ function deliver(
         const talk = await loadNow(() => import("./secret/talk"));
         const myId = talk.currentUserId();
         if (!myId) throw new Error("signed out");
-        const message = await talk.sendSecret(conversation, myId, clientId, talk.payloadOf(item));
+        const message = await talk.secretTalks.send(
+          conversation,
+          myId,
+          clientId,
+          talk.payloadOf(item),
+        );
         storeCreated(queryClient, message);
         settle(conversationId, clientId);
         return;

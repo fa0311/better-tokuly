@@ -45,6 +45,8 @@ export function previewMessage(
   item: OutgoingMessage,
   attachments: media.Attachment[],
   me: common.UserSummary,
+  /** It goes into a secret talk: like the message it becomes, nothing in it is asked of the server (link cards). */
+  secret = false,
 ): { message: chat.Message; state: PendingState } {
   const kind = item.stamp
     ? chat.MessageKind.STAMP
@@ -64,6 +66,7 @@ export function previewMessage(
     kind,
     clientId: item.clientId,
     text: item.text,
+    encrypted: secret ? {} : undefined,
     bigEmojiCount: kind === chat.MessageKind.TEXT ? bigEmojiCount(item.text) : 0,
     stamp: item.stamp,
     // As from the server: what opens once is never in its message.

@@ -1,4 +1,5 @@
 import { isSecret, peerOf } from "@tokuly/core/chat";
+import { membersOf } from "@tokuly/secret-talk/client";
 import { Lock } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -6,7 +7,7 @@ import { Button } from "#/components/ui/button";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
 import { SecretDevicesDialog } from "./devices";
-import { membersOf, syncSecretTalk, useTalkStatus } from "./talk";
+import { secretTalks, useTalkStatus } from "./talk";
 
 /**
  * Over a secret talk: that it is end-to-end encrypted, that this device cannot
@@ -43,7 +44,7 @@ export function SecretBanner() {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => syncSecretTalk(conversation.id, membersOf(conversation), me.id)}
+          onClick={() => secretTalks.sync(conversation.id, membersOf(conversation), me.id)}
         >
           {t("secret.retry")}
         </Button>

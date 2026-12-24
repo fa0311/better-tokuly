@@ -1,7 +1,7 @@
 /**
  * The secret-talk client: MLS (RFC 9420, via ts-mls) on top of the server's
  * delivery service (`SecretTalkService`). Loaded only when a secret talk is
- * opened (see `runtime.ts`).
+ * opened (see `client.ts`).
  *
  * A device is one browser session of an account. It registers a signature
  * key, keeps KeyPackages on the server for others to add it, and for each
@@ -25,7 +25,7 @@
  */
 import * as mls from "ts-mls";
 import { decodePayload, encodePayload, isControl, type Payload } from "./payload";
-import type { SecretStore } from "./store";
+import { DEVICE, type SecretStore } from "./store";
 
 const SUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
 /** KeyPackages a device keeps on the server; it tops up below `REFILL_BELOW`. */
@@ -277,7 +277,7 @@ interface KnownKey {
 }
 
 const K = {
-  device: "device",
+  device: DEVICE,
   keyPackage: (id: string) => `kp/${id}`,
   group: (conversationId: string) => `group/${conversationId}`,
   pending: (conversationId: string) => `pending/${conversationId}`,
@@ -653,9 +653,9 @@ export class SecretEngine {
 
   private async forgetDevice(): Promise<void> {
     const keys = await Promise.all(
-      ["kp/", "group/", "pending/", "out/"].map((prefix) => this.store.list(prefix)),
+      ["kp/", "group/", "pending/", "out/"].map((prefix) => this.store.keys(prefix)),
     );
-    await this.store.write([], [K.device, ...keys.flat().map(([key]) => key)]);
+    await this.store.write([], [K.device, ...keys.flat()]);
   }
 
   private makeKeyPackage(device: DeviceRecord) {
@@ -872,7 +872,7 @@ export class SecretEngine {
     device: DeviceRecord,
   ): Promise<Live> {
     const prefix = K.plain(conversationId);
-    const known = new Set((await this.store.list(prefix)).map(([key]) => key.slice(prefix.length)));
+    const known = new Set((await this.store.keys(prefix)).map((key) => key.slice(prefix.length)));
     const state = decodeState(record.state);
     const devices =
       (await this.store.get<TalkDevices>(K.devices(conversationId))) ??
