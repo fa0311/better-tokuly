@@ -276,6 +276,9 @@ message CaseUpload {
   // Showing it to everyone was refused, and is until the case is decided. It is
   // not withheld: the chosen people who saw it before still do.
   bool refused = 10;
+  // It is from another server: its address there. It has no owner here, and
+  // `shown_in` is empty. Opening the address tells that server who looks.
+  string remote_url = 11;
 }
 
 // A case's subject as the moderation team may look at it. Names no owner.

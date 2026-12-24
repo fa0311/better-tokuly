@@ -10,7 +10,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_admin::{HiddenOwners, ReportEvidence, ReportedSubjects};
 use tokuly_chat::Chat;
 use tokuly_community::Community;
@@ -178,7 +178,7 @@ impl RemoteTimeline for PostsFromOtherServers {
         tokuly_notes::remote::author_changed(tx, &remote_author(changed)).await
     }
 
-    async fn store(&self, tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool> {
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool> {
         tokuly_notes::remote::store(tx, &remote_post(post), edit).await
     }
 
@@ -473,6 +473,7 @@ impl ReportEvidence for EvidenceOfReports {
                 violence_score: screening.as_ref().and_then(|s| s.violence).unwrap_or_default(),
                 model: screening.map(|s| s.model).unwrap_or_default(),
                 shown_in,
+                remote_url: found.remote_url.unwrap_or_default(),
                 ..Default::default()
             });
         }

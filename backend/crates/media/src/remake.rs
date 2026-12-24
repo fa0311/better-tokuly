@@ -94,7 +94,7 @@ pub async fn start(core: &Core, selection: &Selection) -> AppResult<u64> {
             "UPDATE media_assets SET remake_since = now(), attempts = 0, heartbeat_at = NULL
              WHERE id IN (
                  SELECT id FROM media_assets
-                 WHERE status = 3 AND kind = $1 AND ladder_version < $2 AND remake_since IS NULL
+                 WHERE status = 3 AND kind = $1 AND ladder_version < $2 AND remake_since IS NULL AND owner_id IS NOT NULL
                    AND deleted_at IS NULL AND held_at IS NULL AND withdrawn_at IS NULL AND NOT timed
                    AND ($3::timestamptz IS NULL OR created_at < $3)
                    AND ($4::int IS NULL OR LEAST((video ->> 'width')::int, (video ->> 'height')::int) > $4)
@@ -140,7 +140,7 @@ pub async fn status(core: &Core) -> AppResult<Status> {
                 count(*) FILTER (WHERE remake_since IS NOT NULL
                                    AND heartbeat_at >= now() - make_interval(secs => $3)) AS running
          FROM media_assets WHERE status = 3 AND kind = $1 AND deleted_at IS NULL AND withdrawn_at IS NULL
-           AND NOT timed",
+           AND NOT timed AND owner_id IS NOT NULL",
     )
     .bind(AssetKind::ASSET_KIND_VIDEO as i32)
     .bind(VERSION)

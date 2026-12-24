@@ -22,7 +22,7 @@ use axum::{
 };
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_federation::{
     Federation, FederationConfig, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemotePost, RemoteTimeline,
@@ -159,7 +159,7 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::author_changed(tx, &author(changed)).await
     }
 
-    async fn store(&self, tx: &mut PgConnection, remote: &RemotePost, edit: bool) -> AppResult<bool> {
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, remote: &RemotePost, edit: bool) -> AppResult<bool> {
         tokuly_notes::remote::store(tx, &remote_post(remote), edit).await
     }
 

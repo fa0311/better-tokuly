@@ -793,9 +793,20 @@ mod tests {
             let kinds = app.core.jobs.declared().into_iter().filter(|kind| kind.role() == role);
             kinds.map(|kind| kind.name()).collect::<std::collections::BTreeSet<_>>()
         };
-        let media = ["live.archive", "live.clip", "live.ladder", "media.process", "media.transcode", "shorts.cover"];
+        let media = [
+            "live.archive",
+            "live.clip",
+            "live.ladder",
+            "media.process",
+            "media.remote_picture",
+            "media.remote_video",
+            "media.transcode",
+            "moments.vlog.day",
+            "shorts.cover",
+        ];
         assert_eq!(of(Process::Media), media.into());
-        assert_eq!(of(Process::Models), ["media.screen", "media.screen_backfill"].into(), "only it loads a model");
+        let models = ["media.screen", "media.screen_backfill", "media.screen_remote"];
+        assert_eq!(of(Process::Models), models.into(), "only it loads a model");
         let worker = of(Process::Worker);
         assert!(worker.contains("notify.push") && worker.contains("chat.notices"), "{worker:?}");
         let timers = ["chat.ringing", "geo.sos", "live.reconcile", "media.janitor", "shorts.flush", "feed.retention"];

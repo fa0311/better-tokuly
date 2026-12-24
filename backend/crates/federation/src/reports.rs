@@ -160,6 +160,7 @@ impl Federation {
         }
         sqlx::query("DELETE FROM federation_followers WHERE actor_uri = $1").bind(&uri).execute(&mut *tx).await?;
         self.timeline().forget_author(&mut tx, &uri).await?;
+        crate::remote::let_go_of_pictures(&mut tx, std::slice::from_ref(&uri)).await?;
         tx.commit().await?;
         Ok(())
     }

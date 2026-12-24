@@ -1,21 +1,26 @@
-//! Videos and recordings that live on other servers (posts from elsewhere
-//! in the fediverse), streamed by this instance.
+//! Pictures, videos and recordings that live on other servers (posts and
+//! accounts from elsewhere in the fediverse), served by this instance.
 //!
-//! Like the pictures of link previews ([`crate::link_preview::image_proxy`]),
-//! they never reach a viewer's app from the other server: clients get a URL
+//! They never reach a viewer's app from the other server: clients get a URL
 //! of this instance,
 //!
 //! ```text
-//! {public_url}{api_path_prefix}/media/remote-av/{kind}/{signature}/{target}
+//! {public_url}{api_path_prefix}/media/remote/{kind}/{signature}/{target}
 //! ```
 //!
-//! `kind` is `video` or `audio`, `target` the original URL in base64url and
-//! `signature` a MAC of both under the instance secret, so the route serves
-//! only what this instance named. It is not copied or transcoded (as the
+//! `kind` is `image`, `icon`, `video` or `audio`, `target` the original URL in
+//! base64url and `signature` a MAC of both under the instance secret, so the
+//! route serves only what this instance named.
+//!
+//! Pictures and videos are screened like uploads before they are served
+//! ([`files`]). While one waits, the route waits with it for [`WAIT`] and then
+//! answers `503` with `Retry-After`; one that is withheld or was removed is not
+//! there (`404`).
+//!
+//! A video is not copied or transcoded (as the
 //! fediverse's own servers do: Misskey proxies remote files, Mastodon keeps
 //! the originals): it is streamed, with the viewer's byte range passed on,
-//! so a long video costs neither storage nor transcoding, and nobody
-//! elsewhere can make this instance transcode by posting.
+//! so a long video costs neither storage nor transcoding.
 //!
 //! What may pass: a file whose first bytes are a video or audio container
 //! the `infer` crate recognises, of the kind the URL names (remembered a day
@@ -35,7 +40,7 @@ use axum::{
     Extension, Router,
     body::Body,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
 };
@@ -47,16 +52,39 @@ use tokuly_core::{
     egress::{self, Policy},
     keys,
     prelude::*,
+    storage::Bucket,
 };
 use url::Url;
 
 use crate::{
     Media,
+    assets::AssetRow,
     link_preview::image_proxy::{Origin, client_key, origin_of},
 };
 
+mod files;
+
+use files::Known;
+pub(crate) use files::{enqueue_in, expire, file_kept, given_back, looked_at, url_of};
+pub use files::{let_go, take};
+
 /// Where the route is mounted, below the API's own root.
-pub const ROUTE: &str = "/media/remote-av";
+pub const ROUTE: &str = "/media/remote";
+
+/// How long a request waits for what is being fetched or looked at: mostly
+/// longer than it takes, and shorter than a browser's patience.
+const WAIT: Duration = Duration::from_secs(8);
+const LOOK_AGAIN: Duration = Duration::from_millis(300);
+/// Requests waiting in one API process, and of those, from one client.
+pub(crate) const WAITING: usize = 512;
+pub(crate) const WAITING_PER_CLIENT: usize = 64;
+/// When to ask again for what still waits.
+const RETRY_SECONDS: &str = "5";
+/// Files nobody asked for yet that one address may ask for per minute.
+const NEW_PER_MINUTE_PER_CLIENT: u32 = 240;
+/// How long a picture may be reused without asking: what is withheld after it
+/// was shown is gone everywhere by then.
+const PICTURE_CACHE: &str = "public, max-age=3600";
 
 /// The longest file streamed (its full length, whatever range is asked for).
 pub const MAX_BYTES: u64 = 256 * 1024 * 1024;
@@ -85,9 +113,13 @@ const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 const ACCEPT: &str = "video/*,audio/*;q=0.9,*/*;q=0.1";
 
-/// Which a URL is: a video or a recording.
+/// What a URL is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// A picture: at most 1200 px on its longest edge.
+    Image,
+    /// An avatar or a custom emoji: at most 128 px.
+    Icon,
     Video,
     Audio,
 }
@@ -95,6 +127,8 @@ pub enum Kind {
 impl Kind {
     fn segment(self) -> &'static str {
         match self {
+            Self::Image => "image",
+            Self::Icon => "icon",
             Self::Video => "video",
             Self::Audio => "audio",
         }
@@ -102,13 +136,20 @@ impl Kind {
 
     fn parse(segment: &str) -> Option<Self> {
         match segment {
+            "image" => Some(Self::Image),
+            "icon" => Some(Self::Icon),
             "video" => Some(Self::Video),
             "audio" => Some(Self::Audio),
             _ => None,
         }
     }
 
-    /// The type a file of this kind is served under: sniffed from its first
+    /// The size a picture is served at.
+    fn longest_edge(self) -> u32 {
+        if self == Self::Icon { 128 } else { 1200 }
+    }
+
+    /// The type a video or recording of this kind is served under: sniffed from its first
     /// bytes; `None` when it is not one (an audio container passes as a
     /// video too: a video URL may hold only sound).
     fn admits(self, prefix: &[u8]) -> Option<&'static str> {
@@ -121,7 +162,7 @@ impl Kind {
     }
 }
 
-const SIGNATURE_LABEL: &str = "media/remote-av";
+const SIGNATURE_LABEL: &str = "media/remote";
 
 fn signed_text(kind: Kind, target: &str) -> String {
     format!("{}\n{target}", kind.segment())
@@ -137,8 +178,13 @@ fn signature_matches(core: &Core, kind: Kind, target: &str, signed: &str) -> boo
     })
 }
 
-/// The URL clients get for the video or recording at `target`: a URL of
-/// this instance that streams it, the URL itself when it is this
+/// `host:port` of an address: what limits towards one site are counted by.
+fn server_of(url: &Url) -> String {
+    format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0))
+}
+
+/// The URL clients get for the file at `target`: a URL of
+/// this instance that serves it, the URL itself when it is this
 /// instance's own public media, empty for anything else.
 pub fn proxy_url(core: &Core, kind: Kind, target: &str) -> String {
     let Some(url) = Url::parse(target).ok().filter(|url| matches!(url.scheme(), "http" | "https")) else {
@@ -225,6 +271,10 @@ enum Refused {
     Unknown,
     /// Not a video or recording of that kind, too long, or unreachable.
     Nothing,
+    /// Withheld until a moderator decided; it may come back at any time.
+    Withheld,
+    /// It is still being fetched or looked at.
+    Waiting,
     /// Too many requests (this client, that site, or open streams).
     Busy,
 }
@@ -234,14 +284,17 @@ impl IntoResponse for Refused {
         let (status, cache) = match self {
             Self::Unknown => (StatusCode::NOT_FOUND, "public, max-age=86400"),
             Self::Nothing => (StatusCode::NOT_FOUND, "public, max-age=1800"),
-            Self::Busy => (StatusCode::SERVICE_UNAVAILABLE, "no-store"),
+            Self::Withheld => (StatusCode::NOT_FOUND, "no-store"),
+            Self::Waiting | Self::Busy => (StatusCode::SERVICE_UNAVAILABLE, "no-store"),
         };
         let mut response = status.into_response();
         let headers = response.headers_mut();
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-        if self == Self::Busy {
-            headers.insert(header::RETRY_AFTER, HeaderValue::from_static("30"));
-        }
+        match self {
+            Self::Waiting => headers.insert(header::RETRY_AFTER, HeaderValue::from_static(RETRY_SECONDS)),
+            Self::Busy => headers.insert(header::RETRY_AFTER, HeaderValue::from_static("30")),
+            _ => None,
+        };
         response
     }
 }
@@ -250,13 +303,20 @@ async fn serve(
     State(media): State<Media>,
     Path((kind, signed, target)): Path<(String, String, String)>,
     client: Option<Extension<ClientMeta>>,
+    method: Method,
     request: HeaderMap,
 ) -> Response {
     let client_ip = client.map(|Extension(meta)| meta.ip).unwrap_or_default();
-    match media.stream(&kind, &signed, &target, &client_ip, &request).await {
+    match media.serve(&kind, &signed, &target, &client_ip, &method, &request).await {
         Ok(response) => response,
         Err(refused) => refused.into_response(),
     }
+}
+
+/// Something of ours failed, not the other server.
+fn unavailable(error: AppError) -> Refused {
+    tracing::warn!(%error, "a file of another server cannot be served now");
+    Refused::Busy
 }
 
 /// The one range a viewer asked for, as passed on: `bytes=start-` or
@@ -282,12 +342,15 @@ pub(crate) fn single_range(request: &HeaderMap) -> Option<Range> {
 }
 
 impl Media {
-    async fn stream(
+    /// A `HEAD` asks how it stands with a file: it waits for nothing and asks
+    /// the other server nothing.
+    async fn serve(
         &self,
         kind: &str,
         signed: &str,
         target: &str,
         client_ip: &str,
+        method: &Method,
         request: &HeaderMap,
     ) -> Result<Response, Refused> {
         let core = &self.core;
@@ -310,7 +373,17 @@ impl Media {
         {
             return Err(Refused::Busy);
         }
-        let server = format!("{}:{}", url.host_str().unwrap_or_default(), url.port_or_known_default().unwrap_or(0));
+        let looked_at = match kind {
+            Kind::Audio => None,
+            _ => Some(self.looked_at(kind, &target, client.as_deref(), method == Method::HEAD).await?),
+        };
+        if method == Method::HEAD {
+            return Ok(StatusCode::OK.into_response());
+        }
+        if let (Kind::Image | Kind::Icon, Some((row, _))) = (kind, &looked_at) {
+            return self.picture(row).await;
+        }
+        let server = server_of(&url);
         if limited(format!("media:remote-av-host:{server}"), HOST_REQUESTS_PER_MINUTE).await {
             return Err(Refused::Busy);
         }
@@ -349,6 +422,13 @@ impl Media {
             );
             return Err(Refused::Nothing);
         };
+        // Another file than the one that was looked at: that one is looked at first.
+        if let Some((row, length)) = &looked_at
+            && length.is_some_and(|length| length as u64 != total)
+        {
+            files::changed(core, row.id).await.map_err(unavailable)?;
+            return Err(Refused::Waiting);
+        }
 
         let mut response = Response::builder().status(status);
         let headers = response.headers_mut().expect("a fresh builder");
@@ -379,6 +459,60 @@ impl Media {
             std::future::ready((*sent <= total).then_some(Ok(chunk)))
         });
         response.body(Body::from_stream(body)).map_err(|_| Refused::Nothing)
+    }
+
+    /// The asset of a picture or video that may be shown, once it was looked at;
+    /// asks for it when nobody has yet.
+    async fn looked_at(
+        &self,
+        kind: Kind,
+        target: &str,
+        client: Option<&str>,
+        at_once: bool,
+    ) -> Result<(Box<AssetRow>, Option<i64>), Refused> {
+        let core = &self.core;
+        let until = tokio::time::Instant::now() + WAIT;
+        let mut place = None;
+        loop {
+            match files::known(core, kind, target).await.map_err(unavailable)? {
+                Known::Shown(row, length) => return Ok((row, length)),
+                Known::Withheld => return Err(Refused::Withheld),
+                Known::Gone => return Err(Refused::Nothing),
+                Known::Waiting => {}
+                Known::Nothing => {
+                    if let Some(client) = client {
+                        let key = format!("media:remote-new-client:{client}");
+                        let limit = core.cache.rate_limit(&key, NEW_PER_MINUTE_PER_CLIENT, Duration::from_secs(60));
+                        limit.await.map_err(|_| Refused::Busy)?;
+                    }
+                    let mut tx = core.db.begin().await.map_err(|error| unavailable(error.into()))?;
+                    take(&mut tx, &[(kind, target.to_owned())]).await.map_err(unavailable)?;
+                    tx.commit().await.map_err(|error| unavailable(error.into()))?;
+                }
+            }
+            if at_once || tokio::time::Instant::now() >= until {
+                return Err(Refused::Waiting);
+            }
+            if place.is_none() {
+                place = Some(self.remote_waiting.enter(client.map(str::to_owned)).ok_or(Refused::Waiting)?);
+            }
+            tokio::time::sleep(LOOK_AGAIN).await;
+        }
+    }
+
+    /// The stored picture itself: exactly what was looked at.
+    async fn picture(&self, row: &AssetRow) -> Result<Response, Refused> {
+        let storage = &self.core.storage;
+        let key = storage.media_key(&row.url).ok_or(Refused::Nothing)?;
+        // Withheld this moment, it is not there any more.
+        let webp = storage.get(Bucket::Media, key).await.map_err(|_| Refused::Waiting)?;
+        let headers = [
+            (header::CONTENT_TYPE, "image/webp"),
+            (header::CACHE_CONTROL, PICTURE_CACHE),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
+        ];
+        Ok((headers, webp).into_response())
     }
 
     /// Sends a request of ours, through the guard, and checks who answered.
@@ -453,10 +587,10 @@ mod tests {
     #[test]
     fn only_video_or_audio_of_the_named_kind_passes() {
         // Made with ffmpeg (`tests/fixtures/remote-av`), and two things that are neither.
-        let mp4 = include_bytes!("../tests/fixtures/remote-av/tiny.mp4");
-        let webm = include_bytes!("../tests/fixtures/remote-av/tiny.webm");
-        let mp3 = include_bytes!("../tests/fixtures/remote-av/tiny.mp3");
-        let ogg = include_bytes!("../tests/fixtures/remote-av/tiny.ogg");
+        let mp4 = include_bytes!("../../tests/fixtures/remote-av/tiny.mp4");
+        let webm = include_bytes!("../../tests/fixtures/remote-av/tiny.webm");
+        let mp3 = include_bytes!("../../tests/fixtures/remote-av/tiny.mp3");
+        let ogg = include_bytes!("../../tests/fixtures/remote-av/tiny.ogg");
         let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
         let html = b"<!doctype html><script>alert(1)</script>";
         assert_eq!(Kind::Video.admits(mp4), Some("video/mp4"));

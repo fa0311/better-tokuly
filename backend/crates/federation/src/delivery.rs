@@ -477,16 +477,21 @@ impl Federation {
         // and could not be undone), are named in none of them, and have not been heard of for a week.
         // A suspended account is kept: its row is the suspension, and nothing
         // refreshes it (its deliveries are dropped, lookups refused).
-        sqlx::query(
+        let mut tx = self.core.db.begin().await?;
+        let unknown: Vec<(String, String)> = sqlx::query_as(
             "DELETE FROM federation_remote_actors a WHERE a.fetched_at < now() - interval '7 days'
              AND a.suspended_at IS NULL
              AND NOT EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_following f WHERE f.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_interactions x WHERE x.actor_uri = a.uri)
-             AND NOT EXISTS (SELECT 1 FROM federation_note_mentions m WHERE m.actor_uri = a.uri)",
+             AND NOT EXISTS (SELECT 1 FROM federation_note_mentions m WHERE m.actor_uri = a.uri)
+             RETURNING a.avatar_url, a.header_url",
         )
-        .execute(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
+        let pictures: Vec<_> = unknown.into_iter().flat_map(crate::remote::pictures).collect();
+        tokuly_media::remote::let_go(&mut tx, &pictures).await?;
+        tx.commit().await?;
         // What is kept about erased accounts goes with their key.
         sqlx::query(
             "DELETE FROM federation_notes n USING users u WHERE n.author_id = u.id AND u.deleted_at IS NOT NULL AND n.author_id = ANY($1)",

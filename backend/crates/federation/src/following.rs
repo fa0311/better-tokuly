@@ -18,7 +18,7 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
-use tokuly_media::link_preview::image_proxy::{self, Kind};
+use tokuly_media::remote::{self as remote_files, Kind};
 use tokuly_proto::{
     common::{Image, PageInfo},
     federation::{RemoteAccount, RemoteEmoji, RemoteFollowState, RemoteProfileField},
@@ -38,9 +38,9 @@ const FOLLOW_CHANGES_PER_HOUR: u32 = 60;
 
 /// An account elsewhere as the owner of `user_id` sees it.
 fn account_view(core: &Core, actor: &RemoteActor, state: Option<&str>, blocked: bool) -> RemoteAccount {
-    // Through the image proxy: the other server never learns who looks.
+    // From this server, once looked at: the other one never learns who looks.
     let picture = |url: &str, kind: Kind| {
-        (!url.is_empty()).then(|| Image { url: image_proxy::proxy_url(core, kind, url), ..Default::default() })
+        (!url.is_empty()).then(|| Image { url: remote_files::proxy_url(core, kind, url), ..Default::default() })
     };
     RemoteAccount {
         id: actor.id.to_string(),

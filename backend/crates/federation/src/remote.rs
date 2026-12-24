@@ -21,7 +21,9 @@ use icu_properties::{
     props::{DefaultIgnorableCodePoint, VariationSelector},
 };
 use serde_json::Value;
+use sqlx::PgConnection;
 use tokuly_core::{egress, prelude::*, proxies};
+use tokuly_media::remote::{self as remote_files, Kind};
 use unicode_properties::{GeneralCategory, UnicodeEmoji, UnicodeGeneralCategory};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -654,6 +656,7 @@ impl Federation {
     async fn store_actor(&self, actor: &RemoteActor) -> AppResult<Uuid> {
         self.seen(&actor.host).await?;
         let mut tx = self.core.db.begin().await?;
+        let mut before = pictures_of(&mut tx, std::slice::from_ref(&actor.uri)).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
                                                    profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis)
@@ -681,10 +684,34 @@ impl Federation {
         .bind(&actor.emojis)
         .fetch_one(&mut *tx)
         .await?;
+        before.retain(|(_, url)| *url != actor.avatar_url && *url != actor.header_url);
+        remote_files::let_go(&mut tx, &before).await?;
         self.timeline().author_changed(&mut tx, &actor.author()).await?;
         tx.commit().await?;
         Ok(id)
     }
+}
+
+/// Accounts elsewhere are gone, or cut off: so are the files of their avatars
+/// and headers. Their emoji are their server's.
+pub(crate) async fn let_go_of_pictures(conn: &mut PgConnection, uris: &[String]) -> AppResult<()> {
+    let pictures = pictures_of(&mut *conn, uris).await?;
+    remote_files::let_go(conn, &pictures).await
+}
+
+async fn pictures_of(conn: &mut PgConnection, uris: &[String]) -> AppResult<Vec<(Kind, String)>> {
+    let actors: Vec<(String, String)> = sqlx::query_as(
+        "SELECT avatar_url, header_url FROM federation_remote_actors WHERE uri = ANY($1) ORDER BY uri FOR UPDATE",
+    )
+    .bind(uris)
+    .fetch_all(conn)
+    .await?;
+    Ok(actors.into_iter().flat_map(pictures).collect())
+}
+
+/// An avatar and a header, as `following` shows them.
+pub(crate) fn pictures((avatar, header): (String, String)) -> impl Iterator<Item = (Kind, String)> {
+    [(Kind::Icon, avatar), (Kind::Image, header)].into_iter().filter(|(_, url)| !url.is_empty())
 }
 
 /// A WebFinger answer as `webfinger-rs` reads it. Its `subject` is only a

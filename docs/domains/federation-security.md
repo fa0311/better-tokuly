@@ -90,23 +90,26 @@ and only:
   server, or to an internationalised name, is followed by its host as it is
   spelt (`xn--…`). Its original, linked from it, must be on the author's
   server. Its own custom emoji are drawn where the text names them, their
-  pictures through the image proxy;
+  pictures through this server;
 - with a few of its attachments (pictures, videos and recordings by their media
   type, in the post's order, any `https` host the egress guard admits), their
   descriptions cleaned like display names. More, or other kinds, stay on the
   original: the post says it has some.
 
 Pictures and avatars of accounts elsewhere never reach clients from the other
-server: clients get a URL of this server's image proxy (the media domain's
-`link_preview::image_proxy`, signed per URL), which fetches through the egress
+server: clients get a URL of this server (the media domain's `remote`, signed
+per URL), which fetches through the egress
 guard, takes only what the `image` crate recognises as a picture by its bytes,
-within size and pixel caps, re-encodes it (EXIF goes) and caches it. Videos and
-recordings are streamed by this server (the media domain's `remote_av`, signed
-per URL): fetched through the egress guard with the viewer's byte range, served
+within size and pixel caps, re-encodes it (EXIF goes) and keeps it for a day. Videos and
+recordings are streamed the same way: fetched through the egress guard with the viewer's byte range, served
 only when their first bytes are a video or audio container of the kind named,
 bounded in size; they are not copied or transcoded, so nobody elsewhere can make
-this server transcode by posting ([media](media.md)). The original
-addresses stay in the rows of the post or actor and go with them.
+this server transcode by posting. Pictures and videos are screened like uploads before
+anyone sees them, and withheld or removed like them
+([media](media.md#pictures-and-videos-of-other-servers)). The original
+addresses stay in the rows of the post or actor and go with them, and so do the files media made of them;
+media forgets them by itself after a day (pictures) or 30 days (videos), unless a file was a case.
+What a server can take up here by sending many is bounded there too.
 
 Posts are the notes domain's to keep (`tokuly_notes::remote`, handed over through
 a bridge in the same transaction), shown in the followers' following timelines

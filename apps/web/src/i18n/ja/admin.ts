@@ -283,6 +283,7 @@ export default {
       pictureAlt: "確認中の画像",
       gone: "ファイルは残っていないよ",
       shownIn: "使われている場所",
+      elsewhere: "ほかのサーバーのファイル（開くと、見たことが相手のサーバーに伝わるよ）:",
       screened: "{{time}} にチェック（{{model}}）",
       list: "既知のリスト",
       notScreened: "自動チェックはされていないよ",

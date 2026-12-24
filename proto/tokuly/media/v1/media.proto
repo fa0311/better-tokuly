@@ -151,6 +151,9 @@ enum AssetPurpose {
   ASSET_PURPOSE_LOCATION_IMPORT = 27;
   // A vlog (tokuly.moments.v1.VlogService): a video of at most 2 seconds.
   ASSET_PURPOSE_VLOG = 28;
+  // A picture or a video of another server, which this server fetches by itself
+  // to show it. Nobody can upload for it.
+  ASSET_PURPOSE_REMOTE = 29;
 }
 
 // What the uploaded bytes turned out to be (detected, never taken from the client).

@@ -1,6 +1,7 @@
 import { engagement, notes, toMillis } from "@tokuly/api";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
+import { remoteFileState } from "@tokuly/core/media";
 import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
 import { memo, useState } from "react";
@@ -18,6 +19,7 @@ import { noteSubject } from "./actions";
 import { PlayerModal } from "./media";
 import { noteAge } from "./note-card";
 import { NoteRichText } from "./rich-text";
+import { useRemoteFile } from "./use-remote-file";
 
 const { ReportCategory } = engagement;
 const REPORT_CATEGORIES = [
@@ -146,8 +148,8 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
 });
 
 /**
- * A post's pictures, as this server serves them (re-encoded by the image
- * proxy, never loaded from the other server). A tap opens the original post.
+ * A post's pictures, as this server serves them (looked at and re-encoded,
+ * never loaded from the other server). A tap opens the original post.
  */
 function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(): void }) {
   const { t } = useTranslation("federation");
@@ -165,11 +167,10 @@ function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(
           onPress={onOpen}
           style={{ width: shown.length > 1 ? "48.5%" : "100%" }}
         >
-          <Image
-            source={picture.image?.url}
-            contentFit="cover"
-            accessibilityIgnoresInvertColors
-            style={{ width: "100%", aspectRatio: shown.length > 1 ? 1 : 4 / 3, borderRadius: 12 }}
+          <RemotePicture
+            url={picture.image?.url ?? ""}
+            alt={picture.alt}
+            ratio={shown.length > 1 ? 1 : 4 / 3}
           />
         </Pressable>
       ))}
@@ -178,12 +179,51 @@ function RemoteImages({ images, onOpen }: { images: notes.RemoteImage[]; onOpen(
 }
 
 /**
+ * One picture. While this server still checks it, its box says so and it
+ * appears there by itself; one that is not there leaves its description.
+ */
+function RemotePicture({ url, alt, ratio }: { url: string; alt: string; ratio: number }) {
+  const { t } = useTranslation("federation");
+  const { state, attempt, failed } = useRemoteFile(url);
+  const box = { width: "100%", aspectRatio: ratio, borderRadius: 12 } as const;
+  if (state !== "shown")
+    return (
+      <View style={box} className="items-center justify-center gap-1 bg-surface-2 p-3">
+        {state === "checking" && (
+          <Text className="text-center text-sm font-bold text-ink-soft">
+            {t("remote.checking")}
+          </Text>
+        )}
+        <Text numberOfLines={3} className="text-center text-sm text-ink-faint">
+          {alt || "🖼️"}
+        </Text>
+      </View>
+    );
+  return (
+    <Image
+      key={attempt}
+      source={url}
+      contentFit="cover"
+      accessibilityIgnoresInvertColors
+      onError={failed}
+      style={box}
+    />
+  );
+}
+
+/**
  * A post's videos and recordings, streamed by this server (never loaded
- * from the other one): a tile each that plays full screen.
+ * from the other one): a tile each that plays full screen, once this server
+ * has looked at it; until then a tap says that it is still checked.
  */
 function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
   const { t } = useTranslation("federation");
   const [playing, setPlaying] = useState<string>();
+  const play = async (item: notes.RemoteMedia) => {
+    const state = await remoteFileState(item.url);
+    if (state === "shown") setPlaying(item.url);
+    else toast(t(state === "checking" ? "remote.checking" : "remote.unplayable"));
+  };
   return (
     <View testID="remote-media" className="gap-1.5">
       {media.map((item, index) => {
@@ -194,7 +234,7 @@ function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
             key={`${item.url}-${index}`}
             accessibilityRole="button"
             accessibilityLabel={label}
-            onPress={() => setPlaying(item.url)}
+            onPress={() => void play(item)}
             className="flex-row items-center gap-3 rounded-2xl bg-ink px-4 py-3"
             style={
               !audio && item.width && item.height

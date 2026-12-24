@@ -34,7 +34,7 @@ use crate::{
     assets::{ASSET_COLUMNS, AssetRow, STORED_COLUMNS},
     config::MediaConfig,
     events::{
-        ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_PLAYABLE, ASSET_READY, AssetEvent, AssetFlagged, AssetRef, push_update,
+        ASSET_FLAGGED, ASSET_HOLD_CHANGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, AssetRef, push_update, tell,
     },
     gate::{Audience, Stop, forbidden, score_forbids},
 };
@@ -146,6 +146,7 @@ pub(crate) fn waits(purpose: AssetPurpose) -> bool {
         | ASSET_PURPOSE_CHANNEL_BANNER
         | ASSET_PURPOSE_COMMUNITY_ICON
         | ASSET_PURPOSE_COMMUNITY_BANNER
+        | ASSET_PURPOSE_REMOTE
         // Text and data: nothing in them is screened.
         | ASSET_PURPOSE_CHAT_AUDIO
         | ASSET_PURPOSE_SUBTITLE
@@ -159,7 +160,7 @@ struct State {
     held: bool,
     matched: bool,
     verdict: i16,
-    owner_id: Uuid,
+    owner_id: Option<Uuid>,
     kind: i32,
     model: String,
     sexual: Option<f32>,
@@ -233,7 +234,7 @@ pub(crate) async fn settle(
         .await?;
         let flagged = AssetFlagged {
             asset_id,
-            owner_id: (!unnamed).then_some(state.owner_id),
+            owner_id: state.owner_id.filter(|_| !unnamed),
             kind: state.kind,
             matched: state.matched,
             held: hold,
@@ -312,11 +313,10 @@ pub(crate) async fn publish(tx: &mut Transaction<'_, Postgres>, asset_id: Uuid) 
     .fetch_optional(&mut **tx)
     .await?;
     if let Some(row) = &row {
-        let (owner, about) = (Some(row.owner_id), AssetEvent::of(row));
         if row.is_ready() {
-            events::emit(&mut **tx, ASSET_READY, Key::of("asset", row.id), owner, &about).await?;
+            tell(tx, ASSET_READY, row).await?;
         } else {
-            events::emit(&mut **tx, ASSET_PLAYABLE, Key::of("asset", row.id), owner, &about).await?;
+            tell(tx, ASSET_PLAYABLE, row).await?;
             crate::lifecycle::enqueue_in(tx, row, None).await?;
         }
     }
@@ -423,13 +423,14 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
     .await?;
     // The same picture of the same person, which a moderator let go: an upload
     // that was withheld when it was used is picked again after that, and would
-    // otherwise be withheld every time.
+    // otherwise be withheld every time. The same for one from elsewhere, which is
+    // nobody's here and comes under many addresses.
     sqlx::query(
         "UPDATE media_screenings s SET decided_at = now()
          WHERE s.asset_id = $1 AND NOT s.matched AND s.verdict > 0 AND s.decided_at IS NULL AND cardinality(s.hashes) > 0
            AND EXISTS (
                SELECT 1 FROM media_assets a JOIN media_screenings d ON d.asset_id = a.id
-               WHERE a.owner_id = (SELECT owner_id FROM media_assets WHERE id = $1) AND a.deleted_at IS NULL
+               WHERE a.owner_id IS NOT DISTINCT FROM (SELECT owner_id FROM media_assets WHERE id = $1) AND a.deleted_at IS NULL
                  AND NOT d.matched AND d.decided_at IS NOT NULL AND d.hashes = s.hashes)",
     )
     .bind(asset_id)
@@ -437,6 +438,7 @@ pub(crate) async fn record(core: &Core, cfg: &MediaConfig, asset_id: Uuid, findi
     .await?;
     settle(&mut tx, asset_id, None).await?;
     tx.commit().await?;
+    crate::remote::looked_at(core, asset_id).await?;
     // Withheld before it is announced, not some time after.
     placement::place(core, asset_id).await?;
     publish_now(core, asset_id, false).await
@@ -464,7 +466,9 @@ pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
         set_held(&mut tx, asset_id, false).await?;
     }
     crate::holders::detach(&mut tx, asset_id, REVIEW_HOLDER).await?;
+    crate::remote::given_back(&mut tx, asset_id).await?;
     tx.commit().await?;
+    crate::remote::looked_at(core, asset_id).await?;
     // Back where its URLs point before anybody is told that it is ready.
     placement::place(core, asset_id).await?;
     publish_now(core, asset_id, held || refused).await
@@ -498,6 +502,8 @@ pub struct Evidence {
     pub used_by: Vec<String>,
     /// `None` when it was never screened.
     pub screening: Option<Screening>,
+    /// Where it is, when it is a file of another server.
+    pub remote_url: Option<String>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -544,7 +550,8 @@ pub async fn evidence(core: &Core, holders: &[String]) -> AppResult<Vec<Evidence
         .fetch_optional(&core.db)
         .await?;
         let used_by = holders_of(core, row.id).await?;
-        evidence.push(Evidence { held: row.held, asset: row, used_by, screening });
+        let remote_url = crate::remote::url_of(core, &row).await?;
+        evidence.push(Evidence { held: row.held, asset: row, used_by, screening, remote_url });
     }
     Ok(evidence)
 }
@@ -568,12 +575,14 @@ pub async fn view(core: &Core, holders: &[String], asset_id: Uuid) -> AppResult<
     }
 }
 
-/// Whose upload a case is about, also after its content was deleted.
+/// Whose upload a case is about, also after its content was deleted; nobody's when it is from another server.
 pub async fn owner_of(core: &Core, asset_id: Uuid) -> AppResult<Option<Uuid>> {
-    Ok(sqlx::query_scalar("SELECT owner_id FROM media_assets WHERE id = $1 AND purged_at IS NULL")
-        .bind(asset_id)
-        .fetch_optional(&core.db)
-        .await?)
+    let owner: Option<Option<Uuid>> =
+        sqlx::query_scalar("SELECT owner_id FROM media_assets WHERE id = $1 AND purged_at IS NULL")
+            .bind(asset_id)
+            .fetch_optional(&core.db)
+            .await?;
+    Ok(owner.flatten())
 }
 
 /// The holders that show an asset (not those that only keep it for a case).

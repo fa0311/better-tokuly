@@ -606,7 +606,7 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
     let channel =
         channels::find_by_id(core, new.channel_id).await?.or_not_found("CHANNEL_NOT_FOUND", "channel not found")?;
     let asset = assets::find(core, new.asset_id).await?.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
-    ensure!(asset.owner_id == channel.owner_id, not_found, "ASSET_NOT_FOUND", "asset not found");
+    ensure!(asset.owner_id == Some(channel.owner_id), not_found, "ASSET_NOT_FOUND", "asset not found");
     ensure!(asset.has_kind(AssetKind::ASSET_KIND_VIDEO), invalid, "ASSET_WRONG_PURPOSE", "a video upload is required");
     ensure!(
         !asset.has_status(AssetStatus::ASSET_STATUS_FAILED),

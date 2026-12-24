@@ -10,7 +10,7 @@
 //!   (`tokuly_notes::remote`). The notes domain writes its own tables, in
 //!   the transaction this domain decides in.
 use async_trait::async_trait;
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::prelude::*;
 use tokuly_proto::{
     media::{AssetStatus, Attachment},
@@ -206,7 +206,7 @@ pub trait RemoteTimeline: Send + Sync + 'static {
     async fn author_changed(&self, tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()>;
     /// A new post (`edit` false) or a new version of one (`edit` true).
     /// Whether it was taken.
-    async fn store(&self, tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool>;
+    async fn store(&self, tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool>;
     /// The author deleted the post.
     async fn delete(&self, tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<()>;
     /// The author is gone, with its posts.
@@ -244,7 +244,7 @@ impl RemoteTimeline for NoTimeline {
         Ok(())
     }
 
-    async fn store(&self, _: &mut PgConnection, _: &RemotePost, _: bool) -> AppResult<bool> {
+    async fn store(&self, _: &mut Transaction<'_, Postgres>, _: &RemotePost, _: bool) -> AppResult<bool> {
         Ok(false)
     }
 

@@ -1,4 +1,4 @@
-//! Pictures from other servers (through the image proxy, never hot-linked),
+//! Pictures from other servers (through this server, never hot-linked),
 //! reporting an account elsewhere, NodeInfo.
 use serde_json::{Value, json};
 use tokuly_core::events::Event;
@@ -7,15 +7,15 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-/// A URL of this server's image proxy, not of the other server.
+/// A URL of this server, not of the other server.
 fn proxied(url: &Value, remote: &Remote) {
     let url = url.as_str().unwrap_or_default();
-    assert!(url.contains("/media/link-image/"), "{url}");
+    assert!(url.contains("/media/remote/"), "{url}");
     assert!(!url.contains(&remote.host()), "the other server's address is not handed out: {url}");
 }
 
 #[tokio::test]
-async fn avatars_and_pictures_come_through_the_proxy() {
+async fn avatars_and_pictures_come_from_this_server() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -46,7 +46,7 @@ async fn avatars_and_pictures_come_through_the_proxy() {
     assert_eq!(media.len(), 1);
     assert_eq!(media[0]["kind"], "REMOTE_MEDIA_KIND_VIDEO");
     let video = media[0]["url"].as_str().unwrap();
-    assert!(video.contains("/media/remote-av/video/") && !video.contains(&remote.host()), "{video}");
+    assert!(video.contains("/media/remote/video/") && !video.contains(&remote.host()), "{video}");
     for image in images {
         proxied(&image["image"]["url"], &remote);
     }
@@ -273,4 +273,75 @@ async fn a_report_goes_to_the_other_server_when_the_reporter_asks() {
     let received = remote.received().into_iter().rev().find(|got| got.activity()["type"] == "Flag").unwrap();
     let server = ctx.get("/ap/actor").await.body;
     assert!(received.signed_by(server["publicKey"]["publicKeyPem"].as_str().unwrap()));
+}
+
+#[tokio::test]
+async fn an_avatar_goes_with_its_account() {
+    use tokuly_media::remote::{Kind, take};
+
+    let ctx = start().await;
+    let remote = Remote::start().await;
+    let yui = ctx.federating("yui").await;
+    let db = &ctx.app.core.db;
+    // Somebody looked at the account of each.
+    let looked_at = async |name: &str| {
+        ctx.follow_accepted(&yui, &remote, name).await;
+        let avatar = format!("http://{}/avatars/{name}-{}.png", remote.host(), Uuid::now_v7());
+        sqlx::query("UPDATE federation_remote_actors SET avatar_url = $2 WHERE uri = $1")
+            .bind(remote.actor(name))
+            .bind(&avatar)
+            .execute(db)
+            .await
+            .unwrap();
+        let mut tx = db.begin().await.unwrap();
+        take(&mut tx, &[(Kind::Icon, avatar.clone())]).await.unwrap();
+        tx.commit().await.unwrap();
+        avatar
+    };
+    let known = async |avatar: &str| -> bool {
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_remote_files WHERE url = $1)")
+            .bind(avatar)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+
+    // Deleted on its server.
+    let (bob, carol) = (looked_at("bob").await, looked_at("carol").await);
+    assert!(known(&bob).await);
+    ctx.send(remote.signed("bob", "/ap/inbox", &remote.activity("bob", "Delete", &json!(remote.actor("bob"))))).await;
+    assert!(!known(&bob).await);
+
+    // Suspended here.
+    assert!(known(&carol).await, "another account's stays");
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM federation_remote_actors WHERE uri = $1")
+        .bind(remote.actor("carol"))
+        .fetch_one(db)
+        .await
+        .unwrap();
+    let removed = Event {
+        id: Uuid::now_v7(),
+        topic: "admin.content.removed".into(),
+        actor_id: None,
+        occurred_at: chrono::Utc::now(),
+        data: json!({ "subject_type": SubjectType::SUBJECT_TYPE_REMOTE_ACCOUNT as i32, "subject_id": id, "reason": "spam" }),
+    };
+    ctx.fed.on_moderation_event(&removed).await.unwrap();
+    assert!(!known(&carol).await);
+
+    // Nobody needs it any more.
+    let idle = "https://files.idle.example/z.png";
+    sqlx::query(
+        "INSERT INTO federation_remote_actors (uri, host, inbox, key_id, public_key_pem, avatar_url, fetched_at)
+         VALUES ('https://idle.example/users/a', 'idle.example', 'https://idle.example/inbox', 'https://idle.example/users/a#key', '', $1, now() - interval '8 days')",
+    )
+    .bind(idle)
+    .execute(db)
+    .await
+    .unwrap();
+    let mut tx = db.begin().await.unwrap();
+    take(&mut tx, &[(Kind::Icon, idle.to_owned())]).await.unwrap();
+    tx.commit().await.unwrap();
+    ctx.fed.purge().await.unwrap();
+    assert!(!known(idle).await);
 }

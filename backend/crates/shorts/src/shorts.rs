@@ -780,7 +780,7 @@ impl Shorts {
         let core = &self.core;
         let asset_not_found = || AppError::not_found("ASSET_NOT_FOUND", "asset not found");
         let asset = assets::find(core, asset_id).await?.ok_or_else(asset_not_found)?;
-        let own = asset.owner_id == user_id;
+        let own = asset.owner_id == Some(user_id);
         let unusable = || {
             // Never confirm that someone else's asset exists.
             if own {

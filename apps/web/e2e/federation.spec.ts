@@ -50,14 +50,14 @@ test("an account elsewhere is found, followed, and its post reaches the followin
         emojis: { name: string; image?: { url: string } }[];
       };
     }>(request, `${FEDERATION}/LookUpRemoteAccount`, { address: `@bob@${fediverse.host}` }, me);
-    expect(found.account.avatar?.url).toMatch(/\/media\/link-image\//);
-    expect(found.account.header?.url).toMatch(/\/media\/link-image\//);
+    expect(found.account.avatar?.url).toMatch(/\/media\/remote\//);
+    expect(found.account.header?.url).toMatch(/\/media\/remote\//);
     expect(found.account.fields).toEqual([
       { name: "好きなもの", value: "夕焼け :sunset:" },
       { name: "Web", value: "example.org" },
     ]);
     expect(found.account.emojis.map((emoji) => emoji.name)).toEqual(["sunset"]);
-    expect(found.account.emojis[0]?.image?.url).toMatch(/\/media\/link-image\//);
+    expect(found.account.emojis[0]?.image?.url).toMatch(/\/media\/remote\//);
     await expect(card.getByTestId("remote-fields")).toContainText("好きなもの");
     await expect(card.locator(`img[src*="${fediverse.host}"]`)).toHaveCount(0);
     // It can be reported like an account here.
@@ -115,12 +115,12 @@ test("an account elsewhere is found, followed, and its post reaches the followin
     }>(request, "tokuly.notes.v1.NoteService/GetFollowingTimeline", {}, me);
     const images = timeline.entries[0]?.note.remote?.images ?? [];
     expect(images.map((image) => image.alt)).toEqual(["夕焼けの山"]);
-    expect(images[0]?.image.url).toMatch(/\/media\/link-image\//);
+    expect(images[0]?.image.url).toMatch(/\/media\/remote\//);
     const media = timeline.entries[0]?.note.remote?.media ?? [];
     expect(media.map((item) => [item.kind, item.alt])).toEqual([
       ["REMOTE_MEDIA_KIND_VIDEO", "夕焼けの動画"],
     ]);
-    expect(media[0]?.url).toMatch(/\/media\/remote-av\/video\//);
+    expect(media[0]?.url).toMatch(/\/media\/remote\/video\//);
     // Read-only: no like or renote here.
     await expect(post.getByRole("button", { name: /いいね/ })).toHaveCount(0);
   } finally {

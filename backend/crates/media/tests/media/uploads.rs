@@ -50,6 +50,7 @@ async fn create_upload_validates_what_is_declared() {
     };
     let cases: Vec<(&str, Box<dyn Fn(&mut CreateUploadRequest)>)> = vec![
         ("PURPOSE_INVALID", Box::new(|r| r.purpose = AssetPurpose::ASSET_PURPOSE_UNSPECIFIED.into())),
+        ("PURPOSE_NOT_ALLOWED", Box::new(|r| r.purpose = AssetPurpose::ASSET_PURPOSE_REMOTE.into())),
         (
             "PURPOSE_NOT_ALLOWED",
             Box::new(|r| {

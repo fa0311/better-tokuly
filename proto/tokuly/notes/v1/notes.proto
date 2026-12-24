@@ -287,8 +287,11 @@ message RemoteOrigin {
   // to `url` for them.
   bool has_media = 4;
   // Its pictures, served by this server: fetched from the other server
-  // through the egress guard, re-encoded, cached for a day. Shown behind
-  // the content warning like the text.
+  // through the egress guard, re-encoded, kept for a day, and screened like
+  // uploads first. While that lasts the address answers 503 with
+  // `Retry-After` (a HEAD request asks without waiting), and 404 when there
+  // is no picture or it is withheld. Shown behind the content warning like
+  // the text.
   repeated RemoteImage images = 5;
   // Its videos and recordings, streamed by this server (never loaded from
   // the other one). With `images`, at most 4 attachments in the post's order.
@@ -309,7 +312,8 @@ message RemoteImage {
 message RemoteMedia {
   RemoteMediaKind kind = 1;
   // This server's stream of it: plays in a video or audio element as it is
-  // (byte ranges work); answers 404 when it turns out not to be one.
+  // (byte ranges work); answers 404 when it turns out not to be one. A video
+  // is screened first, with the answers of `RemoteOrigin.images`.
   string url = 2;
   // Its description, as plain text (at most 1500 characters).
   string alt = 3;

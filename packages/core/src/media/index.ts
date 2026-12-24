@@ -18,6 +18,7 @@ export {
   type PixelSize,
   startBandwidth,
 } from "./playback";
+export { remoteFileQuery, remoteFileShown, remoteFileState } from "./remote-file";
 export {
   type Bytes,
   isPlayable,

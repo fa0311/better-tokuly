@@ -153,7 +153,8 @@ pub const PRIVATE_URL_TTL: Duration = Duration::from_secs(3600);
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct AssetRow {
     pub id: Uuid,
-    pub owner_id: Uuid,
+    /// Whose it is; `None` for a file of another server (`crate::remote`), which is nobody's here.
+    pub owner_id: Option<Uuid>,
     pub purpose: i32,
     pub kind: i32,
     pub status: i32,
@@ -330,6 +331,8 @@ impl AssetRow {
         let purpose = self.asset_purpose();
         !self.is_put_away()
             && !self.narrowed
+            // Of another server's file only the address in `crate::remote` is handed out.
+            && self.owner_id.is_some()
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             && (self.is_playable() || !crate::screening::waits(purpose))
@@ -339,7 +342,7 @@ impl AssetRow {
     pub fn to_proto(&self) -> Asset {
         Asset {
             id: self.id.to_string(),
-            owner_id: self.owner_id.to_string(),
+            owner_id: self.owner_id.map(|id| id.to_string()).unwrap_or_default(),
             purpose: self.purpose.into(),
             kind: self.kind.into(),
             status: self.status.into(),
@@ -529,7 +532,7 @@ pub async fn require(
     must_be_playable: bool,
 ) -> AppResult<AssetRow> {
     let row = find(core, asset_id).await?.or_not_found("ASSET_NOT_FOUND", "asset not found")?;
-    ensure!(row.owner_id == owner_id, not_found, "ASSET_NOT_FOUND", "asset not found");
+    ensure!(row.owner_id == Some(owner_id), not_found, "ASSET_NOT_FOUND", "asset not found");
     ensure!(
         purposes.is_empty() || purposes.iter().any(|p| *p as i32 == row.purpose),
         invalid,

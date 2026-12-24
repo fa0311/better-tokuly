@@ -13,7 +13,8 @@
 //! - assets stuck in PROCESSING without a live worker are queued again, and
 //!   a turn for the videos to be remade when nobody is on one;
 //! - stale link preview cache rows are dropped, and cached preview pictures
-//!   older than a day are removed with their objects;
+//!   older than a day are removed with their objects; so are the pictures of
+//!   other servers (`crate::remote`);
 //! - when an account is deleted, its assets that nothing holds go at once;
 //!   the rest follow when their holders let go.
 use serde::Deserialize;
@@ -22,7 +23,7 @@ use tokuly_core::{events::Event, prelude::*};
 use crate::{
     Media,
     assets::{ASSET_COLUMNS, AssetRow},
-    lifecycle, link_preview,
+    lifecycle, link_preview, remote,
 };
 
 /// Rows handled per sweep step; a sweep repeats a step until it runs dry.
@@ -42,6 +43,8 @@ pub struct Sweep {
     pub requeued_assets: u64,
     /// Cached link preview pictures that expired.
     pub expired_link_images: u64,
+    /// Files of other servers that are asked for anew at the next look.
+    pub expired_remote_files: u64,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +147,13 @@ impl Media {
                     tracing::warn!(error = %e, "expiring link preview pictures failed; will retry");
                     break;
                 }
+            }
+        }
+        loop {
+            let expired = remote::expire(core, BATCH).await?;
+            sweep.expired_remote_files += expired;
+            if (expired as i64) < BATCH {
+                break;
             }
         }
         Ok(sweep)

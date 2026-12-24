@@ -41,7 +41,8 @@ rest of the fediverse. What is allowed, what is checked and what is limited is
 - People elsewhere follow it (accepted at once); the owner can remove or block them.
 - It follows accounts elsewhere, found by address: their public posts reach its
   following timeline as read-only text, marked as remote and reportable, their
-  pictures through this server's image proxy. A changed name, avatar or address
+  pictures and videos through this server, which
+  [screens them like uploads](media.md#pictures-and-videos-of-other-servers) first. A changed name, avatar or address
   (`Update` of the account) shows on every post of theirs. An account that moves (`Move`, confirmed by
   the new one's `alsoKnownAs`) takes along who follows it here, as new
   follows its server is asked for, and who blocked it; the old one's posts leave the

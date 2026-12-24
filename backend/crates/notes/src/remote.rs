@@ -11,19 +11,16 @@
 //!
 //! The text arrives sanitised into paragraphs of plain text and links
 //! ([`RemoteInline`]) and is stored as the same [`RichText`] tree local
-//! notes have, so clients render both alike. Pictures (up to 4) and the
-//! author's avatar keep their addresses on the other server and reach
-//! clients only through the media domain's image proxy
-//! (`tokuly_media::link_preview::image_proxy`): fetched through the egress
-//! guard, re-encoded, cached for a day — never hot-linked. A post is read-only here: no
+//! notes have, so clients render both alike. Pictures, videos (up to 4 in all)
+//! and the author's avatar keep their addresses on the other server and reach
+//! clients only through the media domain (`tokuly_media::remote`): fetched
+//! through the egress guard and screened like uploads, never hot-linked. A new
+//! post has its own looked at when it is stored. A post is read-only here: no
 //! likes, renotes, replies or quotes; it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
-use tokuly_media::{
-    link_preview::image_proxy::{self, Kind},
-    remote_av,
-};
+use tokuly_media::remote::{self as files, Kind};
 use tokuly_proto::{
     common::{Image, UserSummary, Visibility},
     notes::{
@@ -58,7 +55,7 @@ pub struct RemoteAuthor {
 }
 
 /// A custom emoji of another server: its shortcode and its picture's
-/// address there, shown only through the image proxy.
+/// address there, never shown as it is ([`proxied`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RemoteEmoji {
     pub name: String,
@@ -83,7 +80,7 @@ pub struct RemoteImage {
 }
 
 /// A video or a recording of a post from another server: its address there,
-/// never played as it is (the media domain streams it, [`remote_av`]).
+/// never played as it is (the media domain streams it, [`files`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RemoteMedia {
     pub kind: RemoteMediaKind,
@@ -106,10 +103,10 @@ impl RemoteMedia {
     /// nothing to stream.
     fn to_proto(&self, core: &Core) -> Option<ProtoRemoteMedia> {
         let (kind, proto) = match self.kind {
-            RemoteMediaKind::Video => (remote_av::Kind::Video, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_VIDEO),
-            RemoteMediaKind::Audio => (remote_av::Kind::Audio, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_AUDIO),
+            RemoteMediaKind::Video => (Kind::Video, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_VIDEO),
+            RemoteMediaKind::Audio => (Kind::Audio, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_AUDIO),
         };
-        let url = remote_av::proxy_url(core, kind, &self.url);
+        let url = files::proxy_url(core, kind, &self.url);
         (!url.is_empty()).then(|| ProtoRemoteMedia {
             kind: proto.into(),
             url,
@@ -121,15 +118,14 @@ impl RemoteMedia {
     }
 }
 
-/// A picture of another server as clients get it: through the media
-/// domain's image proxy (fetched through the egress guard, re-encoded,
-/// cached), never from that server itself.
+/// A picture of another server as clients get it: from this server, once it was
+/// looked at, never from that server itself.
 fn proxied(core: &Core, url: &str, kind: Kind) -> Option<Image> {
-    (!url.is_empty()).then(|| Image { url: image_proxy::proxy_url(core, kind, url), ..Default::default() })
+    (!url.is_empty()).then(|| Image { url: files::proxy_url(core, kind, url), ..Default::default() })
 }
 
-/// The stored text's custom emoji as clients get them: through the image
-/// proxy (the text keeps their addresses on the other server).
+/// The stored text's custom emoji as clients get them: from this
+/// server (the text keeps their addresses on the other server).
 fn proxied_emojis(core: &Core, mut body: RichText) -> RichText {
     for block in &mut body.blocks {
         let Some(Block::Paragraph(paragraph)) = &mut block.block else { continue };
@@ -180,6 +176,33 @@ pub struct RemotePost {
     pub media: Vec<RemoteMedia>,
     pub published_at: Time,
     pub edited_at: Option<Time>,
+}
+
+/// The files a post has looked at of its own: its pictures and videos. Avatars
+/// are its author's and emoji its server's; those come and go by themselves.
+fn shown(images: &[RemoteImage], media: &[RemoteMedia]) -> Vec<(Kind, String)> {
+    let pictures = images.iter().map(|image| (Kind::Image, image.url.clone()));
+    let videos = media.iter().filter(|item| item.kind == RemoteMediaKind::Video);
+    pictures.chain(videos.map(|item| (Kind::Video, item.url.clone()))).collect()
+}
+
+/// The `images` and `media` of posts that are deleted.
+type StoredFiles = (sqlx::types::Json<Vec<RemoteImage>>, sqlx::types::Json<Vec<RemoteMedia>>);
+
+fn stored(posts: &[StoredFiles]) -> Vec<(Kind, String)> {
+    posts.iter().flat_map(|(images, media)| shown(images, media)).collect()
+}
+
+/// Deletes authors, with their posts and the files of those.
+async fn delete_authors(tx: &mut PgConnection, author_ids: &[Uuid]) -> AppResult<()> {
+    let posts: Vec<StoredFiles> = sqlx::query_as(
+        "SELECT images, media FROM note_remote_notes WHERE author_id = ANY($1) AND (images <> '[]' OR media <> '[]')",
+    )
+    .bind(author_ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM note_remote_authors WHERE id = ANY($1)").bind(author_ids).execute(&mut *tx).await?;
+    files::let_go(tx, &stored(&posts)).await
 }
 
 /// The paragraphs as the text tree local notes have.
@@ -270,14 +293,15 @@ pub async fn add_reader(tx: &mut PgConnection, user_id: Uuid, author: &RemoteAut
 
 /// Authors nobody reads any more go, with their posts.
 async fn drop_unread(tx: &mut PgConnection, author_ids: &[Uuid]) -> AppResult<()> {
-    sqlx::query(
-        "DELETE FROM note_remote_authors a WHERE a.id = ANY($1)
-         AND NOT EXISTS (SELECT 1 FROM note_remote_readers r WHERE r.author_id = a.id)",
+    let unread: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT a.id FROM note_remote_authors a WHERE a.id = ANY($1)
+         AND NOT EXISTS (SELECT 1 FROM note_remote_readers r WHERE r.author_id = a.id)
+         ORDER BY a.id FOR UPDATE",
     )
     .bind(author_ids)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
-    Ok(())
+    delete_authors(tx, &unread).await
 }
 
 /// `user_id` no longer reads the author of `actor_uri` (`None`: anyone).
@@ -296,21 +320,24 @@ pub async fn remove_reader(tx: &mut PgConnection, user_id: Uuid, actor_uri: Opti
 
 /// The author is gone on its server: so are its posts here, for everyone.
 pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<()> {
-    sqlx::query("DELETE FROM note_remote_authors WHERE actor_uri = $1").bind(actor_uri).execute(&mut *tx).await?;
-    Ok(())
+    let gone: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM note_remote_authors WHERE actor_uri = $1 FOR UPDATE")
+        .bind(actor_uri)
+        .fetch_all(&mut *tx)
+        .await?;
+    delete_authors(tx, &gone).await
 }
 
 /// Takes a new post (`edit` false) or a new version of one already taken
 /// (`edit` true). Nothing happens when nobody reads its author, when an
 /// edit names a post not taken, or when a moderator took it down. Whether
 /// it was stored.
-pub async fn store(tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool> {
+pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool> {
     let read: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM note_remote_readers r JOIN note_remote_authors a ON a.id = r.author_id
                         WHERE a.actor_uri = $1)",
     )
     .bind(&post.author.actor_uri)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     if !read {
         return Ok(false);
@@ -321,8 +348,20 @@ pub async fn store(tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppR
         Some(line) => (true, line.as_str()),
         None => (false, ""),
     };
+    let before: Vec<StoredFiles> = if edit {
+        sqlx::query_as(
+            "SELECT images, media FROM note_remote_notes
+             WHERE uri = $1 AND author_id = $2 AND removed_at IS NULL FOR UPDATE",
+        )
+        .bind(&post.uri)
+        .bind(author_id)
+        .fetch_all(&mut **tx)
+        .await?
+    } else {
+        Vec::new()
+    };
     // A post is its author's: an edit under another author's name changes nothing.
-    let stored = if edit {
+    let taken = if edit {
         sqlx::query(
             "UPDATE note_remote_notes SET url = $3, text = $4, body = $5, content_warning = $6, content_warning_text = $7,
                     language = $8, has_media = $9, edited_at = $10, images = $12, media = $13
@@ -349,9 +388,17 @@ pub async fn store(tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppR
     .bind(post.published_at)
     .bind(to_json(&post.images)?)
     .bind(to_json(&post.media)?)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    Ok(stored.rows_affected() > 0)
+    let taken = taken.rows_affected() > 0;
+    if taken {
+        let now = shown(&post.images, &post.media);
+        let mut dropped = stored(&before);
+        dropped.retain(|file| !now.contains(file));
+        files::let_go(tx, &dropped).await?;
+        files::take(tx, &now).await?;
+    }
+    Ok(taken)
 }
 
 /// What accounts on other servers did to a note of ours, as the federation
@@ -392,15 +439,16 @@ pub async fn mutes_words(core: &Core, user_id: Uuid, text: &str) -> AppResult<bo
 
 /// The author deleted the post. Whether there was one.
 pub async fn delete(tx: &mut PgConnection, actor_uri: &str, uri: &str) -> AppResult<bool> {
-    let deleted = sqlx::query(
+    let deleted: Vec<StoredFiles> = sqlx::query_as(
         "DELETE FROM note_remote_notes n USING note_remote_authors a
-         WHERE n.author_id = a.id AND a.actor_uri = $1 AND n.uri = $2",
+         WHERE n.author_id = a.id AND a.actor_uri = $1 AND n.uri = $2 RETURNING n.images, n.media",
     )
     .bind(actor_uri)
     .bind(uri)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
-    Ok(deleted.rows_affected() > 0)
+    files::let_go(tx, &stored(&deleted)).await?;
+    Ok(!deleted.is_empty())
 }
 
 /// A post as one timeline row.
@@ -443,7 +491,7 @@ impl RemoteRow {
     }
 
     /// The post as a note for clients; its pictures and its author's
-    /// avatar through the image proxy, its videos and recordings streamed.
+    /// avatar from this server, its videos and recordings streamed by it.
     pub(crate) fn to_note(&self, core: &Core) -> Note {
         let images: Vec<RemoteImage> = serde_json::from_value(self.images.clone()).unwrap_or_default();
         let media: Vec<RemoteMedia> = serde_json::from_value(self.media.clone()).unwrap_or_default();
@@ -550,16 +598,21 @@ impl Notes {
     }
 
     /// A moderator took the post down: it is hidden from everyone, its
-    /// texts are emptied, and it is never taken again. Whether there was one.
+    /// texts are emptied, its files go, and it is never taken again. Whether there was one.
     pub(crate) async fn remove_remote(&self, id: Uuid) -> AppResult<bool> {
-        let removed = sqlx::query(
-            "UPDATE note_remote_notes SET removed_at = now(), text = '', body = '{}', content_warning_text = ''
-             WHERE id = $1 AND removed_at IS NULL",
+        let mut tx = self.core.db.begin().await?;
+        let removed: Vec<StoredFiles> = sqlx::query_as(
+            "UPDATE note_remote_notes n
+             SET removed_at = now(), text = '', body = '{}', content_warning_text = '', images = '[]', media = '[]'
+             FROM (SELECT id, images, media FROM note_remote_notes WHERE id = $1 AND removed_at IS NULL FOR UPDATE) was
+             WHERE n.id = was.id RETURNING was.images, was.media",
         )
         .bind(id)
-        .execute(&self.core.db)
+        .fetch_all(&mut *tx)
         .await?;
-        Ok(removed.rows_affected() > 0)
+        files::let_go(&mut tx, &stored(&removed)).await?;
+        tx.commit().await?;
+        Ok(!removed.is_empty())
     }
 
     /// Drops the posts that arrived more than `remote_retention_days` ago,
@@ -568,17 +621,20 @@ impl Notes {
     pub async fn purge_remote(&self) -> AppResult<u64> {
         let mut purged = 0;
         loop {
-            let done = sqlx::query(
+            let mut tx = self.core.db.begin().await?;
+            let gone: Vec<StoredFiles> = sqlx::query_as(
                 "DELETE FROM note_remote_notes WHERE id IN (
                      SELECT id FROM note_remote_notes
                      WHERE removed_at IS NULL AND created_at < now() - make_interval(days => $1::int)
-                     LIMIT $2)",
+                     LIMIT $2) RETURNING images, media",
             )
             .bind(self.cfg.remote_retention_days.min(i32::MAX as i64))
             .bind(PURGE_BATCH)
-            .execute(&self.core.db)
-            .await?
-            .rows_affected();
+            .fetch_all(&mut *tx)
+            .await?;
+            files::let_go(&mut tx, &stored(&gone)).await?;
+            tx.commit().await?;
+            let done = gone.len() as u64;
             purged += done;
             if done < PURGE_BATCH as u64 {
                 return Ok(purged);

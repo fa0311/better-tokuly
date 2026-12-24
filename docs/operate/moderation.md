@@ -9,6 +9,9 @@ what it does not cover: [`docs/domains/media.md`](../domains/media.md#screening)
 It is on by default, runs in the `models` container on the GPU or the CPU ([numbers](hardware.md#screening)), and
 sends nothing to anyone: the model runs on your server, and its weights are downloaded once (24 MB).
 
+- **Files of other servers too.** With federation on, the pictures and videos of the posts, avatars and emoji that arrive
+  are looked at the same way before anyone here sees them, and cases about them appear in the same list, with the
+  file's address instead of an owner. A server that sends many can be limited or suspended.
 - **Public uploads wait for it.** If `models` does not run, new public pictures and videos stay in processing and
   the alert `ScreeningStalled` fires and the console says so; they are worked off when it is back.
 - **Off**: `TOKULY_MEDIA_SCREENING_DEVICE=off` (or `screening_device = "off"` under `[media]`), then restart the

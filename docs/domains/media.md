@@ -341,6 +341,7 @@ sent anywhere.
 | What is uploaded for | Before it is screened | Classifier hit |
 |---|---|---|
 | Profile, channel and community pictures, custom emoji, stamps, note pictures and videos, shorts, videos, thumbnails, comments, places' photos and everything else others may come across | waits like processing (`PROCESSING`) | nothing until it is used for something open: then a case, and above the second threshold refused |
+| Pictures, avatars, emoji and videos of [other servers](#pictures-and-videos-of-other-servers) | waits | open from the start: a case, and above the second threshold held |
 | Chat, stories, moments, vlogs and what else only goes to chosen people | shown at once | nothing, unless the same upload is later used for something open |
 
 - **What waits is decided by the purpose of the upload; what a hit means, by who is shown it** (`Audience` of its
@@ -418,7 +419,7 @@ sent anywhere.
   one matched. It is deleted with the files. An upload that matched a known hash keeps its files, withheld, for as
   long as its case keeps its evidence, even after it was removed.
 - **Not covered**: files sent as files other than pictures (videos, archives, dotLottie stamps), live streams while
-  they are live (their archive is), link previews and media of other servers, sound and text. A video is looked at
+  they are live (their archive is), pictures of link previews, sound (recordings of other servers included) and text. A video is looked at
   through its poster and storyboard (at most 120 frames of 160 pixels), so something small or shorter than the
   distance between two frames is missed. A mirrored or rotated copy has another hash. While a waiting upload is not
   shown anywhere, its files are already in the public bucket under names nobody was told.
@@ -475,15 +476,62 @@ sent anywhere.
   this instance is dropped. Clients show a preview picture only when it is a
   proxy URL or one of this instance's `/media/` files.
 
-### Videos and recordings of other servers
+### Pictures and videos of other servers
 
-Posts from the fediverse (`tokuly_notes::remote`) carry their videos and
-recordings as `…/media/remote-av/{video|audio}/…` URLs
-(`remote_av::proxy_url`). The route streams the file instead of copying it:
-only signed URLs, fetched through the egress guard with the viewer's one byte
-range passed on, served only when the first bytes are a video or audio
-container of the kind the URL names, with `nosniff` and a sandboxing CSP, and
-bounded per client, per site and per process.
+Posts and accounts from the fediverse carry their files as `…/media/remote/{image|icon|video|audio}/…` URLs
+(`remote::proxy_url`): only signed ones are answered, everything is fetched through the egress guard and bounded per
+client, per site and per process, and clients never load anything from the other server.
+
+**They are assets, and are [screened](#screening) as such.** An address stands for a `media_assets` row without an
+owner (`owner_id` is NULL, purpose `ASSET_PURPOSE_REMOTE`, which no client can upload for), linked by
+`media_remote_files` and held by `media:remote:<asset>` with an open audience. So the hash list, the classifier and its
+thresholds, holding, the case and the removal are those of an upload for a public note. What differs is that nobody
+here is its owner: nobody is told, no domain gets an event about it, and the case names no account but shows the
+file's address (`CaseUpload.remote_url`).
+
+- **When.** `remote::take`, in the transaction that stores a post, asks for its pictures and videos; avatars, headers and
+  emoji are asked for by the first look. An address is asked for once, whoever looks.
+- **A picture** is re-encoded (at most 1200 pixels, 128 for an icon), stored, and served from there: what was looked at is
+  what is shown.
+- **A video** is not stored or transcoded. It is read once (at most 256 MB and 4 hours) for its poster and storyboard, which are
+  what screening looks at, and is streamed from its server from then on, the viewer's byte range passed on, `nosniff`
+  and a sandboxing CSP set, only while its first bytes are a video or audio container. Its file stays in the private
+  bucket while a case about it is open, for the moderators, as long as there is room (below). A stream whose length is not that of the file looked at is
+  refused and the video looked at again; one replaced by another of the same length is not noticed.
+- **A recording** is streamed without a look: sound is not screened.
+
+| The file | The address answers | A person sees |
+|---|---|---|
+| is fetched or waits for screening | waits up to 8 seconds, then `503` with `Retry-After` | the box of the picture or video with "being checked" and its description; it appears by itself |
+| was looked at | the picture, the stream | it |
+| is withheld until a moderator decided | `404`, not cached | its description, as for one that does not load; never why |
+| was removed, is not there, is not a picture or video | `404` | the same |
+
+`HEAD` says at once how it stands with a file and asks the other server nothing; clients use it after a file failed to load
+(`remoteFileQuery` of `@tokuly/core/media`). An avatar or emoji that waits is missing until the next time it is
+drawn. A picture may stay in a browser's cache for an hour after it was withheld, a video for a day.
+
+What came of an address is forgotten after a day (pictures, whose file goes too), 30 days (videos) or half an hour (failures),
+and asked for again at the next look. It goes at once with what showed it: `remote::let_go`, in the transaction that deletes a
+post or drops a file from it (its author, a moderator, the retention, nobody reading its author any more), that replaces an
+account's avatar or header, or that removes or suspends the account. A file that something else shows too is asked for again there. What there is or was a case about is not forgotten: a removed file stays away, and one given back is not
+judged twice, also when the same picture comes under another address, until what showed it is gone. A file whose case is still open
+when its post goes stays as evidence, and its address stays closed until the decision. While `models` is down, new files of
+other servers wait like public uploads; with screening off they are shown once fetched.
+
+**What another server can take up here** has an end that does not depend on it, and no person is refused anything over it:
+
+| | At most | Beyond it |
+|---|---|---|
+| Fetches from one site a minute | 120 pictures, 10 videos | later, without counting as a try |
+| Fetched files that wait for screening | 200 | no more is fetched until fewer wait |
+| Screening | one at a time, in a line of its own (`media.screen_remote`) | an upload waits behind one such file at most |
+| Files kept | 50,000 | the oldest go early (`media.janitor`) and are asked for again |
+| Videos kept for moderators | 10 GB | the case has the poster and the address, not the file |
+
+How many posts of an account are taken at all is [federation's](federation-security.md) to bound.
+
+Pictures of [link previews](#link-previews) do not go this way: they also stand in private chats, where a score opens no case.
 
 ## For other domains
 
@@ -559,17 +607,21 @@ None. The domains that own the content notify about it.
 
 ## Background work
 
-- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen` and
-  `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
+- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen`,
+  `media.screen_remote` and `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above; a short video takes two.
-- Both are queued with the change that asks for them: the end of the upload, the end of the first step (or of its
+- `media.remote_picture` (four at once) and `media.remote_video` (one at a time) — fetch a
+  [file of another server](#pictures-and-videos-of-other-servers) and make what screening looks at; media role, apart
+  from the uploads so that neither holds up the other. One that cannot be fetched now comes back a minute later.
+- `media.process` and `media.transcode` are queued with the change that asks for them: the end of the upload, the end of the first step (or of its
   screening), a release. They claim the asset (`media_assets.heartbeat_at`), so a job too many does nothing; it comes
   back when the claim lapses (90 seconds without a sign of life), in case the process that has it died; one that is told to stop gives the claim back.
 - Scratch sweep (every few minutes, media role) — removes the working files in `TOKULY_MEDIA_WORK_DIR` that a killed
   process left: those of assets without a heartbeat for ten minutes.
-- `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_backfill` — a batch
+- `media.screen` — one asset's [screening](#screening), queued as its processing ends; `media.screen_remote` — the same for a file of another
+  server, one at a time beside them; `media.screen_backfill` — a batch
   of older ones, which queues the next: its job says how far the backfill got.
 - `media.screening` (every minute, worker) — queues again what waited too long and moves objects a stopped process left in
   the wrong bucket or at an old place. Every worker also exports the age of the oldest waiting upload once a minute
@@ -579,7 +631,7 @@ None. The domains that own the content notify about it.
 - `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets (withdrawn ones at once), purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
-  link-preview cache rows and cached preview pictures.
+  link-preview cache rows, cached preview pictures and old files of other servers.
 
 ## Registrations
 

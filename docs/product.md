@@ -66,7 +66,8 @@ Every feature, in every app and every domain, follows these.
   sees where they have been, and who does not, sees none of it. A block, an unfriending and a deletion take a
   thing off the other person's map at once, as they take away the thing. Others never get a route to the door of a
   private place ([`docs/domains/geo.md`](domains/geo.md#where-things-happened)).
-- **Uploads are screened on this server.** Every picture and video is compared with the operator's list of known
+- **Uploads are screened on this server**, and so are the pictures and videos that posts and accounts of other servers
+  bring. Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
   party. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
   the model thinks counts only when its owner shows the picture to people they did not choose: in private content, and
