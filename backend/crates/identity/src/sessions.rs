@@ -24,6 +24,7 @@ use crate::{
     access_blocks::{Admitted, Attempt},
     config::RequireVerifiedEmail,
     session_source::RevokedSessions,
+    totp::{SecondFactor, wrong_code},
     users::UserRow,
 };
 
@@ -190,7 +191,18 @@ impl Identity {
             truncate(&client.device_name, 80)
         };
 
+        let recovery_code = match &origin.mfa {
+            Some(SecondFactor::RecoveryCode(code)) => Some(code),
+            Some(SecondFactor::Done) | None => None,
+        };
+
         let mut tx = core.db.begin().await?;
+        if let Some(code) = recovery_code
+            && !self.spend_recovery_code_on(&mut tx, user.id, code).await?
+        {
+            // Spent by another sign-in since it was looked at.
+            return Err(wrong_code());
+        }
         let mut replaced = Vec::new();
         if !client.device_id.is_empty() {
             // One session per install: signing in again replaces the old one.
@@ -219,11 +231,14 @@ impl Identity {
         .bind(truncate(&meta.user_agent, 400))
         .bind(Utc::now() + Duration::days(self.cfg.session_days))
         .bind(origin.added_by_switch)
-        .bind(origin.mfa)
+        .bind(origin.mfa.is_some())
         .bind(origin.linked_to)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        if recovery_code.is_some() {
+            self.recovery_code_used(user.id, meta).await;
+        }
         self.sessions_revoked(RevokedSessions::of(replaced)).await?;
 
         let (access_token, access_expires_at) = core.tokens.issue(user.id, session_id)?;

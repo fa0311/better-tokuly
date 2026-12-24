@@ -1,6 +1,7 @@
 //! TOTP two-factor authentication helpers.
 use std::time::Duration;
 
+use sqlx::PgConnection;
 use tokuly_core::{events::Event, keys::Keys, prelude::*};
 use totp_rs::{Builder, Secret, Totp};
 
@@ -99,7 +100,7 @@ pub fn open_recovery_codes(keys: &Keys, stored: &str) -> Option<Vec<String>> {
 
 /// The codes left once `code` is spent, or `None` when it is not one of
 /// them. Every code is compared, in constant time, whatever matches.
-fn spend_recovery_code(codes: &[String], code: &str) -> Option<Vec<String>> {
+fn without_recovery_code(codes: &[String], code: &str) -> Option<Vec<String>> {
     use subtle::ConstantTimeEq as _;
     let code = normalize_recovery_code(code);
     let hits: Vec<bool> = codes.iter().map(|known| bool::from(known.as_bytes().ct_eq(code.as_bytes()))).collect();
@@ -114,51 +115,84 @@ pub fn recovery_code_hashes(keys: &Keys, code: &str) -> Vec<String> {
     keys.token_hashes(&format!("recovery:{}", normalize_recovery_code(code)))
 }
 
-impl Identity {
-    /// Spends `code` if it is one of `user_id`'s unused recovery codes.
-    pub(crate) async fn spend_recovery_code(&self, user_id: Uuid, code: &str) -> AppResult<bool> {
-        if self.spend_sealed_recovery_code(user_id, code).await? {
-            return Ok(true);
-        }
-        let spent: Option<Uuid> = sqlx::query_scalar(
-            "UPDATE users SET recovery_code_hashes = ARRAY(SELECT h FROM unnest(recovery_code_hashes) h WHERE h <> ALL($2))
-             WHERE id = $1 AND recovery_code_hashes && $2 RETURNING id",
-        )
-        .bind(user_id)
-        .bind(recovery_code_hashes(&self.core.keys, code))
-        .fetch_optional(&self.core.db)
-        .await?;
-        Ok(spent.is_some())
-    }
+/// An account's unused recovery codes as stored.
+#[derive(sqlx::FromRow)]
+struct StoredCodes {
+    recovery_codes: Option<String>,
+    recovery_code_hashes: Vec<String>,
+}
 
-    /// The column is written back only if it still holds what was read: a
-    /// code spent at the same moment, or `tokuly rekey` sealing them again,
-    /// makes it read them once more.
-    async fn spend_sealed_recovery_code(&self, user_id: Uuid, code: &str) -> AppResult<bool> {
-        for _ in 0..SPEND_ATTEMPTS {
-            let stored: Option<String> = sqlx::query_scalar("SELECT recovery_codes FROM users WHERE id = $1")
+impl StoredCodes {
+    /// What is stored once `code` is spent, or `None` when it is not one of them.
+    fn without(mut self, keys: &Keys, code: &str) -> Option<Self> {
+        let sealed = self.recovery_codes.as_deref().and_then(|stored| open_recovery_codes(keys, stored));
+        if let Some(left) = sealed.and_then(|codes| without_recovery_code(&codes, code)) {
+            self.recovery_codes = seal_recovery_codes(keys, &left);
+            return Some(self);
+        }
+        let (hashes, before) = (recovery_code_hashes(keys, code), self.recovery_code_hashes.len());
+        self.recovery_code_hashes.retain(|hash| !hashes.contains(hash));
+        (self.recovery_code_hashes.len() < before).then_some(self)
+    }
+}
+
+/// A second factor that was right.
+#[derive(Debug, Clone)]
+pub enum SecondFactor {
+    /// Nothing is left to do: a passkey, or a TOTP code, which is spent by looking at it.
+    Done,
+    /// This recovery code. It is spent by what it lets through, in the same
+    /// transaction ([`Identity::spend_recovery_code_on`]): a sign-in that is
+    /// refused after all (a block, a suspension) leaves it.
+    RecoveryCode(String),
+}
+
+/// The one answer to a wrong TOTP or recovery code at a sign-in.
+pub(crate) fn wrong_code() -> AppError {
+    AppError::unauthenticated("INVALID_TOTP", "wrong authentication code")
+}
+
+impl Identity {
+    /// Whether `code` is one of `user_id`'s unused recovery codes, which it stays.
+    pub(crate) async fn is_recovery_code(&self, user_id: Uuid, code: &str) -> AppResult<bool> {
+        let stored: Option<StoredCodes> =
+            sqlx::query_as("SELECT recovery_codes, recovery_code_hashes FROM users WHERE id = $1")
                 .bind(user_id)
                 .fetch_optional(&self.core.db)
-                .await?
-                .flatten();
-            let Some(left) = stored
-                .as_deref()
-                .and_then(|stored| open_recovery_codes(&self.core.keys, stored))
-                .and_then(|codes| spend_recovery_code(&codes, code))
-            else {
-                return Ok(false);
-            };
-            let written = sqlx::query("UPDATE users SET recovery_codes = $2 WHERE id = $1 AND recovery_codes = $3")
-                .bind(user_id)
-                .bind(seal_recovery_codes(&self.core.keys, &left))
-                .bind(&stored)
-                .execute(&self.core.db)
                 .await?;
-            if written.rows_affected() == 1 {
-                return Ok(true);
-            }
-        }
-        Err(AppError::internal(anyhow::anyhow!("recovery codes of {user_id} kept changing")))
+        Ok(stored.and_then(|stored| stored.without(&self.core.keys, code)).is_some())
+    }
+
+    /// Spends `code` if it is one of `user_id`'s unused recovery codes, on the
+    /// caller's transaction. The account's row stays locked until that ends, so
+    /// of two at the same moment the second reads what the first left.
+    pub(crate) async fn spend_recovery_code_on(
+        &self,
+        conn: &mut PgConnection,
+        user_id: Uuid,
+        code: &str,
+    ) -> AppResult<bool> {
+        let stored: Option<StoredCodes> =
+            sqlx::query_as("SELECT recovery_codes, recovery_code_hashes FROM users WHERE id = $1 FOR NO KEY UPDATE")
+                .bind(user_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+        let Some(left) = stored.and_then(|stored| stored.without(&self.core.keys, code)) else { return Ok(false) };
+        sqlx::query("UPDATE users SET recovery_codes = $2, recovery_code_hashes = $3 WHERE id = $1")
+            .bind(user_id)
+            .bind(left.recovery_codes)
+            .bind(left.recovery_code_hashes)
+            .execute(conn)
+            .await?;
+        Ok(true)
+    }
+
+    /// [`Self::spend_recovery_code_on`] by itself.
+    pub(crate) async fn spend_recovery_code(&self, user_id: Uuid, code: &str) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let spent = self.spend_recovery_code_on(&mut tx, user_id, code).await?;
+        tx.commit().await?;
+        Ok(spent)
     }
 
     /// `tokuly rekey --forget-recovery-codes`, for a secret that leaked:
@@ -196,9 +230,6 @@ impl Identity {
         self.mail_once(&event.id.to_string(), self.send_recovery_codes_revoked_mail(&email, &locale)).await
     }
 }
-
-/// Reads of `users.recovery_codes` before a spend gives up (each lost to a write at the same moment).
-const SPEND_ATTEMPTS: usize = 5;
 
 pub fn seal_secret(keys: &Keys, secret_base32: &str) -> String {
     tokuly_core::keys::b64url(&keys.seal("totp", secret_base32.as_bytes()))
@@ -245,11 +276,11 @@ mod tests {
         assert!(codes.iter().all(|code| !sealed.contains(code.as_str())));
         let opened = open_recovery_codes(&keys, &sealed).unwrap();
         assert_eq!(opened, codes);
-        let left = spend_recovery_code(&opened, &format!(" {} ", codes[3].to_uppercase())).unwrap();
+        let left = without_recovery_code(&opened, &format!(" {} ", codes[3].to_uppercase())).unwrap();
         assert_eq!(left.len(), 9);
         assert!(!left.contains(&codes[3]));
-        assert!(spend_recovery_code(&left, &codes[3]).is_none(), "spent");
-        assert!(spend_recovery_code(&left, "").is_none());
+        assert!(without_recovery_code(&left, &codes[3]).is_none(), "spent");
+        assert!(without_recovery_code(&left, "").is_none());
         assert_eq!(seal_recovery_codes(&keys, &[]), None, "none left");
         assert!(open_recovery_codes(&Keys::new("another-secret-another-secret-another"), &sealed).is_none());
     }
