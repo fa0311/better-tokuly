@@ -58,14 +58,15 @@ Every feature, in every app and every domain, follows these.
 
   The server still limits by age as the earlier rule had it until
   [#2347](https://github.com/fa0311/better-tokuly/issues/2347) is done.
-- **Where someone was follows where they are.** What a person does may say where they were (a post, a stream, a
-  check-in, a trip's recap, a stay at a place). A friend is told only if they saw the person precisely when it happened **and** the
-  person does not hide from them now. Hiding (blurring, unfriending, blocking) works at once, on what was posted before
-  too. A phone that falls silent takes nothing back, and neither does freezing, which promises that the friend sees
-  just that: what they had seen stays, and nothing new is added. Lifting ghost mode, unfreezing, unblurring, becoming friends or being
-  unblocked never reveals what was posted meanwhile. Others never get a route to the door of a private place. What is
-  deleted or no longer for a viewer is off their map at the next look
-  ([`docs/domains/geo.md`](domains/geo.md#where-things-happened)).
+- **A place on something belongs to that thing.** What a person puts on the map themselves (a post, a story, a
+  moment, a check-in, a plan, a stream) is seen there by whoever may see the thing: its own audience, nothing else.
+  Ghost mode is about the live position, not about what one chose to show; while a person hides their position from
+  everybody, the composer's "on the map" starts off, and they may turn it on. What Tokuly records by itself (stays
+  at a place, trips, footprints) follows the live position as it is shared now: who sees the person on the map now
+  sees where they have been, and who does not, sees none of it. A block, an unfriending and a deletion take a
+  thing off the other person's map at once, as they take away the thing. Others never get a route to the door of a
+  private place ([`docs/domains/geo.md`](domains/geo.md#where-things-happened); the server still keeps the earlier,
+  finer rule until [#2354](https://github.com/fa0311/better-tokuly/issues/2354) is done).
 - **Uploads are screened on this server.** Every picture and video is compared with the operator's list of known
   illegal pictures, private ones included, and scored by a model on the server itself; no picture goes to a third
   party. What everyone may come across is not shown before that, and what is withheld cannot be used anywhere. What
