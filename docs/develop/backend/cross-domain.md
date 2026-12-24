@@ -278,12 +278,14 @@ are JSON.
   | Error | Tries | The partition waits |
   |---|---|---|
   | "invalid argument", an unreadable payload (`AppError::is_permanent`) | 1 | not at all |
-  | an outage (`AppError::is_outage`: the code "unavailable", a connection that failed) | 12 | about twenty minutes; the events behind it need the same thing |
+  | an outage (`AppError::is_outage`: the code "unavailable" or `AppError::outage`, a connection that failed, a database, object store or mail server that says it cannot at present) | 12 | about twenty minutes; the events behind it need the same thing |
   | the handler's time limit | 2 | twice the limit |
   | everything else: a bug, a deadlock, "not found" | 6 | about a minute |
 
-  A handler that reaches a service of its own says "unavailable" when that does not answer. An event there is nothing
-  to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
+  A handler that reaches a service of its own says so when that does not answer or answers with a failure of its own
+  (5xx): "unavailable", or `AppError::outage` where clients shall see an internal error. Turned into text
+  (`anyhow!("…: {e}")`), an error no longer says what it was, and the events are buried within a minute. An
+  event there is nothing to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
 - A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed. The limit
   is no longer than the work needs, and long work is a [job](jobs.md).
 
@@ -315,7 +317,9 @@ How it is kept (`tokuly_core::events`):
   the inserts, and two transactions may commit the other way round. A lock per key taken at the insert would be held
   while the domain goes on working, and two transactions with two keys would wait for each other. Relaying only what
   is older than every open transaction loses no row, but does not say in which order two of them committed. The
-  commits of these transactions took turns before too: PostgreSQL lets only one that notifies commit at a time.
+  commits of these transactions take turns anyway: PostgreSQL lets only one that notifies commit at a time, so the
+  disk's flush bounds how many transactions with an event commit in a second, however many write. No other trigger
+  or constraint is deferred: it could wait for a row while it holds that lock, and deadlock.
 - One relay in the deployment moves the rows, in that order; the relays of other workers stand by, and one takes over
   as soon as its connection to the database ends.
 - The subject is `evt.<partition>.<topic>`, with one of 16 partitions by the key. A durable consumer is 16

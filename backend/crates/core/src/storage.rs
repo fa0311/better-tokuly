@@ -8,11 +8,12 @@
 //!
 //! Presigned URLs are created with the *public* endpoint so the signature
 //! matches the host the browser actually talks to.
-use std::time::Duration;
+use std::{fmt::Debug, time::Duration};
 
 use aws_sdk_s3::{
     Client,
     config::{BehaviorVersion, Credentials, Region},
+    error::SdkError,
     presigning::PresigningConfig,
     primitives::ByteStream,
     types::{CompletedMultipartUpload, CompletedPart, CorsConfiguration, CorsRule},
@@ -97,6 +98,24 @@ fn client(endpoint: &str, cfg: &Config) -> Client {
         .force_path_style(true)
         .build();
     Client::from_conf(conf)
+}
+
+/// A request the store did not carry out. An outage
+/// ([`AppError::is_outage`]) when it did not answer, or answered that it
+/// cannot at present; a refusal (no such object, no access) is not.
+pub fn request_failed<E: Debug>(op: &str, err: SdkError<E>) -> AppError {
+    let outage = match &err {
+        SdkError::TimeoutError(_) | SdkError::DispatchFailure(_) | SdkError::ResponseError(_) => true,
+        SdkError::ServiceError(e) => matches!(e.raw().status().as_u16(), 408 | 429 | 500..),
+        _ => false,
+    };
+    let source = anyhow::anyhow!("object storage {op} failed: {err:?}");
+    if outage { AppError::outage(source) } else { AppError::internal(source) }
+}
+
+/// An object whose bytes stopped coming.
+pub fn body_failed(op: &str, err: impl Debug) -> AppError {
+    AppError::outage(anyhow::anyhow!("object storage {op} failed: {err:?}"))
 }
 
 fn s3_err(op: &str, err: impl std::fmt::Display) -> AppError {
@@ -209,7 +228,7 @@ impl Storage {
         if let Some(cc) = cache_control {
             req = req.cache_control(cc);
         }
-        req.send().await.map_err(|e| s3_err("put", format!("{e:?}")))?;
+        req.send().await.map_err(|e| request_failed("put", e))?;
         Ok(())
     }
 
@@ -228,7 +247,7 @@ impl Storage {
         if let Some(cc) = cache_control {
             req = req.cache_control(cc);
         }
-        req.send().await.map_err(|e| s3_err("put file", format!("{e:?}")))?;
+        req.send().await.map_err(|e| request_failed("put file", e))?;
         Ok(())
     }
 
@@ -240,8 +259,8 @@ impl Storage {
             .key(key)
             .send()
             .await
-            .map_err(|e| s3_err("get", format!("{e:?}")))?;
-        let data = out.body.collect().await.map_err(|e| s3_err("read", e))?;
+            .map_err(|e| request_failed("get", e))?;
+        let data = out.body.collect().await.map_err(|e| body_failed("read", e))?;
         Ok(data.into_bytes())
     }
 
@@ -256,7 +275,7 @@ impl Storage {
             Err(e) if e.raw_response().is_some_and(|r| r.status().as_u16() == 416) => {
                 return Ok(Some(OpenObject::OutOfRange));
             }
-            Err(e) => return Err(s3_err("open", format!("{e:?}"))),
+            Err(e) => return Err(request_failed("open", e)),
         };
         Ok(Some(OpenObject::Found {
             content_type: out.content_type.unwrap_or_default(),
@@ -276,11 +295,11 @@ impl Storage {
             .key(key)
             .send()
             .await
-            .map_err(|e| s3_err("get", format!("{e:?}")))?;
+            .map_err(|e| request_failed("get", e))?;
         let mut body = out.body;
         let mut file = tokio::fs::File::create(path).await.map_err(|e| s3_err("create file", e))?;
         let mut total = 0u64;
-        while let Some(chunk) = body.try_next().await.map_err(|e| s3_err("read", e))? {
+        while let Some(chunk) = body.try_next().await.map_err(|e| body_failed("read", e))? {
             total += chunk.len() as u64;
             file.write_all(&chunk).await.map_err(|e| s3_err("write file", e))?;
         }
@@ -296,7 +315,7 @@ impl Storage {
                 if e.as_service_error().is_some_and(|s| s.is_not_found()) {
                     Ok(None)
                 } else {
-                    Err(s3_err("head", format!("{e:?}")))
+                    Err(request_failed("head", e))
                 }
             }
         }
@@ -309,7 +328,7 @@ impl Storage {
             .key(key)
             .send()
             .await
-            .map_err(|e| s3_err("delete", format!("{e:?}")))?;
+            .map_err(|e| request_failed("delete", e))?;
         Ok(())
     }
 
@@ -328,7 +347,7 @@ impl Storage {
                 .set_continuation_token(token.clone())
                 .send()
                 .await
-                .map_err(|e| s3_err("list", format!("{e:?}")))?;
+                .map_err(|e| request_failed("list", e))?;
             for object in page.contents() {
                 if let Some(key) = object.key() {
                     add_usage(&mut totals, key, object.size().unwrap_or_default().max(0) as u64);
@@ -358,7 +377,7 @@ impl Storage {
                 .set_continuation_token(token.clone())
                 .send()
                 .await
-                .map_err(|e| s3_err("list", format!("{e:?}")))?;
+                .map_err(|e| request_failed("list", e))?;
             keys.extend(page.contents().iter().filter_map(|object| object.key().map(str::to_owned)));
             token = page.next_continuation_token().map(str::to_owned);
             if token.is_none() {
@@ -381,7 +400,7 @@ impl Storage {
                 .set_continuation_token(token.clone())
                 .send()
                 .await
-                .map_err(|e| s3_err("list", format!("{e:?}")))?;
+                .map_err(|e| request_failed("list", e))?;
             for object in page.contents() {
                 if let Some(key) = object.key() {
                     self.internal
@@ -390,7 +409,7 @@ impl Storage {
                         .key(key)
                         .send()
                         .await
-                        .map_err(|e| s3_err("delete", format!("{e:?}")))?;
+                        .map_err(|e| request_failed("delete", e))?;
                     deleted += 1;
                 }
             }
@@ -423,7 +442,7 @@ impl Storage {
             request =
                 request.metadata_directive(aws_sdk_s3::types::MetadataDirective::Replace).content_type(content_type);
         }
-        request.send().await.map_err(|e| s3_err("copy", format!("{e:?}")))?;
+        request.send().await.map_err(|e| request_failed("copy", e))?;
         Ok(())
     }
 
@@ -441,7 +460,7 @@ impl Storage {
             .content_type(content_type)
             .presigned(Self::presign_config(ttl)?)
             .await
-            .map_err(|e| s3_err("presign put", format!("{e:?}")))?;
+            .map_err(|e| request_failed("presign put", e))?;
         Ok(req.uri().to_string())
     }
 
@@ -454,7 +473,7 @@ impl Storage {
             .key(key)
             .presigned(Self::presign_config(ttl)?)
             .await
-            .map_err(|e| s3_err("presign get", format!("{e:?}")))?;
+            .map_err(|e| request_failed("presign get", e))?;
         Ok(req.uri().to_string())
     }
 
@@ -470,7 +489,7 @@ impl Storage {
             .content_type(content_type)
             .send()
             .await
-            .map_err(|e| s3_err("create multipart", format!("{e:?}")))?;
+            .map_err(|e| request_failed("create multipart", e))?;
         out.upload_id().map(str::to_owned).ok_or_else(|| s3_err("create multipart", "no upload id returned"))
     }
 
@@ -491,7 +510,7 @@ impl Storage {
             .part_number(part_number)
             .presigned(Self::presign_config(ttl)?)
             .await
-            .map_err(|e| s3_err("presign part", format!("{e:?}")))?;
+            .map_err(|e| request_failed("presign part", e))?;
         Ok(req.uri().to_string())
     }
 
@@ -509,7 +528,7 @@ impl Storage {
                 .set_part_number_marker(marker.clone())
                 .send()
                 .await
-                .map_err(|e| s3_err("list parts", format!("{e:?}")))?;
+                .map_err(|e| request_failed("list parts", e))?;
             for part in out.parts() {
                 if let (Some(n), Some(etag)) = (part.part_number(), part.e_tag()) {
                     parts.push((n, etag.to_owned()));
@@ -548,7 +567,7 @@ impl Storage {
             .multipart_upload(completed)
             .send()
             .await
-            .map_err(|e| s3_err("complete multipart", format!("{e:?}")))?;
+            .map_err(|e| request_failed("complete multipart", e))?;
         Ok(())
     }
 
@@ -560,7 +579,7 @@ impl Storage {
             .upload_id(upload_id)
             .send()
             .await
-            .map_err(|e| s3_err("abort multipart", format!("{e:?}")))?;
+            .map_err(|e| request_failed("abort multipart", e))?;
         Ok(())
     }
 }
@@ -568,6 +587,23 @@ impl Storage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_store_that_is_away_is_an_outage_and_a_refusal_is_not() {
+        use aws_sdk_s3::{config::http::HttpResponse, primitives::SdkBody};
+        let answered = |status: u16| {
+            SdkError::service_error("said", HttpResponse::new(status.try_into().unwrap(), SdkBody::empty()))
+        };
+        for status in [429, 500, 503] {
+            assert!(request_failed("get", answered(status)).is_outage(), "{status}");
+        }
+        for status in [403, 404] {
+            assert!(!request_failed("get", answered(status)).is_outage(), "{status}");
+        }
+        assert!(request_failed::<&str>("get", SdkError::timeout_error("no answer")).is_outage());
+        assert!(!request_failed::<&str>("get", SdkError::construction_failure("no such region")).is_outage());
+        assert!(body_failed("read", "cut off").is_outage());
+    }
 
     #[test]
     fn objects_are_counted_under_the_first_segment_of_their_key() {

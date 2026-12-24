@@ -5,11 +5,16 @@
 -- trigger and is let go once the commit is visible, so whoever takes a number
 -- after it commits after it.
 --
--- Nothing waits for the lock while it holds up anyone else: at this point a
--- transaction has all the row locks it will ever take. It costs no
--- concurrency that was there: `outbox_notify` already makes PostgreSQL commit
--- these transactions one at a time (NOTIFY takes a lock of the whole server
--- for the commit).
+-- Whoever holds the lock waits for nobody but the disk: at this point a
+-- transaction has all the row locks it will ever take. That holds as long as
+-- no other deferred trigger or constraint takes a lock (a deferred foreign key
+-- does): its transaction could wait, holding this one, for a row of another
+-- that waits for this one. The schema has none, and a test keeps it so
+-- (`server/tests/server/outbox_relay.rs`).
+--
+-- The trigger costs no concurrency that was there: `outbox_notify` already
+-- makes PostgreSQL commit these transactions one at a time (NOTIFY takes a
+-- lock of the whole server until the commit is on the disk).
 --
 -- Writers of the release before get the same: the trigger is the table's.
 

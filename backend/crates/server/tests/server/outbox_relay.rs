@@ -322,6 +322,26 @@ async fn events_arrive_in_the_order_of_the_commits_not_of_the_inserts() {
     consumer.await.unwrap();
 }
 
+/// `outbox_order` takes the lock every writer of events needs while its
+/// transaction commits. Another deferred trigger or constraint may run after
+/// it and wait, holding that lock, for a row whose holder waits for the lock.
+#[test]
+fn nothing_else_is_deferred_to_the_commit() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let mut deferred = Vec::new();
+    for file in std::fs::read_dir(folder).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|extension| extension == "sql") {
+            let sql = std::fs::read_to_string(&path).unwrap().to_uppercase();
+            let code = sql.lines().map(|line| line.split("--").next().unwrap());
+            if code.into_iter().any(|line| line.replace("NOT DEFERRABLE", "").contains("DEFERRABLE")) {
+                deferred.push(path.file_name().unwrap().to_string_lossy().into_owned());
+            }
+        }
+    }
+    assert_eq!(deferred, ["0004_core_outbox_commit_order.sql"], "it can deadlock with every writer of events");
+}
+
 /// Writers that overlap at random: one that had committed before another
 /// began to commit comes before it, in every key and over all of them.
 #[tokio::test(flavor = "multi_thread")]
