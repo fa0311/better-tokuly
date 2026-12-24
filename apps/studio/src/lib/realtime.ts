@@ -25,3 +25,4 @@ export const realtime = new RealtimeClient({
   deviceId: deviceId(),
   webTransport: false,
 });
+realtime.onVersionMismatch((mismatch) => api.versionGate.close(mismatch));

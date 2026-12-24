@@ -19,20 +19,23 @@ describe("checkServer", () => {
         "https://tokuly.example/api/tokuly.identity.v1.AuthService/GetAuthCapabilities",
       );
       expect(init?.credentials).toBe("omit");
+      expect(new Headers(init?.headers).get("tokuly-api-version")).toBe(API_VERSION);
       return answer(body, "application/proto")(input, init);
     }) as typeof globalThis.fetch;
     await expect(checkServer("https://tokuly.example", { fetch })).resolves.toBe("ok");
   });
 
-  it("knows a Tokuly server of another version by its refusal", async () => {
-    const fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+  it("says which side is behind when the server speaks another version", async () => {
+    const refusal = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       expect(new Headers(init?.headers).get("tokuly-api-version")).toBe(API_VERSION);
       return new Response(JSON.stringify({ code: "failed_precondition", message: "version" }), {
         status: 400,
         headers: { "content-type": "application/json", "x-tokuly-error": "SERVER_OUTDATED" },
       });
-    }) as typeof globalThis.fetch;
-    await expect(checkServer("https://tokuly.example", { fetch })).resolves.toBe("ok");
+    }) as typeof fetch;
+    await expect(checkServer("https://tokuly.example", { fetch: refusal })).resolves.toBe(
+      "SERVER_OUTDATED",
+    );
   });
 
   it("tells a server that is not Tokuly from one that cannot be reached", async () => {

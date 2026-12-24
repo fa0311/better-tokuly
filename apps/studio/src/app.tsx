@@ -4,9 +4,10 @@ import { liveKeys } from "@tokuly/core/live";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { videoKeys } from "@tokuly/core/video/keys";
 import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { VersionScreen } from "#/features/app-update/version-screen";
 import { ChatWindowProvider } from "#/features/chat/chat-window";
 import { followOwnStreams } from "#/features/chat/room";
 import { Rooms } from "#/features/chat/rooms";
@@ -30,7 +31,17 @@ import { SERVER_URL } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
 
 export function App() {
-  return SERVER_URL ? <OnServer /> : <ServerScreen />;
+  const mismatch = useSyncExternalStore(
+    (listener) => api.versionGate.subscribe(listener),
+    () => api.versionGate.mismatch,
+  );
+  if (!SERVER_URL) return <ServerScreen />;
+  return (
+    <>
+      <OnServer />
+      {mismatch && <VersionScreen mismatch={mismatch} />}
+    </>
+  );
 }
 
 function OnServer() {

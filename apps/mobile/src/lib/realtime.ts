@@ -3,7 +3,7 @@ import { noteServerTime } from "@tokuly/core/server/clock";
 import { RealtimeClient } from "@tokuly/realtime";
 import { addNetworkStateListener } from "expo-network";
 import { AppState } from "react-native";
-import { api } from "#/lib/api";
+import { api, versionGate } from "#/lib/api";
 import { appVersion, deviceId, platform } from "#/platform/device";
 
 let client: RealtimeClient | null = null;
@@ -28,6 +28,7 @@ export function realtime(): RealtimeClient {
       deviceId: device,
       webTransport: false,
     });
+    client.onVersionMismatch((mismatch) => versionGate.close(mismatch));
     // First of all that listen: whoever reacts to a welcome asks what time it is.
     client.onFrame(({ body }) => {
       if (body.case === "welcome" || body.case === "pong")

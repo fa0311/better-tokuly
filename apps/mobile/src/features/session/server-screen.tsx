@@ -1,4 +1,4 @@
-import { checkServer } from "@tokuly/api";
+import { checkServer, type VersionMismatch } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
 import { serverAddress } from "@tokuly/core/server";
 import { router } from "expo-router";
@@ -11,7 +11,7 @@ import { FormError, TextField } from "#/components/text-field";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL } from "#/lib/config";
 import { switchServer } from "./session";
 
-type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed";
+type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed" | VersionMismatch;
 
 /**
  * Which Tokuly server this phone talks to, asked on first launch and from
@@ -19,7 +19,7 @@ type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "failed";
  * `tokuly.example` or a full address. It is checked to be a Tokuly server
  * before the app moves there (`switchServer`).
  */
-export function ServerScreen() {
+export function ServerScreen({ onBack = () => router.back() }: { onBack?: () => void }) {
   const { t } = useTranslation("mobile");
   const [input, setInput] = useState(ownAddress(SERVER_URL || OFFERED_SERVER));
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export function ServerScreen() {
   async function submit() {
     const address = serverAddress(input, { allowLocalHttp: ALLOW_LOCAL_HTTP });
     if ("problem" in address) return setProblem(address.problem);
-    if (address.origin === SERVER_URL) return router.back();
+    if (address.origin === SERVER_URL) return onBack();
     setBusy(true);
     setProblem(null);
     try {
@@ -59,7 +59,12 @@ export function ServerScreen() {
         onSubmitEditing={submit}
       />
       {SERVER_URL ? <Text className="text-xs text-ink-soft">{t("server.switchNote")}</Text> : null}
-      <FormError testID="server-problem">{problem && t(`server.${problem}`)}</FormError>
+      <FormError testID="server-problem">
+        {problem &&
+          (problem === "CLIENT_OUTDATED" || problem === "SERVER_OUTDATED"
+            ? t(`errors:${problem}`)
+            : t(`server.${problem}`))}
+      </FormError>
       <Button
         testID="server-submit"
         size="lg"

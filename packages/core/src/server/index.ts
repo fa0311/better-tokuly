@@ -40,6 +40,9 @@ export function builtServer(address: string | undefined): string {
   return originOf(address?.trim() ?? "");
 }
 
+/** The official releases: where the apps get a newer version that no store gives them. */
+export const RELEASES_URL = "https://github.com/fa0311/better-tokuly/releases";
+
 /** This machine or a private network: `localhost`, a loopback, private or link-local address. */
 function isLocal(hostname: string): boolean {
   if (hostname === "localhost" || hostname.endsWith(".localhost")) return true;

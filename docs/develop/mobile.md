@@ -162,6 +162,16 @@ the web server (`apps/web/src/lib/app-links.ts`; how an operator sets it:
   `https://github.com/fa0311/better-tokuly/releases/download/`; an app that downloads it checks
   that, and the size and checksum, before installing.
 
+### An app and a server of different versions
+
+When the server refuses the app's version of the API ([`proto.md`](proto.md#the-apis-version)), one screen covers the
+app (`src/features/app-update/app-update.tsx`) and no call goes out behind it. Nobody is signed out, and messages not sent yet
+are sent once the two talk again.
+
+- The app is older: `blocked.tsx`, with the update (below, or the store page). The same screen shows for `minimum`.
+- The server is older: `old-server.tsx` names it and asks again when the person says so.
+- Both offer another server, since a person may have accounts on several.
+
 ### Updates of an app installed from GitHub
 
 The APK on GitHub's releases is built with `EXPO_PUBLIC_SELF_UPDATE=github` (`release.yml`): only that

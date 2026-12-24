@@ -148,6 +148,20 @@ export default {
     oldServerBody: "サーバーを新しくしているところだよ。少し待ってから、読み込みなおしてね",
     reload: "読み込みなおす",
     later: "あとで",
+    // Over the whole app, which nothing works in until one of the two is updated.
+    oldAppTitle: "アップデートしてね！",
+    oldAppBody:
+      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。新しいバージョンにすると、また使えるよ！",
+    oldAppBodyNoLink:
+      "このバージョンのTokulyは、もうサーバーとやりとりできないんだ。アプリを入手したところから、新しいバージョンにしてね！",
+    getNew: "新しいバージョンを入手",
+    installed: "いまのバージョン: {{version}}",
+    oldServerTitle: "サーバーの更新待ちだよ",
+    oldServerAppBody:
+      "アプリのほうが {{server}} より新しくて、まだやりとりできないんだ。サーバーが新しくなったら、また使えるよ！",
+    retry: "もう一度ためす",
+    otherServer: "ほかのサーバーを使う",
+    back: "もどる",
   },
   reorder: {
     hint: "ドラッグか矢印キーで並べかえ",

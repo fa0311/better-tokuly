@@ -55,6 +55,7 @@ realtime connection and one reader of the keychain. It goes when the main window
 ## Layout
 
 ```
+src/features/app-update/  the screen for a studio and a server of different versions
 src/features/server/      choosing the server
 src/features/session/     device login, the sign-in screen
 src/features/streams/     the channel's streams, creating and editing one, the stream key and ingest, publishing, raids, how the streams went

@@ -3,6 +3,15 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppUpdate, appUpdateStore } from "../app-update";
 import { startUpdate, useSelfUpdate } from "../self-update";
 
+jest.mock("#/lib/api", () => {
+  const { VersionGate } = jest.requireActual("@tokuly/api");
+  return {
+    versionGate: new VersionGate(),
+    api: () => ({ session: { state: { status: "signedOut" } } }),
+  };
+});
+jest.mock("#/lib/realtime", () => ({ realtime: jest.fn() }));
+jest.mock("#/features/session/session", () => ({ switchServer: jest.fn() }));
 jest.mock("#/lib/config", () => ({ SERVER_URL: "https://tokuly.example" }));
 jest.mock("#/platform/device", () => ({ appVersion: "0.3.0", osKind: "android" }));
 jest.mock("#/platform/secure-storage", () => ({

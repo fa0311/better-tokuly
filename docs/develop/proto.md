@@ -61,7 +61,8 @@ The refusal is never cached (`no-store`), and says nothing about the session: a 
 A client that is refused stops: `VersionGate` (`packages/api/src/version-gate.ts`), which every `Api` has and the realtime
 connection tells too, fails its later calls with the same reason and sends none. Each app follows the
 gate in one place and says what to do: the web in `apps/web/src/lib/deploy.ts`
-([its README](../../apps/web/README.md)). What an app keeps of the API's messages on the device
+([its README](../../apps/web/README.md)), the app and the Studio on a screen over everything
+(`src/features/app-update/` of each). What an app keeps of the API's messages on the device
 carries the MAJOR in its version (`API_MAJOR` of `@tokuly/api/version`): another one starts without it.
 
 Who else names no version is outside the rule and is served: other servers, crawlers, webhooks, the player inside other

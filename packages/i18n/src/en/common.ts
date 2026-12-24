@@ -146,6 +146,20 @@ export default {
     oldServerBody: "This server is still being updated. Reload in a little while.",
     reload: "Reload",
     later: "Later",
+    // Over the whole app, which nothing works in until one of the two is updated.
+    oldAppTitle: "Time to update!",
+    oldAppBody:
+      "This version of Tokuly can't talk to the server anymore. Update to the new version and you're good to go!",
+    oldAppBodyNoLink:
+      "This version of Tokuly can't talk to the server anymore. Update it from wherever you got the app!",
+    getNew: "Get the new version",
+    installed: "Your version: {{version}}",
+    oldServerTitle: "The server needs an update",
+    oldServerAppBody:
+      "Your app is newer than {{server}}, so they can't talk yet. It works again once the server is updated!",
+    retry: "Try again",
+    otherServer: "Use another server",
+    back: "Back",
   },
   reorder: {
     hint: "Drag, or use the arrow keys, to reorder",

@@ -1,18 +1,23 @@
 import { byteSize } from "@tokuly/core/format/bytes";
 import { type OfferedRelease, olderThan, releaseFor, updateFor } from "@tokuly/core/server";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, View } from "react-native";
+import { BackHandler, Linking, Pressable, Text, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as v from "valibot";
 import { create } from "zustand";
 import { Button } from "#/components/button";
-import { LogoMark } from "#/components/logo";
+import { FullScreenModal } from "#/components/full-screen-modal";
+import { ServerScreen } from "#/features/session/server-screen";
+import { versionGate } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
 import { SERVER_URL } from "#/lib/config";
 import { apkInstaller } from "#/platform/apk-install";
 import { appVersion, osKind } from "#/platform/device";
 import { readSecure, writeSecure } from "#/platform/secure-storage";
+import { Blocked } from "./blocked";
+import { OldServer } from "./old-server";
 import {
   apkOf,
   backToFront,
@@ -30,7 +35,9 @@ import {
  * docs/operate/configuration.md, "The app"). An app on a pre-release is offered the newer of the
  * two, an app on a release only a newer release (`updateFor`): a card says a new version is out,
  * with a button to where it is to be had; "later" keeps it away until the next version. Older than
- * `minimum`, a screen over everything says the app has to be updated to go on. Nothing set, nothing
+ * `minimum`, or refused by the server for its version of the API (`versionGate`), a screen over
+ * everything says the app has to be updated to go on; an older server has one of its own
+ * (`old-server.tsx`). Nothing set, nothing
  * shows. Read when the app starts and each time it comes back to the front. An app installed from
  * GitHub's APK downloads and installs the update itself (`self-update.ts`, from `releases`).
  */
@@ -134,16 +141,89 @@ export function AppUpdate() {
     void look();
   });
 
-  if (!release || !ready) return null;
+  const mismatch = useVersionMismatch();
+  // Where the new version is to be had may have been read long ago, or not at all.
+  useEffect(() => {
+    if (mismatch === "CLIENT_OUTDATED") void look(true);
+  }, [mismatch]);
+
+  if (mismatch === "SERVER_OUTDATED")
+    return (
+      <OverEverything>{(otherServer) => <OldServer otherServer={otherServer} />}</OverEverything>
+    );
+  if (!ready || (!release && !mismatch)) return null;
   // Installed from GitHub's APK: the release it updates itself to, with its APK.
-  const offered = selfUpdate ? releaseFor(appVersion, release.releases) : null;
+  const offered = selfUpdate ? releaseFor(appVersion, release?.releases) : null;
   const own = apkOf(offered) ? offered : null;
-  const next = own?.version ?? updateFor(appVersion, release);
-  const url = offered ? httpsOnly(offered.url) : updateUrl(release, next);
-  if (olderThan(appVersion, release.minimum)) return <TooOld url={url} own={own} />;
+  const next = own?.version ?? (release && updateFor(appVersion, release));
+  const url = offered ? httpsOnly(offered.url) : release && updateUrl(release, next);
+  if (mismatch || olderThan(appVersion, release?.minimum))
+    return (
+      <OverEverything>
+        {(otherServer) => <TooOld url={url} own={own} otherServer={otherServer} />}
+      </OverEverything>
+    );
   if ((own || url) && next && dismissed !== next)
     return <NewVersion latest={next} url={url} own={own} />;
   return null;
+}
+
+function useVersionMismatch() {
+  return useSyncExternalStore(
+    (changed) => versionGate.subscribe(changed),
+    () => versionGate.mismatch,
+  );
+}
+
+/**
+ * A screen that nothing of the app gets in front of, sheets and modal screens included. Another
+ * server may well speak this app's version: the way to one is always on it.
+ */
+function OverEverything({ children }: { children(otherServer: React.ReactNode): React.ReactNode }) {
+  const { t } = useTranslation("common");
+  const [choosing, setChoosing] = useState(false);
+  const back = () => setChoosing(false);
+  return (
+    <FullScreenModal
+      visible
+      animation="fade"
+      onClose={() => (choosing ? back() : BackHandler.exitApp())}
+    >
+      {choosing ? (
+        <ChooseServer onBack={back} />
+      ) : (
+        children(
+          <Button
+            testID="other-server"
+            variant="ghost"
+            size="lg"
+            block
+            onPress={() => setChoosing(true)}
+          >
+            {t("version.otherServer")}
+          </Button>,
+        )
+      )}
+    </FullScreenModal>
+  );
+}
+
+function ChooseServer({ onBack }: { onBack(): void }) {
+  const { t } = useTranslation("common");
+  const insets = useSafeAreaInsets();
+  return (
+    <KeyboardProvider>
+      <View
+        className="flex-1 bg-bg px-4"
+        style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom }}
+      >
+        <Button testID="server-back" variant="ghost" size="sm" onPress={onBack}>
+          {t("version.back")}
+        </Button>
+        <ServerScreen onBack={onBack} />
+      </View>
+    </KeyboardProvider>
+  );
 }
 
 const httpsOnly = (url: string) => (/^https:\/\/\S+$/.test(url) ? url : null);
@@ -209,42 +289,41 @@ function NewVersion({
   );
 }
 
-function TooOld({ url, own }: { url: string | null; own: OfferedRelease | null }) {
+function TooOld({
+  url,
+  own,
+  otherServer,
+}: {
+  url: string | null;
+  own: OfferedRelease | null;
+  otherServer: React.ReactNode;
+}) {
   const { t } = useTranslation("mobile");
-  const insets = useSafeAreaInsets();
   return (
-    <View
+    <Blocked
       testID="app-update-required"
-      accessibilityViewIsModal
-      style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        paddingTop: insets.top + 24,
-        paddingBottom: insets.bottom + 24,
-      }}
-      className="items-center justify-center gap-4 bg-bg px-8"
+      title={t("common:version.oldAppTitle")}
+      body={t(url || own ? "common:version.oldAppBody" : "common:version.oldAppBodyNoLink")}
     >
-      <LogoMark size={72} />
-      <Text className="text-center text-2xl font-black text-ink">{t("update.requiredTitle")}</Text>
-      <Text className="text-center text-base text-ink-soft">
-        {url || own ? t("update.requiredBody") : t("update.requiredBodyNoLink")}
-      </Text>
       <Text className="text-center text-sm text-ink-soft">
-        {t("update.installed", { version: appVersion })}
+        {t("common:version.installed", { version: appVersion })}
       </Text>
       {own ? (
         <SelfUpdate release={own} url={url} size="lg" />
       ) : (
         url && (
-          <Button size="lg" block onPress={() => void Linking.openURL(url)}>
+          <Button
+            testID="app-update-open"
+            size="lg"
+            block
+            onPress={() => void Linking.openURL(url)}
+          >
             {t("update.open")}
           </Button>
         )
       )}
-    </View>
+      {otherServer}
+    </Blocked>
   );
 }
 

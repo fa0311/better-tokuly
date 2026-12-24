@@ -1,4 +1,14 @@
-import { Code, ConnectError, chat, type common, create, fromDate, media } from "@tokuly/api";
+import {
+  Code,
+  ConnectError,
+  chat,
+  type common,
+  create,
+  errorReason,
+  fromDate,
+  media,
+  versionMismatch,
+} from "@tokuly/api";
 import type { PendingState } from "./timeline";
 
 /**
@@ -165,11 +175,12 @@ const REFUSALS = new Set([
 
 /**
  * Whether a send that failed may go through later by itself: the network was away or the server
- * could not answer, as opposed to the server refusing the message. Such a message is tried again
+ * could not answer or is of another version of the API (it goes once either is updated), as opposed to the server refusing the message. Such a message is tried again
  * (its idempotency key keeps it from arriving twice); a refused one waits with "retry".
  */
 export function sendMayPass(error: unknown): boolean {
-  if (error instanceof ConnectError) return !REFUSALS.has(error.code);
+  if (error instanceof ConnectError)
+    return !REFUSALS.has(error.code) || versionMismatch(errorReason(error)) !== undefined;
   // What fetch and the uploads throw when nothing answered.
   return error instanceof TypeError || (error instanceof Error && error.name === "NetworkError");
 }

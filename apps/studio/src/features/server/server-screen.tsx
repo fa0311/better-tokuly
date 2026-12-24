@@ -1,4 +1,4 @@
-import { checkServer } from "@tokuly/api";
+import { checkServer, type VersionMismatch } from "@tokuly/api";
 import { ownAddress } from "@tokuly/core/hosts";
 import { serverAddress } from "@tokuly/core/server";
 import { ArrowLeft, Radio, Server } from "lucide-react";
@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { ALLOW_LOCAL_HTTP, OFFERED_SERVER, SERVER_URL, switchServer } from "#/lib/config";
 
-type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "notKept";
+type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "notKept" | VersionMismatch;
 
 /**
  * Which Tokuly server the studio talks to, asked on first launch and from the
@@ -73,7 +73,9 @@ export function ServerScreen({ onBack }: { onBack?: () => void }) {
             role="alert"
             className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-danger"
           >
-            {t(`server.${problem}`)}
+            {problem === "CLIENT_OUTDATED" || problem === "SERVER_OUTDATED"
+              ? t(`errors:${problem}`)
+              : t(`server.${problem}`)}
           </p>
         )}
         <Button type="submit" icon={<Server />} loading={checking}>
