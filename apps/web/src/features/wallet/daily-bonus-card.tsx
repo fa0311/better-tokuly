@@ -74,20 +74,27 @@ export function DailyBonusCard() {
             {isPending ? (
               <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
             ) : (
-              <SteadyText
-                className="text-sm leading-snug text-ink-soft"
-                others={[t("bonus.leadClaimable")]}
-              >
-                {errorMessage(daily.error, { namespace: "wallet" })}
+              <SteadyText className="text-sm leading-snug" others={[t("bonus.leadClaimable")]}>
+                {""}
               </SteadyText>
             )}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-7 gap-1.5">
-          {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-            <Skeleton key={day} className={cn("h-[4.375rem]", !isPending && "animate-none")} />
-          ))}
-        </div>
+        {isPending ? (
+          <div className="mt-4 grid grid-cols-7 gap-1.5">
+            {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+              <Skeleton key={day} className="h-[4.375rem]" />
+            ))}
+          </div>
+        ) : (
+          // Where the ladder would be: a message of any length has room there.
+          <p
+            className="mt-4 grid min-h-[4.375rem] place-items-center text-center text-sm font-bold text-ink-soft"
+            role="status"
+          >
+            {errorMessage(daily.error, { namespace: "wallet" })}
+          </p>
+        )}
         {isPending ? (
           <Skeleton className="mt-4 h-14 rounded-full" />
         ) : (

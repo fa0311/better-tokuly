@@ -151,7 +151,8 @@ function RecentWork({ channelId }: { channelId: string }) {
           { value: "upcoming", label: t("studio.overview.filters.upcoming") },
         ]}
       />
-      {loading && items.length === 0 ? (
+      {/* One list by date out of three reads: it is drawn once all three have answered. */}
+      {loading ? (
         <Skeleton className="h-44 rounded-card" />
       ) : items.length > 0 ? (
         <ul className="divide-y-2 divide-line overflow-hidden rounded-card bg-surface">
@@ -166,8 +167,7 @@ function RecentWork({ channelId }: { channelId: string }) {
           <EmptyState emoji="🎬" title={t("studio.overview.emptyFiltered")} />
         )
       ) : null}
-      {/* Under the works: those of the other formats may be on screen already. */}
-      {failed.length > 0 && (
+      {!loading && failed.length > 0 && (
         <div
           className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
           role="status"

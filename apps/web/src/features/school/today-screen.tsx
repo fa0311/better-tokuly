@@ -108,7 +108,7 @@ export function TodayScreen() {
                         <span
                           className={cn("text-[10px] font-bold", off ? "text-coral" : "opacity-70")}
                         >
-                          {info ? (off ? t("today.off") : count) : " "}
+                          {info ? (off ? t("today.off") : count) : "\u00a0"}
                         </span>
                       </button>
                     </li>
