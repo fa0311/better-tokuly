@@ -16,7 +16,7 @@ jest.mock("#/lib/api", () => ({
   authClient: () => ({
     signUp: (request: unknown) => mockSignUp(request),
     checkHandle: async () => ({ available: true, reason: "" }),
-    getAuthCapabilities: async () => ({}),
+    getAuthCapabilities: async () => ({ capabilities: { passwordMinScore: 2 } }),
   }),
 }));
 jest.mock("#/platform/device", () => ({
@@ -130,4 +130,22 @@ test("the server's refusal of an age stands at the birthday until it changes", a
   const refusal = "ごめんなさい、Tokulyは13歳から使えるよ";
   expect(await screen.findByText(refusal)).toBeOnTheScreen();
   expect(mockEnter).not.toHaveBeenCalled();
+});
+
+test("says while it is typed whether a password is easy to guess, and leaves the answer to the server", async () => {
+  const easy = "よくある言葉や並び、自分の名前に近くて、推測されやすいパスワードだよ";
+  await open();
+  await type("handle", "haru_0412");
+  await type("password", "haru2010");
+  expect(await screen.findByText(easy)).toBeOnTheScreen();
+  await type("password", "correct horse battery");
+  expect(await screen.findByText("かんたんには推測されないパスワードだよ")).toBeOnTheScreen();
+  await type("password", "short");
+  expect(await screen.findByText("8文字以上")).toBeOnTheScreen();
+
+  mockSignUp.mockRejectedValue(new ConnectError("no", Code.InvalidArgument, undefined, []));
+  await fill("2000-04-02");
+  await type("password", "haru2010");
+  await submit();
+  await waitFor(() => expect(mockSignUp).toHaveBeenCalled());
 });

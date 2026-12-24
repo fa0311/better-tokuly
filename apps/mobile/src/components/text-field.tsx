@@ -10,6 +10,8 @@ export interface TextFieldProps extends TextInputProps, SheetTextProps {
   hint?: string;
   /** Shown under the field instead of the hint, in the danger colour. */
   error?: string;
+  /** Keeps room for two lines under the field: a text that comes, goes or grows there moves nothing. */
+  twoLines?: boolean;
 }
 
 /**
@@ -21,6 +23,7 @@ export function Field({
   labelTestID,
   hint,
   error,
+  twoLines,
   children,
   testID,
 }: {
@@ -29,6 +32,8 @@ export function Field({
   hint?: string;
   /** Shown instead of the hint, in the danger colour. */
   error?: string;
+  /** Keeps room for two lines of either. */
+  twoLines?: boolean;
   children: ReactNode;
   testID?: string;
 }) {
@@ -39,7 +44,10 @@ export function Field({
       </Text>
       {children}
       {(error || hint) && (
-        <Text className={`px-1 text-xs font-bold ${error ? "text-danger" : "text-ink-soft"}`}>
+        <Text
+          accessibilityLiveRegion={twoLines ? "polite" : undefined}
+          className={`px-1 text-xs font-bold ${twoLines ? "min-h-8" : ""} ${error ? "text-danger" : "text-ink-soft"}`}
+        >
           {error || hint}
         </Text>
       )}
@@ -61,6 +69,7 @@ export function TextField({
   labelTestID,
   hint,
   error,
+  twoLines,
   onFocus,
   onBlur,
   ...input
@@ -70,7 +79,7 @@ export function TextField({
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
   const box = input.multiline ? "min-h-28 py-3" : "min-h-12 py-0";
   return (
-    <Field label={label} labelTestID={labelTestID} hint={hint} error={error}>
+    <Field label={label} labelTestID={labelTestID} hint={hint} error={error} twoLines={twoLines}>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors["ink-faint"]}

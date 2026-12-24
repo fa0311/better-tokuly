@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Trans } from "react-i18next";
 import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
+import { NewPasswordHint } from "#/components/new-password-hint";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { SharedThing } from "#/features/guest/shared-thing";
@@ -165,7 +166,18 @@ function SignUp() {
             {(field) => (
               <field.TextField
                 label={t("signUp.password")}
-                hint={t("signUp.passwordHint")}
+                hint={
+                  <form.Subscribe
+                    selector={({ values }) =>
+                      [values.handle, values.displayName, values.email] as const
+                    }
+                  >
+                    {([handle, displayName, email]) => (
+                      <NewPasswordHint owner={{ handle, displayName, email }} />
+                    )}
+                  </form.Subscribe>
+                }
+                twoLines
                 type="password"
                 autoComplete="new-password"
               />

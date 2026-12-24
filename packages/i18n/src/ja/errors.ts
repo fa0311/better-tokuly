@@ -37,7 +37,7 @@ export default {
   EMAIL_TAKEN: "このメールアドレスはすでに登録されているよ",
   PASSWORD_TOO_SHORT: "パスワードは8文字以上にしてね",
   PASSWORD_TOO_LONG: "パスワードが長すぎるよ",
-  PASSWORD_TOO_WEAK: "もう少し推測されにくいパスワードにしてね",
+  PASSWORD_TOO_WEAK: "よくある言葉や並び、自分の名前に近くて、推測されやすいパスワードだよ",
   HANDLE_INVALID: "ハンドルは3〜24文字の a-z、0-9、_、- で、最初は英数字にしてね",
   HANDLE_RESERVED: "このハンドルは使えないよ",
   HANDLE_TAKEN: "このハンドルはもう使われているよ",

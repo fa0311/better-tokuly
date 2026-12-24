@@ -620,20 +620,6 @@ pub fn validate_email(input: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::invalid("EMAIL_INVALID", "enter a valid email address"))
 }
 
-/// A password nobody guesses first. Its length is the request's rule
-/// (`identity.proto`).
-pub fn validate_password(password: &str) -> AppResult<()> {
-    const WEAK: &[&str] =
-        &["password", "12345678", "123456789", "qwertyui", "11111111", "00000000", "password1", "iloveyou"];
-    ensure!(
-        !WEAK.contains(&password.to_ascii_lowercase().as_str()),
-        invalid,
-        "PASSWORD_TOO_WEAK",
-        "choose a less common password"
-    );
-    Ok(())
-}
-
 /// Parses a birthdate and enforces the minimum age on `today` (the date in
 /// the account's time zone, `age::date_in`).
 pub fn validate_birthdate(input: &str, min_age: u32, today: NaiveDate) -> AppResult<NaiveDate> {
@@ -722,12 +708,6 @@ mod tests {
         for bad in ["", "foo", "foo@", "@example.com", "foo@example", "a b@example.com", "foo@.com"] {
             assert!(validate_email(bad).is_err(), "{bad} should be rejected");
         }
-    }
-
-    #[test]
-    fn passwords_need_some_originality() {
-        assert!(validate_password("Password").is_err());
-        assert!(validate_password("correct horse battery").is_ok());
     }
 
     #[test]

@@ -83,6 +83,15 @@ beside rotating refresh tokens.
     accounts, from `security_events.network`. A failed attempt does not count: it may be somebody else's. A block copies
     the network alone, so the security log's own retention stays as it is.
   - Making and lifting them, with who and why, is [admin](admin.md)'s.
+- **New passwords** (sign-up, change, reset) need 8 to 256 characters and a zxcvbn score of 2 (`password::MIN_SCORE`:
+  about a million guesses; eight random characters have it, `sakura2010` does not). The product's name, the handle, the
+  name and the address before its `@` count as words guessed first. There is no other rule: no forced symbols, no
+  expiry. `password::hash_new` judges and hashes in one, the only way to a hash, and refuses with
+  `PASSWORD_TOO_WEAK`; a password from before is not judged at sign-in. The clients are told the score
+  (`AuthCapabilities.password_min_score`) and say while one is typed whether it is easy to guess
+  (`@tokuly/core/session/password-strength`: zxcvbn-ts, 240 kB gzipped, loaded at the first character). They refuse
+  nothing by it, since the two estimators can differ by a step on odd passwords; `passwords.json` beside it holds both
+  to the same scores. Neither knows Japanese words in Latin letters beyond those among the common passwords.
 - **Terms**: sign-up stores the version of the terms it agreed to
   (`TOKULY_TERMS_VERSION`, 0 by default) and when. When the operator raises it,
   `Me.terms_agreement_required` turns true for everyone who agreed to an older

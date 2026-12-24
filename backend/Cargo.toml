@@ -174,6 +174,8 @@ fasrt = { version = "0.5", default-features = false, features = ["std"] }
 unicode-properties = "0.1"
 # Unicode properties by name (Bidi_Control, Default_Ignorable_Code_Point); already in the tree through url.
 icu_properties = "2.4"
+# How guessable a new password is (crates/identity/src/password.rs); the clients have zxcvbn-ts.
+zxcvbn = { version = "3.1.2", default-features = false }
 # UTS #39 confusable skeletons (lookalike handles).
 unicode-security = "0.1.3"
 pem = "4"

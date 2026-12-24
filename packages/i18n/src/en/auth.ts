@@ -65,7 +65,6 @@ export default {
     email: "Email",
     emailHint: "For signing in, and if you forget your password",
     password: "Password",
-    passwordHint: "At least 8 characters",
     birthdate: "Birthday",
     birthdateHint: "Used to check your age. Never shown publicly",
     birthdateChoose: "Choose a date",

@@ -396,7 +396,7 @@ async fn content_that_cannot_come_back_is_said_to_be_lost_and_the_mark_goes_all_
 
 /// Signs in with the right password; the appeal token of the refusal.
 async fn refused_sign_in(s: &Scene) -> String {
-    let hash = tokuly_identity::password::hash("correct horse battery").await.unwrap();
+    let hash = tokuly_identity::password::hash_new("correct horse battery", Default::default()).await.unwrap();
     sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
         .bind(s.user.id)
         .bind(hash)

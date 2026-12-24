@@ -51,6 +51,11 @@ Time-zone boundaries come from [timezone-boundary-builder](https://github.com/ev
 (© OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)), embedded through the `tzf`
 crates. Place and boundary data: [`backend/crates/geo/data/README.md`](../../backend/crates/geo/data/README.md).
 
+The web and the app say while a new password is typed whether it is easy to guess, by
+[zxcvbn-ts](https://github.com/zxcvbn-ts/zxcvbn) (MIT). Its word lists are Mark Burnett's ten million passwords (public
+domain) and the EFF's [word lists for passphrases](https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases)
+([CC BY 4.0](https://www.eff.org/copyright)).
+
 ## Dashboards
 
 The PostgreSQL, Valkey and NATS dashboards of the `monitoring` profile come from the exporter projects (Apache-2.0 or

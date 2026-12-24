@@ -346,6 +346,36 @@ test("a new password is counted as the server counts it: 200 emoji are 200 chara
   await expect(page.getByText("パスワードが長すぎるよ")).toBeHidden();
 });
 
+test("a password that is easy to guess is said to be while typed, refused by the server, and moves nothing", async ({
+  page,
+}) => {
+  const easy = "よくある言葉や並び、自分の名前に近くて、推測されやすいパスワードだよ";
+  await page.goto("/signup");
+  await page.getByLabel("なまえ").fill("はる");
+  await page.getByLabel("ハンドル").fill(`weak${Date.now().toString(36)}`);
+  await page.getByLabel("メールアドレス").fill(`weak-${Date.now()}@e2e.tokuly.test`);
+  await page.getByLabel("誕生日").fill("2000-04-02");
+  await page.getByRole("checkbox").check();
+  const password = page.getByLabel("パスワード");
+  const button = page.getByRole("button", { name: "アカウントをつくる" });
+  const place = () => button.evaluate((element: HTMLElement) => element.offsetTop);
+  const before = await place();
+
+  await password.fill("correct horse battery");
+  await expect(page.getByText("かんたんには推測されないパスワードだよ")).toBeVisible();
+  expect(await place()).toBe(before);
+  await password.fill("sakura2010");
+  await expect(page.getByRole("status").getByText(easy)).toBeVisible();
+  expect(await place()).toBe(before);
+
+  // The form does not refuse it: the server does, in the same words.
+  const answer = page.waitForResponse(/AuthService\/SignUp$/);
+  await button.click();
+  expect((await answer).status()).toBe(400);
+  await expect(page.getByRole("alert").getByText(easy)).toBeVisible();
+  expect(await place()).toBe(before);
+});
+
 test("after changing the password, the new one signs in and the old one does not", async ({
   page,
   me,

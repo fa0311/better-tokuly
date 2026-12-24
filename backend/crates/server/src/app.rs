@@ -739,7 +739,7 @@ mod tests {
         app.core.cache.set_rate_limits(false);
         let user = app.user("suspended").await;
         let old_session = user.token.clone();
-        let hash = tokuly_identity::password::hash("correct horse battery").await.unwrap();
+        let hash = tokuly_identity::password::hash_new("correct horse battery", Default::default()).await.unwrap();
         sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
             .bind(user.id)
             .bind(hash)

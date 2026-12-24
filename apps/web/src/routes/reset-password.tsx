@@ -3,6 +3,7 @@ import { withChallenge } from "@tokuly/core/session/challenge";
 import { resetPasswordRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
+import { NewPasswordHint } from "#/components/new-password-hint";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -74,7 +75,8 @@ function NewPasswordForm({ token, onDone }: { token: string; onDone(): void }) {
           {(field) => (
             <field.TextField
               label={t("signUp.password")}
-              hint={t("signUp.passwordHint")}
+              hint={<NewPasswordHint />}
+              twoLines
               type="password"
               autoComplete="new-password"
               autoFocus

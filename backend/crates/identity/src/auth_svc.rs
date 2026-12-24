@@ -12,6 +12,7 @@ use tokuly_proto::identity::*;
 use crate::{
     Identity,
     access_blocks::{Admitted, Attempt},
+    password,
     session_source::AccountChanged,
     sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
     totp::SecondFactor,
@@ -203,16 +204,16 @@ impl Identity {
     /// Refuses a token [`Self::consume_email_token`] would refuse, with the
     /// same answer and without using it up: the cheap check before work
     /// that is only worth doing for a real link.
-    async fn require_live_email_token(&self, token: &str, purposes: &[&str]) -> AppResult<()> {
-        let live: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM email_tokens
-                           WHERE token_hash = ANY($1) AND used_at IS NULL AND expires_at > now() AND purpose = ANY($2))",
+    async fn require_live_email_token(&self, token: &str, purposes: &[&str]) -> AppResult<Uuid> {
+        let user_id: Option<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM email_tokens
+             WHERE token_hash = ANY($1) AND used_at IS NULL AND expires_at > now() AND purpose = ANY($2)",
         )
         .bind(self.core.keys.token_hashes(token))
         .bind(purposes.iter().map(|p| p.to_string()).collect::<Vec<_>>())
-        .fetch_one(&self.core.db)
+        .fetch_optional(&self.core.db)
         .await?;
-        if live { Ok(()) } else { Err(link_invalid()) }
+        user_id.ok_or_else(link_invalid)
     }
 
     /// Marks an email token used and returns `(user_id, purpose, email)`.
@@ -404,7 +405,6 @@ impl AuthService for Identity {
         self.require_invitation(&req.invite_code).await?;
 
         let email = users::validate_email(&req.email)?;
-        users::validate_password(&req.password)?;
         let handle = users::handle_error(users::claimable_handle(&req.handle))?;
         let display_name = users::validate_display_name(&req.display_name)?;
         let client = req.client.as_option();
@@ -433,7 +433,11 @@ impl AuthService for Identity {
         ensure!(!handle_held, already_exists, "HANDLE_TAKEN", "this handle is already in use");
         ensure!(!email_taken, already_exists, "EMAIL_TAKEN", "an account with this email already exists");
 
-        let password_hash = crate::password::hash(&req.password).await?;
+        let password_hash = password::hash_new(
+            &req.password,
+            password::Owner { handle: &handle, display_name: &display_name, email: &email },
+        )
+        .await?;
         let invite_code = req.invite_code.trim().to_owned();
         let mut tx = core.db.begin().await?;
         let user: UserRow = sqlx::query_as(concat!(
@@ -686,6 +690,7 @@ impl AuthService for Identity {
             passkeys_available: self.passkeys_available(),
             registration: self.registration().into(),
             guest_viewing: self.cfg.guests_may_view(),
+            password_min_score: crate::password::MIN_SCORE.into(),
             ..Default::default()
         };
         handle(async { ok(GetAuthCapabilitiesResponse { capabilities: capabilities.into(), ..Default::default() }) })
@@ -955,11 +960,11 @@ impl AuthService for Identity {
                 .cache
                 .rate_limit(&format!("reset:finish:ip:{}", ctx.client().ip), 30, Duration::from_secs(3600))
                 .await?;
-            users::validate_password(request.new_password)?;
             // Hashing a password is the most expensive thing an anonymous caller
             // can ask for: only a link that would be accepted gets that far.
-            self.require_live_email_token(request.token, &["reset"]).await?;
-            let hash = crate::password::hash(request.new_password).await?;
+            let user_id = self.require_live_email_token(request.token, &["reset"]).await?;
+            let user = users::get(&self.core, user_id).await?;
+            let hash = crate::password::hash_new(request.new_password, password::Owner::from(&user)).await?;
             let (user_id, _, email) = self.consume_email_token(request.token, &["reset"]).await?;
             let mut tx = self.core.db.begin().await?;
             sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
