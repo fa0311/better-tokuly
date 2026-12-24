@@ -314,13 +314,14 @@ impl Identity {
     }
 
     /// What each of `user_ids` listens to right now, of those who connected a
-    /// music service and share what they play. Whether the reader is somebody
+    /// music service and share what they play; nobody whose account is suspended
+    /// or gone, as their profile is not there either. Whether the reader is somebody
     /// they share it with is the caller's to know. The provider is asked for a
     /// few at a time and for so long: who is not told of by then is left out.
     pub async fn now_playing_among(&self, user_ids: &[Uuid]) -> AppResult<Vec<(Uuid, NowPlaying)>> {
         let mut sharing: Vec<Uuid> = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
             "SELECT u.id, u.privacy FROM users u JOIN connections c ON c.user_id = u.id AND c.provider = $2
-             WHERE u.id = ANY($1) AND u.deleted_at IS NULL",
+             WHERE u.id = ANY($1) AND u.deleted_at IS NULL AND u.banned_at IS NULL",
         )
         .bind(user_ids)
         .bind(SPOTIFY)

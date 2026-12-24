@@ -1025,7 +1025,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListFriends", Read, SignedIn),
         ("RemoveFriend", Write, SignedIn),
         ("GetFriendship", Read, SignedIn),
-        ("ListFriendsPlaying", Read, SignedIn),
+        // What they listen to is on their profile, which is `identity:read`.
+        ("ListFriendsPlaying", With(&["identity:read", "social:read"]), SignedIn),
         ("UpdateFriendPrefs", Write, SignedIn),
         ("ListBestFriends", Read, SignedIn),
         ("ListSuggestions", Read, SignedIn),

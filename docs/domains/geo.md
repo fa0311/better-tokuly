@@ -269,7 +269,8 @@ front, on every welcome of the stream, and when somebody's precise pin comes ont
 **Friends in rooms and what a friend listens to** stand on their pin too. The rooms are those the server lists for this
 viewer (`SpaceService.ListFriendsInRooms`: the ones they could enter), and a tap leads there; a line joins the pins of
 those who are in one. The song is `FriendService.ListFriendsPlaying`: friends who connected a music service and share
-it (`share_now_playing`, [identity.md](identity.md)). Neither is pushed; a map on screen asks every minute.
+it (`share_now_playing`, [identity.md](identity.md)). Neither is pushed or kept
+on the device; a map on screen asks every minute.
 
 What no server vouches for, that somebody is in a call or room or listens to a song, goes by the pin: it appears once a pin
 recorded at or after its beginning arrived, and changes or ends with the next one. A frozen pin is not renewed, so

@@ -25,7 +25,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   `tokuly_dev::scopes`; it offers exactly the scopes some listed RPC needs.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
-  `ListFriendStreams` and `ListFriendsInRooms` also `social:read`.
+  `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
+  profile that shows the same song.
 - **Session only:** signing in, credentials, linked services, account deletion and export, purchases and payouts, SOS,
   revealing an anonymous author, everything staff, stream keys and ingest URLs, going on air, overlay widgets
   (their tokens are secrets), whatever returns LiveKit credentials (so no token sits in a room), and in this domain
