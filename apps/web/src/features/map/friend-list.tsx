@@ -6,7 +6,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { TextField } from "#/components/ui/field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { FreeFriendsStrip } from "#/features/plans";
+import { FreeRow } from "#/features/plans";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -141,7 +141,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
       ) : (
         <>
           {/* Who is free right now, and "ひま！" for oneself. */}
-          {!memberIds && <FreeFriendsStrip bare quiet className="pb-3" />}
+          {!memberIds && <FreeRow className="pb-3" />}
           <div className="space-y-2 pb-2">
             <TextField
               aria-label={t("list.search")}

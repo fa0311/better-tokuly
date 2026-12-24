@@ -236,19 +236,15 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
     return (
       <>
         {/* It asks what it needs together with the entries, and stands above them from the start. */}
-        <PushPrompt />
-        <div className="flex flex-col gap-2" aria-busy>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-[4.75rem]" />
-          ))}
-        </div>
+        <PushPrompt placeholder={<EntriesSkeleton />} />
+        <EntriesSkeleton />
       </>
     );
   if (inbox.isError) return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
   if (entries.length === 0) return <Empty tab={tab} categoryLabel={categoryLabel} />;
   return (
     <>
-      <PushPrompt />
+      <PushPrompt placeholder={<EntriesSkeleton />} />
       {sections.map((section) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
           <h2 className="px-2 pb-1.5 text-sm font-black text-ink-soft">
@@ -272,6 +268,14 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
     </>
   );
 }
+
+const EntriesSkeleton = () => (
+  <div className="flex flex-col gap-2" aria-busy>
+    {[0, 1, 2, 3, 4].map((i) => (
+      <Skeleton key={i} className="h-[4.75rem]" />
+    ))}
+  </div>
+);
 
 function Empty({ tab, categoryLabel }: { tab: InboxTab; categoryLabel: string }) {
   const { t } = useTranslation("notifications");

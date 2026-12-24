@@ -1,4 +1,5 @@
 import { BellOff, BellRing, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
@@ -11,13 +12,13 @@ import { usePush } from "./use-push";
  * and its button opens the browser's prompt; when the browser blocks notifications for the site,
  * it says so and its button shows how to allow them in this browser. "Later" rests it for 3 days,
  * then 7, 14 and 30 (`@tokuly/core/nudge`), shared with the floating ask (`PushNudge`).
+ * Until it is known whether the card is there, `placeholder` stands for the list it would push.
  */
-export function PushPrompt() {
+export function PushPrompt({ placeholder }: { placeholder: ReactNode }) {
   const { t } = useTranslation("notifications");
   const push = usePush();
   const resting = useNudgeResting("push");
-  // Whether the card is there would push the whole list.
-  if (!resting && push.status === "loading") return <Held />;
+  if (!resting && push.status === "loading") return <Held>{placeholder}</Held>;
   if (resting || (push.status !== "off" && push.status !== "denied")) return null;
 
   const dismiss = () => nudgeDismissed("push");

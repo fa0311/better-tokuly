@@ -5,7 +5,6 @@ import { Check, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -19,16 +18,132 @@ import { useAnswerFree } from "./answer";
 import { FreeFriendSheet } from "./friend-sheet";
 import { SetFreeSheet } from "./set-free-sheet";
 
-export interface FreeFriendsStripProps {
-  /** Leave the heading (and the link to the ひま page) out, for places that have their own. */
-  bare?: boolean;
-  /**
-   * For a place where the strip is a guest (the map's friend list, the chat
-   * list): while nobody is free it is one slim "ひま！" row instead of the
-   * strip with its empty state.
-   */
-  quiet?: boolean;
-  className?: string;
+/** Who is free, the person's own status, and what a tap does: shared by the strip and the row. */
+function useFreeNow() {
+  const now = useNow(15_000);
+  const board = useFreeBoard();
+  const answer = useAnswerFree();
+  const [setting, setSetting] = useState(false);
+  const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft }>();
+  const statuses = (board.data?.statuses ?? []).filter(
+    (status) => status.user && !hasFreeEnded(status, now),
+  );
+  const mine =
+    board.data?.mine && !hasFreeEnded(board.data.mine, now) ? board.data.mine : undefined;
+  const openedStatus = opened && statuses.find((status) => status.user?.id === opened.userId);
+  const open = (status: plans.FreeStatus) => setOpened({ userId: status.user?.id ?? "" });
+  const asobo = (status: plans.FreeStatus) => {
+    if (status.answeredByMe) return open(status);
+    // One tap answers; the sheet that follows offers a chat or a plan.
+    answer.mutate(
+      { status },
+      {
+        onSuccess: (response) =>
+          setOpened({ userId: status.user?.id ?? "", draft: response.planDraft }),
+      },
+    );
+  };
+  return {
+    now,
+    board,
+    statuses,
+    mine,
+    say: () => setSetting(true),
+    open,
+    asobo,
+    sheets: (
+      <>
+        <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
+        <FreeFriendSheet
+          status={openedStatus}
+          draft={opened?.draft}
+          onOpenChange={(next) => !next && setOpened(undefined)}
+        />
+      </>
+    ),
+  };
+}
+
+/**
+ * The strip where it is a guest (the chat list, the map's friend list): one row of one height,
+ * whatever it holds and while it is read, so the list under it never waits and never moves. While
+ * nobody is free it is the way to say so oneself; else pills that scroll sideways, the person's own
+ * first, each friend's with its "あそぼ！". The app's `FreeRow` is the same.
+ */
+export function FreeRow({ className }: { className?: string }) {
+  const { t, i18n } = useTranslation("plans");
+  const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
+  const quiet = !mine && statuses.length === 0;
+  return (
+    <section aria-label={t("free.strip.title")} className={className} data-testid="free-row">
+      <div className="scrollbar-none -mx-4 flex h-14 items-start gap-2 overflow-x-auto px-4">
+        {mine ? (
+          <Link
+            to="/plans/free"
+            className="pressable sticker-sm flex h-12 shrink-0 items-center gap-2 rounded-full bg-lime px-4 font-black text-[#17122b]"
+          >
+            <span className="text-xl" aria-hidden>
+              🙌
+            </span>
+            {t("free.strip.mine")}
+            {mine.answerCount > 0 && (
+              <span className="rounded-full bg-pink px-2 py-0.5 text-xs text-white">
+                {t("free.strip.answers", { count: mine.answerCount })}
+              </span>
+            )}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={say}
+            className={cn(
+              "pressable sticker-sm flex h-12 items-center gap-2.5 rounded-full bg-surface px-4 text-left",
+              quiet ? "min-w-0 flex-1" : "shrink-0",
+            )}
+          >
+            <span className="text-xl" aria-hidden>
+              🙌
+            </span>
+            <span className="shrink-0 font-black">{t("free.strip.set")}</span>
+            {quiet && (
+              <>
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink-soft">
+                  {t("free.strip.setHint")}
+                </span>
+                <Plus className="size-5 shrink-0 text-ink-soft" />
+              </>
+            )}
+          </button>
+        )}
+        {statuses.map((status) => (
+          <div
+            key={status.user?.id}
+            className="sticker-sm flex h-12 max-w-72 shrink-0 items-center gap-2 rounded-full bg-surface pr-1.5 pl-2"
+            data-testid="free-friend"
+          >
+            <button
+              type="button"
+              onClick={() => open(status)}
+              className="flex h-full min-w-0 items-center gap-2 text-left"
+              aria-label={t("free.friend.title", { name: nameOf({ user: status.user }) })}
+            >
+              <Avatar user={status.user} size="sm" />
+              <span className="min-w-0">
+                <span className="block truncate text-sm leading-tight font-black">
+                  <UserName user={status.user} link={false} />
+                </span>
+                <span className="block truncate text-[11px] leading-tight font-bold text-ink-soft">
+                  {freeBadge(i18n, status, planTimeZone(), now)}
+                </span>
+              </span>
+            </button>
+            <Asobo status={status} onClick={() => asobo(status)} className="px-3" />
+          </div>
+        ))}
+      </div>
+      {sheets}
+    </section>
+  );
 }
 
 /**
@@ -37,88 +152,30 @@ export interface FreeFriendsStripProps {
  * status they may see, each with an "あそぼ！" button that answers in one tap.
  * It keeps itself current and drops statuses the moment they run out.
  */
-export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripProps) {
+export function FreeFriendsStrip() {
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
-  const now = useNow(15_000);
-  const board = useFreeBoard();
-  const answer = useAnswerFree();
-  const [setting, setSetting] = useState(false);
-  const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft }>();
-
-  const statuses = (board.data?.statuses ?? []).filter(
-    (status) => status.user && !hasFreeEnded(status, now),
-  );
-  const mine =
-    board.data?.mine && !hasFreeEnded(board.data.mine, now) ? board.data.mine : undefined;
-  const openedStatus = opened && statuses.find((status) => status.user?.id === opened.userId);
-
-  const asobo = (status: plans.FreeStatus) => {
-    const userId = status.user?.id ?? "";
-    if (status.answeredByMe) return setOpened({ userId });
-    // One tap answers; the sheet that follows offers a chat or a plan.
-    answer.mutate(
-      { status },
-      { onSuccess: (response) => setOpened({ userId, draft: response.planDraft }) },
-    );
-  };
-
-  const sheets = (
-    <>
-      <SetFreeSheet open={setting} onOpenChange={setSetting} current={mine} />
-      <FreeFriendSheet
-        status={openedStatus}
-        draft={opened?.draft}
-        onOpenChange={(open) => !open && setOpened(undefined)}
-      />
-    </>
-  );
-
-  if (quiet && !mine && statuses.length === 0) {
-    // Which of the two it is, a slim row or a full strip, only the answer tells.
-    if (board.isPending) return board.paging.isLoading ? <Held /> : null;
-    return (
-      <section aria-label={t("free.strip.title")} className={className}>
-        <button
-          type="button"
-          onClick={() => setSetting(true)}
-          className="pressable sticker-sm flex h-12 w-full items-center gap-2.5 rounded-full bg-surface px-4 text-left"
-        >
-          <span className="text-xl" aria-hidden>
-            🙌
-          </span>
-          <span className="shrink-0 font-black">{t("free.strip.set")}</span>
-          <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink-soft">
-            {t("free.strip.setHint")}
-          </span>
-          <Plus className="size-5 shrink-0 text-ink-soft" />
-        </button>
-        {sheets}
-      </section>
-    );
-  }
+  const { now, board, statuses, mine, say, open, asobo, sheets } = useFreeNow();
 
   return (
-    <section aria-label={t("free.strip.title")} className={className}>
-      {!bare && (
-        <div className="mb-2 flex items-center gap-2 px-1">
-          <h2 className="min-w-0 flex-1 truncate text-base font-black">
-            {t("free.strip.title")}
-            {statuses.length > 0 && (
-              <span className="ml-2 rounded-full bg-lime px-2 py-0.5 text-xs font-black text-[#17122b]">
-                {statuses.length}
-              </span>
-            )}
-          </h2>
-          <Link
-            to="/plans/free"
-            className="flex items-center text-sm font-bold text-ink-soft hover:text-ink"
-          >
-            {t("free.strip.all")}
-            <ChevronRight className="size-4" />
-          </Link>
-        </div>
-      )}
+    <section aria-label={t("free.strip.title")}>
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <h2 className="min-w-0 flex-1 truncate text-base font-black">
+          {t("free.strip.title")}
+          {statuses.length > 0 && (
+            <span className="ml-2 rounded-full bg-lime px-2 py-0.5 text-xs font-black text-[#17122b]">
+              {statuses.length}
+            </span>
+          )}
+        </h2>
+        <Link
+          to="/plans/free"
+          className="flex items-center text-sm font-bold text-ink-soft hover:text-ink"
+        >
+          {t("free.strip.all")}
+          <ChevronRight className="size-4" />
+        </Link>
+      </div>
       <ul className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-1 pb-2">
         <li className="snap-start">
           {mine ? (
@@ -140,7 +197,7 @@ export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripPro
           ) : (
             <button
               type="button"
-              onClick={() => setSetting(true)}
+              onClick={say}
               className="pressable sticker flex h-44 w-32 flex-col items-center justify-center gap-2 rounded-card bg-surface p-3 text-center"
             >
               <span className="grid size-14 place-items-center rounded-[1.1rem] border-2 border-dashed border-ink-faint text-ink-soft">
@@ -164,7 +221,7 @@ export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripPro
             <FriendTile
               status={status}
               now={now}
-              onOpen={() => setOpened({ userId: status.user?.id ?? "" })}
+              onOpen={() => open(status)}
               onAsobo={() => asobo(status)}
             />
           </li>
@@ -228,24 +285,41 @@ function FriendTile({
           <span className="line-clamp-1 w-full text-xs font-bold text-ink-soft">{status.note}</span>
         )}
       </button>
-      <button
-        type="button"
-        onClick={onAsobo}
-        className={cn(
-          "pressable sticker-sm mt-1.5 inline-flex h-8 w-full shrink-0 items-center justify-center gap-1 rounded-full text-sm font-black",
-          status.answeredByMe ? "bg-surface-2 text-ink-soft" : "bg-pink text-white",
-        )}
-      >
-        {status.answeredByMe ? (
-          <>
-            <Check className="size-4" strokeWidth={3} />
-            {t("free.asoboSent")}
-          </>
-        ) : (
-          t("free.asobo")
-        )}
-      </button>
+      <Asobo status={status} onClick={onAsobo} className="mt-1.5 w-full" />
     </div>
+  );
+}
+
+/** "あそぼ！" to a friend who is free, or that it was said. */
+function Asobo({
+  status,
+  onClick,
+  className,
+}: {
+  status: plans.FreeStatus;
+  onClick(): void;
+  className: string;
+}) {
+  const { t } = useTranslation("plans");
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "pressable sticker-sm inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-full text-sm font-black",
+        status.answeredByMe ? "bg-surface-2 text-ink-soft" : "bg-pink text-white",
+        className,
+      )}
+    >
+      {status.answeredByMe ? (
+        <>
+          <Check className="size-4" strokeWidth={3} />
+          {t("free.asoboSent")}
+        </>
+      ) : (
+        t("free.asobo")
+      )}
+    </button>
   );
 }
 
