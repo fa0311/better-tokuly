@@ -645,3 +645,34 @@ async fn minors_ask_minors_and_adults_reach_them_through_friends_or_in_person() 
     let sent: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &adult, &in_person).await.unwrap();
     assert_eq!(sent.relationship, Relationship::RELATIONSHIP_REQUEST_SENT);
 }
+
+/// How two people met is stored as the server knows it, not as the client says: a request that only claims a meeting
+/// is an ordinary one to the one who is asked.
+#[tokio::test]
+async fn a_meeting_is_stored_only_with_its_proof() {
+    let ctx = start().await;
+    let (asks, other) = (ctx.app.user("asks").await, ctx.app.user("other").await);
+    let theirs: GetMyInviteResponse = ctx.friends("GetMyInvite", &other, &GetMyInviteRequest::default()).await.unwrap();
+    let others_code = theirs.invite.as_option().unwrap().code.clone();
+    use FriendSource::*;
+    let mut cases = Vec::new();
+    for claimed in [FRIEND_SOURCE_QR, FRIEND_SOURCE_INVITE_LINK, FRIEND_SOURCE_NEARBY, FRIEND_SOURCE_BUMP] {
+        cases.push((claimed, None, FRIEND_SOURCE_UNSPECIFIED));
+        cases.push((claimed, Some(false), FRIEND_SOURCE_UNSPECIFIED));
+    }
+    cases.push((FRIEND_SOURCE_QR, Some(true), FRIEND_SOURCE_QR));
+    cases.push((FRIEND_SOURCE_PROFILE, Some(true), FRIEND_SOURCE_INVITE_LINK));
+    cases.push((FRIEND_SOURCE_HANDLE, None, FRIEND_SOURCE_HANDLE));
+    for (claimed, code, stored) in cases {
+        let target = ctx.app.user("target").await;
+        let mut request = request_to(target.id);
+        request.source = claimed.into();
+        if let Some(own) = code {
+            let mine: GetMyInviteResponse =
+                ctx.friends("GetMyInvite", &target, &GetMyInviteRequest::default()).await.unwrap();
+            request.invite_code = if own { mine.invite.as_option().unwrap().code.clone() } else { others_code.clone() };
+        }
+        let sent: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &asks, &request).await.unwrap();
+        assert_eq!(sent.request.as_option().unwrap().source, stored, "{claimed:?}, code {code:?}");
+    }
+}

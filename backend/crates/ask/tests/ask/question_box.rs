@@ -7,6 +7,7 @@ use tokuly_media::{assets, testing::ready_image};
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::PageRequest,
+    identity::{ChangeBirthdateRequest, ChangeBirthdateResponse},
     media::AssetPurpose,
 };
 use tokuly_testkit::TestUser;
@@ -1073,4 +1074,59 @@ async fn under_sixteen_an_answer_for_everyone_is_stored_for_friends() {
     };
     let settled: UpdateAnswerResponse = ctx.call(BOX, "UpdateAnswer", &owner, &widen).await.unwrap();
     assert_eq!(audience_of(settled.question.as_option().unwrap()), AnswerAudience::ANSWER_AUDIENCE_FRIENDS);
+}
+
+/// An adult who asks to be a minor finds the same questions in the box before and after, granted or refused: whether
+/// one is anonymous, and whether an adult or a minor they do not know sent it, makes no difference. A new one of an
+/// unknown adult does not get in.
+#[tokio::test]
+async fn questions_stay_when_the_owners_birthdate_changes() {
+    let ctx = start().await;
+    for accept in [false, true] {
+        let [owner, adult, minor, newcomer] =
+            futures::future::join_all(["Owner", "Adult", "Minor", "Newcomer"].map(|name| ctx.user(name)))
+                .await
+                .try_into()
+                .ok()
+                .unwrap();
+        aged(&ctx, &minor, 16).await;
+        ctx.open_box(&owner, true).await;
+        for sender in [&adult, &minor] {
+            for signed in [false, true] {
+                ctx.try_ask(sender, &owner, &format!("{} {signed}", sender.handle), signed).await.unwrap();
+            }
+        }
+        ctx.deliver().await;
+        let seen = async || {
+            let counts = ctx.counts(&owner).await;
+            (texts_of(&ctx, &owner).await, (counts.inbox, counts.unread, counts.archived, counts.filtered))
+        };
+        let before = seen().await;
+        assert_eq!(before.0.len(), 4);
+
+        let birthdate = (chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15 + 1)).to_string();
+        let change = ChangeBirthdateRequest { birthdate, reason: "まちがえた".into(), ..Default::default() };
+        let _: ChangeBirthdateResponse =
+            ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&owner), &change).await.unwrap();
+        ctx.deliver().await;
+        assert_eq!(seen().await, before, "on the request");
+        ctx.try_ask(&newcomer, &owner, "はじめまして", false).await.unwrap_err();
+
+        let request: uuid::Uuid =
+            sqlx::query_scalar("SELECT id FROM birthdate_changes WHERE user_id = $1 AND state = 'waiting'")
+                .bind(owner.id)
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        let mut tx = ctx.app.core.db.begin().await.unwrap();
+        let changed = ctx.app.identity.decide_birthdate_on(&mut tx, request, owner.id, accept).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        ctx.app.identity.account_changed(changed).await;
+        ctx.deliver().await;
+        assert_eq!(seen().await, before, "granted: {accept}");
+    }
+}
+
+async fn texts_of(ctx: &Ctx, owner: &TestUser) -> Vec<String> {
+    ctx.inbox(owner, QuestionFolder::QUESTION_FOLDER_INBOX).await.into_iter().map(|question| question.text).collect()
 }

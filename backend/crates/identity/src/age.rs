@@ -255,12 +255,11 @@ pub fn too_young_on(birthdate: Option<NaiveDate>, today: NaiveDate, min_age: u32
     birthdate.is_some_and(|born| today.years_since(born).is_none_or(|age| age < min_age))
 }
 
-/// The ages at which the product's rules turn, by the minimum age of the
-/// deployment: the one place that names them all. Nobody moves themselves
-/// across one, or closer to one, by changing their birthdate
-/// ([`corrects_alone`]).
-pub const fn lines(min_age: u32) -> [u32; 3] {
-    [min_age, TEEN_AGE, ADULT_AGE]
+/// The ages nobody moves themselves across by changing their birthdate, by the
+/// minimum age of the deployment: a moderator decides
+/// ([`crosses_a_line`]). Every other change is the person's own to make.
+pub const fn lines(min_age: u32) -> [u32; 2] {
+    [min_age, ADULT_AGE]
 }
 
 /// Whether born on `a` and born on `b` are on different sides of one of the
@@ -269,17 +268,6 @@ pub const fn lines(min_age: u32) -> [u32; 3] {
 pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
     let reached = |born, day: &NaiveDate, line| !too_young_on(Some(born), *day, line);
     days.iter().any(|day| lines(min_age).iter().any(|line| reached(a, day, *line) != reached(b, day, *line)))
-}
-
-/// Whether somebody on record as born on `from` may change that to `to`
-/// without anybody deciding: no line lies between the two on any of `days`
-/// ([`crosses_a_line`]), and none that is still ahead of them comes sooner. An
-/// earlier date is therefore for those only who have passed every line: a
-/// fifteen-year-old who turned into somebody of seventeen and 364 days, or of
-/// fifteen and 364 days, would be across the next one tomorrow.
-pub fn corrects_alone(from: NaiveDate, to: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
-    let past_every_line = |day: &NaiveDate| lines(min_age).iter().all(|line| !too_young_on(Some(from), *day, *line));
-    !crosses_a_line(from, to, days, min_age) && (to >= from || days.iter().all(past_every_line))
 }
 
 /// The first day someone born on `born` is no longer [`too_young_on`]: the
@@ -444,7 +432,7 @@ mod tests {
     }
 
     #[test]
-    fn the_lines_are_where_the_rules_turn() {
+    fn the_lines_are_the_minimum_age_and_eighteen() {
         let today = day(2026, 6, 1);
         let crosses = |a, b| crosses_a_line(a, b, &[today], 13);
         for line in lines(13) {
@@ -453,27 +441,14 @@ mod tests {
             assert!(crosses(turns.succ_opt().unwrap(), turns), "{line}, the other way");
             assert!(!crosses(turns, turns.pred_opt().unwrap()), "{line}, both past it");
         }
-        // Every pair in different bands, or with one of them too young, is across a line.
         let ages: Vec<NaiveDate> = (8..30).map(|age| today - Months::new(12 * age)).collect();
         for a in &ages {
             for b in &ages {
-                let differs = AgeBand::on(Some(*a), today) != AgeBand::on(Some(*b), today)
+                let differs = minor_on(Some(*a), today) != minor_on(Some(*b), today)
                     || too_young_on(Some(*a), today, 13) != too_young_on(Some(*b), today, 13);
                 assert_eq!(crosses(*a, *b), differs, "{a} {b}");
             }
         }
-        // Alone, nobody gets any line sooner than by the date on record: not today, and on no later day.
-        for from in &ages {
-            for to in &ages {
-                let sooner = lines(13).iter().any(|line| {
-                    let ahead = too_young_on(Some(*from), today, *line);
-                    ahead && old_enough_on(*to, *line) < old_enough_on(*from, *line)
-                });
-                assert_eq!(corrects_alone(*from, *to, &[today], 13), !crosses(*from, *to) && !sooner, "{from} {to}");
-            }
-        }
-        let (sixteen, adult_tomorrow) = (day(2010, 5, 1), day(2008, 6, 2));
-        assert!(!crosses(sixteen, adult_tomorrow) && !corrects_alone(sixteen, adult_tomorrow, &[today], 13));
         // Thirteen already where the account is, not yet by the date in UTC.
         let (born, older) = (day(2013, 6, 2), day(2013, 5, 1));
         assert!(crosses_a_line(born, older, &[today, day(2026, 6, 2)], 13));

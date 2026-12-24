@@ -305,40 +305,25 @@ impl Chat {
 
     /// `chat.member.joined`: asked once more after the join
     /// ([`Self::turn_off_for_tx`]), for an age that became known between the
-    /// question and the join: [`Self::on_age_known`] did not find them in it yet.
+    /// question and the join. Turns them off when whoever turned them on could
+    /// not have with `joined`, or is gone themselves.
+    ///
+    /// A join is the only time an age ends them. A birthdate that changes
+    /// leaves them as they are: they would go off where a grown-up turned them
+    /// on and stay where a minor did, and asking for a change would show which
+    /// is which.
     pub(crate) async fn on_member_joined(&self, joined: MemberJoined) -> AppResult<()> {
-        if joined.user_id == self.bot_id().await? {
+        let MemberJoined { conversation_id, user_id: joined, .. } = joined;
+        if joined == self.bot_id().await? {
             return Ok(());
         }
-        self.decide_again(joined.conversation_id, joined.user_id).await
-    }
-
-    /// `identity.user.birthdate_given`: somebody's age is known now, or was
-    /// corrected. Where disappearing messages are on, the same is asked again.
-    pub(crate) async fn on_age_known(&self, user_id: Uuid) -> AppResult<()> {
-        let conversations: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT c.id FROM chat_members m JOIN chat_conversations c ON c.id = m.conversation_id
-             WHERE m.user_id = $1 AND c.disappear_after_seconds <> 0 ORDER BY c.id",
-        )
-        .bind(user_id)
-        .fetch_all(&self.core.db)
-        .await?;
-        for conversation_id in conversations {
-            self.decide_again(conversation_id, user_id).await?;
-        }
-        Ok(())
-    }
-
-    /// Turns disappearing messages off when whoever turned them on could not
-    /// do so any more because of `changed`, or is gone themselves.
-    async fn decide_again(&self, conversation_id: Uuid, changed: Uuid) -> AppResult<()> {
         let Some(conv) = access::find_conversation(&self.core, conversation_id).await? else { return Ok(()) };
         if conv.disappear_after_seconds == 0 {
             return Ok(());
         }
         if let Some(set_by) = conv.disappear_set_by {
-            // Something about whoever turned them on matters with everybody.
-            let with = if changed == set_by { self.people_in(conversation_id).await? } else { vec![changed] };
+            // Whoever turned them on and came back is asked about with everybody.
+            let with = if joined == set_by { self.people_in(conversation_id).await? } else { vec![joined] };
             if !reach::kept_from_members(&self.core, set_by, reach::Action::Disappearing, &with).await? {
                 return Ok(());
             }

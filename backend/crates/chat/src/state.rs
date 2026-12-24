@@ -4,7 +4,6 @@
 use tokuly_core::prelude::*;
 use tokuly_identity::users;
 use tokuly_proto::chat as pb;
-use tokuly_social::reach;
 
 use crate::{
     Chat,
@@ -257,37 +256,6 @@ impl Chat {
             }
             return Ok(Some(self.access(user_id, conversation_id).await?));
         }
-        if !self.decline_request_of(conversation_id, user_id).await? {
-            return Err(no_request());
-        }
-        Ok(None)
-    }
-
-    /// Declines what unknown adults asked of `user_id`, who turned out to be a
-    /// minor, as if it had never been let through (`identity.user.birthdate_given`).
-    /// Whom they answered they go on talking to. Safe to repeat.
-    pub(crate) async fn decline_unknown_adults(&self, user_id: Uuid) -> AppResult<()> {
-        let waiting: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT m.conversation_id, other.user_id
-             FROM chat_members m JOIN chat_members other
-               ON other.conversation_id = m.conversation_id AND other.user_id <> m.user_id
-             JOIN chat_conversations c ON c.id = m.conversation_id AND c.user_lo IS NOT NULL
-             WHERE m.user_id = $1 AND m.request_state = $2",
-        )
-        .bind(user_id)
-        .bind(request::PENDING)
-        .fetch_all(&self.core.db)
-        .await?;
-        let senders: Vec<Uuid> = waiting.iter().map(|(_, sender)| *sender).collect();
-        let denied = reach::denied_among(&self.core, &senders, user_id, reach::Action::DirectMessage).await?;
-        for (conversation_id, _) in waiting.into_iter().filter(|(_, sender)| denied.contains(sender)) {
-            self.decline_request_of(conversation_id, user_id).await?;
-        }
-        Ok(())
-    }
-
-    /// Declines a waiting message request of `user_id`; whether there was one.
-    async fn decline_request_of(&self, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
         // Declining is silent: nothing reaches the sender, now or later.
         let declined = sqlx::query(
             "UPDATE chat_members SET request_state = $3, hidden_at = now(), unread_count = 0, unread_mention_count = 0, marked_unread = false
@@ -300,7 +268,7 @@ impl Chat {
         .execute(&self.core.db)
         .await?;
         if declined.rows_affected() == 0 {
-            return Ok(false);
+            return Err(no_request());
         }
         self.forget_presence(conversation_id, user_id).await;
         self.push_conversation_removed(
@@ -309,7 +277,7 @@ impl Chat {
             pb::ConversationRemovalReason::CONVERSATION_REMOVAL_REASON_DECLINED,
         )
         .await;
-        Ok(true)
+        Ok(None)
     }
 
     /// Turns a waiting message request of `user_id` into an ordinary

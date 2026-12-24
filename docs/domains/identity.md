@@ -191,9 +191,9 @@ beside rotating refresh tokens.
 One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one transaction with the record and the events.
 
 - **By the person** (`AccountService.GetBirthdate`, `PreviewBirthdateChange`, `ChangeBirthdate`; all three also while
-  too young). `Route` says which way a change goes: a *correction* at once, once per account and not after a
-  moderator's either, when `age::corrects_alone`: none of `age::lines` lies between the two dates (judged by the date in
-  UTC and in the account's time zone), and none still ahead comes sooner, so under 18 only to a later date; else a *request* with a reason. One request waits at a time
+  too young). `Route` says which way a change goes: a *correction* at once, as often as they like,
+  unless `age::crosses_a_line`: the minimum age or 18 lies between the two dates (judged by the date in UTC and in the
+  account's time zone); then a *request* with a reason. One request waits at a time
   (`BIRTHDATE_REQUEST_WAITING`), and after a refusal the next may come 30 days later (`BIRTHDATE_REQUEST_TOO_SOON`).
   The preview tells what will begin or be narrowed, so the clients can say it before the person confirms.
 - **By a moderator**: a decision on the request (`Identity::decide_birthdate_on`, on the transaction that closes its
@@ -206,7 +206,10 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
 - **What follows**: the limits of the new age at once, too young under the minimum age. Who counted as an adult, or
   moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
   narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
-  (sharing the position, the place on a moment). A refused request brings no setting or follow back.
+  (sharing the position, the place on a moment). A refused request brings no setting back.
+- **What other people have with the account stays**: followers, requests, questions, conversations, whichever way the
+  date moved, on the request, the decision and a refusal ([rule](../product.md#rules)). The new age counts from the next
+  attempt on: `tokuly_social::reach` reads it each time somebody begins something.
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
   note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
   (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry
@@ -224,7 +227,7 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
   `band`, `AgeBand::on`; `TeenOrAdult` is somebody a change waits for that would
   take them across 18: limited as a minor, and no minor to other minors.
-  `lines(min_age)` names every age the rules turn at. No birthdate counts as a minor, a bot goes by its
+  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a bot goes by its
   owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Person-to-person decisions do not
   read these: they ask `tokuly_social::reach`. Strangers put in
   touch by position or school meet within their `AgeGroup` only:
@@ -339,8 +342,8 @@ Emitted:
   ([changing a birthdate](#changing-a-birthdate); `replaces` is the band whose limits applied until then, `minor` and
   `band` go by the stricter date), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
-  person chose otherwise; with `replaces`, open nothing for an adult, and with `turned_minor()` (an adult until now) end
-  what unknown adults began and your domain stored. Emitted with `identity.user.privacy_changed`.
+  person chose otherwise; with `replaces`, open nothing for an adult and end nothing that others
+  have with the account. Emitted with `identity.user.privacy_changed`.
 - `identity.birthdate.asked` — the person asked for a change that a moderator decides; the moderation console opens
   the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,

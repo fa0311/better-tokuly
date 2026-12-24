@@ -34,15 +34,11 @@ impl Chat {
             USER_CREATED => self.store_bot_default(event.data::<UserRef>()?.user_id).await.map(drop),
             // ...or when a minor gives the birthdate later.
             BIRTHDATE_GIVEN => {
-                let given: BirthdateGiven = event.data()?;
-                let user_id = given.user_id;
-                if given.minor {
+                let BirthdateGiven { user_id, minor, .. } = event.data()?;
+                if minor {
                     self.apply_minor_bot_default(user_id).await?;
                 }
-                if given.turned_minor() {
-                    self.decline_unknown_adults(user_id).await?;
-                }
-                self.on_age_known(user_id).await
+                Ok(())
             }
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED | USER_UNBLOCKED => {

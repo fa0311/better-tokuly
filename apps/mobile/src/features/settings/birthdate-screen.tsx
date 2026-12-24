@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
-import { birthdateEffects, birthdateStage } from "@tokuly/core/session";
+import { birthdateEffects } from "@tokuly/core/session";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,7 +57,6 @@ export function BirthdateChange() {
   if (!me) return null;
   if (notRead(query) || !query.data) return <NotRead query={query} namespace="settings" />;
   const state = query.data;
-  const stage = birthdateStage(state);
   return (
     <>
       <Section title={t("birthdate.change.current")}>
@@ -68,7 +67,7 @@ export function BirthdateChange() {
           <Text className="text-xs text-ink-soft">{t("birthdate.hint")}</Text>
         </View>
       </Section>
-      {stage === "waiting" && state.waiting ? (
+      {state.waiting ? (
         <Section title={t("birthdate.change.waitingTitle")}>
           <View testID="birthdate-waiting" className="gap-3 p-4">
             <Text className="text-sm leading-relaxed text-ink">
@@ -81,12 +80,6 @@ export function BirthdateChange() {
               <Text className="text-sm leading-relaxed text-ink">{state.waiting.reason}</Text>
             </View>
           </View>
-        </Section>
-      ) : stage === "later" ? (
-        <Section title={t("birthdate.change.laterTitle")}>
-          <Text testID="birthdate-later-note" className="p-4 text-sm leading-relaxed text-ink">
-            {t("birthdate.change.laterBody", { date: day(toDate(state.nextRequestAt)) })}
-          </Text>
         </Section>
       ) : (
         <ChangeForm me={me} state={state} />
@@ -161,8 +154,13 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
     <Section title={t("birthdate.change.formTitle")}>
       <View className="gap-4 p-4">
         <Text className="text-sm leading-relaxed text-ink-soft">
-          {t(state.correctionLeft ? "birthdate.change.formLead" : "birthdate.change.formLeadAsked")}
+          {t("birthdate.change.formLead")}
         </Text>
+        {state.nextRequestAt && (
+          <Text testID="birthdate-later-note" className="text-sm leading-relaxed text-ink">
+            {t("birthdate.change.laterBody", { date: day(toDate(state.nextRequestAt)) })}
+          </Text>
+        )}
         <BirthdateField
           testID="birthdate-new"
           label={t("birthdate.change.field")}

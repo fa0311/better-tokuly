@@ -743,9 +743,7 @@ export default {
       current: "The date on your account",
       formTitle: "If it is wrong",
       formLead:
-        "You can correct it yourself once. A change across the ages of 13, 16 or 18, or one that makes you older while you are under 18, is decided by the Tokuly team, who read your reason.",
-      formLeadAsked:
-        "You have already corrected it yourself. Any other change is decided by the Tokuly team, who read your reason.",
+        "You can correct it yourself. Only a change across the ages of 13 or 18 is decided by the Tokuly team, who read your reason.",
       field: "The right date of birth",
       fieldHint: "You see what happens before you decide",
       check: "See what happens",
@@ -756,14 +754,15 @@ export default {
       reasonPlaceholder: "e.g. I mistyped the year when I signed up",
       reasonHint: "Only the team member who checks it reads this",
       effects: {
-        once: "You can do this yourself only once. After that the team decides",
         asked: "It changes once the team has checked it. You hear the answer in your notifications",
         unchanged: "Your settings and what you can use do not change by themselves",
         under18:
-          "The protections for under-18s begin right away, also while you wait. Follows and message requests from adults you do not know end, as does the connection to other servers, and none of it comes back",
+          "The protections for under-18s begin right away, also while you wait. Adults you do not know can no longer start following or messaging you. The followers and requests you have stay, and you can remove anyone yourself",
+        otherServers:
+          "If you are connected to other servers, that ends right away and does not come back, even if the change is refused",
         defaults:
           "Who sees your posts and whether people nearby can find you are narrowed to fit the age, where they are wider now",
-        under16: "Posts and streams can no longer be open to everyone, also while you wait",
+        under16: "Posts and streams can no longer be open to everyone",
         tooYoung:
           "This makes you younger than 13: you can no longer use Tokuly, also while you wait",
         private: "Nobody else is told that you changed it",
@@ -774,8 +773,7 @@ export default {
       waitingBody:
         "You asked to change it to {{date}}. Until it is decided, the stricter limits of the two dates apply. You hear the answer in your notifications.",
       waitingReason: "The reason you gave",
-      laterTitle: "You cannot ask right now",
-      laterBody: "Your last request was not accepted. You can ask again from {{date}}.",
+      laterBody: "Your last request was not accepted. You can ask the team again from {{date}}.",
     },
   },
 

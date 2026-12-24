@@ -49,6 +49,11 @@ pub struct UserCreated {
 /// that day), unless the person already chose otherwise. The defaults of an
 /// adult, where they are wider, are for the person's own answer only: a
 /// correction opens nothing the person did not open.
+///
+/// With `replaces`, nothing that other people have with the account ends: a
+/// request for a change is enough to send this, so whatever a handler ended
+/// by the age of the other person would show the account's owner who is a
+/// minor (`docs/product.md`, a birthdate can be put right).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BirthdateGiven {
     pub user_id: Uuid,
@@ -64,15 +69,6 @@ pub struct BirthdateGiven {
     /// birthdate). Absent for the account's own first answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<crate::age::AgeBand>,
-}
-
-impl BirthdateGiven {
-    /// An adult until now, whom the limits for minors apply to from now on:
-    /// what unknown adults began with them while nothing kept them from it
-    /// ends, as if the limits had been there from the start.
-    pub fn turned_minor(&self) -> bool {
-        self.minor && self.replaces == Some(crate::age::AgeBand::Adult)
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
