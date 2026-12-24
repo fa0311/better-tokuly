@@ -135,6 +135,9 @@ impl Geo {
     /// Those of `friends` who see pins live: the app open, or the pins
     /// loaded a moment ago (a `WatchFriendLocations` stream keeps saying so).
     async fn watching(&self, friends: &[Uuid]) -> AppResult<HashSet<Uuid>> {
+        if friends.is_empty() {
+            return Ok(HashSet::new());
+        }
         let mut watching: HashSet<Uuid> =
             presence::online_among(&self.core.cache, friends).await?.into_iter().collect();
         let keys: Vec<String> = friends.iter().map(|id| watching_key(*id)).collect();
