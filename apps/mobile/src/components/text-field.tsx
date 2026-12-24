@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   createContext,
   type ReactNode,
+  type Ref,
   useCallback,
   useContext,
   useId,
@@ -9,6 +10,7 @@ import {
   useState,
 } from "react";
 import { Text, type TextInputProps, useWindowDimensions, View } from "react-native";
+import type { Part } from "#/components/reveal";
 import { type SheetTextProps, TextInput } from "#/components/sheet-text";
 import { SteadyText } from "#/components/steady-text";
 import { useTheme } from "#/lib/theme";
@@ -28,6 +30,8 @@ export interface TextFieldProps extends TextInputProps, SheetTextProps, FieldMes
   ref?: ComponentProps<typeof TextInput>["ref"];
   label: string;
   labelTestID?: string;
+  /** The whole field, its label and message included, for a form that brings it into view. */
+  frame?: Ref<Part>;
 }
 
 function Hint({ hint, otherHints }: { hint: string; otherHints?: readonly string[] }) {
@@ -52,7 +56,7 @@ const GAP = 12;
  * around it moves when an error comes or goes. An error that needs a second line writes it into the
  * space before the next thing, also with the phone's larger letters.
  */
-function FieldMessage({ hint, otherHints, error }: FieldMessages) {
+export function FieldMessage({ hint, otherHints, error }: FieldMessages) {
   const { fontScale } = useWindowDimensions();
   return (
     <View style={{ minHeight: 2 * LINE * Math.max(1, fontScale) - GAP }}>
@@ -148,9 +152,10 @@ export function Field(
     labelTestID?: string;
     children: ReactNode;
     testID?: string;
+    frame?: Ref<Part>;
   },
 ) {
-  const { label, labelTestID, hint, otherHints, error, children, testID } = given;
+  const { label, labelTestID, hint, otherHints, error, children, testID, frame } = given;
   const id = useId();
   const tellRow = useContext(RowErrors);
   // Before the screen is drawn: the row says it in the same frame as the field turns red.
@@ -159,7 +164,8 @@ export function Field(
     return () => tellRow?.(id, undefined);
   }, [tellRow, id, error]);
   return (
-    <View testID={testID} className="gap-1.5">
+    // A view that only groups is flattened away on Android, and could not be measured.
+    <View ref={frame} collapsable={frame ? false : undefined} testID={testID} className="gap-1.5">
       <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
         {label}
       </Text>
@@ -183,7 +189,7 @@ export function Field(
  * platform's) and the height is a minimum.
  */
 export function TextField(given: TextFieldProps) {
-  const { label, labelTestID, hint, otherHints, error, onFocus, onBlur, ...input } = given;
+  const { label, labelTestID, hint, otherHints, error, frame, onFocus, onBlur, ...input } = given;
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
@@ -194,10 +200,13 @@ export function TextField(given: TextFieldProps) {
       labelTestID={labelTestID}
       hint={hint}
       otherHints={otherHints}
+      frame={frame}
       {...("error" in given && { error })}
     >
       <TextInput
         accessibilityLabel={label}
+        // React Native has no `aria-invalid`: whoever comes to the field hears what is wrong with it.
+        accessibilityHint={error}
         placeholderTextColor={colors["ink-faint"]}
         textAlignVertical={input.multiline ? "top" : "center"}
         className={`${box} rounded-control border-2 bg-surface px-4 text-base text-ink ${border}`}

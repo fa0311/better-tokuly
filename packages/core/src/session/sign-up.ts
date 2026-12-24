@@ -2,18 +2,7 @@ import * as v from "valibot";
 import { displayNameRule, handleRule } from "../profile/rules";
 import { acceptTermsRule, birthdateRule, emailRule, newPasswordRule } from "./rules";
 
-/** The fields of sign-up that carry a rule, in the order the forms show them. */
-export const SIGN_UP_FIELDS = [
-  "displayName",
-  "handle",
-  "email",
-  "password",
-  "birthdate",
-  "acceptTerms",
-] as const;
-export type SignUpField = (typeof SIGN_UP_FIELDS)[number];
-
-/** Which field a refusal of the server belongs under; any other shows above the button. */
+/** Which field a refusal of the server belongs under; any other is said over the button. */
 export const SIGN_UP_FIELD_OF_REASON = {
   DISPLAY_NAME_INVALID: "displayName",
   HANDLE_INVALID: "handle",
@@ -29,7 +18,7 @@ export const SIGN_UP_FIELD_OF_REASON = {
   AGE_RESTRICTED: "birthdate",
   TERMS_REQUIRED: "acceptTerms",
   INVITE_REQUIRED: "inviteCode",
-} as const satisfies Record<string, SignUpField | "inviteCode">;
+} as const;
 
 /** The rule of each field; `today` is `YYYY-MM-DD` where the person is. */
 export const signUpRules = (today: string) => ({
@@ -39,18 +28,6 @@ export const signUpRules = (today: string) => ({
   password: newPasswordRule,
   birthdate: birthdateRule(today),
   acceptTerms: acceptTermsRule,
+  // Only the server knows whether one is good; a field with a rule lets go of its refusal once it changes.
+  inviteCode: v.string(),
 });
-
-/** What the form refuses before sending: the reason for every field that breaks its rule. */
-export function signUpProblems(
-  values: Record<SignUpField, unknown>,
-  today: string,
-): Partial<Record<SignUpField, string>> {
-  const rules = signUpRules(today);
-  const problems: Partial<Record<SignUpField, string>> = {};
-  for (const field of SIGN_UP_FIELDS) {
-    const reason = v.safeParse(rules[field], values[field]).issues?.[0]?.message;
-    if (reason) problems[field] = reason;
-  }
-  return problems;
-}

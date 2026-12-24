@@ -44,7 +44,6 @@ export default {
 
   profile: {
     saved: "プロフィールを保存したよ！",
-    tooLong: "{{max}}文字までにしてね",
     removeConfirm: "削除する",
     avatar: {
       change: "アイコンを変える",
@@ -107,11 +106,6 @@ export default {
       label: "ハンドル",
       hint: "3〜24文字。a-z、0-9、_ と - が使えるよ",
       available: "このハンドルは使えるよ！",
-      reasons: {
-        INVALID_FORMAT: "3〜24文字の a-z、0-9、_、- で、最初は英数字にしてね",
-        TAKEN: "このハンドルはもう使われているよ",
-        RESERVED: "このハンドルは使えないよ",
-      },
     },
     bio: { label: "ひとこと", placeholder: "すきなもの、ハマってること、なんでも！" },
     school: {

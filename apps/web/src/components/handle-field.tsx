@@ -1,48 +1,30 @@
 import { useStore } from "@tanstack/react-form";
-import { handleInput, handleRefusal, handleRule } from "@tokuly/core/profile/rules";
+import {
+  type HandleCheck,
+  handleInput,
+  handleRefusal,
+  handleValidators,
+} from "@tokuly/core/profile/rules";
 import { Check, X } from "lucide-react";
 import { useState } from "react";
-import * as v from "valibot";
 import { FormTextField, useFieldContext } from "#/components/ui/form";
 import { Spinner } from "#/components/ui/spinner";
 import { authClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 
-/**
- * Asks whether a handle is free: the reason it is not (`HANDLE_TAKEN`), or
- * undefined when it is. A person's (and a bot's) by default.
- */
-export type HandleCheck = (handle: string, signal: AbortSignal) => Promise<string | undefined>;
-
+/** Whether an account may take the handle: a person's (and a bot's). */
 const accountHandle: HandleCheck = async (handle, signal) => {
   const result = await authClient().checkHandle({ handle }, { signal });
   return result.available ? undefined : handleRefusal(result.reason);
 };
 
 /**
- * The validators of a handle field: the rule as typed, and a moment after
- * typing stops, whether the handle is free (`check`). `current` is the
- * handle already held, which needs no asking. `available` is the last handle
- * the server said is free, for `HandleField` to say so.
+ * `handleValidators` for a field, and `available`: the last handle the server said is free, for
+ * `HandleField` to say so. `current` is the handle already held.
  */
 export function useHandleValidators(current?: string, check: HandleCheck = accountHandle) {
   const [available, setAvailable] = useState<string>();
-  const validators = {
-    onChange: handleRule,
-    onChangeAsyncDebounceMs: 350,
-    onChangeAsync: async ({ value, signal }: { value: string; signal: AbortSignal }) => {
-      if (value === current || !v.is(handleRule, value)) return undefined;
-      try {
-        const refused = await check(value, signal);
-        if (refused) return refused;
-        setAvailable(value);
-      } catch {
-        // Not knowing is no reason to block: saving checks again.
-      }
-      return undefined;
-    },
-  };
-  return { validators, available };
+  return { validators: handleValidators({ current, check, onFree: setAvailable }), available };
 }
 
 /** A handle field: lower-cased as typed, with the check's answer next to it. */

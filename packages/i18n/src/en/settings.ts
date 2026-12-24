@@ -50,7 +50,6 @@ export default {
 
   profile: {
     saved: "Profile saved!",
-    tooLong: "Keep it to {{max}} characters",
     removeConfirm: "Remove",
     avatar: {
       change: "Change picture",
@@ -113,11 +112,6 @@ export default {
       label: "Handle",
       hint: "3–24 characters: a-z, 0-9, _ and -",
       available: "This handle is free!",
-      reasons: {
-        INVALID_FORMAT: "Use 3–24 characters of a-z, 0-9, _ and -, starting with a letter or digit",
-        TAKEN: "This handle is already taken",
-        RESERVED: "This handle is not available",
-      },
     },
     bio: { label: "Bio", placeholder: "What you like, what you are into, anything!" },
     school: {

@@ -49,6 +49,38 @@ export function handleRefusal(reason: string): string {
       : "HANDLE_INVALID";
 }
 
+/** Asks the server whether a handle is free: the reason it is not (`HANDLE_TAKEN`), or undefined when it is. */
+export type HandleCheck = (handle: string, signal: AbortSignal) => Promise<string | undefined>;
+
+/**
+ * The validators of a handle field: the rule as typed, and a moment after typing stops, whether the
+ * handle is free (`check`). `current` is the handle already held, which needs no asking. `onFree` is
+ * told a handle the server said is free, for the field to say so.
+ */
+export const handleValidators = ({
+  current,
+  check,
+  onFree,
+}: {
+  current?: string;
+  check: HandleCheck;
+  onFree(handle: string): void;
+}) => ({
+  onChange: handleRule,
+  onChangeAsyncDebounceMs: 350,
+  onChangeAsync: async ({ value, signal }: { value: string; signal: AbortSignal }) => {
+    if (value === current || !v.is(handleRule, value)) return undefined;
+    try {
+      const refused = await check(value, signal);
+      if (refused) return refused;
+      onFree(value);
+    } catch {
+      // Not knowing is no reason to block: saving checks again.
+    }
+    return undefined;
+  },
+});
+
 export const bioRule = v.pipe(v.string(), v.trim(), v.maxGraphemes(BIO_MAX, "BIO_TOO_LONG"));
 
 export const schoolNameRule = v.pipe(
@@ -57,6 +89,16 @@ export const schoolNameRule = v.pipe(
   v.maxGraphemes(SCHOOL_NAME_MAX, "SCHOOL_NAME_INVALID"),
   v.regex(NO_CONTROLS, "SCHOOL_NAME_INVALID"),
 );
+
+/** Which field of the profile's form a refusal of the server belongs under. */
+export const PROFILE_FIELD_OF_REASON = {
+  DISPLAY_NAME_INVALID: "displayName",
+  HANDLE_INVALID: "handle",
+  HANDLE_RESERVED: "handle",
+  HANDLE_TAKEN: "handle",
+  BIO_TOO_LONG: "bio",
+  SCHOOL_NAME_INVALID: "schoolName",
+} as const;
 
 export const STATUS_TEXT_MAX = 60;
 

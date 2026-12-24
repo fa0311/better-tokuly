@@ -1,0 +1,168 @@
+import {
+  type AnyFieldMeta,
+  defaultValidationLogic,
+  type ValidationLogicFn,
+} from "@tanstack/form-core";
+import { errorReason } from "@tokuly/api";
+import * as v from "valibot";
+
+/**
+ * How a form on TanStack Form behaves in every app: when a field says what is wrong with it, how
+ * long a refusal of the server stays, that one press is one submit. Each app's form layer
+ * (`components/ui/form.tsx` of the web, `components/form.tsx` of the phone) draws the fields and
+ * moves the focus; what is decided about them is here.
+ */
+
+/** Whether a message may be shown: a half-typed address is not called wrong. */
+export interface ErrorTiming {
+  /** While it is typed, for a field whose every character counts (a handle). */
+  live: boolean;
+  /** A submit of the form was tried. */
+  tried: boolean;
+}
+
+/** What a rule (its first issue) or the server said is wrong: a reason, or a text as it is. */
+function messageOf(error: unknown): string | undefined {
+  if (typeof error === "string") return error || undefined;
+  if (typeof error === "object" && error !== null && "message" in error)
+    return String(error.message) || undefined;
+  return undefined;
+}
+
+/**
+ * What a field shows of its errors: the first one, once the field was left or a submit was tried.
+ * A refusal of the server is news whenever it comes.
+ */
+export function shownProblem(meta: AnyFieldMeta, { live, tried }: ErrorTiming): string | undefined {
+  if (!live && !tried && !meta.isBlurred && meta.errorMap.onServer === undefined) return undefined;
+  for (const error of meta.errors.flat()) {
+    const message = messageOf(error);
+    if (message) return message;
+  }
+  return undefined;
+}
+
+/** The fields something is wrong with, as they came to the form: their places are the app's to know. */
+export const wrongFields = (form: {
+  state: { fieldMeta: Partial<Record<string, AnyFieldMeta>> };
+}): string[] =>
+  Object.entries(form.state.fieldMeta)
+    .filter(([, meta]) => (meta?.errors.length ?? 0) > 0)
+    .map(([name]) => name);
+
+/** Whether a rule of the form is broken; a refusal of the server (`onServer`) is not one. */
+export const isBroken = (state: {
+  isFormValid: boolean;
+  fieldMeta: Partial<Record<string, AnyFieldMeta>>;
+}): boolean =>
+  !state.isFormValid ||
+  Object.values(state.fieldMeta).some((meta) =>
+    Object.entries(meta?.errorMap ?? {}).some(([cause, error]) => error && cause !== "onServer"),
+  );
+
+/**
+ * form-core's own order of checks, except that leaving a field keeps a
+ * server's refusal (`refuseField`, its `onServer` error): form-core 1.33.6
+ * clears it on a blur as on a change, so the refusal would go before
+ * anything was fixed.
+ */
+const refusalsStay: ValidationLogicFn = (props) =>
+  defaultValidationLogic({
+    ...props,
+    runValidation: (run) =>
+      props.runValidation(
+        props.event.type === "blur"
+          ? { ...run, validators: run.validators.filter((each) => each?.cause !== "server") }
+          : run,
+      ),
+  });
+
+/** What every form starts from; its own options come after them. */
+export const FORM_OPTIONS = {
+  validationLogic: refusalsStay,
+  // Every press runs every rule, so it says everything that is wrong, and is not dropped while a
+  // check (a handle asked about a moment ago) runs. The submit button turns off by itself.
+  canSubmitWhenInvalid: true,
+} as const;
+
+const sending = new WeakSet<object>();
+
+/** The button that was pressed in a form with two ways to send it: the field it answers, and its answer. */
+export interface Pressed {
+  name: string;
+  value: string;
+}
+
+/**
+ * Sends the form: its rules, then its `onSubmit`. One press at a time: another one while the first
+ * is on its way is that press again, and `false`. What was `pressed` is part of what is sent, as
+ * the button of HTML's form data set.
+ */
+export async function submitOnce(
+  form: {
+    /** What makes a form that form: React's `useForm` gives a copy of the form its fields hold. */
+    store: object;
+    handleSubmit(): Promise<unknown>;
+    setFieldValue(name: never, value: never): void;
+  },
+  pressed?: Pressed,
+): Promise<boolean> {
+  if (sending.has(form.store)) return false;
+  sending.add(form.store);
+  try {
+    if (pressed) form.setFieldValue(pressed.name as never, pressed.value as never);
+    await form.handleSubmit();
+  } finally {
+    sending.delete(form.store);
+  }
+  return true;
+}
+
+/** A form whose fields can be marked refused. */
+export interface RefusableForm<Name extends string> {
+  /** `never`: a form's type says it has no server errors, as it has no server action of TanStack Start. */
+  setErrorMap(errors: never): void;
+  getFieldInfo(name: Name): { instance: unknown };
+}
+
+/** Marks one field refused with `reason`, for an answer of the server that is no error. */
+export function refuseField<Name extends string>(
+  form: RefusableForm<Name>,
+  field: Name,
+  reason: string,
+): void {
+  form.setErrorMap({ onServer: { fields: { [field]: reason } } } as never);
+}
+
+/**
+ * Puts a refusal of the server under the field it is about (`fieldOf`:
+ * reason → field), where it stays until that field's value changes (or the
+ * form is sent again, which asks the server anew). `false` when no field
+ * takes the reason, or the field is not on screen (folded away: form-core
+ * keeps no errors of a field that is not mounted, so the refusal would show
+ * nowhere): then it is for the whole form.
+ *
+ * It is the field's `onServer` error, which form-core clears on a change and
+ * a submit of a field with a rule (`fieldOf` names only such fields);
+ * `FORM_OPTIONS` keep it on a blur. (An `onSubmit` one would go on a blur
+ * too.)
+ */
+export function refusedField<Name extends string>(
+  form: RefusableForm<Name>,
+  error: unknown,
+  fieldOf: Partial<Record<string, Name>>,
+): boolean {
+  const reason = errorReason(error);
+  const field = reason ? fieldOf[reason] : undefined;
+  if (!field || !reason || !form.getFieldInfo(field).instance) return false;
+  refuseField(form, field, reason);
+  return true;
+}
+
+/**
+ * The reason a rule refuses `value` with, for a validator that picks its
+ * rule from another field (`onChangeListenTo`).
+ */
+export function reasonOf(rule: v.GenericSchema, value: unknown): string | undefined {
+  return v.safeParse(rule, value).issues?.[0]?.message;
+}

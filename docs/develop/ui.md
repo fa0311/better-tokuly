@@ -256,7 +256,8 @@ nobody can see is not worth work.
   content that could not be shown is an `ErrorNote`, and is no part of a form.
 - **A form says what is wrong once a field has been left or the submit was pressed**, not while it is typed the first
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
-  is about and puts the focus there; one press sends it once ([`apps/web/README.md`](../../apps/web/README.md#forms)).
+  is about and puts the focus there; one press sends it once. Both clients have a layer that does it, on TanStack Form
+  ([web](../../apps/web/README.md#forms), [app](../../apps/mobile/README.md#forms)); what is typed and sent goes through it.
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
   read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
   off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).

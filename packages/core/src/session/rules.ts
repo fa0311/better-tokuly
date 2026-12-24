@@ -121,3 +121,11 @@ export const totpOrRecoveryCodeRule = v.pipe(v.string(), v.trim(), v.nonEmpty("I
 
 /** The current password, asked before a change that could lock the account. */
 export const currentPasswordRule = v.pipe(v.string(), v.nonEmpty("INVALID_CREDENTIALS"));
+
+/** Which field of the password's form a refusal of the server belongs under. */
+export const PASSWORD_FIELD_OF_REASON = {
+  INVALID_CREDENTIALS: "current",
+  PASSWORD_TOO_SHORT: "next",
+  PASSWORD_TOO_LONG: "next",
+  PASSWORD_TOO_WEAK: "next",
+} as const;

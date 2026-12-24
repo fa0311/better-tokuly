@@ -5,6 +5,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -147,10 +148,11 @@ describe("account settings", () => {
     const main = account();
     await open(main);
     main.updateMe.mockClear();
-    expect(screen.getByTestId("account-password-submit")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("account-password-current"), "old-pass-1");
     await fireEvent.changeText(screen.getByTestId("account-password-new"), "short");
-    expect(screen.getByTestId("account-password-submit")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("account-password-submit"));
+    expect(await screen.findByText(reasonText("PASSWORD_TOO_SHORT") ?? "")).toBeOnTheScreen();
+    expect(main.calls).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("account-password-new"), "a-long-new-pass");
     await fireEvent.press(screen.getByTestId("account-password-submit"));
     await waitFor(() =>

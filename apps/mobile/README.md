@@ -46,7 +46,7 @@ maestro/             end-to-end flows (Maestro), their scripts and fixtures
 The primitives of `src/components` mirror the web's `components/ui` under the same names and
 behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Button`, `IconButton`,
 `TextField`, `Field`, `FieldRow` and `FormError`, `SelectField`, `SwitchRow`, `Slider`, `Card`, `Panel` and `Chip`, `Page`,
-`Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
+`useAppForm` ("Forms" below), `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
 `TabSwipe`, `ChoiceChips`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
 `PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`, `ScreenHeader` with
 `BackButton` and `FloatingBack` (the web's `PageHeader`, for a screen the native header does not fit), and for permissions
@@ -138,8 +138,22 @@ The soft keyboard goes through `#/components/keyboard` (react-native-keyboard-co
 provider in the root layout): `KeyboardAvoidingView` for a bar or composer at the foot of a screen,
 `KeyboardAwareScrollView` for a form (`Page` is one), `useKeyboardVisible`/`useKeyboardHeight` for the
 rest. No screen measures its header for an offset or listens to `Keyboard` itself.
-A long form scrolls to the first field that was refused with `Page`'s `ref` (`reveal`), and asks for a
-birthday with `#/components/birthdate-field`.
+
+## Forms
+
+Whatever is typed or chosen and then sent is a form on TanStack Form, through `src/components/form.tsx`; its
+comment shows one whole. It does what the web's does ([`apps/web/README.md`](../web/README.md#forms) has the rules:
+which rule a field gets, where a refusal goes, what is no form), and the logic of both is `@tokuly/core/form`.
+
+- **The fields** are `field.TextField`, `field.Birthdate`, `field.Select`, `field.Checkbox`, and `field.Field` around a
+  control of the feature's own; `field.Control` is for one that cannot be wrong. A field the server can refuse needs a
+  rule too: only a field with one keeps its line, and gives the refusal up once it is changed.
+- **A refusal** that is under no field is said by the screen: `refuseFields` gives its words for a `FormError`,
+  `showRefusal` says them in a toast.
+- **In a sheet** the fields stand in a `FormScrollView` (`src/components/reveal.tsx`): it, or the `Page` of a screen,
+  is what scrolls to the first field that is wrong.
+- **Whose form it is**: a form is sent as the account that tapped. `form.tsx` drops one whose check outlived the account;
+  what `onSubmit` sends is still a mutation or goes through `asAccount` ("Writes" below).
 
 ## Writes
 

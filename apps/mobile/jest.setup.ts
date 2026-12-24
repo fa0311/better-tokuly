@@ -3,6 +3,33 @@
 delete (Intl as { Segmenter?: unknown }).Segmenter;
 require("#/lib/intl");
 
+// The refs of views are nodes with the DOM's own order and boxes; the preset's stand-ins have
+// neither. Their order is the one they are drawn in; nothing is laid out, so every box is empty.
+interface Drawn {
+  return: Drawn | null;
+  child: Drawn | null;
+  sibling: Drawn | null;
+}
+Object.assign(require("react-native").View.prototype, {
+  compareDocumentPosition(this: { _reactInternals: Drawn }, other: { _reactInternals: Drawn }) {
+    const path = (of: Drawn) => {
+      const steps: number[] = [];
+      for (let at = of; at.return; at = at.return) {
+        let index = 0;
+        for (let each = at.return.child; each && !same(each, at); each = each.sibling) index++;
+        steps.unshift(index);
+      }
+      return steps;
+    };
+    // React keeps two of each, the one on screen and the one being drawn.
+    const same = (a: Drawn, b: Drawn) => a === b || (a as { alternate?: Drawn }).alternate === b;
+    const [here, there] = [path(this._reactInternals), path(other._reactInternals)];
+    const at = here.findIndex((step, i) => step !== there[i]);
+    return (there[at] ?? 0) < (here[at] ?? 0) ? 2 : 4; // PRECEDING, FOLLOWING
+  },
+  getBoundingClientRect: () => ({ top: 0, bottom: 0 }),
+});
+
 // Device modules the screens touch, mocked at the edge.
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();

@@ -1,7 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { accountOwner } from "@tokuly/core/session/password-strength";
-import { changePasswordRule, currentPasswordRule } from "@tokuly/core/session/rules";
+import {
+  changePasswordRule,
+  currentPasswordRule,
+  PASSWORD_FIELD_OF_REASON,
+} from "@tokuly/core/session/rules";
 import { toast } from "sonner";
 import { NewPasswordHint } from "#/components/new-password-hint";
 import { refuseFields, useAppForm } from "#/components/ui/form";
@@ -10,14 +14,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { keys, refreshMe } from "../data";
 import { Group } from "../shell/settings-page";
 import { FormPasswordField } from "./password-field";
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  INVALID_CREDENTIALS: "current",
-  PASSWORD_TOO_SHORT: "next",
-  PASSWORD_TOO_LONG: "next",
-  PASSWORD_TOO_WEAK: "next",
-} as const;
 
 /** Changes the password, or sets the first one for an account that only has passkeys. */
 export function PasswordCard({ me }: { me: identity.Me }) {
@@ -39,7 +35,7 @@ export function PasswordCard({ me }: { me: identity.Me }) {
         void queryClient.invalidateQueries({ queryKey: keys.sessions });
         await refreshMe().catch(() => {});
       } catch (failure) {
-        const text = refuseFields(formApi, failure, FIELD_OF_REASON, "settings");
+        const text = refuseFields(formApi, failure, PASSWORD_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);
       }
     },

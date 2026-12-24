@@ -55,6 +55,7 @@
     "@rn-primitives/portal": "^1.5.3",
     "@scure/base": "2.5.1",
     "@shopify/flash-list": "2.3.2",
+    "@tanstack/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tokuly/api": "workspace:*",
     "@tokuly/core": "workspace:*",
