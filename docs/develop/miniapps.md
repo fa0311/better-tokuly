@@ -6,11 +6,11 @@ through a message bridge.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
 | Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
-| Web host | `apps/web/src/features/miniapps` (`/miniapps/<id>`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
-| Mobile host | `apps/mobile/src/features/miniapps` (`/miniapps/<id>`), `patches/react-native-webview@14.0.1.patch` |
+| Web host | `apps/web/src/features/miniapps` (`/miniapps`, `/miniapps/<id>`, `/miniapps/<id>/about`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
+| Mobile host | `apps/mobile/src/features/miniapps` (the same pages), `patches/react-native-webview@14.0.1.patch` |
 | Sample (割り勘, split the bill), development only | `apps/miniapp-sample` |
 | Samples built the way an outside developer builds: 日程調整 (find a date) and ぴったり5秒 (a small game) | `apps/miniapp-dates`, `apps/miniapp-five` |
 
@@ -22,13 +22,13 @@ SetMiniAppManifest ─▶ draft ─SubmitMiniApp─▶ in review ─ReviewMiniAp
        └──────────── any edit: a new revision, back to draft ◀───────┘
 ```
 
-- A manifest is a name (1-30 characters), an icon, a launch URL and the mini-app scopes it asks
-  for. People open the approved copy (`live`); an edit makes a new draft revision and the approved
+- A manifest is a name (1-30 characters), a line about it (up to 200 characters, may be empty), an
+  icon, a launch URL and the mini-app scopes it asks for. People open the approved copy (`live`); an edit makes a new draft revision and the approved
   copy keeps running until that revision is approved.
 - A moderator decides on the revision they read (`REVIEW_OUTDATED` when it changed or was decided
   since; one decision wins when two are made at once) and never on their own application
   (`OWN_APP`). Rejecting needs a note. The owner is notified (`dev.mini_app_reviewed`).
-- Review pins the name, icon, launch URL and scopes, not what the server at that URL serves: it
+- Review pins the name, the line, icon, launch URL and scopes, not what the server at that URL serves: it
   can change its pages at any time, a fake sign-in form included. People report a mini app from
   its page's menu (`SUBJECT_TYPE_APP`); moderation takes the application down.
 - A mini app goes with its application: unusable while the application is disabled by moderation
@@ -69,9 +69,23 @@ client draws it as the mini app's card. Opening it loads `/miniapps/<id>?p=<path
 - The frame shows the launch URL, or the card's path on the same origin.
 
 `ListMiniApps` lists the approved mini apps people can open, most recently approved first, and
-leaves out an application that is taken down or whose owner cannot use Tokuly. A chat's
-「＋」→「ミニアプリ」 opens it as a picker; the one picked is sent as its link alone
-(`miniAppMessage`).
+leaves out an application that is taken down or whose owner cannot use Tokuly. Two places show it:
+
+- **The store**, `/miniapps`, from the button in the chat list's header: the person's own mini apps
+  first, then all of them, with a search by name.
+- **The picker** of a chat's 「＋」→「ミニアプリ」: the one picked is sent as its link alone
+  (`miniAppMessage`).
+
+A mini app's page, `/miniapps/<id>/about`, says what it is, who made it, the site it opens and, in
+words, what it may be given: the scopes of the approved copy, and whether the person allowed them.
+From there it is opened, sent to a chat or removed.
+
+- A person's own mini apps (`ListMyMiniApps`) are those they opened or allowed something, the last
+  opened first. `OpenMiniApp` records the opening of an approved copy; a draft is never recorded.
+- `RemoveMiniApp` takes it off that list and withdraws every grant they gave it, so it asks again if
+  it is opened again. Cards already in conversations stay.
+- What a person opened is theirs alone: it is in their data export and goes with their account. The
+  developer is not told.
 
 ## Security model
 

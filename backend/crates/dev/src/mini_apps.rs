@@ -30,6 +30,8 @@ const MAX_PAGE_SIZE: i64 = 100;
 const MAX_URL_LEN: usize = 2000;
 /// Mini apps on one page of the store; each is checked to be usable on its own.
 const MAX_STORE_PAGE_SIZE: i64 = 30;
+/// Characters of what a mini app says it is for.
+const MAX_DESCRIPTION_LEN: usize = 200;
 /// Characters of a store search.
 const MAX_QUERY_LEN: usize = 50;
 const MODERATOR: &str = "moderator";
@@ -161,6 +163,7 @@ impl Opened {
 struct MiniAppRow {
     app_id: Uuid,
     name: String,
+    description: String,
     icon: Option<serde_json::Value>,
     launch_url: String,
     scopes: Vec<String>,
@@ -170,6 +173,7 @@ struct MiniAppRow {
     submitted_at: Option<Time>,
     reviewed_at: Option<Time>,
     live_name: Option<String>,
+    live_description: Option<String>,
     live_icon: Option<serde_json::Value>,
     live_launch_url: Option<String>,
     live_scopes: Option<Vec<String>>,
@@ -177,8 +181,8 @@ struct MiniAppRow {
 }
 
 const SELECT: &str =
-    "SELECT app_id, name, icon, launch_url, scopes, revision, review_state, review_note, submitted_at, reviewed_at,
-        live_name, live_icon, live_launch_url, live_scopes, approved_at FROM dev_mini_apps";
+    "SELECT app_id, name, description, icon, launch_url, scopes, revision, review_state, review_note, submitted_at, reviewed_at,
+        live_name, live_description, live_icon, live_launch_url, live_scopes, approved_at FROM dev_mini_apps";
 
 impl MiniAppRow {
     fn state(&self) -> MiniAppReviewState {
@@ -193,6 +197,7 @@ impl MiniAppRow {
     fn live(&self) -> Option<MiniAppManifest> {
         Some(MiniAppManifest {
             name: self.live_name.clone()?,
+            description: self.live_description.clone().unwrap_or_default(),
             icon: image(&self.live_icon).into(),
             launch_url: self.live_launch_url.clone()?,
             scopes: self.live_scopes.clone()?,
@@ -203,6 +208,7 @@ impl MiniAppRow {
     fn draft(&self) -> MiniAppManifest {
         MiniAppManifest {
             name: self.name.clone(),
+            description: self.description.clone(),
             icon: image(&self.icon).into(),
             launch_url: self.launch_url.clone(),
             scopes: self.scopes.clone(),
@@ -234,6 +240,7 @@ fn mini_app(app_id: Uuid, manifest: MiniAppManifest, developer: tokuly_proto::co
     MiniApp {
         app_id: app_id.to_string(),
         name: manifest.name,
+        description: manifest.description,
         icon: manifest.icon,
         launch_url: manifest.launch_url,
         origin,
@@ -320,6 +327,42 @@ impl Dev {
         }
         let granted: HashSet<String> = granted.into_iter().collect();
         Ok(opened.scopes.iter().filter(|scope| granted.contains(*scope)).cloned().collect())
+    }
+
+    /// The approved copies of `rows` that `user_id` comes across, in the order
+    /// given. One taken down, or whose owner cannot use Tokuly, is left out as
+    /// it is everywhere else: as if it did not exist. So are the mini apps of a
+    /// developer they blocked or who blocked them.
+    async fn shown_to(&self, user_id: Uuid, rows: Vec<MiniAppRow>) -> AppResult<Vec<MiniApp>> {
+        let mut usable = Vec::with_capacity(rows.len());
+        for row in rows {
+            if let Some(app) = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity)) {
+                usable.push((row, app.owner_id));
+            }
+        }
+        let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
+        let hidden = self.identity.hidden_among(user_id, &owners).await?;
+        usable.retain(|(_, owner)| !hidden.contains(owner));
+        let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
+        let developers = tokuly_identity::summaries(&self.core, &owners).await?;
+        Ok(usable
+            .into_iter()
+            .filter_map(|(row, owner)| Some(mini_app(row.app_id, row.live()?, developers.get(&owner)?.clone())))
+            .collect())
+    }
+
+    /// Takes back everything `user_id` granted a mini app, both copies of it.
+    async fn withdraw_grants(&self, app_id: Uuid, user_id: Uuid) -> AppResult<()> {
+        sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2")
+            .bind(app_id)
+            .bind(user_id)
+            .execute(&self.core.db)
+            .await?;
+        // Its server's sign-in ends with it, after the grant is gone: a sign-in started
+        // meanwhile either sees the grant gone or left its code for this to remove
+        // (the store revokes by client and person:
+        // the application's other tokens for this person go too, the safe side).
+        self.revoke_sign_ins(app_id, user_id).await
     }
 
     /// The members of `candidates` who are friends of `user_id`; nobody
@@ -421,6 +464,11 @@ impl MiniAppService for Dev {
             let local = self.cfg.mini_app_allow_loopback || self.developer_mode(owner).await?;
             let (launch_url, _) = launch_url(&req.launch_url, local, &self.core.cfg.public_host())?;
             let scopes = check_scopes(&req.scopes)?;
+            let description = req
+                .description
+                .as_deref()
+                .map(|text| clean_text(text, MAX_DESCRIPTION_LEN, "MINI_APP_DESCRIPTION_TOO_LONG", "the description"))
+                .transpose()?;
             ensure!(
                 app.confidential || !scopes.iter().any(|scope| scope == ACCOUNT),
                 precondition,
@@ -433,9 +481,9 @@ impl MiniAppService for Dev {
             let mut tx = self.core.db.begin().await?;
             // Any change is a new revision to review; a review under way is abandoned.
             sqlx::query(
-                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes) VALUES ($1, $2, $3, $4)
+                "INSERT INTO dev_mini_apps (app_id, name, launch_url, scopes, description) VALUES ($1, $2, $3, $4, COALESCE($5, ''))
                  ON CONFLICT (app_id) DO UPDATE
-                    SET name = EXCLUDED.name, launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
+                    SET name = EXCLUDED.name, description = COALESCE($5, dev_mini_apps.description), launch_url = EXCLUDED.launch_url, scopes = EXCLUDED.scopes,
                         revision = dev_mini_apps.revision + 1, review_state = 'draft', review_note = '',
                         submitted_at = NULL, reviewed_at = NULL, reviewed_by = NULL",
             )
@@ -443,6 +491,7 @@ impl MiniAppService for Dev {
             .bind(&name)
             .bind(&launch_url)
             .bind(&scopes)
+            .bind(&description)
             .execute(&mut *tx)
             .await?;
             if let Some(icon) = icon.apply(self, &mut tx, &icon_holder(app.id)).await? {
@@ -533,7 +582,92 @@ impl MiniAppService for Dev {
             self.limit_consent(user_id, "mini-app-view", 300).await?;
             let (mini_app, opened) = self.openable_mini_app(request.app_id, user_id, request.draft).await?;
             let granted_scopes = self.granted_scopes(&opened, user_id).await?;
-            ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, ..Default::default() })
+            let mine = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM dev_mini_app_uses WHERE app_id = $1 AND user_id = $2)",
+            )
+            .bind(opened.app_id)
+            .bind(user_id)
+            .fetch_one(&self.core.db)
+            .await?;
+            ok(GetMiniAppResponse { mini_app: mini_app.into(), granted_scopes, mine, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn open_mini_app(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, OpenMiniAppRequest>,
+    ) -> ServiceResult<OpenMiniAppResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            self.limit_consent(user_id, "mini-app-open", 60).await?;
+            let (_, opened) = self.openable_mini_app(request.app_id, user_id, false).await?;
+            sqlx::query(
+                "INSERT INTO dev_mini_app_uses (app_id, user_id) VALUES ($1, $2)
+                 ON CONFLICT (app_id, user_id) DO UPDATE SET used_at = now()",
+            )
+            .bind(opened.app_id)
+            .bind(user_id)
+            .execute(&self.core.db)
+            .await?;
+            ok(OpenMiniAppResponse::default())
+        })
+        .await
+    }
+
+    async fn list_my_mini_apps(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListMyMiniAppsRequest>,
+    ) -> ServiceResult<ListMyMiniAppsResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            self.limit_consent(user_id, "mini-app-mine", 120).await?;
+            let page = Page::from_view(request.page.as_option(), MAX_STORE_PAGE_SIZE);
+            let after: Option<(Time, Uuid)> = page.decode()?;
+            let (after_at, after_id) = after.unzip();
+            let mut uses: Vec<(Uuid, Time)> = sqlx::query_as(
+                "SELECT app_id, used_at FROM dev_mini_app_uses
+                 WHERE user_id = $1 AND ($2::timestamptz IS NULL OR (used_at, app_id) < ($2, $3))
+                 ORDER BY used_at DESC, app_id DESC LIMIT $4",
+            )
+            .bind(user_id)
+            .bind(after_at)
+            .bind(after_id)
+            .bind(page.fetch())
+            .fetch_all(&self.core.db)
+            .await?;
+            let info = page.finish(&mut uses, |(app_id, used_at)| (*used_at, *app_id));
+            let app_ids: Vec<Uuid> = uses.iter().map(|(app_id, _)| *app_id).collect();
+            let mut rows: Vec<MiniAppRow> =
+                sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} WHERE app_id = ANY($1)")))
+                    .bind(&app_ids)
+                    .fetch_all(&self.core.db)
+                    .await?;
+            rows.sort_by_key(|row| app_ids.iter().position(|id| *id == row.app_id));
+            let mini_apps = self.shown_to(user_id, rows).await?;
+            ok(ListMyMiniAppsResponse { mini_apps, page: info.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn remove_mini_app(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RemoveMiniAppRequest>,
+    ) -> ServiceResult<RemoveMiniAppResponse> {
+        handle(async {
+            let user_id = ctx.require_session()?.user_id;
+            if let Ok(app_id) = Uuid::parse_str(request.app_id) {
+                sqlx::query("DELETE FROM dev_mini_app_uses WHERE app_id = $1 AND user_id = $2")
+                    .bind(app_id)
+                    .bind(user_id)
+                    .execute(&self.core.db)
+                    .await?;
+                self.withdraw_grants(app_id, user_id).await?;
+            }
+            ok(RemoveMiniAppResponse::default())
         })
         .await
     }
@@ -621,24 +755,7 @@ impl MiniAppService for Dev {
             .fetch_all(&self.core.db)
             .await?;
             let info = page.finish(&mut rows, |row| (row.approved_at.unwrap_or_default(), row.app_id));
-            // An application taken down, or whose owner cannot use Tokuly, is left out as it
-            // is everywhere else: as if it did not exist.
-            let mut usable = Vec::with_capacity(rows.len());
-            for row in rows {
-                if let Some(app) = self.find_app(row.app_id).await?.filter(|app| app.is_usable(&self.identity)) {
-                    usable.push((row, app.owner_id));
-                }
-            }
-            // Nor does anyone find the mini apps of a developer they blocked or who blocked them.
-            let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
-            let hidden = self.identity.hidden_among(user_id, &owners).await?;
-            usable.retain(|(_, owner)| !hidden.contains(owner));
-            let owners: Vec<Uuid> = usable.iter().map(|(_, owner)| *owner).collect();
-            let developers = tokuly_identity::summaries(&self.core, &owners).await?;
-            let mini_apps = usable
-                .into_iter()
-                .filter_map(|(row, owner)| Some(mini_app(row.app_id, row.live()?, developers.get(&owner)?.clone())))
-                .collect();
+            let mini_apps = self.shown_to(user_id, rows).await?;
             ok(ListMiniAppsResponse { mini_apps, page: info.into(), ..Default::default() })
         })
         .await
@@ -692,16 +809,7 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             if let Ok(app_id) = Uuid::parse_str(request.app_id) {
-                sqlx::query("DELETE FROM dev_mini_app_grants WHERE app_id = $1 AND user_id = $2")
-                    .bind(app_id)
-                    .bind(user_id)
-                    .execute(&self.core.db)
-                    .await?;
-                // Its server's sign-in ends with it, after the grant is gone: a sign-in started
-                // meanwhile either sees the grant gone or left its code for this to remove
-                // (the store revokes by client and person:
-                // the application's other tokens for this person go too, the safe side).
-                self.revoke_sign_ins(app_id, user_id).await?;
+                self.withdraw_grants(app_id, user_id).await?;
             }
             ok(RevokeMiniAppGrantResponse::default())
         })
@@ -813,6 +921,7 @@ impl MiniAppReviewService for Dev {
                 "UPDATE dev_mini_apps SET review_state = CASE WHEN $3 THEN 'approved' ELSE 'rejected' END,
                         review_note = $4, reviewed_by = $5, reviewed_at = now(),
                         live_name = CASE WHEN $3 THEN name ELSE live_name END,
+                        live_description = CASE WHEN $3 THEN description ELSE live_description END,
                         live_icon = CASE WHEN $3 THEN icon ELSE live_icon END,
                         live_launch_url = CASE WHEN $3 THEN launch_url ELSE live_launch_url END,
                         live_scopes = CASE WHEN $3 THEN scopes ELSE live_scopes END,

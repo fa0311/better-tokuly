@@ -635,6 +635,10 @@ export const APP_SCREENS: Record<string, Entry> = {
   }),
 
   ...area("developers", {
+    "(app)/(pages)/miniapps/index.tsx": member("_app/miniapps.index.tsx"),
+    "(app)/(pages)/miniapps/[id]/about.tsx": member("_app/miniapps.$appId.about.tsx", {
+      params: (w) => ({ id: w.dev.miniApp }),
+    }),
     "(app)/miniapps/[id].tsx": member("miniapps.$appId.tsx", {
       params: (w) => ({ id: w.dev.miniApp }),
     }),

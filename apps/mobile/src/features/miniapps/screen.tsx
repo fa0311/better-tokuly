@@ -230,6 +230,18 @@ function Host({
     };
   }, []);
 
+  // It is among the person's own from now on. A list that misses one is no reason to stop them.
+  useEffect(() => {
+    if (draft) return;
+    asAccount(() => miniAppClient().openMiniApp({ appId: miniApp.appId })).then(
+      () => {
+        void queryClient.invalidateQueries({ queryKey: miniAppKeys.mine });
+        void queryClient.invalidateQueries({ queryKey: miniAppKeys.app(miniApp.appId) });
+      },
+      () => undefined,
+    );
+  }, [draft, miniApp.appId, queryClient]);
+
   // Android's back button goes back in the mini app first.
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -356,6 +368,7 @@ function Host({
       queryClient.setQueryData(miniAppKeys.app(miniApp.appId, draft), {
         miniApp,
         grantedScopes: response.grantedScopes,
+        mine: !draft,
       });
       if (pending.current !== id) return;
       settle();

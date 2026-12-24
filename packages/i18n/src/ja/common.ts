@@ -26,6 +26,7 @@ export default {
   nav: {
     map: "マップ",
     chat: "チャット",
+    miniApps: "ミニアプリ",
     notes: "ノート",
     watch: "みる",
     me: "じぶん",

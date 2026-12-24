@@ -1,0 +1,84 @@
+import { FlashList } from "@shopify/flash-list";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { miniAppPageHref, miniAppQueries } from "@tokuly/core/miniapps";
+import { router } from "expo-router";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, Text, View } from "react-native";
+import { useDebounce } from "use-debounce";
+import { LoadMore, loadMore } from "#/components/load-more";
+import { EmptyState, NotRead, notRead } from "#/components/page";
+import { SearchField } from "#/components/search-field";
+import { type dev, miniAppClient } from "./api";
+import { RowContent } from "./parts";
+
+type Line = { key: string; heading: string } | { key: string; miniApp: dev.MiniApp };
+
+/** The mini apps the person uses, then every approved one, newest first, searched by name. */
+export function StoreScreen({ query: initial = "" }: { query?: string }) {
+  const { t } = useTranslation("mobile");
+  const [text, setText] = useState(initial);
+  const [query] = useDebounce(text.trim(), 300);
+  const mine = useInfiniteQuery(miniAppQueries.mine(miniAppClient));
+  const store = useInfiniteQuery(miniAppQueries.store(miniAppClient, query));
+  const own = query ? [] : (mine.data?.pages.flatMap((page) => page.miniApps) ?? []);
+  const all = store.data?.pages.flatMap((page) => page.miniApps) ?? [];
+  const lines: Line[] = [
+    ...(own.length > 0 ? [{ key: "mine", heading: t("miniApps.store.mine") }] : []),
+    ...own.map((miniApp) => ({ key: `mine:${miniApp.appId}`, miniApp })),
+    { key: "all", heading: t("miniApps.store.all") },
+    ...all.map((miniApp) => ({ key: miniApp.appId, miniApp })),
+  ];
+  return (
+    <View className="flex-1 bg-bg" testID="mini-app-store">
+      <View className="flex-row px-4 pt-3 pb-2">
+        <SearchField
+          testID="mini-app-search"
+          value={text}
+          onChange={setText}
+          placeholder={t("miniApps.store.search")}
+        />
+      </View>
+      {/* The person's own stand above the store: it waits until both are known. */}
+      {mine.isPending || notRead(store) ? (
+        <NotRead query={store} />
+      ) : (
+        <FlashList
+          data={lines}
+          keyExtractor={(line) => line.key}
+          getItemType={(line) => ("heading" in line ? "heading" : "row")}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}
+          onEndReached={() => loadMore(store)}
+          ListFooterComponent={
+            all.length === 0 ? (
+              <EmptyState
+                emoji="✨"
+                title={query ? t("miniApps.store.noMatch") : t("miniApps.store.empty")}
+              />
+            ) : (
+              <LoadMore query={store} />
+            )
+          }
+          renderItem={({ item }) =>
+            "heading" in item ? (
+              <Text accessibilityRole="header" className="px-2 pt-4 pb-1 font-black text-ink">
+                {item.heading}
+              </Text>
+            ) : (
+              <Pressable
+                testID="mini-app-store-item"
+                accessibilityRole="button"
+                accessibilityLabel={item.miniApp.name}
+                onPress={() => router.push(miniAppPageHref(item.miniApp.appId) as never)}
+                className="flex-row items-center gap-3 rounded-2xl p-2 active:bg-surface-2"
+              >
+                <RowContent miniApp={item.miniApp} />
+              </Pressable>
+            )
+          }
+        />
+      )}
+    </View>
+  );
+}

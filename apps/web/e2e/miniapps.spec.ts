@@ -389,4 +389,60 @@ test.describe("mini apps", () => {
       page.getByTestId("conversation-row").filter({ hasText: yui.displayName }),
     ).toContainText(`あなた: ✨ ミニアプリ: ${name}`);
   });
+
+  test("the store: from the chats to the page about a mini app, opened and removed again", async ({
+    page,
+    request,
+    me: _me,
+  }, testInfo) => {
+    const name = `割り勘 ${crypto.randomUUID().slice(0, 6)}`;
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/",
+      scopes: ["profile", "friends"],
+      name,
+      description: "みんなで払ったお金を、人数で割るよ",
+    });
+    // The page itself, beside a dialog over it that may still be closing.
+    const about = page.getByTestId("mini-app-about");
+    await page.goto("/chat");
+    await page.getByRole("link", { name: "ミニアプリ" }).click();
+    await expect(page).toHaveURL(/\/miniapps$/);
+    await expect(page.getByTestId("my-mini-apps")).toHaveCount(0);
+    await page.getByTestId("mini-app-search").fill(name);
+    const row = page.getByTestId("mini-app-store-item");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("人数で割るよ");
+    await page.screenshot({ path: testInfo.outputPath("store.png") });
+    await row.click();
+
+    // What it may be given, in words, before it is opened.
+    await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}/about$`));
+    const grants = page.getByTestId("mini-app-grants");
+    await expect(grants.getByRole("listitem")).toHaveCount(2);
+    await expect(grants).toContainText("表示名とアイコン");
+    await expect(grants).not.toContainText("許可ずみ");
+    await expect(about.getByRole("button", { name: "はずす" })).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath("about.png") });
+
+    await page.getByTestId("mini-app-open").click();
+    await page.getByRole("dialog").getByRole("button", { name: "許可する" }).click();
+    await expect(frameOf(page).locator("#hello")).toContainText("こんにちは");
+    await page.getByRole("link", { name: "もどる" }).click();
+    await expect(page).toHaveURL(new RegExp(`/miniapps/${appId}/about$`));
+    await expect(grants.getByText("許可ずみ")).toHaveCount(2);
+
+    // It is among the person's own now, until they remove it.
+    await page.goto("/miniapps");
+    const mine = page.getByTestId("my-mini-apps");
+    await expect(mine).toContainText(name);
+    await page.screenshot({ path: testInfo.outputPath("mine.png") });
+    await mine.getByTestId("mini-app-store-item").click();
+    await about.getByRole("button", { name: "はずす" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "はずす" }).click();
+    await expect(grants.getByText("許可ずみ")).toHaveCount(0);
+    await expect(about.getByRole("button", { name: "はずす" })).toBeDisabled();
+    await page.goto("/miniapps");
+    await expect(page.getByTestId("mini-app-store")).toBeVisible();
+    await expect(page.getByTestId("my-mini-apps")).toHaveCount(0);
+  });
 });

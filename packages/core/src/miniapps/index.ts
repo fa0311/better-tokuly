@@ -13,6 +13,7 @@ export {
   miniAppHref,
   miniAppLinkAlone,
   miniAppMessage,
+  miniAppPageHref,
   nextStep,
   opening,
   personOf,

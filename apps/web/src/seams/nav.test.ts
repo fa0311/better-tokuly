@@ -36,5 +36,6 @@ describe("primaryNavOf", () => {
     expect(primaryNavOf("/party/abc")).toBe("watch");
     expect(primaryNavOf("/places/new")).toBe("map");
     expect(primaryNavOf("/chat/123")).toBe("chat");
+    expect(primaryNavOf("/miniapps/123/about")).toBe("chat");
   });
 });

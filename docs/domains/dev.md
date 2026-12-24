@@ -1,7 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2408` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
-tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+Crate `tokuly-dev`, migrations `2400`–`2409` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
+`2409` the mini app store), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
@@ -189,7 +190,7 @@ Consumed:
   - `identity.user.email_verified` — credentials are judged afresh: what was refused with `EMAIL_UNVERIFIED` works at
     once.
   - `identity.user.deleted` — deletes the account's tokens, applications (with every user's authorization of them and
-    their mini apps), the authorizations and mini-app grants it gave, its webhooks with logs, and its bots (whose
+    their mini apps), the authorizations and mini-app grants it gave, the list of mini apps it used, its webhooks with logs, and its bots (whose
     accounts are then deleted through identity). For a bot account the record of who owned it is kept.
   - `dev.bot.transferred` — its own event: every direct conversation of the bot gets the new-owner notice, keyed on the
     event ID so a redelivery posts nothing new; nothing happens without the chat bridge.

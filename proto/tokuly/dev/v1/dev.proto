@@ -1153,8 +1153,9 @@ service MiniAppService {
   // APP_DISABLED, MINI_APP_NAME_INVALID, LAUNCH_URL_INVALID,
   // MINI_APP_SCOPE_UNKNOWN, ICONS_UNAVAILABLE,
   // MINI_APP_SCOPE_NEEDS_SECRET (`account` asks for an application with a
-  // client secret: its server redeems the sign-in), plus the media reasons
-  // for a bad icon.
+  // client secret: its server redeems the sign-in),
+  // MINI_APP_DESCRIPTION_TOO_LONG (over 200 characters), plus the media
+  // reasons for a bad icon.
   rpc SetMiniAppManifest(SetMiniAppManifestRequest) returns (SetMiniAppManifestResponse);
   // Sends the draft to review. Submitting one that is already in review
   // changes nothing. Errors: APP_NOT_FOUND, APP_DISABLED,
@@ -1177,6 +1178,15 @@ service MiniAppService {
   // taken down meanwhile is left out). Errors: QUERY_TOO_LONG (over 50
   // characters).
   rpc ListMiniApps(ListMiniAppsRequest) returns (ListMiniAppsResponse);
+  // Notes that the caller opened an approved mini app: it is among their own
+  // from then on, the last opened first. Errors: MINI_APP_NOT_FOUND.
+  rpc OpenMiniApp(OpenMiniAppRequest) returns (OpenMiniAppResponse);
+  // The mini apps the caller opened and has not removed, last opened first.
+  // A page may hold fewer than asked for, as in `ListMiniApps`.
+  rpc ListMyMiniApps(ListMyMiniAppsRequest) returns (ListMyMiniAppsResponse);
+  // Takes a mini app off the caller's own and withdraws everything they
+  // granted it, its draft included. Not an error when there was nothing.
+  rpc RemoveMiniApp(RemoveMiniAppRequest) returns (RemoveMiniAppResponse);
   // The caller grants scopes the opened copy asks for (added to what they
   // granted that copy before). Errors: MINI_APP_NOT_FOUND,
   // DEVELOPER_MODE_OFF, MINI_APP_SCOPE_UNKNOWN (a scope that copy does not
@@ -1241,6 +1251,8 @@ message MiniAppManifest {
   string launch_url = 3;
   // Mini-app scopes the app asks people for.
   repeated string scopes = 4;
+  // What it is for, on its page in the store: at most 200 characters.
+  string description = 5;
 }
 
 // What a person can hand to a mini app; not an API scope.
@@ -1280,6 +1292,8 @@ message MiniApp {
   repeated MiniAppScope scopes = 6;
   // Who registered the application.
   tokuly.common.v1.UserSummary developer = 7;
+  // What it is for, in its developer's words.
+  string description = 8;
 }
 
 message GetDeveloperModeRequest {}
@@ -1317,6 +1331,8 @@ message SetMiniAppManifestRequest {
   optional string icon_asset_id = 3;
   string launch_url = 4;
   repeated string scopes = 5;
+  // Unset keeps the description.
+  optional string description = 6;
 }
 
 message SetMiniAppManifestResponse {
@@ -1348,7 +1364,30 @@ message GetMiniAppResponse {
   MiniApp mini_app = 1;
   // The scopes of `mini_app` the caller granted.
   repeated string granted_scopes = 2;
+  // Whether it is among the caller's own (`ListMyMiniApps`).
+  bool mine = 3;
 }
+
+message OpenMiniAppRequest {
+  string app_id = 1;
+}
+
+message OpenMiniAppResponse {}
+
+message ListMyMiniAppsRequest {
+  tokuly.common.v1.PageRequest page = 1;
+}
+
+message ListMyMiniAppsResponse {
+  repeated MiniApp mini_apps = 1;
+  tokuly.common.v1.PageInfo page = 2;
+}
+
+message RemoveMiniAppRequest {
+  string app_id = 1;
+}
+
+message RemoveMiniAppResponse {}
 
 message StartMiniAppSignInRequest {
   string app_id = 1;
