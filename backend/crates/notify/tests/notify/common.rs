@@ -12,6 +12,7 @@ use tokuly_notify::{
     Notify, NotifyConfig,
     consumer::{DropReason, PushDecision, PushSkip, RequestOutcome},
     delivery::PushJob,
+    push::PushChannel,
 };
 use tokuly_proto::notify::{mark_read_request::Target, *};
 use tokuly_testkit::{TestApp, TestUser};
@@ -36,9 +37,13 @@ pub async fn start_insecure() -> Ctx {
 }
 
 pub async fn start_with(cfg: NotifyConfig) -> Ctx {
+    start_with_channels(cfg, Vec::new()).await
+}
+
+pub async fn start_with_channels(cfg: NotifyConfig, own: Vec<Arc<dyn PushChannel>>) -> Ctx {
     let mut holder = None;
-    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
-        let notify = Notify::new(core.clone(), identity.clone(), cfg).expect("notify starts");
+    let app = TestApp::start(MIGRATIONS, |core, _, router| {
+        let notify = Notify::with_channels(core.clone(), cfg, own).expect("notify starts");
         let router = notify.register(router);
         holder = Some(notify);
         router

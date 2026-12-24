@@ -143,6 +143,7 @@ impl PushService for Notify {
                 actor_unnamed: false,
                 call: None,
                 ttl_seconds: None,
+                shown_until: None,
                 tells_where: None,
                 quoting: None,
                 created_at: now(),

@@ -63,6 +63,7 @@ impl Notify {
         };
         self.core.jobs.serve(UrgentPush, SERVE, push.clone());
         self.core.jobs.serve(Push, SERVE, push);
+        self.register_ended_jobs();
         let notify = self.clone();
         self.core.jobs.every(Retention, Schedule::HourlyAt(22), move || {
             let notify = notify.clone();
@@ -247,6 +248,7 @@ impl Notify {
             .await?;
         sqlx::query("DELETE FROM notify_category_prefs WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM notify_settings WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
+        sqlx::query("DELETE FROM notify_shown WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("DELETE FROM push_devices WHERE user_id = $1").bind(user_id).execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(())

@@ -85,6 +85,8 @@ pub struct PushMessage {
     /// How long the push service keeps the message for an offline device.
     pub ttl_seconds: u32,
     pub sent_at: Time,
+    /// What it tells of is gone after this: whoever shows it takes it down.
+    pub shown_until: Option<Time>,
     /// The message rings a call, or stops it ringing: it is for the app's
     /// code, which shows the system's call screen (see [`CallSignal`]).
     pub call: Option<CallSignal>,
@@ -117,6 +119,15 @@ impl PushMessage {
     }
 }
 
+/// A notification to take off a device's screen: what it told of is gone.
+#[derive(Debug, Clone)]
+pub struct TakeDown {
+    /// [`PushMessage::shown_as`] of what is shown.
+    pub shown_as: String,
+    /// One shown after this is a newer one in its place, and stays.
+    pub sent_at: Time,
+}
+
 /// What a push service did with a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PushOutcome {
@@ -139,6 +150,13 @@ pub trait PushChannel: Send + Sync + 'static {
     /// Sends one message to one device. Never fails: every failure is an
     /// outcome the caller acts on.
     async fn send(&self, target: &PushTarget, message: &PushMessage) -> PushOutcome;
+
+    /// Takes a notification off one device's screen; `None` where the channel
+    /// cannot (a browser must show something for every push, and iOS runs no
+    /// code of the app for one): the app does it there when it is opened.
+    async fn take_down(&self, _target: &PushTarget, _what: &TakeDown) -> Option<PushOutcome> {
+        None
+    }
 }
 
 /// The HTTP client push channels share. Redirects are never followed: a push
@@ -282,6 +300,7 @@ pub(crate) fn sample_message() -> PushMessage {
         priority: PushPriority::High,
         ttl_seconds: 3600,
         sent_at: chrono::DateTime::from_timestamp(1_800_000_000, 0).expect("valid timestamp"),
+        shown_until: None,
         call: None,
     }
 }

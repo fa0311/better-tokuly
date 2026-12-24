@@ -182,7 +182,7 @@ export default {
     title: "Disappearing messages",
     lead: "Messages sent from now on disappear for everyone once the time you choose has passed since they were sent, read or not. The ones already here stay.",
     caution:
-      "Someone can still copy or screenshot a message before it disappears. A notification that already arrived can stay on a phone. A message that is reported is kept for the moderators to look into.",
+      "Someone can still copy or screenshot a message before it disappears. A notification that already arrived goes soon after on Android, and on an iPhone or in a browser the next time Tokuly is opened. A message that is reported is kept for the moderators to look into.",
     off: "Off",
     minutes_one: "{{count}} minute",
     minutes_other: "{{count}} minutes",

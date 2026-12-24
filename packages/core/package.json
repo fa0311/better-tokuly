@@ -45,6 +45,7 @@
     "./news": "./src/news/index.ts",
     "./notes": "./src/notes/index.ts",
     "./notifications": "./src/notifications/index.ts",
+    "./notifications/ended": "./src/notifications/ended.ts",
     "./places": "./src/places/index.ts",
     "./plans": "./src/plans/index.ts",
     "./plans/ics": "./src/plans/ics.ts",

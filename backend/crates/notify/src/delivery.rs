@@ -128,6 +128,9 @@ pub struct PushJob {
     /// than `push_ttl_seconds` ([`Notify::ttl_of`]).
     #[serde(default)]
     pub ttl_seconds: Option<u32>,
+    /// Devices that show it take it down then (`ended.rs`).
+    #[serde(default)]
+    pub shown_until: Option<Time>,
     /// It says where somebody was: whether the recipient may know that is
     /// asked when the push is sent.
     #[serde(default)]
@@ -350,6 +353,9 @@ impl Notify {
                 AppResult::Ok(outcome)
             });
         }
+        if !sends.is_empty() {
+            self.note_shown(job).await?;
+        }
         // A user has a handful of devices; reach them all at once.
         for outcome in futures::future::join_all(sends).await {
             match outcome? {
@@ -433,6 +439,7 @@ impl Notify {
             priority: priority_of(job),
             call: job.call,
             ttl_seconds: self.ttl_of(job),
+            shown_until: job.shown_until,
             sent_at: job.created_at,
         }
     }
@@ -524,6 +531,7 @@ mod tests {
             actor_unnamed: false,
             call: None,
             ttl_seconds: None,
+            shown_until: None,
             tells_where: None,
             quoting: None,
             created_at: now(),

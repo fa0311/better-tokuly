@@ -11,12 +11,15 @@ import {
   withRemoved,
 } from "@tokuly/core/notifications";
 import { reread } from "@tokuly/core/query";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { useLive } from "#/features/chat/live";
 import { openHref } from "#/features/navigation/tabs-under";
+import { useAppActive } from "#/lib/app-state";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import {
+  dismissEnded,
   forgetOpeningTap,
   onPushTap,
   prepareChannels,
@@ -39,7 +42,13 @@ const followed = new Set<string>();
 export function useNotificationsSync(): void {
   const queryClient = useQueryClient();
   const unread = useUnread();
+  const active = useAppActive();
   usePushRegistration();
+
+  // iOS runs none of the app's code when a notification's time is over: what ended goes when the app is opened.
+  useEffect(() => {
+    if (active) void dismissEnded(serverNow()).catch(() => {});
+  }, [active]);
 
   useEffect(() => {
     void setIconBadge(unread.total).catch(() => {});

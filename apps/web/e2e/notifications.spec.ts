@@ -1,6 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto";
 import { fromBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page, Worker } from "@playwright/test";
 import { notify } from "@tokuly/api";
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
@@ -887,6 +887,23 @@ test("push can be turned on straight from the inbox", async ({ page, request, me
 
 // ── Service worker ──────────────────────────────────────────────────
 
+/**
+ * Hands the service worker a push as the browser would, and waits for it: the handler's work
+ * (showing the notification) is what the event's `waitUntil` receives, so a failure there fails
+ * here, with its reason.
+ */
+async function deliverPush(worker: Worker, payload: object): Promise<void> {
+  await worker.evaluate(`new Promise((resolve, reject) => {
+    const event = new PushEvent("push", { data: ${JSON.stringify(JSON.stringify(payload))} });
+    const waitUntil = event.waitUntil.bind(event);
+    event.waitUntil = (work) => {
+      Promise.resolve(work).then(resolve, (error) => reject(String(error)));
+      try { waitUntil(work); } catch {}
+    };
+    self.dispatchEvent(event);
+  })`);
+}
+
 test("the service worker shows a pushed notification, and a tap on it opens the entry in the app", async ({
   page,
   request,
@@ -921,17 +938,7 @@ test("the service worker shows a pushed notification, and a tap on it opens the 
     },
     app_badge: 1,
   };
-  // Delivered as the browser would, and waited for: the handler's work (showing the notification)
-  // is what the event's `waitUntil` receives, so a failure there fails here, with its reason.
-  await worker.evaluate(`new Promise((resolve, reject) => {
-    const event = new PushEvent("push", { data: ${JSON.stringify(JSON.stringify(payload))} });
-    const waitUntil = event.waitUntil.bind(event);
-    event.waitUntil = (work) => {
-      Promise.resolve(work).then(resolve, (error) => reject(String(error)));
-      try { waitUntil(work); } catch {}
-    };
-    self.dispatchEvent(event);
-  })`);
+  await deliverPush(worker, payload);
   const shown = () =>
     page.evaluate(async () =>
       (await (await navigator.serviceWorker.ready).getNotifications()).map((notification) => ({
@@ -951,6 +958,45 @@ test("the service worker shows a pushed notification, and a tap on it opens the 
   await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
   await expectUnread(request, me, 0);
   await expect.poll(shown).toEqual([]);
+});
+
+test("a notification of a message that is gone is taken down by the next push, and as the app is opened", async ({
+  page,
+  me: _me,
+  context,
+}) => {
+  await page.goto("/me");
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await expect
+    .poll(() => worker.evaluate(`self.registration.active?.state ?? "none"`), { timeout: 20_000 })
+    .toBe("activated");
+  const push = (tag: string, until?: number) =>
+    deliverPush(worker, {
+      web_push: 8030,
+      notification: {
+        title: tag,
+        tag,
+        data: { kind: "chat.message", path: "/chat/1", ...(until && { shown_until: until }) },
+      },
+    });
+  const shown = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications())
+        .map((notification) => notification.tag)
+        .sort(),
+    );
+  const seconds = Math.floor(Date.now() / 1000);
+
+  await push("stays");
+  await push("later", seconds + 3600);
+  await push("over", seconds - 1);
+  await push("next");
+  expect(await shown()).toEqual(["later", "next", "stays"]);
+
+  await push("over", seconds - 1);
+  await page.reload();
+  await expect.poll(shown).toEqual(["later", "next", "stays"]);
 });
 
 test("a tap on a system notification while the app was closed lands on its target", async ({

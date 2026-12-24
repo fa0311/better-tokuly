@@ -19,6 +19,7 @@
  *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
  */
+import { hasEnded } from "@tokuly/core/notifications/ended";
 import { ExpirationPlugin } from "workbox-expiration";
 import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
@@ -279,7 +280,7 @@ async function clearOfflineData(event: ExtendableEvent): Promise<void> {
  * The payload is a declarative push message (docs/domains/notify.md):
  *   { web_push: 8030,
  *     notification: { title, body, lang, navigate, tag, image, timestamp, requireInteraction,
- *                     data: { id, kind, category, path, extra, urgent } },
+ *                     data: { id, kind, category, path, extra, urgent, shown_until } },
  *     app_badge }
  */
 self.addEventListener("push", (event) => {
@@ -320,6 +321,9 @@ async function showPush(data: PushMessageData | null): Promise<void> {
     options.renotify = true;
   }
 
+  // No code runs when a notification's time is over: the next push takes down what ended meanwhile.
+  for (const shown of await self.registration.getNotifications())
+    if (hasEnded(shown.data, Date.now())) shown.close();
   await self.registration.showNotification(title, options);
   await setAppBadge(message ? message.app_badge : undefined);
 }

@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     error::AppResult,
     events::{self, Key},
+    prelude::{Time, now},
 };
 
 pub const NOTIFY_TOPIC: &str = "notify.requested";
@@ -92,6 +93,10 @@ pub struct NotificationRequest {
     /// notify's own limit: a ring is worth nothing after the ringing time.
     #[serde(default)]
     pub ttl_seconds: Option<u32>,
+    /// What it tells of is gone after this (a message that disappears): it is
+    /// not delivered later, and a device that shows it takes it down.
+    #[serde(default)]
+    pub shown_until: Option<Time>,
     /// The title, the body and the path say where somebody was.
     #[serde(default)]
     pub tells_where: Option<TellsWhere>,
@@ -153,6 +158,7 @@ impl NotificationRequest {
             actor_unnamed: false,
             call: None,
             ttl_seconds: None,
+            shown_until: None,
             tells_where: None,
             quoting: None,
         }
@@ -207,6 +213,14 @@ impl NotificationRequest {
     pub fn quoting_subject(mut self, lead: Localized) -> Self {
         self.quoting = Some(lead);
         self.push_only()
+    }
+
+    /// Nothing is to be seen of it after `end` (see
+    /// [`Self::shown_until`](field@Self::shown_until)).
+    pub fn shown_until(mut self, end: Time) -> Self {
+        let left = u32::try_from((end - now()).num_seconds()).unwrap_or(0).max(1);
+        self.shown_until = Some(end);
+        self.ttl(left)
     }
 
     /// The notification says where somebody was (see [`TellsWhere`]).

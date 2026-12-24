@@ -239,6 +239,9 @@ fn payload_json(message: &PushMessage, trim: Trim) -> serde_json::Value {
     if let Some(id) = message.notification_id {
         data["id"] = json!(id);
     }
+    if let Some(end) = message.shown_until {
+        data["shown_until"] = json!(end.timestamp());
+    }
     if trim.keeps_extra_data() && !message.data.is_null() {
         data["extra"] = message.data.clone();
     }
