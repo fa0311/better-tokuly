@@ -2,10 +2,11 @@
  * Map logic every app shares: query keys, the rules of a friend's pin (live,
  * stale, moving, blurred, ghost mode), screen clustering and fanning,
  * polylines and distances, the edits that keep live locations current, the
- * rules of reporting the device's own fixes and the map style. The map view,
+ * rules of reporting the device's own fixes, SOS, what a link to the map is about and the map style. The map view,
  * the camera and reading the device's position stay in each app.
  */
 
+export { type MapPoint, type MapSubject, mapSubject, NO_SUBJECT } from "./address";
 export {
   askForBump,
   type ClaimProblem,
@@ -13,6 +14,8 @@ export {
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
+export { mapFriendsQuery } from "./friends";
+export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
 export { mapKeys } from "./keys";
 export {
@@ -70,6 +73,18 @@ export {
   withReport,
 } from "./reporting";
 export {
+  type ActiveSos,
+  activeSosQuery,
+  SOS_COUNTDOWN_SECONDS,
+  SOS_HOLD_MS,
+  SOS_TIMEOUT_MS,
+  type SosClient,
+  sosEnded,
+  sosTold,
+  sosUserIds,
+  withSos,
+} from "./sos";
+export {
   openStack,
   type PinStack,
   pinStacks,
@@ -79,3 +94,4 @@ export {
   screenStacks,
 } from "./stacks";
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
+export { type FoundSubject, findSubject, type SubjectClients } from "./subject";

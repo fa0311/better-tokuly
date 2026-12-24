@@ -275,13 +275,14 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
     {
         search::sync_video(&mut tx, true, &row, &channel).await?;
     }
+    let named = videos::named(&row.title);
     let mut request = outbound::NotificationRequest::new(
         row.owner_id,
         "video.processing_done",
         outbound::Localized::new("動画を差し替えたよ！", "Your video was replaced"),
         outbound::Localized::new(
-            format!("「{}」が新しいファイルに差し替わったよ！", row.title),
-            format!("\"{}\" now plays the new file", row.title),
+            format!("{}が新しいファイルに差し替わったよ！", named.ja),
+            format!("{} now plays the new file", named.en),
         ),
         format!("/studio/videos/{}", row.short_id),
     )
@@ -325,13 +326,14 @@ async fn fail(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> {
         return Ok(());
     }
     let row = videos::find_in(&mut tx, video_id).await?.or_not_found("VIDEO_NOT_FOUND", "video not found")?;
+    let named = videos::named(&row.title);
     let request = outbound::NotificationRequest::new(
         row.owner_id,
         "video.processing_failed",
         outbound::Localized::new("差し替えできなかったよ…", "Your video could not be replaced"),
         outbound::Localized::new(
-            format!("「{}」の新しいファイルを処理できなかったよ。今のファイルのまま見られるよ！", row.title),
-            format!("The new file for \"{}\" could not be processed. The video still plays the old one.", row.title),
+            format!("{}の新しいファイルを処理できなかったよ。今のファイルのまま見られるよ！", named.ja),
+            format!("The new file could not be processed. {} still plays the old one.", named.en),
         ),
         format!("/studio/videos/{}", row.short_id),
     )

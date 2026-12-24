@@ -59,7 +59,7 @@ impl ProfileExtension for Ask {
                 .into(),
             text: text.into(),
             emoji: "💌".to_owned(),
-            path: format!("/u/{handle}/ask"),
+            path: format!("/ask/u/{handle}"),
             data: [
                 ("audience".to_owned(), if settings.friends_only() { "friends" } else { "signed_in" }.to_owned()),
                 ("can_ask".to_owned(), can_ask.to_string()),

@@ -9,6 +9,7 @@ import {
   sightsChanged,
   sightsReader,
 } from "@tokuly/core/happenings";
+import { sosUserIds } from "@tokuly/core/map";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
@@ -78,7 +79,7 @@ function LayerCanvas() {
     canvas.current?.show({
       viewerId,
       shown: layer.shown,
-      sosIds: new Set((sos?.friends ?? []).map((entry) => entry.user?.id ?? "")),
+      sosIds: sosUserIds(sos),
       playing,
       calm,
       motion,

@@ -39,8 +39,7 @@ const at = (point: { lat: number; lng: number }, more: object = {}) =>
 const friend: Subjects["friend"] = { id: "u1", handle: "aoi" };
 const said: Said["friend"] = {
   relationship: Relationship.FRIENDS,
-  messages: "unknown",
-  calls: "unknown",
+  reach: { messages: true, calls: true },
   location: at(HERE),
   own: HERE,
   ghost: create(geo.GetGhostSettingsResponseSchema),
@@ -293,18 +292,26 @@ describe("offers", () => {
     expect(friendSlot("knock", { location: undefined })?.dimmed).toBeUndefined();
   });
 
-  it("leaves messages and calls out without a word, and keeps them while nothing is known", () => {
-    expect(friendSlot("message", { messages: false })).toBeUndefined();
-    expect(friendSlot("call", { calls: false })).toBeUndefined();
-    for (const told of [true, "unknown"] as const) {
-      expect(friendSlot("message", { messages: told })?.dimmed).toBeUndefined();
-      expect(friendSlot("call", { calls: told })?.dimmed).toBeUndefined();
-    }
+  it("offers messages and calls as the server says, and is silent about a refusal", () => {
+    for (const messages of [true, false])
+      for (const calls of [true, false]) {
+        const ids = all("friend", "profile", "web", {
+          subject: friend,
+          said: { ...said, reach: { messages, calls } },
+        }).slots.map((slot) => slot.id);
+        expect(ids.includes("message")).toBe(messages);
+        expect(ids.includes("call")).toBe(calls);
+      }
+    // Nothing said: the viewer is signed out, or it is they themselves.
+    expect(friendSlot("message", { reach: undefined })).toBeUndefined();
+    expect(friendSlot("call", { reach: undefined })).toBeUndefined();
   });
 
   it("dims a call while the viewer is in another, unless it is never theirs", () => {
     expect(friendSlot("call", { inCall: true })?.dimmed).toEqual({ key: "chat:call.toast.busy" });
-    expect(friendSlot("call", { inCall: true, calls: false })).toBeUndefined();
+    expect(
+      friendSlot("call", { inCall: true, reach: { messages: true, calls: false } }),
+    ).toBeUndefined();
   });
 
   it("puts the same first actions of a friend in front wherever they are met", () => {

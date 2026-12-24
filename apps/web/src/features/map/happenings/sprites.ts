@@ -222,7 +222,7 @@ export class Sprites {
     const size = BADGE_POINTS;
     const { look } = this;
     // No pin says whose it is at a place.
-    const face = host === "place" && top.user && this.face(top.user, top.id);
+    const face = host === "place" && top.user ? this.face(top.user, top.id) : undefined;
     return this.make(
       `badge ${top.id} ${more > 0} ${host} ${face?.picture ? 1 : 0}`,
       top.id,

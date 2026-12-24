@@ -483,7 +483,7 @@ pub struct NewVideo {
     pub channel_id: Uuid,
     /// A video asset owned by the channel's owner, READY or still processing.
     pub asset_id: Uuid,
-    /// Empty: the asset's file name.
+    /// May be empty for a draft: it has to have one to be published.
     pub title: String,
     pub description: String,
     pub tags: Vec<String>,
@@ -589,11 +589,8 @@ pub async fn check_new(core: &Core, new: NewVideo) -> AppResult<CheckedVideo> {
         "finish the upload first"
     );
 
-    let title = if new.title.trim().is_empty() {
-        validate::title_from_file_name(&asset.file_name)
-    } else {
-        validate::title(&new.title)?
-    };
+    // A draft may go without a title until it is published.
+    let title = if new.title.trim().is_empty() && !new.publish { String::new() } else { validate::title(&new.title)? };
     let description = validate::description(&new.description)?;
     let tags = validate::tags(&new.tags)?;
     let game = validate::game(&new.game)?;
@@ -741,6 +738,7 @@ pub(crate) async fn request_publish_in(
     if video.is_published() {
         return Ok(());
     }
+    validate::title(&video.title)?;
     let current = now();
     let at = publish_at.unwrap_or(current);
     ensure!(
@@ -1095,6 +1093,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     if due && let Some(published) = publish_now_in(core, &mut tx, row.id, proof).await? {
         row = published;
     }
+    let named = named(&row.title);
     let (ja, en) = if row.is_published() {
         (
             format!("「{}」の処理が終わって公開されたよ！", row.title),
@@ -1102,8 +1101,8 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         )
     } else {
         (
-            format!("「{}」の処理が終わったよ！ 公開できるよ！", row.title),
-            format!("\"{}\" finished processing and is ready to publish", row.title),
+            format!("{}の処理が終わったよ！ 公開できるよ！", named.ja),
+            format!("{} finished processing and is ready to publish", named.en),
         )
     };
     let mut request = outbound::NotificationRequest::new(
@@ -1125,6 +1124,14 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
     Ok(())
 }
 
+/// How a notice to the owner calls their video: a draft may have no title yet.
+pub(crate) fn named(title: &str) -> outbound::Localized {
+    if title.is_empty() {
+        return outbound::Localized::new("タイトルのない動画", "Your untitled video");
+    }
+    outbound::Localized::new(format!("「{title}」"), format!("\"{title}\""))
+}
+
 async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     let updated: Option<Uuid> = sqlx::query_scalar(
@@ -1141,13 +1148,14 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
         return Ok(());
     }
     let row = find_in(&mut tx, video.id).await?.ok_or_else(not_found)?;
+    let named = named(&row.title);
     let request = outbound::NotificationRequest::new(
         row.owner_id,
         "video.processing_failed",
         outbound::Localized::new("動画を処理できなかったよ…", "Your video could not be processed"),
         outbound::Localized::new(
-            format!("「{}」を処理できなかったよ。別のファイルで試してみてね！", row.title),
-            format!("\"{}\" could not be processed. Try uploading another file.", row.title),
+            format!("{}を処理できなかったよ。別のファイルで試してみてね！", named.ja),
+            format!("{} could not be processed. Try uploading another file.", named.en),
         ),
         format!("/studio/videos/{}", row.short_id),
     )

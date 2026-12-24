@@ -213,6 +213,6 @@ impl Social {
         .bind(MAX_LISTED)
         .fetch_all(&self.core.db)
         .await?;
-        self.friends_to_proto(rows, if own { Detail::Own } else { Detail::Ranking }).await
+        self.friends_to_proto(viewer, rows, if own { Detail::Own } else { Detail::Ranking }).await
     }
 }

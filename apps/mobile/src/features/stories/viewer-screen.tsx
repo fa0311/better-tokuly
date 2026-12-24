@@ -34,6 +34,7 @@ import {
   storyClient,
   useArchivedStories,
   useHighlight,
+  useStory,
   useStoryTray,
   useUserStories,
 } from "./data";
@@ -109,6 +110,38 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
   }, [missing]);
   if (!snapshot.current) return missing ? null : <Spinner />;
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
+}
+
+/** Away from the viewer; one opened by a link on a cold start has nothing behind it. */
+const leave = () => (router.canGoBack() ? router.back() : router.replace("/chats"));
+
+/**
+ * One story by its ID (`/stories/<id>`, where a reaction to one's own, the feed and reports
+ * point), as the server answers now: one that is gone, or not the viewer's to see, is one line.
+ */
+export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
+  const { t } = useTranslation("stories");
+  const query = useStory(storyId);
+  const snapshot = useRef<Reel[] | null>(null);
+  // Not a kept copy: whether it may be seen is the server's to say at this moment.
+  if (!snapshot.current && query.isFetchedAfterMount && query.data?.items.length)
+    snapshot.current = [{ user: query.data.owner, stories: [query.data] }];
+  const failed = query.isError && !notThere(query.error);
+  const missing = !snapshot.current && query.isFetchedAfterMount && !query.isFetching && !failed;
+  useEffect(() => {
+    if (!missing) return;
+    toast(t("page.gone"));
+    leave();
+  }, [missing, t]);
+  if (snapshot.current)
+    return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
+  if (failed)
+    return (
+      <View className="flex-1 justify-center bg-bg px-4">
+        <LoadFailed error={query.error} namespace="stories" retry={() => void query.refetch()} />
+      </View>
+    );
+  return missing ? null : <Spinner />;
 }
 
 /**
@@ -225,7 +258,7 @@ function Player({
   });
   const status = useEvent(player, "statusChange", { status: player.status });
 
-  const close = () => (router.canGoBack() ? router.back() : router.replace("/chats"));
+  const close = leave;
   const goReel = (delta: number) => {
     const next = position.reel + delta;
     if (next < 0) return;

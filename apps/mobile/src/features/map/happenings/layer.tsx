@@ -10,6 +10,7 @@ import {
   sightsChanged,
   sightsReader,
 } from "@tokuly/core/happenings";
+import { sosUserIds } from "@tokuly/core/map";
 import type { FeatureCollection } from "geojson";
 import {
   Fragment,
@@ -37,7 +38,7 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import type { Crowd } from "../crowds";
-import { useFriendsById } from "../data";
+import { useActiveSos, useFriendsById } from "../data";
 import { useLocations } from "../locations-store";
 import {
   along,
@@ -66,7 +67,6 @@ const VOICES_EVERY_MS = 66;
 /** So many things burst out in a row; the rest is simply there. */
 const POPS = 6;
 const POP_AFTER_MS = 450;
-const NO_SOS: ReadonlySet<string> = new Set();
 
 /** Keeps the layer in step with the pins, the friends and what the features tell; `area`: the ground on screen. */
 export function HappeningsSync({ area }: { area: Area | undefined }) {
@@ -125,14 +125,14 @@ function useDrawn({ pins, crowds, own, view, size, pinHeight }: Ground): {
 } {
   const viewerId = useMe()?.user?.id ?? "";
   const { layer, calm, popping } = useHappenings();
+  const { data: sos } = useActiveSos();
   if (size.width === 0) return { things: [], lines: [] };
   const project = projector(view, size.width, size.height);
   const hosts = hostsOf({ pins, crowds, own, viewerId, pinHeight, project });
   const drawn = layOut({
     shown: layer.shown,
     hosts,
-    // The app draws no SOS on its pins yet, so nothing gives way to one.
-    sosIds: NO_SOS,
+    sosIds: sosUserIds(sos),
     project,
     zoom: view.zoom,
     width: size.width,

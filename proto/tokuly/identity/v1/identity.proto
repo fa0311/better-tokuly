@@ -1633,6 +1633,8 @@ message Profile {
   tokuly.common.v1.UserSummary bot_owner = 18;
   // The birthday when the owner shares it with the viewer.
   BirthdayView birthday = 19;
+  // Whether the viewer may message and call the owner.
+  tokuly.common.v1.PersonReach reach = 20;
 }
 
 // A birthday as it is shared.
@@ -1906,6 +1908,8 @@ message UserSearchResult {
   Relationship relationship = 2;
   int32 mutual_friend_count = 3;
   bool bot = 4;
+  // Whether the viewer may message and call this person.
+  tokuly.common.v1.PersonReach reach = 5;
 }
 
 message RecordProfileViewRequest {

@@ -50,7 +50,7 @@ async fn start_with_admin() -> (Ctx, Admin) {
         let stamp =
             Stamp::new(core.clone(), identity.clone(), StampConfig { seed_official: false, ..Default::default() })
                 .expect("stamp domain");
-        let chat = Chat::new(core.clone(), identity.clone(), test_config()).expect("chat domain");
+        let chat = Chat::new(core.clone(), identity.clone(), &social, test_config()).expect("chat domain");
         let admin = Admin::new(core.clone(), identity.clone(), AdminConfig::default()).expect("admin domain");
         let router = admin.register(chat.register(stamp.register(social.register(identity.register(router)))));
         domains = Some((chat, admin));

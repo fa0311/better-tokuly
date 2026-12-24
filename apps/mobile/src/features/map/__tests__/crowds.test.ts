@@ -26,7 +26,7 @@ describe("crowdsAt", () => {
   });
 
   it("leaves the friend whose card is open out of the stack", () => {
-    expect(crowdsAt(pins, 11, "a")).toEqual([]);
+    expect(crowdsAt(pins, 11, new Set(["a"]))).toEqual([]);
   });
 
   it("keeps friends in the very same place together at any zoom", () => {

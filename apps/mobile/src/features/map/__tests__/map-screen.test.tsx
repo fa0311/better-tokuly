@@ -40,12 +40,14 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn(), setParams: jest.fn() },
   useFocusEffect: () => undefined,
   useLocalSearchParams: jest.fn(() => ({})),
+  useNavigation: () => ({ setParams: jest.fn() }),
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
   useFriendsById: jest.fn(),
   useGhostSettings: () => ({ data: undefined }),
+  useActiveSos: () => ({ data: undefined }),
 }));
 const mockSources = jest.fn();
 jest.mock("../happenings/sources", () => ({ useHappeningSources: () => mockSources() }));

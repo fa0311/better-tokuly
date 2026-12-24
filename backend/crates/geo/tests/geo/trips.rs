@@ -211,7 +211,9 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     assert_eq!(trip.shared_with_user_ids, vec![ren.id.to_string()]);
 
     // The friend it is shared with is told, sees it, and sees it on the pin; the other friend does not.
-    assert_eq!(ctx.notifications_for(ren.id, "geo.trip_started").await.len(), 1);
+    let started = ctx.notifications_for(ren.id, "geo.trip_started").await;
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].data["path"], format!("/map?friend={}", aoi.id));
     assert!(ctx.notifications_for(mio.id, "geo.trip_started").await.is_empty());
     assert_eq!(trip_updates(pushes(&mut rens, QUIET).await).last().unwrap().id, trip.id);
     assert!(trip_updates(pushes(&mut mios, QUIET).await).is_empty());
@@ -245,6 +247,7 @@ async fn a_trip_updates_its_eta_and_ends_on_arrival() {
     let told = ctx.notifications_for(ren.id, "geo.trip_arrived").await;
     assert_eq!(told.len(), 1);
     assert_eq!(told[0].data["title"]["ja"].as_str().unwrap(), "aoiさんがカフェに到着したよ！");
+    assert_eq!(told[0].data["path"], format!("/map?friend={}", aoi.id));
     assert!(ctx.notifications_for(mio.id, "geo.trip_arrived").await.is_empty());
     assert!(active_trips(&ctx, &aoi).await.is_empty() && active_trips(&ctx, &ren).await.is_empty());
     assert_eq!(get_trip(&ctx, &aoi, &trip.id).await.unwrap().status, TripStatus::TRIP_STATUS_ARRIVED);

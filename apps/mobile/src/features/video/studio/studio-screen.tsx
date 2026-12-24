@@ -202,10 +202,11 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
   const list = useStudioVideos(channelId, filter);
   const actions = useStudioActions();
   const videos = studioVideos(list.data);
+  const nameOf = (summary: video.VideoSummary) => summary.title || t("studio.overview.untitled");
 
   const confirmDelete = (summary: video.VideoSummary) =>
     void confirm({
-      title: t("studio.confirmDelete", { title: summary.title }),
+      title: t("studio.confirmDelete", { title: nameOf(summary) }),
       description: t("studio.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
@@ -248,7 +249,14 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             {
               key: "publish",
               label: t("studio.publish.now"),
-              onPress: () => setPublishing(summary),
+              // One without a title gets it first, in the editor.
+              onPress: () =>
+                summary.title
+                  ? setPublishing(summary)
+                  : router.push({
+                      pathname: "/studio/videos/[videoId]",
+                      params: { videoId: summary.shortId },
+                    }),
             },
           ]),
     {
@@ -299,7 +307,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
           <View testID="studio-video" className="flex-row gap-3 px-4 py-2">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={item.title}
+              accessibilityLabel={nameOf(item)}
               onPress={() =>
                 router.push({
                   pathname: "/studio/videos/[videoId]",
@@ -311,7 +319,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
               <Thumbnail summary={item} width={128} mine />
               <View className="flex-1 gap-1.5">
                 <Text numberOfLines={2} className="text-sm leading-snug font-black text-ink">
-                  {item.title}
+                  {nameOf(item)}
                 </Text>
                 <VideoStateChips summary={item} />
                 <Text className="text-xs font-bold text-ink-soft">
@@ -335,7 +343,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
             <Pressable
               testID={`studio-menu-${item.shortId}`}
               accessibilityRole="button"
-              accessibilityLabel={t("card.menu", { title: item.title })}
+              accessibilityLabel={t("card.menu", { title: nameOf(item) })}
               onPress={() => setMenuFor(item)}
               className="size-9 items-center justify-center"
             >
@@ -360,7 +368,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       />
       <ActionSheet
         visible={menuFor !== null}
-        title={menuFor?.title}
+        title={menuFor ? nameOf(menuFor) : undefined}
         actions={menuFor ? menu(menuFor) : []}
         onClose={() => setMenuFor(null)}
       />

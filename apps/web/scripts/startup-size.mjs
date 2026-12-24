@@ -86,6 +86,10 @@
  * the row for a list and the choices of an action. The map is at 1078.0 kB, its budget at 1082 kB; a
  * signed-in page is at 208.0 kB, just over its 208 kB, and gets 210 kB. The link finder, which a
  * card's row had pulled in for one function, is out again (`links/own.ts`: 10 kB).
+ * What the map's addresses and the SOS that survives leaving the map (#2229) had brought to every page
+ * is out again: reading an address is apart from finding what it names (`map/address.ts`), the button
+ * hands the countdown to the page (`sos-waiting.tsx`), and the AI consent switch left the chat's
+ * `index.ts`. 266.8 kB for the root (280.3), 209.7 kB signed in (240.9), 1080.0 kB for the map (1083.9).
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

@@ -363,6 +363,7 @@ export default {
     firedArrived: "{{name}}が{{place}}に着いたよ！",
     firedLeft: "{{name}}が{{place}}を出たよ！",
   },
+  subject: { gone: "いまはマップで見られないよ" },
   sos: {
     failedTitle: "SOSを送れなかったよ",
     failedBody: "まだだれにも届いていないよ。もう一度送ってね。",

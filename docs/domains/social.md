@@ -286,7 +286,8 @@ online state changed.
 
 ## Notifications
 
-The actor is always the other user, so notify applies per-friend mutes.
+The actor is always the other user, so notify applies per-friend mutes. A buzz, a knock, a map reaction and a
+friends' bump open the map on the friend (`/map?friend=<user id>`, [geo.md](geo.md)).
 
 | Kind | Recipient | Channel |
 |---|---|---|
@@ -319,7 +320,8 @@ visible to nobody) and `social.bumped` for each of two friends who bumped
 ## Registrations
 
 - `ProfileExtension` for identity: relationship, mutual friends, counters,
-  blocks hiding profiles and, for signed-in viewers, the follow card. It does
+  blocks hiding profiles and, for signed-in viewers, the follow card and
+  whether they may message and call the person (`reachable`, answered by chat). It does
   not set `Profile.distance_meters`: geo fills that, with ghost mode applied.
 - Exporter `social`: friendships, follows both ways, requests, follow
   settings, dismissed suggestions and the user's own circles with their

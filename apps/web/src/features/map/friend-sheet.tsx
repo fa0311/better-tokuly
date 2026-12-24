@@ -35,6 +35,7 @@ import {
   PLACE_LABEL_KEYS,
   tripClient,
   useFriendsById,
+  useFriendsKnown,
   useGhostSettings,
   useNow,
 } from "./data";
@@ -76,6 +77,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const formatDistance = useFormatDistance();
   const { t, i18n } = useTranslation("map");
   const friend = useFriendsById()[userId];
+  const friendsKnown = useFriendsKnown();
   const location = useLocations((state) => state.friends[userId]);
   const online = useLocations((state) => state.online[userId]);
   const own = useLocations((state) => state.own);
@@ -108,6 +110,13 @@ export function FriendSheet({ userId }: { userId: string }) {
     retry: false,
   });
 
+  if (!user && !friendsKnown) {
+    return (
+      <MapSheet title={<Skeleton className="h-6 w-32" />} onClose={close}>
+        <Skeleton className="h-40" />
+      </MapSheet>
+    );
+  }
   if (!user) {
     return (
       <MapSheet title={t("friend.gone")} onClose={close}>
@@ -293,6 +302,7 @@ export function FriendSheet({ userId }: { userId: string }) {
 
       <FriendActions
         user={user}
+        reach={friend.reach}
         name={name}
         mode={mode}
         onReel={() => push({ kind: "story", userId })}
@@ -315,11 +325,13 @@ export function FriendSheet({ userId }: { userId: string }) {
 /** What I can do with them: the tiles, then what the card has controls of its own for. */
 function FriendActions({
   user,
+  reach,
   name,
   mode,
   onReel,
 }: {
   user: common.UserSummary;
+  reach: common.PersonReach | undefined;
   name: string;
   /** How I would get to them, as chosen beside the travel time. */
   mode: geo.TravelMode;
@@ -327,7 +339,7 @@ function FriendActions({
 }) {
   const { t } = useTranslation("map");
   const { offers, runs, dialogs } = useFriendActions(
-    { user, name, relationship: identity.Relationship.FRIENDS },
+    { user, name, relationship: identity.Relationship.FRIENDS, reach },
     "mapCard",
     { mode, runs: { reel: onReel } },
   );

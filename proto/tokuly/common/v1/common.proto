@@ -131,6 +131,20 @@ message UserSummary {
   bool bot = 8;
 }
 
+// What the viewer may start with a person, beside that person in an answer to
+// the viewer. It is what `OpenDirect` and `StartCall` would say if asked now, so a
+// client leaves out what would be refused. A false never says why: the
+// person's own setting, an age and a block all read the same. Unset where
+// nobody is signed in.
+message PersonReach {
+  // `ConversationService/OpenDirect` opens a conversation both can write in, as a
+  // message request where the two are not friends.
+  bool messages = 1;
+  // `CallService/StartCall` rings them: they take calls from the viewer, and
+  // neither side has a message request to answer first.
+  bool calls = 2;
+}
+
 // A creator identity. One account owns a limited number of channels and can
 // act as any of them when publishing, commenting, chatting or sending gifts.
 message ChannelSummary {

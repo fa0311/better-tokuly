@@ -20,7 +20,7 @@ const MACHINE_WORDS = new Set(
 );
 
 /**
- * A first title out of a file's name, or "" where the name does not plainly read like one: what a
+ * A title to suggest out of a file's name, or "" where the name does not plainly read like one: what a
  * camera, a phone or an editor calls its files ("IMG_1234", "1000000021", "Screen Recording 2026-12-23")
  * says nothing, and the video would be shared under it.
  */

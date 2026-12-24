@@ -4,7 +4,8 @@
  * (where playback starts, the chapter playing, the description's links and
  * times, who may see it, why it cannot play, the thumb's count and rating), playlists'
  * names and order, playback reporting, clocks, counts and ages, and the genres.
- * The studio's rules (chapters, tags, the details draft, the filters, the audiences) are here too;
+ * The studio's rules (chapters, tags, the details draft, the filters, the audiences, an upload's way to
+ * a draft or its publication) are here too;
  * a watch party's room (its state under pushes, and keeping players in step) is here as well,
  * and how an open video follows its owner replacing the file;
  * the player, its controls and the studio's screens stay in each app.
@@ -133,6 +134,17 @@ export {
   subtitleLanguageName,
 } from "./subtitles";
 export { UP_NEXT_SECONDS, UpNextCountdown, type UpNextState } from "./up-next";
+export {
+  askToPublish,
+  newUploadDetails,
+  settleUpload,
+  type UploadDetails,
+  type UploadedDraft,
+  type UploadStage,
+  uploadProblem,
+  uploadStage,
+  uploadUnsaved,
+} from "./upload";
 export {
   audienceKey,
   type BlockKind,

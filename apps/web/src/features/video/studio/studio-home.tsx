@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
+import { byteSize } from "@tokuly/core/format/bytes";
 import { FILTER_STATUS, type StudioFilter as Filter } from "@tokuly/core/video";
 import {
   BarChart3,
@@ -29,6 +30,7 @@ import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -42,6 +44,7 @@ import {
 import { formatCount } from "../format";
 import { Thumbnail } from "../video-card";
 import { VideoStateChips } from "./shared";
+import { type UploadJob, useUploadJob } from "./upload-job";
 
 const { VideoStatus, ProcessingState } = video;
 
@@ -164,6 +167,8 @@ function VideoList({ channelId }: { channelId: string }) {
     initialPageParam: "",
     getNextPageParam: nextCursor,
   });
+  const job = useUploadJob((state) => state.job);
+  const uploading = job?.channelId === channelId && !job.draft && filter === "all" ? job : null;
   const videos = list.data?.pages.flatMap((page) => page.videos) ?? [];
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "video" }));
   /** A state change moves the video between the filtered lists: read them again. */
@@ -209,6 +214,7 @@ function VideoList({ channelId }: { channelId: string }) {
     },
   });
 
+  const titleOf = (summary: video.VideoSummary) => summary.title || t("studio.overview.untitled");
   const actionsFor = (summary: video.VideoSummary): MenuAction[] => {
     const id = summary.shortId;
     const failed = summary.processing === ProcessingState.FAILED;
@@ -240,7 +246,11 @@ function VideoList({ channelId }: { channelId: string }) {
               label: t("studio.publish.now"),
               icon: <Eye />,
               disabled: failed,
-              onSelect: () => publish.mutate(summary),
+              // One without a title gets it in the editor first.
+              onSelect: () =>
+                summary.title
+                  ? publish.mutate(summary)
+                  : void navigate({ to: "/studio/videos/$videoId", params: { videoId: id } }),
             },
           ]
         : [
@@ -284,7 +294,7 @@ function VideoList({ channelId }: { channelId: string }) {
           </div>
         ) : list.isError ? (
           <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="video" />
-        ) : videos.length === 0 ? (
+        ) : videos.length === 0 && !uploading ? (
           filter === "all" ? (
             <EmptyState
               emoji="📹"
@@ -305,6 +315,7 @@ function VideoList({ channelId }: { channelId: string }) {
           )
         ) : (
           <ul className="flex flex-col gap-3">
+            {uploading && <UploadRow job={uploading} />}
             {videos.map((summary) => (
               <li
                 key={summary.id}
@@ -326,7 +337,7 @@ function VideoList({ channelId }: { channelId: string }) {
                     params={{ videoId: summary.shortId }}
                     className="line-clamp-2 leading-snug font-black break-words hover:text-brand"
                   >
-                    {summary.title}
+                    {titleOf(summary)}
                   </Link>
                   <VideoStateChips summary={summary} className="mt-1.5" />
                   <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs font-bold text-ink-soft">
@@ -351,11 +362,11 @@ function VideoList({ channelId }: { channelId: string }) {
                   </p>
                 </div>
                 <Menu
-                  title={summary.title}
+                  title={titleOf(summary)}
                   trigger={
                     <button
                       type="button"
-                      aria-label={t("card.menu", { title: summary.title })}
+                      aria-label={t("card.menu", { title: titleOf(summary) })}
                       className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink"
                     >
                       <MoreVertical className="size-5" />
@@ -372,7 +383,7 @@ function VideoList({ channelId }: { channelId: string }) {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title={t("studio.confirmDelete", { title: deleting?.title ?? "" })}
+        title={t("studio.confirmDelete", { title: deleting ? titleOf(deleting) : "" })}
         description={t("studio.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger
@@ -380,6 +391,39 @@ function VideoList({ channelId }: { channelId: string }) {
         onConfirm={() => deleting && remove.mutate(deleting)}
       />
     </section>
+  );
+}
+
+/** The video still going up, where its draft will be: it opens the page that shows it. */
+function UploadRow({ job }: { job: UploadJob }) {
+  const { t } = useTranslation("video");
+  return (
+    <li
+      data-testid="studio-uploading"
+      className="sticker flex items-start gap-3 rounded-card bg-surface p-3"
+    >
+      <Link
+        to="/studio/upload"
+        className="aspect-video w-32 shrink-0 rounded-xl bg-surface-3 sm:w-40"
+        tabIndex={-1}
+        aria-hidden
+      />
+      <div className="min-w-0 flex-1">
+        <Link
+          to="/studio/upload"
+          className="line-clamp-2 leading-snug font-black break-words hover:text-brand"
+        >
+          {job.details.title.trim() || t("studio.overview.untitled")}
+        </Link>
+        <p className={cn("mt-1.5 text-sm", job.failed ? "text-danger" : "text-ink-soft")}>
+          {job.failed ??
+            t("studio.upload.uploading", {
+              percent: Math.round(job.progress * 100),
+              size: byteSize(job.file.size),
+            })}
+        </p>
+      </div>
+    </li>
   );
 }
 

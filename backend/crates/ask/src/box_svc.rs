@@ -170,7 +170,7 @@ impl QuestionBoxService for Ask {
                 allow_signed: settings.allow_signed,
                 allow_images: settings.allow_images,
                 can_ask,
-                share_url: self.core.web_url(&format!("/u/{}/ask", owner.handle)),
+                share_url: self.core.web_url(&format!("/q/{}", owner.handle)),
                 answer_count: self.answer_count(owner.id, audiences).await? as i32,
                 anonymous_available,
                 ..Default::default()

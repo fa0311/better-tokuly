@@ -11,8 +11,7 @@ import {
   publishesWhenReady,
 } from "@tokuly/core/video";
 import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react";
-import pRetry from "p-retry";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
@@ -26,7 +25,6 @@ import { Tabs } from "#/components/ui/tabs";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useBeingChecked } from "#/lib/withheld";
 import {
@@ -45,6 +43,7 @@ import { ReplaceFile } from "./replace-file";
 import { FormSection, ProcessingProgress, VideoStateChips } from "./shared";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
+import { useProcessing } from "./use-processing";
 import type { EditorTab } from "./video-editor-search";
 
 const { VideoStatus, ProcessingState } = video;
@@ -117,7 +116,7 @@ function Editor({
   const queryClient = useQueryClient();
   const player = useRef<PlayerHandle>(null);
   const summary = item.summary as video.VideoSummary;
-  const [asset, setAsset] = useState<media.Asset>();
+  const asset = useProcessing(item, videoKey);
   const checking = useBeingChecked(item.studio?.assetId, Boolean(item.playback));
   const [draft, setDraft] = useState<DetailsDraft>(() => draftFrom(item));
   // What the server holds, in the draft's shape: the form is "changed" while it differs.
@@ -186,7 +185,7 @@ function Editor({
               className="sticker rounded-card"
             />
           ) : (
-            <ProcessingCard item={item} videoKey={videoKey} asset={asset} onAsset={setAsset} />
+            <ProcessingCard item={item} asset={asset} />
           )}
           <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
             <ThumbnailField video={item} videoKey={videoKey} />
@@ -262,41 +261,13 @@ function Editor({
 /** While the upload is being processed: how far it is, live, and what happens next. */
 function ProcessingCard({
   item,
-  videoKey,
   asset,
-  onAsset,
 }: {
   item: video.Video;
-  videoKey: string;
   /** How the upload is, as last told. */
   asset: media.Asset | undefined;
-  onAsset(asset: media.Asset): void;
 }) {
   const { t } = useTranslation("video");
-  const queryClient = useQueryClient();
-  const assetId = item.studio?.assetId;
-  const processing = item.summary?.processing === ProcessingState.PROCESSING;
-
-  useEffect(() => {
-    if (!processing || !assetId) return;
-    const abort = new AbortController();
-    const queryKey = videoKeys.video(videoKey);
-    // The video follows its upload a moment later (and says so over realtime); read it again until
-    // it is no longer processing, in case that push was missed.
-    const reread = () =>
-      pRetry(
-        async () => {
-          await queryClient.invalidateQueries({ queryKey });
-          const current = queryClient.getQueryData<video.Video>(queryKey);
-          if (current?.summary?.processing === ProcessingState.PROCESSING)
-            throw new Error("still processing");
-        },
-        { retries: 4, minTimeout: 1500, factor: 1.5, signal: abort.signal },
-      ).catch(() => {});
-    waitForAsset(assetId, onAsset, abort.signal).then(reread, reread);
-    return () => abort.abort();
-  }, [processing, assetId, queryClient, videoKey, onAsset]);
-
   const failed = item.summary?.processing === ProcessingState.FAILED;
   return (
     <section
@@ -477,7 +448,7 @@ function StatusCard({
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("studio.confirmDelete", { title: summary.title })}
+        title={t("studio.confirmDelete", { title: summary.title || t("studio.overview.untitled") })}
         description={t("studio.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger

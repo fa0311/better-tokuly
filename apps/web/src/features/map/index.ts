@@ -58,7 +58,7 @@
  * | `label`     | the coordinates    | read aloud instead of the picture |
  * | `className` | full width, 16:9   | size and corners of the box |
  *
- * A link to `/map?friend=<user id>` opens the live map on that friend.
+ * A link to `/map?friend=<user id>` opens the live map on that friend (all kinds: `mapSubject` in `@tokuly/core/map`).
  */
 
 export { decodePolyline } from "@tokuly/core/map";

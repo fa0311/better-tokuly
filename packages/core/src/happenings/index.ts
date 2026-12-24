@@ -6,6 +6,7 @@
  * and when it goes (the ghost rule, `docs/domains/geo.md`), `layout` what of it
  * a view shows. Drawing it, and asking the features, stay in each app.
  */
+
 export {
   BADGE_POINTS,
   BUBBLE_POINTS,
@@ -49,6 +50,7 @@ export {
   sightsChanged,
   takeOff,
 } from "./model";
+export { stillThere } from "./posted";
 export {
   bumpFlight,
   callHappenings,

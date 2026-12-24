@@ -333,7 +333,7 @@ impl Geo {
                     "geo.trip_arrived",
                     title.clone(),
                     Localized::default(),
-                    "/map",
+                    format!("/map?friend={}", row.user_id),
                 )
                 .actor(row.user_id)
                 .collapse(format!("geo.trip:{}", row.id))
@@ -534,7 +534,7 @@ impl TripService for Geo {
                     Localized::new(format!("{name}さんが{destination}に向かっているよ"), format!("{name} is heading to {destination}"))
                 };
                 for recipient in &told {
-                    let notification = NotificationRequest::new(*recipient, "geo.trip_started", title.clone(), Localized::default(), "/map")
+                    let notification = NotificationRequest::new(*recipient, "geo.trip_started", title.clone(), Localized::default(), format!("/map?friend={user_id}"))
                         .actor(user_id)
                         .collapse(format!("geo.trip:{}", row.id))
                         .data(serde_json::json!({ "trip_id": row.id }));

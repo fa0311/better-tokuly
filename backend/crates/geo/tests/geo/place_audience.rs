@@ -207,7 +207,11 @@ async fn a_check_in_names_it_only_to_who_may_know_it() {
     };
     let last_told = async |user: &TestUser| {
         let told = ctx.notifications_for(user.id, "geo.checkin").await.pop().expect("a notification");
-        told.data["title"]["ja"].as_str().unwrap().contains("たまり場")
+        let named = told.data["title"]["ja"].as_str().unwrap().contains("たまり場");
+        // It opens the place only for whom it is named, otherwise the friend.
+        let opens = if named { format!("place={}", world.place.id) } else { format!("friend={}", world.friend.id) };
+        assert_eq!(told.data["path"], format!("/map?{opens}"));
+        named
     };
 
     check_in(&world.friend).await;

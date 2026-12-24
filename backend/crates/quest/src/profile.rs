@@ -219,7 +219,7 @@ fn level_card(handle: &str, profile: &ProfileRow, showcase: &[pb::Badge]) -> Pro
             .map(|badge| badge.emoji.clone())
             .filter(|emoji| !emoji.is_empty())
             .unwrap_or_else(|| "⭐".to_owned()),
-        path: format!("/u/{handle}/quest"),
+        path: format!("/quest/u/{handle}"),
         data: data.into_iter().collect(),
         order: LEVEL_CARD_ORDER,
         ..Default::default()
@@ -330,7 +330,7 @@ mod tests {
         assert_eq!(card.title.as_option().unwrap().ja, "レベル12");
         assert_eq!(card.text.as_option().unwrap().ja, "おしゃべり番長");
         assert_eq!(card.emoji, "🔥");
-        assert_eq!(card.path, "/u/mika/quest");
+        assert_eq!(card.path, "/quest/u/mika");
         assert_eq!(card.data["level"], "12");
         assert_eq!(card.data["title_en"], "Chatterbox-in-Chief");
         assert_eq!(card.data["title_badge"], "chatter_gold");

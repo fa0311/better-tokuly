@@ -15,10 +15,11 @@
  *
  *   <ShareToChat open={sharing} onOpenChange={setSharing} share={{ subject: { type: common.SubjectType.NOTE, id: note.id } }} title={note.text} />
  *   <ShareToChat open={sharing} onOpenChange={setSharing} share={{ url: location.href }} />
+ *
+ * Everything here loads together, on the map too. What one page alone needs is imported from its
+ * own file (`./ai-consent-switch` by the privacy settings).
  */
 
-/** 「AI に自分のメッセージを使ってもいい」, for the privacy settings. */
-export { AiMessageConsentSwitch } from "./ai-consent-switch";
 /** Ticking friends from the caller's friend list (the mini-app friend picker). */
 export { useCurrentCall } from "./calls/current";
 /** Calling a person from anywhere: a voice call in their direct conversation. */

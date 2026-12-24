@@ -110,6 +110,7 @@ async fn a_one_time_alert_fires_once_when_the_friend_arrives() {
     assert_eq!(fired[0].data["title"]["ja"], "renさんが「駅」に到着したよ！");
     assert_eq!(fired[0].data["title"]["en"], "ren arrived at 駅");
     assert_eq!(fired[0].actor_id, Some(ren.id));
+    assert_eq!(fired[0].data["path"], format!("/map?friend={}", ren.id));
     let event = pushes(&mut aois, QUIET)
         .await
         .into_iter()
@@ -431,7 +432,9 @@ async fn an_sos_shows_the_people_alerted_the_precise_pin_until_it_is_resolved() 
     ctx.at(&aoi, offset(moved, 30.0, 2000.0)).await;
     assert_at!(pin_point(&ctx.seen_by(&ren, &aoi).await.unwrap()), moved, "frozen again, where Ren last saw her");
     assert_at!(pin_point(&ctx.seen_by(&mio, &aoi).await.unwrap()), home, "Mio was never shown anything else");
-    assert_eq!(ctx.notifications_for(ren.id, "geo.sos_resolved").await.len(), 1);
+    let over = ctx.notifications_for(ren.id, "geo.sos_resolved").await;
+    assert_eq!(over.len(), 1);
+    assert_eq!(over[0].data["path"], format!("/map?friend={}", aoi.id));
     assert!(active_sos(&ctx, &aoi).await.mine.as_option().is_none() && active_sos(&ctx, &ren).await.friends.is_empty());
     resolve(&aoi, &sos.id).await.unwrap(); // resolving twice is fine
 }

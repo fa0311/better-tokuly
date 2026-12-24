@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use tokuly_core::prelude::*;
 use tokuly_identity::ProfileExtension;
 use tokuly_proto::{
-    common::LocalizedText,
+    common::{LocalizedText, PersonReach},
     identity::{Profile, ProfileCard, Relationship},
     social::FollowState,
 };
@@ -69,6 +69,7 @@ impl ProfileExtension for Social {
         };
         let relationship = graph::relationship(core, viewer, owner).await?;
         profile.relationship = relationship.into();
+        profile.reach = self.reach_of(viewer, &[owner]).await?.remove(&owner).into();
         // Mutual friends are part of the owner's friend list: shown only to
         // those who may see it.
         if !self.friend_lists_visible_to(viewer, &[owner]).await?.is_empty() {
@@ -103,6 +104,10 @@ impl ProfileExtension for Social {
             .into_iter()
             .map(|(id, relationship)| (id, (relationship, mutual.get(&id).copied().unwrap_or(0))))
             .collect())
+    }
+
+    async fn reach_of(&self, viewer: Uuid, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, PersonReach>> {
+        Social::reach_of(self, viewer, user_ids).await
     }
 
     /// A block in either direction hides the two from each other.

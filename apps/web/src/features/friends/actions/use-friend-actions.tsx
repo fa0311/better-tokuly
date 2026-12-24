@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, type geo, identity } from "@tokuly/api";
-import { type Offers, offers, type Surface, type Told } from "@tokuly/core/actions";
+import { type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, nameOf } from "#/components/identity";
@@ -27,11 +27,10 @@ export interface FriendAbout {
   user: common.UserSummary;
   relationship: identity.Relationship;
   /**
-   * Whether they take messages and calls from the viewer. No response says it yet (#2223): from a
-   * friend it is not known and the server refuses, and nobody else is offered them.
+   * Whether they take messages and calls from the viewer, as the answer that shows them says
+   * (`Friend.reach`, `Profile.reach`, `ViewerState.reach`). Without one neither is offered.
    */
-  messages?: Told;
-  calls?: Told;
+  reach: Said["friend"]["reach"];
   /** What they are called here, when it is not their name (a nickname). */
   name?: string;
 }
@@ -43,13 +42,7 @@ export interface FriendAbout {
  * ask here, so an action does the same wherever it is pressed.
  */
 export function useFriendActions(
-  {
-    user,
-    relationship,
-    messages = relationship === identity.Relationship.FRIENDS ? "unknown" : false,
-    calls = messages,
-    name = nameOf({ user }),
-  }: FriendAbout,
+  { user, relationship, reach, name = nameOf({ user }) }: FriendAbout,
   surface: Surface,
   { mode, inCall, runs: own }: { mode?: geo.TravelMode; inCall?: boolean; runs?: ActionRuns } = {},
 ): { offers: Offers; runs: ActionRuns; dialogs: ReactNode } {
@@ -81,8 +74,7 @@ export function useFriendActions(
       { id: user.id, handle: user.handle },
       {
         relationship,
-        messages,
-        calls,
+        reach,
         inCall,
         location,
         own: position,

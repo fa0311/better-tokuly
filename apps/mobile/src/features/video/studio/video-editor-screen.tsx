@@ -10,6 +10,7 @@ import {
   draftToUpdate,
   offeredVisibilities,
   patchVideoEverywhere,
+  publishesWhenReady,
   removeVideoEverywhere,
   VIDEO_VISIBILITIES,
   videoKeys,
@@ -40,7 +41,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { useBeingChecked, useWatchedAsset } from "#/lib/withheld";
+import { useBeingChecked } from "#/lib/withheld";
 import { CircleField, LockedNote } from "../audience";
 import { useVideo, videoClient } from "../data";
 import { VideoAnalytics } from "./analytics";
@@ -50,6 +51,7 @@ import { ReplaceFile } from "./replace-file";
 import { VideoStateChips } from "./state-chips";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
+import { useProcessedAsset } from "./use-processed-asset";
 
 const { VideoStatus, ProcessingState } = video;
 const DEFAULT_TIME_ZONE = "Asia/Tokyo";
@@ -111,24 +113,6 @@ export function VideoEditorScreen() {
       videoKey={videoId}
       initialTab={EDITOR_TABS.find((value) => value === tab) ?? "details"}
     />
-  );
-}
-
-/** The upload while it is processed, live; the video, which follows it a moment later, is read again then. */
-function useProcessedAsset(item: video.Video, videoKey: string): media.Asset | undefined {
-  const queryClient = useQueryClient();
-  const processing = item.summary?.processing === ProcessingState.PROCESSING;
-  return useWatchedAsset(
-    processing ? item.studio?.assetId || undefined : undefined,
-    async (signal) => {
-      const queryKey = videoKeys.video(videoKey);
-      for (let attempt = 0; attempt < 5 && !signal.aborted; attempt++) {
-        await queryClient.invalidateQueries({ queryKey });
-        const current = queryClient.getQueryData<video.Video>(queryKey);
-        if (current?.summary?.processing !== ProcessingState.PROCESSING) return;
-        await new Promise((resolve) => setTimeout(resolve, 1500 * 1.5 ** attempt));
-      }
-    },
   );
 }
 
@@ -372,7 +356,7 @@ function StatusCard({
 
   const remove = () =>
     void confirm({
-      title: t("studio.confirmDelete", { title: summary.title }),
+      title: t("studio.confirmDelete", { title: summary.title || t("studio.overview.untitled") }),
       description: t("studio.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
@@ -397,7 +381,7 @@ function StatusCard({
     summary.status === VideoStatus.PUBLISHED
       ? t("studio.status.published")
       : summary.status === VideoStatus.SCHEDULED
-        ? summary.processing === ProcessingState.PROCESSING && !summary.scheduledAt
+        ? publishesWhenReady(summary)
           ? t("studio.status.publishWhenReady")
           : t("studio.status.scheduled")
         : failed

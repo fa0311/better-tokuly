@@ -303,6 +303,12 @@ impl ProfileService for Identity {
                 Some(viewer) => self.relationships_of(viewer, &ids).await?,
                 None => Default::default(),
             };
+            let mut reach = std::collections::HashMap::new();
+            if let Some(viewer) = viewer {
+                for extension in self.profile_extensions() {
+                    reach.extend(extension.reach_of(viewer, &ids).await?);
+                }
+            }
             let bots = crate::bots::bots_among(&self.core, &ids).await?;
             let hidden = match viewer {
                 Some(viewer) => self.hidden_among(viewer, &ids).await?,
@@ -332,6 +338,7 @@ impl ProfileService for Identity {
                     relationship: relationship.into(),
                     mutual_friend_count: mutual,
                     bot: bots.contains(&row.id),
+                    reach: viewer.map(|_| reach.remove(&row.id).unwrap_or_default()).into(),
                     ..Default::default()
                 });
             }

@@ -287,6 +287,7 @@ describe("the features on the seams", () => {
       "stories/highlights/edit",
       "stories/highlights/index",
       "stories/new",
+      "stories/story/[storyId]",
       "studio/analytics",
       "studio/channels/[id]",
       "studio/channels/new",

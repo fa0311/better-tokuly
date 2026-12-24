@@ -27,10 +27,11 @@ export function useMyChannels() {
   });
 }
 
-/** A video as the watch page and the studio editor show it. `videoId` is the UUID or the short ID. */
+/** A video as the watch page and the studio editor show it. `videoId` is the UUID or the short ID; empty while there is none. */
 export function useVideo(videoId: string) {
   return useQuery({
     queryKey: videoKeys.video(videoId),
     queryFn: async () => (await videoClient().getVideo({ videoId })).video!,
+    enabled: videoId !== "",
   });
 }

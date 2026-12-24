@@ -238,7 +238,6 @@ export default {
     interrupted: "It stopped halfway. It'll pick up where it left off once you're online",
     doneStory: "Story posted!",
     doneShort: "Uploaded! It goes live once it's processed ⚡",
-    doneVideo: "Uploaded! Publish it from the studio once it's processed 🎬",
     videoFile: "Video replacement",
     doneVideoFile: "Uploaded! It swaps in by itself once it's processed 🔁",
     retry: "Try again",
@@ -258,13 +257,8 @@ export default {
     record: "Record",
   },
   videoStudio: {
-    pickHint: "Videos can be up to {{limit}} long. Pick one, give it a title and upload!",
+    pickHint: "Videos can be up to {{limit}} long. The upload starts as soon as you pick one.",
     record: "Record",
-    remove: "Pick another",
-    detailsLead:
-      "You can change these any time. Pick who sees it and the thumbnail after the upload.",
-    start: "Upload",
-    startHint: "The upload goes on in the background. Publish it from the studio when it's done!",
   },
   notes: {
     sources: "Timelines to read",
