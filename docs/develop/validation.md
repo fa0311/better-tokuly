@@ -88,6 +88,7 @@ message-level CEL rules on the message) and the reasons (`x-reasons`).
 - `buf.yaml` depends on `buf.build/bufbuild/protovalidate`, pinned in `buf.lock`; the first `buf build` on a
   machine fetches it into buf's cache. Docker builds and CI path filters take `buf.lock` with `buf.yaml`.
 - `buf lint` checks the annotations themselves (a `max_len` below its `min_len` fails). `buf breaking`
-  ignores them: a tightened rule rejects what older clients send, so say so in the pull request.
+  ignores them: a tightened rule refuses what clients of the same version send, so it raises the API's MAJOR
+  ([the API's version](proto.md#the-apis-version)).
 - Validators are generated for every message, rules or not, and are part of each package crate's build: a
   change to a package recompiles only it and the packages importing it.

@@ -12,6 +12,8 @@ lint:
     - RPC_REQUEST_RESPONSE_UNIQUE
     - RPC_RESPONSE_STANDARD_NAME
     - RPC_REQUEST_STANDARD_NAME
+# What raises the API's MAJOR (tools/ci/api-version.py). Not WIRE_JSON: it lets a call, a message or a
+# field with its number reserved go, and a client that uses it stops working.
 breaking:
   use:
-    - WIRE_JSON
+    - PACKAGE

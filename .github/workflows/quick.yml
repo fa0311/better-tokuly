@@ -40,6 +40,23 @@ jobs:
       - run: buf lint
       - run: tools/ci/proto-reasons.py
 
+  # The version of the API moved as far as its contract did since main (docs/develop/proto.md#the-apis-version).
+  api-version:
+    name: "API contract: version"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The merge of the pull request into main, and main before it.
+          fetch-depth: 2
+      - uses: bufbuild/buf-action@37ac33d8960807670a6e9719080e885197b09cc6 # v1.7.0
+        with:
+          setup_only: true
+      - run: tools/ci/api-version-test.py
+      - run: tools/ci/api-version.py HEAD^1
+
   # What reads the backend's files without building them: the domains' dependencies and SQL, a test
   # file its crate leaves out, two migrations with one number, a file the image is built without.
   backend-files:
