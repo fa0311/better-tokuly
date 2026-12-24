@@ -85,3 +85,22 @@ jobs:
       - run: tools/ci/test-modules.sh
       - run: tools/ci/migration-numbers.sh
       - run: tools/ci/backend-image-files.py
+
+  # `Cargo.lock` is what the `Cargo.toml` files ask for (the images are built with `--locked`), and
+  # the Rust is as rustfmt writes it. `cargo update --workspace` and `cargo fmt` fix them.
+  backend-tree:
+    name: "Backend: lock file and format"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt
+      - run: cargo update --workspace --locked
+      - run: cargo fmt --all --check
