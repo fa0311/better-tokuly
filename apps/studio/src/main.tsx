@@ -35,7 +35,7 @@ if (root)
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <App />
-        <Toaster position="bottom-center" richColors />
+        <Toaster position="bottom-center" theme="system" richColors />
       </QueryClientProvider>
     </StrictMode>,
   );

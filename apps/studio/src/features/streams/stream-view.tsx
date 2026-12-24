@@ -14,7 +14,6 @@ import { copyStreamLink, streamUrl } from "#/lib/copy-link";
 import { openInBrowser } from "#/lib/desktop";
 import { errorMessage } from "#/lib/errors";
 import { SidePanel } from "../audience/side-panel";
-import { useStudioRoom } from "../chat/room";
 import { ClipsPanel } from "../clips/clips-panel";
 import { PollsPanel } from "../polls/polls-panel";
 import { ArchivePanel } from "./archive-panel";
@@ -59,7 +58,6 @@ export function StreamView({
 
 function Room({ stream, onOpenClip }: { stream: live.Stream; onOpenClip(clipId: string): void }) {
   const { t } = useTranslation("studio");
-  useStudioRoom(stream);
   const [editing, setEditing] = useState(false);
   const summary = stream.summary;
   if (!summary) return null;

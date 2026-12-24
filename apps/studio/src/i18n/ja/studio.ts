@@ -50,6 +50,13 @@ export default {
     previewElsewhere:
       "このウィジェットの URL は、選んだサーバーとは別の場所を指しているよ。安全のため、ここには映さないよ！",
   },
+  notices: {
+    title: "お知らせ",
+    switch: "他のウィンドウを見ているあいだも知らせる",
+    switchHint: "ギフト、レイド、新しいチャンネル登録とフォロワーを、パソコンの通知で知らせるよ。",
+    refused: "このパソコンが Tokuly Studio の通知を許可していないよ。システムの設定で許可してね。",
+    raid: "レイドがきたよ！",
+  },
   account: {
     signOut: "ログアウト",
     signedInAs: "{{name}} でログイン中",

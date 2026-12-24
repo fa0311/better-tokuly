@@ -57,11 +57,12 @@ src/features/moderation/  restrictions and the moderation view
 src/features/audience/    viewers and gifts
 src/features/polls/       a stream's polls
 src/features/clips/       cutting clips from a stream or its archive, the channel's clips
+src/features/notices/     the system's notifications while the window is behind others, and their switch
 src/features/overlays/    the OBS widgets: their URLs, options, test alerts, the widget's own page as preview
 src/components/           what the views share: buttons, dialogs, form fields
 src/lib/                  the signed-in account, api, realtime, i18n, the desktop (keychain, browser, clipboard), theme
 src/i18n/{ja,en}/         the studio's own strings; streaming words come from @tokuly/i18n `live`
-src-tauri/                the shell: window, keychain commands, capabilities
+src-tauri/                the shell: window, keychain commands, notifications, capabilities
 ```
 
 Logic shared with the web and phone apps comes from `@tokuly/core` (live keys, the chat cache and
