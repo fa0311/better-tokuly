@@ -3,19 +3,20 @@ import { Lock } from "lucide-react";
 import { nameOf } from "#/components/identity";
 import { ProfileCount } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { summaryFromProfile, useFollowSummary } from "./follow-data";
 
 /** The profile's follow numbers and relation: the card's values first, then the live summary. */
 function useProfileFollows({ profile, user }: ProfileSectionProps) {
-  return useFollowSummary(user.id, summaryFromProfile(profile)).data;
+  return useFollowSummary(user.id, summaryFromProfile(profile));
 }
 
 /** Two of the header's numbers: followers and following, each opening its list. */
 function FollowStats(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
-  const summary = useProfileFollows(props);
+  const { data: summary } = useProfileFollows(props);
   if (!summary) return null;
   const handle = props.user.handle;
   return (
@@ -39,8 +40,12 @@ function FollowStats(props: ProfileSectionProps) {
 /** "フォローされているよ", the lock, and "followed by A, B and N others". */
 function FollowContext(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
-  const summary = useProfileFollows(props);
-  if (!summary || props.isSelf) return null;
+  const read = useProfileFollows(props);
+  const summary = read.data;
+  if (props.isSelf) return null;
+  // The profile knows the numbers, only this answer whether the person follows back.
+  if (read.isPlaceholderData && read.isFetching) return <Held />;
+  if (!summary) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);
   const followsYou = summary.relation?.followsYou;

@@ -4,6 +4,7 @@ import { stamp } from "@tokuly/api";
 import { stampQueries } from "@tokuly/core/stamps";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -74,7 +75,6 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
 
   return (
     <Page
-      waitFor={[packs, tags]}
       title={query ? t("browse.searchTitle") : tag ? `#${tag}` : t(`browse.sections.${section}`)}
       back="/stamps"
       wide
@@ -111,6 +111,7 @@ export function BrowseScreen({ search }: { search: BrowseSearch }) {
             </button>
           )}
         </div>
+        {tags.isLoading && <Held />}
         {!query && !tag && tags.data && tags.data.tags.length > 0 && (
           <nav
             aria-label={t("browse.tags")}

@@ -12,6 +12,7 @@ import type { TFunction } from "i18next";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { selectStudioChannel, useStudioChannel } from "#/features/creator-studio/channel-selection";
@@ -64,9 +65,11 @@ export function AnalyticsScreen({
   });
 
   return (
-    <Page title={t("analytics.title")} back="/shorts/studio" wide waitFor={[channelsQuery]}>
+    <Page title={t("analytics.title")} back="/shorts/studio" wide>
       {channelsQuery.isPending ? (
-        <Skeleton className="h-96 rounded-card" />
+        <Held>
+          <Skeleton className="h-96 rounded-card" />
+        </Held>
       ) : channels.length === 0 ? (
         <EmptyState
           emoji="📊"

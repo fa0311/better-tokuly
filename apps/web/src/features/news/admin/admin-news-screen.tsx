@@ -6,11 +6,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
@@ -112,7 +112,6 @@ function Sources({
     // Fetches run in the background and announce nothing: follow them for a while after one was queued.
     refetchInterval: () => (Date.now() < watchUntil ? WATCH_INTERVAL_MS : false),
   });
-  useHold(sources);
   const refreshLists = () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: newsKeys.admin.sources }),
@@ -165,10 +164,12 @@ function Sources({
       }
     >
       {sources.isPending ? (
-        <div className="flex flex-col gap-2 p-4" aria-busy>
-          <Skeleton className="h-20" />
-          <Skeleton className="h-20" />
-        </div>
+        <Held>
+          <div className="flex flex-col gap-2 p-4" aria-busy>
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </div>
+        </Held>
       ) : sources.isError ? (
         <EmptyState emoji="🌀" title={staffErrorMessage(sources.error)} />
       ) : list.length === 0 ? (

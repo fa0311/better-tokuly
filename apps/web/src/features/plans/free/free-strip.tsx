@@ -5,10 +5,10 @@ import { Check, ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFreeBoard } from "../api";
@@ -42,7 +42,6 @@ export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripPro
   const me = useMe();
   const now = useNow(15_000);
   const board = useFreeBoard();
-  useHold(board.paging);
   const answer = useAnswerFree();
   const [setting, setSetting] = useState(false);
   const [opened, setOpened] = useState<{ userId: string; draft?: PlanDraft }>();
@@ -76,8 +75,8 @@ export function FreeFriendsStrip({ bare, quiet, className }: FreeFriendsStripPro
   );
 
   if (quiet && !mine && statuses.length === 0) {
-    // Still loading: nothing yet, so the row does not flash before a full strip.
-    if (board.isPending) return null;
+    // Which of the two it is, a slim row or a full strip, only the answer tells.
+    if (board.isPending) return board.paging.isLoading ? <Held /> : null;
     return (
       <section aria-label={t("free.strip.title")} className={className}>
         <button

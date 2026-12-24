@@ -4,6 +4,7 @@ import { lightFormat } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Page } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -37,7 +38,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
   );
 
   return (
-    <Page title={t("calendar.title")} back={{ fallback: "/moments" }} waitFor={[calendar]}>
+    <Page title={t("calendar.title")} back={{ fallback: "/moments" }}>
       <p className="mb-3 text-sm font-bold text-ink-soft">{t("calendar.lead")}</p>
       <section className="sticker rounded-card bg-surface p-4" data-testid="moment-calendar">
         <div className="flex items-center gap-2">
@@ -132,6 +133,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
             );
           })}
         </div>
+        {calendar.isLoading && <Held />}
         {calendar.data && calendar.data.days.length === 0 && (
           <p className="mt-3 text-center text-sm font-bold text-ink-soft">{t("calendar.empty")}</p>
         )}

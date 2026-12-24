@@ -18,6 +18,7 @@ import { useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { GazetteerCredit, toLatLng } from "#/features/places";
@@ -100,7 +101,6 @@ export function DayScreen({ date }: { date: string }) {
       title={title}
       back="/history"
       wide
-      waitFor={[day, route]}
       actions={
         <div className="flex items-center gap-1">
           <Link
@@ -146,13 +146,15 @@ export function DayScreen({ date }: { date: string }) {
       }
     >
       {loading ? (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
-          <Skeleton className="h-72 lg:h-[calc(100dvh-9rem)]" />
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-24" />
-            <Skeleton className="h-24" />
+        <Held>
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem]">
+            <Skeleton className="h-72 lg:h-[calc(100dvh-9rem)]" />
+            <div className="flex flex-col gap-3">
+              <Skeleton className="h-24" />
+              <Skeleton className="h-24" />
+            </div>
           </div>
-        </div>
+        </Held>
       ) : day.isError ? (
         <EmptyState emoji="🌀" title={t("day.failed")} />
       ) : (

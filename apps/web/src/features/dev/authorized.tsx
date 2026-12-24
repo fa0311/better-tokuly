@@ -5,6 +5,7 @@ import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -41,10 +42,12 @@ export function AuthorizedAppsScreen() {
 
   const rows = apps.data?.pages.flatMap((page) => page.apps) ?? [];
   return (
-    <Page waitFor={[apps]} title={t("authorized.title")} back="/developers">
+    <Page title={t("authorized.title")} back="/developers">
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("authorized.lead")}</p>
       {apps.isPending ? (
-        <Skeleton className="h-48" />
+        <Held>
+          <Skeleton className="h-48" />
+        </Held>
       ) : apps.isError ? (
         <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (

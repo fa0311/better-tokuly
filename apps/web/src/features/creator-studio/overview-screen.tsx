@@ -5,6 +5,7 @@ import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -63,9 +64,11 @@ export function StudioOverview() {
   const channelId = channel?.summary?.id;
   if (!query.isPending && !query.isError && !channelId) return <StudioWelcome />;
   return (
-    <StudioPage waitFor={[query]}>
+    <StudioPage>
       {query.isPending ? (
-        <Skeleton className="h-80 rounded-card" />
+        <Held>
+          <Skeleton className="h-80 rounded-card" />
+        </Held>
       ) : query.isError ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       ) : channel && channelId ? (

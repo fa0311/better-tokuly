@@ -74,7 +74,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
   const [theatre, setTheatre] = useState(
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
   );
-  const [commentsOf, setCommentsOf] = useState<string>();
   const checking = useBeingChecked(item?.studio?.assetId, Boolean(item?.studio));
   const [partyOpen, setPartyOpen] = useState(false);
   const [source] = useState(takeTrafficSource);
@@ -172,7 +171,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     <Scroller ref={scroller} className="pb-32 md:pb-10" data-testid="watch-page">
       <BackRow />
       {/* The side column spans both rows; whatever height it adds goes to the second row, never under the player. */}
-      <div className="mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:px-6 lg:pt-4">
+      <div className="fills-down mx-auto grid max-w-[1500px] grid-cols-1 lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-[auto_1fr] lg:gap-x-6 lg:px-6 lg:pt-4">
         <div
           className={cn(
             "portrait:max-lg:sticky portrait:max-lg:top-0 portrait:max-lg:z-20",
@@ -285,7 +284,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           <div id="video-comments" className="mt-6 scroll-mt-20">
             <CommentThread
               key={summary.id}
-              onShown={() => setCommentsOf(summary.id)}
               subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
               subjectAuthor={channel ? ({ channel } as common.Author) : undefined}
               focusCommentId={search.comment}
@@ -301,9 +299,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
 
         <aside
           className={cn(
-            "min-w-0 px-4 pt-6 lg:col-start-2 lg:px-0 lg:pt-0",
-            // Under the comments on a phone: it has its place once they are there.
-            commentsOf !== summary.id && "max-lg:invisible",
+            "beside-lg min-w-0 px-4 pt-6 lg:col-start-2 lg:px-0 lg:pt-0",
             theatre ? "lg:row-start-2 lg:pt-4" : "lg:row-span-2 lg:row-start-1",
           )}
           aria-label={t("watch.upNext")}

@@ -11,12 +11,12 @@ import {
   seasonStanding,
 } from "@tokuly/core/quest";
 import { nameOf, UserRow } from "#/components/identity";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { leaderboardClient, useLocalized } from "./api";
 import {
@@ -54,17 +54,19 @@ export function RankingScreen({
   const period = chosen?.period;
 
   return (
-    <Page title={t("title")} wide section="quest" waitFor={[boards]}>
+    <Page title={t("title")} wide section="quest">
       <div className="grid gap-7 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
         <div className="flex flex-col gap-7">
           <SeasonCard />
           <SeasonResults />
         </div>
 
-        <section aria-label={t("ranking.boards")}>
+        <section aria-label={t("ranking.boards")} className="beside-lg">
           <SectionTitle>{t("ranking.boards")}</SectionTitle>
           {boards.isPending ? (
-            <Skeleton className="mt-3 h-48" />
+            <Held>
+              <Skeleton className="mt-3 h-48" />
+            </Held>
           ) : !board || period === undefined ? (
             <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
           ) : (
@@ -102,7 +104,6 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const ranking = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
-  useHold(ranking);
   const { data, isPending, isError } = ranking;
   const unit = text(board.unit);
   // Alone on the board is not a ranking yet.
@@ -119,10 +120,12 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
         </p>
       )}
       {isPending ? (
-        <div className="flex flex-col gap-2 p-2">
-          <Skeleton className="h-12" />
-          <Skeleton className="h-12" />
-        </div>
+        <Held>
+          <div className="flex flex-col gap-2 p-2">
+            <Skeleton className="h-12" />
+            <Skeleton className="h-12" />
+          </div>
+        </Held>
       ) : isError ? (
         <EmptyState emoji="🛰️" title={t("ranking.error")} />
       ) : rows.length === 0 ? (
@@ -219,7 +222,6 @@ function SeasonCard() {
   const left = useRemainingText();
   const { ms: now } = useAccountNow(60_000);
   const read = useQuery(rankingQueries.season(leaderboardClient));
-  useHold(read);
   const { data: season, isPending } = read;
 
   if (isPending) {

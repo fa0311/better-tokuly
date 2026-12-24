@@ -36,6 +36,7 @@ import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -297,7 +298,7 @@ export function TimetableScreen({
 
   if (terms.isPending) {
     return (
-      <SchoolPage section="timetable" wide waitFor={[terms]}>
+      <SchoolPage section="timetable" wide>
         <Skeleton className="h-96" />
       </SchoolPage>
     );
@@ -348,7 +349,6 @@ export function TimetableScreen({
     <SchoolPage
       section="timetable"
       wide
-      waitFor={[terms, detail, subjects]}
       actions={
         <>
           <Button
@@ -473,7 +473,9 @@ export function TimetableScreen({
           )}
 
           {detail.isPending ? (
-            <Skeleton className="h-96" />
+            <Held>
+              <Skeleton className="h-96" />
+            </Held>
           ) : (
             <TimetableGrid
               layout={term.layout}
@@ -490,7 +492,7 @@ export function TimetableScreen({
           )}
         </div>
 
-        <aside className="mt-6 flex flex-col gap-3 lg:mt-0">
+        <aside className="beside-lg mt-6 flex flex-col gap-3 lg:mt-0">
           <Link
             to="/school/friends"
             className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-4"

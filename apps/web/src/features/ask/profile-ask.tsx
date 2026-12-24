@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
 import { ProfileLink } from "#/components/profile";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useAnswers, useBox } from "./api";
 import { QaCard } from "./qa-card";
@@ -24,7 +24,6 @@ export function ProfileAskLink({
 }) {
   const { t } = useTranslation("ask");
   const read = useBox(isSelf ? undefined : user.id);
-  useHold(read);
   const box = read.data;
   if (isSelf)
     return (
@@ -35,6 +34,7 @@ export function ProfileAskLink({
         testId="profile-ask"
       />
     );
+  if (read.isLoading) return <Held />;
   if (!box?.open) return null;
   return (
     <ProfileLink

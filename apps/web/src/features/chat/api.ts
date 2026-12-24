@@ -20,7 +20,7 @@ export function useCapabilities(): Capabilities {
   return capabilitiesOf(useCapabilitiesRead().data);
 }
 
-/** The read itself: what waits for it (`ShowTogether`) has its controls from the start. */
+/** The read itself: what keeps the room of a control until it is known asks it. */
 export function useCapabilitiesRead() {
   return useQuery(capabilitiesQuery(conversationClient));
 }

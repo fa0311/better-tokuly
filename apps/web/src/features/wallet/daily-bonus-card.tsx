@@ -16,7 +16,6 @@ import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
@@ -45,7 +44,6 @@ export function DailyBonusCard() {
 
   const daily = useQuery(walletQueries.dailyBonus(walletClient));
   // Servers without the bonus have no card here.
-  useHold(daily);
   const { data: bonus, isPending } = daily;
 
   const claim = useMutation({

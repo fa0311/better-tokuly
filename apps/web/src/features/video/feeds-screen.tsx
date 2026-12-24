@@ -24,7 +24,6 @@ import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { WatchPage } from "#/features/watch/watch-page";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { channelClient, feedClient, videoClient, videoKeys } from "./api";
@@ -336,7 +335,6 @@ export function RecommendedChannels({ limit = 12 }: { limit?: number }) {
     queryKey: [...videoKeys.recommendedChannels, limit],
     queryFn: () => channelClient().listRecommendedChannels({ limit }),
   });
-  useHold(recommended);
   const channels = recommended.data?.channels ?? [];
   if (channels.length === 0) return null;
   return (

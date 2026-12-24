@@ -10,10 +10,10 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHoldWhileShown } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError, useSchoolSettings } from "./api";
 
@@ -378,7 +378,9 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("study.cheersTitle")}>
       {cheers.isPending ? (
-        <Skeleton className="h-14" />
+        <Held>
+          <Skeleton className="h-14" />
+        </Held>
       ) : (cheers.data ?? []).length === 0 ? (
         <p className="text-sm text-ink-soft">{t("study.noCheers")}</p>
       ) : (
@@ -407,6 +409,5 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
 
 /** Stands in for the card until it is known whether a session runs: the page waits for as long. */
 function TimerSkeleton() {
-  useHoldWhileShown();
   return <Skeleton className="h-80" />;
 }

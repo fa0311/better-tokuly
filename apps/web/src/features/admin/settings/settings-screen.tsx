@@ -5,6 +5,7 @@ import { Download, ExternalLink, History, Lock, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -111,7 +112,6 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
 
   return (
     <ConsolePage
-      waitFor={[listing]}
       title={t("settings.title")}
       actions={
         <Button
@@ -165,7 +165,9 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
           items={FILTERS.map((value) => ({ value, label: t(`settings.filters.${value}`) }))}
         />
         {listing.isPending ? (
-          <RowsSkeleton />
+          <Held>
+            <RowsSkeleton />
+          </Held>
         ) : listing.isError ? (
           <ErrorState error={listing.error} onRetry={() => listing.refetch()} />
         ) : sections.length === 0 ? (

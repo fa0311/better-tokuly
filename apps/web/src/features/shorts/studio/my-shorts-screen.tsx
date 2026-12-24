@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -123,9 +124,11 @@ export function MyShortsScreen() {
   );
 
   return (
-    <StudioPage actions={actions} waitFor={[channelsQuery]}>
+    <StudioPage actions={actions}>
       {channelsQuery.isPending ? (
-        <Skeleton className="h-40 rounded-card" />
+        <Held>
+          <Skeleton className="h-40 rounded-card" />
+        </Held>
       ) : channels.length === 0 ? (
         <EmptyState
           emoji="📡"
@@ -166,11 +169,13 @@ export function MyShortsScreen() {
             />
           </div>
           {query.isPending ? (
-            <div className="flex flex-col gap-3">
-              {Array.from({ length: 3 }, (_, index) => (
-                <Skeleton key={index} className="h-28 rounded-card" />
-              ))}
-            </div>
+            <Held>
+              <div className="flex flex-col gap-3">
+                {Array.from({ length: 3 }, (_, index) => (
+                  <Skeleton key={index} className="h-28 rounded-card" />
+                ))}
+              </div>
+            </Held>
           ) : query.isError ? (
             <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
           ) : list.length === 0 ? (

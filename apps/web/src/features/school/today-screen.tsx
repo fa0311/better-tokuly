@@ -15,6 +15,7 @@ import {
 import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -54,7 +55,7 @@ export function TodayScreen() {
   });
 
   return (
-    <SchoolPage waitFor={[day]} section="today" wide>
+    <SchoolPage section="today" wide>
       <div className="grid gap-x-6 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0">
           <ClassNowCard />
@@ -124,7 +125,9 @@ export function TodayScreen() {
               </Button>
             </div>
             {day.isPending ? (
-              <Skeleton className="h-64" />
+              <Held>
+                <Skeleton className="h-64" />
+              </Held>
             ) : day.data ? (
               <DayView day={day.data} editable nowMs={date === today ? now : undefined} />
             ) : null}
@@ -133,7 +136,7 @@ export function TodayScreen() {
             )}
           </Block>
         </div>
-        <div className="min-w-0">
+        <div className="beside-lg min-w-0">
           {/* First in its column: beside the classes on a wide screen, under them (with the gap of
               every section) on a phone. */}
           <Block

@@ -9,13 +9,13 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { openDirectChat } from "#/features/chat";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
 
@@ -58,10 +58,14 @@ export function SchoolFriendsScreen({
 function FriendTimetables() {
   const { t } = useTranslation("school");
   const timetables = useFriendTimetables();
-  useHold(timetables);
   const now = useNow(30_000);
   const today = useAccountToday();
-  if (timetables.isPending) return <RowsSkeleton />;
+  if (timetables.isPending)
+    return (
+      <Held>
+        <RowsSkeleton />
+      </Held>
+    );
   if (timetables.isError) return <LoadFailed onRetry={() => void timetables.refetch()} />;
   const list = timetables.data ?? [];
   if (list.length === 0)
@@ -175,7 +179,9 @@ function FreePeriods() {
         </div>
       )}
       {free.isPending ? (
-        <RowsSkeleton />
+        <Held>
+          <RowsSkeleton />
+        </Held>
       ) : periods.length === 0 ? (
         <EmptyState emoji="🗓️" title={t("free.empty")} body={t("free.emptyBody")} />
       ) : (
@@ -259,7 +265,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
 
   if (timetable.isPending) {
     return (
-      <SchoolPage back="/school/friends" title={name} wide waitFor={[timetable]}>
+      <SchoolPage back="/school/friends" title={name} wide>
         <Skeleton className="h-96" />
       </SchoolPage>
     );
@@ -289,7 +295,6 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
 
   return (
     <SchoolPage
-      waitFor={[timetable, friend, classNow, today, ownTerms]}
       back="/school/friends"
       title={t("friends.timetableOf", { name })}
       wide
@@ -307,6 +312,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center gap-2">
+            {(friend.isLoading || classNow.isLoading) && <Held />}
             {friend.data && <Avatar user={friend.data} size="sm" />}
             {terms.length > 1 ? (
               <SelectField
@@ -329,10 +335,12 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
           </div>
           <TimetableGrid layout={term.layout} entries={timetable.data.entries} />
         </div>
-        <aside className="mt-6 lg:mt-0">
+        <aside className="beside-lg mt-6 lg:mt-0">
           <Block title={t("friends.todayOf", { date: dayLabel(date, i18n.language) })}>
             {today.isPending ? (
-              <Skeleton className="h-40" />
+              <Held>
+                <Skeleton className="h-40" />
+              </Held>
             ) : today.data ? (
               <DayView day={today.data} nowMs={now} />
             ) : (

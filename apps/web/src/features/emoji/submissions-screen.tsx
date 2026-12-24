@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -49,7 +50,6 @@ export function SubmissionsScreen() {
 
   return (
     <StudioPage
-      waitFor={[profile, list]}
       actions={
         !limited && (
           <Link
@@ -62,6 +62,7 @@ export function SubmissionsScreen() {
         )
       }
     >
+      {profile.isLoading && <Held />}
       {limits && (
         <div className="mb-4 grid grid-cols-2 gap-2 text-center">
           <div className="rounded-2xl bg-surface px-3 py-3">
@@ -98,10 +99,10 @@ export function SubmissionsScreen() {
       />
       <div className="mt-4 flex flex-col gap-3">
         {list.isPending ? (
-          <>
+          <Held>
             <Skeleton className="h-24" />
             <Skeleton className="h-24" />
-          </>
+          </Held>
         ) : list.isError ? (
           <EmptyState
             emoji="😵‍💫"

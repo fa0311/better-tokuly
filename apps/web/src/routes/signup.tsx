@@ -9,6 +9,7 @@ import { Trans } from "react-i18next";
 import { AuthLayout } from "#/components/auth-layout";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
+import { Held } from "#/components/ui/held";
 import { SharedThing } from "#/features/guest/shared-thing";
 import { LegalLink } from "#/features/legal";
 import {
@@ -88,7 +89,6 @@ function SignUp() {
 
   return (
     <AuthLayout
-      waitFor={[capabilities]}
       title={t("signUp.title")}
       footer={
         <>
@@ -104,6 +104,8 @@ function SignUp() {
       }
     >
       <SharedThing path={redirect} />
+      {/* The server says it with the page; on the way from another page it is asked here. */}
+      {capabilities.isLoading && <Held />}
       {registration === identity.Registration.CLOSED && (
         <p
           role="status"

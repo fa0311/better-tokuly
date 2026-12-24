@@ -14,11 +14,11 @@ import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
@@ -119,7 +119,9 @@ export function BotsScreen() {
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("bots.lead")}</p>
       <BotTransferInbox />
       {bots.isPending ? (
-        <Skeleton className="h-40" />
+        <Held>
+          <Skeleton className="h-40" />
+        </Held>
       ) : bots.isError ? (
         <Notice tone="danger">{errorMessage(bots.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
@@ -194,13 +196,11 @@ export function BotScreen({ botId }: { botId: string }) {
     queryFn: async () => (await botClient().getBot({ botId })).bot,
   });
   return (
-    <Page
-      waitFor={[bot]}
-      title={nameOf({ user: bot.data?.user }) || t("bots.title")}
-      back="/developers/bots"
-    >
+    <Page title={nameOf({ user: bot.data?.user }) || t("bots.title")} back="/developers/bots">
       {bot.isPending ? (
-        <Skeleton className="h-96" />
+        <Held>
+          <Skeleton className="h-96" />
+        </Held>
       ) : bot.isError || !bot.data ? (
         <LoadFailed error={bot.error} retry={() => void bot.refetch()} namespace="dev" />
       ) : (
@@ -403,7 +403,6 @@ function BotTokens({ botId }: { botId: string }) {
     queryKey: keys.botTokens(botId),
     queryFn: async () => (await botClient().listBotTokens({ botId })).tokens,
   });
-  useHold(tokens);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.botTokens(botId) });
     void queryClient.invalidateQueries({ queryKey: keys.bot(botId) });
@@ -434,7 +433,9 @@ function BotTokens({ botId }: { botId: string }) {
   return (
     <>
       {tokens.isPending ? (
-        <Skeleton className="h-24" />
+        <Held>
+          <Skeleton className="h-24" />
+        </Held>
       ) : tokens.isError ? (
         <Notice tone="danger">{errorMessage(tokens.error, { namespace: "dev" })}</Notice>
       ) : tokens.data.length === 0 ? (

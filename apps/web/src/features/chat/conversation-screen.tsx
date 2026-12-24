@@ -24,7 +24,6 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
-import { ShowTogether } from "#/components/ui/show-together";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useCreateSubject } from "#/features/create/store";
 import { useQuickEmoji } from "#/features/emoji/quick";
@@ -548,7 +547,7 @@ function OpenConversation({
                 peer={isGroup(conversation) ? undefined : peerOf(conversation, me.id)}
               />
               {/* Which buttons stand beside the box is the server's to say. */}
-              <ShowTogether placeholder={null} waitFor={[capabilitiesRead]}>
+              <div className={cn("contents", capabilitiesRead.isLoading && "invisible")}>
                 <Composer
                   // One that disappeared meanwhile is not answered any more.
                   replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
@@ -559,7 +558,7 @@ function OpenConversation({
                   onRequestPov={requestPov}
                   dropped={dropped}
                 />
-              </ShowTogether>
+              </div>
             </>
           )}
 

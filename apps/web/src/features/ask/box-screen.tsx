@@ -7,6 +7,7 @@ import { nameOf, UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -60,19 +61,17 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
 export function BoxScreen({ handle }: { handle: string }) {
   const { t } = useTranslation("ask");
   const me = useMe();
-  const read = useBox(handle);
-  const { data: box, isPending, error, refetch } = read;
+  const { data: box, isPending, error, refetch } = useBox(handle);
   const answers = useAnswers(box?.owner?.id);
   const [draft] = useState(() => takeDraft(handle));
   const [sharing, setSharing] = useState(false);
   const isSelf = Boolean(box?.owner && box.owner.id === me?.user?.id);
   // A friend's open prompts sit next to their box; for anyone else the list is empty.
   const prompts = usePromptsOf(box?.owner?.id ?? "", Boolean(box?.owner) && !isSelf);
-  const waitFor = [read, answers, prompts];
 
   if (isPending) {
     return (
-      <Page waitFor={waitFor} title={t("title")} back="/ask">
+      <Page title={t("title")} back="/ask">
         <Skeleton className="h-24" />
         <Skeleton className="mt-4 h-56" />
       </Page>
@@ -80,7 +79,7 @@ export function BoxScreen({ handle }: { handle: string }) {
   }
   if (!box?.owner) {
     return (
-      <Page waitFor={waitFor} title={t("title")} back="/ask">
+      <Page title={t("title")} back="/ask">
         {error && !isNotFound(error) ? (
           <LoadFailed error={error} retry={() => void refetch()} namespace="ask" />
         ) : (
@@ -96,12 +95,7 @@ export function BoxScreen({ handle }: { handle: string }) {
     prompts.data?.pages.flatMap((page) => page.prompts).filter((prompt) => prompt.open) ?? [];
 
   return (
-    <Page
-      waitFor={waitFor}
-      title={t("box.title", { name: nameOf({ user: owner }) })}
-      back="/ask"
-      wide
-    >
+    <Page title={t("box.title", { name: nameOf({ user: owner }) })} back="/ask" wide>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="lg:sticky lg:top-20">
           <BoxHeader box={box} />
@@ -141,6 +135,7 @@ export function BoxScreen({ handle }: { handle: string }) {
             )}
           </Card>
 
+          {prompts.isLoading && <Held />}
           {openPrompts.length > 0 && (
             <>
               <SectionTitle>{t("box.prompts", { name: nameOf({ user: owner }) })}</SectionTitle>
@@ -153,7 +148,7 @@ export function BoxScreen({ handle }: { handle: string }) {
           )}
         </div>
 
-        <section>
+        <section className="beside-lg">
           <SectionTitle
             className="lg:mt-0"
             action={

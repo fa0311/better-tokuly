@@ -3,11 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import { Loader, Scissors, TriangleAlert } from "lucide-react";
 import { nameOf } from "#/components/identity";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { clipClient, liveKeys, nextCursor } from "../api";
 import { imageUrl } from "../parts";
@@ -98,8 +98,8 @@ export function ClipStrip({
 }) {
   const { t } = useTranslation("live");
   const query = useClips(kind, id);
-  useHold(query);
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
+  if (query.isLoading) return <Held />;
   if (clips.length === 0) return null;
   return (
     <section className={className}>
@@ -123,11 +123,13 @@ export function ClipGrid({ kind, id, mine }: { kind: ClipFilter; id: string; min
   const clips = query.data?.pages.flatMap((page) => page.clips) ?? [];
   if (query.isPending)
     return (
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="aspect-video w-full" />
-        ))}
-      </div>
+      <Held>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="aspect-video w-full" />
+          ))}
+        </div>
+      </Held>
     );
   if (clips.length === 0)
     return (

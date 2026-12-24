@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev } from "../api";
 import { Notice } from "../parts";
@@ -60,7 +60,6 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  useHold(consent);
 
   const leave = (redirectUrl: string) => {
     if (leaveFor(redirectUrl)) setLeaving(true);
@@ -85,7 +84,12 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
   };
 
   if (leaving) return <p className="py-6 text-center font-bold">{t("oauth.consent.leaving")}</p>;
-  if (consent.isPending) return <Skeleton className="h-72" />;
+  if (consent.isPending)
+    return (
+      <Held>
+        <Skeleton className="h-72" />
+      </Held>
+    );
   // No usable application, or a redirect URI it never registered: say so here.
   // There is nowhere safe to send the browser.
   if (consent.isError)

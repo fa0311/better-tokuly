@@ -1,4 +1,5 @@
 import { create, notify } from "@tokuly/api";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
@@ -36,7 +37,7 @@ export function NotificationSettingsScreen() {
   const preferences = usePreferences();
 
   return (
-    <Page waitFor={[preferences]} wide title={t("settings.title")} back="/notifications">
+    <Page wide title={t("settings.title")} back="/notifications">
       <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
           <PushCard />
@@ -54,7 +55,9 @@ export function NotificationSettingsScreen() {
           {preferences.data ? (
             <CategoriesCard preferences={preferences.data} />
           ) : preferences.isPending ? (
-            <Skeleton className="h-[40rem] rounded-card" />
+            <Held>
+              <Skeleton className="h-[40rem] rounded-card" />
+            </Held>
           ) : (
             <LoadFailed error={preferences.error} retry={() => void preferences.refetch()} />
           )}

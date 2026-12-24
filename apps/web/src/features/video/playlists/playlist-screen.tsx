@@ -16,7 +16,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
@@ -124,8 +124,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
 
   if (playlistQuery.isPending) {
     return (
-      <Page title={t("playlist.title")} back="/watch/playlists" waitFor={[playlistQuery]}>
-        {null}
+      <Page title={t("playlist.title")} back="/watch/playlists">
+        <Skeleton className="h-64 sm:h-44" />
+        <Skeleton className="mt-5 h-64" />
       </Page>
     );
   }
@@ -164,12 +165,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       : [];
 
   return (
-    <Page
-      title={name}
-      back={playlist.isOwner ? "/watch/playlists" : "/watch"}
-      // 「すべて再生」 leads to the first of them: it is there or not from the start.
-      waitFor={[items]}
-    >
+    <Page title={name} back={playlist.isOwner ? "/watch/playlists" : "/watch"}>
       <header className="sticker flex flex-col gap-4 rounded-card bg-surface p-4 sm:flex-row">
         <div
           className="aspect-video w-full shrink-0 overflow-hidden rounded-2xl bg-surface-3 sm:w-56"
@@ -210,6 +206,12 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
             <p className="text-sm text-ink-soft">{t("playlist.likedHint")}</p>
           )}
           <div className="mt-auto flex flex-wrap gap-2 pt-2">
+            {items.isLoading && playlist.itemCount > 0 && (
+              // The way to the first of them, once they are there.
+              <Skeleton className="h-11 rounded-full px-5 font-bold">
+                ▶︎ {t("playlist.playAll")}
+              </Skeleton>
+            )}
             {first && (
               <Link
                 to="/watch/$videoId"

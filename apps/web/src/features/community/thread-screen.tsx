@@ -48,6 +48,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -58,7 +59,6 @@ import { useTextInLine } from "#/features/engagement/link-target";
 import { StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { PostTextArea, ReplyComposer } from "./composer";
@@ -108,8 +108,10 @@ export function ThreadScreen({
 
   if (query.isPending)
     return (
-      <Page title={c.name} back={back} waitFor={[query]}>
-        {null}
+      <Page title={c.name} back={back}>
+        <Held>
+          <Skeleton className="h-64 rounded-card" />
+        </Held>
       </Page>
     );
   // Taken down while it was open: what was read of it does not stay.
@@ -148,8 +150,6 @@ function ThreadBody({
   const channels = useChannels(c.id);
   const channel = channels.data?.find((each) => each.id === thread.channelId);
   const replies = useReplies(thread.id, newestFirst);
-  // The board's name is above the title, and the answer box under the replies.
-  useHold(channels, replies);
   // A linked reply further down than the first page: the pages before it are read until it is there.
   const focusLoaded = !focusReplyId || Boolean(replies.items?.some((r) => r.id === focusReplyId));
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = replies;
@@ -176,6 +176,7 @@ function ThreadBody({
           <ThreadActions community={c} thread={thread} />
         </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
+          {channels.isLoading && <Skeleton className="h-6 w-20 rounded-full" />}
           {channel && (
             <Link to="/g/$handle" params={{ handle: c.handle }} search={{ channel: channel.id }}>
               <Chip>
@@ -238,7 +239,9 @@ function ThreadBody({
       </div>
 
       {replies.isPending ? (
-        <Skeleton className="h-24" />
+        <Held>
+          <Skeleton className="h-24" />
+        </Held>
       ) : (replies.items?.length ?? 0) === 0 ? (
         <p className="px-1 py-6 text-center text-sm text-ink-faint">{t("reply.empty")}</p>
       ) : (

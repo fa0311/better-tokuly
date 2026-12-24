@@ -280,6 +280,23 @@
   }
 }
 
+/*
+ * A column that shows from the top down: while a part of it is `<Held>` (nobody knows its size yet),
+ * what stands under that part is out of sight, and keeps its layout, so that nothing already shown
+ * is pushed. `beside-lg` marks a column that stands beside the part on wide screens: it is held back
+ * on narrow ones only.
+ */
+@media (width < 64rem) {
+  .fills-down :is([data-held], :has([data-held])) ~ * {
+    visibility: hidden;
+  }
+}
+@media (width >= 64rem) {
+  .fills-down :is([data-held], :has([data-held])) ~ :not(.beside-lg) {
+    visibility: hidden;
+  }
+}
+
 /* Safe-area aware paddings for the floating chrome on phones. */
 @utility pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);

@@ -18,12 +18,12 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { assignmentClient, toastError, useAssignments, useExams } from "./api";
 
@@ -135,12 +135,15 @@ export function AssignmentRow({
 export function DueList({ limit }: { limit?: number }) {
   const { t, i18n } = useTranslation("school");
   const exams = useExams();
-  useHold(exams);
   const assignments = useAssignments(school.AssignmentFilter.OPEN);
-  useHold(assignments);
   const countdown = useExamCountdown();
   const zone = useAccountTimeZone();
-  if (exams.isPending || assignments.isPending) return <RowsSkeleton rows={2} />;
+  if (exams.isPending || assignments.isPending)
+    return (
+      <Held>
+        <RowsSkeleton rows={2} />
+      </Held>
+    );
 
   const items = dueItems(exams.data ?? [], assignments.data?.assignments ?? [], zone);
   if (items.length === 0)

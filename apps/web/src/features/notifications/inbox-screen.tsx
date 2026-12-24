@@ -97,7 +97,6 @@ export function InboxScreen({
 
   return (
     <Page
-      waitFor={[inbox, preferences]}
       wide
       section="notifications"
       title={t("title")}

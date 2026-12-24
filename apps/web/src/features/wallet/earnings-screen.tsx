@@ -18,6 +18,7 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -50,7 +51,7 @@ export function EarningsScreen() {
   }
 
   return (
-    <Page title={t("earnings.title")} back="/wallet" wide waitFor={[summary, payouts]}>
+    <Page title={t("earnings.title")} back="/wallet" wide>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="flex min-w-0 flex-col gap-5">
           {summary.data ? (
@@ -65,7 +66,9 @@ export function EarningsScreen() {
           <section>
             <SectionTitle>{t("earnings.requests")}</SectionTitle>
             {payouts.isPending ? (
-              <Skeleton className="mt-1 h-24 rounded-card" />
+              <Held>
+                <Skeleton className="mt-1 h-24 rounded-card" />
+              </Held>
             ) : requests.length > 0 ? (
               <>
                 <ul className="mt-1 flex flex-col gap-3">

@@ -1,12 +1,12 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
 import { Lock, VenetianMask, X } from "lucide-react";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
@@ -48,7 +48,6 @@ export function Boards({
     window: sort === "top" ? WINDOWS[search.window ?? "all"] : community.TopWindow.UNSPECIFIED,
     tag: search.tag ?? "",
   });
-  useHold(channels, threads);
   const member = isMember(c);
   const canPost = channel
     ? channel.canPost
@@ -82,6 +81,7 @@ export function Boards({
         ))}
       </nav>
 
+      {search.channel && channels.isLoading && <Held />}
       {channel && (
         <div className="mt-3 flex flex-col gap-2">
           {channel.description && (
@@ -141,8 +141,12 @@ export function Boards({
       </div>
 
       <div className="mt-3 flex flex-col gap-2">
-        {threads.isPending ? (
-          Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-28" />)
+        {threads.isPending || channels.isLoading ? (
+          <Held>
+            {Array.from({ length: 4 }, (_, index) => (
+              <Skeleton key={index} className="h-28" />
+            ))}
+          </Held>
         ) : pinned.length + list.length === 0 ? (
           <EmptyState
             emoji="🦗"

@@ -6,13 +6,12 @@ import { useState } from "react";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { ShowTogether } from "#/components/ui/show-together";
 import { OpenInApp } from "#/features/pwa";
-import { useHold, useHoldWhileShown } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { boxClient } from "./api";
@@ -27,15 +26,7 @@ import { QaCard } from "./qa-card";
  * (or sign-in) and comes back to the box with the question still written.
  * Someone who is signed in is taken straight to the box inside the app.
  */
-export function PublicBoxScreen(props: { handle: string; answerId?: string }) {
-  return (
-    <ShowTogether>
-      <PublicBox {...props} />
-    </ShowTogether>
-  );
-}
-
-function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) {
+export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId?: string }) {
   const { t } = useTranslation("ask");
   const status = useSessionStatus();
   const navigate = useNavigate();
@@ -65,8 +56,6 @@ function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) 
     retry: false,
   });
 
-  useHold(box, answers, shared);
-
   if (status === "signedIn") {
     return answerId ? (
       <Navigate to="/ask/q/$questionId" params={{ questionId: answerId }} replace />
@@ -88,7 +77,7 @@ function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) 
   );
 
   return (
-    <main className="min-h-dvh bg-bg">
+    <main className="fills-down min-h-dvh bg-bg">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
         <Link to="/" aria-label="Tokuly">
           <Logo />
@@ -160,7 +149,7 @@ function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) 
               </Card>
             </div>
 
-            <section>
+            <section className="beside-lg">
               <SectionTitle
                 className="lg:mt-0"
                 action={
@@ -171,8 +160,10 @@ function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) 
               >
                 {t("box.answers")}
               </SectionTitle>
-              {answers.isPending ? (
-                <Skeleton className="h-40" />
+              {answers.isPending || shared.isLoading ? (
+                <Held>
+                  <Skeleton className="h-40" />
+                </Held>
               ) : questions.length === 0 && !sharedQuestion ? (
                 <EmptyState
                   emoji="🫧"
@@ -206,13 +197,14 @@ function PublicBox({ handle, answerId }: { handle: string; answerId?: string }) 
   );
 }
 
-/** Stands in for the box while it is not known yet; the page waits for as long. */
+/** Stands in for the box while it is not known yet. */
 function BoxSkeleton() {
-  useHoldWhileShown();
   return (
-    <div className="mx-auto max-w-md">
-      <Skeleton className="h-24" />
-      <Skeleton className="mt-4 h-56" />
-    </div>
+    <Held>
+      <div className="mx-auto max-w-md">
+        <Skeleton className="h-24" />
+        <Skeleton className="mt-4 h-56" />
+      </div>
+    </Held>
   );
 }

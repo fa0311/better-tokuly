@@ -21,6 +21,7 @@ import { handleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -307,14 +308,14 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
   if (channelsQuery.isPending) {
     return (
-      <Page title={t("create.title")} back="/shorts" waitFor={[channelsQuery]}>
+      <Page title={t("create.title")} back="/shorts">
         <Skeleton className="h-72 rounded-card" />
       </Page>
     );
   }
   if (!channel) {
     return (
-      <Page title={t("create.title")} back="/shorts" waitFor={[channelsQuery]}>
+      <Page title={t("create.title")} back="/shorts">
         <EmptyState
           emoji="📡"
           title={t("create.needChannel")}
@@ -337,7 +338,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
   const percent = "progress" in phase ? Math.round(phase.progress * 100) : 100;
 
   return (
-    <Page title={t("create.title")} back="/shorts" wide waitFor={[channelsQuery]}>
+    <Page title={t("create.title")} back="/shorts" wide>
       {input.node}
       {search.remix && remixOf.data && (
         <p
@@ -629,7 +630,9 @@ function ClipChooser({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("create.clips.title")}>
       {query.isPending ? (
-        <Skeleton className="h-40" />
+        <Held>
+          <Skeleton className="h-40" />
+        </Held>
       ) : query.isError ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : clips.length === 0 ? (

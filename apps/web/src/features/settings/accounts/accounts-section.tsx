@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -42,10 +43,12 @@ export function AccountsSection() {
   const full = !canAddAccount(data);
 
   return (
-    <SettingsPage waitFor={[read]} title={t("title")}>
+    <SettingsPage title={t("title")}>
       <Group title={t("listTitle")} lead={t("lead")} flush>
         {isPending ? (
-          <Skeleton className="h-20" />
+          <Held>
+            <Skeleton className="h-20" />
+          </Held>
         ) : (
           <ul className="flex flex-col" aria-label={t("listTitle")}>
             {accounts.map((account) => (

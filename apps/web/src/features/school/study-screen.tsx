@@ -11,11 +11,11 @@ import {
 } from "@tokuly/core/school";
 import { Flame, Target } from "lucide-react";
 import { useState } from "react";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, useProgress } from "./api";
 
@@ -59,9 +59,13 @@ export function StudyScreen() {
 export function ProgressCard({ className }: { className?: string }) {
   const { t, i18n } = useTranslation("school");
   const progress = useProgress();
-  useHold(progress);
   const { data, isPending } = progress;
-  if (isPending) return <Skeleton className={cn("mt-4 h-32", className)} />;
+  if (isPending)
+    return (
+      <Held>
+        <Skeleton className={cn("mt-4 h-32", className)} />
+      </Held>
+    );
   if (!data) return null;
   const goalSeconds = data.goalMinutes * 60;
   const fraction = goalSeconds > 0 ? Math.min(1, data.todaySeconds / goalSeconds) : 0;
@@ -148,7 +152,6 @@ function Summary() {
   const { t, i18n } = useTranslation("school");
   const [tab, setTab] = useState<PeriodTab>("week");
   const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
-  useHold(summary);
   const { data, isPending } = summary;
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;
   const today = useAccountToday();
@@ -165,7 +168,9 @@ function Summary() {
         ]}
       />
       {isPending || !data ? (
-        <Skeleton className="mt-4 h-40" />
+        <Held>
+          <Skeleton className="mt-4 h-40" />
+        </Held>
       ) : (
         <>
           <div className="mt-4 flex items-end gap-3">

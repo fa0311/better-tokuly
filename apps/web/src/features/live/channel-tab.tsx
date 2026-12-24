@@ -1,10 +1,10 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { live, type video } from "@tokuly/api";
 import { channelStreamOrder } from "@tokuly/core/live";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import type { ChannelTab } from "#/features/video";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { liveKeys, nextCursor, streamClient } from "./api";
 import { ClipStrip } from "./clips/clip-list";
@@ -24,15 +24,16 @@ function ChannelLive({ channel }: { channel: video.Channel }) {
     getNextPageParam: nextCursor,
     enabled: channelId !== "",
   });
-  useHold(query);
   const ordered = channelStreamOrder(query.data?.pages.flatMap((page) => page.streams) ?? []);
   return (
     <div data-testid="channel-live">
       {query.isPending ? (
-        <StreamGrid>
-          <StreamCardSkeleton />
-          <StreamCardSkeleton />
-        </StreamGrid>
+        <Held>
+          <StreamGrid>
+            <StreamCardSkeleton />
+            <StreamCardSkeleton />
+          </StreamGrid>
+        </Held>
       ) : ordered.length === 0 ? (
         <EmptyState emoji="📡" title={t("channel.emptyTitle")} body={t("channel.emptyBody")} />
       ) : (

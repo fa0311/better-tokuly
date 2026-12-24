@@ -70,7 +70,7 @@ export function PrivacySection() {
 
   if (!privacy) {
     return (
-      <SettingsPage waitFor={[settings]} title={t("sections.privacy.title")}>
+      <SettingsPage title={t("sections.privacy.title")}>
         {settings.isError ? (
           <LoadFailed error={settings.error} retry={() => void settings.refetch()} />
         ) : (
@@ -124,7 +124,7 @@ export function PrivacySection() {
   const birthdayAudience = BIRTHDAY_AUDIENCES.includes(storedBirthday) ? storedBirthday : "NOBODY";
 
   return (
-    <SettingsPage waitFor={[settings]} title={t("sections.privacy.title")}>
+    <SettingsPage title={t("sections.privacy.title")}>
       <Group
         title={t("privacy.groups.connect.title")}
         lead={t("privacy.groups.connect.lead")}

@@ -7,13 +7,13 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -82,7 +82,6 @@ function HighlightCircle({ highlight, onClick }: { highlight: notes.Highlight; o
 export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; isSelf: boolean }) {
   const { t } = useTranslation("stories");
   const highlights = useHighlights(user.id);
-  useHold(highlights);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState(false);
   const [opening, setOpening] = useState<string>();
@@ -103,6 +102,8 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
     }
   };
 
+  // On one's own profile the row is always there; whether someone else has one only this answer tells.
+  if (!isSelf && highlights.isLoading) return <Held />;
   if (!isSelf && list.length === 0) return null;
   return (
     <section aria-label={t("highlights.title")} className="mt-5" data-testid="highlights">

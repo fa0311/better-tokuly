@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -20,13 +21,15 @@ export function SubscriptionsScreen() {
   const rows = subscriptions.data?.pages.flatMap((page) => page.subscriptions) ?? [];
 
   return (
-    <Page title={t("subscriptions.title")} back="/watch" waitFor={[subscriptions]}>
+    <Page title={t("subscriptions.title")} back="/watch">
       {subscriptions.isPending ? (
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2].map((row) => (
-            <Skeleton key={row} className="h-16" />
-          ))}
-        </div>
+        <Held>
+          <div className="flex flex-col gap-2">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-16" />
+            ))}
+          </div>
+        </Held>
       ) : subscriptions.isError ? (
         <EmptyState
           emoji="😵‍💫"

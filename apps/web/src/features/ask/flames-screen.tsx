@@ -12,6 +12,7 @@ import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -61,13 +62,7 @@ export function FlamesScreen() {
   }, [unseen, listed, queryClient]);
 
   return (
-    <Page
-      waitFor={[flames, summaryRead, topRead]}
-      title={t("flames.title")}
-      back="/ask"
-      wide
-      actions={<BalancePill />}
-    >
+    <Page title={t("flames.title")} back="/ask" wide actions={<BalancePill />}>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <section className="lg:order-2">
           <Card className="bg-sun text-[#17122b]" data-testid="flame-summary">
@@ -83,6 +78,7 @@ export function FlamesScreen() {
                 <p className="text-4xl font-black tabular-nums">{summary?.thisWeek ?? 0}</p>
               </div>
             </div>
+            {summaryRead.isLoading && <Held />}
             {summary && summary.topQuestions.length > 0 && (
               <div className="mt-4 border-t-2 border-ink/20 pt-3">
                 <p className="text-xs font-black opacity-70">{t("flames.top")}</p>
@@ -109,7 +105,9 @@ export function FlamesScreen() {
           <SectionTitle>{t("flames.ranking")}</SectionTitle>
           <p className="-mt-2 mb-3 px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</p>
           {!top ? (
-            <Skeleton className="h-24" />
+            <Held>
+              <Skeleton className="h-24" />
+            </Held>
           ) : top.entries.length === 0 ? (
             <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               🏆 {t("flames.rankingEmpty")}
@@ -144,7 +142,7 @@ export function FlamesScreen() {
           )}
         </section>
 
-        <section className="lg:order-1">
+        <section className="beside-lg lg:order-1">
           <SectionTitle className="lg:mt-0">{t("flames.list")}</SectionTitle>
           {flames.isPending ? (
             <div className="flex flex-col gap-3">

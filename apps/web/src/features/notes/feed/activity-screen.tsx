@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -18,7 +19,6 @@ import { Tabs } from "#/components/ui/tabs";
 import { ReportsList } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { ActivityCardView, ActivityRow } from "./activity-card";
 import type { ActivityTab } from "./activity-search";
@@ -136,7 +136,6 @@ function MyLog() {
   const query = useMyActivity(kind);
   const preferences = useActivityPreferences();
   // The filter stands above the log, once there is more than one kind.
-  useHold(preferences);
   const [removing, setRemoving] = useState<feed.Activity>();
   const activities = query.data?.pages.flatMap((page) => page.activities) ?? [];
   const kinds = filterKinds(preferences.data);
@@ -154,6 +153,8 @@ function MyLog() {
 
   return (
     <>
+      {/* The filter stands above the log, once there is more than one kind. */}
+      {preferences.isLoading && <Held />}
       {kinds.length > 1 && (
         <ChoiceChips
           rail
@@ -176,7 +177,9 @@ function MyLog() {
         />
       )}
       {query.isPending ? (
-        <RowsSkeleton />
+        <Held>
+          <RowsSkeleton />
+        </Held>
       ) : activities.length === 0 ? (
         <EmptyState
           emoji="🐾"
@@ -240,7 +243,12 @@ function FriendsLog() {
   const { t } = useTranslation("notes");
   const query = useFriendsActivity("");
   const cards = query.data?.pages.flatMap((page) => page.cards) ?? [];
-  if (query.isPending) return <RowsSkeleton />;
+  if (query.isPending)
+    return (
+      <Held>
+        <RowsSkeleton />
+      </Held>
+    );
   if (cards.length === 0)
     return (
       <EmptyState
@@ -371,7 +379,9 @@ function PreferencesDialog({ onClose }: { onClose(): void }) {
       description={t("activity.preferences.body")}
     >
       {preferences.isPending ? (
-        <RowsSkeleton />
+        <Held>
+          <RowsSkeleton />
+        </Held>
       ) : (
         <div className="flex flex-col">
           {preferences.data?.map((entry) => (

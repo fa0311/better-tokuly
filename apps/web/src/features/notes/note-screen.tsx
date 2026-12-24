@@ -44,7 +44,8 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const gone = useIsDeleted(noteId);
   const deleted = useDeletedNotes((state) => state.ids);
   const [tab, setTab] = useState<ThreadTab>("replies");
-  const earlierComments = useEngagement(noteSubject(noteId)).data?.commentCount ?? 0;
+  const engagement = useEngagement(noteSubject(noteId));
+  const earlierComments = engagement.data?.commentCount ?? 0;
   const focus = useRef<HTMLDivElement>(null);
 
   const first = thread.data?.pages[0];
@@ -66,8 +67,8 @@ export function NoteScreen({ noteId }: { noteId: string }) {
 
   if (thread.isPending) {
     return (
-      <NotesPage title={t("thread.title")} back="/notes" waitFor={[thread]}>
-        {null}
+      <NotesPage title={t("thread.title")} back="/notes">
+        <TimelineSkeleton />
       </NotesPage>
     );
   }
@@ -140,6 +141,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
       )}
       {tab === "replies" ? (
         replies.length === 0 ? (
+          !engagement.isLoading &&
           earlierComments === 0 && (
             <EmptyState emoji="💭" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
           )

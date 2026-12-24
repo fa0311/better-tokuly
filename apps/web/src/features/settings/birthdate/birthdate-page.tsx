@@ -14,11 +14,7 @@ export function BirthdatePage() {
   if (!me) return null;
   const state = birthdate.data;
   return (
-    <SettingsPage
-      title={t("birthdate.change.title")}
-      back="/settings/profile"
-      waitFor={[birthdate]}
-    >
+    <SettingsPage title={t("birthdate.change.title")} back="/settings/profile">
       {!state ? (
         birthdate.isError ? (
           <LoadFailed error={birthdate.error} retry={() => birthdate.refetch()} />

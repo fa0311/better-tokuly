@@ -18,10 +18,10 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError } from "./api";
 
@@ -36,7 +36,6 @@ export function StudyLog() {
   const zone = useAccountTimeZone();
   const [editing, setEditing] = useState<school.StudySession | undefined>(undefined);
   const query = useInfiniteQuery(schoolQueries.sessions(studyClient));
-  useHold(query);
   const sessions = endedSessions(query.data?.pages);
 
   return (
@@ -54,7 +53,9 @@ export function StudyLog() {
       }
     >
       {query.isPending ? (
-        <RowsSkeleton />
+        <Held>
+          <RowsSkeleton />
+        </Held>
       ) : sessions.length === 0 ? (
         <EmptyState emoji="📖" title={t("log.empty")} body={t("log.emptyBody")} />
       ) : (

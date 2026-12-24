@@ -26,9 +26,10 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
 import {
   ActionIcon,
@@ -73,8 +74,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const [checkInOpen, setCheckInOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const read = useQuery(placeQueries.place(placeClient, placeId));
-  const { data, isPending, error, refetch } = read;
+  const { data, isPending, error, refetch } = useQuery(placeQueries.place(placeClient, placeId));
   const place = data?.place;
   const center = toLatLng(place?.center);
   const mine = Boolean(place && place.ownerId === me?.user?.id);
@@ -112,8 +112,11 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
   if (isPending) {
     return (
-      <Page title={t("title")} back="/places" wide waitFor={[read]}>
-        {null}
+      <Page title={t("title")} back="/places" wide>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
+          <Skeleton className="h-64 lg:h-[calc(100dvh-9rem)]" />
+          <Skeleton className="h-48" />
+        </div>
       </Page>
     );
   }
@@ -148,7 +151,6 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   return (
     <Page
       title={place.name}
-      waitFor={[area, visits]}
       back="/places"
       wide
       actions={
@@ -226,6 +228,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 </div>
               </div>
             </div>
+            {!place.address && area.isLoading && <Held />}
             {(place.address || areaName) && (
               <div className="mt-4">
                 <p className="font-bold" data-testid="place-address">
@@ -314,6 +317,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                   {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(lastVisit) })}`}
                 </p>
                 <ul className="mt-3 flex flex-col gap-1">
+                  {visits.isLoading && <Held />}
                   {(visits.data?.visits ?? []).map((visit) => {
                     const arrived = toDate(visit.arrivedAt);
                     if (!arrived) return null;

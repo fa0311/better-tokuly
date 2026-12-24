@@ -3,15 +3,14 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { ChevronLeft, Search, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Chip } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { LogoMark } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
-import { ShowTogether } from "#/components/ui/show-together";
 import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { type FirstRead, useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
 import { CopyButton, Notice } from "../parts";
@@ -41,14 +40,6 @@ import { TryIt } from "./try-it";
  * (on phones the list is part of the start page), and the open page.
  */
 export function ReferenceLayout() {
-  return (
-    <ShowTogether wordsOnly cover>
-      <ReferenceFrame />
-    </ShowTogether>
-  );
-}
-
-function ReferenceFrame() {
   const { t } = useTranslation("dev");
   return (
     <div className="flex h-dvh flex-col bg-bg">
@@ -84,7 +75,6 @@ function ReferenceFrame() {
 function ServiceBrowser({ className }: { className?: string }) {
   const { t } = useTranslation("dev");
   const services = useServices();
-  useHold(services);
   const query = useReference((state) => state.query);
   const setQuery = useReference((state) => state.setQuery);
 
@@ -115,11 +105,13 @@ function ServiceBrowser({ className }: { className?: string }) {
       </div>
       <div className="mt-3">
         {services.isPending ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-8" />
-            <Skeleton className="h-8" />
-            <Skeleton className="h-8" />
-          </div>
+          <Held>
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-8" />
+              <Skeleton className="h-8" />
+              <Skeleton className="h-8" />
+            </div>
+          </Held>
         ) : services.isError ? (
           <Notice tone="danger">{errorMessage(services.error, { namespace: "dev" })}</Notice>
         ) : query.trim() ? (
@@ -223,19 +215,10 @@ function ServiceBranch({ service }: { service: dev.ApiService }) {
 }
 
 /** The column every reference page sits in. */
-function Article({
-  children,
-  wide,
-  waitFor,
-}: {
-  children: ReactNode;
-  wide?: boolean;
-  /** The queries that decide how the page is laid out: it shows once they are there. */
-  waitFor?: FirstRead[];
-}) {
+function Article({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className={cn("mx-auto px-4 pt-6 pb-24", wide ? "max-w-6xl" : "max-w-3xl")}>
-      <ShowTogether waitFor={waitFor}>{children}</ShowTogether>
+    <div className={cn("fills-down mx-auto px-4 pt-6 pb-24", wide ? "max-w-6xl" : "max-w-3xl")}>
+      {children}
     </div>
   );
 }
@@ -279,7 +262,7 @@ export function ReferenceHome() {
   );
 
   return (
-    <Article waitFor={[scopes, eventTypes]}>
+    <Article>
       <h1 className="text-3xl font-black">{t("reference.title")}</h1>
       <p className="mt-2 leading-relaxed text-ink-soft">{t("reference.lead")}</p>
 
@@ -299,7 +282,9 @@ export function ReferenceHome() {
       <Heading id="scopes">{t("reference.scopes.title")}</Heading>
       <Prose text={t("reference.scopes.body")} className="mb-3" />
       {scopes.isPending ? (
-        <Skeleton className="h-64" />
+        <Held>
+          <Skeleton className="h-64" />
+        </Held>
       ) : scopes.isError ? (
         <Notice tone="danger">{errorMessage(scopes.error, { namespace: "dev" })}</Notice>
       ) : (
@@ -343,7 +328,9 @@ export function ReferenceHome() {
       <CodeBlock code={WEBHOOK_VERIFY_EXAMPLE} language="ts" label="verify.ts" />
       <h3 className="mt-5 mb-2 font-black">{t("reference.webhooks.events")}</h3>
       {eventTypes.isPending ? (
-        <Skeleton className="h-48" />
+        <Held>
+          <Skeleton className="h-48" />
+        </Held>
       ) : eventTypes.isError ? (
         <Notice tone="danger">{errorMessage(eventTypes.error, { namespace: "dev" })}</Notice>
       ) : (
@@ -375,14 +362,14 @@ export function ReferenceService({ service: name }: { service: string }) {
   const services = useServices();
   if (services.isPending)
     return (
-      <Article waitFor={[services]}>
+      <Article>
         <Skeleton className="h-72" />
       </Article>
     );
   const service = services.data?.find((candidate) => candidate.name === name);
   if (!service)
     return (
-      <Article waitFor={[services]}>
+      <Article>
         <EmptyState
           emoji="🧭"
           title={
@@ -395,7 +382,7 @@ export function ReferenceService({ service: name }: { service: string }) {
       </Article>
     );
   return (
-    <Article waitFor={[services]}>
+    <Article>
       <BackToStart />
       <p className="mt-3 font-mono text-xs font-black tracking-wider text-ink-faint uppercase">
         {service.domain}
@@ -449,13 +436,13 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
 
   if (method.isPending)
     return (
-      <Article wide waitFor={[method, scopes]}>
+      <Article wide>
         <Skeleton className="h-96" />
       </Article>
     );
   if (method.isError || !method.data)
     return (
-      <Article waitFor={[method]}>
+      <Article>
         <EmptyState
           emoji="🧭"
           title={errorMessage(method.error, { namespace: "dev" })}
@@ -475,7 +462,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
   const url = methodUrl(data.path);
 
   return (
-    <Article wide waitFor={[method, scopes]}>
+    <Article wide>
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_26rem] xl:gap-8">
         <div className="min-w-0">
           <Link

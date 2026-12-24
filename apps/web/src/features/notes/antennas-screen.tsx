@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -64,11 +65,13 @@ export function AntennasScreen() {
         {t("antennas.lead", { count: ANTENNAS_MAX })}
       </p>
       {antennas.isPending ? (
-        <div className="flex flex-col gap-2" aria-busy>
-          {[0, 1].map((index) => (
-            <Skeleton key={index} className="h-[4.5rem] rounded-card" />
-          ))}
-        </div>
+        <Held>
+          <div className="flex flex-col gap-2" aria-busy>
+            {[0, 1].map((index) => (
+              <Skeleton key={index} className="h-[4.5rem] rounded-card" />
+            ))}
+          </div>
+        </Held>
       ) : antennas.isError ? (
         <LoadFailed
           error={antennas.error}
@@ -142,11 +145,11 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   return (
     <NotesPage
       title={antenna?.name ?? t("antennas.title")}
-      waitFor={[query]}
       back="/notes/antennas"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       actions={antenna && <AntennaMenu antenna={antenna} />}
     >
+      {query.isLoading && <Held />}
       {antenna && line && (
         <div className="sticker mb-3 flex items-center gap-3 rounded-card bg-surface p-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">

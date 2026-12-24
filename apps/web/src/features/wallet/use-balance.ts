@@ -1,6 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { walletQueries } from "@tokuly/core/wallet";
-import { useHold } from "#/lib/hold";
 import { useGuest } from "#/stores/session";
 import { walletClient } from "./api";
 
@@ -24,7 +23,6 @@ export function useBalance(): BalanceState {
   const queryClient = useQueryClient();
   const guest = useGuest();
   const query = useQuery({ ...walletQueries.balance(walletClient, queryClient), enabled: !guest });
-  useHold(query);
   return {
     coins: query.data?.coins,
     earnings: query.data?.earnings,

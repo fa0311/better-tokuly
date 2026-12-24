@@ -16,10 +16,10 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   hasGuide,
@@ -76,7 +76,7 @@ export function AppScreen() {
           )}
           <StorageGroup />
         </div>
-        <Group title={t("status.title")}>
+        <Group title={t("status.title")} className="beside-lg">
           <InstallRow />
           <PushRow />
           <OfflineRow />
@@ -251,7 +251,7 @@ function PushRow() {
   const { t } = useTranslation("pwa");
   const installed = useIsStandalone();
   const push = useQuery({ queryKey: pwaKeys.push, queryFn: pushState, staleTime: 0 });
-  useHold(push);
+  if (push.isLoading) return <Held />;
   const state = push.data;
   // iOS only has push for the installed app: say what would turn "not supported" around.
   const needsInstall =
@@ -295,7 +295,7 @@ function OfflineRow() {
     queryFn: offlineData,
     staleTime: 0,
   });
-  useHold(offline);
+  if (offline.isLoading) return <Held />;
   const state =
     status === "unsupported" || status === "failed"
       ? "unsupported"
@@ -366,7 +366,6 @@ function StorageGroup() {
   const queryClient = useQueryClient();
   const use = useQuery({ queryKey: pwaKeys.storage, queryFn: storageUse, staleTime: 0 });
   const offline = useQuery({ queryKey: pwaKeys.offline, queryFn: offlineData, staleTime: 0 });
-  useHold(use, offline);
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -385,8 +384,10 @@ function StorageGroup() {
 
   return (
     <Group title={t("storage.title")} lead={t("storage.lead")} padded>
-      {use.isPending ? (
-        <Skeleton className="h-16" />
+      {use.isLoading || offline.isLoading ? (
+        <Held>
+          <Skeleton className="h-16" />
+        </Held>
       ) : use.data ? (
         <>
           <p className="flex flex-wrap items-baseline gap-x-2">
@@ -448,15 +449,17 @@ function Group({
   title,
   lead,
   padded,
+  className,
   children,
 }: {
   title: string;
   lead?: string /** A card that pads its content; otherwise rows reach its edge. */;
   padded?: boolean;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0">
+    <section className={cn("min-w-0", className)}>
       <h2 className="px-1 text-lg font-black">{title}</h2>
       {lead && <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{lead}</p>}
       <div className={cn("sticker mt-3 rounded-card bg-surface", padded ? "p-4" : "p-2")}>

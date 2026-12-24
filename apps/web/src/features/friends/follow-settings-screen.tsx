@@ -4,6 +4,7 @@ import { ChevronRight, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -51,10 +52,12 @@ export function FollowSettingsScreen() {
   });
 
   return (
-    <Page waitFor={[settings]} title={t("settings.title")} back="/settings">
+    <Page title={t("settings.title")} back="/settings">
       <Group title={t("settings.lockGroup")} lead={t("settings.lockLead")}>
         {settings.isPending ? (
-          <Skeleton className="h-16" />
+          <Held>
+            <Skeleton className="h-16" />
+          </Held>
         ) : (
           <SwitchRow
             label={

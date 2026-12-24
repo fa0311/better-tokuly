@@ -4,11 +4,9 @@ import { ChevronLeft } from "lucide-react";
 import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef } from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { Scroller } from "#/components/ui/scroller";
-import { ShowTogether } from "#/components/ui/show-together";
 import { backFallback } from "#/lib/back-path";
 import { cn } from "#/lib/cn";
 import { tellApp, useEmbedded } from "#/lib/embedded";
-import type { FirstRead } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -61,17 +59,11 @@ export function Page({
   wide,
   width = wide ? "wide" : "narrow",
   section,
-  waitFor,
-  placeholder,
 }: {
   title: ReactNode;
   back?: BackTarget;
   actions?: ReactNode;
   children: ReactNode;
-  /** The first reads that decide what stands on the page: it shows once they answered (`ShowTogether`). */
-  waitFor?: FirstRead[];
-  /** What stands there meanwhile, when it is more than a spinner. */
-  placeholder?: ReactNode;
   wide?: boolean;
   /** The column's width, when it is neither the narrow one nor `wide` (a staff page takes it all). */
   width?: PageWidth;
@@ -81,35 +73,27 @@ export function Page({
   return (
     <Scroller>
       <PageHeader title={title} back={back} actions={actions} section={section} width={width} />
-      <PageBody width={width} waitFor={waitFor} placeholder={placeholder}>
-        {children}
-      </PageBody>
+      <PageBody width={width}>{children}</PageBody>
     </Scroller>
   );
 }
 
 /**
  * The column under a `PageHeader`, with room below the last control on phones: the tab bar, and
- * a toast that may sit above it. What is in it shows together (`ShowTogether`).
+ * a toast that may sit above it. It fills from the top down (`Held`).
  */
 export function PageBody({
   width = "narrow",
   className,
-  waitFor,
-  placeholder,
   children,
 }: {
   width?: PageWidth;
   className?: string;
-  waitFor?: FirstRead[];
-  placeholder?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className={cn("mx-auto px-4 pt-4 pb-44 md:pb-10", WIDTH[width], className)}>
-      <ShowTogether waitFor={waitFor} placeholder={placeholder}>
-        {children}
-      </ShowTogether>
+    <div className={cn("fills-down mx-auto px-4 pt-4 pb-44 md:pb-10", WIDTH[width], className)}>
+      {children}
     </div>
   );
 }
