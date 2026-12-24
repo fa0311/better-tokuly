@@ -75,6 +75,18 @@ function store(key: string, value: string): void {
   }
 }
 
+/**
+ * How much stays to be played when somebody goes to the end. The browser only finishes a jump once
+ * a few pictures and a fifth of a second of sound follow the place, or the stream is marked
+ * complete, and hls.js marks it once the jump is finished: closer to the end than that, both wait
+ * for ever and the video never ends.
+ */
+const LEFT_AT_THE_END_SECONDS = 0.5;
+
+function lastPlace(length: number): number {
+  return Math.max(0, length - LEFT_AT_THE_END_SECONDS);
+}
+
 function bufferedEnd(video: HTMLVideoElement): number {
   const { buffered, currentTime } = video;
   for (let index = 0; index < buffered.length; index++) {
@@ -159,7 +171,16 @@ export function useMediaEngine(
       ["playing", () => patch({ waiting: false, paused: false })],
       ["waiting", () => patch({ waiting: true })],
       ["canplay", () => patch({ waiting: false })],
-      ["seeking", () => patch({ time: element.currentTime, ended: false })],
+      [
+        "seeking",
+        () => {
+          // Every jump comes by here, also the seek bar's, which sets the element's time itself.
+          const last = lastPlace(element.duration);
+          // The element rounds its time: what it was just set to may read a little later.
+          if (element.currentTime > last + 0.01) element.currentTime = last;
+          patch({ time: element.currentTime, ended: false });
+        },
+      ],
       ["seeked", () => patch({ time: element.currentTime, waiting: false })],
       ["timeupdate", () => patch({ time: element.currentTime, bufferedEnd: bufferedEnd(element) })],
       ["progress", () => patch({ bufferedEnd: bufferedEnd(element) })],
@@ -271,7 +292,7 @@ export function useMediaEngine(
       if (!media) return;
       const length =
         Number.isFinite(media.duration) && media.duration > 0 ? media.duration : state.duration;
-      media.currentTime = Math.min(Math.max(0, seconds), Math.max(0, length - 0.05));
+      media.currentTime = Math.min(Math.max(0, seconds), lastPlace(length));
     },
     seekBy: (seconds) => {
       const media = element();
