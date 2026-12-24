@@ -5,6 +5,7 @@
 //! | event consumer `moments` (see `cleanup`) | — |
 //! | job `moments.plan`: time zones to bands, days ahead, prompts due (see `days`) | `TOKULY_MOMENTS_WORKER_INTERVAL_SECONDS` (20 s) |
 //! | job `moments.prompt`: announce a day and tell its region | queued by the planner, or by an admin's `SendPromptNow` |
+//! | job `moments.vlog.expire`: says that a vlog's 24 hours are over (see `vlogs`) | queued with the vlog, for that time |
 //! | purge of what was kept for reports | hourly |
 //!
 //! Everything is safe to run in several processes at once: a day is
@@ -21,6 +22,7 @@ use crate::{
     Moments,
     days::{Prompt, PromptJob},
     events::{ASSET_DELETED, CONTENT_REMOVED, USER_DELETED},
+    vlogs::{Expire, ExpireJob},
 };
 
 /// Removes what was kept for reports, every hour.
@@ -50,6 +52,13 @@ impl Moments {
         self.core.jobs.serve(Prompt, options, move |job: PromptJob| {
             let moments = moments.clone();
             async move { moments.send_prompt(job.day_id).await.map(drop) }
+        });
+
+        let moments = self.clone();
+        // Run again: whoever hears it looks at what is so by then.
+        self.core.jobs.serve(Expire, ServeOptions::default(), move |job: ExpireJob| {
+            let moments = moments.clone();
+            async move { moments.expire_vlog(job.vlog_id).await }
         });
 
         let moments = self.clone();

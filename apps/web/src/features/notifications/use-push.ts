@@ -89,10 +89,12 @@ export function usePush() {
 
   let status: PushStatus;
   if (!supported) status = "unsupported";
-  else if (config.isPending || devices.isPending) status = "loading";
+  else if (!config.data) status = "loading";
   else if (!offered) status = "unavailable";
   else if (permission === "denied") status = "denied";
-  else if (permission !== "granted" || !thisDevice) status = "off";
+  else if (permission !== "granted") status = "off";
+  else if (devices.isPending) status = "loading";
+  else if (!thisDevice) status = "off";
   // Registered for this session: it is on if the browser still holds its subscription,
   // which only the service worker can tell (and a cold one takes a moment to start).
   else if (subscription.isPending) status = "loading";
@@ -145,6 +147,9 @@ export function usePush() {
 
   return {
     status,
+    /** What this server offers could not be read; `retry` asks again. */
+    error: config.data ? null : config.error,
+    retry: () => void config.refetch(),
     /** The browser refuses notifications for this site, known before the server has answered. */
     blocked: supported && permission === "denied",
     devices: devices.data ?? [],

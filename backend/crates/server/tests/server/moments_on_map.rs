@@ -1,16 +1,20 @@
-//! Moments in the list of what happened where: each friend finds one there
-//! only while they may see the moment itself (its audience, its lock, its
-//! day) and where its owner was then (`tokuly_geo::wheres`).
+//! Moments and 2-second vlogs in the list of what happened where: each friend
+//! finds one there only while they may see the thing itself (a moment's
+//! audience, lock and day; a vlog's audience and 24 hours), whatever ghost mode
+//! was or is.
 use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::{Value, json};
-use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
+use tokuly_core::{
+    api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection},
+    jobs::Kind,
+};
 use tokuly_feed::{Feed, FeedConfig};
 use tokuly_geo::{Geo, GeoConfig};
-use tokuly_media::testing::ready_image;
-use tokuly_moments::{Moments, MomentsConfig, Sent};
+use tokuly_media::testing::{ready_image, ready_video};
+use tokuly_moments::{Expire, Moments, MomentsConfig, Sent};
 use tokuly_proto::{
     common::SubjectType,
     feed::{FeedEvent, feed_event::Event as FeedPush},
@@ -23,6 +27,7 @@ use uuid::Uuid;
 const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0300", "0400", "0500", "1300", "1400", "2500"];
 const SPOT: (f64, f64) = (-41.234567, -120.345678);
 const MOMENT: SubjectType = SubjectType::SUBJECT_TYPE_MOMENT;
+const VLOG: SubjectType = SubjectType::SUBJECT_TYPE_VLOG;
 const CAPTION: &str = "放課後🍦";
 
 struct World {
@@ -113,6 +118,35 @@ impl World {
         self.call(&self.author, "geo.v1.LocationService/SetGhostMode", request).await;
     }
 
+    /// `user` posts a vlog; its ID.
+    async fn film(&self, user: &TestUser, audience: Value) -> String {
+        let clip = ready_video(&self.app.core, user.id, AssetPurpose::ASSET_PURPOSE_VLOG).await.expect("clip").id;
+        let mut request = json!({ "assetId": clip, "caption": CAPTION, "onMap": true });
+        request.as_object_mut().unwrap().extend(audience.as_object().cloned().unwrap());
+        text(&self.call(user, "moments.v1.VlogService/PostVlog", request).await["vlog"]["id"])
+    }
+
+    /// The vlog was posted so many hours before it was.
+    async fn age(&self, vlog: &str, hours: i32) {
+        sqlx::query("UPDATE moment_vlogs SET posted_at = posted_at - make_interval(hours => $2) WHERE id = $1")
+            .bind(id_of(vlog))
+            .bind(hours)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    /// The ID of the `Where` of a thing of the author's.
+    async fn place(&self, thing: &str) -> Option<Uuid> {
+        for kind in [MOMENT, VLOG] {
+            let found = self.app.core.wheres.of_subjects(self.author.id, kind, &[id_of(thing)]).await.unwrap();
+            if let Some(place) = found.get(&id_of(thing)) {
+                return Some(place.id);
+            }
+        }
+        None
+    }
+
     /// Puts Close among the author's close friends, or takes them out.
     async fn circle(&self, method: &str) {
         let circles = self.call(&self.author, "social.v1.CircleService/ListCircles", json!({})).await;
@@ -162,14 +196,13 @@ impl World {
         happenings.into_iter().map(|item| item["activity"].clone()).collect()
     }
 
-    async fn sees(&self, viewer: &TestUser, moment: &str) -> bool {
-        let listed = self.map_of(viewer).await.iter().any(|entry| entry["subject"]["id"] == moment);
+    async fn sees(&self, viewer: &TestUser, thing: &str) -> bool {
+        let listed = self.map_of(viewer).await.iter().any(|entry| entry["subject"]["id"] == thing);
         // Asking for that one by its place says the same: knowing the ID gives nothing more.
-        let place = self.app.core.wheres.of_subjects(self.author.id, MOMENT, &[id_of(moment)]).await.unwrap();
-        if let Some(place) = place.get(&id_of(moment)) {
-            let request = json!({ "whereId": place.id });
+        if let Some(place) = self.place(thing).await {
+            let request = json!({ "whereId": place });
             let one = self.call(viewer, "feed.v1.HappeningService/ListHappenings", request).await;
-            assert_eq!(one.to_string().contains(moment), listed, "by its place: {one}");
+            assert_eq!(one.to_string().contains(thing), listed, "by its place: {one}");
         }
         listed
     }
@@ -257,7 +290,7 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
         world.post(viewer, "MOMENT_AUDIENCE_FRIENDS").await;
     }
     assert!(world.sees(&world.friend, &moment).await && world.sees(&world.close, &moment).await);
-    assert!(!world.sees(&world.far, &moment).await, "the author is frozen for them");
+    assert!(world.sees(&world.far, &moment).await, "also to whom the author's position is hidden from");
     assert!(!world.sees(&world.stranger, &moment).await, "no friend");
 
     let map = world.map_of(&world.friend).await;
@@ -269,9 +302,11 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
     assert!(!text(&entry["imageUrl"]).is_empty());
     assert_eq!(entry["where"]["point"], json!({ "lat": SPOT.0, "lng": SPOT.1 }));
 
-    // Frozen from now on: like everything they saw happen, it stays.
-    world.ghost("GHOST_MODE_FROZEN", &world.close).await;
-    assert!(world.sees(&world.close, &moment).await);
+    // Hidden from now on: the moment is theirs to see all the same.
+    for mode in ["GHOST_MODE_FROZEN", "GHOST_MODE_BLURRED"] {
+        world.ghost(mode, &world.close).await;
+        assert!(world.sees(&world.close, &moment).await);
+    }
 
     // It was shown to them there, so they can report it, also once it is gone.
     let was_shown = async |viewer: &TestUser| -> bool {
@@ -285,7 +320,7 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
         .unwrap()
     };
     assert!(was_shown(&world.friend).await);
-    assert!(!was_shown(&world.far).await && !was_shown(&world.stranger).await);
+    assert!(was_shown(&world.far).await && !was_shown(&world.stranger).await);
 
     // A reel of the author's day does not have it: it would be there without its lock.
     let stories = world.call(&world.friend, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
@@ -324,9 +359,7 @@ async fn a_moment_for_close_friends_is_listed_to_them_only() {
 /// open one with the event.
 #[tokio::test]
 async fn a_moment_leaves_the_maps_of_those_who_may_not_have_it() {
-    for (what, by_pin) in
-        [("blurred", true), ("blocked", true), ("unfriended", true), ("deleted", false), ("locked again", false)]
-    {
+    for (what, by_pin) in [("blocked", true), ("unfriended", true), ("deleted", false), ("locked again", false)] {
         let world = World::start().await;
         let own = world.post(&world.friend, "MOMENT_AUDIENCE_FRIENDS").await;
         world.post(&world.close, "MOMENT_AUDIENCE_FRIENDS").await;
@@ -338,7 +371,6 @@ async fn a_moment_leaves_the_maps_of_those_who_may_not_have_it() {
         assert!(told(&mut others).await.0.contains(&moment), "{what}: said when it was posted");
         let (author, friend) = (&world.author, &world.friend);
         match what {
-            "blurred" => world.ghost("GHOST_MODE_BLURRED", friend).await,
             "blocked" => {
                 world.call(author, "social.v1.FriendService/BlockUser", json!({ "userId": friend.id })).await;
             }
@@ -384,25 +416,14 @@ async fn a_token_finds_moments_only_with_the_scope_of_moments() {
     assert!(world.sees(&world.friend, &moment).await, "their own session");
 }
 
-/// Where the author was goes by what each friend saw when the moment was
-/// taken, not by what they see when they look.
+/// The owner takes a moment off the map; the moment stays.
 #[tokio::test]
-async fn a_moment_taken_out_of_sight_stays_off_the_map() {
+async fn a_moment_taken_off_the_map_is_still_a_moment() {
     let world = World::start().await;
-    for viewer in [&world.friend, &world.close, &world.far] {
-        world.post(viewer, "MOMENT_AUDIENCE_FRIENDS").await;
-    }
-    world.ghost("GHOST_MODE_BLURRED", &world.friend).await;
+    world.post(&world.close, "MOMENT_AUDIENCE_FRIENDS").await;
     let moment = world.post(&world.author, "MOMENT_AUDIENCE_FRIENDS").await;
-    for viewer in [&world.friend, &world.far] {
-        world.ghost("GHOST_MODE_PRECISE", viewer).await;
-        assert!(!world.sees(viewer, &moment).await, "in sight again only now");
-    }
     assert!(world.sees(&world.close, &moment).await);
-
-    // Taken off the map, it is still a moment, and nowhere on one.
-    let place = world.app.core.wheres.of_subjects(world.author.id, MOMENT, &[id_of(&moment)]).await.unwrap();
-    let request = json!({ "whereId": place[&id_of(&moment)].id });
+    let request = json!({ "whereId": world.place(&moment).await });
     world.call(&world.author, "geo.v1.WhereService/RemoveWhere", request).await;
     assert!(!world.sees(&world.close, &moment).await && !world.sees(&world.author, &moment).await);
     let read = world.call(&world.close, "moments.v1.MomentService/GetMoment", json!({ "momentId": moment })).await;
@@ -431,4 +452,144 @@ async fn a_moment_taken_down_or_of_a_suspended_account_is_not_listed() {
     (event.topic, event.data) = ("admin.content.removed".into(), removed);
     world.moments.handle_event(&event).await.expect("taken down");
     assert!(!world.sees(&world.friend, &moment).await, "taken down");
+}
+
+/// A friend's vlog is there for its day, with nothing to post first.
+#[tokio::test]
+async fn a_vlog_is_listed_to_friends_for_24_hours() {
+    let world = World::start().await;
+    let mut app = world.open_app(&world.friend).await;
+    let mut strangers = world.open_app(&world.stranger).await;
+    let vlog = world.film(&world.author, json!({})).await;
+    world.relay().await;
+    assert_eq!(told(&mut app).await, (HashSet::from([vlog.clone()]), HashSet::new()), "said when it was posted");
+    assert!(told(&mut strangers).await.0.is_empty());
+    for viewer in [&world.author, &world.friend, &world.close, &world.far] {
+        assert!(world.sees(viewer, &vlog).await, "also to whom the author's position is hidden from");
+        let on_map = world.app.core.wheres.on_map(viewer.id, &[(VLOG as i32, id_of(&vlog))]).await.unwrap();
+        assert_eq!(on_map.into_values().next(), world.place(&vlog).await, "the vlog itself says so too");
+    }
+    assert!(!world.sees(&world.stranger, &vlog).await, "no friend");
+    let on_map = world.app.core.wheres.on_map(world.stranger.id, &[(VLOG as i32, id_of(&vlog))]).await.unwrap();
+    assert!(on_map.is_empty());
+
+    let map = world.map_of(&world.friend).await;
+    let entry = map.iter().find(|entry| entry["subject"]["id"] == vlog.as_str()).unwrap();
+    assert_eq!((&entry["kind"], &entry["summary"]), (&json!("vlog.posted"), &json!(CAPTION)));
+    assert_eq!(entry["subject"]["type"], "SUBJECT_TYPE_VLOG");
+    assert_eq!(entry["path"], format!("/vlog/{vlog}"));
+    assert!(!text(&entry["imageUrl"]).is_empty());
+    assert_eq!(entry["where"]["point"], json!({ "lat": SPOT.0, "lng": SPOT.1 }));
+    // It was shown to them there, so they can report it, also once it is gone.
+    let shown: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM moment_vlog_deliveries WHERE vlog_id = $1")
+        .bind(id_of(&vlog))
+        .fetch_all(&world.app.core.db)
+        .await
+        .unwrap();
+    assert!(shown.contains(&world.friend.id) && !shown.contains(&world.author.id), "{shown:?}");
+    assert!(!shown.contains(&world.stranger.id));
+
+    // A reel of the author's day does not have it: it would be there after its hours.
+    let stories = world.call(&world.friend, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
+    assert!(!stories.to_string().contains(&vlog), "{stories}");
+
+    // Its end is on the calendar. Come too early, it says nothing.
+    assert!(world.app.job_waits(Expire::KIND, &vlog).await);
+    world.age(&vlog, 23).await;
+    world.moments.expire_vlog(id_of(&vlog)).await.unwrap();
+    assert!(world.app.events("moments.vlog.expired").await.is_empty());
+    assert!(world.sees(&world.friend, &vlog).await);
+    world.age(&vlog, 1).await;
+    assert!(!world.sees(&world.friend, &vlog).await, "its hours are over");
+    assert!(world.sees(&world.author, &vlog).await, "the author keeps theirs");
+    let mut authors = world.open_app(&world.author).await;
+    world.moments.expire_vlog(id_of(&vlog)).await.unwrap();
+    world.relay().await;
+    let place = world.place(&vlog).await.expect("the author's").to_string();
+    assert_eq!(told(&mut app).await.1, HashSet::from([place]), "taken off the open map");
+    assert!(told(&mut authors).await.1.is_empty(), "but not off the author's");
+}
+
+#[tokio::test]
+async fn a_vlog_for_a_circle_is_listed_to_the_friends_in_it() {
+    let world = World::start().await;
+    let circle = world.call(&world.author, "social.v1.CircleService/CreateCircle", json!({ "name": "部活" })).await;
+    let circle = text(&circle["circle"]["id"]);
+    let members = json!({ "circleId": circle, "userIds": [world.far.id, world.friend.id] });
+    world.call(&world.author, "social.v1.CircleService/AddCircleMembers", members).await;
+    let close = world.film(&world.author, json!({ "audience": "VLOG_AUDIENCE_CLOSE_FRIENDS" })).await;
+    let ours = world.film(&world.author, json!({ "audience": "VLOG_AUDIENCE_CIRCLE", "circleId": circle })).await;
+    let mut friends = world.open_app(&world.friend).await;
+    let mut closes = world.open_app(&world.close).await;
+    let mut fars = world.open_app(&world.far).await;
+    world.relay().await;
+    assert_eq!(told(&mut closes).await.0, HashSet::from([close.clone()]));
+    assert_eq!(told(&mut friends).await.0, HashSet::from([ours.clone()]));
+    assert_eq!(told(&mut fars).await.0, HashSet::from([ours.clone()]));
+    assert!(world.sees(&world.close, &close).await && !world.sees(&world.close, &ours).await);
+    assert!(world.sees(&world.friend, &ours).await && !world.sees(&world.friend, &close).await);
+
+    // Out of the circle: off their map, and nobody else's.
+    let member = json!({ "circleId": circle, "userIds": [world.friend.id] });
+    world.call(&world.author, "social.v1.CircleService/RemoveCircleMembers", member).await;
+    world.circle("RemoveCircleMembers").await;
+    assert!(!world.sees(&world.friend, &ours).await && !world.sees(&world.close, &close).await);
+    assert!(world.sees(&world.far, &ours).await);
+    world.relay().await;
+    assert_eq!(told(&mut friends).await.1.len(), 1, "taken off the open map");
+    assert_eq!(told(&mut closes).await.1.len(), 1, "taken off the open map");
+    assert!(told(&mut fars).await.1.is_empty());
+
+    // The circle itself is gone.
+    world.call(&world.author, "social.v1.CircleService/DeleteCircle", json!({ "circleId": circle })).await;
+    assert!(!world.sees(&world.far, &ours).await);
+    world.relay().await;
+    assert_eq!(told(&mut fars).await.1.len(), 1, "taken off the open map");
+}
+
+#[tokio::test]
+async fn a_vlog_leaves_the_maps_of_those_who_may_not_have_it() {
+    for (what, by_pin) in [("blocked", true), ("unfriended", true), ("deleted", false)] {
+        let world = World::start().await;
+        let vlog = world.film(&world.author, json!({})).await;
+        let place = world.place(&vlog).await.expect("a place").to_string();
+        let mut app = world.open_app(&world.friend).await;
+        let mut others = world.open_app(&world.close).await;
+        world.relay().await;
+        assert!(told(&mut app).await.0.contains(&vlog) && told(&mut others).await.0.contains(&vlog));
+        let (author, friend) = (&world.author, &world.friend);
+        match what {
+            "blocked" => {
+                world.call(author, "social.v1.FriendService/BlockUser", json!({ "userId": friend.id })).await;
+            }
+            "unfriended" => {
+                world.call(friend, "social.v1.FriendService/RemoveFriend", json!({ "userId": author.id })).await;
+            }
+            _ => {
+                world.call(author, "moments.v1.VlogService/DeleteVlog", json!({ "vlogId": vlog })).await;
+                // What waited for its end finds nothing to say.
+                world.age(&vlog, 24).await;
+                world.moments.expire_vlog(id_of(&vlog)).await.unwrap();
+                let said = world.app.events("moments.vlog.expired").await;
+                assert!(said.iter().all(|event| event.data["vlog_id"] != vlog.as_str()), "said to have ended");
+            }
+        }
+        assert!(!world.sees(friend, &vlog).await, "{what}: still listed");
+        assert_eq!(world.sees(&world.close, &vlog).await, !what.starts_with("deleted"), "{what}: another friend");
+        world.relay().await;
+        let (_, gone) = told(&mut app).await;
+        let expected = if by_pin { format!("everything of {}", author.id) } else { place };
+        assert!(gone.contains(&expected), "{what}: {gone:?}");
+        assert_eq!(told(&mut others).await.1.is_empty(), by_pin, "{what}: another friend's open map");
+    }
+}
+
+#[tokio::test]
+async fn a_token_finds_vlogs_only_with_the_scope_of_moments() {
+    let world = World::start().await;
+    let vlog = world.film(&world.author, json!({})).await;
+    world.app.core.api_tokens.register(Arc::new(TokensOf(world.friend.id)));
+    let with = |scopes: &str| TestUser { token: format!("tkl_test,{scopes}"), ..world.friend.clone() };
+    assert!(!world.sees(&with("feed:read,geo:read"), &vlog).await);
+    assert!(world.sees(&with("feed:read,geo:read,moments:read"), &vlog).await);
 }

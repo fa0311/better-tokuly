@@ -30,6 +30,7 @@ use crate::{
     notices::{self, PostNotice, Speaker},
     posting::{self, thread_holder},
     render::View,
+    retention::{show_uploads_of_thread, withdraw_uploads_of_threads},
     validate,
     workers::{Announce, AnnounceJob},
 };
@@ -591,7 +592,8 @@ impl Community {
     /// The row keeps its content and its uploads for the retention period
     /// (see `Community::purge_removed`): what was posted can still be
     /// reported, read by the staff and traced to its author after its
-    /// author — or anyone — removed it.
+    /// author — or anyone — removed it. The uploads, those of its replies
+    /// too, are off their public addresses from here on.
     pub(crate) async fn remove_thread(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -610,6 +612,7 @@ impl Community {
             count_thread(tx, thread, -1, false).await?;
         }
         outbound::unindex(&mut **tx, "thread", thread.id).await?;
+        withdraw_uploads_of_threads(tx, &[thread.id]).await?;
         // The author deleting their own anonymous thread is not named on the bus.
         let actor = actor.filter(|actor| !(thread.anonymous && *actor == thread.author_id));
         core_events::emit(
@@ -650,6 +653,7 @@ impl Community {
         .await?;
         if let Some(community) = community {
             outbound::index(&mut **tx, search_doc(&community, &thread)).await?;
+            show_uploads_of_thread(tx, thread.id).await?;
         }
         Ok(Some(thread))
     }

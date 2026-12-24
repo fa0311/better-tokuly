@@ -85,6 +85,8 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert!(my_places(&ctx, &ren).await.is_empty());
 
     // Update: only the fields sent change.
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_PLACE;
+    let reported = tokuly_media::testing::Reported::new(core, kind, place.id.parse().unwrap(), &[photo.id]).await;
     let moved = offset(spot, 90.0, 40.0);
     let update = UpdatePlaceRequest {
         place_id: place.id.clone(),
@@ -102,7 +104,7 @@ async fn places_are_created_listed_updated_and_deleted() {
     assert_eq!(updated.radius_meters, 120.0);
     assert_eq!(updated.visibility, Visibility::VISIBILITY_FRIENDS);
     assert!(updated.photo.as_option().is_none());
-    assert!(!assets::is_attached(core, photo.id).await.unwrap(), "the photo was released");
+    reported.is_only_the_cases().await;
     // No longer public: removed from the search index.
     assert!(search_change(&ctx, &place.id).await.unwrap().data["doc"].is_null());
 
@@ -312,23 +314,13 @@ async fn place_cards_follow_visibility_and_name_only_friends_the_viewer_may_see(
     // A stranger learns nothing about visits by people they do not know: no names and no numbers.
     let strangers = card(&ctx, &stranger, &public.id).await.unwrap();
     assert_eq!((strangers.total_visit_count, strangers.regulars.len(), strangers.friends_visited.len()), (0, 0, 0));
-    // Under a freeze what Aoi saw of Ren stays as it was; what Ren does from then on never shows.
+    // Check-ins are said, not recorded by themselves: a friend has them also while Ren hides.
     ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    for _ in 0..2 {
-        check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(public.id.clone())), ..Default::default() })
-            .await
-            .unwrap();
-    }
+    check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(public.id.clone())), ..Default::default() })
+        .await
+        .unwrap();
     let owners = card(&ctx, &aoi, &public.id).await.unwrap();
-    assert_eq!((owners.total_visit_count, owners.regulars[0].visit_count), (3, 3));
-    assert_eq!(card(&ctx, &ren, &public.id).await.unwrap().total_visit_count, 5, "Ren's own count is his own");
-    // Blurred, there is no pin of Ren's at any place.
-    ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    let owners = card(&ctx, &aoi, &public.id).await.unwrap();
-    assert_eq!((owners.total_visit_count, owners.friends_visited.len()), (0, 0));
-    // After the rule is lifted Aoi has what they saw, and not those later visits.
-    ctx.ghost(&ren, &[&aoi], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    assert_eq!(card(&ctx, &aoi, &public.id).await.unwrap().total_visit_count, 3);
+    assert_eq!((owners.total_visit_count, owners.regulars[0].visit_count, owners.friends_visited.len()), (4, 4, 1));
 }
 
 #[tokio::test]
@@ -453,6 +445,38 @@ async fn search_finds_visible_places_and_falls_back_to_the_gazetteer() {
 
     assert_eq!(search(&"あ".repeat(101), None).await.unwrap_err().reason, "QUERY_TOO_LONG");
     assert_eq!(search("x", Some((0.0, 500.0))).await.unwrap_err().reason, "INVALID_LOCATION");
+}
+
+#[tokio::test]
+async fn search_ranks_places_by_the_visits_of_people_who_hide_from_nobody() {
+    let ctx = start().await;
+    let (aoi, ren, owner) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("owner").await);
+    ctx.befriend(&aoi, &ren).await;
+    let spot = somewhere();
+    let word = format!("喫茶{}", &Uuid::now_v7().simple().to_string()[20..]);
+    let quiet = create(&ctx, &owner, new_place(&word, spot, Visibility::VISIBILITY_PUBLIC)).await;
+    let busy = create(&ctx, &owner, new_place(&word, offset(spot, 0.0, 5000.0), Visibility::VISIBILITY_PUBLIC)).await;
+    let ranked = async || {
+        let request = SearchPlacesRequest { query: word.clone(), ..Default::default() };
+        let found: SearchPlacesResponse = ctx.places("SearchPlaces", &ren, &request).await.unwrap();
+        found.results.iter().filter_map(|result| Some(result.place.as_option()?.id.clone())).collect::<Vec<_>>()
+    };
+    let score = async |place: &Place| search_change(&ctx, &place.id).await.unwrap().data["doc"]["score"].clone();
+    assert_eq!(ranked().await, [quiet.id.clone(), busy.id.clone()], "without visits, the older one first");
+
+    // A stay and a check-in.
+    ctx.stay(&aoi, offset(spot, 0.0, 5000.0), minutes_ago(8), Utc::now()).await;
+    check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(busy.id.clone())), ..Default::default() })
+        .await
+        .unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(ranked().await, [busy.id.clone(), quiet.id.clone()]);
+    assert_eq!((score(&busy).await, score(&quiet).await), (2.0.into(), 0.0.into()));
+
+    // Whoever hides from someone counts nowhere, also not for where they were before.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(score(&busy).await, 1.0);
 }
 
 #[tokio::test]
@@ -656,8 +680,7 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
         "TOO_MANY_USERS"
     );
 
-    // Under ghost mode a check-in stays with the user: it says where they
-    // are, and nobody who does not see that is told, tagged or not.
+    // Hiding the position is not taking back what one says: friends are told all the same.
     ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     check_in(
         &ctx,
@@ -666,19 +689,13 @@ async fn a_check_in_tells_friends_who_see_the_pin() {
     )
     .await
     .unwrap();
-    assert_eq!(ctx.notifications_for(mio.id, "geo.checkin").await.len(), 1, "no new notification");
-    assert_eq!(ctx.notifications_for(ren.id, "geo.checkin_tagged").await.len(), 1, "no new notification");
+    assert_eq!(ctx.notifications_for(mio.id, "geo.checkin").await.len(), 2);
+    assert_eq!(ctx.notifications_for(ren.id, "geo.checkin_tagged").await.len(), 2);
     let activity = ctx.activities_of(aoi.id, "geo.visit").await;
-    assert_eq!(activity[1].data["audience"], "private");
+    assert_eq!(activity[1].data["audience"], "friends");
     ctx.deliver_activity(aoi.id).await;
-    assert_eq!(ctx.happenings(&aoi).await.len(), 2);
-    let seen = ctx.happenings(&mio).await;
-    assert_eq!(seen.len(), 1, "nor is it on their map, which keeps the one from before");
-    assert_eq!(
-        seen[0].activity.as_option().unwrap().id,
-        ctx.happenings(&aoi).await[1].activity.as_option().unwrap().id
-    );
-    assert!(pushes(&mut mios, QUIET).await.iter().all(|push| !matches!(push, Push::Visit(_))));
+    assert_eq!((ctx.happenings(&aoi).await.len(), ctx.happenings(&mio).await.len()), (2, 2));
+    assert!(pushes(&mut mios, QUIET).await.iter().any(|push| matches!(push, Push::Visit(_))));
 }
 
 #[tokio::test]

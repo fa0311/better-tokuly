@@ -439,7 +439,7 @@ impl HistoryService for Geo {
             if text.is_empty() && asset_ids.is_empty() {
                 // An empty memo is no memo.
                 sqlx::query("DELETE FROM geo_day_memos WHERE user_id = $1 AND day = $2").bind(user_id).bind(day).execute(&mut *tx).await?;
-                assets::detach_holder(&mut *tx, &holder).await?;
+                assets::detach_holder(&mut tx, &holder).await?;
                 tx.commit().await?;
                 return ok(SetDayMemoResponse::default());
             }
@@ -456,7 +456,7 @@ impl HistoryService for Geo {
             .fetch_one(&mut *tx)
             .await?;
             for removed in before.iter().filter(|id| !asset_ids.contains(id)) {
-                assets::detach(&mut *tx, *removed, &holder).await?;
+                assets::detach(&mut tx, *removed, &holder).await?;
             }
             for added in asset_ids.iter().filter(|id| !before.contains(id)) {
                 assets::attach(&mut *tx, *added, &holder, assets::Shown::CHOSEN).await?;
@@ -621,9 +621,9 @@ impl HistoryService for Geo {
 
             // Under the pipeline lock: a sample being processed must not write
             // back what is being deleted.
-            self.with_state(user_id, async |state| {
-                self.delete_points(user_id, from, to).await?;
-                let mut tx = self.core.db.begin().await?;
+            self.with_state(user_id, move |geo, state| Box::pin(async move {
+                geo.delete_points(user_id, from, to).await?;
+                let mut tx = geo.core.db.begin().await?;
                 // Everything that touches the range goes, also what began before it.
                 sqlx::query("DELETE FROM geo_visits WHERE user_id = $1 AND arrived_at < $3 AND COALESCE(departed_at, now()) >= $2")
                     .bind(user_id)
@@ -654,10 +654,10 @@ impl HistoryService for Geo {
                 .bind(to)
                 .fetch_all(&mut *tx)
                 .await?;
-                self.forget_recaps(&mut tx, &trips).await?;
+                geo.forget_recaps(&mut tx, &trips).await?;
                 sqlx::query("DELETE FROM geo_trips WHERE id = ANY($1)").bind(&trips).execute(&mut *tx).await?;
                 // What was posted then stays, without where.
-                self.forget_positions(&mut tx, user_id, from, to).await?;
+                geo.forget_positions(&mut tx, user_id, from, to).await?;
                 sqlx::query("DELETE FROM geo_activity_hours WHERE user_id = $1 AND hour >= date_trunc('hour', $2::timestamptz) AND hour < $3")
                     .bind(user_id)
                     .bind(from)
@@ -666,7 +666,7 @@ impl HistoryService for Geo {
                     .await?;
                 if include_footprints {
                     // Imported history of that time goes too, shared or not.
-                    self.delete_import_cells(&mut tx, user_id, from, to).await?;
+                    geo.delete_import_cells(&mut tx, user_id, from, to).await?;
                     let removed = sqlx::query("DELETE FROM geo_cells WHERE user_id = $1 AND res = 9 AND first_at >= $2 AND first_at < $3")
                         .bind(user_id)
                         .bind(from)
@@ -675,7 +675,7 @@ impl HistoryService for Geo {
                         .await?
                         .rows_affected();
                     if removed > 0 {
-                        self.rebuild_footprints(&mut tx, user_id).await?;
+                        geo.rebuild_footprints(&mut tx, user_id).await?;
                     }
                 }
                 let visit_gone = match state.visit_id {
@@ -697,7 +697,7 @@ impl HistoryService for Geo {
                     state.recent_cells.clear();
                 }
                 Ok(())
-            })
+            }))
             .await?;
             ok(DeleteHistoryResponse::default())
         })

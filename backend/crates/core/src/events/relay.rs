@@ -12,22 +12,25 @@ use sqlx::{Connection as _, PgConnection, PgPool};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::{Event, subject};
+use super::{Event, signal::Commits, subject};
 use crate::{
     bus::Bus,
     error::{AppError, AppResult},
 };
-
-const OUTBOX_CHANNEL: &str = "tokuly_outbox";
 
 /// The session lock of the one relay that moves rows.
 const RELAY_LOCK: &str = "core:outbox-relay";
 
 const BATCH: usize = 200;
 
-/// How long an idle relay waits before it looks again, and a standing-by one
-/// before it asks for the lock again.
-const IDLE: Duration = Duration::from_secs(2);
+/// How long an event waits at the most that the relay is not told of; half of it
+/// on average. As often as the workers look for jobs, one of which sends the
+/// push that such an event may end in: nobody notices it, and it is one probe
+/// of an index, by the one relay that holds the lock.
+const LOOK_EVERY: Duration = Duration::from_millis(50);
+
+/// How long a relay that stands by waits before it asks for the lock again.
+const STAND_BY: Duration = Duration::from_secs(2);
 
 /// How often a round that publishes checks that its connection, and with it
 /// the lock, is still there.
@@ -48,8 +51,8 @@ const HEADER_ROOM: usize = 4096;
 static RELAY_ROUND_AT: AtomicI64 = AtomicI64::new(0);
 
 /// Whether the outbox relay of this process got through a round within
-/// `within` (the worker's health check). An idle relay goes round every
-/// two seconds.
+/// `within` (the worker's health check). One that stands by goes round every
+/// two seconds, the one at work far more often.
 pub fn relay_running(within: Duration) -> bool {
     let at = RELAY_ROUND_AT.load(Ordering::Relaxed);
     at > 0 && Utc::now().timestamp_millis() - at <= within.as_millis() as i64
@@ -66,34 +69,34 @@ struct OutboxRow {
     occurred_at: DateTime<Utc>,
 }
 
-/// Moves outbox rows to JetStream until cancelled, in the order of their
-/// `seq`. Any number of instances may run: one holds the lock and works, the
-/// others stand by and take over when its connection ends.
+/// Moves outbox rows to JetStream until cancelled, each partition in the order
+/// of its `seq`. Any number of instances may run: one holds the lock and works,
+/// the others stand by and take over when its connection ends.
 ///
-/// `seq` is given out while a transaction commits, one transaction at a time
-/// (`0004_core_outbox_commit_order.sql`): a row that can be seen has a lower
-/// one than every row that cannot be seen yet. So the rows leave in the order
-/// of the commits, and none is passed over. Two relays at a time could keep
-/// that only by dividing the keys between them; one is far from being the
-/// slowest part (`events_throughput.rs`).
+/// `seq` is given out while a transaction commits, one transaction at a time in
+/// each partition (`0006_core_outbox_partitions.sql`): a row that can be seen
+/// has a lower one than every row of its partition that cannot be seen yet. So
+/// the rows of a partition leave in the order of the commits. None is passed
+/// over either: the relay keeps no place, it takes what is there and deletes
+/// what it has published, so a row with a low number that appears late, as
+/// between partitions it may, is the first of the next round. Two relays at a
+/// time would have to divide the partitions between them; one is far from being
+/// the slowest part (`events_throughput.rs`).
+///
+/// It looks when it is told of a commit ([`super::signal`]), and every
+/// [`LOOK_EVERY`] whether it was told or not.
 ///
 /// Each event is published at least once. A round repeated after a failure
 /// publishes the same event IDs again, which the stream drops within its
 /// deduplication window (two minutes); rows that were published but cannot be
 /// deleted for longer than that are published twice.
 pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
-    let mut listener = match sqlx::postgres::PgListener::connect_with(&db).await {
-        Ok(mut l) => match l.listen(OUTBOX_CHANNEL).await {
-            Ok(()) => Some(l),
-            Err(e) => {
-                tracing::warn!(error = %e, "outbox LISTEN failed; falling back to polling");
-                None
-            }
-        },
-        Err(e) => {
-            tracing::warn!(error = %e, "outbox listener unavailable; falling back to polling");
-            None
-        }
+    let mut commits = tokio::select! {
+        _ = cancel.cancelled() => return,
+        listening = Commits::listen(&bus) => listening.unwrap_or_else(|e| {
+            tracing::warn!(error = %e, "the outbox relay is not told of commits; it only looks by itself");
+            Commits::deaf()
+        }),
     };
     tracing::info!("outbox relay started");
     let mut relay = Relay { db, bus, conn: None, holds_lock: false };
@@ -107,17 +110,15 @@ pub async fn run_outbox_relay(db: PgPool, bus: Bus, cancel: CancellationToken) {
                 RELAY_ROUND_AT.store(Utc::now().timestamp_millis(), Ordering::Relaxed);
                 match round {
                     Round::Moved(count) if count >= BATCH => continue, // more waiting
-                    Round::Moved(_) => match listener.as_mut() {
-                        Some(listener) => {
-                            tokio::select! {
-                                _ = cancel.cancelled() => break,
-                                // A lost notification connection just degrades to the poll interval.
-                                _ = tokio::time::timeout(IDLE, listener.recv()) => continue,
-                            }
+                    Round::Moved(_) => {
+                        tokio::select! {
+                            _ = cancel.cancelled() => break,
+                            _ = commits.next() => {}
+                            _ = tokio::time::sleep(LOOK_EVERY) => {}
                         }
-                        None => Duration::from_millis(250),
-                    },
-                    Round::StoodBy => IDLE,
+                        continue;
+                    }
+                    Round::StoodBy => STAND_BY,
                 }
             }
             Err(e) => {

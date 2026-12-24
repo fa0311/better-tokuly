@@ -30,7 +30,7 @@ export function LinkCardPending({
 /** `LinkCard` for one link, loaded when it is first drawn; `fallback` shows meanwhile. */
 export function LinkCard(props: LinkCardProps): ReactNode {
   return (
-    <Suspense fallback={props.pending ?? props.fallback ?? null}>
+    <Suspense fallback={props.pending ?? <LinkCardPending className={props.className} />}>
       <Card {...props} />
     </Suspense>
   );
@@ -49,7 +49,7 @@ export function TextLinkCard({
   // Most texts hold no address of this app: those cost one string search and load nothing.
   if (!text.includes(window.location.host)) return card.fallback ?? null;
   return (
-    <Suspense fallback={card.fallback ?? null}>
+    <Suspense fallback={card.pending ?? <LinkCardPending className={card.className} />}>
       <FirstLinkCard text={text} {...card} />
     </Suspense>
   );

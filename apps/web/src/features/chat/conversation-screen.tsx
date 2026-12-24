@@ -24,7 +24,6 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
-import { ShowTogether } from "#/components/ui/show-together";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useCreateSubject } from "#/features/create/store";
 import { useQuickEmoji } from "#/features/emoji/quick";
@@ -84,7 +83,7 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { contentText } from "./preview";
-import { syncSecretTalk, useSecretPlain, useTalkStatus } from "./secret/talk";
+import { syncSecretTalk, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { showSecret } from "./secret/view";
 
 /** Whether the page is on screen (and not a background tab). */
@@ -244,6 +243,7 @@ function OpenConversation({
   const secret = isSecret(conversation);
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
+  const talkDevices = useTalkDevices(conversationId);
   const memberIds = conversation.members.map((member) => member.id).join(",");
   useEffect(() => {
     if (secret && accepted) syncSecretTalk(conversationId, memberIds.split(","), me.id);
@@ -441,7 +441,14 @@ function OpenConversation({
           unreadable: t("secret.unreadable"),
           before: t("secret.before"),
           decrypting: t("secret.decrypting"),
+          device: (change, person) =>
+            person?.id === me.id
+              ? t(`secret.devices.${change}You`)
+              : t(`secret.devices.${change}`, { name: nameOf({ user: person }) }),
         },
+        devices: talkDevices,
+        hasOlder: loaded?.hasOlder ?? false,
+        hasNewer,
         origins: [window.location.origin],
       })
     : messages;
@@ -548,7 +555,7 @@ function OpenConversation({
                 peer={isGroup(conversation) ? undefined : peerOf(conversation, me.id)}
               />
               {/* Which buttons stand beside the box is the server's to say. */}
-              <ShowTogether placeholder={null} waitFor={[capabilitiesRead]}>
+              <div className={cn("contents", capabilitiesRead.isLoading && "invisible")}>
                 <Composer
                   // One that disappeared meanwhile is not answered any more.
                   replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
@@ -559,7 +566,7 @@ function OpenConversation({
                   onRequestPov={requestPov}
                   dropped={dropped}
                 />
-              </ShowTogether>
+              </div>
             </>
           )}
 

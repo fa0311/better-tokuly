@@ -14,7 +14,6 @@ use crate::{
     Geo,
     ctx::{FrozenPin, GhostRule, OwnerCtx},
     fanout::{Cause, PinNews, Recipients},
-    footprints::FootprintSnapshot,
     state::Pin,
     visibility::{self, Sight},
 };
@@ -90,12 +89,14 @@ impl Geo {
         }
         // Under the lock: a default being stored from the context as it was
         // before the birthdate is in by now, or sees the new one.
-        let lock = self.lock_user(owner).await?;
-        let lifted = self.lift_age_default(owner).await;
-        // Also where nothing was stored: the context was decided by the age.
-        self.invalidate_ctx(&[owner]).await;
-        self.unlock_user(lock).await;
-        let lifted = lifted?;
+        let lifted = self
+            .with_lock(owner, move |geo, _| async move {
+                let lifted = geo.lift_age_default(owner).await;
+                // Also where nothing was stored: the context was decided by the age.
+                geo.invalidate_ctx(&[owner]).await;
+                lifted
+            })
+            .await?;
         if lifted {
             self.sight_changed(owner, PinNews::Shown(Recipients::Friends, Cause::Refresh)).await?;
         }
@@ -123,15 +124,15 @@ impl Geo {
         if before.is_minor() {
             return self.settle_age_default_of(owner).await;
         }
-        let lock = self.lock_user(owner).await?;
-        let hidden = self.hide_by_default(owner, at).await;
-        // Nor did they choose to put where they were on what they posted
-        // (identity turned the setting off with the correction).
-        let removed = self.forget_positions_before(owner, at).await;
-        self.invalidate_ctx(&[owner]).await;
-        self.unlock_user(lock).await;
-        hidden?;
-        removed?;
+        self.with_lock(owner, move |geo, _| async move {
+            let hidden = geo.hide_by_default(owner, at).await;
+            // Nor did they choose to put where they were on what they posted
+            // (identity turned the setting off with the correction).
+            let removed = geo.forget_positions_before(owner, at).await;
+            geo.invalidate_ctx(&[owner]).await;
+            hidden.and(removed)
+        })
+        .await?;
         // Friends who are under that default now lose the pin they have.
         let ctx = self.ctx_of(owner).await?;
         let now = Utc::now();
@@ -161,22 +162,20 @@ impl Geo {
         .bind(now)
         .execute(&mut *tx)
         .await?;
-        let footprint = self.footprint_snapshot(&mut tx, owner, None).await?;
         // A PRECISE from after the correction is what a sample stored that
         // came before this event did (`settle_age_default` takes a live state
         // without a default for sharing from before the rule), no choice.
         sqlx::query(
-            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
-             SELECT id, $2, $3, $4, $4, $5, true FROM users WHERE id = $1 AND deleted_at IS NULL
+            "INSERT INTO geo_ghost_rules AS r (owner_id, viewer_id, mode, since, by_default)
+             SELECT id, $2, $3, $4, true FROM users WHERE id = $1 AND deleted_at IS NULL
              ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
-                 frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint, by_default = true
-             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $6 AND r.since >= $7))",
+                 frozen = NULL, by_default = true
+             WHERE NOT r.by_default AND (r.until <= $4 OR (r.until IS NULL AND r.mode = $5 AND r.since >= $6))",
         )
         .bind(owner)
         .bind(Uuid::nil())
         .bind(FROZEN as i16)
         .bind(now)
-        .bind(sqlx::types::Json(footprint))
         .bind(PRECISE as i16)
         .bind(at)
         .execute(&mut *tx)
@@ -209,10 +208,7 @@ impl Geo {
 
     /// [`Self::settle_age_default`] under the owner's lock.
     async fn settle_age_default_of(&self, owner: Uuid) -> AppResult<()> {
-        let lock = self.lock_user(owner).await?;
-        let settled = self.settle_age_default(owner).await;
-        self.unlock_user(lock).await;
-        settled
+        self.with_lock(owner, move |geo, _| async move { geo.settle_age_default(owner).await }).await
     }
 
     /// Stores the default for everyone of a minor nothing is stored for, as
@@ -230,16 +226,14 @@ impl Geo {
         let hidden = ctx.ghost.age_default.as_ref();
         let since = hidden.and_then(|rule| DateTime::from_timestamp_millis(rule.since_ms)).unwrap_or(now);
         sqlx::query(
-            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since, footprint, by_default)
-             SELECT id, $2, $3, $4, $4, $5, $6 FROM users WHERE id = $1 AND deleted_at IS NULL
+            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, by_default)
+             SELECT id, $2, $3, $4, $5 FROM users WHERE id = $1 AND deleted_at IS NULL
              ON CONFLICT (owner_id, viewer_id) DO NOTHING",
         )
         .bind(owner)
         .bind(Uuid::nil())
         .bind(hidden.map_or(PRECISE, |rule| rule.mode) as i16)
         .bind(since)
-        // Hidden from the first day: friends have seen no footprints.
-        .bind(hidden.map(|_| sqlx::types::Json(FootprintSnapshot::default())))
         .bind(hidden.is_some())
         .execute(&self.core.db)
         .await?;
@@ -278,10 +272,8 @@ impl Geo {
         }
     }
 
-    /// Stores a non-precise rule. The viewers it applies to keep what they
-    /// have: a rule that follows another non-precise one inherits its
-    /// watermark and footprint snapshot (and, for FROZEN, its copy of the
-    /// pin), so replacing one ghost mode by another never shows anything new.
+    /// Stores a non-precise rule. A FROZEN one that follows another inherits
+    /// its copy of the pin: freezing again never shows anything new.
     async fn store_hidden_rule(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -291,14 +283,7 @@ impl Geo {
         rule: &NewRule,
         now: DateTime<Utc>,
     ) -> AppResult<()> {
-        let now_ms = now.timestamp_millis();
         let row_viewer = rule.viewer.unwrap_or(Uuid::nil());
-        // What these viewers are under right now, and the row it is stored in.
-        let before = match rule.viewer {
-            Some(viewer) => ctx.ghost.applied(viewer, now_ms),
-            None => ctx.ghost.default_rule(now_ms).map(|rule| (rule, Uuid::nil())),
-        }
-        .filter(|(before, _)| before.mode != PRECISE && !rule.fresh);
         let frozen = match (rule.mode == FROZEN, rule.fresh) {
             (false, _) => None,
             (true, true) => Some(FrozenPin { pin: pin.cloned(), base: PRECISE }),
@@ -308,48 +293,21 @@ impl Geo {
         // A timed rule over the default a minor starts with is no lasting
         // choice: that default is back when it ends.
         let by_default = rule.viewer.is_none() && rule.until.is_some() && ctx.ghost.age_default.is_some();
-        match before {
-            Some((before, inherited_row)) => {
-                sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
-                     SELECT $1, $2, $3, $4, $5, $6, $7, (SELECT footprint FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $8), $9
-                     ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                         frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = EXCLUDED.by_default",
-                )
-                .bind(owner)
-                .bind(row_viewer)
-                .bind(rule.mode as i16)
-                .bind(now)
-                .bind(rule.until)
-                .bind(frozen)
-                .bind(DateTime::from_timestamp_millis(before.hidden_since_ms).unwrap_or(now))
-                .bind(inherited_row)
-                .bind(by_default)
-                .execute(&mut **tx)
-                .await?;
-            }
-            None => {
-                let footprint = self.footprint_snapshot(tx, owner, None).await?;
-                sqlx::query(
-                    "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, hidden_since, footprint, by_default)
-                     VALUES ($1, $2, $3, $4, $5, $6, $4, $7, $8)
-                     ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                         frozen = EXCLUDED.frozen, hidden_since = EXCLUDED.hidden_since, footprint = EXCLUDED.footprint,
-                         by_default = EXCLUDED.by_default",
-                )
-                .bind(owner)
-                .bind(row_viewer)
-                .bind(rule.mode as i16)
-                .bind(now)
-                .bind(rule.until)
-                .bind(frozen)
-                .bind(sqlx::types::Json(footprint))
-                .bind(by_default)
-                .execute(&mut **tx)
-                .await?;
-            }
-        }
+        sqlx::query(
+            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, frozen, by_default)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)
+             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
+                 frozen = EXCLUDED.frozen, by_default = EXCLUDED.by_default",
+        )
+        .bind(owner)
+        .bind(row_viewer)
+        .bind(rule.mode as i16)
+        .bind(now)
+        .bind(rule.until)
+        .bind(frozen)
+        .bind(by_default)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 
@@ -380,72 +338,15 @@ impl Geo {
             );
         }
 
+        let chosen = viewers.clone();
         // Under the owner's pipeline lock: the frozen copy must be exactly the
-        // pin friends were last shown, not one a concurrent sample replaces,
-        // and the footprint snapshot exactly the totals of that moment.
-        let lock = self.lock_user(owner).await?;
-        let stored: AppResult<()> = async {
-            let now = Utc::now();
-            let until = (duration_seconds > 0).then(|| now + Duration::seconds(duration_seconds as i64));
-            let ctx = self.ctx_of(owner).await?;
-            let state = self.load_state(owner).await?;
-            let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-            let mut tx = self.core.db.begin().await?;
-            if viewers.is_empty() {
-                if mode == PRECISE {
-                    // Back to precise for everyone: exceptions saying "precise" say nothing any more.
-                    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id <> $2 AND mode = $3")
-                        .bind(owner)
-                        .bind(Uuid::nil())
-                        .bind(PRECISE as i16)
-                        .execute(&mut *tx)
-                        .await?;
-                    // Stored, not left out: a choice must not look like none.
-                    sqlx::query(
-                        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, hidden_since) VALUES ($1, $2, $3, $4, $4)
-                         ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
-                             frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = NULL, by_default = false",
-                    )
-                    .bind(owner)
-                    .bind(Uuid::nil())
-                    .bind(PRECISE as i16)
-                    .bind(now)
-                    .execute(&mut *tx)
-                    .await?;
-                } else {
-                    self.store_hidden_rule(&mut tx, owner, &ctx, pin, &NewRule { viewer: None, mode, until, fresh: false }, now).await?;
-                }
-            } else {
-                let strict_default = ctx.ghost.default_rule(now.timestamp_millis()).is_some_and(|rule| rule.mode != PRECISE);
-                for viewer in &viewers {
-                    if mode != PRECISE {
-                        self.store_hidden_rule(&mut tx, owner, &ctx, pin, &NewRule { viewer: Some(*viewer), mode, until, fresh: false }, now).await?;
-                    } else if strict_default {
-                        // An exception to a stricter default.
-                        sqlx::query(
-                            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until, hidden_since) VALUES ($1, $2, $3, $4, $5, $4)
-                             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
-                                 frozen = NULL, hidden_since = EXCLUDED.hidden_since, footprint = NULL",
-                        )
-                        .bind(owner)
-                        .bind(viewer)
-                        .bind(PRECISE as i16)
-                        .bind(now)
-                        .bind(until)
-                        .execute(&mut *tx)
-                        .await?;
-                    } else {
-                        sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2").bind(owner).bind(viewer).execute(&mut *tx).await?;
-                    }
-                }
-            }
-            tx.commit().await?;
-            Ok(())
-        }
-        .await;
-        self.invalidate_ctx(&[owner]).await;
-        self.unlock_user(lock).await;
-        stored?;
+        // pin friends were last shown, not one a concurrent sample replaces.
+        self.with_lock(owner, move |geo, _| async move {
+            let stored = geo.store_ghost_mode(owner, &chosen, mode, duration_seconds).await;
+            geo.invalidate_ctx(&[owner]).await;
+            stored
+        })
+        .await?;
 
         // Show the people affected their new view at once — except when
         // freezing: a frozen pin must not so much as twitch.
@@ -457,36 +358,119 @@ impl Geo {
         self.sight_changed(owner, pin).await
     }
 
+    /// The rules of [`Self::set_ghost_mode`]. The caller holds the owner's lock.
+    async fn store_ghost_mode(&self, owner: Uuid, viewers: &[Uuid], mode: i32, duration_seconds: i32) -> AppResult<()> {
+        let now = Utc::now();
+        let until = (duration_seconds > 0).then(|| now + Duration::seconds(duration_seconds as i64));
+        let ctx = self.ctx_of(owner).await?;
+        let state = self.load_state(owner).await?;
+        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+        let mut tx = self.core.db.begin().await?;
+        if viewers.is_empty() {
+            if mode == PRECISE {
+                // Back to precise for everyone: exceptions saying "precise" say nothing any more.
+                sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id <> $2 AND mode = $3")
+                    .bind(owner)
+                    .bind(Uuid::nil())
+                    .bind(PRECISE as i16)
+                    .execute(&mut *tx)
+                    .await?;
+                // Stored, not left out: a choice must not look like none.
+                sqlx::query(
+                        "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since) VALUES ($1, $2, $3, $4)
+                         ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = NULL,
+                             frozen = NULL, by_default = false",
+                    )
+                    .bind(owner)
+                    .bind(Uuid::nil())
+                    .bind(PRECISE as i16)
+                    .bind(now)
+                    .execute(&mut *tx)
+                    .await?;
+            } else {
+                self.store_hidden_rule(
+                    &mut tx,
+                    owner,
+                    &ctx,
+                    pin,
+                    &NewRule { viewer: None, mode, until, fresh: false },
+                    now,
+                )
+                .await?;
+            }
+        } else {
+            let strict_default =
+                ctx.ghost.default_rule(now.timestamp_millis()).is_some_and(|rule| rule.mode != PRECISE);
+            for viewer in viewers {
+                if mode != PRECISE {
+                    self.store_hidden_rule(
+                        &mut tx,
+                        owner,
+                        &ctx,
+                        pin,
+                        &NewRule { viewer: Some(*viewer), mode, until, fresh: false },
+                        now,
+                    )
+                    .await?;
+                } else if strict_default {
+                    // An exception to a stricter default.
+                    sqlx::query(
+                            "INSERT INTO geo_ghost_rules (owner_id, viewer_id, mode, since, until) VALUES ($1, $2, $3, $4, $5)
+                             ON CONFLICT (owner_id, viewer_id) DO UPDATE SET mode = EXCLUDED.mode, since = EXCLUDED.since, until = EXCLUDED.until,
+                                 frozen = NULL",
+                        )
+                        .bind(owner)
+                        .bind(viewer)
+                        .bind(PRECISE as i16)
+                        .bind(now)
+                        .bind(until)
+                        .execute(&mut *tx)
+                        .await?;
+                } else {
+                    sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2")
+                        .bind(owner)
+                        .bind(viewer)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// An SOS ended. The people it alerted saw the owner's live pin until
     /// now; those who are under a ghost rule go back under it from here:
     /// a frozen pin stays where they last saw it (not where it was before
-    /// the SOS, which would send it back in time), and what they were shown
-    /// meanwhile stays shown.
+    /// the SOS, which would send it back in time).
     pub(crate) async fn settle_after_sos(&self, owner: Uuid, alerted: &[Uuid]) -> AppResult<()> {
-        let lock = self.lock_user(owner).await?;
-        let stored: AppResult<()> = async {
-            let now = Utc::now();
-            let ctx = self.ctx_of(owner).await?;
-            let state = self.load_state(owner).await?;
-            let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-            let mut tx = self.core.db.begin().await?;
-            for viewer in alerted {
-                let Some((rule, _)) =
-                    ctx.ghost.applied(*viewer, now.timestamp_millis()).filter(|(rule, _)| rule.mode != PRECISE)
-                else {
-                    continue;
-                };
-                let until = rule.until_ms.and_then(DateTime::from_timestamp_millis);
-                let new = NewRule { viewer: Some(*viewer), mode: rule.mode, until, fresh: true };
-                self.store_hidden_rule(&mut tx, owner, &ctx, pin, &new, now).await?;
-            }
-            tx.commit().await?;
-            Ok(())
+        let alerted = alerted.to_vec();
+        self.with_lock(owner, move |geo, _| async move {
+            let stored = geo.store_after_sos(owner, &alerted).await;
+            geo.invalidate_ctx(&[owner]).await;
+            stored
+        })
+        .await
+    }
+
+    /// The rules of [`Self::settle_after_sos`]. The caller holds the owner's lock.
+    async fn store_after_sos(&self, owner: Uuid, alerted: &[Uuid]) -> AppResult<()> {
+        let now = Utc::now();
+        let ctx = self.ctx_of(owner).await?;
+        let state = self.load_state(owner).await?;
+        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+        let mut tx = self.core.db.begin().await?;
+        for viewer in alerted {
+            let Some(rule) = ctx.ghost.rule_for(*viewer, now.timestamp_millis()).filter(|rule| rule.mode != PRECISE)
+            else {
+                continue;
+            };
+            let until = rule.until_ms.and_then(DateTime::from_timestamp_millis);
+            let new = NewRule { viewer: Some(*viewer), mode: rule.mode, until, fresh: true };
+            self.store_hidden_rule(&mut tx, owner, &ctx, pin, &new, now).await?;
         }
-        .await;
-        self.invalidate_ctx(&[owner]).await;
-        self.unlock_user(lock).await;
-        stored
+        tx.commit().await?;
+        Ok(())
     }
 
     /// Removes ghost rules whose time is up and shows the viewers concerned
@@ -515,29 +499,45 @@ impl Geo {
     /// whose time is up.
     async fn end_ghost_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
         let default_ended = viewers.iter().any(Uuid::is_nil);
-        let lock = self.lock_user(owner).await?;
-        let stored: AppResult<u64> = async {
-            let now = Utc::now();
-            let ctx = self.ctx_of(owner).await?;
-            let state = self.load_state(owner).await?;
-            let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
-            let default = ctx.ghost.default_rule(now.timestamp_millis()).filter(|rule| rule.mode != PRECISE);
-            let mut tx = self.core.db.begin().await?;
-            let mut ended = 0;
-            for viewer in viewers {
-                let expired = ctx.ghost.overrides.get(viewer).filter(|rule| rule.mode != PRECISE);
-                match (viewer.is_nil(), expired, default) {
-                    // A timed override ends under a stricter default: the friend
-                    // falls under the default's mode, but stays where the
-                    // override left them. Its watermark is the older one, and
-                    // nothing from in between may come to light.
-                    (false, Some(expired), Some(default)) => {
-                        let frozen = match (default.mode == FROZEN, &expired.frozen) {
-                            (false, _) => None,
-                            (true, Some(copy)) if expired.mode == FROZEN => Some(copy.clone()),
-                            (true, _) => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
-                        };
-                        ended += sqlx::query(
+        let due = viewers.to_vec();
+        let ended = self
+            .with_lock(owner, move |geo, _| async move {
+                let stored = geo.store_ended_rules(owner, &due).await;
+                geo.invalidate_ctx(&[owner]).await;
+                stored
+            })
+            .await?;
+
+        let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
+        if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
+            tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
+        }
+        Ok(ended)
+    }
+
+    /// The rules of [`Self::end_ghost_rules`]. The caller holds the owner's lock.
+    async fn store_ended_rules(&self, owner: Uuid, viewers: &[Uuid]) -> AppResult<u64> {
+        let default_ended = viewers.iter().any(Uuid::is_nil);
+        let now = Utc::now();
+        let ctx = self.ctx_of(owner).await?;
+        let state = self.load_state(owner).await?;
+        let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
+        let default = ctx.ghost.default_rule(now.timestamp_millis()).filter(|rule| rule.mode != PRECISE);
+        let mut tx = self.core.db.begin().await?;
+        let mut ended = 0;
+        for viewer in viewers {
+            let expired = ctx.ghost.overrides.get(viewer).filter(|rule| rule.mode != PRECISE);
+            match (viewer.is_nil(), expired, default) {
+                // A timed override ends under a stricter default: the friend
+                // falls under the default's mode, but stays where the
+                // override left them.
+                (false, Some(expired), Some(default)) => {
+                    let frozen = match (default.mode == FROZEN, &expired.frozen) {
+                        (false, _) => None,
+                        (true, Some(copy)) if expired.mode == FROZEN => Some(copy.clone()),
+                        (true, _) => Some(FrozenPin { pin: pin.cloned(), base: BLURRED }),
+                    };
+                    ended += sqlx::query(
                             "UPDATE geo_ghost_rules SET mode = $3, since = $4, until = $5, frozen = $6 WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
                         )
                         .bind(owner)
@@ -549,14 +549,12 @@ impl Geo {
                         .execute(&mut *tx)
                         .await?
                         .rows_affected();
-                    }
-                    // The default goes back to what it stands on: the one a
-                    // minor starts with, or PRECISE.
-                    (true, ..) => {
-                        ended += sqlx::query(
-                            "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL,
-                                 hidden_since = CASE WHEN by_default THEN hidden_since ELSE $5 END,
-                                 footprint = CASE WHEN by_default THEN footprint END
+                }
+                // The default goes back to what it stands on: the one a
+                // minor starts with, or PRECISE.
+                (true, ..) => {
+                    ended += sqlx::query(
+                            "UPDATE geo_ghost_rules SET mode = CASE WHEN by_default THEN $3 ELSE $4 END, since = $5, until = NULL, frozen = NULL
                              WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
                         )
                         .bind(owner)
@@ -567,20 +565,22 @@ impl Geo {
                         .execute(&mut *tx)
                         .await?
                         .rows_affected();
-                    }
-                    _ => {
-                        ended += sqlx::query("DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()")
-                            .bind(owner)
-                            .bind(viewer)
-                            .execute(&mut *tx)
-                            .await?
-                            .rows_affected();
-                    }
+                }
+                _ => {
+                    ended += sqlx::query(
+                        "DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2 AND until <= now()",
+                    )
+                    .bind(owner)
+                    .bind(viewer)
+                    .execute(&mut *tx)
+                    .await?
+                    .rows_affected();
                 }
             }
-            if default_ended {
-                // With the default back to precise, "precise" exceptions are redundant.
-                sqlx::query(
+        }
+        if default_ended {
+            // With the default back to precise, "precise" exceptions are redundant.
+            sqlx::query(
                     "DELETE FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id <> $3 AND mode = $2
                      AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules d WHERE d.owner_id = $1 AND d.viewer_id = $3 AND d.mode <> $2)",
                 )
@@ -589,19 +589,8 @@ impl Geo {
                 .bind(Uuid::nil())
                 .execute(&mut *tx)
                 .await?;
-            }
-            tx.commit().await?;
-            Ok(ended)
         }
-        .await;
-        self.invalidate_ctx(&[owner]).await;
-        self.unlock_user(lock).await;
-        let ended = stored?;
-
-        let concerned = if default_ended { Recipients::Friends } else { Recipients::Only(viewers) };
-        if let Err(e) = self.sight_changed(owner, PinNews::Shown(concerned, Cause::Refresh)).await {
-            tracing::warn!(%owner, error = %e, "could not bring friends' maps in line after a ghost rule ended");
-        }
+        tx.commit().await?;
         Ok(ended)
     }
 
@@ -626,7 +615,7 @@ mod tests {
     }
 
     fn rule(mode: i32, frozen: Option<FrozenPin>) -> GhostRule {
-        GhostRule { mode, since_ms: 0, until_ms: None, frozen, hidden_since_ms: 0 }
+        GhostRule { mode, since_ms: 0, until_ms: None, frozen }
     }
 
     fn ctx(ghost: GhostConfig) -> OwnerCtx {
@@ -669,13 +658,8 @@ mod tests {
     fn an_expired_frozen_rule_does_not_carry_over() {
         let now = Utc::now();
         let stale = FrozenPin { pin: Some(pin(35.0)), base: PRECISE };
-        let expired = GhostRule {
-            mode: FROZEN,
-            since_ms: 0,
-            until_ms: Some(now.timestamp_millis() - 1),
-            frozen: Some(stale),
-            hidden_since_ms: 0,
-        };
+        let expired =
+            GhostRule { mode: FROZEN, since_ms: 0, until_ms: Some(now.timestamp_millis() - 1), frozen: Some(stale) };
         let config = ctx(GhostConfig { everyone: Some(expired), ..Default::default() });
         let fresh = frozen_copy(&config, None, Some(&pin(36.0)), now).unwrap();
         assert_eq!(fresh.pin.unwrap().lat, 36.0);

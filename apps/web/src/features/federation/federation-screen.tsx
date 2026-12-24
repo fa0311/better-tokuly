@@ -7,13 +7,13 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { copyAndSay } from "#/lib/clipboard";
 import { errorMessage, reasonText } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys, federationQueries, unavailableText } from "./data";
 import { RemoteAccountCard } from "./remote-account";
@@ -66,10 +66,12 @@ export function FederationScreen() {
   });
 
   return (
-    <SettingsPage waitFor={[settings]} title={t("title")}>
+    <SettingsPage title={t("title")}>
       <Group title={t("group")} lead={t("lead")} flush>
         {settings.isPending ? (
-          <Skeleton className="h-16" />
+          <Held>
+            <Skeleton className="h-16" />
+          </Held>
         ) : (
           <SwitchRow
             label={
@@ -175,7 +177,6 @@ function Following() {
     enabled: !!address,
   });
   const following = useInfiniteQuery(federationQueries.following(federationClient));
-  useHold(following);
   const rows = following.data?.pages.flatMap((page) => page.accounts) ?? [];
   const find = () => {
     const typed = text.trim();
@@ -229,7 +230,9 @@ function Following() {
       </Group>
       <Group title={t("following.title")} flush>
         {following.isPending ? (
-          <Skeleton className="h-14" />
+          <Held>
+            <Skeleton className="h-14" />
+          </Held>
         ) : rows.length === 0 ? (
           <p className="px-3 py-3 text-sm text-ink-soft">{t("following.empty")}</p>
         ) : (
@@ -252,7 +255,6 @@ function HiddenServers() {
   const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
   const hidden = useInfiniteQuery(federationQueries.hiddenServers(federationClient));
-  useHold(hidden);
   const hosts = hidden.data?.pages.flatMap((page) => page.hosts) ?? [];
   const unhide = useMutation({
     mutationFn: (host: string) => federationClient().unhideRemoteServer({ host }),
@@ -266,7 +268,9 @@ function HiddenServers() {
   return (
     <Group title={t("servers.title")} flush>
       {hidden.isPending ? (
-        <Skeleton className="h-14" />
+        <Held>
+          <Skeleton className="h-14" />
+        </Held>
       ) : (
         <ul>
           {hosts.map((host) => (
@@ -297,7 +301,6 @@ function Followers() {
   const { t } = useTranslation("federation");
   const queryClient = useQueryClient();
   const followers = useInfiniteQuery(federationQueries.followers(federationClient));
-  useHold(followers);
   const rows = followers.data?.pages.flatMap((page) => page.followers) ?? [];
   const [removal, setRemoval] = useState<Removal>();
 
@@ -318,7 +321,9 @@ function Followers() {
   return (
     <Group title={t("followers.title")} flush>
       {followers.isPending ? (
-        <Skeleton className="h-14" />
+        <Held>
+          <Skeleton className="h-14" />
+        </Held>
       ) : rows.length === 0 ? (
         <p className="px-3 py-3 text-sm text-ink-soft">{t("followers.empty")}</p>
       ) : (

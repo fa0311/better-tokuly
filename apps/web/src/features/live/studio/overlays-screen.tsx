@@ -649,7 +649,7 @@ export function OverlaysScreen() {
   const [unsaved, setUnsaved] = useState(false);
   const guard = useLeaveGuard(unsaved);
   return (
-    <Page title={t("overlays.title")} back="/studio/live" waitFor={[query]}>
+    <Page title={t("overlays.title")} back="/studio/live">
       {query.isPending ? (
         <PaneSpinner />
       ) : !channelId ? (

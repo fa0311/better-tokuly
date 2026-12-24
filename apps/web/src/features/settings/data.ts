@@ -13,7 +13,6 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { accountClient, api, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { AUTH_CAPABILITIES_KEY } from "#/lib/sign-in-answers";
 import { useGuest } from "#/stores/session";
 
@@ -43,15 +42,13 @@ export const PRIVATE_KEYS = [
   keys.blocked,
 ];
 
-/** What the server offers someone signing in; the forms that ask show once it has said so. */
+/** What the server offers someone signing in; what stands on the forms depends on it. */
 export function useAuthCapabilities() {
-  const capabilities = useQuery({
+  return useQuery({
     queryKey: AUTH_CAPABILITIES_KEY,
     queryFn: () => authClient().getAuthCapabilities({}),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  useHold(capabilities);
-  return capabilities;
 }
 
 /**

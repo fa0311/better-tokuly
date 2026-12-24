@@ -8,6 +8,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -16,7 +17,6 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -80,7 +80,6 @@ function Saved({
   const { t } = useTranslation("engagement");
   const collections = useCollections();
   const collectionName = useCollectionName();
-  useHold(collections);
   const [creating, setCreating] = useState(false);
   const selected = collections.data?.find((collection) =>
     collectionId ? collection.id === collectionId : collection.isDefault,
@@ -93,6 +92,15 @@ function Saved({
         className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1 md:overflow-visible md:px-0"
       >
         {collections.isPending && <Skeleton className="h-10 w-28 shrink-0 md:w-full" />}
+        {collections.isError && !collections.data && (
+          <button
+            type="button"
+            onClick={() => void collections.refetch()}
+            className="flex h-10 w-28 shrink-0 items-center justify-center rounded-full bg-surface text-sm font-black text-ink-soft hover:text-ink md:w-full md:rounded-2xl"
+          >
+            {t("common:actions.retry")}
+          </button>
+        )}
         {collections.data?.map((collection) => {
           const active = selected?.id === collection.id;
           return (
@@ -128,6 +136,7 @@ function Saved({
       </nav>
 
       <section className="min-w-0 max-w-2xl">
+        {collectionId && collections.isLoading && <Held />}
         {selected && !selected.isDefault && (
           <CollectionHeader collection={selected} onDeleted={() => onSelect("")} />
         )}
@@ -295,10 +304,14 @@ function ListSkeleton() {
 function BookmarkList({ collectionId }: { collectionId: string }) {
   const { t } = useTranslation("engagement");
   const query = useBookmarks(collectionId);
-  useHold(query);
   const bookmarks = query.data?.pages.flatMap((page) => page.bookmarks) ?? [];
 
-  if (query.isPending) return <ListSkeleton />;
+  if (query.isPending)
+    return (
+      <Held>
+        <ListSkeleton />
+      </Held>
+    );
   if (query.isError)
     return (
       <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
@@ -385,10 +398,14 @@ function BookmarkRow({
 
 function Reacted() {
   const query = useMyReactions();
-  useHold(query);
   const subjects = query.data?.pages.flatMap((page) => page.subjects) ?? [];
 
-  if (query.isPending) return <ListSkeleton />;
+  if (query.isPending)
+    return (
+      <Held>
+        <ListSkeleton />
+      </Held>
+    );
   if (subjects.length === 0) return <Nothing of="reactions" />;
   return (
     <ul className="mx-auto flex max-w-2xl flex-col gap-4">

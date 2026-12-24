@@ -189,3 +189,25 @@ async fn friends_who_meet_at_the_same_instant_end_up_in_one_gathering() {
     .unwrap();
     assert_eq!(active, 1, "gatherings founded at the same instant were merged, none is left over");
 }
+
+/// The app is closed while its ghost mode is being stored.
+#[tokio::test]
+async fn a_dropped_request_leaves_the_account_usable_and_its_choice_stored() {
+    let ctx = start().await;
+    let aoi = ctx.app.user("aoi").await;
+    ctx.at(&aoi, somewhere()).await;
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("LOCK TABLE geo_ghost_rules IN SHARE MODE").execute(&mut *holder).await.unwrap();
+    let frozen = call(&ctx, &aoi, "LocationService/SetGhostMode", json!({ "mode": "GHOST_MODE_FROZEN" }));
+    assert!(tokio::time::timeout(Duration::from_secs(1), frozen).await.is_err(), "dropped halfway");
+    holder.rollback().await.unwrap();
+
+    let started = Instant::now();
+    let friend = ctx.app.user("friend").await;
+    ctx.befriend(&aoi, &friend).await;
+    let next = json!({ "mode": "GHOST_MODE_BLURRED", "userIds": [friend.id] });
+    call(&ctx, &aoi, "LocationService/SetGhostMode", next).await.expect("not LOCATION_BUSY");
+    assert!(started.elapsed() < Duration::from_secs(6), "nobody waited for a lock nobody holds");
+    let settings = call(&ctx, &aoi, "LocationService/GetGhostSettings", json!({})).await.unwrap();
+    assert_eq!(settings["everyone"]["mode"], "GHOST_MODE_FROZEN", "{settings}");
+}

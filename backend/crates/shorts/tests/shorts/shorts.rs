@@ -608,7 +608,7 @@ async fn covers_are_the_poster_an_uploaded_image_or_a_frame() {
     assert_eq!(edited.cover_kind, CoverKind::COVER_KIND_POSTER);
     assert_eq!(edited.cover.as_option().unwrap().asset_id, video_asset);
     assert!(!assets::is_attached(&ctx.app.core, id(&image)).await.unwrap());
-    assert!(assets::find(&ctx.app.core, id(&image)).await.unwrap().is_some(), "the creator's upload is theirs to keep");
+    assert!(assets::find(&ctx.app.core, id(&image)).await.unwrap().is_none(), "nothing shows it any more");
 
     // A frame is asked for: the poster stands in until it is cut.
     let to_frame = UpdateShortRequest {
@@ -623,7 +623,8 @@ async fn covers_are_the_poster_an_uploaded_image_or_a_frame() {
     assert_eq!(studio.cover_offset_ms, 3500);
     assert_eq!(edited.cover.as_option().unwrap().asset_id, video_asset);
 
-    // And an image again; an edit that names no cover keeps it.
+    // And an image again, uploaded anew; an edit that names no cover keeps it.
+    let image = ctx.asset(&alice, AssetPurpose::ASSET_PURPOSE_THUMBNAIL, AssetKind::ASSET_KIND_IMAGE).await;
     let to_image = UpdateShortRequest {
         short_id: short.id.clone(),
         cover: cover(cover_input::Cover::AssetId(image.clone())),
@@ -1220,7 +1221,8 @@ async fn a_short_goes_with_the_clip_it_was_posted_from() {
     // The channel's owner deleted the clip: the short goes, the media with
     // it once nothing holds it, and its owner is told. Twice at once is once.
     for clip in [clip, reported_clip, her_clip, removed_clip] {
-        assets::detach_holder(&ctx.app.core.db, &format!("live:clip:{clip}")).await.unwrap();
+        let mut conn = ctx.app.core.db.acquire().await.unwrap();
+        assets::detach_holder(&mut conn, &format!("live:clip:{clip}")).await.unwrap();
     }
     let event = || ctx.shorts.handle_event(gone(clip, media, Some(streamer.id), false));
     let (first, second) = tokio::join!(event(), event());
@@ -1237,7 +1239,7 @@ async fn a_short_goes_with_the_clip_it_was_posted_from() {
     assert_eq!(notices().await, 1);
 
     // A reported short stays for the moderators, with its media, as when she
-    // deletes it.
+    // deletes it: kept, and out of everybody else's reach.
     for _ in 0..2 {
         ctx.shorts.handle_event(gone(reported_clip, reported_media, None, false)).await.unwrap();
     }
@@ -1248,7 +1250,8 @@ async fn a_short_goes_with_the_clip_it_was_posted_from() {
         .await
         .unwrap();
     assert_eq!(status, 4);
-    assert!(media_left(reported_media).await);
+    assert!(assets::is_attached(&ctx.app.core, reported_media).await.unwrap());
+    assert!(!media_left(reported_media).await);
     assert_eq!((notices().await, reasons(&reported).await), (2, vec!["source_deleted".to_owned()]));
 
     // A moderator took the clip down, media included: the short goes as one

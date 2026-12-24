@@ -73,10 +73,10 @@ impl Ask {
                 outbound::unindex(&mut *tx, SEARCH_KIND, question_id).await?;
             }
             if has_image {
-                assets::detach_holder(&mut *tx, &question_holder(question_id)).await?;
+                assets::detach_holder(&mut tx, &question_holder(question_id)).await?;
             }
             if has_answer_image {
-                assets::detach_holder(&mut *tx, &answer_holder(question_id)).await?;
+                assets::detach_holder(&mut tx, &answer_holder(question_id)).await?;
             }
         }
         sqlx::query("DELETE FROM ask_questions WHERE owner_id = $1").bind(user_id).execute(&mut *tx).await?;
@@ -107,7 +107,7 @@ impl Ask {
         .fetch_all(&mut *tx)
         .await?;
         for response_id in pictured {
-            assets::detach_holder(&mut *tx, &response_holder(response_id)).await?;
+            assets::detach_holder(&mut tx, &response_holder(response_id)).await?;
         }
         sqlx::query("DELETE FROM ask_prompts WHERE owner_id = $1").bind(user_id).execute(&mut *tx).await?;
         sqlx::query("UPDATE ask_prompt_responses SET sender_id = NULL, signed = false WHERE sender_id = $1")
@@ -245,8 +245,8 @@ impl Ask {
                 self.retract_answer(&mut tx, &question, None).await?;
             }
             // The upload is no longer shown anywhere; let the media domain collect it.
-            assets::detach_holder(&mut *tx, &question_holder(question.id)).await?;
-            assets::detach_holder(&mut *tx, &answer_holder(question.id)).await?;
+            assets::detach_holder(&mut tx, &question_holder(question.id)).await?;
+            assets::detach_holder(&mut tx, &answer_holder(question.id)).await?;
             tx.commit().await?;
             return Ok(());
         }
@@ -334,10 +334,10 @@ impl Ask {
             .await?;
             for (question_id, had_image, had_answer_image) in &gone {
                 if *had_image {
-                    assets::detach_holder(&mut *tx, &question_holder(*question_id)).await?;
+                    assets::detach_holder(&mut tx, &question_holder(*question_id)).await?;
                 }
                 if *had_answer_image {
-                    assets::detach_holder(&mut *tx, &answer_holder(*question_id)).await?;
+                    assets::detach_holder(&mut tx, &answer_holder(*question_id)).await?;
                 }
             }
             let question_ids: Vec<Uuid> = gone.iter().map(|(question_id, ..)| *question_id).collect();
@@ -366,7 +366,7 @@ impl Ask {
             .await?;
             for (response_id, had_image) in &gone {
                 if *had_image {
-                    assets::detach_holder(&mut *tx, &response_holder(*response_id)).await?;
+                    assets::detach_holder(&mut tx, &response_holder(*response_id)).await?;
                 }
             }
             let response_ids: Vec<Uuid> = gone.iter().map(|(response_id, _)| *response_id).collect();

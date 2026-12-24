@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { type Api, fromDate, geo } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import {
@@ -10,9 +11,12 @@ import {
   locationSample,
   mayFallBack,
   NOTHING_DELIVERED,
+  nextReport,
   type OwnPosition,
+  onConnectionBack,
   reportDecision,
   reportSample,
+  retryNow,
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
@@ -183,7 +187,7 @@ export async function refreshAccess(): Promise<void> {
 }
 
 /** The account says yes: the OS asks for "while using the app" first, if it has not yet. */
-export async function turnOn(): Promise<void> {
+export async function turnOn(queryClient: QueryClient): Promise<void> {
   const { userId } = useSharing.getState();
   if (!userId) return;
   const account = api();
@@ -201,7 +205,7 @@ export async function turnOn(): Promise<void> {
   // as the account that was asked, never as one that took over while the prompt was open.
   if (api() !== account) return;
   try {
-    await liftSharingDefault(account.service(geo.LocationService));
+    await liftSharingDefault(account.service(geo.LocationService), queryClient);
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
   }
@@ -355,7 +359,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
         if (last) last.at = now;
         return;
       }
-      const report: LastReport = { at: now, position };
+      const report = nextReport(last, position, now);
       last = report;
       void sendFix(position, userId).then((arrived) => {
         report.arrived = arrived === true;
@@ -391,6 +395,8 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       void currentPosition().then((position) => position && accept(position, true));
     }, HEARTBEAT_MS);
 
+    // The heartbeat sends it, at its next beat.
+    const offBack = onConnectionBack(realtime(), () => last && retryNow(last));
     const appState = AppState.addEventListener("change", (state) =>
       state === "active" ? void watch() : unwatchNow(),
     );
@@ -399,6 +405,7 @@ function useForegroundReporting(userId: string | null, active: boolean, precise:
       live = false;
       unwatchNow();
       clearInterval(heartbeat);
+      offBack();
       appState.remove();
     };
   }, [userId, active, precise]);

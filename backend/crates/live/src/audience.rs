@@ -25,8 +25,9 @@
 //! | Key | Type | Purpose |
 //! |---|---|---|
 //! | `live:watching:<stream>` | sorted set, TTL 10 min | viewers by last heartbeat |
+//! | `live:joined:<stream>` | sorted set, TTL 10 min | the same viewers by when they came (milliseconds): the order of the viewer list, which no heartbeat changes |
 //! | `live:dashboard:<stream>` | marker, TTL 3 heartbeats | the streamer has their dashboard open |
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use tokuly_core::{prelude::*, presence};
 
@@ -37,6 +38,10 @@ pub const MISSED_REPORTS: u32 = 3;
 
 fn watching_key(stream_id: Uuid) -> String {
     format!("live:watching:{stream_id}")
+}
+
+fn joined_key(stream_id: Uuid) -> String {
+    format!("live:joined:{stream_id}")
 }
 
 fn dashboard_key(stream_id: Uuid) -> String {
@@ -79,6 +84,19 @@ pub fn ttl_seconds(report_interval_seconds: u32) -> i64 {
     i64::from(report_interval_seconds * MISSED_REPORTS)
 }
 
+/// Notes a heartbeat, and when the viewer came if they were not in the audience
+/// (never, or longer ago than a heartbeat counts). Answers their previous heartbeat.
+const HEARTBEAT: &str = r#"
+local previous = redis.call('ZSCORE', KEYS[1], ARGV[1])
+if not previous or tonumber(previous) < tonumber(ARGV[3]) or not redis.call('ZSCORE', KEYS[2], ARGV[1]) then
+  redis.call('ZADD', KEYS[2], ARGV[4], ARGV[1])
+end
+redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
+redis.call('EXPIRE', KEYS[1], 600)
+redis.call('EXPIRE', KEYS[2], 600)
+return previous
+"#;
+
 /// Records a heartbeat. Returns the seconds since the viewer's previous
 /// one, or `None` when they were not in the audience (a new viewer).
 pub async fn heartbeat(
@@ -87,24 +105,18 @@ pub async fn heartbeat(
     viewer: &ViewerKey,
     report_interval_seconds: u32,
 ) -> AppResult<Option<i64>> {
-    let key = watching_key(stream_id);
-    let member = viewer.member();
-    let now = now().timestamp();
-    let mut conn = core.cache.conn();
-    let previous: Option<f64> = redis::cmd("ZSCORE").arg(&key).arg(&member).query_async(&mut conn).await?;
-    redis::pipe()
-        .cmd("ZADD")
-        .arg(&key)
-        .arg(now)
-        .arg(&member)
-        .ignore()
-        .cmd("EXPIRE")
-        .arg(&key)
-        .arg(600)
-        .ignore()
-        .query_async::<()>(&mut conn)
-        .await?;
+    let at = now();
+    let now = at.timestamp();
     let ttl = ttl_seconds(report_interval_seconds);
+    let previous: Option<f64> = redis::Script::new(HEARTBEAT)
+        .key(watching_key(stream_id))
+        .key(joined_key(stream_id))
+        .arg(viewer.member())
+        .arg(now)
+        .arg(now - ttl)
+        .arg(at.timestamp_millis())
+        .invoke_async(&mut core.cache.conn())
+        .await?;
     Ok(previous.map(|at| now - at as i64).filter(|elapsed| (0..=ttl).contains(elapsed)))
 }
 
@@ -169,47 +181,88 @@ pub async fn admit_guest(
 
 /// Takes a viewer out of the audience again.
 pub async fn forget(core: &Core, stream_id: Uuid, viewer: &ViewerKey) -> AppResult<()> {
-    redis::cmd("ZREM")
+    let member = viewer.member();
+    redis::pipe()
+        .cmd("ZREM")
         .arg(watching_key(stream_id))
-        .arg(viewer.member())
+        .arg(&member)
+        .ignore()
+        .cmd("ZREM")
+        .arg(joined_key(stream_id))
+        .arg(&member)
+        .ignore()
         .query_async::<()>(&mut core.cache.conn())
         .await?;
     Ok(())
 }
 
+/// Drops whoever stopped reporting from both sets, and counts who is left.
+const COUNT: &str = r#"
+for _, member in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', '(' .. ARGV[1])) do
+  redis.call('ZREM', KEYS[1], member)
+  redis.call('ZREM', KEYS[2], member)
+end
+return redis.call('ZCARD', KEYS[1])
+"#;
+
 /// Viewers whose last heartbeat is recent enough.
 pub async fn heartbeat_count(core: &Core, stream_id: Uuid, report_interval_seconds: u32) -> AppResult<i64> {
-    let key = watching_key(stream_id);
-    let cutoff = now().timestamp() - ttl_seconds(report_interval_seconds);
-    let mut conn = core.cache.conn();
-    redis::cmd("ZREMRANGEBYSCORE").arg(&key).arg("-inf").arg(format!("({cutoff}")).query_async::<()>(&mut conn).await?;
-    Ok(redis::cmd("ZCARD").arg(&key).query_async(&mut conn).await?)
+    Ok(redis::Script::new(COUNT)
+        .key(watching_key(stream_id))
+        .key(joined_key(stream_id))
+        .arg(now().timestamp() - ttl_seconds(report_interval_seconds))
+        .invoke_async(&mut core.cache.conn())
+        .await?)
 }
 
-/// Signed-in viewers in the audience with the time of their last
-/// heartbeat, most recent first.
-pub async fn watching_users(
-    core: &Core,
-    stream_id: Uuid,
-    report_interval_seconds: u32,
-) -> AppResult<Vec<(Uuid, Time)>> {
+/// A signed-in viewer in the audience.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watcher {
+    pub user_id: Uuid,
+    /// When they came, in epoch milliseconds: it stays the same for as long as they keep reporting.
+    pub joined_ms: i64,
+    /// Their last heartbeat.
+    pub last_seen_at: Time,
+}
+
+impl Watcher {
+    /// Their place in the viewer list.
+    pub fn place(&self) -> (i64, Uuid) {
+        (self.joined_ms, self.user_id)
+    }
+}
+
+/// Signed-in viewers in the audience, whoever came first at the start: a place
+/// ([`Watcher::place`]) nobody loses by a heartbeat, so a list read in pages
+/// misses nobody who stays.
+pub async fn watching_users(core: &Core, stream_id: Uuid, report_interval_seconds: u32) -> AppResult<Vec<Watcher>> {
     let cutoff = now().timestamp() - ttl_seconds(report_interval_seconds);
-    let members: Vec<(String, f64)> = redis::cmd("ZRANGE")
+    let (reported, joined): (Vec<(String, f64)>, HashMap<String, f64>) = redis::pipe()
+        .cmd("ZRANGE")
         .arg(watching_key(stream_id))
-        .arg("+inf")
         .arg(cutoff)
+        .arg("+inf")
         .arg("BYSCORE")
-        .arg("REV")
+        .arg("WITHSCORES")
+        .cmd("ZRANGE")
+        .arg(joined_key(stream_id))
+        .arg(0)
+        .arg(-1)
         .arg("WITHSCORES")
         .query_async(&mut core.cache.conn())
         .await?;
-    Ok(members
+    let mut watchers: Vec<Watcher> = reported
         .into_iter()
         .filter_map(|(member, at)| {
-            let id = member.strip_prefix("u:")?.parse().ok()?;
-            Some((id, chrono::DateTime::from_timestamp(at as i64, 0)?))
+            Some(Watcher {
+                user_id: member.strip_prefix("u:")?.parse().ok()?,
+                joined_ms: *joined.get(&member)? as i64,
+                last_seen_at: chrono::DateTime::from_timestamp(at as i64, 0)?,
+            })
         })
-        .collect())
+        .collect();
+    watchers.sort_by_key(Watcher::place);
+    Ok(watchers)
 }
 
 /// The viewer count: the largest of the three sources.
@@ -222,6 +275,7 @@ pub async fn viewers(core: &Core, stream_id: Uuid, media_readers: i64, report_in
 /// Forgets the audience of a stream that is over.
 pub async fn clear(core: &Core, stream_id: Uuid) -> AppResult<()> {
     core.cache.del(&watching_key(stream_id)).await?;
+    core.cache.del(&joined_key(stream_id)).await?;
     core.cache.del(&dashboard_key(stream_id)).await
 }
 

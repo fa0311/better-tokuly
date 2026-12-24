@@ -6,6 +6,7 @@ import { Flame, Inbox, MessagesSquare, Send, Settings, Share2, Sparkles, Vote } 
 import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -55,12 +56,7 @@ export function HubScreen() {
   const prompts = friendPrompts.data?.pages.flatMap((page) => page.prompts).slice(0, 3) ?? [];
 
   return (
-    <Page
-      waitFor={[settings, countsRead, flamesRead, friendPrompts, myBox]}
-      title={t("tile")}
-      wide
-      back="/me"
-    >
+    <Page title={t("tile")} wide back="/me">
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <section className="sticker rounded-card bg-surface p-4" data-testid="my-box">
           <div className="flex items-center gap-2 px-1">
@@ -78,13 +74,13 @@ export function HubScreen() {
             )}
           </div>
           {settings.isPending ? (
-            // The words a new box shows (it starts closed), so the card is as tall as it will be.
-            <>
+            // The words a new box shows (it starts closed): an open one has a question of its own.
+            <Held>
               <Skeleton className="mt-3 border-2 border-transparent px-4 py-3 text-lg leading-snug font-black">
                 💌 {t("settings.promptPlaceholder")}
               </Skeleton>
               <Skeleton className="mt-3 px-1 text-sm font-bold">{t("hub.closedLead")}</Skeleton>
-            </>
+            </Held>
           ) : (
             <>
               <p
@@ -143,7 +139,7 @@ export function HubScreen() {
           </div>
         </section>
 
-        <div>
+        <div className="beside-lg">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <HubTile
               to="/ask/inbox"
@@ -273,7 +269,7 @@ function HubTile({
         </span>
         <span className="min-w-0">
           <span className="block truncate font-black">{label}</span>
-          <span className="block text-xs font-bold text-ink-soft">{lead}</span>
+          <span className="line-clamp-2 min-h-8 text-xs font-bold text-ink-soft">{lead}</span>
         </span>
       </Link>
     </li>

@@ -5,6 +5,7 @@ import { decisionQueries } from "@tokuly/core/decisions";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page } from "#/components/ui/page";
+import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
 import { DecisionRow } from "./decision-row";
@@ -16,10 +17,12 @@ export function DecisionsScreen() {
   const list = useInfiniteQuery(decisionQueries.list(decisionClient));
   const decisions = list.data?.pages.flatMap((page) => page.decisions) ?? [];
   return (
-    <Page title={t("title")} back={{ fallback: "/settings/group/about" }} waitFor={[list]}>
+    <Page title={t("title")} back={{ fallback: "/settings/group/about" }}>
       {list.isLoadingError ? (
         <LoadFailed error={list.error} retry={() => void list.refetch()} />
-      ) : list.isPending ? null : decisions.length === 0 ? (
+      ) : list.isPending ? (
+        <PaneSpinner />
+      ) : decisions.length === 0 ? (
         <EmptyState emoji="🌿" title={t("empty")} body={t("emptyBody")} />
       ) : (
         <>
@@ -49,10 +52,12 @@ export function DecisionScreen({ decisionId }: { decisionId: string }) {
   const { t } = useTranslation("decisions");
   const detail = useQuery(decisionQueries.one(decisionClient, decisionId));
   return (
-    <Page title={t("title")} back={{ fallback: "/decisions" }} waitFor={[detail]}>
+    <Page title={t("title")} back={{ fallback: "/decisions" }}>
       {detail.data ? (
         <DecisionView decision={detail.data} />
-      ) : detail.isPending ? null : isNotFound(detail.error) ? (
+      ) : detail.isPending ? (
+        <PaneSpinner />
+      ) : isNotFound(detail.error) ? (
         <EmptyState
           emoji="🧭"
           title={t("gone")}

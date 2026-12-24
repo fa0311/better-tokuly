@@ -69,6 +69,7 @@ const LABELS: &[(&str, &str, &str)] = &[
     ("note", "ノート", "Notes"),
     ("story", "記憶", "Stories"),
     ("moment", "いまの瞬間", "Moments"),
+    ("vlog", "2秒Vlog", "2-second vlogs"),
     ("video", "動画", "Videos"),
     ("short", "ショート", "Shorts"),
     ("live", "ライブ配信", "Live streams"),

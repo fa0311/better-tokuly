@@ -276,7 +276,7 @@ impl Notes {
         let mut tx = self.core.db.begin().await?;
         // The draft holds the uploads before the note lets go of them, so
         // they are never without a holder.
-        let row = drafts::insert(&mut tx, user_id, &draft, &note.asset_ids).await?;
+        let row = drafts::insert(&mut tx, user_id, &draft, &note.asset_ids, crate::model::redraft_holder).await?;
         let removed = self.delete_notes(&mut tx, &[note.id], RemovalReason::Author, Some(user_id)).await?;
         tx.commit().await?;
         self.announce_removed(removed).await;

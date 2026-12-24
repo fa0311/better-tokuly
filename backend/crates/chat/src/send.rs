@@ -88,7 +88,6 @@ pub(crate) fn message_holder(message_id: Uuid) -> String {
 /// (`tokuly_media::assets`, "Withdrawn assets").
 pub(crate) async fn release_uploads(conn: &mut PgConnection, message_ids: &[Uuid]) -> AppResult<()> {
     let holders: Vec<String> = message_ids.iter().copied().map(message_holder).collect();
-    assets::withdraw(&mut *conn, &holders).await?;
     assets::detach_holders(&mut *conn, &holders).await?;
     Ok(())
 }

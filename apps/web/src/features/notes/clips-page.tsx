@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -67,7 +68,6 @@ export function ClipPage({ clipId }: { clipId: string }) {
     <Page
       title={data?.name ?? t("title")}
       back={own ? "/notes/clips" : "/notes"}
-      waitFor={[clip]}
       actions={
         own && (
           <>
@@ -92,7 +92,9 @@ export function ClipPage({ clipId }: { clipId: string }) {
       }
     >
       {!data ? (
-        <Skeleton className="h-24 rounded-card" />
+        <Held>
+          <Skeleton className="h-24 rounded-card" />
+        </Held>
       ) : (
         <section className="sticker rounded-card bg-surface p-4">
           <h2 className="text-xl font-black">{data.name}</h2>

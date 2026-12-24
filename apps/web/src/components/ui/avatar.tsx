@@ -46,7 +46,8 @@ export function Avatar({ size = "md", outlined, online, className, ...who }: Ava
   const picked = user?.deleted ? undefined : pictureUrl(user?.image, PIXELS[size]);
   const url = picked === failed ? undefined : picked;
   return (
-    <span className={cn("relative inline-block shrink-0", className)}>
+    // `align-top`: the height of the line around it does not hang on the letter in it.
+    <span className={cn("relative inline-block shrink-0 align-top", className)}>
       <span
         className={cn(
           "grid place-items-center overflow-hidden font-black",

@@ -16,10 +16,10 @@ import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
 
@@ -75,10 +75,14 @@ export function StudyingFriends() {
     queryKey: schoolKeys.studying,
     queryFn: async () => (await studyClient().listStudyingFriends({})).friends,
   });
-  useHold(read);
   const { data, isPending } = read;
   const now = useNow(30_000);
-  if (isPending) return <RowsSkeleton rows={2} />;
+  if (isPending)
+    return (
+      <Held>
+        <RowsSkeleton rows={2} />
+      </Held>
+    );
   const friends = data ?? [];
   if (friends.length === 0)
     return (
@@ -156,7 +160,6 @@ export function Ranking() {
     queryKey: schoolKeys.ranking(anchor),
     queryFn: () => studyClient().getStudyRanking({ anchorDate: anchor }),
   });
-  useHold(week);
   const { data, isPending } = week;
   const join = useMutation({
     mutationFn: () => settingsClient().updateSchoolSettings({ joinRanking: true }),
@@ -166,7 +169,12 @@ export function Ranking() {
     },
     onError: toastError,
   });
-  if (isPending || !data) return <Skeleton className="h-32" />;
+  if (isPending || !data)
+    return (
+      <Held>
+        <Skeleton className="h-32" />
+      </Held>
+    );
 
   if (!data.joined) {
     return (

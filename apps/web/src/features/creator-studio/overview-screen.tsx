@@ -5,6 +5,7 @@ import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
@@ -64,9 +65,11 @@ export function StudioOverview() {
   const channelId = channel?.summary?.id;
   if (!query.isPending && !query.isError && !channelId) return <StudioWelcome />;
   return (
-    <StudioPage waitFor={[query]}>
+    <StudioPage>
       {query.isPending ? (
-        <Skeleton className="h-80 rounded-card" />
+        <Held>
+          <Skeleton className="h-80 rounded-card" />
+        </Held>
       ) : query.isError ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
       ) : channel && channelId ? (
@@ -148,22 +151,8 @@ function RecentWork({ channelId }: { channelId: string }) {
           { value: "upcoming", label: t("studio.overview.filters.upcoming") },
         ]}
       />
-      {failed.length > 0 && (
-        <div
-          className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
-          role="status"
-        >
-          <span className="min-w-0 flex-1">{t("studio.overview.error")}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void Promise.all(failed.map((query) => query.refetch()))}
-          >
-            {t("common:actions.retry")}
-          </Button>
-        </div>
-      )}
-      {loading && items.length === 0 ? (
+      {/* One list by date out of three reads: it is drawn once all three have answered. */}
+      {loading ? (
         <Skeleton className="h-44 rounded-card" />
       ) : items.length > 0 ? (
         <ul className="divide-y-2 divide-line overflow-hidden rounded-card bg-surface">
@@ -178,6 +167,21 @@ function RecentWork({ channelId }: { channelId: string }) {
           <EmptyState emoji="🎬" title={t("studio.overview.emptyFiltered")} />
         )
       ) : null}
+      {!loading && failed.length > 0 && (
+        <div
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
+          role="status"
+        >
+          <span className="min-w-0 flex-1">{t("studio.overview.error")}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void Promise.all(failed.map((query) => query.refetch()))}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

@@ -3,9 +3,9 @@ import type { spaces } from "@tokuly/api";
 import { Mic } from "lucide-react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendsInRooms } from "./api";
 
@@ -57,7 +57,7 @@ export interface HangoutPresenceProps {
 export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
   const { t } = useTranslation("spaces");
   const inRooms = useFriendsInRooms();
-  useHold(inRooms);
+  if (inRooms.isLoading) return <Held />;
   const friend = inRooms.data?.find((entry) => entry.user?.id === userId);
   if (!friend) return null;
   return (
@@ -88,7 +88,7 @@ export function HangoutPresence({ userId, className }: HangoutPresenceProps) {
 export function FriendsInRoomsStrip({ className }: { className?: string }) {
   const { t } = useTranslation("spaces");
   const inRooms = useFriendsInRooms();
-  useHold(inRooms);
+  if (inRooms.isLoading) return <Held />;
   const friends = inRooms.data ?? [];
   if (friends.length === 0) return null;
   return (

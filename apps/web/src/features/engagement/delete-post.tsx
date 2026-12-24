@@ -2,13 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { DELETING, type DeletablePost } from "@tokuly/core/actions";
 import { dropSubject } from "@tokuly/core/happenings";
 import type { PostRef } from "@tokuly/core/map";
-import { removeMoment } from "@tokuly/core/moments";
+import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
 import { removeStory } from "@tokuly/core/stories";
 import { removeVideoEverywhere } from "@tokuly/core/video";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { momentClient } from "#/features/moments/api";
+import { momentClient, vlogClient } from "#/features/moments/api";
 import { deleteNote } from "#/features/notes/actions";
 import { shortClient } from "#/features/shorts/api";
 import { storyClient } from "#/features/stories/api";
@@ -42,6 +42,10 @@ export function DeletePostDialog({
         case "moment":
           await momentClient().deleteMoment({ momentId: id });
           removeMoment(queryClient, id);
+          break;
+        case "vlog":
+          await vlogClient().deleteVlog({ vlogId: id });
+          vlogsChanged(queryClient, id);
           break;
         case "short":
           await shortClient().deleteShort({ shortId: id });

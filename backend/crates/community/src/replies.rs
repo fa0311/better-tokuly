@@ -448,7 +448,7 @@ impl Community {
 
     /// Takes a reply out of view inside `tx`. False when it was gone
     /// already. Like a removed thread it keeps its content and uploads for
-    /// the retention period.
+    /// the retention period, the uploads off their public addresses.
     pub(crate) async fn remove_reply(&self, tx: &mut Transaction<'_, Postgres>, reply: &ReplyRow) -> AppResult<bool> {
         let removed: Option<i32> = sqlx::query_scalar(
             "UPDATE community_replies SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING state",
@@ -460,6 +460,7 @@ impl Community {
         if was == state::VISIBLE {
             count_reply(tx, reply.thread_id, -1).await?;
         }
+        assets::withdraw(tx, &[reply_holder(reply.id)]).await?;
         Ok(true)
     }
 
@@ -480,6 +481,17 @@ impl Community {
             sqlx::query_as(concat!(reply_select!(), "WHERE r.id = $1")).bind(reply_id).fetch_one(&mut **tx).await?;
         if was == state::VISIBLE {
             count_reply(tx, reply.thread_id, 1).await?;
+        }
+        // Not where what it is in went meanwhile.
+        let in_place: bool = sqlx::query_scalar(
+            "SELECT t.deleted_at IS NULL AND c.deleted_at IS NULL
+             FROM community_threads t JOIN communities c ON c.id = t.community_id WHERE t.id = $1",
+        )
+        .bind(reply.thread_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if in_place {
+            assets::show_again(tx, &[reply_holder(reply.id)]).await?;
         }
         Ok(Some(reply))
     }

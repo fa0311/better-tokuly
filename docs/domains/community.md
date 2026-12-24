@@ -1,6 +1,6 @@
 # community — コミュニティ
 
-Crate `tokuly-community`, migration `2300_community.sql`, API `tokuly.community.v1` (`CommunityService`,
+Crate `tokuly-community`, migrations `2300_community.sql` to `2305_community_withdrawn_uploads.sql`, API `tokuly.community.v1` (`CommunityService`,
 `CommunityBoardService`, `CommunityModerationService`, `CommunityEventService`, `CommunityDiscoveryService`),
 realtime `CommunityEvent`. Depends on `identity`, `social` (friends, blocks), `media` (icons, banners, post images,
 event covers) and `stamp` (stamps in posts).
@@ -82,14 +82,16 @@ Deleting, rewording, deleting a channel or closing the community is not a way to
 anyone acted on it.
 
 - A removed thread, reply or event **keeps its content and uploads** for the retention, counted from the removal (a
-  closed community: from the closing), never from when it was written. Members do not see it.
+  closed community: from the closing), never from when it was written. Members do not see it. The uploads leave their
+  public addresses at once, those of a deleted channel or a closed community with the job `community.sweep`
+  ([withdrawn](media.md#withdrawn-assets)): only a moderation case shows them from then on.
 - It **stays reportable**: the subject keeps resolving for whoever could read it, with a neutral title, no image and
   `interactions_enabled` false.
 - **Edits keep history** (`community_revisions`): every rewording of a thread, reply or event stores the replaced
   version. A post or event can be reworded a bounded number of times (`TOO_MANY_EDITS`), so the original is never
   dropped. A rename of a community records the old name, handle and description in the moderation log.
 - The staff and site moderation read all of it through `CommunityModerationService.GetContentHistory`; authors of
-  anonymous posts stay pseudonyms. A closed community has no staff: only site moderation reads what was in it.
+  anonymous posts stay pseudonyms, and removed content comes without its pictures. A closed community has no staff: only site moderation reads what was in it.
 - After the retention, maintenance (`Community::purge_removed`) blanks the content, releases uploads and drops
   history, votes, follows and report marks; rows stay as tombstones (counters, numbering). A closed community is
   deleted altogether once its content is purged.
@@ -231,7 +233,7 @@ threads. Notifications about posts in anonymous channels carry the pseudonym in 
 - Job `community.announce` (`AnnounceJob`): fans an announcement out in chunks; the cursor is stored on the thread, so
   retries and duplicate jobs continue instead of repeating. The first is queued in the transaction that announces.
 - Job `community.sweep` (`SweepJob`): the search documents of a community's threads after a community or channel was
-  deleted or a community changed visibility; queued in the transaction that did it.
+  deleted or a community changed visibility, and the uploads of what was deleted, off their public addresses; queued in the transaction that did it.
 - Timers: hot scores (`community.hot`, `TOKULY_COMMUNITY_HOT_INTERVAL_SECONDS`; threads active in the last 30 days, older ones drop to
   0), trend scores (`community.trends`, `TOKULY_COMMUNITY_TREND_INTERVAL_SECONDS`; recent joins, threads and replies weighed against
   member count), event reminders (`community.reminders`, every minute), maintenance (`community.maintenance`, every 10

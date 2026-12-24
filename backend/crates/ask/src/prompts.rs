@@ -668,7 +668,7 @@ impl Ask {
         .fetch_all(&mut *tx)
         .await?;
         for response_id in pictured {
-            assets::detach_holder(&mut *tx, &response_holder(response_id)).await?;
+            assets::detach_holder(&mut tx, &response_holder(response_id)).await?;
         }
         tx.commit().await?;
         Ok(())

@@ -686,7 +686,7 @@ pub async fn delete(
 ) -> AppResult<()> {
     sqlx::query("DELETE FROM emojis WHERE id = $1").bind(emoji.id).execute(&mut **tx).await?;
     outbound::subject_deleted(&mut **tx, SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, emoji.id).await?;
-    assets::detach_holder(&mut **tx, &holder(emoji.id)).await?;
+    assets::detach_holder(tx, &holder(emoji.id)).await?;
     if emoji.is_approved() {
         left_catalog(tx, fx, emoji, because, actor_id).await?;
     }
@@ -773,9 +773,7 @@ pub async fn edit(
     .map_err(|e| name_taken(e.into()))?;
 
     if let Some(picture) = &picture {
-        let holder = holder(emoji.id);
-        assets::detach(&mut **tx, emoji.asset_id, &holder).await?;
-        assets::attach(&mut **tx, updated.asset_id, &holder, picture.shown).await?;
+        assets::replace(tx, &holder(emoji.id), &[updated.asset_id], picture.shown).await?;
     }
     let renamed = updated.name != emoji.name;
     if renamed && matches!(updated.state, state::APPROVED | state::DISABLED) {

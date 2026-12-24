@@ -15,6 +15,7 @@ function custom(name: string, fields: Partial<CatalogEmoji> = {}): CatalogEmoji 
     sensitive: false,
     localOnly: false,
     addedAt: 0,
+    ratio: 1,
     ...fields,
   };
 }

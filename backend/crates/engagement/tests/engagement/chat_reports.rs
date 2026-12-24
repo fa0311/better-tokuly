@@ -39,8 +39,7 @@ struct Evidence;
 #[async_trait::async_trait]
 impl ReportEvidence for Evidence {
     async fn hold(&self, conn: &mut PgConnection, kind: SubjectType, id: Uuid, holder: &str) -> AppResult<()> {
-        assert_eq!(kind, SubjectType::SUBJECT_TYPE_CHAT_MESSAGE);
-        tokuly_chat::hold_message_media(conn, id, holder).await.map(drop)
+        assets::keep_shown_by(conn, kind, id, holder).await.map(drop)
     }
 
     async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()> {
@@ -326,7 +325,8 @@ async fn a_report_that_is_first_keeps_what_the_job_then_erases() {
     let holder = report_holder(Uuid::now_v7());
     let mut tx = s.app.core.db.begin().await.unwrap();
     let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
-    s.app.core.subjects.hold_for_report(&mut tx, kind, s.id(), &holder).await.unwrap();
+    s.app.core.subjects.lock_for_report(&mut tx, kind, s.id()).await.unwrap();
+    assert_eq!(assets::keep_shown_by(&mut tx, kind, s.id(), &holder).await.unwrap(), 1);
     let chat = s.domains.chat.clone();
     let erasing = tokio::spawn(async move { chat.disappear().await });
     s.until_someone_waits().await;
@@ -347,7 +347,7 @@ async fn a_report_that_comes_second_is_told_that_the_message_is_gone() {
     let mut tx = s.app.core.db.begin().await.unwrap();
     // What the job does, in its order, stopped before it commits.
     sqlx::query("SELECT 1 FROM chat_messages WHERE id = $1 FOR UPDATE").bind(s.id()).execute(&mut *tx).await.unwrap();
-    assets::detach_holder(&mut *tx, &format!("chat:message:{}", s.message_id)).await.unwrap();
+    assets::detach_holder(&mut tx, &format!("chat:message:{}", s.message_id)).await.unwrap();
     sqlx::query("DELETE FROM chat_messages WHERE id = $1").bind(s.id()).execute(&mut *tx).await.unwrap();
     let (told, ()) = tokio::join!(try_report(&s.app, &s.hanako, &s.message_id), async {
         s.until_someone_waits().await;

@@ -44,7 +44,7 @@ export function mapSubject(query: Readonly<Record<string, unknown>>): MapSubject
 }
 
 /** The kinds of post, as an address tells them apart. */
-export const POST_KINDS = ["note", "short", "video", "stream", "story", "moment"] as const;
+export const POST_KINDS = ["note", "short", "video", "stream", "story", "moment", "vlog"] as const;
 export type PostKind = (typeof POST_KINDS)[number];
 
 export interface PostRef {

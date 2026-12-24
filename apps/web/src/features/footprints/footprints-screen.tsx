@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { nameOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useMap } from "#/features/map";
@@ -112,7 +113,6 @@ function MyFootprints() {
       title={t("common:nav.map")}
       section="map"
       wide
-      waitFor={[stats, location, recap]}
       actions={
         <Button
           variant="secondary"
@@ -128,7 +128,9 @@ function MyFootprints() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
         <div className="lg:col-start-2">
           {stats.isPending ? (
-            <Skeleton className="h-44" />
+            <Held>
+              <Skeleton className="h-44" />
+            </Held>
           ) : total === 0 ? (
             <div className="sticker rounded-card bg-surface">
               <Nothing of="footprints" />
@@ -182,7 +184,7 @@ function MyFootprints() {
           )}
         </div>
 
-        <div className="lg:sticky lg:top-20 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <div className="beside-lg lg:sticky lg:top-20 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {mapReady ? (
             <FootprintMap
               center={start.center}
@@ -198,6 +200,7 @@ function MyFootprints() {
         </div>
 
         <div className="flex flex-col gap-5 lg:col-start-2">
+          {recap.isLoading && <Held />}
           {recap.data && <RecapTeaser recap={recap.data} onOpen={() => setRecapOpen(true)} />}
           <RegionList stats={regions} coach onPick={setBoardRegion} />
           <Leaderboard
@@ -307,12 +310,7 @@ function FriendFootprints({ userId }: { userId: string }) {
   };
 
   return (
-    <Page
-      title={name ? t("friend.title", { name }) : t("title")}
-      back="/footprints"
-      wide
-      waitFor={[profile, stats, probe]}
-    >
+    <Page title={name ? t("friend.title", { name }) : t("title")} back="/footprints" wide>
       {pending ? (
         <Skeleton className="h-64" />
       ) : gone ? (

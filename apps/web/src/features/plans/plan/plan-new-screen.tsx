@@ -14,7 +14,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { Held } from "#/components/ui/held";
 import { Page } from "#/components/ui/page";
+import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { noteMade } from "#/features/engagement/next-step";
 import { api } from "#/lib/api";
@@ -94,7 +96,13 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
   };
 
   return (
-    <Page title={t("plan.newTitle")} back="/plans" waitFor={[friends, place, people]}>
+    <Page title={t("plan.newTitle")} back="/plans">
+      {/* What it starts with: a form does not change its answers under the person's hands. */}
+      {(friends.isLoading || place.isLoading || people.isLoading) && (
+        <Held>
+          <PaneSpinner />
+        </Held>
+      )}
       <form.AppForm>
         <form.Form className="flex flex-col gap-6">
           {placeLeftOut && (

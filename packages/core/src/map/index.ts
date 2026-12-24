@@ -96,7 +96,7 @@ export {
   type MapWords,
   tripDestinationName,
 } from "./news";
-export { postedPlaceQuery, postedPlaceRefusal } from "./posted-place";
+export { postedPlaceQuery, postedPlaceRefusal, postedPlaceStartsOff } from "./posted-place";
 export {
   awaitsAnswer,
   type Delivery,
@@ -110,12 +110,15 @@ export {
   MOVED_METERS,
   mayFallBack,
   NOTHING_DELIVERED,
+  nextReport,
   nextSequence,
   type OwnPosition,
+  onConnectionBack,
   type ReportCadence,
   type ReportDecision,
   reportDecision,
   reportSample,
+  retryNow,
   type SampleContext,
   skippedSuffices,
   withReport,

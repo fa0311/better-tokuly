@@ -12,6 +12,7 @@ const KIND_EMOJI: [prefix: string, emoji: string][] = [
   ["video", "🎬"],
   ["short", "⚡"],
   ["moment", "⚡"],
+  ["vlog", "🎞️"],
   ["live", "🔴"],
   ["clip", "✂️"],
   ["playlist", "🎶"],

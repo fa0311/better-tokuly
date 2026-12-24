@@ -152,14 +152,13 @@ impl Feed {
         // One fetch per source at a time (the scheduler and a manual refresh may race).
         let lock = format!("feed:news:fetching:{source_id}");
         let lock_ttl = Duration::from_secs(self.cfg.news_fetch_timeout_seconds + 60);
-        if !self.core.cache.set_nx(&lock, "1", lock_ttl).await? {
-            return Ok(RefreshOutcome::Busy);
-        }
-        let outcome = self.refresh_locked(&source).await;
-        if let Err(error) = self.core.cache.del(&lock).await {
-            tracing::warn!(source = %source_id, %error, "could not release a news fetch lock");
-        }
-        outcome
+        let feed = self.clone();
+        let outcome = self
+            .core
+            .cache
+            .locked(lock, lock_ttl, Duration::ZERO, move |_| async move { feed.refresh_locked(&source).await })
+            .await?;
+        Ok(outcome.unwrap_or(RefreshOutcome::Busy))
     }
 
     async fn refresh_locked(&self, source: &SourceRow) -> AppResult<RefreshOutcome> {

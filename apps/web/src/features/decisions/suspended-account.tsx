@@ -3,6 +3,7 @@ import { decisionQueries, isSuspension } from "@tokuly/core/decisions";
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,14 +31,16 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
   const others = decisions.filter((decision) => decision !== open);
 
   return (
-    <AuthLayout waitFor={[list]} title={t("suspended.title")} lead={t("suspended.lead")}>
+    <AuthLayout title={t("suspended.title")} lead={t("suspended.lead")}>
       <div data-testid="suspended-account" className="flex flex-col gap-6">
         {open ? (
           <DecisionView key={open.id} decision={open} appealToken={appealToken} />
         ) : list.isLoadingError ? (
           <LoadFailed namespace="decisions" error={list.error} retry={() => void list.refetch()} />
+        ) : list.isPending ? (
+          <Held />
         ) : (
-          !list.isPending && <p className="text-sm leading-relaxed">{t("suspended.none")}</p>
+          <p className="text-sm leading-relaxed">{t("suspended.none")}</p>
         )}
         {others.length > 0 && (
           <section aria-label={t("suspended.others")} className="flex flex-col gap-2">

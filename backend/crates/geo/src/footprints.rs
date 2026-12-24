@@ -33,42 +33,13 @@ const RECAP_CELLS: i64 = 5000;
 const NOBODY: i32 = Audience::AUDIENCE_NOBODY as i32;
 const EVERYONE: i32 = Audience::AUDIENCE_EVERYONE as i32;
 
-/// A user's footprint totals at one moment. A ghost rule keeps the one from
-/// the moment it began: it is what the viewers of that rule go on seeing.
-#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-pub(crate) struct FootprintSnapshot {
+/// A user's footprint totals.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct FootprintTotals {
     pub cells: i64,
     pub km2: f64,
     /// `(region ID, cells, km²)` per country and subdivision.
     pub regions: Vec<(String, i64, f64)>,
-}
-
-impl FootprintSnapshot {
-    /// Cells and area in a region (`None` = the world).
-    fn in_region(&self, region_id: Option<&str>) -> (i64, f64) {
-        match region_id {
-            None => (self.cells, self.km2),
-            Some(id) => self
-                .regions
-                .iter()
-                .find(|(region, _, _)| region == id)
-                .map_or((0, 0.0), |(_, cells, km2)| (*cells, *km2)),
-        }
-    }
-}
-
-/// Whose footprints a request is about, and how much of them the caller gets.
-struct FootprintSight {
-    owner: Uuid,
-    /// The owner's `footprints_visible_to` includes the caller (or it is the caller).
-    allowed: bool,
-    /// Set when the caller does not see the owner precisely: the moment
-    /// their view of the footprints stopped, and the ghost rule row holding
-    /// the totals of that moment.
-    as_of: Option<(DateTime<Utc>, Uuid)>,
-    /// The caller is the owner: their unshared imports count too (no one
-    /// else ever gets them).
-    own: bool,
 }
 
 /// What uncovering cells changed.
@@ -276,12 +247,8 @@ impl Geo {
                     if news {
                         let (title, body) = new_region_copy(region);
                         // Where someone has just been for the first time is where
-                        // they are: friends' feeds get it only if every friend
-                        // sees the precise pin right now (an activity entry
-                        // cannot be withheld from some friends only).
-                        let sees = visibility::Audience::of(owner, Utc::now());
-                        let everyone_sees = sees.is_all_friends();
-                        let audience = if owner.privacy.footprints_audience == NOBODY || !everyone_sees {
+                        // they are: friends have it while they see the pin.
+                        let audience = if owner.privacy.footprints_audience == NOBODY {
                             ActivityAudience::Private
                         } else {
                             ActivityAudience::Friends
@@ -294,7 +261,7 @@ impl Geo {
                                     visit_id: None,
                                     point: region.center,
                                     place: None,
-                                    audience: sees,
+                                    automatic: true,
                                     at: Utc::now(),
                                 },
                                 owner.trip.as_ref(),
@@ -303,6 +270,7 @@ impl Geo {
                         let entry = ActivityEntry::new(user_id, "geo.new_region", audience, title.clone())
                             .path("/footprints")
                             .happened_at(Some(where_id))
+                            .needing_where()
                             // `region_code` and `region_name` are what the feed's recaps read.
                             .data(serde_json::json!({
                                 "region_id": region.id,
@@ -397,136 +365,57 @@ impl Geo {
             .bind(total_km2)
             .execute(&mut **tx)
             .await?;
-        // What ghost rules keep showing must not include what was deleted either.
-        let rules: Vec<(Uuid, DateTime<Utc>)> = sqlx::query_as(
-            "SELECT viewer_id, hidden_since FROM geo_ghost_rules WHERE owner_id = $1 AND footprint IS NOT NULL",
-        )
-        .bind(user_id)
-        .fetch_all(&mut **tx)
-        .await?;
-        for (viewer_id, hidden_since) in rules {
-            let snapshot = self.footprint_snapshot(tx, user_id, Some(hidden_since)).await?;
-            sqlx::query("UPDATE geo_ghost_rules SET footprint = $3 WHERE owner_id = $1 AND viewer_id = $2")
-                .bind(user_id)
-                .bind(viewer_id)
-                .bind(sqlx::types::Json(snapshot))
-                .execute(&mut **tx)
-                .await?;
-        }
         Ok(())
     }
 
-    /// The footprint totals of a user: as they stand (`cutoff` = `None`), or
-    /// counting only what was uncovered up to `cutoff`.
-    pub(crate) async fn footprint_snapshot(
-        &self,
-        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-        user_id: Uuid,
-        cutoff: Option<DateTime<Utc>>,
-    ) -> AppResult<FootprintSnapshot> {
-        let Some(cutoff) = cutoff else {
-            let (cells, km2): (i64, f64) =
-                sqlx::query_as("SELECT cell_count, explored_km2 FROM geo_users WHERE user_id = $1")
-                    .bind(user_id)
-                    .fetch_optional(&mut **tx)
-                    .await?
-                    .unwrap_or((0, 0.0));
-            let regions: Vec<(String, i64, f64)> = sqlx::query_as(
-                "SELECT region_id, cell_count, explored_km2 FROM geo_region_stats WHERE user_id = $1 ORDER BY region_id",
-            )
-            .bind(user_id)
-            .fetch_all(&mut **tx)
-            .await?;
-            return Ok(FootprintSnapshot { cells, km2, regions });
-        };
-        let cells: Vec<(i64, String, String)> = sqlx::query_as(
-            "SELECT cell, country_id, admin1_id FROM geo_cells WHERE user_id = $1 AND res = 9 AND uncovered_at <= $2 ORDER BY cell",
+    /// The footprint totals of a user, for the user (`own`) with their
+    /// unshared imports, which nobody else ever gets.
+    async fn footprint_totals(&self, user_id: Uuid, own: bool) -> AppResult<FootprintTotals> {
+        let mut tx = self.core.db.begin().await?;
+        let (cells, km2): (i64, f64) =
+            sqlx::query_as("SELECT cell_count, explored_km2 FROM geo_users WHERE user_id = $1")
+                .bind(user_id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .unwrap_or((0, 0.0));
+        let regions: Vec<(String, i64, f64)> = sqlx::query_as(
+            "SELECT region_id, cell_count, explored_km2 FROM geo_region_stats WHERE user_id = $1 ORDER BY region_id",
         )
         .bind(user_id)
-        .bind(cutoff)
-        .fetch_all(&mut **tx)
+        .fetch_all(&mut *tx)
         .await?;
-        let mut snapshot = FootprintSnapshot::default();
-        let mut per_region: BTreeMap<String, (i64, f64)> = BTreeMap::new();
-        for (cell, country_id, admin1_id) in cells {
-            let Some(cell) = math::cell_from_db(cell) else { continue };
-            let km2 = cell.area_km2();
-            snapshot.cells += 1;
-            snapshot.km2 += km2;
-            for id in [country_id, admin1_id] {
-                if !id.is_empty() {
-                    let entry = per_region.entry(id).or_default();
-                    entry.0 += 1;
-                    entry.1 += km2;
-                }
-            }
-        }
-        snapshot.regions = per_region.into_iter().map(|(id, (cells, km2))| (id, cells, km2)).collect();
-        Ok(snapshot)
-    }
-
-    /// The footprint totals of `sight.owner` as the caller gets them: live,
-    /// or — when the caller does not see the owner precisely — the totals of
-    /// the moment that stopped. Nothing the owner uncovers afterwards moves
-    /// them.
-    async fn footprint_totals(&self, sight: &FootprintSight) -> AppResult<FootprintSnapshot> {
-        let mut tx = self.core.db.begin().await?;
-        let snapshot = match sight.as_of {
-            None => self.footprint_snapshot(&mut tx, sight.owner, None).await?,
-            Some((cutoff, rule_row)) => {
-                let kept: Option<Option<sqlx::types::Json<FootprintSnapshot>>> =
-                    sqlx::query_scalar("SELECT footprint FROM geo_ghost_rules WHERE owner_id = $1 AND viewer_id = $2")
-                        .bind(sight.owner)
-                        .bind(rule_row)
-                        .fetch_optional(&mut *tx)
-                        .await?;
-                match kept.flatten() {
-                    Some(snapshot) => snapshot.0,
-                    None => self.footprint_snapshot(&mut tx, sight.owner, Some(cutoff)).await?,
-                }
-            }
-        };
         tx.commit().await?;
-        let mut snapshot = snapshot;
-        if sight.own {
-            self.own_import_totals(sight.owner, &mut snapshot).await?;
+        let mut totals = FootprintTotals { cells, km2, regions };
+        if own {
+            self.own_import_totals(user_id, &mut totals).await?;
         }
-        Ok(snapshot)
+        Ok(totals)
     }
 
-    /// How `viewer` sees the footprints of `owner` (the two differ, and the
-    /// owner's context is at hand).
-    async fn footprint_sight(&self, viewer: Option<Uuid>, owner: Uuid, ctx: &OwnerCtx) -> AppResult<FootprintSight> {
-        let allowed =
-            tokuly_social::reach::may(&self.core, viewer, owner, tokuly_social::reach::Action::SeeFootprints).await?;
+    /// Whether `viewer` (`None`: signed out) sees the footprints of somebody
+    /// else, whose context is at hand: they are in the audience the owner
+    /// chose, and see the owner on the map now. Whoever is no friend has no
+    /// pin; for them the owner must hide from nobody, or a friend who is shut
+    /// out would only have to sign out.
+    async fn sees_footprints(&self, viewer: Option<Uuid>, owner: Uuid, ctx: &OwnerCtx) -> AppResult<bool> {
+        if !tokuly_social::reach::may(&self.core, viewer, owner, tokuly_social::reach::Action::SeeFootprints).await? {
+            return Ok(false);
+        }
         let now = Utc::now();
-        let friend = match viewer {
-            Some(viewer) => graph::are_friends(&self.core, owner, viewer).await?,
-            None => false,
-        };
-        // A friend is under the rule that applies to them. Anyone else
-        // (strangers, signed-out visitors: whoever "everyone" lets in) gets
-        // footprints as of the last moment every friend saw the owner
-        // precisely: while the owner hides from anyone, the public view must
-        // not be a way around it for a friend who signs out or uses a second
-        // account.
-        let as_of = match viewer {
-            Some(viewer) if friend && ctx.sos_for(viewer) => None,
-            Some(viewer) if friend => ctx.ghost.applied(viewer, now.timestamp_millis()),
-            _ => ctx.ghost.longest_hidden(now.timestamp_millis()),
-        }
-        .filter(|(rule, _)| rule.mode != GhostMode::GHOST_MODE_PRECISE as i32)
-        .map(|(rule, row)| (DateTime::from_timestamp_millis(rule.hidden_since_ms).unwrap_or(now), row));
-        Ok(FootprintSight { owner, allowed, as_of, own: false })
+        Ok(match viewer {
+            Some(viewer) if graph::are_friends(&self.core, owner, viewer).await? => {
+                visibility::sees_precisely(ctx, viewer, now)
+            }
+            _ => ctx.active && !ctx.ghost.hides_from_anyone(now.timestamp_millis()),
+        })
     }
 
-    /// Resolves whose footprints a request is about and what the caller may
-    /// see of them. Someone else's are shown only to the audience they chose
-    /// (`FOOTPRINTS_PRIVATE` otherwise).
-    async fn footprint_owner(&self, viewer: Uuid, user_id: &str) -> AppResult<FootprintSight> {
+    /// Whose footprints a request is about. Someone else's are refused to
+    /// whoever does not see them (`FOOTPRINTS_PRIVATE`).
+    async fn footprint_owner(&self, viewer: Uuid, user_id: &str) -> AppResult<Uuid> {
         let owner = parse_opt_id(user_id)?.unwrap_or(viewer);
         if owner == viewer {
-            return Ok(FootprintSight { owner, allowed: true, as_of: None, own: true });
+            return Ok(owner);
         }
         let ctx = self.ctx_of(owner).await?;
         ensure!(
@@ -535,33 +424,18 @@ impl Geo {
             "USER_NOT_FOUND",
             "user not found"
         );
-        let sight = self.footprint_sight(Some(viewer), owner, &ctx).await?;
-        ensure!(sight.allowed, denied, "FOOTPRINTS_PRIVATE", "this scratch map is not shown to you");
-        Ok(sight)
+        ensure!(
+            self.sees_footprints(Some(viewer), owner, &ctx).await?,
+            denied,
+            "FOOTPRINTS_PRIVATE",
+            "this scratch map is not shown to you"
+        );
+        Ok(owner)
     }
 
-    /// The friends of `viewer` who hide from someone right now, with the
-    /// footprint totals `viewer` gets for each: live if `viewer` sees them
-    /// precisely, else the totals they left `viewer` with. (They are ranked
-    /// from here; the ranking queries leave out everyone who hides from
-    /// anyone, because one number cannot be right for all who ask.)
-    async fn held_back(&self, viewer: Uuid, friends: &[Uuid]) -> AppResult<HashMap<Uuid, FootprintSnapshot>> {
-        let contexts = self.ctx_many(friends).await?;
-        let now_ms = Utc::now().timestamp_millis();
-        let mut out = HashMap::new();
-        for friend in friends {
-            let Some(ctx) = contexts.get(friend) else { continue };
-            if ctx.ghost.longest_hidden(now_ms).is_some() {
-                let sight = self.footprint_sight(Some(viewer), *friend, ctx).await?;
-                out.insert(*friend, self.footprint_totals(&sight).await?);
-            }
-        }
-        Ok(out)
-    }
-
-    /// The friends of `user_id` who show them their footprints.
+    /// The friends whose footprints `user_id` sees now.
     async fn footprint_friends(&self, user_id: Uuid) -> AppResult<Vec<Uuid>> {
-        let friends = graph::friend_ids(&self.core, user_id).await?;
+        let friends = self.precise_friends(user_id).await?;
         if friends.is_empty() {
             return Ok(friends);
         }
@@ -576,21 +450,14 @@ impl Geo {
     /// countries they have been to (for profiles). The home country is that
     /// of their home place, or else the country they have explored most.
     ///
-    /// As `viewer` gets them: nothing unless the owner's footprints are shown
-    /// to them, and the numbers of the moment they stopped seeing the owner
-    /// precisely if they do not.
+    /// Nothing for a `viewer` who does not see the footprints.
     pub(crate) async fn explored_summary(&self, viewer: Option<Uuid>, user_id: Uuid) -> AppResult<(f64, i32)> {
-        let sight = if viewer == Some(user_id) {
-            FootprintSight { owner: user_id, allowed: true, as_of: None, own: true }
-        } else {
-            let ctx = self.ctx_of(user_id).await?;
-            self.footprint_sight(viewer, user_id, &ctx).await?
-        };
-        if !sight.allowed {
+        let own = viewer == Some(user_id);
+        if !own && !self.sees_footprints(viewer, user_id, &self.ctx_of(user_id).await?).await? {
             return Ok((0.0, 0));
         }
         let index = self.region_index().await?;
-        let rows = self.footprint_totals(&sight).await?.regions;
+        let rows = self.footprint_totals(user_id, own).await?.regions;
         let countries: Vec<(&RegionMeta, i64, f64)> = rows
             .iter()
             .filter_map(|(id, cells, km2)| index.get(id).filter(|r| r.kind == KIND_COUNTRY).map(|r| (r, *cells, *km2)))
@@ -627,27 +494,22 @@ fn margin_degrees(resolution: h3o::Resolution) -> f64 {
 
 /// Who a leaderboard ranks.
 enum Rivals {
-    /// The caller and the friends who show them their footprints.
+    /// The caller and the friends whose footprints they see.
     Friends(Vec<Uuid>),
     /// Everyone whose footprints are public (and the caller), minus people
-    /// in a block with the caller.
-    Everyone { hidden: Vec<Uuid> },
+    /// in a block with the caller. Whoever hides from anyone is left out, but
+    /// for the caller's friends whom they see (`seen`).
+    Everyone { hidden: Vec<Uuid>, seen: Vec<Uuid> },
 }
 
 /// Starts a query over the ranked users of a region (`None` = the world,
 /// ranked by the totals in `geo_users`). Callers append ordering or more
 /// conditions.
-///
-/// `held_back` are friends of the caller who hide from someone: they are
-/// left out here and ranked by what the caller gets for each of them. The
-/// global ranking leaves out everyone who hides from anyone: live totals
-/// would follow the person around, for whoever looks without being a friend.
 fn ranking_query(
     select: &str,
     region_id: Option<&str>,
     viewer: Uuid,
     rivals: &Rivals,
-    held_back: &[Uuid],
 ) -> sqlx::QueryBuilder<sqlx::Postgres> {
     let mut query = sqlx::QueryBuilder::new(select);
     match region_id {
@@ -659,18 +521,18 @@ fn ranking_query(
         }
     }
     query.push(" AND s.cell_count > 0 AND u.deleted_at IS NULL AND u.banned_at IS NULL");
-    query.push(" AND NOT (s.user_id = ANY(").push_bind(held_back.to_vec()).push("))");
     match rivals {
         Rivals::Friends(ids) => {
             query.push(" AND s.user_id = ANY(").push_bind(ids).push(")");
         }
-        Rivals::Everyone { hidden } => {
+        Rivals::Everyone { hidden, seen } => {
             query.push(" AND (s.user_id = ").push_bind(viewer);
             query.push(" OR (g.footprints_audience = ").push_bind(EVERYONE as i16);
             query.push(" AND NOT (s.user_id = ANY(").push_bind(hidden).push("))");
+            query.push(" AND (s.user_id = ANY(").push_bind(seen);
             query.push(
-                " AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1
-                                  AND (r.until IS NULL OR r.until > now() OR r.by_default))))",
+                ") OR NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1
+                                  AND (r.until IS NULL OR r.until > now() OR r.by_default)))))",
             );
         }
     }
@@ -709,10 +571,7 @@ impl FootprintService for Geo {
                 "INVALID_BOUNDS",
                 "the viewport is not a valid box"
             );
-            let sight = self.footprint_owner(viewer, &req.user_id).await?;
-            let owner = sight.owner;
-            // Without a precise view of the owner: the map as it was when that ended.
-            let cutoff = sight.as_of.map(|(cutoff, _)| cutoff);
+            let owner = self.footprint_owner(viewer, &req.user_id).await?;
 
             let resolution = math::resolution_for_zoom(req.zoom);
             let margin = margin_degrees(resolution);
@@ -725,7 +584,6 @@ impl FootprintService for Geo {
                 "SELECT cell FROM geo_cells
                  WHERE user_id = $1 AND res = $2 AND lat BETWEEN $3 AND $4
                    AND CASE WHEN $7 THEN (lng >= $5 OR lng <= $6) ELSE lng BETWEEN $5 AND $6 END
-                   AND ($9::timestamptz IS NULL OR uncovered_at <= $9)
                  ORDER BY cell LIMIT $8",
             )
             .bind(owner)
@@ -736,10 +594,9 @@ impl FootprintService for Geo {
             .bind(east)
             .bind(crossing)
             .bind(limit + 1)
-            .bind(cutoff)
             .fetch_all(&self.core.db)
             .await?;
-            if sight.own {
+            if owner == viewer {
                 // The owner's unshared imports, on their map only.
                 let imported = self
                     .own_import_cells(
@@ -775,12 +632,11 @@ impl FootprintService for Geo {
         handle(async {
             let viewer = ctx.user_id()?;
             let req = request.to_owned_message();
-            let sight = self.footprint_owner(viewer, &req.user_id).await?;
-            let owner = sight.owner;
+            let owner = self.footprint_owner(viewer, &req.user_id).await?;
             let ja = self.speaks_japanese(viewer).await?;
             let index = self.region_index().await?;
 
-            let totals = self.footprint_totals(&sight).await?;
+            let totals = self.footprint_totals(owner, owner == viewer).await?;
             let (total_cells, total_km2) = (totals.cells, totals.km2);
             let rows = totals.regions;
             let country_count = rows.iter().filter(|(id, _, _)| index.get(id).is_some_and(|r| r.kind == KIND_COUNTRY)).count() as i32;
@@ -790,10 +646,6 @@ impl FootprintService for Geo {
             let mut world_rank = 0;
             if owner == viewer {
                 let friends = self.footprint_friends(viewer).await?;
-                // Friends the caller does not see precisely compete with the
-                // totals they left the caller with.
-                let held_back = self.held_back(viewer, &friends).await?;
-                let live: Vec<Uuid> = friends.iter().copied().filter(|friend| !held_back.contains_key(friend)).collect();
                 let ranked: Vec<(String, i64)> = sqlx::query_as(
                     "SELECT mine.region_id, count(theirs.user_id) + 1
                      FROM geo_region_stats mine
@@ -803,22 +655,21 @@ impl FootprintService for Geo {
                      GROUP BY mine.region_id",
                 )
                 .bind(viewer)
-                .bind(&live)
+                .bind(&friends)
                 .fetch_all(&self.core.db)
                 .await?;
                 ranks = ranked.into_iter().map(|(id, rank)| (id, rank as i32)).collect();
-                for (region_id, mine, _) in &rows {
-                    let ahead = held_back.values().filter(|theirs| theirs.in_region(Some(region_id)).0 > *mine).count();
-                    *ranks.entry(region_id.clone()).or_insert(1) += ahead as i32;
+                // (A region the caller has from an unshared import alone.)
+                for (region_id, _, _) in &rows {
+                    ranks.entry(region_id.clone()).or_insert(1);
                 }
                 if total_cells > 0 {
                     let ahead: i64 = sqlx::query_scalar("SELECT count(*) FROM geo_users WHERE user_id = ANY($1) AND cell_count > $2")
-                        .bind(&live)
+                        .bind(&friends)
                         .bind(total_cells)
                         .fetch_one(&self.core.db)
                         .await?;
-                    let held_ahead = held_back.values().filter(|theirs| theirs.cells > total_cells).count();
-                    world_rank = ahead as i32 + held_ahead as i32 + 1;
+                    world_rank = ahead as i32 + 1;
                 }
             }
 
@@ -875,42 +726,19 @@ impl FootprintService for Geo {
                 None => (index.world(ja), index.world_area_km2),
             };
 
-            // Who competes: the caller plus either the friends who show them
-            // their footprints, or everyone who shows theirs to everyone.
-            // Friends the caller does not see precisely are ranked by the
-            // totals they left the caller with, in either scope.
-            let showing = self.footprint_friends(viewer).await?;
-            let mut held_back = self.held_back(viewer, &showing).await?;
-            // None of them may come from the live tables, whether or not they rank in this scope.
-            let excluded: Vec<Uuid> = held_back.keys().copied().collect();
+            // Who competes: the caller plus either the friends whose footprints
+            // they see, or everyone who shows theirs to everyone.
+            let mut seen = self.footprint_friends(viewer).await?;
             let scope = if global {
-                let public: Vec<Uuid> = sqlx::query_scalar("SELECT user_id FROM geo_users WHERE user_id = ANY($1) AND footprints_audience = $2")
-                    .bind(held_back.keys().copied().collect::<Vec<_>>())
-                    .bind(EVERYONE as i16)
-                    .fetch_all(&self.core.db)
-                    .await?;
-                held_back.retain(|friend, _| public.contains(friend));
-                Rivals::Everyone { hidden: graph::blocked_ids_either(&self.core, viewer).await? }
+                Rivals::Everyone { hidden: graph::blocked_ids_either(&self.core, viewer).await?, seen }
             } else {
-                let mut friends = showing.clone();
-                friends.push(viewer);
-                Rivals::Friends(friends)
+                seen.push(viewer);
+                Rivals::Friends(seen)
             };
             let region_id = region.map(|meta| meta.id.as_str());
-            let mut query = ranking_query("SELECT s.user_id, s.cell_count, s.explored_km2", region_id, viewer, &scope, &excluded);
+            let mut query = ranking_query("SELECT s.user_id, s.cell_count, s.explored_km2", region_id, viewer, &scope);
             query.push(" ORDER BY s.cell_count DESC, s.user_id LIMIT ").push_bind(limit);
-            let mut top: Vec<(Uuid, i64, f64)> = query.build_query_as().fetch_all(&self.core.db).await?;
-            let frozen: Vec<(Uuid, i64, f64)> = held_back
-                .iter()
-                .map(|(friend, totals)| {
-                    let (cells, km2) = totals.in_region(region_id);
-                    (*friend, cells, km2)
-                })
-                .filter(|(_, cells, _)| *cells > 0)
-                .collect();
-            top.extend(frozen.iter().copied());
-            top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            top.truncate(limit as usize);
+            let top: Vec<(Uuid, i64, f64)> = query.build_query_as().fetch_all(&self.core.db).await?;
             let mine: Option<(i64, f64)> = match region_id {
                 Some(id) => {
                     sqlx::query_as("SELECT cell_count, explored_km2 FROM geo_region_stats WHERE user_id = $1 AND region_id = $2 AND cell_count > 0")
@@ -948,11 +776,10 @@ impl FootprintService for Geo {
             }
             let me = match mine {
                 Some((cells, km2)) => {
-                    let mut query = ranking_query("SELECT count(*)", region_id, viewer, &scope, &excluded);
+                    let mut query = ranking_query("SELECT count(*)", region_id, viewer, &scope);
                     query.push(" AND s.cell_count > ").push_bind(cells);
                     let ahead: i64 = query.build_query_scalar().fetch_one(&self.core.db).await?;
-                    let held_ahead = frozen.iter().filter(|(_, theirs, _)| *theirs > cells).count();
-                    Some(entry(ahead as i32 + held_ahead as i32 + 1, viewer, cells, km2))
+                    Some(entry(ahead as i32 + 1, viewer, cells, km2))
                 }
                 None => None,
             };

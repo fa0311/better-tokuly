@@ -84,3 +84,14 @@ it("requires every target plural case and its placeholders", () => {
     "missing books_many",
   ]);
 });
+
+it("notices a link's tag that a translation dropped", () => {
+  const source = { terms: "I agree to the <terms>terms</terms> and <0>more</0>" };
+  expect(catalogProblems(source, { terms: "<terms>規約</terms>と<0>他</0>" }, "ja")).toEqual([]);
+  expect(catalogProblems(source, { terms: "規約と<0>他</0>" }, "ja")).toEqual([
+    "different placeholders in terms",
+  ]);
+  expect(catalogProblems(source, { terms: "<terms>規約</terms>" }, "ja")).toEqual([
+    "different placeholders in terms",
+  ]);
+});

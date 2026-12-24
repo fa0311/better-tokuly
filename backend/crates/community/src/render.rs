@@ -158,7 +158,7 @@ impl Community {
                 mine,
                 following: state.and_then(|state| state.following).unwrap_or(false),
                 can_edit: mine && active && !row.is_locked(),
-                can_delete: mine || moderates,
+                can_delete: (mine && member.is_some()) || moderates,
                 can_moderate: moderates,
                 can_reply: active && open && channel_open,
                 ..Default::default()
@@ -263,7 +263,8 @@ impl Community {
         let stamps = tokuly_stamp::stamp_refs(core, &stamp_ids).await?;
 
         let viewer_id = view.and_then(|view| view.user_id());
-        let active = view.is_some_and(|view| view.access.is_member() && view.access.timeout().is_none());
+        let member = view.is_some_and(|view| view.access.is_member());
+        let active = member && view.is_some_and(|view| view.access.timeout().is_none());
         let moderates = view.is_some_and(|view| view.access.moderates());
         Ok(rows
             .iter()
@@ -300,7 +301,7 @@ impl Community {
                     pb::ReplyViewer {
                         mine,
                         can_edit: mine && active && row.thread_locked_at.is_none(),
-                        can_delete: mine || moderates,
+                        can_delete: (mine && member) || moderates,
                         ..Default::default()
                     }
                 });

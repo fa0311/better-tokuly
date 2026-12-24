@@ -9,8 +9,9 @@
 use std::time::Duration;
 
 use chrono::NaiveDate;
+use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use tokuly_core::{cache::Lock, prelude::*};
 
 use crate::{
     Geo,
@@ -22,7 +23,7 @@ use crate::{
 
 /// States of users who stopped reporting are dropped after this long.
 const STATE_TTL: Duration = Duration::from_secs(60 * 24 * 3600);
-/// A lock nobody released (a crashed worker) frees itself after this long.
+/// A lock nobody released (a crashed process) frees itself after this long.
 const LOCK_TTL: Duration = Duration::from_secs(30);
 /// How long to wait for another worker holding a user's lock.
 const LOCK_WAIT: Duration = Duration::from_secs(8);
@@ -273,17 +274,6 @@ fn lock_key(user_id: Uuid) -> String {
     format!("geo:lock:{}", user_id.simple())
 }
 
-/// Holds a user's pipeline lock until released (or until it times out).
-pub(crate) struct UserLock {
-    key: String,
-    token: String,
-}
-
-const RELEASE: &str =
-    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end";
-/// Extends a lock, if it is still ours.
-const RENEW: &str =
-    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) else return 0 end";
 /// Stores the state, if the lock is still ours (and extends the lock).
 const SAVE_IF_HELD: &str = "if redis.call('GET', KEYS[1]) == ARGV[1] then
         redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
@@ -315,58 +305,30 @@ impl Geo {
         self.core.cache.del(&state_key(user_id)).await
     }
 
-    /// Takes the lock that serializes everything changing one user's live
-    /// state: the pipeline (stream and RPC path, in any process) and the RPCs
-    /// that edit the state. Waits for a holder; gives up with `unavailable`.
-    pub(crate) async fn lock_user(&self, user_id: Uuid) -> AppResult<UserLock> {
-        let key = lock_key(user_id);
-        let token = tokuly_core::ids::random_base62(16);
-        let deadline = tokio::time::Instant::now() + LOCK_WAIT;
-        let mut pause = Duration::from_millis(5);
-        loop {
-            if self.core.cache.set_nx(&key, &token, LOCK_TTL).await? {
-                return Ok(UserLock { key, token });
-            }
-            if tokio::time::Instant::now() >= deadline {
-                return Err(AppError::unavailable(
-                    "LOCATION_BUSY",
-                    "location updates for this account are busy; try again",
-                ));
-            }
-            tokio::time::sleep(pause).await;
-            pause = (pause * 2).min(Duration::from_millis(80));
-        }
-    }
-
-    /// Releases a lock taken with [`Self::lock_user`]. A lock that already
-    /// timed out and was taken by someone else is left alone.
-    pub(crate) async fn unlock_user(&self, lock: UserLock) {
-        let released: Result<i64, _> = redis::cmd("EVAL")
-            .arg(RELEASE)
-            .arg(1)
-            .arg(&lock.key)
-            .arg(&lock.token)
-            .query_async(&mut self.core.cache.conn())
-            .await;
-        if let Err(e) = released {
-            tracing::warn!(error = %e, "could not release a location lock; it expires by itself");
-        }
+    /// Runs `work` under the lock that serializes everything changing one
+    /// user's live state: the pipeline (stream and RPC path, in any process)
+    /// and the RPCs that edit the state. Waits for a holder; gives up with
+    /// `unavailable`. `work` goes on whoever leaves ([`tokuly_core::to_end`]).
+    pub(crate) async fn with_lock<T, F>(
+        &self,
+        user_id: Uuid,
+        work: impl FnOnce(Geo, Lock) -> F + Send + 'static,
+    ) -> AppResult<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = AppResult<T>> + Send,
+    {
+        let geo = self.clone();
+        let done = self.core.cache.locked(lock_key(user_id), LOCK_TTL, LOCK_WAIT, move |lock| work(geo, lock)).await?;
+        done.ok_or_else(lock_lost)
     }
 
     /// Keeps a lock alive while its holder is still working (a long batch).
     /// Fails with `LOCATION_BUSY` if the lock timed out and went to someone
     /// else: the holder must stop, its view of the state is no longer the
     /// latest.
-    pub(crate) async fn renew_lock(&self, lock: &UserLock) -> AppResult<()> {
-        let renewed: i64 = redis::cmd("EVAL")
-            .arg(RENEW)
-            .arg(1)
-            .arg(&lock.key)
-            .arg(&lock.token)
-            .arg(LOCK_TTL.as_millis() as i64)
-            .query_async(&mut self.core.cache.conn())
-            .await?;
-        if renewed == 1 { Ok(()) } else { Err(lock_lost()) }
+    pub(crate) async fn renew_lock(&self, lock: &Lock) -> AppResult<()> {
+        if lock.renew(&self.core.cache).await? { Ok(()) } else { Err(lock_lost()) }
     }
 
     /// Stores a user's state on behalf of the holder of their lock — only if
@@ -377,18 +339,18 @@ impl Geo {
     ///
     /// The only place that writes a live state, so a minor's sharing default
     /// is stored before their first one is, whatever created it.
-    pub(crate) async fn save_state_locked(&self, user_id: Uuid, state: &LiveState, lock: &UserLock) -> AppResult<()> {
+    pub(crate) async fn save_state_locked(&self, user_id: Uuid, state: &LiveState, lock: &Lock) -> AppResult<()> {
         self.settle_age_default(user_id).await?;
         let bytes = serde_json::to_vec(state).map_err(|e| AppError::internal(anyhow::anyhow!("state encode: {e}")))?;
         let saved: i64 = redis::cmd("EVAL")
             .arg(SAVE_IF_HELD)
             .arg(2)
-            .arg(&lock.key)
+            .arg(lock.key())
             .arg(state_key(user_id))
-            .arg(&lock.token)
+            .arg(lock.token())
             .arg(bytes)
             .arg(STATE_TTL.as_secs())
-            .arg(LOCK_TTL.as_millis() as i64)
+            .arg(lock.ttl().as_millis() as i64)
             .query_async(&mut self.core.cache.conn())
             .await?;
         if saved == 1 { Ok(()) } else { Err(lock_lost()) }
@@ -399,21 +361,19 @@ impl Geo {
     /// into a default state when the user has none yet.
     pub(crate) async fn with_state<T, F>(&self, user_id: Uuid, work: F) -> AppResult<T>
     where
-        F: AsyncFnOnce(&mut LiveState) -> AppResult<T>,
+        T: Send + 'static,
+        F: for<'a> FnOnce(&'a Geo, &'a mut LiveState) -> BoxFuture<'a, AppResult<T>> + Send + 'static,
     {
-        let lock = self.lock_user(user_id).await?;
-        let result = async {
-            let mut state = self.load_state(user_id).await?.unwrap_or_default();
+        self.with_lock(user_id, move |geo, lock| async move {
+            let mut state = geo.load_state(user_id).await?.unwrap_or_default();
             let before = state.clone();
-            let out = work(&mut state).await?;
+            let out = work(&geo, &mut state).await?;
             if state != before {
-                self.save_state_locked(user_id, &state, &lock).await?;
+                geo.save_state_locked(user_id, &state, &lock).await?;
             }
             Ok(out)
-        }
-        .await;
-        self.unlock_user(lock).await;
-        result
+        })
+        .await
     }
 }
 

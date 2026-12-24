@@ -9,6 +9,7 @@ import { handleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -91,7 +92,6 @@ export function ChannelPage({ channelId }: { channelId: string }) {
     <Page
       title={data?.name ?? t("title")}
       back="/notes/channels"
-      waitFor={[channel]}
       actions={
         manager && (
           <Button
@@ -106,7 +106,9 @@ export function ChannelPage({ channelId }: { channelId: string }) {
       }
     >
       {!data ? (
-        <Skeleton className="h-48 rounded-card" />
+        <Held>
+          <Skeleton className="h-48 rounded-card" />
+        </Held>
       ) : (
         <section className="sticker overflow-hidden rounded-card bg-surface">
           <div

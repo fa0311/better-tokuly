@@ -99,6 +99,8 @@ export interface SecretApi {
     commit: Uint8Array,
     welcomes: WelcomeOut[],
   ): Promise<number>;
+  /** The device's state is at `epoch` and stored: it needs no earlier commit. */
+  reportEpoch(conversationId: string, deviceId: string, epoch: number): Promise<void>;
   listCommits(
     conversationId: string,
     fromEpoch: number,
@@ -113,6 +115,11 @@ export interface SecretApi {
     ciphertext: Uint8Array,
     control: boolean,
   ): Promise<WireMessage>;
+  /** Messages unsent after number `after`, in the order that happened. */
+  listUnsent(
+    conversationId: string,
+    after: number,
+  ): Promise<{ messageIds: string[]; last: number; hasMore: boolean }>;
   listMessages(
     conversationId: string,
     position: { before?: string; after?: string },
@@ -139,6 +146,30 @@ export type Plain =
   | { kind: "message"; sender: string; seq: number; payload: Payload }
   /** `before`: sent before this device was in the group; `failed`: could not be read. */
   | { kind: "unreadable"; why: "before" | "failed" };
+
+/** A device in the group, as the group's own state names it. */
+export interface TalkDevice {
+  deviceId: string;
+  userId: string;
+}
+
+/** A device came into the group or left it, with the server's epoch it did so in. */
+export interface DeviceChange extends TalkDevice {
+  epoch: number;
+  change: "joined" | "left";
+  /** When this browser saw it. */
+  at: number;
+}
+
+/**
+ * Which devices read a talk, from the group's state (what messages are encrypted
+ * to) and not from what the server says, and what changed about them since this
+ * browser is in it.
+ */
+export interface TalkDevices {
+  now: TalkDevice[];
+  changes: DeviceChange[];
+}
 
 export type SyncStatus =
   /** The device is in the group and has read everything. */
@@ -170,6 +201,8 @@ interface GroupRecord {
   cursor?: string;
   /** Device ids in the group. */
   members: string[];
+  /** The epoch the server was last told this device is at. */
+  reported?: number;
 }
 
 interface PendingRecord {
@@ -191,6 +224,9 @@ const K = {
   outgoing: (conversationId: string, clientId: string) => `out/${conversationId}/${clientId}`,
   plain: (conversationId: string, messageId = "") => `plain/${conversationId}/${messageId}`,
   key: (deviceId: string) => `keys/${deviceId}`,
+  devices: (conversationId: string) => `devices/${conversationId}`,
+  /** Up to which number this device dropped what was unsent. */
+  unsent: (conversationId: string) => `unsent/${conversationId}`,
 };
 
 // ───────────────────────────── commit envelope ─────────────────────────────
@@ -282,6 +318,36 @@ function leavesOf(state: mls.ClientState): Leaf[] {
   return leaves;
 }
 
+/** The message an entry is an edit of. */
+const editedBy = (plain: Plain): string | undefined =>
+  plain.kind === "message" && plain.payload.t === "edit" ? plain.payload.target : undefined;
+
+/** The devices of the group once it is at `state`; the browser's own coming in is no news to its person. */
+function devicesAfter(
+  before: TalkDevices | undefined,
+  state: mls.ClientState,
+  epoch: number,
+  own: string,
+  at: number,
+): TalkDevices {
+  const now = leavesOf(state).map(({ deviceId, userId }) => ({ deviceId, userId }));
+  if (!before) return { now, changes: [] };
+  const has = (list: TalkDevice[], id: string) => list.some((device) => device.deviceId === id);
+  const joined = now.filter((d) => d.deviceId !== own && !has(before.now, d.deviceId));
+  const left = before.now.filter((d) => !has(now, d.deviceId));
+  if (!joined.length && !left.length) return { now, changes: before.changes };
+  const said = (change: DeviceChange["change"]) => (device: TalkDevice) => ({
+    ...device,
+    epoch,
+    change,
+    at,
+  });
+  return {
+    now,
+    changes: [...before.changes, ...left.map(said("left")), ...joined.map(said("joined"))],
+  };
+}
+
 const encodeState = (state: mls.ClientState) => mls.encode(mls.clientStateEncoder, state);
 
 function decodeState(bytes: Uint8Array): mls.ClientState {
@@ -309,6 +375,8 @@ export interface EngineOptions {
   now?: () => number;
   /** Told whenever what a talk's messages say changed. */
   onPlain?: (conversationId: string, puts: Array<[string, Plain]>, removed: string[]) => void;
+  /** Told whenever the devices of a talk changed. */
+  onDevices?: (conversationId: string, devices: TalkDevices) => void;
 }
 
 /** One group being read or changed, written back with `flush`. */
@@ -319,6 +387,7 @@ interface Live {
   state: mls.ClientState;
   context: mls.MlsContext;
   device: DeviceRecord;
+  devices: TalkDevices;
   known: Set<string>;
   commits: Array<{ epoch: number; commit: Uint8Array }>;
   puts: Array<[string, Plain]>;
@@ -364,12 +433,18 @@ export class SecretEngine {
   /**
    * Brings one secret talk up to date: joins or restarts the group when the
    * device has none, reads every new message, and adds or removes devices so
-   * the group matches the server's list. `members` are the talk's two people.
+   * the group matches the server's list. What was unsent goes first, so it goes
+   * whatever becomes of the rest. `members` are the talk's two people.
    */
   sync(conversationId: string, members: string[]): Promise<SyncStatus> {
-    return this.run(() =>
-      this.withDevice((device) => this.syncNow(conversationId, new Set(members), device)),
-    );
+    return this.run(async () => {
+      await this.dropUnsent(conversationId);
+      return this.withDevice(async (device) => {
+        const status = await this.syncNow(conversationId, new Set(members), device);
+        await this.report(conversationId, device);
+        return status;
+      });
+    });
   }
 
   /** Encrypts and sends one payload; returns the stored message. */
@@ -393,16 +468,19 @@ export class SecretEngine {
     return new Map(entries.map(([key, plain]) => [key.slice(prefix.length), plain]));
   }
 
-  /** Drops what unsent messages said. */
+  /** Which devices read a talk, as this device last saw it; `undefined` before it was in the group. */
+  devices(conversationId: string): Promise<TalkDevices | undefined> {
+    return this.store.get<TalkDevices>(K.devices(conversationId));
+  }
+
+  /** Drops what the messages said that were unsent since this device last asked, read long ago or not. */
+  forgetUnsent(conversationId: string): Promise<void> {
+    return this.run(() => this.dropUnsent(conversationId));
+  }
+
+  /** Drops what these messages said: they were unsent just now. */
   forget(conversationId: string, messageIds: string[]): Promise<void> {
-    return this.run(async () => {
-      if (!messageIds.length) return;
-      await this.store.write(
-        [],
-        messageIds.map((id) => K.plain(conversationId, id)),
-      );
-      this.options.onPlain?.(conversationId, [], messageIds);
-    });
+    return this.run(() => this.drop(conversationId, messageIds, []));
   }
 
   /** Makes sure the device exists and has KeyPackages for others to add it. */
@@ -412,6 +490,40 @@ export class SecretEngine {
         await this.refill(device);
       }),
     );
+  }
+
+  // ───────────── unsending ─────────────
+
+  private async dropUnsent(conversationId: string): Promise<void> {
+    const key = K.unsent(conversationId);
+    let after = (await this.store.get<number>(key)) ?? 0;
+    for (;;) {
+      const page = await this.api.listUnsent(conversationId, after);
+      if (page.messageIds.length)
+        await this.drop(conversationId, page.messageIds, [[key, page.last]]);
+      after = page.last;
+      if (!page.hasMore) return;
+    }
+  }
+
+  /** What the messages said goes, with the edits of them, which say it too; `puts` in the same write. */
+  private async drop(
+    conversationId: string,
+    messageIds: string[],
+    puts: Array<[string, unknown]>,
+  ): Promise<void> {
+    const prefix = K.plain(conversationId);
+    const gone = new Set(messageIds);
+    const removed = (await this.store.list<Plain>(prefix))
+      .map(([key, plain]) => ({ id: key.slice(prefix.length), plain }))
+      .filter(({ id, plain }) => gone.has(id) || gone.has(editedBy(plain) ?? ""))
+      .map(({ id }) => id);
+    if (!removed.length && !puts.length) return;
+    await this.store.write(
+      puts,
+      removed.map((id) => K.plain(conversationId, id)),
+    );
+    if (removed.length) this.options.onPlain?.(conversationId, [], removed);
   }
 
   // ───────────── device ─────────────
@@ -499,13 +611,31 @@ export class SecretEngine {
 
   // ───────────── MLS context ─────────────
 
-  private async learnKeys(group: ServerGroup): Promise<void> {
-    await this.store.write(
-      group.devices.map((device) => [
-        K.key(device.deviceId),
-        { userId: device.userId, key: device.signatureKey },
-      ]),
+  /**
+   * The group as the server lists it, each device with the key and the person first learnt for
+   * it. A device keeps its key for life (a browser that makes a new one registers a new device), so
+   * another key under a known id is refused: nothing signed with it is ever added.
+   */
+  private async group(conversationId: string): Promise<ServerGroup> {
+    const group = await this.api.getGroup(conversationId);
+    const learnt = await Promise.all(
+      group.devices.map((device) => this.store.get<KnownKey>(K.key(device.deviceId))),
     );
+    const fresh = group.devices.filter((_, i) => !learnt[i]);
+    if (fresh.length)
+      await this.store.write(
+        fresh.map((device) => [
+          K.key(device.deviceId),
+          { userId: device.userId, key: device.signatureKey },
+        ]),
+      );
+    return {
+      ...group,
+      devices: group.devices.map((device, i) => {
+        const known = learnt[i];
+        return known ? { ...device, userId: known.userId, signatureKey: known.key } : device;
+      }),
+    };
   }
 
   /**
@@ -546,8 +676,7 @@ export class SecretEngine {
   ): Promise<SyncStatus> {
     members.add(this.options.userId);
     for (let attempt = 0; attempt < 5; attempt++) {
-      const group = await this.api.getGroup(conversationId);
-      await this.learnKeys(group);
+      const group = await this.group(conversationId);
       const record = await this.store.get<GroupRecord>(K.group(conversationId));
       if (!record) {
         if (await this.join(conversationId, members, device)) continue;
@@ -569,6 +698,19 @@ export class SecretEngine {
     return (await this.store.get(K.group(conversationId))) ? "ready" : "waiting";
   }
 
+  /** Tells the server which commits this device is past. A failure is tried again on the next sync. */
+  private async report(conversationId: string, device: DeviceRecord): Promise<void> {
+    const key = K.group(conversationId);
+    const record = await this.store.get<GroupRecord>(key);
+    if (!record || record.reported === record.epoch) return;
+    try {
+      await this.api.reportEpoch(conversationId, device.id, record.epoch);
+    } catch {
+      return;
+    }
+    await this.store.write([[key, { ...record, reported: record.epoch }]]);
+  }
+
   private async open(
     conversationId: string,
     members: Set<string>,
@@ -577,11 +719,16 @@ export class SecretEngine {
   ): Promise<Live> {
     const prefix = K.plain(conversationId);
     const known = new Set((await this.store.list(prefix)).map(([key]) => key.slice(prefix.length)));
+    const state = decodeState(record.state);
+    const devices =
+      (await this.store.get<TalkDevices>(K.devices(conversationId))) ??
+      devicesAfter(undefined, state, record.epoch, device.id, this.now());
     return {
       conversationId,
       members,
       record,
-      state: decodeState(record.state),
+      state,
+      devices,
       context: await this.context(members),
       device,
       known,
@@ -606,12 +753,55 @@ export class SecretEngine {
     if (live.dropped) deletes.push(K.group(live.conversationId));
     else
       puts.push([K.group(live.conversationId), { ...live.record, state: encodeState(live.state) }]);
+    puts.push([K.devices(live.conversationId), live.devices]);
     await this.store.write(puts, deletes);
+    this.options.onDevices?.(live.conversationId, live.devices);
     if (live.puts.length || live.removed.length)
       this.options.onPlain?.(live.conversationId, live.puts, live.removed);
     live.puts = [];
     live.removed = [];
     live.deletes = [];
+  }
+
+  /** The group entered anew (joined or started over): its state and its devices, as one write. */
+  private async enter(
+    conversationId: string,
+    device: DeviceRecord,
+    state: mls.ClientState,
+    epoch: number,
+  ): Promise<void> {
+    const devices = devicesAfter(
+      await this.devices(conversationId),
+      state,
+      epoch,
+      device.id,
+      this.now(),
+    );
+    const record: GroupRecord = {
+      state: encodeState(state),
+      epoch,
+      joined: epoch,
+      members: devices.now.map((d) => d.deviceId),
+    };
+    await this.store.write(
+      [
+        [K.group(conversationId), record],
+        [K.devices(conversationId), devices],
+      ],
+      [K.pending(conversationId)],
+    );
+    this.options.onDevices?.(conversationId, devices);
+  }
+
+  /** The live group is at a new state and epoch: notes which devices that added or removed. */
+  private moved(live: Live): void {
+    live.devices = devicesAfter(
+      live.devices,
+      live.state,
+      live.record.epoch,
+      live.device.id,
+      this.now(),
+    );
   }
 
   private async join(
@@ -643,13 +833,7 @@ export class SecretEngine {
         }
       }
       if (state) {
-        const record: GroupRecord = {
-          state: encodeState(state),
-          epoch: welcome.epoch,
-          joined: welcome.epoch,
-          members: leavesOf(state).map((leaf) => leaf.deviceId),
-        };
-        await this.store.write([[K.group(conversationId), record]], [K.pending(conversationId)]);
+        await this.enter(conversationId, device, state, welcome.epoch);
         joined = true;
       }
       await this.api.deleteWelcome(device.id, conversationId);
@@ -807,15 +991,7 @@ export class SecretEngine {
       if (reasonOf(error) === "STALE_EPOCH") return undefined;
       throw error;
     }
-    if (fresh) {
-      const record: GroupRecord = {
-        state: encodeState(result.newState),
-        epoch: next,
-        joined: next,
-        members: memberIds,
-      };
-      await this.store.write([[K.group(conversationId), record]], [K.pending(conversationId)]);
-    }
+    if (fresh) await this.enter(conversationId, device, result.newState, next);
     return { state: result.newState, epoch: next, members: memberIds };
   }
 
@@ -847,6 +1023,7 @@ export class SecretEngine {
     live.state = done.state;
     live.record.epoch = done.epoch;
     live.record.members = done.members;
+    this.moved(live);
     live.deletes.push(K.pending(live.conversationId));
     await this.flush(live);
     return "done";
@@ -888,13 +1065,15 @@ export class SecretEngine {
       if (!page.hasNewer) break;
     }
     while (live.record.epoch < group.epoch) {
-      const step = await this.nextCommit(live);
-      if (step !== "applied") break;
+      if ((await this.nextCommit(live)) === "dropped") break;
     }
     await this.flush(live);
   }
 
   private note(live: Live, id: string, plain: Plain): void {
+    // An edit of a message this device does not have: that one was unsent, and the edit says it too.
+    const target = editedBy(plain);
+    if (target !== undefined && !live.known.has(target)) return;
     live.known.add(id);
     live.puts.push([id, plain]);
   }
@@ -922,9 +1101,7 @@ export class SecretEngine {
       );
     }
     while (live.record.epoch < encrypted.epoch) {
-      const step = await this.nextCommit(live);
-      if (step === "dropped") return;
-      if (step === "missing") break;
+      if ((await this.nextCommit(live)) === "dropped") return;
     }
     try {
       const framed = mls.decode(mls.mlsMessageDecoder, encrypted.ciphertext);
@@ -959,15 +1136,13 @@ export class SecretEngine {
     }
   }
 
-  /** Applies the commit of the group's current epoch. */
-  private async nextCommit(live: Live): Promise<"applied" | "dropped" | "missing"> {
+  /** Applies the commit made in the epoch this device is at; the group is past it. */
+  private async nextCommit(live: Live): Promise<"applied" | "dropped"> {
     if (!live.commits.length)
       live.commits = await this.api.listCommits(live.conversationId, live.record.epoch);
     const entry = live.commits.shift();
-    if (!entry || entry.epoch !== live.record.epoch) {
-      live.commits = [];
-      return "missing";
-    }
+    // Gone: this device was away for longer than the server keeps commits.
+    if (!entry || entry.epoch !== live.record.epoch) return this.leave(live);
     const envelope = decodeEnvelope(entry.commit);
     const pending = await this.store.get<PendingRecord>(K.pending(live.conversationId));
     if (envelope && envelope.committer === live.device.id && pending?.epoch === entry.epoch) {
@@ -975,7 +1150,7 @@ export class SecretEngine {
       live.record.members = pending.members;
       live.deletes.push(K.pending(live.conversationId));
     } else if (!envelope || envelope.kind === "restart" || envelope.committer === live.device.id) {
-      return this.drop(live);
+      return this.leave(live);
     } else {
       try {
         const framed = mls.decode(mls.mlsMessageDecoder, envelope.mls);
@@ -984,26 +1159,27 @@ export class SecretEngine {
           (framed.wireformat !== mls.wireformats.mls_private_message &&
             framed.wireformat !== mls.wireformats.mls_public_message)
         )
-          return this.drop(live);
+          return this.leave(live);
         const result = await mls.processMessage({
           context: live.context,
           state: live.state,
           message: framed,
         });
         if (result.kind !== "newState" || result.newState.groupActiveState.kind !== "active")
-          return this.drop(live);
+          return this.leave(live);
         live.state = result.newState;
         live.record.members = envelope.members;
       } catch {
-        return this.drop(live);
+        return this.leave(live);
       }
     }
     live.record.epoch += 1;
+    this.moved(live);
     return "applied";
   }
 
-  /** The group went on without this device's state (a restart, or it was removed): join again. */
-  private drop(live: Live): "dropped" {
+  /** The group went on without this device's state (a restart, it was removed, it was away too long): join again. */
+  private leave(live: Live): "dropped" {
     live.dropped = true;
     return "dropped";
   }
@@ -1056,11 +1232,15 @@ export class SecretEngine {
         seq: message.seq,
         payload,
       };
-      await this.store.write(
-        [[K.plain(conversationId, message.id), plain]],
-        [K.outgoing(conversationId, clientId)],
-      );
-      this.options.onPlain?.(conversationId, [[message.id, plain]], []);
+      // An edit of a message unsent meanwhile says what that one said: it is not kept.
+      const target = editedBy(plain);
+      const kept =
+        target === undefined ||
+        (await this.store.get(K.plain(conversationId, target))) !== undefined;
+      await this.store.write(kept ? [[K.plain(conversationId, message.id), plain]] : [], [
+        K.outgoing(conversationId, clientId),
+      ]);
+      if (kept) this.options.onPlain?.(conversationId, [[message.id, plain]], []);
       return message;
     }
   }

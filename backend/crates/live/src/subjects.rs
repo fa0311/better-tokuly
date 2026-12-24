@@ -94,7 +94,7 @@ impl SubjectResolver for StreamSubjects {
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows: Vec<StreamRow> = streams::find_many(&self.core, ids).await?.into_values().collect();
-        rows.retain(|row| access::can_watch(&viewer, &row.facts()));
+        rows.retain(|row| access::can_watch(&viewer, &row.facts()) && access::sees_listed(&viewer, &row.facts()));
         viewer.drop_closed(&self.core, &mut rows, StreamRow::lock_facts).await?;
         Ok(rows.iter().map(|row| row.id).collect())
     }

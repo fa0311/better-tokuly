@@ -1,8 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { moments, toMillis } from "@tokuly/api";
+import { moments } from "@tokuly/api";
 import type { Month } from "@tokuly/core/history";
 import { vlogQueries } from "@tokuly/core/moments";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { api } from "#/lib/api";
 import { SERVER_URL } from "#/lib/config";
 
@@ -39,14 +38,6 @@ export function vlogSource(vlog: moments.Vlog): string | undefined {
 export function vlogPoster(vlog: moments.Vlog): string | undefined {
   const url = vlog.video?.poster?.url;
   return url ? absolute(url) : undefined;
-}
-
-/** The time of day a vlog was posted at, in the reader's own writing of it. */
-export function vlogTime(vlog: moments.Vlog, language: string): string {
-  if (!vlog.postedAt) return "";
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    timeStyle: "short",
-  }).format(new Date(toMillis(vlog.postedAt)));
 }
 
 /** `YYYY-MM-DD` of a date by the device's clock. */

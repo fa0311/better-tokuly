@@ -8,13 +8,13 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { ListRow, Skeleton } from "#/components/ui/page";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { PasswordField } from "../account/password-field";
-import { keys, refreshMe, usePasskeysAvailable } from "../data";
+import { keys, refreshMe, useAuthCapabilities, usePasskeysAvailable } from "../data";
 import { Group } from "../shell/settings-page";
 
 /** A starting name for a new passkey, from what the browser says it runs on. */
@@ -44,8 +44,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
     queryKey: keys.passkeys,
     queryFn: () => accountClient().listPasskeys({}),
   });
-  useHold(read);
-  const { data, isPending } = read;
+  const { data } = read;
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<{ passkey: identity.Passkey | null; open: boolean }>({
     passkey: null,
@@ -55,6 +54,8 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
   // Passkeys added before the server moved to an IP address stay listed, so
   // they can still be removed.
   const available = usePasskeysAvailable();
+  const capabilities = useAuthCapabilities();
+  const reading = read.isPending || capabilities.isLoading;
 
   // The account carries the passkey count and whether a password exists.
   const changed = () =>
@@ -83,8 +84,10 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
 
   return (
     <Group title={t("security.passkeys.title")} lead={t("security.passkeys.lead")} flush>
-      {isPending ? (
-        <Skeleton className="m-1 h-14" />
+      {reading ? (
+        <Held>
+          <Skeleton className="m-1 h-14" />
+        </Held>
       ) : passkeys.length === 0 ? (
         <p className="px-3 py-3 text-sm text-ink-soft">{t("security.passkeys.empty")}</p>
       ) : (

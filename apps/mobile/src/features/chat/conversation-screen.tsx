@@ -140,7 +140,17 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
     return (
       <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>
-        <EmptyState emoji="🔒" title={t("secret.mobileTitle")} body={t("secret.mobileBody")} />
+        <EmptyState
+          emoji="🔒"
+          title={t("secret.mobileTitle")}
+          body={t("secret.mobileBody")}
+          action={
+            // What can read one's secret talks is what one is signed in on.
+            <Button variant="secondary" onPress={() => router.push("/settings/security")}>
+              {t("secret.mobileDevices")}
+            </Button>
+          }
+        />
       </Screen>
     );
   return <Open conversation={conversation.data} me={me} />;
@@ -649,7 +659,14 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
     void run(
       showMessage(queryClient, id, messageId).then(() => useJump.getState().ask(id, messageId)),
     );
-  const toEnd = () => list.current?.scrollToOffset({ offset: 0, animated: true });
+  /**
+   * To the newest message, one's own that was just sent: the list counts as being at the end at once,
+   * or it would hold what is on screen in place when the new row comes in, after this.
+   */
+  const toEnd = () => {
+    setAtEnd(true);
+    requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 0, animated: true }));
+  };
 
   const showTranslation = (messageId: string, shown: boolean) =>
     setTranslated((before) => {

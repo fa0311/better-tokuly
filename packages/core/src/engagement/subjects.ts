@@ -74,6 +74,7 @@ const POST_TYPES: Record<PostKind, common.SubjectType> = {
   stream: common.SubjectType.LIVE_STREAM,
   story: common.SubjectType.STORY,
   moment: common.SubjectType.MOMENT,
+  vlog: common.SubjectType.VLOG,
 };
 
 /** A post as the engagement services name it. */

@@ -257,23 +257,27 @@ impl Notes {
         }
         let key = format!("notes:idem:story:{owner}:{idempotency_key}");
         let story_id = new_id();
-        if !self.core.cache.set_nx(&key, &story_id.to_string(), IDEMPOTENCY_WINDOW).await? {
-            let earlier = self.core.cache.get_string(&key).await?.and_then(|id| Uuid::parse_str(&id).ok());
-            return match earlier {
-                Some(id) => self.own_story(owner, id).await.map_err(|_| {
-                    AppError::unavailable(
-                        "REQUEST_IN_PROGRESS",
-                        "the first request with this key has not finished; retry shortly",
-                    )
-                }),
-                None => Err(AppError::unavailable("REQUEST_IN_PROGRESS", "retry shortly")),
-            };
+        let notes = self.clone();
+        let posted = self
+            .core
+            .cache
+            .claimed(key.clone(), story_id.to_string(), IDEMPOTENCY_WINDOW, async move {
+                notes.create_story(owner, story_id, input).await
+            })
+            .await?;
+        if let Some(story) = posted {
+            return Ok(story);
         }
-        let result = self.create_story(owner, story_id, input).await;
-        if result.is_err() {
-            let _ = self.core.cache.del(&key).await;
+        let earlier = self.core.cache.get_string(&key).await?.and_then(|id| Uuid::parse_str(&id).ok());
+        match earlier {
+            Some(id) => self.own_story(owner, id).await.map_err(|_| {
+                AppError::unavailable(
+                    "REQUEST_IN_PROGRESS",
+                    "the first request with this key has not finished; retry shortly",
+                )
+            }),
+            None => Err(AppError::unavailable("REQUEST_IN_PROGRESS", "retry shortly")),
         }
-        result
     }
 
     /// Posts a story and shows it to its audience.
@@ -412,7 +416,7 @@ impl Notes {
         .await?;
         let mut removed = Vec::with_capacity(gone.len());
         for (id, owner_id, story_audience, live) in gone {
-            assets::detach_holder(&mut **tx, &story_holder(id)).await?;
+            assets::detach_holder(tx, &story_holder(id)).await?;
             events::emit(
                 &mut **tx,
                 STORY_DELETED,

@@ -15,13 +15,24 @@ env:
       ACCOUNT: ${output.friend}
       PASSWORD: ${PASSWORD}
 
-# The friend leaves a story from the library.
+# The friend leaves a story from the library: three pictures, five seconds each, so that it is still
+# playing when the taps below arrive.
 - tapOn: { id: "tab-notes" }
 - tapOn: { id: "story-add" }
 - tapOn: { id: "story-pick" }
 - runFlow: ../subflows/add-from-library.yaml
 - extendedWaitUntil:
     visible: { id: "story-caption-0" }
+    timeout: 15000
+- tapOn: { id: "story-pick" }
+- runFlow: ../subflows/add-from-library.yaml
+- extendedWaitUntil:
+    visible: { id: "story-caption-1" }
+    timeout: 15000
+- tapOn: { id: "story-pick" }
+- runFlow: ../subflows/add-from-library.yaml
+- extendedWaitUntil:
+    visible: { id: "story-caption-2" }
     timeout: 15000
 - tapOn: { id: "story-title" }
 - inputText: "maestro day"
@@ -47,20 +58,20 @@ env:
 - extendedWaitUntil:
     visible: { id: "${'story-unseen-' + output.friend}" }
     timeout: 20000
-# A photo plays for five seconds, and this is the only reel: the viewer closes by itself
-# after it. The taps do not wait for the screen to settle (the progress bar keeps moving).
+# This is the only reel: the viewer closes by itself after its last picture. The taps do not wait for the screen to settle (the progress bar keeps moving).
 - tapOn:
     id: "${'story-ring-' + output.friend}"
     waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible: "maestro day"
     timeout: 5000
-- tapOn:
-    id: "react-👍"
-    waitToSettleTimeoutMs: 500
-# While an answer is written the story waits; it goes out as a message to the friend.
+# While an answer is written the story waits, and takes a reaction too; the answer goes out as a
+# message to the friend.
 - tapOn:
     id: "story-reply-input"
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    id: "react-👍"
     waitToSettleTimeoutMs: 500
 - inputText: "nice"
 # The story goes on once it is sent, so waiting for the screen to settle would outlast the toast.
@@ -70,10 +81,11 @@ env:
 - extendedWaitUntil:
     visible: "(チャットで送ったよ！|Sent in chat!)"
     timeout: 15000
-# Watched: the viewer is gone, and the ring is no longer the unseen one.
+# Watched: the viewer is gone once its three pictures have played (15 seconds), and the ring is no
+# longer the unseen one.
 - extendedWaitUntil:
     notVisible: { id: "story-viewer" }
-    timeout: 15000
+    timeout: 30000
 - extendedWaitUntil:
     notVisible: { id: "${'story-unseen-' + output.friend}" }
     timeout: 15000

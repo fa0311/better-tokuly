@@ -1,6 +1,7 @@
 //! Settings, erased accounts, moderation, reports after a
 //! deletion, the purge and uploads that are gone.
 use serde_json::json;
+use tokuly_media::testing::Reported;
 use tokuly_proto::{
     common::SubjectType,
     media::AssetPurpose,
@@ -91,10 +92,25 @@ async fn what_was_seen_stays_reportable_until_the_purge() {
         let viewer = viewer.id;
         async move { subjects.resolve_for_report(SubjectType::SUBJECT_TYPE_MOMENT, &moment_id, Some(viewer)).await.is_ok() }
     };
+    let selfie = ctx.picture(seen, AssetPurpose::ASSET_PURPOSE_REALMOJI).await;
+    let request = ReactRequest {
+        moment_id: moment.id.clone(),
+        reaction: Some(Reaction::Realmoji(RealmojiEmoji::REALMOJI_EMOJI_INSTANT.into())),
+        asset_id: selfie.clone(),
+        ..Default::default()
+    };
+    let reacted: ReactResponse = ctx.call("React", seen, &request).await.unwrap();
+    let reaction_id = id(&reacted.reaction.as_option().unwrap().id);
+    let core = &ctx.app.core;
+    let pictures = [id(&moment.back.asset_id), id(&moment.front.asset_id)];
+    let of_moment = Reported::new(core, SubjectType::SUBJECT_TYPE_MOMENT, id(&moment.id), &pictures).await;
+    let kind = SubjectType::SUBJECT_TYPE_MOMENT_REACTION;
+    let of_reaction = Reported::new(core, kind, reaction_id, &[id(&selfie)]).await;
     let _: DeleteMomentResponse = ctx
         .call("DeleteMoment", owner, &DeleteMomentRequest { moment_id: moment.id.clone(), ..Default::default() })
         .await
         .unwrap();
+    assert!(!of_moment.is_public().await && !of_reaction.is_public().await, "at once, with the faces of who reacted");
     assert!(subjects.resolve(SubjectType::SUBJECT_TYPE_MOMENT, &moment.id, Some(seen.id)).await.is_err());
     assert!(reportable(seen).await, "shown to them, so still reportable");
     assert!(!reportable(unseen).await, "a blur is nothing to report");
@@ -110,7 +126,9 @@ async fn what_was_seen_stays_reportable_until_the_purge() {
     assert!(moments_gone >= 1);
     assert!(!reportable(seen).await);
     assert!(ctx.app.subject_deleted(SubjectType::SUBJECT_TYPE_MOMENT, &moment.id).await);
-    assert_eq!(ctx.holders(&moment.back.asset_id).await, 0);
+    assert_eq!(ctx.holders(&moment.back.asset_id).await, 1, "the case");
+    of_moment.is_only_the_cases().await;
+    of_reaction.is_only_the_cases().await;
 }
 
 #[tokio::test]
@@ -126,17 +144,21 @@ async fn a_taken_back_reaction_can_still_be_reported_by_the_owner() {
     let request = ReactRequest {
         moment_id: moment.id.clone(),
         reaction: Some(Reaction::Realmoji(RealmojiEmoji::REALMOJI_EMOJI_INSTANT.into())),
-        asset_id: selfie,
+        asset_id: selfie.clone(),
         ..Default::default()
     };
+    let _: ReactResponse = ctx.call("React", reactor, &request).await.unwrap();
+    // The same selfie again replaces the reaction, and the new one shows it.
     let reacted: ReactResponse = ctx.call("React", reactor, &request).await.unwrap();
     let reaction_id = reacted.reaction.as_option().unwrap().id.clone();
+    let kind = SubjectType::SUBJECT_TYPE_MOMENT_REACTION;
+    let evidence = Reported::new(&ctx.app.core, kind, id(&reaction_id), &[id(&selfie)]).await;
     let _: RemoveReactionResponse = ctx
         .call("RemoveReaction", reactor, &RemoveReactionRequest { moment_id: moment.id.clone(), ..Default::default() })
         .await
         .unwrap();
+    evidence.is_only_the_cases().await;
     let subjects = &ctx.app.core.subjects;
-    let kind = SubjectType::SUBJECT_TYPE_MOMENT_REACTION;
     assert!(subjects.resolve(kind, &reaction_id, Some(owner.id)).await.is_err());
     let report = subjects.resolve_for_report(kind, &reaction_id, Some(owner.id)).await.unwrap();
     assert_eq!(report.owner_id, reactor.id, "the report is about the reactor");

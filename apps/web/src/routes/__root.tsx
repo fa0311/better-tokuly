@@ -1,4 +1,7 @@
 import { DirectionProvider } from "@base-ui/react/direction-provider";
+import latin400 from "@fontsource/m-plus-rounded-1c/files/m-plus-rounded-1c-latin-400-normal.woff2?url";
+import latin700 from "@fontsource/m-plus-rounded-1c/files/m-plus-rounded-1c-latin-700-normal.woff2?url";
+import latin900 from "@fontsource/m-plus-rounded-1c/files/m-plus-rounded-1c-latin-900-normal.woff2?url";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -51,6 +54,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: "stylesheet", href: appCss },
+      // Every page has Latin letters, and they are as wide as in no other typeface: here before the text.
+      ...[latin400, latin700, latin900].map((href) => ({
+        rel: "preload",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous" as const,
+        href,
+      })),
       // Icons, the manifest and the launch images.
       ...PWA_LINKS,
       ...(loaderData?.cardLinks ?? []),

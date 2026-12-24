@@ -3,10 +3,10 @@ import type { quest } from "@tokuly/api";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useProgress } from "./api";
 import { Missions } from "./missions";
@@ -27,7 +27,9 @@ export function QuestHomeScreen() {
             <TodaySources />
           </div>
         </div>
-        <Missions />
+        <div className="beside-lg min-w-0">
+          <Missions />
+        </div>
         <div className="lg:hidden">
           <TodaySources />
         </div>
@@ -41,10 +43,14 @@ function LevelCard() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const read = useProgress();
-  useHold(read);
   const { data: progress, isPending, isError, refetch } = read;
 
-  if (isPending) return <Skeleton className="h-56" />;
+  if (isPending)
+    return (
+      <Held>
+        <Skeleton className="h-56" />
+      </Held>
+    );
   if (isError || !progress?.level)
     return (
       <EmptyState

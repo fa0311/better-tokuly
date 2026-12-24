@@ -5,13 +5,16 @@
  * own) into the messages they change, and leaves a placeholder where this
  * device cannot read. Nothing decrypted goes into the query cache.
  */
-import { chat, common, create } from "@tokuly/api";
-import type { Plain, TalkStatus } from "./talk";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { chat, common, create, toMillis } from "@tokuly/api";
+import type { Plain, TalkDevices, TalkStatus } from "./talk";
 
 export interface SecretWords {
   unreadable: string;
   before: string;
   decrypting: string;
+  /** A device of this person joined or left the talk. */
+  device(change: "joined" | "left", person: common.UserSummary | undefined): string;
 }
 
 /** Stamp pictures are shown only from where this app's own pictures come from. */
@@ -67,6 +70,10 @@ export interface ShowOptions {
   words: SecretWords;
   /** Origins stamp pictures may come from. */
   origins: readonly string[];
+  devices: TalkDevices | undefined;
+  /** Whether there are messages before and after these. */
+  hasOlder: boolean;
+  hasNewer: boolean;
 }
 
 /** The talk's messages as they read on this device. */
@@ -113,8 +120,34 @@ export function showSecret(
     -1n,
   );
   const shown: chat.Message[] = [];
+  // A device's coming or going stands before the first message of the epoch it began. One from before
+  // the loaded messages waits until those are.
+  const changes = [...(options.devices?.changes ?? [])];
+  let epoch = options.hasOlder ? undefined : -1;
+  // Dated when this browser saw it, within the times of the messages around it (it may have been away
+  // meanwhile), so the line stays under its day when the next message comes.
+  let previousAt = 0;
+  const seenAt = (at: number, next: chat.Message | undefined) =>
+    timestampFromMs(Math.max(previousAt, next ? Math.min(at, toMillis(next.createdAt)) : at));
+  const tellUntil = (until: number, next: chat.Message | undefined) => {
+    while (changes[0] && changes[0].epoch <= until) {
+      const change = changes.shift();
+      if (!change || epoch === undefined || change.epoch <= epoch) continue;
+      shown.push(
+        create(chat.MessageSchema, {
+          id: `device-${change.change}-${change.epoch}-${change.deviceId}`,
+          kind: chat.MessageKind.SYSTEM,
+          text: options.words.device(change.change, person(change.userId)),
+          createdAt: seenAt(change.at, next),
+        }),
+      );
+    }
+    epoch = until;
+  };
   for (const message of messages) {
     const encrypted = message.encrypted;
+    if (encrypted) tellUntil(Number(encrypted.epoch), message);
+    previousAt = toMillis(message.createdAt);
     if (!encrypted) {
       shown.push(message);
       continue;
@@ -163,5 +196,6 @@ export function showSecret(
             : options.words.decrypting;
     shown.push({ ...message, kind: chat.MessageKind.ENCRYPTED, text });
   }
+  if (!options.hasNewer) tellUntil(Number.POSITIVE_INFINITY, undefined);
   return shown;
 }

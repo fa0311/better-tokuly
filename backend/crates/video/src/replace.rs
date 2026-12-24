@@ -17,8 +17,9 @@
 //!
 //! - a takedown deletes the video with every file it holds, so nothing is left
 //!   to replace;
-//! - a reported video's files are held as evidence by the moderation case
-//!   ([`hold_evidence`]), so a replaced file stays for moderators;
+//! - a reported video's files are kept for the moderation case, a replaced one
+//!   too, off its public address once the grace is over
+//!   (`tokuly_media::assets::keep_shown_by`);
 //! - age restriction is the owner's flag on the video and is not touched;
 //!   the publication, its announcement and quests happen once, never again
 //!   for a new file;
@@ -170,7 +171,7 @@ pub async fn request(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         released.extend(locked.replacement_asset_id);
     }
     for asset_id in &released {
-        assets::detach(&mut *tx, *asset_id, &holder).await?;
+        assets::detach(&mut tx, *asset_id, &holder).await?;
     }
     let shown = assets::Shown::as_admitted(assets::Audience::with_visibility(locked.visibility));
     assets::attach(&mut *tx, asset.id, &holder, shown).await?;
@@ -213,7 +214,7 @@ async fn clear_in(tx: &mut Tx<'_>, video: &VideoRow, asset_id: Uuid) -> AppResul
     .bind(asset_id)
     .execute(&mut **tx)
     .await?;
-    assets::detach(&mut **tx, asset_id, &videos::holder(video.id)).await?;
+    assets::detach(tx, asset_id, &videos::holder(video.id)).await?;
     Ok(())
 }
 
@@ -257,10 +258,10 @@ async fn switch(core: &Core, video_id: Uuid, asset: &AssetRow) -> AppResult<()> 
     // one kept from an earlier switch goes now.
     let retired: Vec<Uuid> = before.retired_asset_id.into_iter().collect();
     for asset_id in &retired {
-        assets::detach(&mut *tx, *asset_id, &retired_holder(video_id)).await?;
+        assets::detach(&mut tx, *asset_id, &retired_holder(video_id)).await?;
     }
-    assets::detach(&mut *tx, before.asset_id, &videos::holder(video_id)).await?;
-    assets::keep(&mut *tx, before.asset_id, &retired_holder(video_id)).await?;
+    // Still shown: whoever watches has it playing.
+    assets::move_to(&mut tx, before.asset_id, &videos::holder(video_id), &retired_holder(video_id)).await?;
     videos::fit_chapters_in(&mut tx, &before, duration).await?;
     // Resume positions past the new end start over; "watched" stays.
     sqlx::query("UPDATE watch_history SET position_seconds = 0 WHERE video_id = $1 AND position_seconds >= $2")
@@ -383,7 +384,7 @@ pub async fn delete_retired(core: &Core) -> AppResult<u64> {
         .execute(&mut *tx)
         .await?
         .rows_affected();
-        assets::detach(&mut *tx, asset_id, &retired_holder(video_id)).await?;
+        assets::detach(&mut tx, asset_id, &retired_holder(video_id)).await?;
         tx.commit().await?;
         if cleared > 0 {
             delete_released(core, owner_id, [asset_id]).await;
@@ -421,26 +422,6 @@ pub async fn reconcile(core: &Core) -> AppResult<u64> {
         }
     }
     Ok(moved)
-}
-
-/// Holds every file of a video under `holder` (a moderation case's
-/// evidence): the one it plays, one on its way in and one kept after a
-/// replacement, so replacing the file does not take it from moderators.
-pub async fn hold_evidence(conn: &mut sqlx::PgConnection, video_id: Uuid, holder: &str) -> AppResult<()> {
-    let files: Option<(Uuid, Option<Uuid>, Option<Uuid>)> =
-        sqlx::query_as("SELECT asset_id, replacement_asset_id, retired_asset_id FROM videos WHERE id = $1")
-            .bind(video_id)
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some((asset_id, replacement, retired)) = files else { return Ok(()) };
-    for asset_id in std::iter::once(asset_id).chain(replacement).chain(retired) {
-        match assets::keep(&mut *conn, asset_id, holder).await {
-            Ok(()) => {}
-            Err(error) if error.reason == "ASSET_NOT_FOUND" => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(())
 }
 
 /// Admits subscribers to `video:<video_id>` topics: whoever may watch the

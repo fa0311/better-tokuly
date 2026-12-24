@@ -111,6 +111,9 @@ beside rotating refresh tokens.
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
   where a stranger's search would find the account (`users::findable_by_anyone_among`);
   otherwise the answer is `USER_NOT_FOUND`, as for nobody.
+- **The sign-in and sign-up pages are whole in their HTML.** They are read and typed into before their code is there,
+  so the web server asks which parts they have while it draws them (`apps/web/src/lib/sign-in-answers.ts`). What only
+  the browser can ask (the accounts it still holds) stands at the end of the page, `after` of `AuthLayout`.
 - **A challenge** (`challenge`, off by default): `pow` puts a proof of work in
   front of `SignUp`, `RequestPasswordReset` and a `SignIn` after three failures
   from one address or for one account within fifteen minutes. Those answer
@@ -171,7 +174,10 @@ beside rotating refresh tokens.
   period, from another client, or with an older token, it is a replay: the session is revoked for
   everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
   the session (the database did not answer) leaves the browser its cookie.
-  Signing out with either token, the current or the replaced one, ends the session.
+  Signing out with either token, the current or the replaced one, ends the session. For the accounts of a device
+  (`ListDeviceAccounts`, `SwitchAccount`, `RemoveDeviceAccount`) a replaced token counts exactly as long as for a
+  refresh, so a lost answer to a switch is asked for again and no parked account drops off the device
+  (`TokenState::of` in `crates/identity/src/sessions.rs` decides it for all of them).
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made

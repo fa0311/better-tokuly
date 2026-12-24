@@ -233,18 +233,18 @@ impl Geo {
             .execute(&self.core.db)
             .await?;
         if !ctx.privacy.record_history {
-            self.with_state(user_id, async |state| {
+            self.with_state(user_id, move |geo, state| Box::pin(async move {
                 if let Some(visit_id) = state.visit_id.take() {
                     sqlx::query("UPDATE geo_visits SET departed_at = GREATEST(arrived_at, now()) WHERE id = $1 AND departed_at IS NULL")
                         .bind(visit_id)
-                        .execute(&self.core.db)
+                        .execute(&geo.core.db)
                         .await?;
                 }
                 state.night = None;
                 state.odometer.take();
                 state.odometer.disconnect();
                 Ok(())
-            })
+            }))
             .await?;
         }
         self.refresh_friends(user_id).await
@@ -346,10 +346,7 @@ impl Geo {
         // the account's pipeline lock, so a sample that was already being
         // processed has finished and cannot write anything back afterwards.
         self.invalidate_ctx(&[user_id]).await;
-        let lock = self.lock_user(user_id).await?;
-        let forgotten = self.forget_user_locked(user_id).await;
-        self.unlock_user(lock).await;
-        forgotten
+        self.with_lock(user_id, move |geo, _| async move { geo.forget_user_locked(user_id).await }).await
     }
 
     async fn forget_user_locked(&self, user_id: Uuid) -> AppResult<()> {
@@ -403,7 +400,7 @@ impl Geo {
             self.remove_place(&mut tx, place).await?;
         }
         for day in memo_days {
-            assets::detach_holder(&mut *tx, &format!("geo:day-memo:{user_id}:{day}")).await?;
+            assets::detach_holder(&mut tx, &format!("geo:day-memo:{user_id}:{day}")).await?;
         }
         // Someone's trip towards them goes with them, so its recap does.
         let towards: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM geo_trips WHERE dest_user_id = $1")
@@ -438,7 +435,6 @@ impl Geo {
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
-        self.forget_holding(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
         affected.push(user_id);

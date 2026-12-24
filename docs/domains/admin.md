@@ -163,13 +163,15 @@ the person sees is [identity](identity.md#behaviour)'s.
 - A block is deleted 30 days after it ended, and its address or domain is taken out of its audit entries then; who,
   when and why stays.
 
-**Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it. A report about a chat
-message, which can go at any moment, holds its uploads from the transaction it is stored in
-(`SubjectResolver::hold_for_report`, holder `engagement:report:<id>`); the case takes them over when the report arrives,
+**Evidence.** An unsend, edit or deletion by the owner does not take the evidence with it. A report, about
+whatever kind of content, takes hold of the uploads it shows in the transaction it is stored in (holder
+`engagement:report:<id>`); the case takes them over when the report arrives,
 however late (`ReportEvidence::take_over`). A case holds its
 subject's uploads under the media holder `admin:case:<case id>` from the first report until the evidence retention
-has passed after resolution (a reopened case keeps them). The bridged `ReportEvidence` lookup supplies the uploads
-(chat messages, whose sender can take uploads back, and flagged uploads); what was unsent before the report cannot be held.
+has passed after resolution (a reopened case keeps them). Which uploads a subject shows is one table of media
+(`crates/media/src/shown.rs`), reached through the bridged `ReportEvidence`; what was deleted for good before the report
+cannot be held. Once the content is deleted the case is the only way to its files: they leave their public addresses
+([withdrawn](media.md#withdrawn-assets)). A takedown withholds them, case or not, and deletes them once it is final.
 A chat message that [disappears](chat.md#behaviour) is no exception. **Reported** while it is there, or within ten
 minutes after its end, staff see all of its text with every kept version, who sent it, and its uploads, for as long as
 the case keeps its evidence, while it leaves everybody's conversation in its time; not the messages around it. A report
@@ -275,7 +277,8 @@ takedown is not verified when the moderator cannot see the content), and do not 
 
 For content that can come back, the domain registers its tables once (`core.takedowns.register(&[Kept::content(…)])`)
 and, at `admin.content.restored`, calls `takedown::put_back` in its transaction, then does what publishing does without
-telling anyone again (counters, search). It takes both events with one durable consumer, so they arrive in order.
+telling anyone again (counters, search). Media shows the uploads of registered `holders` again by itself; a domain that only
+marks its rows (`marked`) calls `tokuly_media::assets::show_again` for those that are really back. It takes both events with one durable consumer, so they arrive in order.
 
 ## Events
 

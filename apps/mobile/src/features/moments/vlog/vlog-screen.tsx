@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import type { moments } from "@tokuly/api";
-import { momentDayLabel, type VlogHour, vlogHours } from "@tokuly/core/moments";
+import { momentDayLabel, type VlogHour, vlogHours, vlogTime } from "@tokuly/core/moments";
 import { useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -28,7 +28,6 @@ import {
   useVlogCalendar,
   vlogPoster,
   vlogSource,
-  vlogTime,
 } from "./data";
 
 type Tab = "friends" | "mine";

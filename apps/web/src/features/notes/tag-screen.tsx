@@ -31,7 +31,6 @@ export function TagScreen({ tag: raw }: { tag: string }) {
   return (
     <NotesPage
       title={`#${tag}`}
-      waitFor={[query]}
       back="/notes"
       onRefresh={() => timeline.current?.refresh() ?? Promise.resolve()}
       aside={
@@ -46,7 +45,9 @@ export function TagScreen({ tag: raw }: { tag: string }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-lg font-black">#{tag}</p>
-          <p className="text-sm font-bold text-ink-soft">{t("tag.count", { count })}</p>
+          <p className="text-sm font-bold text-ink-soft">
+            {query.isPending ? "\u00a0" : t("tag.count", { count })}
+          </p>
         </div>
       </div>
       <Timeline

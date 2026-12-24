@@ -20,9 +20,9 @@ use crate::{
     events::{
         ACTIVITY_TOPIC, CONSUMER_NAME, CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FetchSource, FetchSourceJob,
         MOMENT_POSTED, NOTE_EDITED, NoteEdited, RECAP_DELETED, RESTORED_TOPIC, RecapDeleted, USER_BLOCKED,
-        USER_CREATED, USER_DELETED, consumed_topics,
+        USER_CREATED, USER_DELETED, VLOG_POSTED, consumed_topics,
     },
-    gone::MomentEvent,
+    gone::{MomentEvent, VlogEvent},
     news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
     withdrawals,
 };
@@ -168,7 +168,11 @@ impl Feed {
             ACTIVITY_TOPIC => self.handle_activity_recorded(event).await.map(|_| ()),
             MOMENT_POSTED => {
                 let posted: MomentEvent = event.data()?;
-                self.tell_moment(posted.owner_id, posted.moment_id).await
+                self.tell_unlogged(posted.owner_id, SubjectType::SUBJECT_TYPE_MOMENT, posted.moment_id).await
+            }
+            VLOG_POSTED => {
+                let posted: VlogEvent = event.data()?;
+                self.tell_unlogged(posted.owner_id, SubjectType::SUBJECT_TYPE_VLOG, posted.vlog_id).await
             }
             USER_CREATED => self.handle_user_created(event).await.map(|_| ()),
             USER_DELETED => {

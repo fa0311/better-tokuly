@@ -142,6 +142,35 @@ async fn delete_and_redraft_keeps_the_content_and_its_uploads() {
     assert_eq!(gone.unwrap_err(), "DRAFT_NOT_FOUND");
 }
 
+/// Readers of the deleted note have seen its picture, so it goes with the note
+/// once the draft made of it does without; a picture only the draft had stays usable.
+#[tokio::test]
+async fn a_picture_of_a_redrafted_note_is_over_once_it_leaves_the_draft() {
+    let ctx = start().await;
+    let alice = ctx.member("alice").await;
+    let (posted, added) = (ctx.note_image(&alice).await, ctx.note_image(&alice).await);
+    let note = ctx.post_with(&alice, "", |request| request.asset_ids = vec![posted.clone()]).await;
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_NOTE;
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, id(&note.id), &[id(&posted)]).await;
+    let response: RedraftNoteResponse = ctx
+        .note("RedraftNote", Some(&alice), &RedraftNoteRequest { note_id: note.id.clone(), ..Default::default() })
+        .await
+        .unwrap();
+    let save = async |asset_ids: Vec<String>| {
+        let request = SaveDraftRequest {
+            draft_id: response.draft.id.clone(),
+            content: DraftContent { text: "書き直し".into(), asset_ids, ..Default::default() }.into(),
+            ..Default::default()
+        };
+        draft_call::<_, SaveDraftResponse>(&ctx, "SaveDraft", &alice, &request).await.unwrap()
+    };
+    save(vec![posted.clone(), added.clone()]).await;
+    assert!(reported.is_public().await, "the draft still has it");
+    save(vec![]).await;
+    reported.is_only_the_cases().await;
+    assert_eq!(save(vec![added]).await.draft.attachments.len(), 1, "only the draft had this one");
+}
+
 #[tokio::test]
 async fn drafts_are_saved_listed_scheduled_and_posted_once() {
     let ctx = start().await;

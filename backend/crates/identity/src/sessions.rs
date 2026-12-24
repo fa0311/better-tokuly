@@ -15,7 +15,9 @@
 //! of a browser send the same cookie at once, and one of them may have its
 //! answer in use while the other's question is still on its way. Any other
 //! token of a live session (older, later, or from another client) was stolen
-//! and is being replayed, so the whole session is revoked.
+//! and is being replayed, so the whole session is revoked. Which token counts
+//! as what is decided in one place ([`TokenState::of`]), for a refresh and for
+//! the accounts of a device ([`crate::device_accounts`]) alike.
 //!
 //! A stolen token that was replaced can so be repeated for as long as nobody
 //! uses the answer, at most until the session expires. Whoever does repeat it
@@ -93,6 +95,46 @@ enum Rotation {
     Replayed(RevokedSessions),
     /// The session ended meanwhile.
     Gone,
+}
+
+/// What a presented refresh token is to its session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Presented {
+    /// The session's token.
+    Current,
+    /// The one before it, from the client that may not have the current one yet.
+    Repeat,
+    /// Neither: stolen, or over.
+    Spent,
+}
+
+/// What a session's row knows of its refresh tokens.
+#[derive(Debug, sqlx::FromRow)]
+pub(crate) struct TokenState {
+    refresh_hash: String,
+    previous_refresh_hash: Option<String>,
+    rotated_by: Option<String>,
+    rotation_used_at: Option<DateTime<Utc>>,
+    /// The database's time, which `rotation_used_at` is in.
+    asked_at: DateTime<Utc>,
+}
+
+impl TokenState {
+    /// What a query of `sessions` selects for it.
+    pub(crate) const COLUMNS: &str =
+        "refresh_hash, previous_refresh_hash, rotated_by, rotation_used_at, now() AS asked_at";
+
+    /// What the token with these hashes is when the client behind `meta` presents it.
+    pub(crate) fn of(&self, presented: &[String], meta: &ClientMeta) -> Presented {
+        if presented.contains(&self.refresh_hash) {
+            return Presented::Current;
+        }
+        let replaced = self.previous_refresh_hash.as_ref().is_some_and(|previous| presented.contains(previous));
+        let in_time =
+            self.rotation_used_at.is_none_or(|used| self.asked_at - used <= Duration::seconds(AFTER_FIRST_USE_SECONDS));
+        let same_client = self.rotated_by.as_ref().is_none_or(|by| without_versions(by) == client_of(meta));
+        if replaced && in_time && same_client { Presented::Repeat } else { Presented::Spent }
+    }
 }
 
 /// The client behind a request, as far as a request shows it. Not its
@@ -360,28 +402,24 @@ impl Identity {
     async fn rotate(&self, session_id: Uuid, presented: &[String], meta: &ClientMeta) -> AppResult<Rotation> {
         #[derive(sqlx::FromRow)]
         struct Row {
-            refresh_hash: String,
+            #[sqlx(flatten)]
+            tokens: TokenState,
             refresh_sealed: Vec<u8>,
-            previous_refresh_hash: Option<String>,
             rotation: i32,
-            rotated_by: Option<String>,
-            repeatable: bool,
         }
         let keys = &self.core.keys;
-        let client = client_of(meta);
         let mut tx = self.core.db.begin().await?;
-        let row: Option<Row> = sqlx::query_as(
-            "SELECT refresh_hash, refresh_sealed, previous_refresh_hash, rotation, rotated_by,
-                    COALESCE(rotation_used_at >= now() - make_interval(secs => $2), true) AS repeatable
-             FROM sessions WHERE id = $1 AND revoked_at IS NULL FOR UPDATE",
-        )
+        let row: Option<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {}, refresh_sealed, rotation FROM sessions WHERE id = $1 AND revoked_at IS NULL FOR UPDATE",
+            TokenState::COLUMNS
+        )))
         .bind(session_id)
-        .bind(AFTER_FIRST_USE_SECONDS as f64)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(row) = row else { return Ok(Rotation::Gone) };
+        let presented = row.tokens.of(presented, meta);
 
-        if presented.contains(&row.refresh_hash) {
+        if presented == Presented::Current {
             let next = new_refresh_token(session_id);
             sqlx::query(
                 "UPDATE sessions
@@ -392,7 +430,7 @@ impl Identity {
             .bind(session_id)
             .bind(keys.token_hash(&next))
             .bind(keys.seal("refresh", next.as_bytes()))
-            .bind(&client)
+            .bind(client_of(meta))
             .bind(Utc::now() + Duration::days(self.cfg.session_days))
             .bind(&meta.ip)
             .execute(&mut *tx)
@@ -401,10 +439,7 @@ impl Identity {
             return Ok(Rotation::Token { token: next, rotation: row.rotation + 1 });
         }
 
-        let repeated = row.repeatable
-            && row.previous_refresh_hash.is_some_and(|previous| presented.contains(&previous))
-            && row.rotated_by.is_none_or(|by| without_versions(&by) == client);
-        if repeated {
+        if presented == Presented::Repeat {
             let current = keys.open("refresh", &row.refresh_sealed).and_then(|token| String::from_utf8(token).ok());
             let Some(token) = current else { return Ok(Rotation::Gone) };
             // The device is back, maybe after days: active now, as by any other refresh.

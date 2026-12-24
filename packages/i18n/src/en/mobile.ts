@@ -436,7 +436,6 @@ export default {
       search: "Search friends",
       none: "No friends yet",
       noMatch: "Nobody found",
-      unavailable: "This friend cannot be given to mini apps",
       give: "Give them ({{count}})",
     },
     share: {

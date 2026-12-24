@@ -17,14 +17,14 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use tokuly_core::prelude::*;
-use tokuly_media::assets::image_from_json;
+use tokuly_media::assets::{self, image_from_json};
 use tokuly_proto::{
     ask::{Answer, AnswerAudience, InboxCounts, Question, QuestionFolder, SentState},
     common::{PageInfo, StampRef, UserSummary},
 };
 use tokuly_social::graph;
 
-use crate::Ask;
+use crate::{Ask, answers::question_holder};
 
 pub(crate) const INBOX: i16 = QuestionFolder::QUESTION_FOLDER_INBOX as i16;
 pub(crate) const ANSWERED: i16 = QuestionFolder::QUESTION_FOLDER_ANSWERED as i16;
@@ -515,6 +515,7 @@ impl Ask {
         .rows_affected();
         // Answered in the meantime.
         ensure!(withdrawn == 1, precondition, "QUESTION_ALREADY_ANSWERED", "an answered question cannot be withdrawn");
+        assets::withdraw(&mut tx, &[question_holder(question_id)]).await?;
         tx.commit().await?;
         Ok(())
     }

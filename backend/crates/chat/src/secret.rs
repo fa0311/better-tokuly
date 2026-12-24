@@ -19,8 +19,8 @@
 //!   refused (`STALE_EPOCH`), so every member device sees the same sequence.
 //!   Messages are accepted only in the current epoch, so a message log reads
 //!   in epoch order.
-//! - **Delivery.** Commits are kept for devices that were offline, welcomes
-//!   wait for the device they add, messages are ordinary rows of the
+//! - **Delivery.** Commits are kept for the devices that have not applied
+//!   them yet ([`prune_commits`]), welcomes wait for the device they add, messages are ordinary rows of the
 //!   conversation whose content is ciphertext (`MESSAGE_KIND_ENCRYPTED`).
 //!
 //! Which devices belong in a group is the server's answer
@@ -50,6 +50,11 @@ pub const MAX_KEY_PACKAGES: i64 = 20;
 pub const CLAIMS_PER_HOUR: u32 = 30;
 /// Commits returned per `ListCommits` page.
 const COMMIT_PAGE: i64 = 100;
+/// Bytes of commits kept per secret talk, whatever its devices send. A commit
+/// is a few KiB, so this is far more than a device that comes back needs.
+pub const MAX_COMMIT_BYTES: i64 = 4 * 1024 * 1024;
+/// Unsent messages named per `ListUnsent` page.
+pub const UNSENT_PAGE: usize = 500;
 
 pub(crate) fn disabled() -> AppError {
     AppError::precondition("SECRET_TALK_DISABLED", "secret talks are switched off on this server")
@@ -83,6 +88,7 @@ impl DeviceRow {
     pub fn to_proto(&self, current_session: Uuid) -> pb::SecretDevice {
         pb::SecretDevice {
             id: self.id.to_string(),
+            session_id: self.session_id.to_string(),
             created_at: ts(self.created_at),
             current: self.session_id == current_session,
             ..Default::default()
@@ -96,6 +102,7 @@ pub(crate) struct GroupDeviceRow {
     pub id: Uuid,
     pub user_id: Uuid,
     pub signature_key: Vec<u8>,
+    pub created_at: Time,
 }
 
 /// The SQL condition for a device whose session is still signed in (`d`
@@ -337,20 +344,6 @@ impl Chat {
         Ok(device)
     }
 
-    /// Removes one of the caller's devices. Succeeds when it is gone already.
-    pub(crate) async fn remove_device(&self, user_id: Uuid, device_id: Uuid) -> AppResult<()> {
-        self.ensure_secret_enabled()?;
-        let removed = sqlx::query("DELETE FROM chat_mls_devices WHERE id = $1 AND user_id = $2")
-            .bind(device_id)
-            .bind(user_id)
-            .execute(&self.core.db)
-            .await?;
-        if removed.rows_affected() > 0 {
-            self.push_secret_talks_of(user_id).await;
-        }
-        Ok(())
-    }
-
     pub(crate) async fn list_devices(&self, user_id: Uuid) -> AppResult<Vec<DeviceRow>> {
         self.ensure_secret_enabled()?;
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -363,12 +356,24 @@ impl Chat {
     }
 
     /// Deletes devices whose session ended (sign-out, revocation, expiry);
-    /// listings left them out already. Returns how many went.
-    pub async fn sweep_secret_devices(&self) -> AppResult<u64> {
-        Ok(sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM chat_mls_devices d WHERE NOT {LIVE}")))
-            .execute(&self.core.db)
-            .await?
-            .rows_affected())
+    /// listings left them out already. The commits only they still needed go
+    /// too, and the other devices are told to take them out of their groups.
+    /// Returns how many devices went.
+    pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
+        let mut tx = self.core.db.begin().await?;
+        let (devices, talks): (i64, Vec<Uuid>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "WITH gone AS (DELETE FROM chat_mls_devices d WHERE NOT {LIVE} RETURNING d.id)
+             SELECT (SELECT count(*) FROM gone),
+                    ARRAY(SELECT DISTINCT p.conversation_id FROM chat_mls_positions p JOIN gone ON gone.id = p.device_id)"
+        )))
+        .fetch_one(&mut *tx)
+        .await?;
+        prune_commits(&mut tx, &talks).await?;
+        tx.commit().await?;
+        for conversation_id in talks {
+            self.push_secret_changed(conversation_id).await;
+        }
+        Ok(devices)
     }
 
     // ───────────────────────────── KeyPackages ─────────────────────────────
@@ -415,6 +420,11 @@ impl Chat {
                 .fetch_all(&mut *tx)
                 .await?;
         tx.commit().await?;
+        // Only from here on can the other devices add this one: when they were
+        // told of its registration it may not have had a KeyPackage yet.
+        if stored == 0 && !packages.is_empty() {
+            self.push_secret_talks_of(auth.user_id).await;
+        }
         Ok(ids)
     }
 
@@ -423,7 +433,7 @@ impl Chat {
     async fn group_devices(&self, conv: &ConversationRow) -> AppResult<Vec<GroupDeviceRow>> {
         let Some((lo, hi)) = conv.pair() else { return Ok(Vec::new()) };
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id, d.user_id, d.signature_key FROM chat_mls_devices d
+            "SELECT d.id, d.user_id, d.signature_key, d.created_at FROM chat_mls_devices d
              WHERE d.user_id = ANY($1) AND {LIVE}
                AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = d.user_id)
              ORDER BY d.created_at, d.id"
@@ -559,12 +569,50 @@ impl Chat {
             .bind(commit)
             .execute(&mut *tx)
             .await?;
+        // The committer may still have to read its own commit back.
+        note_position(&mut tx, conversation_id, device_id, epoch).await?;
         for welcome in welcomes {
             store_welcome(&mut tx, conversation_id, epoch + 1, welcome).await?;
+            note_position(&mut tx, conversation_id, welcome.device_id, epoch + 1).await?;
         }
+        prune_commits(&mut tx, &[conversation_id]).await?;
         tx.commit().await?;
         self.push_secret_changed(conversation_id).await;
         Ok(epoch + 1)
+    }
+
+    /// The caller's device says which epoch its state of the group is at: it
+    /// needs no commit made before that any more.
+    pub(crate) async fn report_epoch(
+        &self,
+        auth: &AuthContext,
+        conversation_id: Uuid,
+        device_id: Uuid,
+        epoch: i64,
+    ) -> AppResult<()> {
+        self.secret_access(auth.user_id, conversation_id).await?;
+        self.own_device(auth, device_id).await?;
+        let mut tx = self.core.db.begin().await?;
+        sqlx::query("SELECT 1 FROM chat_mls_groups WHERE conversation_id = $1 FOR UPDATE")
+            .bind(conversation_id)
+            .execute(&mut *tx)
+            .await?;
+        let moved = sqlx::query(
+            "INSERT INTO chat_mls_positions AS p (conversation_id, device_id, epoch)
+             SELECT g.conversation_id, $2, LEAST($3, g.epoch) FROM chat_mls_groups g WHERE g.conversation_id = $1
+             ON CONFLICT (conversation_id, device_id) DO UPDATE SET epoch = EXCLUDED.epoch
+             WHERE p.epoch <> EXCLUDED.epoch",
+        )
+        .bind(conversation_id)
+        .bind(device_id)
+        .bind(epoch)
+        .execute(&mut *tx)
+        .await?;
+        if moved.rows_affected() > 0 {
+            prune_commits(&mut tx, &[conversation_id]).await?;
+        }
+        tx.commit().await?;
+        Ok(())
     }
 
     pub(crate) async fn list_commits(
@@ -665,6 +713,48 @@ impl Chat {
         self.announce(&posted).await;
         Ok((access, posted.row, posted.duplicate))
     }
+
+    /// The messages unsent after number `after`, with their numbers, and
+    /// whether there are more.
+    pub(crate) async fn list_unsent(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        after: i64,
+    ) -> AppResult<(Vec<(i64, Uuid)>, bool)> {
+        self.secret_access(user_id, conversation_id).await?;
+        let mut unsent: Vec<(i64, Uuid)> = sqlx::query_as(
+            "SELECT number, message_id FROM chat_mls_unsent WHERE conversation_id = $1 AND number > $2
+             ORDER BY number LIMIT $3",
+        )
+        .bind(conversation_id)
+        .bind(after)
+        .bind(UNSENT_PAGE as i64 + 1)
+        .fetch_all(&self.core.db)
+        .await?;
+        let has_more = unsent.len() > UNSENT_PAGE;
+        unsent.truncate(UNSENT_PAGE);
+        Ok((unsent, has_more))
+    }
+}
+
+/// Numbers an unsent message of a secret talk, for the devices that read it
+/// before. The caller holds the conversation's row lock, so a number is
+/// visible only after every smaller one.
+pub(crate) async fn note_unsent(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    message_id: Uuid,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO chat_mls_unsent (conversation_id, number, message_id)
+         SELECT $1, COALESCE(max(number), 0) + 1, $2 FROM chat_mls_unsent WHERE conversation_id = $1",
+    )
+    .bind(conversation_id)
+    .bind(message_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 async fn store_welcome(
@@ -683,6 +773,60 @@ async fn store_welcome(
     .bind(epoch)
     .bind(welcome.key_package_id)
     .bind(&welcome.data)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Where a device that was just added (or has just committed) is in the
+/// group. What the device itself said stays: it may have older messages to
+/// read before it joins anew.
+async fn note_position(
+    tx: &mut Transaction<'_, Postgres>,
+    conversation_id: Uuid,
+    device_id: Uuid,
+    epoch: i64,
+) -> AppResult<()> {
+    sqlx::query(
+        "INSERT INTO chat_mls_positions (conversation_id, device_id, epoch) VALUES ($1, $2, $3)
+         ON CONFLICT (conversation_id, device_id) DO NOTHING",
+    )
+    .bind(conversation_id)
+    .bind(device_id)
+    .bind(epoch)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Deletes the commits of these secret talks that every signed-in device has
+/// applied, and the oldest ones beyond [`MAX_COMMIT_BYTES`]. The newest stays:
+/// it names the devices of the group. A device whose next commit is gone
+/// joins the group anew.
+async fn prune_commits(tx: &mut Transaction<'_, Postgres>, conversation_ids: &[Uuid]) -> AppResult<()> {
+    if conversation_ids.is_empty() {
+        return Ok(());
+    }
+    // Commits, reports and the sweep take turns on the group's row.
+    sqlx::query("SELECT 1 FROM chat_mls_groups WHERE conversation_id = ANY($1) ORDER BY conversation_id FOR UPDATE")
+        .bind(conversation_ids)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM chat_mls_commits c
+         USING chat_mls_groups g,
+               (SELECT x.conversation_id, x.epoch,
+                       sum(octet_length(x.data)) OVER (PARTITION BY x.conversation_id ORDER BY x.epoch DESC) AS bytes
+                FROM chat_mls_commits x WHERE x.conversation_id = ANY($1)) s
+         WHERE g.conversation_id = c.conversation_id
+           AND s.conversation_id = c.conversation_id AND s.epoch = c.epoch
+           AND c.epoch < g.epoch - 1
+           AND (s.bytes > $2 OR NOT EXISTS (
+               SELECT 1 FROM chat_mls_positions p JOIN chat_mls_devices d ON d.id = p.device_id
+               WHERE p.conversation_id = c.conversation_id AND p.epoch <= c.epoch AND {LIVE}))"
+    )))
+    .bind(conversation_ids)
+    .bind(MAX_COMMIT_BYTES)
     .execute(&mut **tx)
     .await?;
     Ok(())

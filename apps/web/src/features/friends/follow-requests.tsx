@@ -10,11 +10,11 @@ import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page } from "#/components/ui/page";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
@@ -58,7 +58,6 @@ export function FollowRequests() {
   const incoming = useRequestList(social.FollowRequestDirection.INCOMING);
   const outgoing = useRequestList(social.FollowRequestDirection.OUTGOING);
   // The second list stands under the first.
-  useHold(incoming);
 
   const respond = useMutation({
     mutationFn: ({ request, approve }: { request: social.FollowRequestEntry; approve: boolean }) =>
@@ -97,7 +96,9 @@ export function FollowRequests() {
       <section>
         <SectionTitle>{t("requests.incoming")}</SectionTitle>
         {incoming.isPending ? (
-          <RowsSkeleton />
+          <Held>
+            <RowsSkeleton />
+          </Held>
         ) : incomingRows.length ? (
           <>
             {incomingRows.map(
@@ -146,7 +147,9 @@ export function FollowRequests() {
       <section>
         <SectionTitle>{t("requests.outgoing")}</SectionTitle>
         {outgoing.isPending ? (
-          <RowsSkeleton />
+          <Held>
+            <RowsSkeleton />
+          </Held>
         ) : outgoingRows.length ? (
           <>
             {outgoingRows.map(

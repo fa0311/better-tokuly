@@ -3,7 +3,8 @@
 Crate `tokuly-moments`, migrations `2500_moments.sql`,
 `2501_moments_bands.sql`, `2502_moments_sent_by.sql`, API `tokuly.moments.v1`
 (`MomentService`, `MomentReactionService`, `VlogService`, `MomentAdminService`,
-realtime `MomentsEvent`), `2503_moments_vlogs.sql` and `2506_moments_where.sql` to `2509_moments_where_only.sql`. Depends on `identity`,
+realtime `MomentsEvent`), `2503_moments_vlogs.sql`, `2506_moments_where.sql` to `2509_moments_where_only.sql`
+and `2510_moments_withdrawn_uploads.sql`. Depends on `identity`,
 `social` and `stamp`. Pictures are uploads of `ASSET_PURPOSE_MOMENT` (the pair)
 and `ASSET_PURPOSE_REALMOJI` (selfie reactions); a vlog is an upload of
 `ASSET_PURPOSE_VLOG`.
@@ -81,7 +82,7 @@ On time is up to the announcement plus the window (and an upload grace);
 | the owner | every own moment, every day, in full, with the location |
 | a friend (or close friend, by the moment's audience) | the owner's moment of the owner's day; never across a block, never of a suspended or deleted account; without the region, which says roughly where the owner is |
 | … without a live moment of their own day | the same, **locked**: pictures as ThumbHash and colour only, no caption, location or reactions; a deleted own moment locks again, and so does a prompt on its way to the viewer |
-| … unlocked | everything; the location only if they saw the owner precisely when it was taken and the owner does not hide from them now, which [geo](geo.md#where-things-happened) judges now (`core.wheres.of_subjects`) |
+| … unlocked | everything, with the location when it has one: it [belongs to the moment](geo.md#where-things-happened) (`core.wheres.of_subjects`) |
 | anyone else | nothing (`MOMENT_NOT_FOUND`, as for a moment that does not exist) |
 
 Reactions are listed without people on either side of a block with the viewer
@@ -107,14 +108,23 @@ owner's date and hour when it was posted, so several of one hour stack.
 
 Replies are the shared comments on `SUBJECT_TYPE_VLOG`. A vlog shown to someone
 other than its owner is recorded (`moment_vlog_deliveries`), so they can report
-it after it is deleted or its 24 hours are over, until the purge. One upload is
+it after it is deleted or its 24 hours are over, until the purge. The files of a
+deleted vlog, of a deleted moment with the reactions on it, and of a reaction taken
+back or replaced leave their public addresses at once
+([withdrawn](media.md#withdrawn-assets)); only a moderation case shows them then. One upload is
 one vlog (`UNIQUE (asset_id)`).
 
 Screens: the app has them (`apps/mobile/src/features/moments/vlog`: friends'
 clips by the hour, the caller's days with a day played through, the capture,
-one vlog with its replies); the keys, queries, hour grouping and what a pushed
-`vlog_posted` / `vlog_deleted` rereads are shared (`@tokuly/core/moments`,
-`vlog.ts`), ready for the web's screens, which do not exist yet.
+one vlog with its reactions and replies). The web has the page of one vlog
+(`/vlog/<id>`), where the map and links lead; its list and capture do not exist
+yet. The keys, queries, hour grouping and what a pushed `vlog_posted` /
+`vlog_deleted` changes are shared (`@tokuly/core/moments`, `vlog.ts`).
+
+On the map a vlog is a post like any other: the map's list, the place's
+「ここで起きたこと」 and the link to it (`/map?post=vlog:<id>`) have it for whoever
+may see the vlog, for the same 24 hours, and its owner's own map keeps it.
+Nothing decides that a second time: `map_entries` asks `visible_vlogs`.
 
 ## For other domains
 
@@ -139,6 +149,9 @@ Emitted:
 - `moments.vlog.posted` — a vlog was posted (`date`, `audience`); actor the
   owner.
 - `moments.vlog.deleted` — with the reasons of `moments.moment.deleted`.
+- `moments.vlog.expired` — a vlog's 24 hours are over: it is its owner's alone
+  from here on (the feed takes it off open maps). Who sees a vlog goes by the
+  clock and never waits for this. No actor.
 - `subject.deleted` — a moment (`SUBJECT_TYPE_MOMENT`), a reaction
   (`SUBJECT_TYPE_MOMENT_REACTION`) or a vlog (`SUBJECT_TYPE_VLOG`) went for
   good: purged after the evidence period, or with an erased account.
@@ -187,6 +200,9 @@ priority: the window is two minutes).
   queued yet, in the transaction that says it is (`queued_at`).
 - Job `moments.prompt` (`PromptJob { day_id }`, several attempts; also queued by
   `SendPromptNow`) — `Moments::send_prompt`.
+- Job `moments.vlog.expire` (`ExpireJob { vlog_id }`, queued with the vlog, due
+  24 hours later) — `Moments::expire_vlog`: emits `moments.vlog.expired`,
+  unless the vlog was deleted.
 - Timer `moments.purge` (`Moments::purge`, hourly) — deletes for good what was kept for reports
   past the evidence period: deleted moments with their reactions, replaced or
   taken-back reactions, deleted vlogs (`Moments::purge_vlogs`); uploads
@@ -194,8 +210,9 @@ priority: the window is two minutes).
 
 ## Registrations
 
-- Subject `SUBJECT_TYPE_VLOG`: comments (its replies) while it is live; its
-  link is `/vlog/<id>`.
+- Subject `SUBJECT_TYPE_VLOG`: comments (its replies) and reactions while it is
+  live; its link is `/vlog/<id>`. On the map as `vlog.posted`, for a token with
+  `moments:read`.
 - Subjects `SUBJECT_TYPE_MOMENT` and `SUBJECT_TYPE_MOMENT_REACTION` (no comments
   or engagement reactions). For a report a moment resolves also after its
   deletion or its day, for its owner and everyone it was shown to unlocked; a

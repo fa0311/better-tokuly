@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
-import { postedPlaceQuery, postedPlaceRefusal } from "@tokuly/core/map";
+import { postedPlaceQuery, postedPlaceRefusal, postedPlaceStartsOff } from "@tokuly/core/map";
 import { MapPin } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,29 +15,36 @@ const locationClient = () => api().service(geo.LocationService);
 export interface OnTheMap {
   /** What to send as `on_map`. */
   onMap: boolean;
-  /** Whether it is theirs to choose; `undefined` until the settings are read. */
+  /** Whether it is theirs to choose; `undefined` until it is known where the choice starts. */
   offered: boolean | undefined;
   choose(onMap: boolean): void;
   /** Why it would not be on the map now (the words' key): the choice is dimmed and says so. */
   refused: ReturnType<typeof postedPlaceRefusal>;
+  /** It is off because they hide their position from everybody, and not by their choice. */
+  startedOff: boolean;
 }
 
 /**
  * The choice every composer has: it starts where the setting "show on the map
- * what you post" is. With that off there is nothing to choose, and it is off
- * for whoever the server lets nobody see (under 18, without a birthdate).
+ * what you post" is, but off while they hide their position from everybody:
+ * then they turn it on for the thing. With the setting off there is nothing to choose.
  * What the server says would not be on the map now is not offered as if it were.
  */
 export function useOnTheMap(): OnTheMap {
   const settings = useSettings();
-  const offered = settings.isPending ? undefined : settings.data?.privacy?.sharePostsOnMap === true;
-  const { data: place } = useQuery({
-    ...postedPlaceQuery(locationClient),
-    enabled: offered === true,
-  });
+  const enabled = settings.data?.privacy?.sharePostsOnMap === true;
+  const { data: place, isPending } = useQuery({ ...postedPlaceQuery(locationClient), enabled });
+  const offered = settings.isPending || (enabled && isPending) ? undefined : enabled;
   const refused = postedPlaceRefusal(place);
-  const [wanted, setWanted] = useState(true);
-  return { onMap: offered === true && wanted && !refused, offered, choose: setWanted, refused };
+  const startsOff = postedPlaceStartsOff(place);
+  const [chosen, choose] = useState<boolean>();
+  return {
+    onMap: offered === true && (chosen ?? !startsOff) && !refused,
+    offered,
+    choose,
+    refused,
+    startedOff: chosen === undefined && startsOff,
+  };
 }
 
 /**
@@ -47,7 +54,7 @@ export function useOnTheMap(): OnTheMap {
  * says why where the hint is. `dark`: over a picture.
  */
 export function OnTheMapSwitch({
-  place: { onMap, offered, choose, refused },
+  place: { onMap, offered, choose, refused, startedOff },
   idle = false,
   disabled = false,
   dark = false,
@@ -61,8 +68,10 @@ export function OnTheMapSwitch({
   const { t } = useTranslation("common");
   const { colors } = useTheme();
   if (offered === false) return null;
-  const hint = t(idle ? "onTheMap.later" : (refused ?? "onTheMap.hint"));
-  // Its room is there while the settings are read.
+  const hint = t(
+    idle ? "onTheMap.later" : (refused ?? (startedOff ? "onTheMap.hidden" : "onTheMap.hint")),
+  );
+  // Its room is there while that is read.
   const seen =
     offered === undefined ? "opacity-0" : idle || disabled || refused ? "opacity-50" : "";
   return (

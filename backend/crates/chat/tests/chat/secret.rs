@@ -254,7 +254,10 @@ async fn a_device_belongs_to_one_session_and_goes_with_it() {
         .unwrap();
     let group = ctx.mls_group(&b, &conversation_id).await;
     assert!(group.devices.iter().all(|device| device.device_id != laptop_device));
+    let mut b_events = ctx.listen(&b).await;
     ctx.chat.sweep_secret_devices().await.unwrap();
+    let events = ctx.events(&mut b_events).await;
+    assert!(events.is_empty(), "it was in no group yet: {events:?}");
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_devices WHERE id = $1::uuid")
         .bind(&laptop_device)
         .fetch_one(&ctx.app.core.db)
@@ -266,10 +269,14 @@ async fn a_device_belongs_to_one_session_and_goes_with_it() {
     let new_device = ctx.device(&again).await;
     assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().any(|device| device.device_id == new_device));
 
-    // Removing a device explicitly.
-    let request = RemoveDeviceRequest { device_id: new_device.clone(), ..Default::default() };
-    let _: RemoveDeviceResponse = ctx.call("SecretTalk", "RemoveDevice", &again, &request).await.unwrap();
-    assert!(ctx.mls_group(&b, &conversation_id).await.devices.iter().all(|device| device.device_id != new_device));
+    // Its owner sees which session each device is; the other person sees none of that.
+    let devices: ListDevicesResponse =
+        ctx.call("SecretTalk", "ListDevices", &again, &ListDevicesRequest::default()).await.unwrap();
+    let own = devices.devices.iter().find(|device| device.id == new_device).expect("listed");
+    assert_eq!((own.session_id.as_str(), own.current), (again.session_id.to_string().as_str(), true));
+    let devices: ListDevicesResponse =
+        ctx.call("SecretTalk", "ListDevices", &b, &ListDevicesRequest::default()).await.unwrap();
+    assert_eq!(devices.devices.iter().map(|device| &device.id).collect::<Vec<_>>(), [&b_device]);
 }
 
 #[tokio::test]
@@ -278,8 +285,16 @@ async fn key_packages_cannot_be_drained() {
     let (a, b, conversation_id) = ctx.open_secret().await;
     let a_device = ctx.device(&a).await;
     let b_device = ctx.device(&b).await;
+    // The other side hears of the first ones: only now can it add the device.
+    let mut a_events = ctx.listen(&a).await;
     let ids = ctx.upload_packages(&b, &b_device, 3).await.unwrap();
     assert_eq!(ids.len(), 3);
+    let events = ctx.events(&mut a_events).await;
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, Push::SecretTalk(changed) if changed.conversation_id == conversation_id))
+    );
     assert_eq!(ctx.upload_packages(&b, &b_device, 18).await, Err("TOO_MANY_KEY_PACKAGES".into()));
 
     // Somebody outside the talk gets nothing.
@@ -435,6 +450,154 @@ async fn encrypted_messages_are_ciphertext_in_the_current_epoch_only() {
     let tombstone = deleted.message.as_option().unwrap();
     assert!(tombstone.deleted);
     assert!(tombstone.encrypted.as_option().is_none());
+}
+
+impl Ctx {
+    async fn report_epoch(&self, user: &TestUser, conversation_id: &str, device_id: &str, epoch: i64) {
+        let _: ReportEpochResponse = self
+            .call(
+                "SecretTalk",
+                "ReportEpoch",
+                user,
+                &ReportEpochRequest {
+                    conversation_id: conversation_id.to_owned(),
+                    device_id: device_id.to_owned(),
+                    epoch,
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("report epoch");
+    }
+
+    /// The epochs whose commits the server still has.
+    async fn kept_commits(&self, conversation_id: &str) -> Vec<i64> {
+        sqlx::query_scalar("SELECT epoch FROM chat_mls_commits WHERE conversation_id = $1::uuid ORDER BY epoch")
+            .bind(conversation_id)
+            .fetch_all(&self.app.core.db)
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_commit_is_kept_until_every_signed_in_device_is_past_it() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
+    let welcome =
+        WelcomeFor { device_id: b_device.clone(), key_package_id, welcome: b"welcome".to_vec(), ..Default::default() };
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![welcome]).await.unwrap();
+    for epoch in 1..5 {
+        ctx.mls_commit(&a, &conversation_id, &a_device, epoch, vec![]).await.unwrap();
+    }
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [0, 1, 2, 3, 4], "nobody said where they are");
+    ctx.report_epoch(&a, &conversation_id, &a_device, 5).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [1, 2, 3, 4], "the added device joined at 1");
+    ctx.report_epoch(&b, &conversation_id, &b_device, 3).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [3, 4]);
+    // More than the group's epoch is not believed, and the newest commit stays.
+    ctx.report_epoch(&b, &conversation_id, &b_device, 1000).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [4]);
+
+    // Only the device itself says where it is.
+    let request = ReportEpochRequest {
+        conversation_id: conversation_id.clone(),
+        device_id: b_device.clone(),
+        epoch: 5,
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("SecretTalk", "ReportEpoch", &a, &request).await, "DEVICE_NOT_FOUND");
+    let outsider = ctx.app.user("outsider").await;
+    assert_eq!(ctx.reason("SecretTalk", "ReportEpoch", &outsider, &request).await, "CONVERSATION_NOT_FOUND");
+
+    // A device that is behind holds the commits as long as it is signed in.
+    for epoch in 5..8 {
+        ctx.mls_commit(&a, &conversation_id, &a_device, epoch, vec![]).await.unwrap();
+    }
+    ctx.report_epoch(&a, &conversation_id, &a_device, 8).await;
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [5, 6, 7]);
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1")
+        .bind(b.session_id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let mut a_events = ctx.listen(&a).await;
+    ctx.chat.sweep_secret_devices().await.unwrap();
+    assert_eq!(ctx.kept_commits(&conversation_id).await, [7]);
+    // The others are told, to take it out of the group.
+    let events = ctx.events(&mut a_events).await;
+    assert!(events.iter().any(|event| matches!(event, Push::SecretTalk(_))));
+}
+
+#[tokio::test]
+async fn a_talks_commits_stay_under_the_ceiling_whatever_a_device_sends() {
+    let ctx = start_with(enabled()).await;
+    let (a, _b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    for epoch in 0..20 {
+        let request = CommitRequest {
+            conversation_id: conversation_id.clone(),
+            device_id: a_device.clone(),
+            epoch,
+            commit: vec![1; 262_144],
+            ..Default::default()
+        };
+        let _: CommitResponse = ctx.call("SecretTalk", "Commit", &a, &request).await.unwrap();
+    }
+    // 4 MiB are sixteen of the largest commits: the oldest went, the newest are there.
+    assert_eq!(ctx.kept_commits(&conversation_id).await, (4..20).collect::<Vec<i64>>());
+}
+
+#[tokio::test]
+async fn a_device_can_ask_what_was_unsent_since_it_last_looked() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![]).await.unwrap();
+    let mut sent = Vec::new();
+    for _ in 0..5 {
+        sent.push(ctx.send_encrypted(&a, &conversation_id, &a_device, 1, false).await.unwrap().id);
+    }
+    let since =
+        |after: i64| ListUnsentRequest { conversation_id: conversation_id.clone(), after, ..Default::default() };
+    let none: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(0)).await.unwrap();
+    assert!(none.message_ids.is_empty() && none.last == 0 && !none.has_more);
+
+    // The order is the one of unsending, not of the messages; unsending twice counts once.
+    for message_id in [&sent[3], &sent[0], &sent[3]] {
+        let request = DeleteMessageRequest { message_id: message_id.clone(), ..Default::default() };
+        let _: DeleteMessageResponse = ctx.call("Message", "DeleteMessage", &a, &request).await.unwrap();
+    }
+    let first: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(0)).await.unwrap();
+    assert_eq!(first.message_ids, [sent[3].clone(), sent[0].clone()]);
+
+    // Several at the same moment: none is missed by a device that goes on from the last answer.
+    let request = |id: &String| DeleteMessageRequest { message_id: id.clone(), ..Default::default() };
+    let (one, two, three) = (request(&sent[1]), request(&sent[2]), request(&sent[4]));
+    let (one, two, three) = tokio::join!(
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &one),
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &two),
+        ctx.call::<_, DeleteMessageResponse>("Message", "DeleteMessage", &a, &three),
+    );
+    assert!(one.is_ok() && two.is_ok() && three.is_ok());
+    let next: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(first.last)).await.unwrap();
+    let mut ids = next.message_ids.clone();
+    ids.sort_unstable();
+    let mut expected = vec![sent[1].clone(), sent[2].clone(), sent[4].clone()];
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+    let end: ListUnsentResponse = ctx.call("SecretTalk", "ListUnsent", &b, &since(next.last)).await.unwrap();
+    assert!(end.message_ids.is_empty());
+    assert_eq!(end.last, next.last);
+
+    let outsider = ctx.app.user("outsider").await;
+    assert_eq!(ctx.reason("SecretTalk", "ListUnsent", &outsider, &since(0)).await, "CONVERSATION_NOT_FOUND");
+    let direct = ctx.direct(&a, &b).await;
+    let request = ListUnsentRequest { conversation_id: direct.id, ..Default::default() };
+    assert_eq!(ctx.reason("SecretTalk", "ListUnsent", &a, &request).await, "NOT_A_SECRET_TALK");
 }
 
 #[tokio::test]

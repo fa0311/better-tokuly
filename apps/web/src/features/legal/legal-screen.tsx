@@ -1,14 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Logo } from "#/components/ui/logo";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { ShowTogether } from "#/components/ui/show-together";
 // Straight from its file: the announcements' index brings their cards and editor with it.
 import { Markdown } from "#/features/announcements/markdown-view";
 import type { LegalDocumentName } from "#/lib/legal";
 import { useTranslation } from "#/lib/use-translation";
+import { WithWords } from "#/lib/words";
 import { useLegalDocuments } from "./api";
 import { LegalLinks } from "./legal-links";
 
@@ -23,8 +24,8 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
   const document = documents.data?.[name];
 
   return (
-    <ShowTogether waitFor={[documents]}>
-      <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-8">
+    <WithWords>
+      <main className="fills-down mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-8">
         <Link to="/" className="mb-6 flex justify-center">
           <Logo />
         </Link>
@@ -34,11 +35,13 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
             {documents.isError ? (
               <LoadFailed error={documents.error} retry={() => void documents.refetch()} />
             ) : !document ? (
-              <div className="flex flex-col gap-3">
-                <Skeleton className="h-5 w-3/4" />
-                <Skeleton className="h-5 w-full" />
-                <Skeleton className="h-5 w-5/6" />
-              </div>
+              <Held>
+                <div className="flex flex-col gap-3">
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-5 w-full" />
+                  <Skeleton className="h-5 w-5/6" />
+                </div>
+              </Held>
             ) : document.kind === "markdown" ? (
               <Markdown source={document.source} />
             ) : document.kind === "url" ? (
@@ -55,6 +58,6 @@ export function LegalScreen({ name }: { name: LegalDocumentName }) {
         </article>
         <LegalLinks className="mt-6" except={name} />
       </main>
-    </ShowTogether>
+    </WithWords>
   );
 }

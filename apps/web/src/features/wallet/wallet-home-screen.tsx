@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
+import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -79,6 +80,7 @@ function BalanceHero() {
           <Coins amount={shown} size="lg" className="text-5xl [&>span]:size-11 [&>span]:text-2xl" />
         )}
       </div>
+      {coins === undefined && !isError && <Held />}
       {earnings !== undefined && earnings > 0n && (
         <Link
           to="/wallet/earnings"

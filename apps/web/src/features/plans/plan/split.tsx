@@ -8,6 +8,7 @@ import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -111,7 +112,9 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
       </SectionTitle>
 
       {expenses.isPending || split.isPending ? (
-        <Skeleton className="h-28 rounded-card" />
+        <Held>
+          <Skeleton className="h-28 rounded-card" />
+        </Held>
       ) : (expenses.data?.length ?? 0) === 0 && settlements.length === 0 ? (
         <div className="rounded-card bg-surface px-4 py-6 text-center">
           <p className="text-3xl">🧾</p>

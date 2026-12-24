@@ -4,7 +4,6 @@ import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useStoryTray, useUserStories } from "./api";
@@ -48,7 +47,6 @@ export function StoryTray() {
   const { t } = useTranslation("stories");
   const me = useMe();
   const tray = useStoryTray();
-  useHold(tray);
   const [creating, setCreating] = useState(false);
   if (!me?.user) return null;
 
@@ -136,7 +134,6 @@ export function StoryTray() {
 export function StoryRing({ user, children }: { user: common.UserSummary; children: ReactNode }) {
   const { t } = useTranslation("stories");
   const stories = useUserStories(user.id);
-  useHold(stories);
   const live = stories.data ?? [];
   if (live.length === 0) return <>{children}</>;
   return (

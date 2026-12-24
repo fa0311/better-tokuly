@@ -143,3 +143,29 @@ test("a tie's button keeps its size and moves nothing beside it", async ({ page,
   await page.waitForTimeout(300);
   await expect.poll(() => places(page, row)).toEqual(before);
 });
+
+test("an error of a form takes the room kept for it: the button stays under the finger", async ({
+  page,
+}) => {
+  const button = page.locator("form button[type=submit]");
+  // Where it is laid out: a button lifts a little under the pointer.
+  const place = () => button.evaluate((element: HTMLElement) => element.offsetTop);
+
+  await page.goto("/login");
+  await page.getByLabel("メールアドレス または ハンドル").fill("devtest-nobody@example.com");
+  await page.getByLabel("パスワード", { exact: true }).fill("not-the-password");
+  const before = await place();
+  await button.click();
+  await expect(page.locator("form").getByRole("alert")).toBeVisible();
+  expect(await place()).toBe(before);
+
+  // The box's own error: the terms are agreed to no more.
+  await page.goto("/signup");
+  const box = page.getByRole("checkbox");
+  await box.check();
+  const beforeBox = await place();
+  await box.uncheck();
+  await box.blur();
+  await expect(page.locator("form").getByRole("alert")).toBeVisible();
+  expect(await place()).toBe(beforeBox);
+});

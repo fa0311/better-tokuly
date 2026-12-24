@@ -337,16 +337,17 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
         ("RegisterDevice", Session, SignedIn),
-        ("RemoveDevice", Session, SignedIn),
         ("ListDevices", Session, SignedIn),
         ("UploadKeyPackages", Session, SignedIn),
         ("GetGroup", Session, SignedIn),
         ("ClaimKeyPackages", Session, SignedIn),
         ("Commit", Session, SignedIn),
+        ("ReportEpoch", Session, SignedIn),
         ("ListCommits", Session, SignedIn),
         ("ListWelcomes", Session, SignedIn),
         ("DeleteWelcome", Session, SignedIn),
         ("SendEncrypted", Session, SignedIn),
+        ("ListUnsent", Session, SignedIn),
     ]),
     ("tokuly.chat.v1.AssistAdminService", &[
         ("GetAssistInstance", Session, SignedIn),
@@ -422,7 +423,6 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GrantMiniApp", Session, SignedIn),
         ("RevokeMiniAppGrant", Session, SignedIn),
         ("GetMiniAppPeople", Session, SignedIn),
-        ("CheckMiniAppFriends", Session, SignedIn),
     ]),
     ("tokuly.dev.v1.MiniAppReviewService", &[
         ("ListMiniAppReviews", Session, SignedIn),

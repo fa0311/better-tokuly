@@ -4,11 +4,12 @@
 //! who is near them, the gatherings and trips they are part of, the places
 //! they visit and how often, the cells they uncover, map stories,
 //! notifications, activity entries — may reach a viewer only if that viewer
-//! sees that person's precise, live position at that moment. [`Audience`]
-//! is that set of viewers; [`sees_precisely`] asks about one of them. Every
-//! path in the crate that tells someone about someone else goes through one
-//! of the two (or through [`friend_view`] / [`seen_pin`], which show a viewer
-//! the pin they are entitled to and nothing else).
+//! sees that person's precise, live position at that moment, which
+//! [`sees_precisely`] answers. Every path in the crate that tells someone
+//! about someone else goes through it (or through [`friend_view`] /
+//! [`seen_pin`], which show a viewer the pin they are entitled to and nothing
+//! else). What a person puts on the map themselves is no such thing: it
+//! belongs to its own audience ([`crate::wheres`]).
 //!
 //! What a viewer who does not see precisely gets instead:
 //! - **BLURRED** — a stand-in point for the ~5 km² cell the person is in. It
@@ -23,8 +24,7 @@
 //!   stays live (online halo, status), exactly like a phone that stopped
 //!   reporting. Everything asked on the viewer's behalf afterwards (distance
 //!   on a profile, directions, a trip towards the person) is answered from
-//!   that copy, as it would be for a stale pin; and what the viewer saw of
-//!   the person before stays theirs, as it does then ([`keeps_past`]).
+//!   that copy, as it would be for a stale pin.
 //! - An active **SOS** shows the people it alerted the precise, live pin with
 //!   nothing withheld, whatever the ghost rules say.
 //!
@@ -37,7 +37,7 @@ use tokuly_core::{geoindex::LIVE_WINDOW, prelude::*};
 use tokuly_proto::geo::{Activity, FriendLocation, GhostMode, PlaceLabel};
 
 use crate::{
-    ctx::{FrozenPin, OwnerCtx},
+    ctx::{FrozenPin, GhostRule, OwnerCtx},
     detect::{SleepInput, sleeping_since},
     math::{self, Point},
     places::{FRIENDS, PUBLIC, PublicOwners},
@@ -412,137 +412,14 @@ pub fn is_live(pin: &Pin, now: DateTime<Utc>) -> bool {
     pin.sharing && now.timestamp_millis() - pin.recorded_ms <= LIVE_WINDOW.num_milliseconds()
 }
 
-/// Whether `viewer` keeps what they saw of the subject's past: where the
-/// subject was when they posted, stayed or checked in while `viewer` saw them
-/// ([`crate::wheres`]). The subject takes it away by blurring, and a minor by
-/// showing nothing; a freeze and a silent phone take nothing. The two must not
-/// differ, and nothing the person does after freezing changes the answer.
-/// Callers make sure the two are friends.
-pub fn keeps_past(ctx: &OwnerCtx, viewer: Uuid, now: DateTime<Utc>) -> bool {
-    ctx.active
-        && match sight(ctx, viewer, now) {
-            Sight::Precise { .. } => true,
-            // It goes on for whoever saw the subject precisely until then.
-            Sight::Frozen(copy) => copy.is_some_and(|copy| copy.base == PRECISE),
-            Sight::Blurred => false,
-        }
-}
-
-/// The friends who see someone's true, live position at one moment: the
-/// only people who may be told anything derived from it.
-///
-/// It is the same answer as [`sees_precisely`] for every friend at once, in
-/// a form that can be stored with a record of that moment (a visit) and
-/// asked again later.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Audience {
-    /// Every friend.
-    Friends,
-    /// Every friend but these.
-    FriendsExcept(Vec<Uuid>),
-    /// Only these friends.
-    Only(Vec<Uuid>),
-}
-
-impl Audience {
-    /// Who sees the owner of `ctx` precisely at `now`.
-    pub fn of(ctx: &OwnerCtx, now: DateTime<Utc>) -> Self {
-        if !ctx.active {
-            return Self::nobody();
-        }
-        let now_ms = now.timestamp_millis();
-        let alerted: &[Uuid] = ctx.sos.as_ref().map_or(&[], |sos| sos.notify.as_slice());
-        let overrides = ctx.ghost.overrides.iter().filter(|(_, rule)| rule.active(now_ms));
-        let mut ids: Vec<Uuid> = match ctx.ghost.default_rule(now_ms) {
-            Some(rule) if rule.mode != PRECISE => overrides
-                .filter(|(_, rule)| rule.mode == PRECISE)
-                .map(|(viewer, _)| *viewer)
-                .chain(alerted.iter().copied())
-                .collect(),
-            _ => overrides
-                .filter(|(viewer, rule)| rule.mode != PRECISE && !alerted.contains(viewer))
-                .map(|(viewer, _)| *viewer)
-                .collect(),
-        };
-        ids.sort();
-        ids.dedup();
-        match ctx.ghost.default_rule(now_ms) {
-            Some(rule) if rule.mode != PRECISE => Self::Only(ids),
-            _ if ids.is_empty() => Self::Friends,
-            _ => Self::FriendsExcept(ids),
-        }
-    }
-
-    /// Whether `friend` is in it. (Callers make sure they are a friend.)
-    pub fn includes(&self, friend: Uuid) -> bool {
-        match self {
-            Self::Friends => true,
-            Self::FriendsExcept(hidden) => !hidden.contains(&friend),
-            Self::Only(shown) => shown.contains(&friend),
-        }
-    }
-
-    /// Nobody at all.
-    pub fn nobody() -> Self {
-        Self::Only(Vec::new())
-    }
-
-    pub fn is_nobody(&self) -> bool {
-        matches!(self, Self::Only(shown) if shown.is_empty())
-    }
-
-    /// Those in both: who saw the person at one moment and at another.
-    pub fn and(self, other: &Self) -> Self {
-        match (self, other) {
-            (Self::Friends, other) => other.clone(),
-            (audience, Self::Friends) => audience,
-            (Self::FriendsExcept(mut hidden), Self::FriendsExcept(more)) => {
-                hidden.extend(more);
-                hidden.sort();
-                hidden.dedup();
-                Self::FriendsExcept(hidden)
-            }
-            (Self::Only(mut shown), other) => {
-                shown.retain(|friend| other.includes(*friend));
-                Self::Only(shown)
-            }
-            (hidden, Self::Only(shown)) => {
-                Self::Only(shown.iter().copied().filter(|friend| hidden.includes(*friend)).collect())
-            }
-        }
-    }
-
-    /// Every friend sees the person precisely: the only case in which
-    /// something may be published to "friends" as a whole (an activity entry).
-    pub fn is_all_friends(&self) -> bool {
-        matches!(self, Self::Friends)
-    }
-
-    /// Reads the form [`Self::to_stored`] wrote.
-    pub fn from_stored(kind: i16, ids: &[Uuid]) -> Self {
-        match kind {
-            0 => Self::Friends,
-            1 => Self::FriendsExcept(ids.to_vec()),
-            _ => Self::Only(ids.to_vec()),
-        }
-    }
-
-    /// The stored form: a kind number and the IDs that go with it.
-    pub fn to_stored(&self) -> (i16, &[Uuid]) {
-        match self {
-            Self::Friends => (0, &[]),
-            Self::FriendsExcept(hidden) => (1, hidden),
-            Self::Only(shown) => (2, shown),
-        }
-    }
-
-    /// SQL condition for "the viewer bound as `$viewer` is in the audience
-    /// stored in the columns `kind` and `ids`".
-    pub fn sql_includes(kind: &str, ids: &str, viewer: &str) -> String {
-        format!(
-            "({kind} = 0 OR ({kind} = 1 AND NOT ({viewer} = ANY({ids}))) OR ({kind} = 2 AND {viewer} = ANY({ids})))"
-        )
-    }
+/// Whether the person hides their position from everybody right now: a rule
+/// for everyone, and no friend who is let see them all the same.
+pub fn hides_from_everybody(ctx: &OwnerCtx, now: DateTime<Utc>) -> bool {
+    let now_ms = now.timestamp_millis();
+    let hides = |rule: &GhostRule| rule.mode != PRECISE;
+    ctx.ghost.default_rule(now_ms).is_some_and(hides)
+        && !ctx.ghost.overrides.values().any(|rule| rule.active(now_ms) && !hides(rule))
+        && ctx.sos.as_ref().is_none_or(|sos| sos.notify.is_empty())
 }
 
 #[cfg(test)]
@@ -625,7 +502,7 @@ pub(crate) mod tests {
     }
 
     fn rule(mode: GhostMode, frozen: Option<FrozenPin>) -> GhostRule {
-        GhostRule { mode: mode as i32, since_ms: 0, until_ms: None, frozen, hidden_since_ms: 0 }
+        GhostRule { mode: mode as i32, since_ms: 0, until_ms: None, frozen }
     }
 
     fn position_of(view: &FriendLocation) -> Point {
@@ -1042,29 +919,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_hiding_takes_back_what_was_seen() {
-        let mut world = World::new();
-        let keeps = |world: &World, now| keeps_past(&world.ctx, world.viewer.id, now);
-        // However long the phone is silent.
-        assert!(keeps(&world, noon()) && keeps(&world, noon() + Duration::days(30)));
-        let copy = |base| Some(FrozenPin { pin: Some(world.pin.clone()), base });
-        let (precise, blurred) = (copy(PRECISE), copy(BLURRED));
-        for (mode, copy, kept) in [
-            (GhostMode::GHOST_MODE_FROZEN, precise, true),
-            (GhostMode::GHOST_MODE_FROZEN, blurred, false),
-            // The default a minor starts with.
-            (GhostMode::GHOST_MODE_FROZEN, None, false),
-            (GhostMode::GHOST_MODE_BLURRED, None, false),
-        ] {
-            world.ctx.ghost.everyone = Some(rule(mode, copy));
-            assert_eq!(keeps(&world, noon() + Duration::days(30)), kept, "{mode:?}");
-        }
-        world.ctx.ghost.everyone = None;
-        world.ctx.active = false;
-        assert!(!keeps(&world, noon()));
-    }
-
-    #[test]
     fn overrides_apply_to_one_friend_only() {
         let mut world = World::new();
         let other = Viewer { id: Uuid::now_v7(), ja: true };
@@ -1094,7 +948,6 @@ pub(crate) mod tests {
             since_ms: 0,
             until_ms: Some(until.timestamp_millis()),
             frozen: Some(FrozenPin { pin: Some(world.pin.clone()), base: PRECISE }),
-            hidden_since_ms: 0,
         });
         let moved = math::destination(HOME.0, HOME.1, 0.0, 3000.0);
         world.pin = pin_at(moved, noon() + Duration::minutes(59));
@@ -1325,94 +1178,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_audience_is_exactly_the_friends_who_see_precisely() {
-        // Every combination of default rule, override, expiry and SOS: the
-        // stored form of "who sees precisely" agrees with the question asked
-        // about each friend.
-        let modes = [None, Some(PRECISE), Some(BLURRED), Some(FROZEN)];
-        let friends: Vec<Uuid> = (0..4).map(|_| Uuid::now_v7()).collect();
-        let now = noon();
-        let mut cases = 0;
-        for default in modes {
-            for default_expired in [false, true] {
-                for first in modes {
-                    for second in modes {
-                        for second_expired in [false, true] {
-                            for sos in [None, Some(0usize), Some(3)] {
-                                let mut ctx = active_ctx();
-                                let timed = |mode: i32, expired: bool| GhostRule {
-                                    mode,
-                                    since_ms: 0,
-                                    until_ms: expired.then(|| now.timestamp_millis() - 1),
-                                    frozen: None,
-                                    hidden_since_ms: 0,
-                                };
-                                ctx.ghost.everyone = default.map(|mode| timed(mode, default_expired));
-                                if let Some(mode) = first {
-                                    ctx.ghost.overrides.insert(friends[0], timed(mode, false));
-                                }
-                                if let Some(mode) = second {
-                                    ctx.ghost.overrides.insert(friends[1], timed(mode, second_expired));
-                                }
-                                ctx.sos = sos.map(|index| SosCtx {
-                                    id: Uuid::now_v7(),
-                                    message: String::new(),
-                                    notify: vec![friends[index]],
-                                    started_ms: 0,
-                                });
-                                let audience = Audience::of(&ctx, now);
-                                for friend in &friends {
-                                    assert_eq!(
-                                        audience.includes(*friend),
-                                        sees_precisely(&ctx, *friend, now),
-                                        "{audience:?} / {:?}",
-                                        ctx.ghost
-                                    );
-                                }
-                                assert_eq!(
-                                    audience.is_all_friends(),
-                                    friends.iter().all(|friend| sees_precisely(&ctx, *friend, now))
-                                        && ctx
-                                            .ghost
-                                            .default_rule(now.timestamp_millis())
-                                            .is_none_or(|rule| rule.mode == PRECISE)
-                                );
-                                // The stored form reads back as the same audience.
-                                let (kind, ids) = audience.to_stored();
-                                let restored = match kind {
-                                    0 => Audience::Friends,
-                                    1 => Audience::FriendsExcept(ids.to_vec()),
-                                    _ => Audience::Only(ids.to_vec()),
-                                };
-                                assert_eq!(restored, audience);
-                                cases += 1;
-                            }
-                        }
-                    }
-                }
-            }
+    fn hiding_from_everybody_leaves_nobody_who_sees() {
+        let mut world = World::new();
+        let hides = |world: &World| hides_from_everybody(&world.ctx, noon());
+        assert!(!hides(&world));
+        for mode in [GhostMode::GHOST_MODE_BLURRED, GhostMode::GHOST_MODE_FROZEN] {
+            // One friend shut out is not everybody.
+            world.ctx.ghost = GhostConfig::default();
+            world.ctx.ghost.overrides.insert(world.viewer.id, rule(mode, None));
+            assert!(!hides(&world), "{mode:?}");
+            world.ghost_everyone(mode);
+            assert!(hides(&world), "{mode:?}");
+            // One friend let in is enough, until that ends.
+            let mut exception = rule(GhostMode::GHOST_MODE_PRECISE, None);
+            world.ctx.ghost.overrides.insert(world.viewer.id, exception.clone());
+            assert!(!hides(&world), "{mode:?}");
+            exception.until_ms = Some(noon().timestamp_millis() - 1);
+            world.ctx.ghost.overrides.insert(world.viewer.id, exception);
+            assert!(hides(&world), "{mode:?}");
         }
-        assert!(cases > 300);
-        let stranger = Uuid::now_v7();
-        let audiences = [
-            Audience::Friends,
-            Audience::FriendsExcept(vec![friends[0]]),
-            Audience::FriendsExcept(vec![friends[1], stranger]),
-            Audience::Only(vec![friends[0], stranger]),
-            Audience::Only(vec![friends[1]]),
-            Audience::nobody(),
-        ];
-        for one in &audiences {
-            for other in &audiences {
-                let both = one.clone().and(other);
-                for friend in friends.iter().chain([&stranger]) {
-                    let expected = one.includes(*friend) && other.includes(*friend);
-                    assert_eq!(both.includes(*friend), expected, "{one:?} and {other:?}");
-                }
-            }
-        }
-        let mut gone = active_ctx();
-        gone.active = false;
-        assert_eq!(Audience::of(&gone, now), Audience::Only(Vec::new()));
+        world.ctx.sos =
+            Some(SosCtx { id: Uuid::now_v7(), message: String::new(), notify: vec![world.viewer.id], started_ms: 0 });
+        assert!(!hides(&world), "whoever an SOS alerted sees them");
     }
 }

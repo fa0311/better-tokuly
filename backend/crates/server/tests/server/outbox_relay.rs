@@ -322,9 +322,9 @@ async fn events_arrive_in_the_order_of_the_commits_not_of_the_inserts() {
     consumer.await.unwrap();
 }
 
-/// `outbox_order` takes the lock every writer of events needs while its
-/// transaction commits. Another deferred trigger or constraint may run after
-/// it and wait, holding that lock, for a row whose holder waits for the lock.
+/// `outbox_order` takes the locks of the partitions a transaction has events in
+/// while it commits. Another deferred trigger or constraint may run after
+/// it and wait, holding them, for a row whose holder waits for one of them.
 #[test]
 fn nothing_else_is_deferred_to_the_commit() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
@@ -339,33 +339,178 @@ fn nothing_else_is_deferred_to_the_commit() {
             }
         }
     }
+    deferred.sort();
     assert_eq!(deferred, ["0004_core_outbox_commit_order.sql"], "it can deadlock with every writer of events");
 }
 
-/// Writers that overlap at random: one that had committed before another
+/// A key in this partition.
+fn key_in(partition: u8) -> Key {
+    let id = Uuid::from_u128(Uuid::now_v7().as_u128() & !0xf | u128::from(partition));
+    let key = Key::of("thing", id);
+    assert_eq!(key.partition(), Some(partition));
+    key
+}
+
+/// Writes an event for each of `keys`, in this order, in a transaction of its own.
+async fn write_events(tx: &mut sqlx::PgConnection, topic: &str, keys: &[Key], n: u64) {
+    for key in keys {
+        events::emit(&mut *tx, topic, *key, None, &serde_json::json!({ "n": n })).await.unwrap();
+    }
+}
+
+/// The transaction goes as far into its commit as the outbox does: it has its
+/// numbers and holds the locks of its partitions, as while its commit is
+/// written to the disk.
+async fn stop_in_the_commit(tx: &mut sqlx::PgConnection) {
+    sqlx::query("SET CONSTRAINTS ALL IMMEDIATE").execute(tx).await.unwrap();
+}
+
+/// Whether this backend waits for an advisory lock, asked until it does.
+async fn waits_for_a_lock(db: &sqlx::PgPool, backend: i32) {
+    let started = Instant::now();
+    while !sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT FROM pg_locks WHERE pid = $1 AND locktype = 'advisory' AND NOT granted)",
+    )
+    .bind(backend)
+    .fetch_one(db)
+    .await
+    .unwrap()
+    {
+        assert!(started.elapsed() < Duration::from_secs(10), "it does not wait");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Commits are written to the disk together when none waits for another: one
+/// that is in the middle of it holds up its own partition and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_holds_up_only_the_commits_of_its_partitions() {
+    const TOPIC: &str = "flushtest.thing.changed";
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let db = &app.core.db;
+    let mut told = sqlx::postgres::PgListener::connect_with(db).await.unwrap();
+    told.listen("tokuly_outbox").await.unwrap();
+
+    let mut slow = db.begin().await.unwrap();
+    write_events(&mut slow, TOPIC, &[key_in(3)], 0).await;
+    stop_in_the_commit(&mut slow).await;
+    for (n, keys) in [(1, vec![key_in(4)]), (2, vec![key_in(15), key_in(0), key_in(2)]), (3, vec![Key::none()])] {
+        let mut tx = db.begin().await.unwrap();
+        write_events(&mut tx, TOPIC, &keys, n).await;
+        tokio::time::timeout(Duration::from_secs(5), tx.commit())
+            .await
+            .unwrap_or_else(|_| panic!("the commit {n} of another partition waits"))
+            .unwrap();
+    }
+    let mut same = db.begin().await.unwrap();
+    write_events(&mut same, TOPIC, &[key_in(3)], 4).await;
+    let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *same).await.unwrap();
+    let same = tokio::spawn(same.commit());
+    waits_for_a_lock(db, backend).await;
+    slow.commit().await.unwrap();
+    same.await.unwrap().unwrap();
+    // Transactions that notify are committed one at a time by PostgreSQL, whatever their locks.
+    let told = tokio::time::timeout(Duration::from_millis(300), told.recv()).await;
+    assert!(told.is_err(), "a commit with an event notifies: {told:?}");
+}
+
+/// The same partitions, written in opposite orders: the locks are taken in one
+/// order, not in that of the events, or each would hold what the other needs.
+#[tokio::test(flavor = "multi_thread")]
+async fn transactions_that_write_to_the_same_partitions_do_not_deadlock() {
+    const TOPIC: &str = "deadlocktest.thing.changed";
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let db = &app.core.db;
+    let (low, high) = (key_in(5), key_in(9));
+    // Both are in their commit at once: each waits for the lower partition.
+    let mut first = db.begin().await.unwrap();
+    write_events(&mut first, TOPIC, &[low], 0).await;
+    stop_in_the_commit(&mut first).await;
+    let mut commits = Vec::new();
+    for (n, keys) in [(1, [low, high]), (2, [high, low])] {
+        let mut tx = db.begin().await.unwrap();
+        write_events(&mut tx, TOPIC, &keys, n).await;
+        let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *tx).await.unwrap();
+        commits.push(tokio::spawn(tx.commit()));
+        waits_for_a_lock(db, backend).await;
+    }
+    first.commit().await.unwrap();
+    for commit in commits {
+        commit.await.unwrap().expect("no deadlock");
+    }
+    for key in [low, high] {
+        let order: Vec<i64> = sqlx::query_scalar(
+            "SELECT (data->>'n')::bigint FROM outbox WHERE topic = $1 AND key = $2 AND data->>'n' <> '0' ORDER BY seq",
+        )
+        .bind(TOPIC)
+        .bind(key.id())
+        .fetch_all(db)
+        .await
+        .unwrap();
+        assert_eq!(order.len(), 2);
+        assert!(order == [1, 2], "whoever came first is first in every partition: {order:?}");
+    }
+}
+
+/// The database and `Key` agree on the partition of a key: the order holds in
+/// a partition of the bus because its events were numbered under one lock.
+#[tokio::test]
+async fn the_outbox_has_the_partitions_of_the_bus() {
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let ids: Vec<Uuid> = (0..200).map(|n| if n % 2 == 0 { Uuid::now_v7() } else { Uuid::new_v4() }).collect();
+    let partitions: Vec<i32> = sqlx::query_scalar(
+        "SELECT outbox_partition(id) FROM unnest($1::uuid[]) WITH ORDINALITY AS u(id, n) ORDER BY n",
+    )
+    .bind(&ids)
+    .fetch_all(&app.core.db)
+    .await
+    .unwrap();
+    let expected: Vec<i32> = ids.iter().map(|id| i32::from(Key::of("thing", *id).partition().unwrap())).collect();
+    assert_eq!(partitions, expected);
+}
+
+/// Many writers that overlap at random, each with events in several partitions
+/// in a random order: none fails, and one that had committed before another
 /// began to commit comes before it, in every key and over all of them.
 #[tokio::test(flavor = "multi_thread")]
 async fn writers_at_once_get_numbers_in_the_order_they_commit() {
     let _alone = RELAY.lock().await;
+    const WRITERS: u64 = 24;
+    const EACH: u64 = 25;
     let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
-    let db = &app.core.db;
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(WRITERS as u32)
+        .connect_with((*app.core.db.connect_options()).clone())
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE race_things (id uuid PRIMARY KEY, n bigint NOT NULL DEFAULT 0)")
+        .execute(&db)
+        .await
+        .unwrap();
     let start = Instant::now();
-    let keys = [Uuid::now_v7(), Uuid::now_v7()];
-    let writers = (0..5_u64).map(|writer| {
+    // Two keys share a partition.
+    let keys = [1, 1, 6, 10, 14].map(key_in);
+    for key in keys {
+        sqlx::query("INSERT INTO race_things (id) VALUES ($1)").bind(key.id()).execute(&db).await.unwrap();
+    }
+    let writers = (0..WRITERS).map(|writer| {
         let db = db.clone();
         tokio::spawn(async move {
             let mut commits = Vec::new();
-            for n in 0..60_u64 {
+            for n in 0..EACH {
                 let name = writer * 1_000 + n;
                 let mut tx = db.begin().await.unwrap();
-                // Two events each, about both keys, in either order.
-                for key in [keys[(n % 2) as usize], keys[(1 - n % 2) as usize]] {
-                    let data = serde_json::json!({ "n": name });
-                    events::emit(&mut *tx, "racetest.thing.changed", Key::of("thing", key), None, &data).await.unwrap();
+                // Three of the keys, starting anywhere, in either direction.
+                let mut mine: Vec<Key> = (0..3).map(|i| keys[((writer + n * 3 + i) % 5) as usize]).collect();
+                if (writer + n) % 2 == 0 {
+                    mine.reverse();
+                }
+                for key in mine {
+                    write_events(&mut tx, "racetest.thing.changed", &[key], name).await;
                     tokio::time::sleep(Duration::from_micros((writer * 7 + n * 13) % 5 * 300)).await;
                 }
                 let asked = start.elapsed();
-                tx.commit().await.unwrap();
+                tx.commit().await.expect("no deadlock");
                 commits.push((name, asked, start.elapsed()));
             }
             commits
@@ -373,29 +518,185 @@ async fn writers_at_once_get_numbers_in_the_order_they_commit() {
     });
     let commits: Vec<_> =
         futures::future::join_all(writers).await.into_iter().flat_map(|commits| commits.unwrap()).collect();
-    let rows: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT (data->>'n')::bigint, seq FROM outbox WHERE topic = 'racetest.thing.changed' ORDER BY id",
+    let rows: Vec<(i64, i64, Uuid, Uuid)> = sqlx::query_as(
+        "SELECT (data->>'n')::bigint, seq, id, key FROM outbox WHERE topic = 'racetest.thing.changed' ORDER BY seq",
     )
-    .fetch_all(db)
+    .fetch_all(&db)
     .await
     .unwrap();
-    assert_eq!(rows.len(), 600);
-    assert!(rows.is_sorted_by_key(|(_, seq)| *seq), "the IDs are in the same order");
-    let mut numbers = std::collections::HashMap::<u64, Vec<i64>>::new();
-    for (name, seq) in rows {
-        numbers.entry(name as u64).or_default().push(seq);
+    assert_eq!(rows.len() as u64, WRITERS * EACH * 3);
+    for key in keys {
+        let ids: Vec<Uuid> = rows.iter().filter(|row| Some(row.3) == key.id()).map(|row| row.2).collect();
+        assert!(ids.is_sorted(), "the IDs of a key are in the same order");
+    }
+    let mut numbers = std::collections::HashMap::<u64, Vec<(i64, Uuid)>>::new();
+    for (name, seq, id, _) in rows {
+        numbers.entry(name as u64).or_default().push((seq, id));
     }
     let mut compared = 0;
     for (a, _, done) in &commits {
         for (b, asked, _) in &commits {
             if done < asked {
-                assert!(numbers[a].iter().max() < numbers[b].iter().min(), "{a} had committed before {b}");
+                let (last, first) = (&numbers[a], &numbers[b]);
+                let seqs = last.iter().map(|n| n.0).max() < first.iter().map(|n| n.0).min();
+                let ids = last.iter().map(|n| n.1).max() < first.iter().map(|n| n.1).min();
+                assert!(seqs && ids, "{a} had committed before {b}");
                 compared += 1;
             }
         }
     }
     assert!(compared > 1_000, "{compared}");
-    sqlx::query("DELETE FROM outbox WHERE topic = 'racetest.thing.changed'").execute(db).await.unwrap();
+    sqlx::query("DELETE FROM outbox WHERE topic = 'racetest.thing.changed'").execute(&db).await.unwrap();
+}
+
+/// Transactions that change the same rows and lock them, against the relay at
+/// work: each thing's changes are on the stream in the order they were made.
+#[tokio::test(flavor = "multi_thread")]
+async fn many_writers_and_the_relay_keep_the_order_of_each_key() {
+    let _alone = RELAY.lock().await;
+    const TOPIC: &str = "manywriterstest.thing.changed";
+    const WRITERS: usize = 16;
+    const EACH: usize = 25;
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let core = &app.core;
+    let db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(WRITERS as u32)
+        .connect_with((*core.db.connect_options()).clone())
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE counted_things (id uuid PRIMARY KEY, n bigint NOT NULL)").execute(&db).await.unwrap();
+    let mut keys: Vec<Key> = (0..20).map(|n| key_in(n % 16)).collect();
+    keys.sort_by_key(Key::id);
+    for key in &keys {
+        sqlx::query("INSERT INTO counted_things VALUES ($1, 0)").bind(key.id()).execute(&db).await.unwrap();
+    }
+    tokio::spawn(events::run_outbox_relay(core.db.clone(), core.bus.clone(), core.shutdown.clone()));
+    let writers = (0..WRITERS).map(|writer| {
+        let (db, keys) = (db.clone(), keys.clone());
+        tokio::spawn(async move {
+            for n in 0..EACH {
+                let mut tx = db.begin().await.unwrap();
+                // The rows in one order, as a domain has to lock them.
+                let mut mine = [(writer + n * 7) % 20, (writer * 3 + n) % 20];
+                mine.sort_unstable();
+                for index in mine {
+                    let count: i64 =
+                        sqlx::query_scalar("UPDATE counted_things SET n = n + 1 WHERE id = $1 RETURNING n")
+                            .bind(keys[index].id())
+                            .fetch_one(&mut *tx)
+                            .await
+                            .unwrap();
+                    let data = serde_json::json!({ "thing": index, "n": count });
+                    events::emit(&mut *tx, TOPIC, keys[index], None, &data).await.unwrap();
+                }
+                tx.commit().await.unwrap();
+            }
+        })
+    });
+    for writer in futures::future::join_all(writers).await {
+        writer.unwrap();
+    }
+    let found = stored(&core.bus, TOPIC, WRITERS * EACH * 2).await;
+    assert_eq!(found.len(), WRITERS * EACH * 2, "each once");
+    for thing in 0..20 {
+        let counts: Vec<i64> = found
+            .iter()
+            .filter(|event| event.data["thing"] == thing)
+            .map(|event| event.data["n"].as_i64().unwrap())
+            .collect();
+        assert_eq!(counts, (1..=counts.len() as i64).collect::<Vec<_>>(), "thing {thing}");
+    }
+    core.shutdown.cancel();
+}
+
+/// A transaction that has its numbers and is still being committed: the relay
+/// goes on with higher numbers of other partitions, and takes the lower ones
+/// when they appear, before those of whoever waited for the same partition.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_relay_takes_a_lower_number_that_appears_after_a_higher_one() {
+    let _alone = RELAY.lock().await;
+    const TOPIC: &str = "latetest.thing.changed";
+    let app = TestApp::start(&["0001", "0100", "0400"], |_, _, router| router).await;
+    let core = &app.core;
+    let db = &core.db;
+    tokio::spawn(events::run_outbox_relay(db.clone(), core.bus.clone(), core.shutdown.clone()));
+    let (held, other) = (key_in(3), key_in(4));
+
+    let mut first = db.begin().await.unwrap();
+    write_events(&mut first, TOPIC, &[held], 1).await;
+    stop_in_the_commit(&mut first).await;
+    let mut second = db.begin().await.unwrap();
+    write_events(&mut second, TOPIC, &[held], 2).await;
+    let backend: i32 = sqlx::query_scalar("SELECT pg_backend_pid()").fetch_one(&mut *second).await.unwrap();
+    let second = tokio::spawn(second.commit());
+    waits_for_a_lock(db, backend).await;
+    let mut passing = db.begin().await.unwrap();
+    write_events(&mut passing, TOPIC, &[other], 3).await;
+    tokio::time::timeout(Duration::from_secs(5), passing.commit()).await.expect("another partition").unwrap();
+
+    let numbers = |found: Vec<Event>| found.iter().map(|e| e.data["n"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(numbers(stored(&core.bus, TOPIC, 1).await), [3], "nothing uncommitted leaves, nothing waits for it");
+    first.commit().await.unwrap();
+    second.await.unwrap().unwrap();
+    assert_eq!(numbers(stored(&core.bus, TOPIC, 3).await), [3, 1, 2]);
+    core.shutdown.cancel();
+}
+
+/// What waits in the outbox when the numbers come to be given per partition
+/// leaves first, in its order, and what the release before still writes fits in.
+#[tokio::test]
+async fn rows_waiting_when_the_partitions_come_keep_their_order() {
+    let app = TestApp::start(&["0001"], |_, _, router| router).await;
+    let mut tx = app.core.db.begin().await.unwrap();
+    sqlx::raw_sql(
+        "CREATE SCHEMA before; SET LOCAL search_path = before, public;
+         CREATE TABLE outbox (id uuid PRIMARY KEY DEFAULT uuidv7(), topic text NOT NULL, actor_id uuid,
+                              data jsonb NOT NULL, occurred_at timestamptz NOT NULL DEFAULT now());
+         CREATE FUNCTION outbox_notify() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN PERFORM pg_notify('tokuly_outbox', ''); RETURN NULL; END $$;
+         CREATE TRIGGER outbox_notify AFTER INSERT ON outbox FOR EACH STATEMENT EXECUTE FUNCTION outbox_notify();",
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/0002_core_outbox_order.sql")).execute(&mut *tx).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/0004_core_outbox_commit_order.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // Numbered at once, as by their commits.
+    stop_in_the_commit(&mut tx).await;
+    let keys = [key_in(2), key_in(2), key_in(7), Key::none()];
+    let write = async |tx: &mut sqlx::PgConnection, n: usize| {
+        // As the release before does.
+        sqlx::query("INSERT INTO outbox (topic, key, actor_id, data) VALUES ('relaytest.thing.changed', $1, NULL, $2)")
+            .bind(keys[n % 4].id())
+            .bind(serde_json::json!({ "n": n }))
+            .execute(tx)
+            .await
+            .unwrap();
+    };
+    for n in 0..8 {
+        write(&mut tx, n).await;
+    }
+    let read = async |tx: &mut sqlx::PgConnection| -> Vec<(i64, Uuid, i64)> {
+        sqlx::query_as("SELECT seq, id, (data->>'n')::bigint FROM outbox ORDER BY seq").fetch_all(tx).await.unwrap()
+    };
+    let waiting = read(&mut tx).await;
+    sqlx::raw_sql(include_str!("../../../../migrations/0006_core_outbox_partitions.sql"))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(read(&mut tx).await, waiting, "what waits is left as it was");
+    for n in 8..12 {
+        write(&mut tx, n).await;
+    }
+    let after = read(&mut tx).await;
+    assert_eq!(after[..8], waiting);
+    assert_eq!(after.iter().map(|row| row.2).collect::<Vec<_>>(), (0..12).collect::<Vec<_>>());
+    let unnumbered: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM outbox WHERE tx IS NOT NULL").fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(unnumbered, 0);
 }
 
 /// A notification for each follower of one stream: one after the other they

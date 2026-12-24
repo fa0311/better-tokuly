@@ -9,11 +9,11 @@ import { create } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
 import type { Outgoing } from "../outbox";
-import type { Plain, SyncStatus } from "./engine";
+import type { Plain, SyncStatus, TalkDevices } from "./engine";
 import { deleteSecretDatabases } from "./idb";
 import type { Payload } from "./payload";
 
-export type { Payload, Plain };
+export type { Payload, Plain, TalkDevices };
 
 export type TalkStatus = SyncStatus | "loading" | "failed";
 
@@ -21,9 +21,11 @@ interface SecretState {
   /** conversation → message id → what it said. */
   plain: Record<string, Record<string, Plain>>;
   status: Record<string, TalkStatus>;
+  /** conversation → the devices that read it. */
+  devices: Record<string, TalkDevices>;
 }
 
-export const useSecret = create<SecretState>(() => ({ plain: {}, status: {} }));
+export const useSecret = create<SecretState>(() => ({ plain: {}, status: {}, devices: {} }));
 
 const NONE: Record<string, Plain> = {};
 
@@ -32,6 +34,10 @@ export const useSecretPlain = (conversationId: string) =>
 
 export const useTalkStatus = (conversationId: string): TalkStatus | undefined =>
   useSecret((state) => state.status[conversationId]);
+
+/** The devices that read a talk; `undefined` until this browser is one of them. */
+export const useTalkDevices = (conversationId: string): TalkDevices | undefined =>
+  useSecret((state) => state.devices[conversationId]);
 
 type Runtime = typeof import("./runtime");
 let runtime: Promise<Runtime> | undefined;
@@ -59,14 +65,16 @@ export function syncSecretTalk(conversationId: string, members: string[], myId: 
     });
 }
 
-/** A message arrived or was unsent: read it, when the talk was opened in this tab. */
-export function secretMessageChanged(message: chat.Message): void {
-  if (!runtime) return;
-  void runtime.then((r) =>
-    message.deleted
-      ? r.forgetMessages(message.conversationId, [message.id])
-      : r.syncAgain(message.conversationId),
-  );
+/**
+ * A message arrived: read it, when the talk was opened in this tab. One was unsent: what it said
+ * leaves this browser at once, opened or not (a browser that missed it learns when it next syncs).
+ */
+export function secretMessageChanged(message: chat.Message, myId: string): void {
+  if (message.deleted)
+    void load()
+      .then((r) => r.forgetMessages(message.conversationId, [message.id], myId))
+      .catch((error) => console.error("secret talk: could not drop an unsent message", error));
+  else void runtime?.then((r) => r.syncAgain(message.conversationId));
 }
 
 /** The signed-in account's id, outside React. */
@@ -87,7 +95,7 @@ export async function sendSecret(
 
 /** Signing out: every account's secret-talk keys and what they read leave this browser. */
 export async function forgetSecretTalks(): Promise<void> {
-  useSecret.setState({ plain: {}, status: {} });
+  useSecret.setState({ plain: {}, status: {}, devices: {} });
   const loaded = runtime;
   runtime = undefined;
   if (loaded) await (await loaded).shutdown().catch(() => {});

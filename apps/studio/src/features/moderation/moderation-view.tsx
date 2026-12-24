@@ -17,6 +17,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { chatClient, profileClient, streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -119,20 +120,17 @@ function Nothing({
   query,
   children,
 }: {
-  query: { isPending: boolean; isLoadingError: boolean; error: unknown; refetch(): unknown };
+  query: {
+    isPending: boolean;
+    isLoadingError: boolean;
+    isFetching: boolean;
+    error: unknown;
+    refetch(): unknown;
+  };
   children?: string;
 }) {
-  const { t } = useTranslation("common");
   if (query.isPending) return null;
-  if (query.isLoadingError)
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-3">
-        <p className="text-sm font-bold text-ink-soft">{errorMessage(query.error)}</p>
-        <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
-          {t("actions.retry")}
-        </Button>
-      </div>
-    );
+  if (query.isLoadingError) return <LoadFailed query={query} />;
   return <p className="text-sm font-bold text-ink-faint">{children}</p>;
 }
 

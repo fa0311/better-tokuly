@@ -4,9 +4,10 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
+import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { Group } from "../shell/settings-page";
 
@@ -27,7 +28,6 @@ export function ExportCard({ me }: { me: identity.Me }) {
     // While one is being put together, look again now and then.
     refetchInterval: (query) => (query.state.data?.[0]?.state === PENDING ? 5000 : false),
   });
-  useHold(exports);
   const latest = exports.data?.[0];
   const current = latest && [PENDING, READY, FAILED].includes(latest.state) ? latest : undefined;
 
@@ -45,7 +45,11 @@ export function ExportCard({ me }: { me: identity.Me }) {
 
   return (
     <Group title={t("data.export.title")} lead={t("data.export.lead")}>
-      {current ? (
+      {exports.isLoading ? (
+        <Held>
+          <Skeleton className="h-16" />
+        </Held>
+      ) : current ? (
         <div
           role="status"
           className="flex items-start gap-3 rounded-2xl bg-brand-soft p-4"

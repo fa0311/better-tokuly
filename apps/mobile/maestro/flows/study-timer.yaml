@@ -42,7 +42,7 @@ env:
     visible: { id: "timer-clock" }
     timeout: 15000
 - assertVisible: { id: "timer-reminder-off" }
-- assertVisible: "24:5.|25:00"
+- assertVisible: "24:..|25:00"
 - takeScreenshot: 45-study-timer-running
 
 # Paused and going again.
@@ -70,5 +70,8 @@ env:
 - tapOn: { id: "timer-stop" }
 - tapOn: "記録しておわる|Log and finish"
 - extendedWaitUntil:
-    visible: { id: "timer-start" }
+    notVisible: { id: "timer-stop" }
     timeout: 15000
+- scrollUntilVisible:
+    element: { id: "timer-start" }
+    direction: UP

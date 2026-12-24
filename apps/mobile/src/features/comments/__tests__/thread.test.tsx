@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { common, create, engagement } from "@tokuly/api";
 import { attentionHeld } from "@tokuly/core/attention";
 import type { ReactNode } from "react";
@@ -27,7 +27,14 @@ const comment = (id: string, user: typeof ME, text: string, extra: object = {}) 
     ...extra,
   });
 
-function server({ enabled = true, failing = false } = {}) {
+const PICTURE = { assetId: "a1", url: "/media/a1.webp", width: 1200, height: 900 };
+
+function server({
+  enabled = true,
+  failing = false,
+  listed: comments = [comment("c1", YUI, "かわいい！", { replyCount: 1, likeCount: 2n })],
+  replies = [comment("r1", ME, "ありがとう", { parentId: "c1" })],
+} = {}) {
   const state = { failing };
   const sent: { method: string; request: unknown }[] = [];
   const service: Record<string, unknown> = {
@@ -39,12 +46,12 @@ function server({ enabled = true, failing = false } = {}) {
       page?.cursor
         ? { replies: [comment("r2", YUI, "またね", { parentId: "c1" })], page: { nextCursor: "" } }
         : {
-            replies: [comment("r1", ME, "ありがとう", { parentId: "c1" })],
+            replies,
             page: { nextCursor: "next" },
           },
   };
   const listed = () => ({
-    comments: [comment("c1", YUI, "かわいい！", { replyCount: 1, likeCount: 2n })],
+    comments,
     page: { nextCursor: "" },
     totalCount: 1n,
     commentsEnabled: enabled,
@@ -116,6 +123,31 @@ describe("CommentThread", () => {
       method: "createComment",
       request: { subject: SUBJECT, text: "どういたしまして", parentId: "c1" },
     });
+  });
+
+  it("shows the picture and the stamp of a comment and of a reply, without words too", async () => {
+    server({
+      listed: [
+        comment("c1", YUI, "Love this", { replyCount: 1, image: PICTURE }),
+        comment("c2", YUI, "", { stamp: { id: "st1", name: "やったー", imageUrl: "/s/1.webp" } }),
+      ],
+      replies: [comment("r1", ME, "", { parentId: "c1", image: PICTURE })],
+    });
+    await show(<CommentThread subject={SUBJECT} />);
+    const row = within(await screen.findByTestId("comment-c1"));
+    expect(row.getByText("Love this")).toBeOnTheScreen();
+    // Its room is there before it has loaded: as high as on the web, in its own shape.
+    expect(row.getByTestId("comment-picture")).toHaveStyle({ width: 320, aspectRatio: 4 / 3 });
+    expect(within(screen.getByTestId("comment-c2")).getByLabelText("やったー")).toBeOnTheScreen();
+    expect(within(screen.getByTestId("comment-c2")).queryByTestId("comment-picture")).toBeNull();
+
+    expect(screen.queryByTestId("photo-viewer")).toBeNull();
+    await act(() => fireEvent.press(row.getByLabelText("画像を大きく見る")));
+    expect(screen.getByTestId("photo-viewer")).toBeOnTheScreen();
+
+    await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
+    const reply = within(await screen.findByTestId("comment-r1"));
+    expect(reply.getByTestId("comment-picture")).toBeOnTheScreen();
   });
 
   it("offers report, not delete, on someone else's comment", async () => {

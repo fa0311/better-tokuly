@@ -371,7 +371,7 @@ async fn the_pictures_of_a_takedown_are_withheld_until_it_is_reversed_or_final()
 
     for reversed in [true, false] {
         let action_id = take_down(&s, &["notes:note:1"], None).await;
-        assets::detach_holder(&core.db, "notes:note:1").await.unwrap();
+        assets::detach_holder(&mut core.db.acquire().await.unwrap(), "notes:note:1").await.unwrap();
         for event in s.h.app.events("media.asset.hold_changed").await {
             s.h.media.on_hold_event(event).await.unwrap();
         }
@@ -439,7 +439,7 @@ async fn an_upload_with_an_end_keeps_it_through_a_reversed_takedown() {
         assets::settle_files(core, &[asset_id(&photo)]).await;
         let action_id = take_down(&s, &[], Some(&photo)).await;
         // The message goes with its job meanwhile.
-        assets::detach_holder(&core.db, &message).await.unwrap();
+        assets::detach_holder(&mut core.db.acquire().await.unwrap(), &message).await.unwrap();
         if over {
             sqlx::query("UPDATE media_takedown_holders SET ends_at = now() - interval '1 second' WHERE action_id = $1")
                 .bind(action_id)
@@ -477,7 +477,7 @@ async fn an_upload_with_an_open_case_is_as_visible_after_a_reversed_takedown_as_
     assert!(s.served(&refused).await && !s.served(&withheld).await);
     for (asset, holder) in [(&refused, "notes:note:1"), (&withheld, "notes:note:2")] {
         let action_id = take_down(&s, &[holder], Some(asset)).await;
-        assets::detach_holder(&core.db, holder).await.unwrap();
+        assets::detach_holder(&mut core.db.acquire().await.unwrap(), holder).await.unwrap();
         for event in s.h.app.events("media.asset.hold_changed").await {
             s.h.media.on_hold_event(event).await.unwrap();
         }
@@ -692,7 +692,7 @@ async fn a_known_hash_is_held_everywhere_and_kept_through_its_removal() {
     let kept = &kept;
     assert!(screening::view(core, &["admin:case:2".to_owned()], asset_id(&sent)).await.unwrap().is_none());
     assert!(s.h.http.get(kept).send().await.unwrap().status().is_success());
-    assets::detach_holder(&core.db, "admin:case:1").await.unwrap();
+    assets::detach_holder(&mut core.db.acquire().await.unwrap(), "admin:case:1").await.unwrap();
     s.h.media.sweep().await.unwrap();
     assert!(!s.h.http.get(kept).send().await.unwrap().status().is_success());
     let left: i64 = sqlx::query_scalar("SELECT count(*) FROM media_screenings").fetch_one(&core.db).await.unwrap();
@@ -1143,7 +1143,7 @@ async fn a_withdrawn_upload_is_there_for_nobody_and_goes_once_no_evidence_keeps_
     assert_eq!(again.unwrap_err().reason, "ASSET_NOT_FOUND", "there is no way back");
 
     // The messages are erased, the report becomes a case.
-    assert_eq!(assets::detach_holders(&mut *conn, &[first, second]).await.unwrap(), 2);
+    assert_eq!(assets::detach_holders(&mut conn, &[first, second]).await.unwrap(), 2);
     assets::hand_over(&mut conn, report, case).await.unwrap();
     assets::hand_over(&mut conn, report, case).await.unwrap();
     s.h.media.sweep().await.unwrap();
@@ -1152,7 +1152,7 @@ async fn a_withdrawn_upload_is_there_for_nobody_and_goes_once_no_evidence_keeps_
     assert!(s.h.http.get(evidence.image().unwrap().url).send().await.unwrap().status().is_success());
 
     // Nothing keeps it any more: gone at the next sweep.
-    assert_eq!(assets::detach_holder(&mut *conn, case).await.unwrap(), 1);
+    assert_eq!(assets::detach_holder(&mut conn, case).await.unwrap(), 1);
     drop(conn);
     s.h.media.sweep().await.unwrap();
     assert!(
@@ -1176,7 +1176,7 @@ async fn what_is_withdrawn_before_it_was_screened_is_screened_before_it_goes() {
     s.attach(&photo, &message, Shown::CHOSEN).await;
     let mut conn = s.h.app.core.db.acquire().await.unwrap();
     assets::withdraw(&mut conn, std::slice::from_ref(&message)).await.unwrap();
-    assets::detach_holder(&mut *conn, &message).await.unwrap();
+    assets::detach_holder(&mut conn, &message).await.unwrap();
     drop(conn);
     s.h.media.sweep_screening().await.unwrap();
     s.h.media.sweep().await.unwrap();

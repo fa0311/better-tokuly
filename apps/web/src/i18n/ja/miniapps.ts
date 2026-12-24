@@ -24,7 +24,6 @@ export default {
   friends: {
     title: "ともだちをえらぼう",
     lead: "えらんだともだちの表示名とアイコンだけを「{{name}}」にわたすよ（最大{{max}}人）。ユーザー名やTokulyのIDはわたらないよ。",
-    unavailable: "このともだちはミニアプリにわたせないよ",
     give: "{{count}}人をわたす",
   },
   share: {

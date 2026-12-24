@@ -209,7 +209,7 @@ async fn the_audience_blocks_and_the_clock_decide_who_sees_a_vlog() {
 }
 
 #[tokio::test]
-async fn the_location_is_the_owners_unless_the_viewer_sees_them_live() {
+async fn the_location_is_there_for_whoever_may_see_the_vlog() {
     let ctx = start().await;
     let users = ctx.circle_of(&["あや", "べに"]).await;
     let (ctx, a, b) = (&ctx, &users[0], &users[1]);
@@ -219,12 +219,9 @@ async fn the_location_is_the_owners_unless_the_viewer_sees_them_live() {
     assert!(!without.r#where.is_set(), "left off when posting");
     let vlog = ctx.try_vlog(a, request(true).await).await.unwrap();
     assert!(vlog.r#where.is_set(), "the owner sees where they took it");
-    assert!(ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(), "a friend who sees them live does too");
+    assert!(ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(), "and so does a friend");
     ctx.blur(a, &[b]).await;
-    assert!(
-        !ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(),
-        "a friend who does not see them live gets none"
-    );
+    assert!(ctx.get_vlog(b, &vlog.id).await.unwrap().r#where.is_set(), "ghost mode is about the pin");
 }
 
 #[tokio::test]
@@ -242,8 +239,11 @@ async fn a_deleted_vlog_is_gone_for_everyone_but_stays_reportable_until_the_purg
     assert_eq!(ctx.friend_vlogs(b).await.len(), 1, "shown to b");
 
     assert_eq!(delete(&ctx, b, &vlog.id).await.unwrap_err().reason, "VLOG_NOT_FOUND");
+    let kind = SubjectType::SUBJECT_TYPE_VLOG;
+    let evidence = tokuly_media::testing::Reported::new(&ctx.app.core, kind, id(&vlog.id), &[id(&asset_id)]).await;
     delete(&ctx, a, &vlog.id).await.unwrap();
     delete(&ctx, a, &vlog.id).await.unwrap();
+    assert!(!evidence.is_public().await);
     assert_eq!(ctx.app.events_by("moments.vlog.deleted", a.id).await.len(), 1, "deleted once");
     assert!(ctx.friend_vlogs(b).await.is_empty());
     assert_eq!(ctx.get_vlog(a, &vlog.id).await.unwrap_err().reason, "VLOG_NOT_FOUND");
@@ -251,7 +251,6 @@ async fn a_deleted_vlog_is_gone_for_everyone_but_stays_reportable_until_the_purg
 
     // Whoever was shown it can still report it; a stranger cannot.
     let subjects = &ctx.app.core.subjects;
-    let kind = SubjectType::SUBJECT_TYPE_VLOG;
     assert!(subjects.resolve(kind, &vlog.id, Some(b.id)).await.is_err());
     assert!(subjects.resolve_for_report(kind, &vlog.id, Some(b.id)).await.is_ok());
     let stranger = ctx.app.user("しらない").await;
@@ -265,7 +264,7 @@ async fn a_deleted_vlog_is_gone_for_everyone_but_stays_reportable_until_the_purg
         .await
         .unwrap();
     assert!(ctx.moments.purge_vlogs().await.unwrap() >= 1);
-    assert_eq!(ctx.holders(&asset_id).await, 0, "the upload is released");
+    evidence.is_only_the_cases().await;
     assert!(subjects.resolve_for_report(kind, &vlog.id, Some(b.id)).await.is_err());
 }
 

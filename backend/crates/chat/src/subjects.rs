@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use connectrpc::ErrorCode;
 use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
@@ -24,30 +25,6 @@ use crate::{
 /// Owner reported for messages nobody sent (system messages).
 const NO_OWNER: Uuid = Uuid::nil();
 
-/// Holds the uploads a message shows under `holder`, on the caller's
-/// transaction, so they outlive the message being unsent or deleted by its
-/// sender: the moderation queue keeps what was reported
-/// (`tokuly_admin::ReportEvidence`). Returns how many were held. A message
-/// that shows none, is gone already, or whose uploads were taken down holds
-/// nothing.
-pub async fn hold_message_media(conn: &mut PgConnection, message_id: Uuid, holder: &str) -> AppResult<usize> {
-    // In ID order, like everything that locks several uploads.
-    let assets: Vec<Uuid> =
-        sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1 ORDER BY asset_id")
-            .bind(message_id)
-            .fetch_all(&mut *conn)
-            .await?;
-    let mut held = 0;
-    for asset_id in assets {
-        match tokuly_media::assets::keep(&mut *conn, asset_id, holder).await {
-            Ok(()) => held += 1,
-            Err(e) if e.is_not_found() => {}
-            Err(e) => return Err(e),
-        }
-    }
-    Ok(held)
-}
-
 /// Registers the chat subject resolver and data exporter.
 pub(crate) fn register(core: &Core, identity: &Identity) {
     core.subjects.register(SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, Arc::new(MessageSubjects { core: core.clone() }));
@@ -64,7 +41,7 @@ pub(crate) fn register_invites(chat: &Chat) {
 
 /// `SUBJECT_TYPE_GROUP_INVITE`: an invite to a group, by its code, for the
 /// card of a link to it. It shows what the invite's page shows and to the
-/// same people: nothing to whoever it would not let in, with no word on why.
+/// same people: nothing to whoever it would not let in.
 struct InviteSubjects {
     chat: Chat,
 }
@@ -74,7 +51,14 @@ impl SubjectResolver for InviteSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (invite_id, group) = match self.chat.invite_seen_by(viewer, id).await {
             Ok((invite_id, group, _)) => (invite_id, group),
-            Err(error) if error.is_not_found() => return Ok(None),
+            Err(error)
+                if matches!(
+                    error.code,
+                    ErrorCode::NotFound | ErrorCode::PermissionDenied | ErrorCode::FailedPrecondition
+                ) =>
+            {
+                return Ok(None);
+            }
             Err(error) => return Err(error),
         };
         Ok(Some(SubjectInfo {
@@ -245,14 +229,11 @@ impl SubjectResolver for MessageSubjects {
     /// The job that erases what disappeared and whoever unsends the message
     /// lock its row for themselves, so they wait for the report or are done.
     /// Unsent, a message is still there and can be reported, without uploads.
-    async fn hold_for_report(&self, conn: &mut PgConnection, id: Uuid, holder: &str) -> AppResult<bool> {
+    async fn lock_for_report(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<bool> {
         let there: Option<Uuid> = sqlx::query_scalar("SELECT id FROM chat_messages WHERE id = $1 FOR SHARE")
             .bind(id)
-            .fetch_optional(&mut *conn)
+            .fetch_optional(conn)
             .await?;
-        if there.is_some() {
-            hold_message_media(conn, id, holder).await?;
-        }
         Ok(there.is_some())
     }
 }

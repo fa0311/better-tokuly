@@ -51,6 +51,7 @@ pub struct MomentDeleted {
 
 pub const VLOG_POSTED: &str = "moments.vlog.posted";
 pub const VLOG_DELETED: &str = "moments.vlog.deleted";
+pub const VLOG_EXPIRED: &str = "moments.vlog.expired";
 
 /// `moments.vlog.posted`: someone posted a 2-second vlog. Actor: the owner.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -71,6 +72,14 @@ pub struct VlogDeleted {
     pub vlog_id: Uuid,
     pub owner_id: Uuid,
     pub reason: String,
+}
+
+/// `moments.vlog.expired`: a vlog's 24 hours are over; from now on it is its
+/// owner's alone. May come more than once. No actor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VlogExpired {
+    pub vlog_id: Uuid,
+    pub owner_id: Uuid,
 }
 
 // ── consumed ──

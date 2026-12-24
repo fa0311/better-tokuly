@@ -91,7 +91,6 @@ export function FollowButton({
   });
 
   if (!relation || relation.self || relation.blocked || user.deleted) return null;
-  // Offered also where the server takes no follow (`FOLLOW_NOT_ALLOWED`): a missing button would tell who is a minor.
 
   const following = state === social.FollowState.FOLLOWING;
   const requested = state === social.FollowState.REQUESTED;

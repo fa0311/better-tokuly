@@ -59,6 +59,7 @@ describe("what the server lists", () => {
       "ask.answered",
       "video.published",
       "moment.posted",
+      "vlog.posted",
       "geo.visit",
     ];
     const listing = [
@@ -71,6 +72,7 @@ describe("what the server lists", () => {
       ["activity:ask.answered", "post", { lat: 1, lng: 2 }],
       ["activity:video.published", "post", { lat: 1, lng: 2 }],
       ["activity:moment.posted", "post", { lat: 1, lng: 2 }],
+      ["activity:vlog.posted", "post", { lat: 1, lng: 2 }],
       ["activity:geo.visit", "other", { lat: 1, lng: 2 }],
     ]);
   });

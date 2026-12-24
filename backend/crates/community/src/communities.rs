@@ -428,20 +428,10 @@ impl Community {
             changes.retain(|field| *field != "visibility");
         }
         if let Some((new_id, _)) = &icon {
-            if let Some(old) = current.icon_asset_id {
-                assets::detach(&mut *tx, old, &icon_holder(current.id)).await?;
-            }
-            if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &icon_holder(current.id), shown).await?;
-            }
+            assets::replace(&mut tx, &icon_holder(current.id), new_id.as_slice(), shown).await?;
         }
         if let Some((new_id, _)) = &banner {
-            if let Some(old) = current.banner_asset_id {
-                assets::detach(&mut *tx, old, &banner_holder(current.id)).await?;
-            }
-            if let Some(new) = new_id {
-                assets::attach(&mut *tx, *new, &banner_holder(current.id), shown).await?;
-            }
+            assets::replace(&mut tx, &banner_holder(current.id), new_id.as_slice(), shown).await?;
         }
         if !changes.is_empty() {
             let mut entry = LogEntry::new(current.id, ModerationAction::MODERATION_ACTION_COMMUNITY_UPDATED)
@@ -522,7 +512,9 @@ impl Community {
         }
         // Icon, banner and everything posted stay held until the retention
         // is over (`purge_removed`): closing is not a way to destroy what
-        // was reported.
+        // was reported. Nobody fetches it from its address any more; what
+        // was posted follows in the background, with the sweep below.
+        assets::withdraw(tx, &[icon_holder(community.id), banner_holder(community.id)]).await?;
         outbound::unindex(&mut **tx, "community", community.id).await?;
         core_events::emit(
             &mut **tx,
@@ -532,7 +524,7 @@ impl Community {
             &changed(community),
         )
         .await?;
-        // Its threads leave the search index in the background.
+        // Its threads leave the search index in the background, and their uploads their addresses.
         self.queue_sweep(tx, SweepJob { community_id: community.id, channel_id: None }).await?;
         Ok(true)
     }

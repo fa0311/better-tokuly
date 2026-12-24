@@ -561,12 +561,7 @@ impl Notes {
             BannerChange::Set(asset_id, image) => (Some(*asset_id), Some(image.clone())),
         };
         if !matches!(change, BannerChange::Keep) {
-            if let Some(old) = channel.banner_asset_id {
-                assets::detach(&mut *tx, old, &holder).await?;
-            }
-            if let Some(new) = banner_asset_id {
-                assets::attach(&mut *tx, new, &holder, shown).await?;
-            }
+            assets::replace(&mut tx, &holder, banner_asset_id.as_slice(), shown).await?;
         }
         let sql = format!(
             "UPDATE note_channels AS c SET name = $2, description = $3, color = $4, banner_asset_id = $5, banner = $6
@@ -994,7 +989,7 @@ impl Notes {
                 .execute(&mut *tx)
                 .await?;
             sqlx::query("DELETE FROM note_channels WHERE id = $1").bind(channel_id).execute(&mut *tx).await?;
-            assets::detach_holder(&mut *tx, &channel_holder(channel_id)).await?;
+            assets::detach_holder(&mut tx, &channel_holder(channel_id)).await?;
             outbound::unindex(&mut *tx, SEARCH_KIND, channel_id).await?;
             tx.commit().await?;
         }

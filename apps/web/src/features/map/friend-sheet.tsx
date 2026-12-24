@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { handleOf, UserLink } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
@@ -39,6 +40,7 @@ import {
   locationClient,
   mapKeys,
   tripClient,
+  useFriendPositions,
   useFriendsById,
   useFriendsKnown,
   useGhostSettings,
@@ -73,6 +75,9 @@ export function FriendSheet({ userId }: { userId: string }) {
   const friend = useFriendsById()[userId];
   const friendsKnown = useFriendsKnown();
   const location = useLocations((state) => state.friends[userId]);
+  // Opened before the map has read where friends are (a link): where they are, or that it is not known,
+  // comes with the answer.
+  const positions = useFriendPositions(!location);
   const online = useLocations((state) => state.online[userId]);
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
@@ -142,6 +147,11 @@ export function FriendSheet({ userId }: { userId: string }) {
         </p>
       )}
 
+      {positions.isLoading && (
+        <Held>
+          <Skeleton className="mt-2 h-24" />
+        </Held>
+      )}
       {/* Where they are. */}
       <div className="mt-2 rounded-2xl bg-surface-2 px-4 py-3" data-testid="friend-where">
         {!location?.position ? (

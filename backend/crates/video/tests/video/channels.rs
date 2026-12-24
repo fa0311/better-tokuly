@@ -2,8 +2,12 @@
 use crate::common;
 
 use common::*;
-use tokuly_media::assets;
-use tokuly_proto::{common::Visibility, media::AssetPurpose, video::*};
+use tokuly_media::{assets, testing::Reported};
+use tokuly_proto::{
+    common::{SubjectType, Visibility},
+    media::AssetPurpose,
+    video::*,
+};
 
 fn link(title: &str, url: &str) -> ChannelLink {
     ChannelLink { title: title.into(), url: url.into(), ..Default::default() }
@@ -157,7 +161,9 @@ async fn updating_a_channel_changes_only_what_is_named() {
     assert!(ctx.get_channel(None, &new_handle).await.is_ok());
     assert_eq!(ctx.get_channel(None, &request.handle).await.unwrap_err().reason, "CHANNEL_NOT_FOUND");
 
-    // An empty asset ID removes the picture and releases the upload; an empty link list clears the links.
+    // An empty asset ID removes the picture and its upload; an empty link list clears the links.
+    let kind = SubjectType::SUBJECT_TYPE_CHANNEL;
+    let reported = Reported::new(&ctx.app.core, kind, id(&channel_id), &[id(&icon)]).await;
     let clear = UpdateChannelRequest {
         channel_id: channel_id.clone(),
         icon_asset_id: Some(String::new()),
@@ -167,7 +173,7 @@ async fn updating_a_channel_changes_only_what_is_named() {
     let response: UpdateChannelResponse = ctx.call(CHANNELS, "UpdateChannel", Some(&alice), &clear).await.unwrap();
     let cleared = response.channel.as_option().unwrap();
     assert!(cleared.summary.icon.as_option().is_none() && cleared.links.is_empty());
-    assert!(!assets::is_attached(&ctx.app.core, id(&icon)).await.unwrap());
+    reported.is_only_the_cases().await;
 
     // The trailer has to be a public video of this very channel.
     let draft = ctx.draft(&alice, &channel, "下書き").await;

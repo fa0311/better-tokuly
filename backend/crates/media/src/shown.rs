@@ -1,0 +1,73 @@
+//! Which holder stands for which content: the one table that says what shows an
+//! upload, and which uploads a piece of content shows.
+//!
+//! A holder is a string its domain chooses ([`crate::assets`]). Reports and
+//! cases are about content, by type and ID, and have to keep its uploads
+//! ([`crate::assets::keep_shown_by`]). Content that can be reported and shows
+//! uploads has its line here; without one a case about it has no pictures.
+use tokuly_core::prelude::*;
+use tokuly_proto::common::SubjectType;
+
+const SHOWN_AS: &[(SubjectType, &str)] = &[
+    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar:"),
+    (SubjectType::SUBJECT_TYPE_USER, "identity:banner:"),
+    (SubjectType::SUBJECT_TYPE_USER, "identity:avatar-video:"),
+    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-icon:"),
+    (SubjectType::SUBJECT_TYPE_CHANNEL, "video:channel-banner:"),
+    (SubjectType::SUBJECT_TYPE_NOTE, "notes:note:"),
+    (SubjectType::SUBJECT_TYPE_STORY, "notes:story:"),
+    (SubjectType::SUBJECT_TYPE_VIDEO, "video:video:"),
+    // The file it played until it was replaced a moment ago.
+    (SubjectType::SUBJECT_TYPE_VIDEO, "video:retired:"),
+    (SubjectType::SUBJECT_TYPE_SHORT, "shorts:short:"),
+    (SubjectType::SUBJECT_TYPE_LIVE_STREAM, "live:stream:"),
+    (SubjectType::SUBJECT_TYPE_CLIP, "live:clip:"),
+    (SubjectType::SUBJECT_TYPE_COMMENT, "engagement:comment:"),
+    (SubjectType::SUBJECT_TYPE_CHAT_MESSAGE, "chat:message:"),
+    (SubjectType::SUBJECT_TYPE_STAMP, "stamp:"),
+    (SubjectType::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji:"),
+    (SubjectType::SUBJECT_TYPE_PLACE, "geo:place:"),
+    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:question:"),
+    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:answer:"),
+    // Reported as the question it is to whoever got it.
+    (SubjectType::SUBJECT_TYPE_QUESTION, "ask:response:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:icon:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY, "community:banner:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, "community:thread:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, "community:reply:"),
+    (SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, "community:event:"),
+    (SubjectType::SUBJECT_TYPE_MOMENT, "moments:moment:"),
+    (SubjectType::SUBJECT_TYPE_MOMENT_REACTION, "moments:reaction:"),
+    (SubjectType::SUBJECT_TYPE_VLOG, "moments:vlog:"),
+];
+
+/// The content behind a holder; `None` for what is no subject of its own.
+pub fn shown_by(holder: &str) -> Option<(SubjectType, Uuid)> {
+    SHOWN_AS.iter().find_map(|(kind, prefix)| Some((*kind, holder.strip_prefix(prefix)?.parse().ok()?)))
+}
+
+/// The holders under which the uploads of this content are held.
+pub fn holders_showing(subject_type: SubjectType, subject_id: Uuid) -> Vec<String> {
+    let of_it = SHOWN_AS.iter().filter(|(kind, _)| *kind == subject_type);
+    of_it.map(|(_, prefix)| format!("{prefix}{subject_id}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_table_reads_both_ways() {
+        let id = Uuid::now_v7();
+        for (kind, _) in SHOWN_AS {
+            let holders = holders_showing(*kind, id);
+            assert!(!holders.is_empty());
+            for holder in holders {
+                assert_eq!(shown_by(&holder), Some((*kind, id)), "{holder}");
+            }
+        }
+        assert_eq!(shown_by(&format!("admin:case:{id}")), None);
+        assert_eq!(shown_by("notes:note:"), None);
+        assert!(holders_showing(SubjectType::SUBJECT_TYPE_PLAN, id).is_empty());
+    }
+}

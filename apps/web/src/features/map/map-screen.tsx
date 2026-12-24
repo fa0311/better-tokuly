@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { common, geo } from "@tokuly/api";
 import {
@@ -700,7 +700,7 @@ function TopChrome() {
   const tabs = useCoveredInset<HTMLDivElement>("tabs");
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
-      <div ref={ref} className="flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
+      <div ref={ref} className="fills-down flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
         <div ref={tabs} className="flex flex-col gap-2">
           <MapSearch />
           <SectionSwitcher parent="map" onMap />
@@ -784,6 +784,7 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
   const { t } = useTranslation(["map", "permissions"]);
   const state = useSharingState();
   const { start, confirmStop, stopFailed } = useSharing();
+  const queryClient = useQueryClient();
   const undelivered = useUndeliveredBody();
   if (state === "sharing" || state === "starting") return null;
   // This device stopped sending (a stop, a revoked permission) but the server never heard:
@@ -806,7 +807,7 @@ function SharingNotice({ undelivered: below = false }: { undelivered?: boolean }
     ? () => void confirmStop()
     : state === "sessionEnded"
       ? () => window.location.reload()
-      : start;
+      : () => start(queryClient);
   return (
     <div
       className={cn(

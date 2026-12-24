@@ -1,6 +1,6 @@
 # shorts — ショート
 
-Crate `tokuly-shorts`, migration `1000_shorts.sql`, API `tokuly.shorts.v1`
+Crate `tokuly-shorts`, migrations `1000_shorts.sql` to `1006_shorts_withdrawn_uploads.sql`, API `tokuly.shorts.v1`
 (`ShortService`, `ShortFeedService`, `ShortDiscoveryService`,
 `ShortAnalyticsService`; no realtime event). Depends on `identity`, `social`,
 `media` and `video`. No ClickHouse table of its own.
@@ -66,8 +66,9 @@ Vertical videos on the channels of [video](video.md).
   stays while the clip does). A short that has been reported, or that notified someone of
   a mention, is *withdrawn* instead (`SHORT_STATUS_WITHDRAWN`): gone for
   everyone including its owner, `shorts.short.deleted` emitted, but row and
-  media kept so moderators (never for their own shorts) can still open it and
-  the notified accounts can still report it. It is deleted for good a
+  media kept so moderators (never for their own shorts) can still read it and
+  the notified accounts can still report it. Its video and cover leave their public
+  addresses ([withdrawn](media.md#withdrawn-assets)): moderators watch them in the case, not on the short's page. It is deleted for good a
   retention period after the withdrawal, or at once by a takedown.
 
 ### For-you ranking

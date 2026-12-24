@@ -690,7 +690,7 @@ pub async fn delete_in(
     actor: Option<Uuid>,
     force: bool,
 ) -> AppResult<Option<AssetRemoval>> {
-    assets::detach_holder(&mut **tx, &holder(clip.id)).await?;
+    assets::detach_holder(tx, &holder(clip.id)).await?;
     sqlx::query("DELETE FROM live_clips WHERE id = $1").bind(clip.id).execute(&mut **tx).await?;
     outbound::unindex(&mut **tx, "clip", clip.id).await?;
     core_events::emit(&mut **tx, CLIP_DELETED, Key::of("clip", clip.id), actor, &clip.event(force)).await?;

@@ -592,6 +592,8 @@ async fn notes_are_deleted_by_their_author_only() {
         "a hidden note does not admit to existing"
     );
 
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_NOTE;
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, note_id, &[id(&image)]).await;
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{note_id}")).await;
     ctx.delete_note(&alice, &note).await;
     assert_eq!(next_push(&mut watching).await, Some(notes_event::Event::NoteDeletedId(note.id.clone())));
@@ -608,7 +610,7 @@ async fn notes_are_deleted_by_their_author_only() {
     .await
     .unwrap();
     assert_eq!(leftovers, 0);
-    assert!(!tokuly_media::assets::is_attached(&ctx.app.core, id(&image)).await.unwrap(), "the upload is released");
+    reported.is_only_the_cases().await;
     assert!(!ctx.is_indexed("note", note_id).await);
     let (hashtag_id, count): (Uuid, i64) =
         sqlx::query_as("SELECT id, note_count FROM hashtags WHERE tag = $1").bind(&tag).fetch_one(db).await.unwrap();
@@ -917,4 +919,26 @@ async fn a_place_on_a_public_note_is_shown_only_while_its_author_is_eighteen() {
     // Nothing was removed: at 18 everyone sees it again.
     born(Some(18)).await;
     assert!(shown(Some(&reader)).await && shown(None).await);
+}
+
+/// The connection breaks while the post is stored, and the app sends it again.
+#[tokio::test]
+async fn a_post_whose_client_hung_up_is_there_for_the_retry() {
+    let ctx = start().await;
+    let alice = ctx.member("alice").await;
+    let key = unique("key");
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    sqlx::query("LOCK TABLE notes IN SHARE MODE").execute(&mut *holder).await.unwrap();
+    let first = ctx.post_with(&alice, "once", |r| r.idempotency_key = key.clone());
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(1), first).await.is_err(), "dropped halfway");
+    holder.rollback().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+
+    ctx.post_with(&alice, "once", |r| r.idempotency_key = key.clone()).await;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM notes WHERE author_id = $1")
+        .bind(alice.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
 }

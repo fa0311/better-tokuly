@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -24,11 +25,12 @@ const ITEM_MS = 6000;
 /** The row of friends with recent located activity: tap a face to play their reel along the map. */
 export function StoryTray() {
   const { t } = useTranslation("map");
-  const { data } = useStoryTray();
+  const { data, isLoading } = useStoryTray();
   const open = useMapUi((state) => state.open);
   const [shown, setShown] = useState(false);
   const some = Boolean(data?.entries.length);
   if (some && !shown) setShown(true);
+  if (isLoading) return <Held />;
   // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
   if (!data || !shown) return null;
   return (

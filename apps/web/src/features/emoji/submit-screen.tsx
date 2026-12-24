@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
+import { Held } from "#/components/ui/held";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -80,8 +81,9 @@ function SubmitForm() {
   });
 
   return (
-    <Page waitFor={[profile]} title={t("submit.title")} back="/emoji">
+    <Page title={t("submit.title")} back="/emoji">
       {guard.question}
+      {profile.isLoading && <Held />}
       {limits?.trusted ? (
         <p className="mb-4 flex items-center gap-2 rounded-2xl bg-lime px-4 py-3 text-sm font-bold text-[#17122b]">
           <BadgeCheck className="size-5 shrink-0" />
@@ -210,7 +212,7 @@ function EditForm({ detail }: { detail: emojiApi.EmojiDetail }) {
   });
 
   return (
-    <Page waitFor={[profile]} title={t("submissions.editTitle")} back="/emoji/submissions">
+    <Page title={t("submissions.editTitle")} back="/emoji/submissions">
       {rejected && (
         <div className="mb-4 rounded-2xl border-2 border-danger bg-surface px-4 py-3 text-sm">
           <p className="font-black text-danger">{t("submissions.rejectedTitle")}</p>

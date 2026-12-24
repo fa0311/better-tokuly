@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
@@ -34,7 +35,6 @@ export function PromptsScreen() {
 
   return (
     <Page
-      waitFor={[friends, mine]}
       title={t("prompts.title")}
       back="/ask"
       wide
@@ -49,7 +49,9 @@ export function PromptsScreen() {
         <section>
           <SectionTitle>{t("prompts.friends")}</SectionTitle>
           {friends.isPending ? (
-            <Skeleton className="h-20" />
+            <Held>
+              <Skeleton className="h-20" />
+            </Held>
           ) : friendPrompts.length === 0 ? (
             <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
               🍃 {t("prompts.friendsEmpty")}
@@ -63,7 +65,7 @@ export function PromptsScreen() {
             </div>
           )}
         </section>
-        <section>
+        <section className="beside-lg">
           <SectionTitle>{t("prompts.mine")}</SectionTitle>
           {mine.isPending ? (
             <Skeleton className="h-20" />

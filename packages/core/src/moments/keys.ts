@@ -14,3 +14,17 @@ export const momentKeys = {
   realmojis: ["moments", "realmojis"] as const,
   settings: ["moments", "settings"] as const,
 };
+
+/** Query keys of the 2-second vlog. */
+export const vlogKeys = {
+  all: ["vlogs"] as const,
+  /** Friends' vlogs of the last 24 hours (infinite). */
+  friends: ["vlogs", "friends"] as const,
+  /** The caller's own vlogs of one day (`YYYY-MM-DD`). */
+  day: (date: string) => ["vlogs", "day", date] as const,
+  days: ["vlogs", "day"] as const,
+  calendar: (year: number, month: number) => ["vlogs", "calendar", year, month] as const,
+  calendars: ["vlogs", "calendar"] as const,
+  vlog: (vlogId: string) => ["vlogs", "vlog", vlogId] as const,
+  vlogs: ["vlogs", "vlog"] as const,
+};
