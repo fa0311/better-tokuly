@@ -1,3 +1,4 @@
+import { hasEnded } from "@tokuly/core/notifications/ended";
 import * as Notifications from "expo-notifications";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
@@ -132,12 +133,12 @@ export function showWhileOpen(quiet: (path: string) => boolean): void {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
-      const show = !quiet(typeof data.path === "string" ? data.path : "");
+      const show = !(TAKE_DOWN in data) && !quiet(typeof data.path === "string" ? data.path : "");
       return {
         shouldShowBanner: show,
         shouldShowList: show,
         shouldPlaySound: show,
-        shouldSetBadge: true,
+        shouldSetBadge: !(TAKE_DOWN in data),
       };
     },
   });
@@ -182,6 +183,37 @@ export async function cancelReminder(id: string): Promise<void> {
   ]);
 }
 
+/** How a push of the server's that only takes a notification down names itself in its data. */
+const TAKE_DOWN = "take_down";
+
+/**
+ * Follows a push that takes a notification down (Android: the server names it
+ * by the tag it was shown under). One shown after the push was sent is a newer
+ * one in the same place, and stays.
+ */
+export async function onTakeDownPush(data: Record<string, unknown>): Promise<void> {
+  const tag = data[TAKE_DOWN];
+  if (typeof tag !== "string" || !tag) return;
+  const sentAt = Number(data.sent_at) * 1000;
+  for (const { date, request } of await Notifications.getPresentedNotificationsAsync()) {
+    // The system's own (shown while the app was not open) are named by an address with the tag in it.
+    const named = request.identifier === tag || tagOf(request.identifier) === tag;
+    if (named && !(date > sentAt)) await Notifications.dismissNotificationAsync(request.identifier);
+  }
+}
+
+function tagOf(identifier: string): string | null {
+  const [, query] = identifier.split("?");
+  return query === undefined ? null : new URLSearchParams(query).get("tag");
+}
+
+/** Takes down what tells of something that is gone by now, where the notification says when that is. */
+export async function dismissEnded(nowMs: number): Promise<void> {
+  for (const { request } of await Notifications.getPresentedNotificationsAsync())
+    if (hasEnded(request.content.data, nowMs))
+      await Notifications.dismissNotificationAsync(request.identifier);
+}
+
 /** Shows `notice` now; one with the same `id` replaces it. */
 export async function showNotice(id: string, notice: LocalReminder): Promise<void> {
   if ((await readPushPermission()) !== "granted") return;
@@ -195,8 +227,9 @@ export async function showNotice(id: string, notice: LocalReminder): Promise<voi
 const PUSH_TASK = "tokuly-push";
 
 /**
- * Runs `handler` with the data of every push that reaches the app's code: a
- * data-only message, which Android hands over even while the app is closed
+ * Follows the pushes that take a notification down, and runs `handler` with the
+ * data of every push that reaches the app's code: a data-only message, which
+ * Android hands over even while the app is closed
  * (it starts the app's JavaScript without a screen for it). Defined when the
  * bundle loads, before anything else needs to run.
  */
@@ -206,7 +239,7 @@ export function defineBackgroundPushTask(
   TaskManager.defineTask<Notifications.NotificationTaskPayload>(PUSH_TASK, async ({ data }) => {
     // A tap on a notification's action also comes here; those are not pushes.
     if (!data || "actionIdentifier" in data) return;
-    await handler(data.data);
+    await Promise.all([onTakeDownPush(data.data), handler(data.data)]);
   });
   void Notifications.registerTaskAsync(PUSH_TASK).catch(() => {});
 }

@@ -34,6 +34,19 @@ Requests stay in the event stream and push jobs in the queue for days, so neithe
 subject for them (`SubjectResolver::words`) when it sends the push, and sends nothing when the subject is gone or not the
 recipient's to read. There is no inbox entry.
 
+**Pushes with an end** (`NotificationRequest::shown_until`: the same messages; `ended.rs`). Nothing of them is to be seen
+once it is over, so none is delivered later and one that stands on a screen is taken down.
+
+- `notify_shown` has the end of what stands in each place of a person's screens (a collapse key, else the push): the next
+  push in that place replaces it, or removes it when it has none. The timer `notify.ended` finds what is over every ten
+  seconds and queues `notify.take_down`, which tells the person's devices.
+- FCM (`PushChannel::take_down`): a data-only message, `take_down` (the notification's `tag`) and `sent_at`. The app takes
+  the notification down unless it was shown after `sent_at`: that is a newer one. Priority NORMAL, so a sleeping phone is
+  not woken; it gets it when somebody picks it up.
+- iOS and browsers run no code of the app for a push that shows nothing. The push says when it ends (`shown_until`,
+  seconds): the app takes it down when it is opened; the web when a page is opened, while one is, and with the next
+  push.
+
 **Urgent requests** (`NotificationRequest::urgent()`: incoming calls, SOS) skip rule 4 and the recipient's cap
 (they have a per-sender budget of their own): pushed during quiet hours and pauses, at the highest priority of every
 channel, with `urgent = true` on the inbox entry. Rules 2 and 3 still apply.
@@ -219,6 +232,7 @@ Notify produces one kind itself: `system.test` (`PushService.SendTestPush`: push
   that took it is written down right after (`notify_push_done`), so another run reaches only the others; a process
   that dies between the push service's yes and that line sends to the one device twice. FCM and APNs have no
   idempotency key, but the second takes the place of the first on the screen (it may sound again).
+- Timer `notify.ended` and job `notify.take_down`: [pushes with an end](#behaviour); tried for about a day.
 - Timer `notify.retention`, hourly: inbox entries past `TOKULY_NOTIFY_RETENTION_DAYS`; handled-event
   markers, withdrawn-content markers, remembered edits and audience changes and the devices reached after 8 days; push registrations of revoked or expired sessions.
 

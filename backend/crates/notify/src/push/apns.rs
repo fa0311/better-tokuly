@@ -208,6 +208,9 @@ pub fn payload(message: &PushMessage, trim: Trim) -> serde_json::Value {
     if trim.keeps_extra_data() && !message.data.is_null() {
         payload["data"] = message.data.clone();
     }
+    if let Some(end) = message.shown_until {
+        payload["shown_until"] = json!(end.timestamp());
+    }
     if message.priority.is_urgent() {
         // Time-sensitive notifications are shown immediately even when a
         // Focus is on or the user gets a scheduled summary.

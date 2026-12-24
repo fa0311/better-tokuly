@@ -1,4 +1,6 @@
 import { common, type notify } from "@tokuly/api";
+import { hasEnded } from "@tokuly/core/notifications/ended";
+import { serverNow } from "@tokuly/core/server/clock";
 import { readStorage } from "@tokuly/core/stored";
 import * as v from "valibot";
 import i18n from "#/lib/i18n";
@@ -254,13 +256,21 @@ export async function refreshPushRegistration(owner: PushOwner): Promise<void> {
 }
 
 /** Closes system notifications that were read or removed in the app (all of them without `ids`). */
-export async function closeShownNotifications(ids?: string[]): Promise<void> {
+export function closeShownNotifications(ids?: string[]): Promise<void> {
+  return closeShown((data) => !ids || Boolean(data?.id && ids.includes(data.id)));
+}
+
+/** Closes system notifications of what is gone by now (a message that disappeared). */
+export function closeEndedNotifications(): Promise<void> {
+  return closeShown((data) => hasEnded(data, serverNow()));
+}
+
+async function closeShown(which: (data: { id?: string } | null) => boolean): Promise<void> {
   if (!pushSupported() || Notification.permission !== "granted") return;
   try {
     const registration = await navigator.serviceWorker.getRegistration();
     for (const shown of (await registration?.getNotifications()) ?? []) {
-      const id = (shown.data as { id?: string } | null)?.id;
-      if (!ids || (id && ids.includes(id))) shown.close();
+      if (which(shown.data as { id?: string } | null)) shown.close();
     }
   } catch {
     // Purely cosmetic.

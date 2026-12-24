@@ -10,6 +10,7 @@ mod consumer_urgent;
 mod delivery;
 mod devices;
 mod edits;
+mod ended;
 mod inbox;
 mod inbox_changes;
 mod maintenance;

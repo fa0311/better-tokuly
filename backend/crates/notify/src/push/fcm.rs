@@ -16,14 +16,16 @@ use serde_json::json;
 use tokuly_proto::notify::PushChannelKind;
 
 use super::{
-    PushChannel, PushMessage, PushOutcome, PushTarget, Trim, call_signal_name, collapse_id, fit_json, network_failure,
-    read_response,
+    PushChannel, PushMessage, PushOutcome, PushTarget, TakeDown, Trim, call_signal_name, collapse_id, fit_json,
+    network_failure, read_response,
 };
 
 const DEFAULT_ENDPOINT: &str = "https://fcm.googleapis.com";
 const SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
 /// FCM's limit for one message.
 const MAX_MESSAGE_BYTES: usize = 4096;
+/// The longest FCM keeps a message for a device that is offline: four weeks.
+const LONGEST_TTL_SECONDS: u32 = 2_419_200;
 
 pub struct Fcm {
     http: reqwest::Client,
@@ -91,11 +93,21 @@ impl PushChannel for Fcm {
     }
 
     async fn send(&self, target: &PushTarget, message: &PushMessage) -> PushOutcome {
+        self.post(fit_json(MAX_MESSAGE_BYTES, |trim| request_body(&target.token, message, trim))).await
+    }
+
+    async fn take_down(&self, target: &PushTarget, what: &TakeDown) -> Option<PushOutcome> {
+        let body = serde_json::to_vec(&take_down_body(&target.token, what)).expect("JSON values serialize");
+        Some(self.post(body).await)
+    }
+}
+
+impl Fcm {
+    async fn post(&self, body: Vec<u8>) -> PushOutcome {
         let access_token = match self.access_token().await {
             Ok(token) => token,
             Err(outcome) => return outcome,
         };
-        let body = fit_json(MAX_MESSAGE_BYTES, |trim| request_body(&target.token, message, trim));
         let response = self
             .http
             .post(self.send_url())
@@ -139,6 +151,9 @@ pub fn request_body(token: &str, message: &PushMessage, trim: Trim) -> serde_jso
     if let Some(id) = message.notification_id {
         data["notification_id"] = json!(id.to_string());
     }
+    if let Some(end) = message.shown_until {
+        data["shown_until"] = json!(end.timestamp().to_string());
+    }
     if trim.keeps_extra_data() && !message.data.is_null() {
         data["data"] = json!(message.data.to_string());
     }
@@ -170,6 +185,8 @@ pub fn request_body(token: &str, message: &PushMessage, trim: Trim) -> serde_jso
     }
     let shown_as = message.shown_as();
     android["notification"]["tag"] = json!(shown_as);
+    // While the app is open it shows the notification itself, under this name.
+    data["tag"] = json!(shown_as);
     apns_headers["apns-collapse-id"] = json!(shown_as);
     if let Some(key) = &message.collapse_key {
         // Only for what is meant to collapse: FCM keeps four of these keys per
@@ -185,6 +202,20 @@ pub fn request_body(token: &str, message: &PushMessage, trim: Trim) -> serde_jso
             "data": data,
             "android": android,
             "apns": { "headers": apns_headers, "payload": { "aps": aps } },
+        }
+    })
+}
+
+/// Tells the app's code to take a notification down: a data-only message, which
+/// shows nothing. Not of high priority: a phone that sleeps is not woken for
+/// it, it gets it as soon as somebody picks it up. It waits for a phone that
+/// is offline as long as FCM keeps anything.
+pub fn take_down_body(token: &str, what: &TakeDown) -> serde_json::Value {
+    json!({
+        "message": {
+            "token": token,
+            "data": { "take_down": what.shown_as, "sent_at": what.sent_at.timestamp().to_string() },
+            "android": { "priority": "NORMAL", "ttl": format!("{LONGEST_TTL_SECONDS}s") },
         }
     })
 }

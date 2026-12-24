@@ -19,6 +19,7 @@ import { useSessionStore } from "#/stores/session";
 import { applyInboxChange, applyUnread, notifyKeys, rereadInbox, useUnread } from "./api";
 import { NotificationFace } from "./notification-face";
 import {
+  closeEndedNotifications,
   closeShownNotifications,
   pushSupported,
   refreshPushRegistration,
@@ -163,6 +164,13 @@ export default function NotificationsBackground() {
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [queryClient, router, userId, sessionId]);
 
+  // What is gone is not to be read on the lock screen either: looked for as a page opens, and while one is open.
+  useEffect(() => {
+    void closeEndedNotifications();
+    const timer = setInterval(() => void closeEndedNotifications(), CLOSE_ENDED_EVERY_MS);
+    return () => clearInterval(timer);
+  }, []);
+
   // Push registrations belong to a session: renew this browser's when a new one starts.
   useEffect(() => {
     if (userId) void refreshPushRegistration({ userId, sessionId });
@@ -170,6 +178,9 @@ export default function NotificationsBackground() {
 
   return <PushNudgeSlot />;
 }
+
+/** How long after its end a notification may still stand while a page is open. */
+const CLOSE_ENDED_EVERY_MS = 15_000;
 
 /** A moment that makes asking for push fit, waiting for a calm page. */
 const usePushMoment = create<{ moment: PushMoment | null }>(() => ({ moment: null }));

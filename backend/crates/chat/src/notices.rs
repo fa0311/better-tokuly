@@ -175,12 +175,12 @@ pub(crate) fn message(
 /// Requests and push jobs are kept for days after they were handled. So the
 /// words of a message with an end, and its picture, are not in the request:
 /// they are read when the push is sent, and it is not delivered once the
-/// message has disappeared, however long the phone was offline.
+/// message has disappeared, however long the phone was offline. A phone that
+/// shows it takes it down then.
 fn quoting(mut request: NotificationRequest, row: &MessageRow, image_url: Option<String>) -> NotificationRequest {
     if let Some(at) = row.expires_at {
         let lead = std::mem::replace(&mut request.body, Localized::new("メッセージがあるよ", "There is a message"));
-        let left = u32::try_from((at - now()).num_seconds()).unwrap_or(0).max(1);
-        return request.quoting_subject(lead).ttl(left);
+        return request.quoting_subject(lead).shown_until(at);
     }
     let said = teaser(row);
     request.body = Localized::new(request.body.ja + &said.ja, request.body.en + &said.en);

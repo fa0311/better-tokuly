@@ -106,8 +106,10 @@ writing assistant and Tokuly Bot.
   - In an open conversation its row stays as an empty room, as tall as the message was, with a small timer: nothing that
     is being read moves, and runs, dates and "unread from here" stay as they were. The room closes once it is out of
     view, and a conversation opened anew has none (`packages/core/src/chat/gone-rows.ts`; it keeps where the message
-    stood and who sent it, nothing it said). A notification
-    already on a phone's lock screen, a picture somebody saved and a screenshot are out of reach, and the setting says so.
+    stood and who sent it, nothing it said).
+  - A notification that quotes it ends with it ([notify](notify.md#behaviour)): Android takes it down about ten
+    seconds later (a sleeping phone when it is picked up), iOS and browsers when Tokuly is
+    opened. A picture somebody saved and a screenshot are out of reach. The setting says both.
 - **Photos and videos that open once** (`view_once.rs`, `MESSAGE_KIND_VIEW_ONCE`): one photo or video without text, which
   each person it was sent to opens one time. Not in a secret talk or in a message request (which carry no photos).
   - The message says that there is one, whether it is a video, how it stands and who opened it (`view_once`). No answer

@@ -29,6 +29,7 @@ fn message() -> PushMessage {
         data: serde_json::json!({ "conversation_id": "42" }),
         priority: PushPriority::High,
         ttl_seconds: 3600,
+        shown_until: None,
         sent_at: chrono::Utc::now(),
         call: None,
     }
@@ -67,7 +68,7 @@ fn form_field(body: &[u8], name: &str) -> String {
 // ───────────────────────────── FCM ─────────────────────────────
 
 /// A stand-in for Google: the OAuth token endpoint and `messages:send`.
-async fn google(send_response: impl Fn(&Captured) -> (u16, String) + Send + Sync + 'static) -> Stub {
+pub async fn google(send_response: impl Fn(&Captured) -> (u16, String) + Send + Sync + 'static) -> Stub {
     Stub::start(move |request| match request.path.as_str() {
         "/token" => (
             200,
@@ -79,7 +80,7 @@ async fn google(send_response: impl Fn(&Captured) -> (u16, String) + Send + Sync
     .await
 }
 
-fn fcm(stub: &Stub) -> Fcm {
+pub fn fcm(stub: &Stub) -> Fcm {
     Fcm::from_service_account(&fcm_service_account(&format!("{}/token", stub.url)), http_client().unwrap())
         .unwrap()
         .with_endpoint(&stub.url)

@@ -28,6 +28,7 @@ pub mod consumer;
 pub mod delivery;
 pub mod devices;
 pub mod edits;
+pub mod ended;
 pub mod events;
 pub mod inbox;
 mod inbox_svc;
@@ -82,6 +83,12 @@ impl Notify {
     /// `tokuly_identity::summaries`, which only needs the database. The
     /// parameter keeps the constructor shape every domain shares.
     pub fn new(core: Core, _identity: Identity, cfg: NotifyConfig) -> anyhow::Result<Self> {
+        Self::with_channels(core, cfg, Vec::new())
+    }
+
+    /// [`Self::new`] with channels of its own beside or instead of the
+    /// configured ones (a push service's local stand-in under test).
+    pub fn with_channels(core: Core, cfg: NotifyConfig, own: Vec<Arc<dyn PushChannel>>) -> anyhow::Result<Self> {
         cfg.validate(core.cfg.is_production())?;
         let http = push::http_client()?;
 
@@ -111,6 +118,7 @@ impl Notify {
                 &cfg.apns_topic,
             )?));
         }
+        channels.extend(own);
         let channels = channels.into_iter().map(|channel| (channel.kind() as i32, channel)).collect();
 
         core.content_tables.register(&[("notifications", "notifications")]);
