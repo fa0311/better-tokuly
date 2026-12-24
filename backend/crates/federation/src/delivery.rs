@@ -87,6 +87,49 @@ pub(crate) async fn follower_inboxes(tx: &mut PgConnection, user_id: Uuid) -> Ap
     .await?)
 }
 
+/// The inboxes a note's activities go to: the followers' and those of the
+/// accounts elsewhere it named, each once. An account in a block with the author hears
+/// nothing new of it, but still that a note it was sent is gone (`all`).
+pub(crate) async fn note_inboxes(
+    tx: &mut PgConnection,
+    author_id: Uuid,
+    note_id: Uuid,
+    all: bool,
+) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_followers f
+         JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
+         UNION
+         SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_note_mentions m
+         JOIN federation_remote_actors a ON a.uri = m.actor_uri
+         WHERE m.note_id = $2 AND ($3 OR (
+             NOT EXISTS (SELECT 1 FROM federation_blocked_actors b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)
+             AND NOT EXISTS (SELECT 1 FROM federation_blocked_by b WHERE b.user_id = $1 AND b.actor_uri = m.actor_uri)))",
+    )
+    .bind(author_id)
+    .bind(note_id)
+    .bind(all)
+    .fetch_all(&mut *tx)
+    .await?)
+}
+
+/// The inboxes of everyone who was sent something of the account that still
+/// stands: its followers' and those of the accounts its notes named.
+pub(crate) async fn inboxes_of_everyone_told(tx: &mut PgConnection, user_id: Uuid) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_followers f
+         JOIN federation_remote_actors a ON a.uri = f.actor_uri WHERE f.user_id = $1
+         UNION
+         SELECT COALESCE(a.shared_inbox, a.inbox) FROM federation_notes n
+         JOIN federation_note_mentions m ON m.note_id = n.note_id
+         JOIN federation_remote_actors a ON a.uri = m.actor_uri
+         WHERE n.author_id = $1 AND n.state = 'published'",
+    )
+    .bind(user_id)
+    .fetch_all(&mut *tx)
+    .await?)
+}
+
 /// Forgets what the deliveries of a withdrawn note (or, with `note_id`
 /// `None`, of every note of `user_id`) said: their activities keep only
 /// their ID and type, and those not sent yet will not be. In flight ones
@@ -431,7 +474,7 @@ impl Federation {
         .await?;
         // Accounts elsewhere that follow nobody here, nobody here follows, did
         // nothing to our notes that is kept (their likes would go uncounted
-        // and could not be undone), and have not been heard of for a week.
+        // and could not be undone), are named in none of them, and have not been heard of for a week.
         // A suspended account is kept: its row is the suspension, and nothing
         // refreshes it (its deliveries are dropped, lookups refused).
         sqlx::query(
@@ -439,7 +482,8 @@ impl Federation {
              AND a.suspended_at IS NULL
              AND NOT EXISTS (SELECT 1 FROM federation_followers f WHERE f.actor_uri = a.uri)
              AND NOT EXISTS (SELECT 1 FROM federation_following f WHERE f.actor_uri = a.uri)
-             AND NOT EXISTS (SELECT 1 FROM federation_interactions x WHERE x.actor_uri = a.uri)",
+             AND NOT EXISTS (SELECT 1 FROM federation_interactions x WHERE x.actor_uri = a.uri)
+             AND NOT EXISTS (SELECT 1 FROM federation_note_mentions m WHERE m.actor_uri = a.uri)",
         )
         .execute(&self.core.db)
         .await?;

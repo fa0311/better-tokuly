@@ -12,6 +12,10 @@
 use async_trait::async_trait;
 use sqlx::PgConnection;
 use tokuly_core::prelude::*;
+use tokuly_proto::{
+    media::{AssetStatus, Attachment},
+    notes::{AttachmentDetails, RichText},
+};
 
 use crate::html::Inline;
 
@@ -20,15 +24,74 @@ use crate::html::Inline;
 pub struct PublicNote {
     pub id: Uuid,
     pub author_id: Uuid,
-    pub text: String,
+    /// The text as the apps show it: its markup, links, hashtags and
+    /// mentions (each with the account it names, if any).
+    pub body: RichText,
     /// The content warning's line, when the note is folded behind one.
     pub content_warning: Option<String>,
     /// `ja`, `en`, or empty.
     pub language: String,
     /// The note it answers, when everyone may see that one too.
     pub reply_to_id: Option<Uuid>,
+    /// Its pictures and videos, in order.
+    pub media: Vec<PublicMedia>,
     pub created_at: Time,
     pub edited_at: Option<Time>,
+}
+
+impl PublicNote {
+    /// Whether the file other servers take of a video is still being made.
+    pub fn is_being_made(&self) -> bool {
+        self.media.iter().any(|item| item.file == PublicFile::BeingMade)
+    }
+}
+
+/// A picture or video of a note, as everyone may see it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PublicMedia {
+    pub file: PublicFile,
+    /// Its description, plain; may be empty.
+    pub alt: String,
+    pub width: i32,
+    pub height: i32,
+    /// Shown blurred until tapped.
+    pub sensitive: bool,
+}
+
+impl PublicMedia {
+    /// An attachment as it is now, with what its author said about it.
+    pub fn of(shown: &Attachment, details: &AttachmentDetails) -> Self {
+        let there = |url: &String| Some(url.clone()).filter(|url| !url.is_empty());
+        let (file, width, height) = match (shown.video.as_option(), shown.image.as_option()) {
+            (Some(video), _) => {
+                let file = match there(&video.mp4_url) {
+                    Some(url) => PublicFile::Video(url),
+                    None if shown.status == AssetStatus::ASSET_STATUS_PLAYABLE => PublicFile::BeingMade,
+                    None => PublicFile::None,
+                };
+                (file, video.width, video.height)
+            }
+            (None, Some(image)) => {
+                (there(&image.url).map_or(PublicFile::None, PublicFile::Picture), image.width, image.height)
+            }
+            (None, None) => (PublicFile::None, 0, 0),
+        };
+        Self { file, alt: details.alt_text.clone(), width, height, sensitive: details.sensitive }
+    }
+}
+
+/// The one file another server can take of a picture or video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PublicFile {
+    /// Pictures and animations: WebP.
+    Picture(String),
+    /// A video as one MP4 file.
+    Video(String),
+    /// A video whose MP4 is not there yet.
+    BeingMade,
+    /// A video that only exists as a stream (longer than a clip), or what
+    /// cannot be shown (taken down): it is opened on the note's page.
+    None,
 }
 
 #[async_trait]

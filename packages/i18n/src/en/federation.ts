@@ -11,9 +11,10 @@ export default {
   },
   what: {
     title: "What reaches other servers",
-    goes: "Your profile (name, handle, picture) and the notes you share with everyone after turning this on",
+    goes:
+      "Your profile as anyone sees it (name, handle, pictures, bio, links) and the notes you share with everyone after turning this on, with their pictures and videos. Someone on another server you name (@name@server) is sent that note",
     stays:
-      "Notes for friends, followers, close friends, circles or nobody, stories, chat, location and pictures (for now) never do. Neither do the notes of a locked account",
+      "Notes for friends, followers, close friends, circles or nobody, stories, chat and location never do. Neither do the notes of a locked account",
   },
   address: {
     label: "Your address",

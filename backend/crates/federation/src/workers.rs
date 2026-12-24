@@ -5,9 +5,12 @@ use tokuly_core::{
 };
 
 use crate::{
-    Federation, cleanup,
+    Federation,
+    accounts::{self, Announce, AnnounceJob},
+    cleanup,
     delivery::{Deliver, DeliverJob},
-    publishing, reports,
+    publishing::{self, Publish, PublishJob},
+    reports,
 };
 
 /// Measures how many deliveries wait, every minute.
@@ -38,6 +41,17 @@ impl Federation {
             let federation = federation.clone();
             async move { federation.deliver_batch(job.batch).await }
         });
+        // Run again: each does only what is still due.
+        let federation = self.clone();
+        self.core.jobs.serve(Publish, ServeOptions::default(), move |job: PublishJob| {
+            let federation = federation.clone();
+            async move { federation.publish_waiting(job).await }
+        });
+        let federation = self.clone();
+        self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
+            let federation = federation.clone();
+            async move { federation.announce_profile(job.user_id).await }
+        });
         // Run again: both read, or remove, what is there.
         let federation = self.clone();
         self.core.jobs.every(Measure, Schedule::EveryMinutes(1, 0), move || {
@@ -51,8 +65,8 @@ impl Federation {
         });
     }
 
-    /// Starts the consumers of the events of notes, accounts, moderation and
-    /// reports.
+    /// Starts the consumers of the events of notes, accounts, profiles,
+    /// moderation and reports.
     pub fn spawn_workers(&self) {
         let core = &self.core;
 
@@ -85,6 +99,23 @@ impl Federation {
                 move |event| {
                     let federation = federation.clone();
                     async move { federation.on_account_event(&event).await }
+                },
+            )
+            .await;
+        });
+
+        let federation = self.clone();
+        let (bus, cancel) = (core.bus.clone(), core.shutdown.clone());
+        tokio::spawn(async move {
+            events::consume(
+                bus,
+                "federation-profiles",
+                accounts::PROFILE_TOPICS,
+                ConsumeOptions::default(),
+                cancel,
+                move |event| {
+                    let federation = federation.clone();
+                    async move { federation.on_profile_event(&event).await }
                 },
             )
             .await;

@@ -23,6 +23,8 @@
 //! | [`keys`] | RSA keys: making, sealing, signing, verifying |
 //! | [`signatures`] | HTTP Signatures on requests going out and coming in |
 //! | [`documents`] | the URLs and the ActivityPub documents (actors, notes, activities, collections) |
+//! | [`rich_text`] | a note's text as HTML, and the hashtags and accounts it names |
+//! | `mentions` | the accounts elsewhere a note names: found, told, remembered |
 //! | [`notes`] | the bridges to the notes domain |
 //! | [`html`] | other servers' HTML as plain text and links |
 //! | [`as2`] | ActivityStreams 2.0 as other servers send it: the checks (W3C test documents in CI) and the reading |
@@ -32,7 +34,7 @@
 //! | `following` | following accounts on other servers: lookup, Follow, Undo, blocks |
 //! | [`instances`] | other servers as a whole: staff policies (silence, limit, suspend), hiding a server |
 //! | `interactions` | likes, boosts, replies and mentions from other servers: counts and notifications |
-//! | `publishing` | notes events → Create, Update and Delete for the followers |
+//! | `publishing` | notes events → Create, Update and Delete for the followers and who is mentioned |
 //! | `delivery` | the deliveries: signing, sending, retries |
 //! | `http` | the plain HTTP endpoints (WebFinger, actors, outbox, inboxes, notes) |
 //! | `service`, `admin_svc` | `FederationService` and the staff's `FederationAdminService`, thin handlers |
@@ -60,11 +62,13 @@ mod inbox;
 pub mod instances;
 mod interactions;
 pub mod keys;
+mod mentions;
 mod nodeinfo;
 pub mod notes;
 mod publishing;
 pub mod remote;
 mod reports;
+pub mod rich_text;
 mod service;
 pub mod signatures;
 mod workers;
@@ -72,8 +76,8 @@ mod workers;
 pub use config::FederationConfig;
 pub use delivery::Deliver;
 pub use notes::{
-    PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia, RemoteMediaKind, RemotePost,
-    RemoteTimeline,
+    PublicFile, PublicMedia, PublicNote, PublicNotes, RemoteAuthor, RemoteEmoji, RemoteImage, RemoteMedia,
+    RemoteMediaKind, RemotePost, RemoteTimeline,
 };
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).

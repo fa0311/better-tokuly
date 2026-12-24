@@ -80,6 +80,11 @@ impl DataExporter for FederationExporter {
                 "SELECT jsonb_build_object('actor', actor_uri, 'blocked_at', created_at)
                  FROM federation_blocked_actors WHERE user_id = $1 ORDER BY created_at"
             ).await?,
+            "mentioned_remote_accounts": section(
+                "SELECT jsonb_build_object('note_id', m.note_id, 'address', m.address, 'actor', m.actor_uri)
+                 FROM federation_note_mentions m JOIN federation_notes n USING (note_id)
+                 WHERE n.author_id = $1 ORDER BY n.published_at, m.address"
+            ).await?,
             "published_notes": section(
                 "SELECT jsonb_build_object('note_id', note_id, 'state', state, 'published_at', published_at)
                  FROM federation_notes WHERE author_id = $1 ORDER BY published_at"

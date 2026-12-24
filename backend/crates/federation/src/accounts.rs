@@ -10,13 +10,19 @@
 //! its notes with it there); the key stays until that is delivered.
 use std::{sync::Arc, time::Duration};
 
-use tokuly_core::prelude::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+use tokuly_core::{
+    events::Event,
+    jobs::{self, EnqueueOptions, JobKind, Kind},
+    prelude::*,
+};
 use tokuly_proto::federation::{FederationSettings, FederationUnavailableReason};
 
 use crate::{
     Federation,
     delivery::{self, Outgoing},
-    documents::{self, LocalActor},
+    documents::{self, Face, LocalActor},
     keys::{ACCOUNT_KEY_LABEL, INSTANCE_KEY_LABEL, SigningKey},
 };
 
@@ -88,6 +94,17 @@ impl Federation {
             avatar_url,
             public_key_pem: account.public_key_pem,
         }))
+    }
+
+    /// The account's actor document as it is now.
+    pub(crate) async fn actor_document(&self, account: &LocalActor) -> AppResult<serde_json::Value> {
+        let face = self.identity.public_face(account.id).await?.map(|face| Face {
+            bio: face.bio,
+            header_url: face.banner.map(|image| image.url).filter(|url| !url.is_empty()),
+            links: face.links.into_iter().map(|link| (link.title, link.url)).collect(),
+            joined_at: face.joined_at,
+        });
+        Ok(documents::actor(&self.urls, account, face.as_ref()))
     }
 
     /// The account with this handle, if it federates now.
@@ -262,7 +279,7 @@ impl Federation {
                 .fetch_optional(&mut *tx)
                 .await?;
         let Some((true, actor_id)) = account else { return Ok(()) };
-        let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
+        let inboxes = delivery::inboxes_of_everyone_told(&mut tx, user_id).await?;
         let farewell = documents::delete_actor(&self.urls, actor_id, new_id());
         delivery::queue(
             &mut tx,
@@ -301,15 +318,18 @@ impl Federation {
         let pem = key.public_key_pem().map_err(AppError::internal)?;
         let sealed = self.core.keys.seal(ACCOUNT_KEY_LABEL, &key.to_pkcs8().map_err(AppError::internal)?);
         let actor = LocalActor { public_key_pem: pem.clone(), ..actor };
-        let announcement = documents::update_actor(&self.urls, &actor, new_id());
+        let person = self.actor_document(&actor).await?;
+        let digest = digest_of(&person);
+        let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
         let mut tx = self.core.db.begin().await?;
         let updated = sqlx::query(
-            "UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_created_at = now()
+            "UPDATE federation_accounts SET private_key = $2, public_key_pem = $3, key_created_at = now(), announced = $4
              WHERE user_id = $1 AND enabled",
         )
         .bind(user_id)
         .bind(sealed)
         .bind(&pem)
+        .bind(digest)
         .execute(&mut *tx)
         .await?;
         ensure!(updated.rows_affected() == 1, precondition, "FEDERATION_OFF", "the account does not federate");
@@ -323,4 +343,85 @@ impl Federation {
         tx.commit().await?;
         Ok(())
     }
+
+    /// Something a profile shows changed ([`PROFILE_TOPICS`]): of an account
+    /// that federates, its followers' servers are told a little later, once for
+    /// all that changes meanwhile.
+    pub async fn on_profile_event(&self, event: &Event) -> AppResult<()> {
+        let Ok(ProfileEvent { user_id }) = event.data::<ProfileEvent>() else { return Ok(()) };
+        if !self.cfg.enabled || self.account(user_id).await?.is_none_or(|account| !account.enabled) {
+            return Ok(());
+        }
+        let mut tx = self.core.db.begin().await?;
+        let soon = EnqueueOptions { run_at: Some(chrono::Utc::now() + ANNOUNCE_AFTER) };
+        jobs::enqueue(&mut tx, Announce, &AnnounceJob { user_id }, soon).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Sends the account's actor to its followers' servers (`Update(Person)`)
+    /// if it reads otherwise than when they were last told.
+    pub async fn announce_profile(&self, user_id: Uuid) -> AppResult<()> {
+        let Some(actor) = self.federating(user_id).await? else { return Ok(()) };
+        let person = self.actor_document(&actor).await?;
+        let mut tx = self.core.db.begin().await?;
+        let changed = sqlx::query(
+            "UPDATE federation_accounts SET announced = $2
+             WHERE user_id = $1 AND enabled AND public_key_pem = $3 AND announced IS DISTINCT FROM $2",
+        )
+        .bind(user_id)
+        .bind(digest_of(&person))
+        // A key replaced meanwhile was announced with the profile as it is.
+        .bind(&actor.public_key_pem)
+        .execute(&mut *tx)
+        .await?;
+        if changed.rows_affected() == 0 {
+            return Ok(());
+        }
+        let announcement = documents::update_actor(&self.urls, actor.actor_id, person, new_id());
+        let inboxes = delivery::follower_inboxes(&mut tx, user_id).await?;
+        delivery::queue(
+            &mut tx,
+            &Outgoing { user_id, kind: "update_actor", activity: &announcement, note: None },
+            &inboxes,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}
+
+/// The events after which a profile may read otherwise to someone signed out.
+pub(crate) const PROFILE_TOPICS: &[&str] =
+    &["identity.user.updated", "identity.user.privacy_changed", "social.follow.settings_changed"];
+
+/// People change a picture, then a name, then a line of text.
+const ANNOUNCE_AFTER: chrono::Duration = chrono::Duration::seconds(30);
+
+#[derive(Deserialize)]
+struct ProfileEvent {
+    user_id: Uuid,
+}
+
+/// The job that tells the followers' servers of a changed profile, one at a
+/// time for an account.
+pub(crate) struct Announce;
+
+impl Kind for Announce {
+    type Payload = AnnounceJob;
+    const KIND: JobKind = JobKind::worker("federation.announce_profile");
+
+    fn key(job: &AnnounceJob) -> Option<String> {
+        Some(job.user_id.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct AnnounceJob {
+    pub user_id: Uuid,
+}
+
+/// What `federation_accounts.announced` remembers of an actor document.
+fn digest_of(person: &serde_json::Value) -> Vec<u8> {
+    Sha256::digest(person.to_string()).to_vec()
 }

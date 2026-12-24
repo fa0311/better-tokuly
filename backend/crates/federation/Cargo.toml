@@ -12,7 +12,7 @@ workspace = true
 
 [dependencies]
 tokuly-core.workspace = true
-tokuly-proto = { workspace = true, features = ["common", "federation"] }
+tokuly-proto = { workspace = true, features = ["common", "federation", "media", "notes"] }
 tokuly-identity.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
@@ -59,7 +59,7 @@ tokuly-social.workspace = true
 # The notification domain, so the tests follow a reply's notification from
 # the inbox of other servers to the inbox here.
 tokuly-notify.workspace = true
-tokuly-proto = { workspace = true, features = ["notes", "social"] }
+tokuly-proto = { workspace = true, features = ["social"] }
 tokuly-testkit.workspace = true
 tower.workspace = true
 http-body-util.workspace = true

@@ -26,17 +26,27 @@ keep other servers from using this one. Behaviour, events and endpoints are in
 
 ## What leaves the server
 
-- The account's public face: handle, display name, avatar, bot or person. Other
+- The account's public face, as someone signed out sees it: handle, display name,
+  avatar, bot or person, and while the account may be found by anyone also
+  the header, the bio, the profile links open to everyone and the day it was made. Other
   servers know it by an actor ID of its own (`/ap/users/<actor id>`), never by
   its account ID.
 - Its notes that everyone may see (public, account not locked: the condition
   the notes domain applies to someone who is not signed in,
-  `tokuly_notes::listed`) as text (escaped HTML, links), content warning,
-  language and the note they answer when that one is everyone's too. Notes
+  `tokuly_notes::listed`) with their text (HTML made here from the
+  note's tree, everything a person wrote escaped), hashtags, pictures, videos,
+  descriptions, content warning, language and the note they answer when that one is
+  everyone's too. Notes
   posted after the opt-in are delivered (`Create`), edits follow (`Update`);
   older ones are only listed in the outbox.
+- Whom a note names: accounts here that federate (that one does not is not said:
+  the name stays text), and accounts elsewhere, whose servers are sent the note.
+  Looking up `@name@host` asks that host through the same guard and per-host limits as
+  every fetch, counted against the author. Who blocked the author, or is
+  blocked, is not looked up as a mention and gets no note; a server that has the note is
+  still told when it is deleted.
 - Withdrawals: a note deleted, or narrowed so that not everyone may see it
-  (another audience, the account locked), is deleted on the followers' servers
+  (another audience, the account locked), is deleted on every server it was sent to
   (`Delete`); its URL answers 410 with a Tombstone. Turning federation off or
   erasing the account sends `Delete(Person)`, which takes the account and its
   notes off those servers.
@@ -45,8 +55,8 @@ keep other servers from using this one. Behaviour, events and endpoints are in
 - Its Follow and Undo of an account elsewhere, to that account's server only.
 
 **What never leaves it**: friends', followers', close friends', circle, direct
-and private notes; stories, chat, location, moments, the プロフ帳 and every other
-domain; attachments; who the account's friends and followers here are; whether
+and private notes; stories, chat, location, moments, the プロフ帳 but for its
+links open to everyone, and every other domain; who the account's friends and followers here are; whether
 an account that does not federate exists. Other servers learn nothing that a
 person who is not signed in could not read on the web.
 

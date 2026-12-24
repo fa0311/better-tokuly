@@ -63,6 +63,7 @@ mod totp;
 pub mod users;
 
 pub use config::IdentityConfig;
+pub use profile_svc::PublicFace;
 pub use users::{UserRow, summaries, summaries_ordered, summary};
 
 /// The columns this domain seals with the server secret (`tokuly rekey`).
