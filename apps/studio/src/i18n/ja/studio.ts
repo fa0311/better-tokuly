@@ -87,9 +87,6 @@ export default {
     submit: "配信を作る",
     submitScheduled: "配信を予約する",
   },
-  edit: {
-    audienceOnWeb: "公開範囲（サークル・親しいともだち）は Web 版で変えられるよ。",
-  },
   publish: {
     methodLead: "このアプリからそのまま配信するか、OBSなどの配信ソフトを使うかえらべるよ。",
     app: "このアプリで配信",
@@ -105,6 +102,9 @@ export default {
     cancel: "配信をとりやめる",
     cancelConfirm: "この配信をとりやめる？配信予定から消えるよ。",
     openPage: "視聴ページをブラウザでひらく",
+    copyLink: "配信のリンクをコピー",
+    linkCopied: "リンクをコピーしたよ！",
+    copyFailed: "コピーできなかったよ。もう一度ためしてね",
   },
   stats: {
     label: "いまの様子",
@@ -116,7 +116,6 @@ export default {
     uptime: "配信時間",
   },
   chat: {
-    slowMode: "低速モード",
     unpin: "固定をはずす",
     unpinned: "固定をはずしたよ",
   },

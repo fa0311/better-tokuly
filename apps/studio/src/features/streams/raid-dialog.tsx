@@ -47,6 +47,7 @@ function RaidPicker({ streamId, onDone }: { streamId: string; onDone(): void }) 
       storeStream(queryClient, response.stream);
       toast.success(
         t("raid.done", {
+          count: Number(response.viewerCount),
           name: response.target?.channel?.name ?? "",
           formatted: formatCount(i18n.language, response.viewerCount),
         }),

@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createAccount, createChannel, goLive, hasFfmpeg, rpc, signIn } from "./helpers";
+import { expect } from "@playwright/test";
+import { createAccount, createChannel, goLive, hasFfmpeg, rpc, signIn, test } from "./helpers";
 
 test("a streamer reads how an ended stream went", async ({ page, request }) => {
   // The stream goes on air from a real encoder: ffmpeg's test pattern over RTMP.

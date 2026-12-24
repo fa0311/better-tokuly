@@ -52,12 +52,13 @@ back in.
 src/features/server/      choosing the server
 src/features/session/     device login, the sign-in screen
 src/features/streams/     the channel's streams, creating and editing one, the stream key and ingest, publishing, raids, reports
-src/features/chat/        the chat of a stream and the realtime room it lives in
+src/features/chat/        the chat of a stream, its settings, the stamp picker, and the realtime room it lives in
 src/features/moderation/  restrictions and the moderation view
 src/features/audience/    viewers and gifts
 src/features/polls/       a stream's polls
 src/features/overlays/    the OBS widgets: their URLs, options, test alerts, the widget's own page as preview
-src/lib/                  api, realtime, i18n, the desktop (keychain, browser, clipboard), theme
+src/components/           what the views share: buttons, dialogs, form fields
+src/lib/                  the signed-in account, api, realtime, i18n, the desktop (keychain, browser, clipboard), theme
 src/i18n/{ja,en}/         the studio's own strings; streaming words come from @tokuly/i18n `live`
 src-tauri/                the shell: window, keychain commands, capabilities
 ```

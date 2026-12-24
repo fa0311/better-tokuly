@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { createAccount, createChannel, rpc, signIn, streamStatus } from "./helpers";
+import { expect } from "@playwright/test";
+import { createAccount, createChannel, rpc, signIn, streamStatus, test } from "./helpers";
 
 // Chrome's fake devices stand in for the camera and the microphone (a test pattern, a beep), and
 // no permission prompt appears. Launch options replace the configuration's, so its flag is repeated.

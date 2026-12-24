@@ -1,7 +1,7 @@
 import { live } from "@tokuly/api";
 import { boundedNumber } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
-import { CheckRow, Pair, SelectInput, TextInput } from "./fields";
+import { CheckRow, Pair, SelectInput, TextInput } from "#/components/fields";
 
 const { GoalKind } = live;
 

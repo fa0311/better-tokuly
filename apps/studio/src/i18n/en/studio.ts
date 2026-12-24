@@ -91,9 +91,6 @@ export default {
     submit: "Create stream",
     submitScheduled: "Schedule stream",
   },
-  edit: {
-    audienceOnWeb: "This audience (a circle, close friends) is changed on the web.",
-  },
   publish: {
     methodLead: "Go live straight from this app, or use OBS or another encoder.",
     app: "From this app",
@@ -109,6 +106,9 @@ export default {
     cancel: "Cancel stream",
     cancelConfirm: "Cancel this stream? It leaves the schedule.",
     openPage: "Open the watch page in your browser",
+    copyLink: "Copy the stream's link",
+    linkCopied: "Link copied!",
+    copyFailed: "Couldn't copy it. Try again",
   },
   stats: {
     label: "Right now",
@@ -120,7 +120,6 @@ export default {
     uptime: "Uptime",
   },
   chat: {
-    slowMode: "Slow mode",
     unpin: "Unpin",
     unpinned: "Unpinned",
   },

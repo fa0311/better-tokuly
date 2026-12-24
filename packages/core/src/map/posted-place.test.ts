@@ -2,6 +2,7 @@ import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { create, geo } from "@tokuly/api";
 import { expect, it, vi } from "vitest";
 import {
+  onTheMapChoice,
   postedPlaceQuery,
   postedPlaceRefusal,
   postedPlaceStartsOff,
@@ -59,4 +60,29 @@ it("asks again once a fresh position is there, and is only looking until then", 
     queries.fetchQuery(postingFixQuery(() => Promise.reject(new Error("no fix")))),
   ).resolves.toBe(true);
   stop();
+});
+
+it("sends a place only where the setting, the server and the person agree", () => {
+  const { READY, NO_POSITION, STARTS_OFF } = geo.PostedPlace;
+  const choice = (setting: boolean | undefined, data?: geo.PostedPlace, chosen?: boolean) =>
+    onTheMapChoice({ setting, place: { data, isPending: data === undefined }, chosen });
+  expect(choice(true, READY)).toMatchObject({ onMap: true, offered: true });
+  expect(choice(true, READY, false).onMap).toBe(false);
+  // Not known yet, or nothing to choose: nothing is sent.
+  expect(choice(undefined)).toMatchObject({ onMap: false, offered: undefined });
+  expect(choice(true)).toMatchObject({ onMap: false, offered: undefined });
+  expect(choice(false, undefined, true)).toMatchObject({ onMap: false, offered: false });
+  // Hidden from everybody: off until they turn it on for this one.
+  expect(choice(true, STARTS_OFF)).toMatchObject({ onMap: false, startedOff: true });
+  expect(choice(true, STARTS_OFF, true)).toMatchObject({ onMap: true, startedOff: false });
+  expect(choice(true, NO_POSITION, true)).toMatchObject({ onMap: false });
+  // The first fix is on its way: it is only looking, and still sends nothing.
+  expect(
+    onTheMapChoice({
+      setting: true,
+      place: { data: NO_POSITION, isPending: false },
+      looking: true,
+      chosen: undefined,
+    }),
+  ).toMatchObject({ onMap: false, refused: "onTheMap.looking" });
 });

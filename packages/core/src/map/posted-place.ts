@@ -53,3 +53,47 @@ export function postedPlaceRefusal(place: geo.PostedPlace | undefined, looking =
  */
 export const postedPlaceStartsOff = (place: geo.PostedPlace | undefined) =>
   place === geo.PostedPlace.STARTS_OFF;
+
+/** Whether what is about to be posted carries where its author is, as a composer offers it. */
+export interface OnTheMapChoice {
+  /** What to send as `on_map`. */
+  onMap: boolean;
+  /** Whether it is theirs to choose; `undefined` until it is known where the choice starts. */
+  offered: boolean | undefined;
+  /** Why it would not be on the map now (the words' key): the choice is dimmed and says so. */
+  refused: ReturnType<typeof postedPlaceRefusal>;
+  /** It is off because they hide their position from everybody, and not by their choice. */
+  startedOff: boolean;
+}
+
+/**
+ * The choice every composer has: it starts where the setting "show on the map
+ * what you post" is, but off while they hide their position from everybody:
+ * then they turn it on for the thing. With the setting off there is nothing to choose.
+ * What the server says would not be on the map now is not offered as if it were.
+ */
+export function onTheMapChoice({
+  setting,
+  place,
+  looking,
+  chosen,
+}: {
+  /** The setting (`PrivacySettings.share_posts_on_map`); `undefined` while it is read. */
+  setting: boolean | undefined;
+  /** What `postedPlaceQuery` holds; asked only while the setting is on. */
+  place: { data?: geo.PostedPlace; isPending: boolean };
+  /** Whether the first fix of `postingFixQuery` is still on its way; never where the app takes none. */
+  looking?: boolean;
+  /** What the person chose, if they did. */
+  chosen: boolean | undefined;
+}): OnTheMapChoice {
+  const offered = setting && place.isPending ? undefined : setting;
+  const refused = postedPlaceRefusal(place.data, looking);
+  const startsOff = postedPlaceStartsOff(place.data);
+  return {
+    onMap: offered === true && (chosen ?? !startsOff) && !refused,
+    offered,
+    refused,
+    startedOff: chosen === undefined && startsOff,
+  };
+}

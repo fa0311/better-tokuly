@@ -750,6 +750,9 @@ importers:
 
   apps/studio:
     dependencies:
+      '@base-ui/react':
+        specifier: 'catalog:'
+        version: 1.9.0(patch_hash=112dad0553b1173242592ce03a25998afd0d3eb480419afba6239452bdd214c9)(@date-fns/tz@1.5.0)(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@bufbuild/protobuf':
         specifier: 'catalog:'
         version: 2.17.0

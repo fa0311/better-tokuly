@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
 import { storeStream } from "@tokuly/core/live";
-import { ExternalLink, Pencil, Play, Square, Swords, Wifi, WifiOff } from "lucide-react";
+import { ExternalLink, Link2, Pencil, Play, Square, Swords, Wifi, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import { ConfirmDialog } from "#/components/dialog";
 import { LoadFailed } from "#/components/load-failed";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { WEB_URL } from "#/lib/config";
 import { openInBrowser } from "#/lib/desktop";
 import { errorMessage } from "#/lib/errors";
 import { SidePanel } from "../audience/side-panel";
@@ -19,6 +18,7 @@ import { PollsPanel } from "../polls/polls-panel";
 import { ArchivePanel } from "./archive-panel";
 import { EditStreamDialog } from "./edit-dialog";
 import { IngestPanel } from "./ingest-panel";
+import { copyStreamLink, streamUrl } from "./link";
 import { MonitorPanel } from "./monitor-panel";
 import { PublishPanel } from "./publish-panel";
 import { useStream } from "./queries";
@@ -77,9 +77,12 @@ function Room({ stream }: { stream: live.Stream }) {
             <IconButton label={t("live:form.editTitle")} onClick={() => setEditing(true)}>
               <Pencil />
             </IconButton>
+            <IconButton label={t("stream.copyLink")} onClick={() => void copyStreamLink(summary)}>
+              <Link2 />
+            </IconButton>
             <IconButton
               label={t("stream.openPage")}
-              onClick={() => void openInBrowser(`${WEB_URL}/live/${summary.shortId}`)}
+              onClick={() => void openInBrowser(streamUrl(summary))}
             >
               <ExternalLink />
             </IconButton>

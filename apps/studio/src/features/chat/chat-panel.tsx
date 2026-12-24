@@ -1,14 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, live } from "@tokuly/api";
-import {
-  authorName,
-  CHAT_MAX_LENGTH,
-  CHAT_ROLE_KEYS,
-  chatLineRights,
-  patchStream,
-} from "@tokuly/core/live";
+import { authorName, CHAT_MAX_LENGTH, CHAT_ROLE_KEYS, chatLineRights } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
-import { Pin, PinOff, Send, Timer, Trash2 } from "lucide-react";
+import { Pin, PinOff, Send, Settings2, Timer, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -19,20 +13,12 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { RestrictDialog } from "./restrict-dialog";
 import { addOwnMessage, useChat } from "./room";
+import { ChatSettingsDialog, useSaveChatSettings, useSlowModes } from "./settings-dialog";
+import { StampPicker } from "./stamp-picker";
 
 const { ChatMessageKind } = live;
 
-/** Slow mode choices, in seconds; `key` is `chatSettings.slow.<key>`. */
-const SLOW_MODES = [
-  { seconds: 0, key: "off" },
-  { seconds: 5, key: "s5" },
-  { seconds: 10, key: "s10" },
-  { seconds: 30, key: "s30" },
-  { seconds: 60, key: "s60" },
-  { seconds: 300, key: "s300" },
-] as const;
-
-/** The stream's chat with the streamer's tools: pin, delete, time out or ban, slow mode. */
+/** The stream's chat with the streamer's tools: pin, delete, time out or ban, the chat's rules. */
 export function ChatPanel({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
   const streamId = stream.summary?.id ?? "";
@@ -44,11 +30,13 @@ export function ChatPanel({ stream }: { stream: live.Stream }) {
         {/* The tab above names the chat; the heading stays for screen readers. */}
         <h2 className="sr-only">{t("chat.title")}</h2>
         <span className="flex-1" />
-        {stream.viewer?.isOwner && stream.chat && <SlowMode stream={stream} chat={stream.chat} />}
+        {stream.viewer?.isOwner && stream.chat && <Rules stream={stream} chat={stream.chat} />}
       </header>
       {stream.pinnedMessage && <PinnedLine stream={stream} message={stream.pinnedMessage} />}
       <ChatLines stream={stream} onRestrict={setRestricting} />
-      {stream.summary?.status !== live.StreamStatus.ENDED && <Composer streamId={streamId} />}
+      {stream.summary?.status !== live.StreamStatus.ENDED && (
+        <Composer streamId={streamId} stamps={Boolean(stream.chat?.stampsEnabled)} />
+      )}
       <RestrictDialog
         channelId={channelId}
         user={restricting}
@@ -58,43 +46,48 @@ export function ChatPanel({ stream }: { stream: live.Stream }) {
   );
 }
 
-/** Slow mode of the chat; the other settings (`chat`, sent whole) stay as they are. */
-function SlowMode({ stream, chat }: { stream: live.Stream; chat: live.ChatSettings }) {
+/**
+ * The rules of the chat: slow mode at hand, for when it flies by, and the rest in a dialog. Once
+ * the stream is over there is nobody left to hold to them.
+ */
+function Rules({ stream, chat }: { stream: live.Stream; chat: live.ChatSettings }) {
   const { t } = useTranslation("studio");
-  const queryClient = useQueryClient();
   const streamId = stream.summary?.id ?? "";
-  const current = chat.slowModeSeconds;
-  const update = useMutation({
-    mutationFn: (slowModeSeconds: number) =>
-      chatClient().updateChatSettings({ streamId, chat: { ...chat, slowModeSeconds } }),
-    onSuccess: ({ chat: saved }) => {
-      patchStream(queryClient, streamId, (page) => ({ ...page, chat: saved }));
-      toast.success(t("live:chatSettings.saved"));
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-  const known = SLOW_MODES.some((mode) => mode.seconds === current);
+  const [open, setOpen] = useState(false);
+  const update = useSaveChatSettings(streamId);
+  const slowModes = useSlowModes(chat.slowModeSeconds);
+  if (stream.summary?.status === live.StreamStatus.ENDED) return null;
   return (
-    <label className="flex items-center gap-2 text-xs font-black text-ink-soft">
-      <Timer className="size-4" />
-      {t("chat.slowMode")}
-      <select
-        className="h-8 rounded-full border-2 border-line bg-surface px-2 text-xs font-black text-ink"
-        value={current}
-        disabled={update.isPending}
-        onChange={(event) => update.mutate(Number(event.target.value))}
-        data-testid="slow-mode"
-      >
-        {!known && (
-          <option value={current}>{t("live:chatSettings.slow.custom", { count: current })}</option>
-        )}
-        {SLOW_MODES.map((mode) => (
-          <option key={mode.key} value={mode.seconds}>
-            {t(`live:chatSettings.slow.${mode.key}`)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <label className="flex items-center gap-2 text-xs font-black text-ink-soft">
+        <Timer className="size-4" />
+        {t("live:chatSettings.slowMode")}
+        <select
+          className="h-8 rounded-full border-2 border-line bg-surface px-2 text-xs font-black text-ink"
+          value={String(chat.slowModeSeconds)}
+          disabled={update.isPending}
+          onChange={(event) =>
+            update.mutate({ ...chat, slowModeSeconds: Number(event.target.value) })
+          }
+          data-testid="slow-mode"
+        >
+          {slowModes.map((mode) => (
+            <option key={mode.value} value={mode.value}>
+              {mode.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <IconButton label={t("live:chatSettings.open")} onClick={() => setOpen(true)}>
+        <Settings2 />
+      </IconButton>
+      <ChatSettingsDialog
+        streamId={streamId}
+        chat={chat}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </>
   );
 }
 
@@ -272,15 +265,17 @@ function ChatLine({
   );
 }
 
-function Composer({ streamId }: { streamId: string }) {
+/** The streamer writes, or sends a stamp while the chat takes them. */
+function Composer({ streamId, stamps }: { streamId: string; stamps: boolean }) {
   const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
   const send = useMutation({
-    mutationFn: (body: string) => chatClient().sendChatMessage({ streamId, text: body }),
-    onSuccess: ({ message }) => {
+    mutationFn: (line: { text: string } | { stampId: string }) =>
+      chatClient().sendChatMessage({ streamId, ...line }),
+    onSuccess: ({ message }, line) => {
       if (message) addOwnMessage(queryClient, message);
-      setText("");
+      if ("text" in line) setText("");
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -290,9 +285,13 @@ function Composer({ streamId }: { streamId: string }) {
       className="flex shrink-0 items-center gap-2 border-t-2 border-line p-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (body && !send.isPending) send.mutate(body);
+        if (body && !send.isPending) send.mutate({ text: body });
       }}
     >
+      <StampPicker
+        disabled={!stamps || send.isPending}
+        onPick={(stamp) => send.mutate({ stampId: stamp.id })}
+      />
       <input
         className="h-10 min-w-0 flex-1 rounded-full border-2 border-line bg-surface px-4 text-sm font-medium focus:border-brand"
         aria-label={t("chat.inputLabel")}

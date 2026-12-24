@@ -9,7 +9,7 @@ import { createInstance, type Resource } from "i18next";
 import { initReactI18next } from "react-i18next";
 
 const shared = import.meta.glob<{ default: Record<string, unknown> }>(
-  "../../../../packages/i18n/src/*/{auth,common,errors,live}.ts",
+  "../../../../packages/i18n/src/*/{auth,common,errors,live,stamps}.ts",
   { eager: true },
 );
 const studioStrings = import.meta.glob<{ default: Record<string, unknown> }>(
@@ -17,7 +17,7 @@ const studioStrings = import.meta.glob<{ default: Record<string, unknown> }>(
   { eager: true },
 );
 
-const sharedNamespaces = ["live", "auth", "common", "errors"];
+const sharedNamespaces = ["live", "auth", "common", "errors", "stamps"];
 const resources: Resource = {};
 for (const language of SUPPORTED_LANGUAGES) {
   const studio = studioStrings[`../i18n/${language}/studio.ts`]?.default;

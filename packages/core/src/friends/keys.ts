@@ -44,6 +44,8 @@ export const followKeys = {
 export const circleKeys = {
   all: ["social", "circles"] as const,
   list: ["social", "circles", "list"] as const,
+  /** Those the viewer made: an audience to post to. */
+  custom: ["social", "circles", "custom"] as const,
   circle: (id: string) => ["social", "circles", "one", id] as const,
   members: (id: string) => ["social", "circles", "members", id] as const,
   candidates: (id: string, query: string) =>

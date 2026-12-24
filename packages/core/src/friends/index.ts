@@ -5,6 +5,7 @@
  * when a friendship ends, finding people, an invite link's addresses, and what a scanned code names.
  */
 
+export { circleChoice, customCirclesQuery } from "./circles";
 export {
   CONTACT_CALLS,
   CONTACTS_PER_CALL,

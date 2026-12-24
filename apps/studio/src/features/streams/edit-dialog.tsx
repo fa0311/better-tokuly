@@ -1,16 +1,30 @@
-import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, create, live, toMillis } from "@tokuly/api";
-import { parseStreamTags, storeStream } from "@tokuly/core/live";
+import { live } from "@tokuly/api";
+import {
+  editedForm,
+  editStage,
+  type StageEdits,
+  saveStage,
+  storeStream,
+  streamForm,
+  TITLE_LENGTH,
+} from "@tokuly/core/live";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { Dialog } from "#/components/dialog";
-import { streamClient } from "#/lib/api";
+import { TextBox, TextInput } from "#/components/fields";
+import { useAccountTimeZone } from "#/lib/account";
+import { chatClient, streamClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { AboutFields, DeliveryFields, detailsOf } from "./details-fields";
-import { AUDIENCES, CONTROL, localInput, offeredAudience } from "./fields";
+import {
+  AboutFields,
+  AudienceFields,
+  DeliveryFields,
+  formReady,
+  ScheduleFields,
+} from "./stream-fields";
 
 const { StreamStatus } = live;
 
@@ -18,8 +32,8 @@ const { StreamStatus } = live;
  * Changes a stream: its title, description and audience, its genre, game,
  * tags and thumbnail, its delivery options, and while it has not started,
  * when and how it starts. What the server keeps fixed is not offered, as on
- * the web's form: the schedule and auto-start once on air, everything but
- * the words and the audience once over.
+ * the web: the schedule and auto-start once on air, everything but
+ * the words and the audience once over. Only what was changed is sent (`streamChanges`).
  */
 export function EditStreamDialog({
   stream,
@@ -42,56 +56,17 @@ export function EditStreamDialog({
 function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
   const { t } = useTranslation("studio");
   const queryClient = useQueryClient();
-  const summary = stream.summary;
-  const upcoming = summary?.status === StreamStatus.UPCOMING;
-  const ended = summary?.status === StreamStatus.ENDED;
-  const [details, setDetails] = useState(() => detailsOf(stream));
+  const zone = useAccountTimeZone();
+  const upcoming = stream.summary?.status === StreamStatus.UPCOMING;
+  const ended = stream.summary?.status === StreamStatus.ENDED;
+  const [before] = useState(() => streamForm(stream, zone));
+  const [edits, setEdits] = useState<StageEdits>({});
   const [uploading, setUploading] = useState(false);
-  const change = (patch: Partial<typeof details>) => setDetails((now) => ({ ...now, ...patch }));
-  const scheduledMs = summary?.scheduledAt ? toMillis(summary.scheduledAt) : undefined;
-  const [title, setTitle] = useState(summary?.title ?? "");
-  const [description, setDescription] = useState(stream.description);
-  const [visibility, setVisibility] = useState<common.Visibility>(
-    summary?.visibility ?? AUDIENCES[0].value,
-  );
-  const [scheduled, setScheduled] = useState(scheduledMs !== undefined);
-  const [when, setWhen] = useState(() => localInput(scheduledMs ?? Date.now() + 60 * 60_000));
-  const audienceHere = offeredAudience(summary?.visibility ?? AUDIENCES[0].value);
-  // The start as it is, to the minute the field shows: sent again, it would lose its seconds,
-  // and a start already past (a streamer running late) would be refused with the whole edit.
-  const startMoved = scheduledMs === undefined || when !== localInput(scheduledMs);
-
+  const form = editedForm(before, edits);
+  const change = (patch: StageEdits) => setEdits((now) => editStage(before, now, patch));
+  const ready = formReady(form) && !uploading;
   const save = useMutation({
-    mutationFn: async () =>
-      (
-        await streamClient().updateStream({
-          streamId: summary?.id ?? "",
-          title: title.trim(),
-          description: description.trim(),
-          // An audience set on the web (a circle, close friends) stays as it is.
-          visibility: audienceHere ? visibility : undefined,
-          // The schedule can change only before the stream is on air, and is sent only when moved.
-          scheduledAt:
-            upcoming && scheduled && startMoved
-              ? timestampFromMs(new Date(when).getTime())
-              : undefined,
-          clearSchedule: upcoming && !scheduled && scheduledMs !== undefined,
-          // Over: only the words and the audience change; the rest is history.
-          ...(ended
-            ? {}
-            : {
-                category: details.category,
-                game: details.game.trim(),
-                tags: create(live.TagListSchema, { tags: parseStreamTags(details.tags) }),
-                thumbnailAssetId: details.thumbnailAssetId,
-                lowLatency: details.lowLatency,
-                dvrEnabled: details.dvrEnabled,
-                autoArchive: details.autoArchive,
-                autoStart: upcoming ? details.autoStart : undefined,
-                giftsEnabled: details.giftsEnabled,
-              }),
-        })
-      ).stream,
+    mutationFn: () => saveStage(streamClient, chatClient, stream, before, edits, zone),
     onSuccess: (saved) => {
       storeStream(queryClient, saved);
       toast.success(t("live:form.saved"));
@@ -105,75 +80,34 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (title.trim() && !uploading) save.mutate();
+        if (ready && !save.isPending) save.mutate();
       }}
       data-testid="edit-stream"
     >
-      <label className="flex flex-col gap-1.5 text-sm font-bold">
-        {t("live:form.title")}
-        <input
-          className={CONTROL}
-          value={title}
-          maxLength={100}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm font-bold">
-        {t("live:form.description")}
-        <textarea
-          className="min-h-28 rounded-control border-2 border-line bg-surface px-3 py-2 font-medium focus:border-brand"
-          value={description}
-          maxLength={5000}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
-      {audienceHere ? (
-        <label className="flex flex-col gap-1.5 text-sm font-bold">
-          {t("live:form.visibility")}
-          <select
-            className={CONTROL}
-            value={visibility}
-            onChange={(event) => setVisibility(Number(event.target.value) as common.Visibility)}
-          >
-            {AUDIENCES.map((audience) => (
-              <option key={audience.key} value={audience.value}>
-                {t(`live:visibility.${audience.key}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <p className="text-sm text-ink-soft">{t("edit.audienceOnWeb")}</p>
-      )}
-      {upcoming && (
-        <>
-          <label className="flex items-center gap-2 text-sm font-bold">
-            <input
-              type="checkbox"
-              className="size-4 accent-[var(--brand)]"
-              checked={scheduled}
-              onChange={(event) => setScheduled(event.target.checked)}
-            />
-            {t("create.schedule")}
-          </label>
-          {scheduled && (
-            <label className="flex flex-col gap-1.5 text-sm font-bold">
-              {t("create.when")}
-              <input
-                type="datetime-local"
-                className={CONTROL}
-                value={when}
-                onChange={(event) => setWhen(event.target.value)}
-              />
-            </label>
-          )}
-        </>
-      )}
+      <TextInput
+        label={t("live:form.title")}
+        value={form.title}
+        maxLength={TITLE_LENGTH}
+        onChange={(event) => change({ title: event.target.value })}
+      />
+      <TextBox
+        label={t("live:form.description")}
+        value={form.description}
+        maxLength={5000}
+        onChange={(event) => change({ description: event.target.value })}
+      />
+      <AudienceFields form={form} onChange={change} />
+      {upcoming && <ScheduleFields form={form} onChange={change} zone={zone} />}
       {!ended && (
         <>
-          <AboutFields value={details} onChange={change} onUploading={setUploading} />
+          <AboutFields
+            form={form}
+            onChange={change}
+            thumbnail={stream.summary?.thumbnail}
+            onUploading={setUploading}
+          />
           <DeliveryFields
-            value={details}
+            form={form}
             onChange={change}
             started={!upcoming}
             giftsAgeRestricted={Boolean(stream.studio?.giftsAgeRestricted)}
@@ -181,7 +115,7 @@ function EditForm({ stream, onDone }: { stream: live.Stream; onDone(): void }) {
         </>
       )}
       <footer className="flex justify-end">
-        <Button type="submit" disabled={title.trim() === "" || uploading} loading={save.isPending}>
+        <Button type="submit" disabled={!ready} loading={save.isPending}>
           {t("live:form.save")}
         </Button>
       </footer>
