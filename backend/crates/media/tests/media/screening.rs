@@ -14,6 +14,7 @@ use tokuly_media::{
     assets::{self, Audience, Shown},
     config::ScreeningDevice,
     events::{ASSET_FLAGGED, ASSET_PLAYABLE, ASSET_READY, AssetFlagged, CONTENT_RELEASED, CONTENT_REMOVED},
+    remote::{Kind, proxy_url},
     screening::{self, Classifier, Scores, hashes},
     testing::{claim_next_transcode, process_step, release_claim},
 };
@@ -21,7 +22,10 @@ use tokuly_proto::{common::SubjectType, media::*};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
-use crate::support::*;
+use crate::{
+    remote::{other_server, swap, this_instance},
+    support::*,
+};
 
 /// How long a push is waited for.
 const HEARD: std::time::Duration = std::time::Duration::from_millis(300);
@@ -74,7 +78,11 @@ struct Screened {
 
 async fn start_screening() -> Screened {
     // `cpu` only says that screening is on: the stand-in answers.
-    let h = start_with(MediaConfig { screening_device: ScreeningDevice::Cpu, ..MediaConfig::default() }).await;
+    screening_with(MediaConfig { screening_device: ScreeningDevice::Cpu, ..MediaConfig::default() }).await
+}
+
+async fn screening_with(cfg: MediaConfig) -> Screened {
+    let h = start_with(cfg).await;
     let turn = alone(&h).await;
     let told = Arc::new(Told::default());
     h.media.set_classifier(told.clone());
@@ -83,7 +91,7 @@ async fn start_screening() -> Screened {
 }
 
 /// Rings and stripes, different for each `seed`: enough in it for a hash.
-fn shapes(seed: f32) -> RgbImage {
+pub(crate) fn shapes(seed: f32) -> RgbImage {
     RgbImage::from_fn(800, 600, |x, y| {
         let (x, y) = (x as f32 / 800.0 - 0.4, y as f32 / 600.0 - 0.6);
         let ring = ((x * x + y * y).sqrt() * seed).sin();
@@ -93,7 +101,7 @@ fn shapes(seed: f32) -> RgbImage {
     })
 }
 
-fn png_of(picture: &RgbImage) -> Vec<u8> {
+pub(crate) fn png_of(picture: &RgbImage) -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
     picture.write_to(&mut out, image::ImageFormat::Png).unwrap();
     out.into_inner()
@@ -1381,4 +1389,207 @@ async fn what_a_second_step_wrote_for_a_withdrawn_video_does_not_stay_public() {
     s.h.media.sweep_screening().await.unwrap();
     assert!(core.storage.list_prefix(Bucket::Media, &format!("video/{id}/")).await.unwrap().is_empty());
     assert_eq!(claim_next_transcode(core, 2, 1).await.unwrap(), None, "nothing more is made of it");
+}
+
+/// Files of other servers go the way of uploads. They are nobody's here, and
+/// whoever follows their author may see them: open from the start.
+struct Elsewhere {
+    s: Screened,
+    site: String,
+    local: Box<dyn Fn(&str) -> String>,
+}
+
+async fn elsewhere() -> Elsewhere {
+    let cfg = MediaConfig {
+        screening_device: ScreeningDevice::Cpu,
+        link_preview_allow_loopback: true,
+        ..MediaConfig::default()
+    };
+    let s = screening_with(cfg).await;
+    let local = Box::new(this_instance(&s.h).await);
+    Elsewhere { site: other_server().await, local, s }
+}
+
+impl Elsewhere {
+    fn address(&self, kind: Kind, name: &str) -> String {
+        (self.local)(&proxy_url(&self.s.h.app.core, kind, &format!("{}/{name}", self.site)))
+    }
+
+    async fn get(&self, kind: Kind, name: &str) -> reqwest::Response {
+        self.s.h.http.get(self.address(kind, name)).send().await.unwrap()
+    }
+
+    /// How it stands with a file, without waiting; asks for it when nobody has.
+    async fn stands(&self, kind: Kind, name: &str) -> u16 {
+        self.s.h.http.head(self.address(kind, name)).send().await.unwrap().status().as_u16()
+    }
+
+    async fn asset(&self, name: &str) -> Uuid {
+        sqlx::query_scalar("SELECT asset_id FROM media_remote_files WHERE url = $1")
+            .bind(format!("{}/{name}", self.site))
+            .fetch_one(&self.s.h.app.core.db)
+            .await
+            .unwrap()
+    }
+
+    /// Asks for a file and has it fetched and looked at.
+    async fn look(&self, kind: Kind, name: &str) -> Asset {
+        assert_eq!(self.stands(kind, name).await, 503, "not shown before it was looked at");
+        let id = self.asset(name).await;
+        self.s.h.media.process_now(id).await.unwrap();
+        assert_eq!(self.stands(kind, name).await, 503, "fetched, and still not looked at");
+        self.s.h.media.screen_waiting(id).await.unwrap();
+        Asset { id: id.to_string(), ..Default::default() }
+    }
+
+    async fn expire(&self, days: i32) {
+        let core = &self.s.h.app.core;
+        sqlx::query("UPDATE media_remote_files SET taken_at = taken_at - make_interval(days => $1)")
+            .bind(days)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE media_assets SET created_at = created_at - make_interval(days => $1)")
+            .bind(days)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        self.s.h.media.sweep().await.unwrap();
+    }
+
+    async fn original_exists(&self, asset: &Asset) -> bool {
+        self.s.h.original_exists(asset_id(asset)).await
+    }
+}
+
+#[tokio::test]
+async fn a_picture_elsewhere_is_served_once_it_was_looked_at() {
+    let e = elsewhere().await;
+    let picture = e.look(Kind::Image, "shapes.png").await;
+    let answer = e.get(Kind::Image, "shapes.png").await;
+    assert_eq!(answer.status(), 200);
+    assert_eq!(answer.headers()["content-type"], "image/webp");
+    let shown = image::load_from_memory(&answer.bytes().await.unwrap()).unwrap();
+    assert_eq!((shown.width(), shown.height()), (800, 600));
+    assert!(e.s.flagged(&picture).await.is_empty());
+    // Nobody is told of it, and nobody gets it as an upload.
+    assert!(e.s.h.app.events(ASSET_READY).await.is_empty());
+    assert!(e.s.h.get_asset(&e.s.owner, &picture.id).await.is_err());
+    // Its smaller self is another file.
+    e.look(Kind::Icon, "shapes.png?icon").await;
+    let icon = image::load_from_memory(&e.get(Kind::Icon, "shapes.png?icon").await.bytes().await.unwrap()).unwrap();
+    assert_eq!((icon.width(), icon.height()), (128, 96));
+
+    // Somebody who looks a little early waits with it.
+    let (early, ()) = tokio::join!(e.get(Kind::Image, "shapes.png?early"), async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let id = e.asset("shapes.png?early").await;
+        e.s.h.media.process_now(id).await.unwrap();
+        e.s.h.media.screen_waiting(id).await.unwrap();
+    });
+    assert_eq!(early.status(), 200);
+
+    // After a day it is asked for anew, and nothing of the old one stays.
+    e.expire(1).await;
+    let rows: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM media_assets").fetch_one(&e.s.h.app.core.db).await.unwrap();
+    assert_eq!(rows, 0);
+    let objects = e.s.h.app.core.storage.list_prefix(Bucket::Media, &format!("img/{}/", picture.id)).await.unwrap();
+    assert!(objects.is_empty());
+    e.look(Kind::Image, "shapes.png").await;
+}
+
+#[tokio::test]
+async fn a_picture_elsewhere_that_scores_is_a_case_and_withheld_until_it_is_decided() {
+    let e = elsewhere().await;
+    // Between the thresholds: shown, and a case.
+    e.s.say(0.85, 0.0);
+    let odd = e.look(Kind::Image, "shapes.png?odd").await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?odd").await, 200);
+    let flagged = e.s.flagged(&odd).await;
+    assert!(flagged.len() == 1 && !flagged[0].held && flagged[0].owner_id.is_none());
+
+    // Above the second one: not there for anybody, for longer than any other.
+    e.s.say(0.95, 0.0);
+    let bad = e.look(Kind::Image, "shapes.png").await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png").await, 404);
+    assert!(e.s.flagged(&bad).await[0].held);
+    e.expire(100).await;
+    let answer = e.get(Kind::Image, "shapes.png").await;
+    assert_eq!((answer.status().as_u16(), answer.headers()["cache-control"].to_str().unwrap()), (404, "no-store"));
+    // The moderators see it, and where it is from.
+    let core = &e.s.h.app.core;
+    let case = "admin:case:remote";
+    assets::keep(&core.db, asset_id(&bad), case).await.unwrap();
+    let evidence = assets::evidence(core, &[case.to_owned()]).await.unwrap().pop().unwrap();
+    assert_eq!(evidence.remote_url, Some(format!("{}/shapes.png", e.site)));
+    let seen = assets::view(core, &[case.to_owned()], asset_id(&bad)).await.unwrap().unwrap();
+    assert!(e.s.h.http.get(&seen.image().unwrap().url).send().await.unwrap().status().is_success());
+
+    // Given back, it is shown, and the same picture elsewhere is no case again.
+    e.s.decide(CONTENT_RELEASED, &bad).await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png").await, 200);
+    let same = e.look(Kind::Image, "shapes.png?copy").await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?copy").await, 200);
+    assert!(e.s.flagged(&same).await.is_empty());
+
+    // Removed, its address shows nothing for good, and is not asked for again.
+    e.s.decide(CONTENT_REMOVED, &odd).await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?odd").await, 404);
+    e.expire(100).await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png?odd").await, 404);
+}
+
+#[tokio::test]
+async fn a_known_picture_elsewhere_is_held_and_urgent() {
+    let e = elsewhere().await;
+    let known = hex::encode(hashes::hash(&shapes(40.0)).unwrap());
+    hashes::replace(&e.s.h.app.core, &hashes::parse(&known).unwrap()).await.unwrap();
+    let bad = e.look(Kind::Image, "shapes.png").await;
+    assert_eq!(e.stands(Kind::Image, "shapes.png").await, 404);
+    let flagged = e.s.flagged(&bad).await;
+    assert!(flagged[0].matched && flagged[0].held);
+    assert_eq!(*e.s.told.asked.lock(), 0, "the classifier is not asked");
+}
+
+#[tokio::test]
+async fn a_video_elsewhere_is_streamed_once_its_frames_were_looked_at() {
+    let e = elsewhere().await;
+    let core = &e.s.h.app.core;
+    let clip = e.look(Kind::Video, "clip.mp4").await;
+    assert!(*e.s.told.asked.lock() >= 2, "the poster and at least one frame");
+    let answer = e.get(Kind::Video, "clip.mp4").await;
+    assert_eq!((answer.status().as_u16(), answer.headers()["content-type"].to_str().unwrap()), (200, "video/mp4"));
+    assert!(!e.original_exists(&clip).await, "nothing of it is kept but the frames");
+    e.expire(2).await;
+    assert_eq!(e.stands(Kind::Video, "clip.mp4").await, 200, "it is not read again every day");
+
+    // Only sound: nothing to look at.
+    assert_eq!(e.stands(Kind::Video, "song.mp3").await, 503);
+    e.s.h.media.process_now(e.asset("song.mp3").await).await.unwrap();
+    assert_eq!(e.get(Kind::Video, "song.mp3").await.status(), 200);
+
+    // Withheld, its file is there for the moderators until they decide.
+    e.s.say(0.0, 0.95);
+    let bad = e.look(Kind::Video, "clip.mp4?bad").await;
+    assert_eq!(e.stands(Kind::Video, "clip.mp4?bad").await, 404);
+    let case = "admin:case:remote-video";
+    assets::keep(&core.db, asset_id(&bad), case).await.unwrap();
+    let seen = assets::view(core, &[case.to_owned()], asset_id(&bad)).await.unwrap().unwrap();
+    assert!(e.s.h.http.get(&seen.url).send().await.unwrap().status().is_success());
+    e.s.decide(CONTENT_RELEASED, &bad).await;
+    assert!(!e.original_exists(&bad).await);
+    assert_eq!(e.get(Kind::Video, "clip.mp4?bad").await.status(), 200);
+}
+
+#[tokio::test]
+async fn a_video_elsewhere_that_was_replaced_is_looked_at_again() {
+    let e = elsewhere().await;
+    let first = e.look(Kind::Video, "swapped.mp4").await;
+    assert_eq!(e.get(Kind::Video, "swapped.mp4").await.status(), 200);
+    swap();
+    assert_eq!(e.get(Kind::Video, "swapped.mp4").await.status(), 503, "not the one that was looked at");
+    let second = e.look(Kind::Video, "swapped.mp4").await;
+    assert_ne!(first.id, second.id);
+    assert_eq!(e.get(Kind::Video, "swapped.mp4").await.status(), 200);
 }

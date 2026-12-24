@@ -1,6 +1,12 @@
-//! Videos and recordings of other servers, streamed by this instance,
+//! Pictures, videos and recordings of other servers, screened like uploads and
+//! served by this instance,
 //! against a local server (reached through the test-only loopback switch).
-use crate::support;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::{
+    screening::{png_of, shapes},
+    support,
+};
 
 use axum::{
     Router,
@@ -14,17 +20,32 @@ use support::*;
 use tokio::net::TcpListener;
 use tokuly_media::{
     MediaConfig,
-    remote_av::{Kind, proxy_url},
+    remote::{self, Kind, proxy_url},
 };
 
 const MP4: &[u8] = include_bytes!("../fixtures/remote-av/tiny.mp4");
 const MP3: &[u8] = include_bytes!("../fixtures/remote-av/tiny.mp3");
 
+const WEBM: &[u8] = include_bytes!("../fixtures/remote-av/tiny.webm");
+
+static SWAPPED: AtomicBool = AtomicBool::new(false);
+
+/// From now on `swapped.mp4` is another video.
+pub(crate) fn swap() {
+    SWAPPED.store(true, Ordering::SeqCst);
+}
+
 /// Another server: files under a wrong type (we sniff, never believe it),
 /// honouring one byte range, and one that claims to be far too long.
-async fn other_server() -> String {
+pub(crate) async fn other_server() -> String {
     async fn file(Path(name): Path<String>, request: HeaderMap) -> Response {
+        if name == "shapes.png" {
+            let picture = png_of(&shapes(40.0));
+            return ([(header::CONTENT_TYPE, "image/png")], picture).into_response();
+        }
         let (body, claimed): (&[u8], Option<u64>) = match name.as_str() {
+            "swapped.mp4" if SWAPPED.load(Ordering::SeqCst) => (WEBM, None),
+            "swapped.mp4" => (MP4, None),
             "clip.mp4" => (MP4, None),
             "song.mp3" => (MP3, None),
             "huge.mp4" => (MP4, Some(10 * 1024 * 1024 * 1024)),
@@ -60,14 +81,40 @@ async fn other_server() -> String {
     origin
 }
 
+/// Does the jobs of a file that a post brings.
+async fn looked_at(h: &Harness, kind: Kind, url: &str) -> uuid::Uuid {
+    let id = taken(h, kind, url).await;
+    h.media.process_now(id).await.unwrap();
+    h.media.screen_waiting(id).await.unwrap();
+    id
+}
+
+/// What storing a post does, twice.
+async fn taken(h: &Harness, kind: Kind, url: &str) -> uuid::Uuid {
+    for _ in 0..2 {
+        let mut tx = h.app.core.db.begin().await.unwrap();
+        remote::take(&mut tx, &[(kind, url.to_owned()), (kind, url.to_owned())]).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    asset_of(h, url).await.expect("it is taken once")
+}
+
+async fn asset_of(h: &Harness, url: &str) -> Option<uuid::Uuid> {
+    sqlx::query_scalar("SELECT asset_id FROM media_remote_files WHERE url = $1")
+        .bind(url)
+        .fetch_optional(&h.app.core.db)
+        .await
+        .unwrap()
+}
+
 /// This instance's routes on a local port, and a proxy URL pointed there.
-async fn this_instance(h: &Harness) -> impl Fn(&str) -> String {
+pub(crate) async fn this_instance(h: &Harness) -> impl Fn(&str) -> String + use<> {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
     let router = h.media.http_routes();
     tokio::spawn(async move { axum::serve(listener, router).await });
     move |proxied: &str| {
-        let at = proxied.find("/media/remote-av/").expect("a proxy URL");
+        let at = proxied.find("/media/remote/").expect("a proxy URL");
         format!("{origin}{}", &proxied[at..])
     }
 }
@@ -80,8 +127,9 @@ async fn videos_and_recordings_elsewhere_are_streamed_by_this_instance() {
     let local = this_instance(&h).await;
 
     let video = proxy_url(core, Kind::Video, &format!("{site}/clip.mp4"));
-    assert!(video.starts_with("http://localhost:8080/api/media/remote-av/video/"), "{video}");
+    assert!(video.starts_with("http://localhost:8080/api/media/remote/video/"), "{video}");
     assert!(!video.contains(&site));
+    looked_at(&h, Kind::Video, &format!("{site}/clip.mp4")).await;
     let whole = h.http.get(local(&video)).send().await.unwrap();
     assert_eq!(whole.status(), 200);
     let headers = whole.headers().clone();
@@ -115,6 +163,9 @@ async fn nothing_else_is_streamed() {
         let http = h.http.clone();
         async move { http.get(url).send().await.unwrap().status().as_u16() }
     };
+    for name in ["page.html", "huge.mp4"] {
+        looked_at(&h, Kind::Video, &format!("{site}/{name}")).await;
+    }
     // Not a video, a video at a recording's URL, a file too long to stream.
     assert_eq!(status(local(&proxy_url(core, Kind::Video, &format!("{site}/page.html")))).await, 404);
     assert_eq!(status(local(&proxy_url(core, Kind::Audio, &format!("{site}/clip.mp4")))).await, 404);
@@ -126,7 +177,7 @@ async fn nothing_else_is_streamed() {
     let (head, target) = signed.rsplit_once('/').unwrap();
     let elsewhere = tokuly_core::keys::b64url(format!("{site}/song.mp3").as_bytes());
     assert_eq!(status(format!("{head}/{elsewhere}")).await, 404);
-    assert_eq!(status(signed.replace("/remote-av/video/", "/remote-av/audio/")).await, 404);
+    assert_eq!(status(signed.replace("/remote/video/", "/remote/audio/")).await, 404);
     assert_eq!(status(format!("{head}/{target}x")).await, 404);
     // This instance's own addresses are never streamed; its public media passes as it is.
     assert_eq!(proxy_url(core, Kind::Video, "http://localhost:8080/api/whatever"), "");
@@ -134,6 +185,7 @@ async fn nothing_else_is_streamed() {
 
     // Without the loopback switch, the same file is refused.
     let guarded = start().await;
+    looked_at(&guarded, Kind::Video, &format!("{site}/clip.mp4")).await;
     let local = this_instance(&guarded).await;
     let url = proxy_url(&guarded.app.core, Kind::Video, &format!("{site}/clip.mp4"));
     assert_eq!(status(local(&url)).await, 404);

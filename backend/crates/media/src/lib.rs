@@ -20,8 +20,8 @@
 //! - [`assets`] to resolve asset IDs received from clients ([`assets::require_playable`], [`assets::require_ready`]…);
 //! - [`link_preview`] for link metadata in messages and notes (its pictures
 //!   are served by [`Media::http_routes`]);
-//! - [`remote_av`] for videos and recordings of other servers' posts,
-//!   streamed by [`Media::http_routes`];
+//! - [`remote`] for the pictures, videos and recordings of other servers' posts
+//!   and accounts, served by [`Media::http_routes`];
 //! - [`create_asset_from_file`] for media the server produces itself;
 //! - [`events`] for the payload of `media.asset.*` events.
 use std::{
@@ -57,7 +57,7 @@ mod paced;
 mod process;
 mod recipe;
 pub mod remake;
-pub mod remote_av;
+pub mod remote;
 pub mod screening;
 mod service;
 pub mod shown;
@@ -117,7 +117,9 @@ pub struct MediaInner {
     /// with the domains that cut and join video themselves ([`Media::ffmpeg`]).
     pub(crate) ffmpeg: Arc<Ffmpeg>,
     pub(crate) previews: Previews,
-    pub(crate) streams: remote_av::Streams,
+    pub(crate) streams: remote::Streams,
+    /// Requests for files of other servers that are still looked at.
+    pub(crate) remote_waiting: link_preview::image_proxy::Waiting,
     /// Uploads with an end that are being read through this process (`timed`).
     pub(crate) paced: paced::Paced,
     /// Animations are decoded into memory frame by frame; processing one at
@@ -150,7 +152,7 @@ impl Media {
         cfg.validate()?;
         let policy = Policy { allow_loopback: cfg.link_preview_allow_loopback };
         let previews = Previews::new(policy, core.cfg.public_url())?;
-        let streams = remote_av::Streams::new(policy)?;
+        let streams = remote::Streams::new(policy)?;
         let ffmpeg = Arc::new(Ffmpeg::new(
             cfg.ffmpeg_path.clone(),
             cfg.ffprobe_path.clone(),
@@ -169,6 +171,7 @@ impl Media {
             ffmpeg,
             previews,
             streams,
+            remote_waiting: link_preview::image_proxy::Waiting::new(remote::WAITING, remote::WAITING_PER_CLIENT),
             paced: Default::default(),
             animation_slot: tokio::sync::Semaphore::new(1),
             screening_slot: tokio::sync::Semaphore::new(1),
@@ -178,6 +181,7 @@ impl Media {
         }));
         media.register_jobs();
         media.register_screening_jobs();
+        media.register_remote_jobs();
         Ok(media)
     }
 
@@ -237,13 +241,13 @@ impl Media {
     }
 
     /// The plain HTTP routes of this domain: the pictures of link previews
-    /// (`link_preview::image_proxy`), what other servers have to play
-    /// (`remote_av`), and uploads with an end (`timed`). Mount them inside the auth layer, which
+    /// (`link_preview::image_proxy`), what other servers have to show
+    /// (`remote`), and uploads with an end (`timed`). Mount them inside the auth layer, which
     /// tells them the client's address.
     pub fn http_routes(&self) -> axum::Router {
         link_preview::image_proxy::routes(self.clone())
             .merge(link_preview::card_image::routes(self.clone()))
-            .merge(remote_av::routes(self.clone()))
+            .merge(remote::routes(self.clone()))
             .merge(timed::routes(self.clone()))
     }
 

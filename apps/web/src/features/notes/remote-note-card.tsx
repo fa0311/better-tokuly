@@ -13,13 +13,14 @@ import { useTranslation } from "#/lib/use-translation";
 import { noteSubject } from "./note-actions";
 import { NoteRichText } from "./rich-text";
 import { noteAge, noteDateTime, useClock } from "./time";
+import { useRemoteFile } from "./use-remote-file";
 
 /**
  * A post from another server in the following timeline: who wrote it there and
  * when, its text, and the ways out — to its own server, to its author's
  * profile here, a report. Read-only: no likes, renotes or replies. Its
  * pictures come through this server, its videos and recordings are streamed
- * by it; anything more stays on its server (a link says so).
+ * by it, both once it has looked at them; anything more stays on its server (a link says so).
  */
 export function RemoteNoteCard({ note, className }: { note: notes.Note; className?: string }) {
   const { t, i18n } = useTranslation("federation");
@@ -144,7 +145,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
 
 /**
  * A post's pictures, as this server serves them (fetched from the other
- * server and re-encoded by the image proxy, never loaded from there), with
+ * server, looked at and re-encoded, never loaded from there), with
  * their descriptions. A tap opens one full size in a new tab.
  */
 function RemoteImages({ images }: { images: notes.RemoteImage[] }) {
@@ -172,8 +173,9 @@ function RemoteImages({ images }: { images: notes.RemoteImage[] }) {
 
 /**
  * One picture, named by its description or, without one, like the pictures
- * of our own notes; one that does not load (its server is down) leaves its
- * description.
+ * of our own notes. While this server still checks it, its box says so and it
+ * appears there by itself; one that is not there (its server is down, or it
+ * is withheld) leaves its description.
  */
 function RemotePicture({
   picture,
@@ -185,33 +187,46 @@ function RemotePicture({
   count: number;
 }) {
   const { t } = useTranslation("federation");
-  const [failed, setFailed] = useState(false);
   const image = picture.image;
+  const { state, attempt, failed } = useRemoteFile(image?.url ?? "");
   if (!image) return null;
   const square = count > 1;
   const label = picture.alt || t("notes:media.open", { index: index + 1, count });
-  if (failed)
+  if (state !== "shown") {
+    const checking = state === "checking";
     return (
       <div
         className={cn(
           "flex items-center justify-center gap-2 bg-surface-2 p-3 text-sm text-ink-faint",
-          square ? "aspect-square" : "h-24",
+          // One that is about to appear keeps its place.
+          square ? "aspect-square" : checking && image.width && image.height ? "max-h-96" : "h-24",
         )}
+        style={
+          !square && checking && image.width && image.height
+            ? { aspectRatio: `${image.width} / ${image.height}` }
+            : undefined
+        }
       >
         <ImageIcon className="size-4 shrink-0" aria-hidden />
-        <span className="line-clamp-3">{picture.alt}</span>
+        <span className="line-clamp-3">
+          {checking && t("remote.checking")}
+          {checking && picture.alt && " — "}
+          {picture.alt}
+        </span>
       </div>
     );
+  }
   return (
     <a href={image.url} target="_blank" rel="noopener noreferrer" aria-label={label}>
       <img
+        key={attempt}
         src={image.url}
         alt={label}
         title={picture.alt || undefined}
         loading="lazy"
         width={image.width || undefined}
         height={image.height || undefined}
-        onError={() => setFailed(true)}
+        onError={failed}
         className={cn("w-full bg-surface-2 object-cover", square ? "aspect-square" : "max-h-96")}
       />
     </a>
@@ -220,8 +235,8 @@ function RemotePicture({
 
 /**
  * A post's videos and recordings, streamed by this server (never loaded
- * from the other one), in the browser's own players. One that turns out
- * not to play leaves its description and a word about the original.
+ * from the other one), in the browser's own players. A video says while it is
+ * still checked, and is there by itself afterwards; one that turns out not to play leaves its description and a word about the original.
  */
 function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
   return (
@@ -235,43 +250,53 @@ function RemoteMediaList({ media }: { media: notes.RemoteMedia[] }) {
 
 function RemoteMediaItem({ item }: { item: notes.RemoteMedia }) {
   const { t } = useTranslation("federation");
-  const [failed, setFailed] = useState(false);
+  const { state, attempt, failed } = useRemoteFile(item.url);
   const audio = item.kind === notes.RemoteMediaKind.AUDIO;
   const label = item.alt || t(audio ? "remote.audio" : "remote.video");
-  if (failed)
+  const shape =
+    item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined;
+  if (state !== "shown") {
+    const checking = state === "checking";
     return (
-      <div className="flex items-center gap-2 rounded-2xl bg-surface-2 p-3 text-sm text-ink-faint">
+      <div
+        className={cn(
+          "flex items-center gap-2 rounded-2xl bg-surface-2 p-3 text-sm text-ink-faint",
+          checking && "max-h-96 w-full justify-center",
+        )}
+        style={checking && !audio ? shape : undefined}
+      >
         <ImageIcon className="size-4 shrink-0" aria-hidden />
         <span className="line-clamp-3">
           {item.alt && `${item.alt} — `}
-          {t("remote.unplayable")}
+          {t(checking ? "remote.checking" : "remote.unplayable")}
         </span>
       </div>
     );
+  }
   if (audio)
     return (
       <audio
+        key={attempt}
         controls
         preload="none"
         src={item.url}
         aria-label={label}
         title={item.alt || undefined}
-        onError={() => setFailed(true)}
+        onError={failed}
         className="w-full"
       />
     );
   return (
     <video
+      key={attempt}
       controls
       playsInline
       preload="metadata"
       src={item.url}
       aria-label={label}
       title={item.alt || undefined}
-      onError={() => setFailed(true)}
-      style={
-        item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined
-      }
+      onError={failed}
+      style={shape}
       className="max-h-96 w-full rounded-2xl bg-black object-contain"
     />
   );

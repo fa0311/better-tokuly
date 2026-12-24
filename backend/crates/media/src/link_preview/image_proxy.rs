@@ -36,6 +36,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
+use bytes::Bytes;
 use image::{DynamicImage, ImageReader, Limits};
 use sha2::{Digest as _, Sha256};
 use tokuly_core::{auth::ClientMeta, host::same_origin, keys, prelude::*, storage::Bucket};
@@ -73,8 +74,8 @@ const SLOT_WAIT: Duration = Duration::from_secs(5);
 /// Misses waiting for a slot in one API process, and of those, from one
 /// client: beyond them a miss is answered `503` at once, so nobody can park
 /// hundreds of requests here.
-const WAITING: usize = 64;
-const WAITING_PER_CLIENT: usize = 16;
+pub(super) const WAITING: usize = 64;
+pub(super) const WAITING_PER_CLIENT: usize = 16;
 /// Picture fetches towards one site per minute, across all viewers; a
 /// budget of its own so viewers' misses do not starve page previews.
 const HOST_FETCHES_PER_MINUTE: u32 = 60;
@@ -132,7 +133,7 @@ fn signature_matches(core: &Core, kind: Kind, target: &str, signed: &str) -> boo
     })
 }
 
-/// Where a picture (or a remote video, [`crate::remote_av`]) lives, seen from this instance.
+/// Where a picture (or a file of the fediverse, [`crate::remote`]) lives, seen from this instance.
 pub(crate) enum Origin {
     /// This instance's public media: served as it is (and gone when it is).
     OwnMedia,
@@ -314,7 +315,9 @@ impl Previews {
         tokio::time::timeout(SLOT_WAIT, self.work_slots.acquire()).await.ok()?.ok()
     }
 
-    async fn fetch_picture(&self, url: &Url, kind: Kind) -> Option<Vec<u8>> {
+    /// The bytes of the picture at `url`, not decoded yet; `None` when it is not
+    /// there, too large, or not a raster image by its type.
+    pub(crate) async fn download(&self, url: &Url) -> Option<Bytes> {
         let page =
             match fetch::fetch_limited(&self.client, self.policy, url.clone(), IMAGE_ACCEPT, MAX_IMAGE_BYTES).await {
                 Ok(page) => page,
@@ -327,8 +330,12 @@ impl Previews {
             tracing::debug!(host = url.host_str().unwrap_or_default(), content_type = %page.content_type, truncated = page.truncated, "link image refused");
             return None;
         }
+        Some(page.body)
+    }
+
+    async fn fetch_picture(&self, url: &Url, kind: Kind) -> Option<Vec<u8>> {
+        let body = self.download(url).await?;
         let _slot = self.decode_slots.acquire().await.ok()?;
-        let body = page.body;
         match tokio::task::spawn_blocking(move || render(&body, kind)).await {
             Ok(rendered) => rendered,
             Err(e) => {
@@ -339,32 +346,32 @@ impl Previews {
     }
 }
 
-/// The misses waiting for a work slot: at most [`WAITING`], and at most
-/// [`WAITING_PER_CLIENT`] of one client.
-pub(super) struct Waiting {
+/// Requests waiting for something, so many in all and so many of one client.
+pub(crate) struct Waiting {
     places: tokio::sync::Semaphore,
+    most_per_client: usize,
     per_client: Mutex<HashMap<String, usize>>,
 }
 
 /// A place in the queue, given up when dropped.
-struct Place<'a> {
+pub(crate) struct Place<'a> {
     _place: tokio::sync::SemaphorePermit<'a>,
     client: Option<(&'a Waiting, String)>,
 }
 
 impl Waiting {
-    pub(super) fn new() -> Self {
-        Self { places: tokio::sync::Semaphore::new(WAITING), per_client: Mutex::default() }
+    pub(crate) fn new(most: usize, most_per_client: usize) -> Self {
+        Self { places: tokio::sync::Semaphore::new(most), most_per_client, per_client: Mutex::default() }
     }
 
     /// A place for a miss of `client`; `None` when the queue, or the
     /// client's share of it, is full.
-    fn enter(&self, client: Option<String>) -> Option<Place<'_>> {
+    pub(crate) fn enter(&self, client: Option<String>) -> Option<Place<'_>> {
         let place = self.places.try_acquire().ok()?;
         if let Some(client) = &client {
             let mut counts = self.per_client.lock().expect("not poisoned");
             let count = counts.entry(client.clone()).or_default();
-            if *count >= WAITING_PER_CLIENT {
+            if *count >= self.most_per_client {
                 return None;
             }
             *count += 1;

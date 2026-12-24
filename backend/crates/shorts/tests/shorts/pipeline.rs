@@ -125,7 +125,10 @@ async fn an_upload_becomes_a_short_with_the_cover_frame_its_creator_chose() {
     ctx.shorts.cut_cover(job.clone()).await.unwrap();
     let frame = ctx.row(&draft.id).await.cover_pending_asset_id.expect("a frame waiting to be processed");
     let frame_asset = assets::find(&ctx.app.core, frame).await.unwrap().expect("the frame asset");
-    assert_eq!((frame_asset.owner_id, frame_asset.purpose), (alice.id, AssetPurpose::ASSET_PURPOSE_THUMBNAIL as i32));
+    assert_eq!(
+        (frame_asset.owner_id, frame_asset.purpose),
+        (Some(alice.id), AssetPurpose::ASSET_PURPOSE_THUMBNAIL as i32)
+    );
     assert!(frame_asset.is_attached(), "held by the short from the start, so the janitor leaves it alone");
     ctx.media.process_now(frame).await.unwrap();
     ctx.deliver("media.asset.ready", alice.id).await;

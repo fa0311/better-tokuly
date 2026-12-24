@@ -93,7 +93,7 @@ pub fn max_bytes(cfg: &MediaConfig, purpose: AssetPurpose, declared: ContentClas
         ASSET_PURPOSE_LOCATION_IMPORT => cfg.max_location_import_mb,
         ASSET_PURPOSE_SUBTITLE => return Some(MAX_SUBTITLE_BYTES),
         // Live archives are produced by the server (`create_asset_from_file`).
-        ASSET_PURPOSE_LIVE_ARCHIVE | ASSET_PURPOSE_UNSPECIFIED => return None,
+        ASSET_PURPOSE_LIVE_ARCHIVE | ASSET_PURPOSE_REMOTE | ASSET_PURPOSE_UNSPECIFIED => return None,
     };
     Some(megabytes(mb))
 }
@@ -166,6 +166,8 @@ pub fn max_duration_seconds(cfg: &MediaConfig, purpose: AssetPurpose) -> Option<
         ASSET_PURPOSE_VLOG => Some(2),
         ASSET_PURPOSE_VIDEO => Some(cfg.max_video_hours.max(1) * 3600),
         ASSET_PURPOSE_LIVE_ARCHIVE => None,
+        // Read once for its frames, at our cost.
+        ASSET_PURPOSE_REMOTE => Some(4 * 3600),
         ASSET_PURPOSE_AVATAR
         | ASSET_PURPOSE_BANNER
         | ASSET_PURPOSE_CHAT_IMAGE

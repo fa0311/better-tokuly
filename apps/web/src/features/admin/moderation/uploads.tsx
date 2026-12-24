@@ -114,6 +114,12 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
       ) : (
         <p className="text-sm text-ink-faint">{t("moderation.uploads.gone")}</p>
       )}
+      {upload.remoteUrl && (
+        <p className="text-sm text-ink-soft">
+          {t("moderation.uploads.elsewhere")}{" "}
+          <span className="font-mono text-xs break-all select-all">{upload.remoteUrl}</span>
+        </p>
+      )}
       {upload.shownIn.length > 0 && (
         <div className="flex flex-col items-start gap-1 text-sm">
           <p className="text-xs font-bold text-ink-soft">{t("moderation.uploads.shownIn")}</p>

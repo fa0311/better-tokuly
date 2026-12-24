@@ -37,7 +37,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
-    events,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries},
     prelude::*,
     storage::Bucket,
@@ -49,9 +48,9 @@ use tokuly_proto::{
 
 use crate::{
     assets::{ASSET_COLUMNS, AssetRow},
-    events::{ASSET_DELETED, ASSET_FAILED, ASSET_READY, AssetEvent, push_update},
+    events::{ASSET_DELETED, ASSET_FAILED, ASSET_READY, push_update, tell},
     process::ladder::VERSION,
-    recipe, screening, store,
+    recipe, remote, screening, store,
 };
 
 /// Images, animations, voice messages (ffmpeg) and file checks.
@@ -88,7 +87,7 @@ pub const MAX_ATTEMPTS: i32 = 3;
 
 /// The asset counts its attempts and says when it is given up on; a job that
 /// ends its process each time must last until it does.
-const PROCESSING_RETRIES: Retries =
+pub(crate) const PROCESSING_RETRIES: Retries =
     Retries { tries: MAX_ATTEMPTS as i16 + 2, first: Duration::from_secs(10), longest: Duration::from_secs(600) };
 
 /// Lifetime of presigned upload URLs. Parts can be re-signed at any time.
@@ -176,6 +175,9 @@ fn returning(update: &str) -> sqlx::AssertSqlSafe<String> {
 /// makes it necessary.
 pub(crate) async fn enqueue_in(tx: &mut Transaction<'_, Postgres>, row: &AssetRow, due: Option<Time>) -> AppResult<()> {
     let (job, options) = (ProcessJob::of(row.id), EnqueueOptions { run_at: due });
+    if row.owner_id.is_none() {
+        return remote::enqueue_in(tx, row, options).await;
+    }
     if row.has_kind(AssetKind::ASSET_KIND_VIDEO) {
         jobs::enqueue(tx, TranscodeTurn, &job, options).await
     } else {
@@ -719,7 +721,7 @@ async fn end_rest(core: &Core, mine: &AssetRow, processed: Option<Processed>) ->
     if processed.av1_pending {
         enqueue_remake_in(&mut tx, row.id).await?;
     }
-    events::emit(&mut *tx, ASSET_READY, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
+    tell(&mut tx, ASSET_READY, &row).await?;
     tx.commit().await?;
     push_update(core, &row).await;
     Ok(Some(row))
@@ -741,7 +743,7 @@ pub(crate) async fn fail(core: &Core, asset_id: Uuid, reason: &str) -> AppResult
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else { return Ok(None) };
-    events::emit(&mut *tx, ASSET_FAILED, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row)).await?;
+    tell(&mut tx, ASSET_FAILED, &row).await?;
     tx.commit().await?;
     push_update(core, &row).await;
     if let Err(e) = remove_objects(core, &row).await {
@@ -859,8 +861,7 @@ async fn remove(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>, held: Held)
     // An upload that never completed and that nothing held was never
     // visible to other domains.
     if !row.has_status(AssetStatus::ASSET_STATUS_UPLOADING) || row.is_attached() {
-        events::emit(&mut *tx, ASSET_DELETED, Key::of("asset", row.id), Some(row.owner_id), &AssetEvent::of(&row))
-            .await?;
+        tell(&mut tx, ASSET_DELETED, &row).await?;
     }
     tx.commit().await?;
     if kept == 0

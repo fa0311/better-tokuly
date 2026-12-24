@@ -94,6 +94,7 @@ export default {
     media: "More attachments are on the original post",
     video: "Video",
     audio: "Audio",
+    checking: "Being checked, it will be here soon",
     unplayable: "This could not be played. See it on the original post",
     report: "Report",
     reportLabel: "a post by {{address}}",

@@ -270,7 +270,7 @@ impl Media {
     async fn owned_upload(&self, owner_id: Uuid, upload_id: Uuid) -> AppResult<AssetRow> {
         assets::load(&self.core, upload_id)
             .await?
-            .filter(|row| row.owner_id == owner_id)
+            .filter(|row| row.owner_id == Some(owner_id))
             .or_not_found("UPLOAD_NOT_FOUND", "upload not found")
     }
 
@@ -489,7 +489,7 @@ impl Media {
     /// Cancels an unfinished upload. Idempotent.
     pub(crate) async fn abort_upload(&self, owner_id: Uuid, upload_id: Uuid) -> AppResult<()> {
         let core = &self.core;
-        match assets::load(core, upload_id).await?.filter(|row| row.owner_id == owner_id) {
+        match assets::load(core, upload_id).await?.filter(|row| row.owner_id == Some(owner_id)) {
             Some(row) => {
                 ensure!(
                     row.has_status(AssetStatus::ASSET_STATUS_UPLOADING),

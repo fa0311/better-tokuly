@@ -11,19 +11,16 @@
 //!
 //! The text arrives sanitised into paragraphs of plain text and links
 //! ([`RemoteInline`]) and is stored as the same [`RichText`] tree local
-//! notes have, so clients render both alike. Pictures (up to 4) and the
-//! author's avatar keep their addresses on the other server and reach
-//! clients only through the media domain's image proxy
-//! (`tokuly_media::link_preview::image_proxy`): fetched through the egress
-//! guard, re-encoded, cached for a day — never hot-linked. A post is read-only here: no
+//! notes have, so clients render both alike. Pictures, videos (up to 4 in all)
+//! and the author's avatar keep their addresses on the other server and reach
+//! clients only through the media domain (`tokuly_media::remote`): fetched
+//! through the egress guard and screened like uploads, never hot-linked. A new
+//! post has its own looked at when it is stored. A post is read-only here: no
 //! likes, renotes, replies or quotes; it can be reported (SUBJECT_TYPE_NOTE,
 //! see `subjects`) and taken down by a moderator.
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{outbound::Localized, prelude::*, text::excerpt};
-use tokuly_media::{
-    link_preview::image_proxy::{self, Kind},
-    remote_av,
-};
+use tokuly_media::remote::{self as files, Kind};
 use tokuly_proto::{
     common::{Image, UserSummary, Visibility},
     notes::{
@@ -58,7 +55,7 @@ pub struct RemoteAuthor {
 }
 
 /// A custom emoji of another server: its shortcode and its picture's
-/// address there, shown only through the image proxy.
+/// address there, never shown as it is ([`proxied`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RemoteEmoji {
     pub name: String,
@@ -83,7 +80,7 @@ pub struct RemoteImage {
 }
 
 /// A video or a recording of a post from another server: its address there,
-/// never played as it is (the media domain streams it, [`remote_av`]).
+/// never played as it is (the media domain streams it, [`files`]).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RemoteMedia {
     pub kind: RemoteMediaKind,
@@ -106,10 +103,10 @@ impl RemoteMedia {
     /// nothing to stream.
     fn to_proto(&self, core: &Core) -> Option<ProtoRemoteMedia> {
         let (kind, proto) = match self.kind {
-            RemoteMediaKind::Video => (remote_av::Kind::Video, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_VIDEO),
-            RemoteMediaKind::Audio => (remote_av::Kind::Audio, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_AUDIO),
+            RemoteMediaKind::Video => (Kind::Video, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_VIDEO),
+            RemoteMediaKind::Audio => (Kind::Audio, ProtoRemoteMediaKind::REMOTE_MEDIA_KIND_AUDIO),
         };
-        let url = remote_av::proxy_url(core, kind, &self.url);
+        let url = files::proxy_url(core, kind, &self.url);
         (!url.is_empty()).then(|| ProtoRemoteMedia {
             kind: proto.into(),
             url,
@@ -121,15 +118,14 @@ impl RemoteMedia {
     }
 }
 
-/// A picture of another server as clients get it: through the media
-/// domain's image proxy (fetched through the egress guard, re-encoded,
-/// cached), never from that server itself.
+/// A picture of another server as clients get it: from this server, once it was
+/// looked at, never from that server itself.
 fn proxied(core: &Core, url: &str, kind: Kind) -> Option<Image> {
-    (!url.is_empty()).then(|| Image { url: image_proxy::proxy_url(core, kind, url), ..Default::default() })
+    (!url.is_empty()).then(|| Image { url: files::proxy_url(core, kind, url), ..Default::default() })
 }
 
-/// The stored text's custom emoji as clients get them: through the image
-/// proxy (the text keeps their addresses on the other server).
+/// The stored text's custom emoji as clients get them: from this
+/// server (the text keeps their addresses on the other server).
 fn proxied_emojis(core: &Core, mut body: RichText) -> RichText {
     for block in &mut body.blocks {
         let Some(Block::Paragraph(paragraph)) = &mut block.block else { continue };
@@ -304,13 +300,13 @@ pub async fn forget_author(tx: &mut PgConnection, actor_uri: &str) -> AppResult<
 /// (`edit` true). Nothing happens when nobody reads its author, when an
 /// edit names a post not taken, or when a moderator took it down. Whether
 /// it was stored.
-pub async fn store(tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppResult<bool> {
+pub async fn store(tx: &mut Transaction<'_, Postgres>, post: &RemotePost, edit: bool) -> AppResult<bool> {
     let read: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM note_remote_readers r JOIN note_remote_authors a ON a.id = r.author_id
                         WHERE a.actor_uri = $1)",
     )
     .bind(&post.author.actor_uri)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     if !read {
         return Ok(false);
@@ -349,9 +345,16 @@ pub async fn store(tx: &mut PgConnection, post: &RemotePost, edit: bool) -> AppR
     .bind(post.published_at)
     .bind(to_json(&post.images)?)
     .bind(to_json(&post.media)?)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    Ok(stored.rows_affected() > 0)
+    let stored = stored.rows_affected() > 0;
+    if stored {
+        let pictures = post.images.iter().map(|image| (Kind::Image, image.url.clone()));
+        let videos = post.media.iter().filter(|item| item.kind == RemoteMediaKind::Video);
+        let shown: Vec<_> = pictures.chain(videos.map(|item| (Kind::Video, item.url.clone()))).collect();
+        files::take(tx, &shown).await?;
+    }
+    Ok(stored)
 }
 
 /// What accounts on other servers did to a note of ours, as the federation
@@ -443,7 +446,7 @@ impl RemoteRow {
     }
 
     /// The post as a note for clients; its pictures and its author's
-    /// avatar through the image proxy, its videos and recordings streamed.
+    /// avatar from this server, its videos and recordings streamed by it.
     pub(crate) fn to_note(&self, core: &Core) -> Note {
         let images: Vec<RemoteImage> = serde_json::from_value(self.images.clone()).unwrap_or_default();
         let media: Vec<RemoteMedia> = serde_json::from_value(self.media.clone()).unwrap_or_default();

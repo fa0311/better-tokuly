@@ -1144,6 +1144,7 @@ export default {
   INVALID_ADDRESS: "アドレスは @name@server.example の形で入れてね",
   REMOTE_ACCOUNT_NOT_FOUND: "そのアカウントは見つからなかったよ",
   REMOTE_ACCOUNT_BLOCKED: "ブロックしているか、されているからフォローできないよ",
+  REMOTE_UNAVAILABLE: "相手のサーバーからファイルを取ってこられなかったよ",
   FOLLOWING_LIMIT_REACHED: "ほかのサーバーでフォローできるのはここまでだよ",
   // reasons no screen had a text for yet
   ACCOUNT_CLOSED: "相手のアカウントはもう削除されているよ",

@@ -39,7 +39,7 @@ use std::{
 
 use futures::{StreamExt as _, TryStreamExt as _};
 use tokuly_core::storage::Bucket;
-use tokuly_proto::media::{Rendition, VideoInfo};
+use tokuly_proto::media::{AssetKind, Rendition, VideoInfo};
 
 use super::{
     ProcessError, ProcessResult, Progress, blocking,
@@ -133,6 +133,18 @@ fn storyboard_args(rendition: &Path, layout: storyboard::Layout, out_dir: &Path)
         .input_playlist(rendition)
         .args(["-an", "-vf"])
         .arg(layout.filter())
+        .args(["-c:v", "libwebp", "-quality", "60", "-start_number", "1"])
+        .arg(out_dir.join("sprite_%03d.webp"))
+}
+
+/// [`storyboard_args`] for a video without renditions.
+fn source_storyboard_args(source: &Source<'_>, layout: storyboard::Layout, out_dir: &Path) -> Args {
+    Args::new()
+        .input_up_to(source.path, source.limit)
+        .arg("-map")
+        .arg(format!("0:{}", source.video.index))
+        .arg("-vf")
+        .arg(format!("{}{}", source.frame_filters(), layout.filter()))
         .args(["-c:v", "libwebp", "-quality", "60", "-start_number", "1"])
         .arg(out_dir.join("sprite_%03d.webp"))
 }
@@ -646,6 +658,10 @@ impl Media {
     /// The upload and what is in it.
     async fn fetch_video(&self, asset: &AssetRow, work: &Path) -> ProcessResult<Upload> {
         let path = self.fetch_original(asset, work).await?;
+        self.examine(asset, path, work).await
+    }
+
+    async fn examine(&self, asset: &AssetRow, path: PathBuf, work: &Path) -> ProcessResult<Upload> {
         let probe = self.ffmpeg.probe(&path).await?;
         let Some(video) = probe.video else {
             return Err(ProcessError::rejected("NOT_A_VIDEO", "the file has no video stream"));
@@ -662,6 +678,66 @@ impl Media {
             None => String::new(),
         };
         Ok(Upload { path, video, audio: probe.audio, tonemap, look, mov: probe.mov, declared_seconds: probe.duration })
+    }
+
+    /// The poster and the storyboard of a video that is not transcoded here
+    /// (`crate::remote`), which is all that is kept of it and what screening looks
+    /// at. `NOT_A_VIDEO` for one that is only sound.
+    pub(crate) async fn look_into_video(
+        &self,
+        asset: &AssetRow,
+        path: &Path,
+        work: &Path,
+        progress: &Progress,
+    ) -> ProcessResult<Processed> {
+        let file = self.examine(asset, path.to_owned(), work).await?;
+        let limit = recipe::read_limit_seconds(&self.live(), asset.asset_purpose());
+        let measured =
+            self.ffmpeg.measure_duration(&file.path, file.mov, limit.map(|s| s + 1.0), timeout_for(0.0)).await?;
+        let duration = file.declared_seconds.max(measured);
+        if duration <= 0.0 {
+            return Err(ProcessError::rejected("CORRUPT_MEDIA", "the video has no measurable duration"));
+        }
+        self.check_duration(asset, duration)?;
+        let (source, timeout) = (file.source(limit), timeout_for(duration));
+        let target = ladder::Target { max_short_side: FIRST_RUNG, crf: 0, max_kbps_1080p: 0 };
+        let size = ladder::ladder(file.video.width, file.video.height, file.video.frame_rate, target).swap_remove(0);
+
+        let poster_path = work.join("poster.png");
+        let storyboard_dir = work.join("storyboard");
+        tokio::fs::create_dir_all(&storyboard_dir).await?;
+        let layout = storyboard::Layout::new(duration, size.width, size.height);
+        self.ffmpeg.run(source_poster_args(&source, &size, duration, &poster_path), None, timeout).await?;
+        self.ffmpeg.run(source_storyboard_args(&source, layout, &storyboard_dir), None, timeout).await?;
+        let sheets = list_files(&storyboard_dir)?;
+        if sheets.is_empty() {
+            return Err(ProcessError::rejected("CORRUPT_MEDIA", "no frame can be read"));
+        }
+
+        let poster_bytes = tokio::fs::read(&poster_path).await?;
+        let decoded = blocking(move || image::decode(&poster_bytes)).await?;
+        let poster = self.publish_image(asset.id, decoded, FIRST_RUNG).await?;
+        let prefix = store::video_prefix(asset.id, &asset.place);
+        let uploads = sheets
+            .into_iter()
+            .map(|sheet| (storyboard_dir.join(&sheet), format!("{prefix}storyboard/{}", sheet.to_string_lossy())))
+            .collect();
+        self.upload_files(uploads, progress, stage::TRANSCODED, 99).await?;
+        let info = VideoInfo {
+            duration_seconds: duration,
+            width: size.width as i32,
+            height: size.height as i32,
+            frame_rate: size.frame_rate.as_f64(),
+            poster: Some(poster.clone()).into(),
+            has_audio: file.audio.is_some(),
+            ..Default::default()
+        };
+        Ok(Processed {
+            kind: Some(AssetKind::ASSET_KIND_VIDEO),
+            image: Some(poster),
+            video: Some(info),
+            ..Default::default()
+        })
     }
 
     /// The ladder of a video for what encodes it, up to a short side of `up_to`.

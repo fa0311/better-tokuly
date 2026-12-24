@@ -431,6 +431,9 @@ impl Media {
     }
 
     async fn process(&self, asset: &AssetRow, progress: &Progress) -> ProcessResult<Processed> {
+        if asset.owner_id.is_none() {
+            return self.process_remote(asset, progress).await;
+        }
         match asset.asset_kind() {
             AssetKind::ASSET_KIND_IMAGE | AssetKind::ASSET_KIND_ANIMATION => self.process_image(asset, progress).await,
             AssetKind::ASSET_KIND_VIDEO => self.process_video(asset, progress).await,

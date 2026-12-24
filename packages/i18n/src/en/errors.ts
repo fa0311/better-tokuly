@@ -1143,6 +1143,7 @@ export default {
   INVALID_ADDRESS: "Enter an address like @name@server.example",
   REMOTE_ACCOUNT_NOT_FOUND: "That account wasn't found",
   REMOTE_ACCOUNT_BLOCKED: "One of you blocked the other, so you can't follow",
+  REMOTE_UNAVAILABLE: "That file could not be fetched from its server",
   FOLLOWING_LIMIT_REACHED: "You follow as many accounts on other servers as you can",
   // reasons no screen had a text for yet
   ACCOUNT_CLOSED: "The other account has been deleted",

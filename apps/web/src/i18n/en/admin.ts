@@ -284,6 +284,7 @@ export default {
       pictureAlt: "The picture under review",
       gone: "The file is gone",
       shownIn: "Where it is used",
+      elsewhere: "From another server (opening it tells that server who looks):",
       screened: "Screened {{time}} ({{model}})",
       list: "known list",
       notScreened: "Not screened",

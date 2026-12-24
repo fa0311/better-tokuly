@@ -89,8 +89,9 @@ classifier was surest of (`ILLEGAL` for a match with the operator's hash list). 
 before every other case in every order of the queue. `GetCase` lists the case's uploads with their scores, whether
 each is held or was only refused to everyone (`refused`), and the content that shows it (`shown_in`, as far as the
 moderator may open it); the same list comes with a report about content that has pictures, without the scores of what
-only chosen people were shown. That list has
-no URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
+only chosen people were shown. A file of another server is
+such an upload without an owner; its address there is given as text (`remote_url`). That list has
+no other URLs: `ViewCaseUpload` gives those of one upload, for the click with which a moderator opens it, and writes
 `case.upload_viewed` to the audit log first. Whatever else is decided about a match, it is removed with it
 (`REMOVAL_REQUIRED`); only a dismissal gives it back. Any decision but removing the content releases the upload
 (`admin.content.released`); removing it takes the file from everything that used it, while the post around it stays

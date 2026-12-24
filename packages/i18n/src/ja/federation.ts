@@ -93,6 +93,7 @@ export default {
     media: "ほかの添付は元の投稿で見てね",
     video: "動画",
     audio: "音声",
+    checking: "確認中だよ。もう少し待ってね",
     unplayable: "再生できなかったよ。元の投稿で見てね",
     report: "通報する",
     reportLabel: "{{address}} の投稿",

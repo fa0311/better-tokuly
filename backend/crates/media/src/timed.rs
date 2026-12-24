@@ -41,7 +41,7 @@ use tokuly_proto::{
 };
 
 use crate::{
-    Media, assets::AssetRow, link_preview::image_proxy::client_key, remote_av::single_range,
+    Media, assets::AssetRow, link_preview::image_proxy::client_key, remote::single_range,
     screening::placement::held_key, store,
 };
 

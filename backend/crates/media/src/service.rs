@@ -27,7 +27,7 @@ const WATCH_POLL: Duration = Duration::from_secs(5);
 /// is held; of others' only assets that can be shown, in their public form, and only
 /// those they may know of ([`AssetRow::is_shown_to_others`]).
 async fn visible_to(core: &Core, row: AssetRow, viewer: Uuid) -> AppResult<Option<Asset>> {
-    if row.owner_id == viewer {
+    if row.owner_id == Some(viewer) {
         return Ok(Some(screening::placement::for_owner(core, row).await?.to_proto()));
     }
     Ok((row.is_shown_to_others() && row.is_playable()).then(|| row.to_public_proto()))
@@ -149,7 +149,7 @@ impl MediaService for Media {
             let updates = self.core.bus.subscribe(wake_subject(asset_id)).await?;
             let row = assets::find(&self.core, asset_id)
                 .await?
-                .filter(|row| row.owner_id == user_id)
+                .filter(|row| row.owner_id == Some(user_id))
                 .or_not_found("ASSET_NOT_FOUND", "asset not found")?;
             Ok(Watch {
                 core: self.core.clone(),

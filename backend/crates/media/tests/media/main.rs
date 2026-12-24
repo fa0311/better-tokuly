@@ -10,7 +10,7 @@ mod moved_jobs;
 mod narrowed;
 mod playable;
 mod remake;
-mod remote_av;
+mod remote;
 mod screening;
 mod support;
 mod taken_down_migration;

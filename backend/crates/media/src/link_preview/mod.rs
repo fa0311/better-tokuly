@@ -263,7 +263,7 @@ impl Previews {
             policy,
             work_slots: tokio::sync::Semaphore::new(image_proxy::WORK_SLOTS),
             decode_slots: tokio::sync::Semaphore::new(image_proxy::DECODE_SLOTS),
-            waiting: image_proxy::Waiting::new(),
+            waiting: image_proxy::Waiting::new(image_proxy::WAITING, image_proxy::WAITING_PER_CLIENT),
         })
     }
 

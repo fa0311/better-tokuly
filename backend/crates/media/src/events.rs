@@ -14,7 +14,8 @@
 //! is pushed as `MediaEvent.asset_updated` to the owner, and to the topic
 //! [`asset_topic`] once others may know of the asset.
 use serde::{Deserialize, Serialize};
-use tokuly_core::prelude::*;
+use sqlx::PgConnection;
+use tokuly_core::{events, prelude::*};
 use tokuly_proto::media::MediaEvent;
 
 use crate::assets::AssetRow;
@@ -82,15 +83,22 @@ pub struct AssetEvent {
 }
 
 impl AssetEvent {
-    pub fn of(row: &AssetRow) -> Self {
-        Self {
+    /// `None` for a file of another server: no domain has it, so none is told.
+    pub fn of(row: &AssetRow) -> Option<Self> {
+        Some(Self {
             asset_id: row.id,
-            owner_id: row.owner_id,
+            owner_id: row.owner_id?,
             purpose: row.purpose,
             kind: row.kind,
             error: row.error.clone(),
-        }
+        })
     }
+}
+
+/// Tells the other domains what became of an asset, in the transaction that made it so.
+pub(crate) async fn tell(conn: &mut PgConnection, topic: &'static str, row: &AssetRow) -> AppResult<()> {
+    let Some(event) = AssetEvent::of(row) else { return Ok(()) };
+    events::emit(conn, topic, Key::of("asset", row.id), row.owner_id, &event).await
 }
 
 /// Realtime topic carrying the processing progress of one asset.
@@ -111,8 +119,9 @@ pub(crate) fn wake_subject(asset_id: Uuid) -> String {
 /// and only what `GetAsset` would not hide from them: nothing of an upload that
 /// waits for its check or is held ([`AssetRow::is_shown_to_others`]).
 pub(crate) async fn push_update(core: &Core, row: &AssetRow) {
+    let Some(owner_id) = row.owner_id else { return };
     let owner_view = MediaEvent { event: Some(row.to_proto().into()), ..Default::default() };
-    core.rt.notify_user(row.owner_id, &owner_view).await;
+    core.rt.notify_user(owner_id, &owner_view).await;
     if let Err(error) = core.bus.publish(wake_subject(row.id), "").await {
         tracing::debug!(asset_id = %row.id, %error, "the watchers of an upload look again by themselves");
     }

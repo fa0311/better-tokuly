@@ -1,4 +1,4 @@
-//! Pictures from other servers (through the image proxy, never hot-linked),
+//! Pictures from other servers (through this server, never hot-linked),
 //! reporting an account elsewhere, NodeInfo.
 use serde_json::{Value, json};
 use tokuly_core::events::Event;
@@ -7,15 +7,15 @@ use uuid::Uuid;
 
 use crate::common::*;
 
-/// A URL of this server's image proxy, not of the other server.
+/// A URL of this server, not of the other server.
 fn proxied(url: &Value, remote: &Remote) {
     let url = url.as_str().unwrap_or_default();
-    assert!(url.contains("/media/link-image/"), "{url}");
+    assert!(url.contains("/media/remote/"), "{url}");
     assert!(!url.contains(&remote.host()), "the other server's address is not handed out: {url}");
 }
 
 #[tokio::test]
-async fn avatars_and_pictures_come_through_the_proxy() {
+async fn avatars_and_pictures_come_from_this_server() {
     let ctx = start().await;
     let remote = Remote::start().await;
     let yui = ctx.federating("yui").await;
@@ -46,7 +46,7 @@ async fn avatars_and_pictures_come_through_the_proxy() {
     assert_eq!(media.len(), 1);
     assert_eq!(media[0]["kind"], "REMOTE_MEDIA_KIND_VIDEO");
     let video = media[0]["url"].as_str().unwrap();
-    assert!(video.contains("/media/remote-av/video/") && !video.contains(&remote.host()), "{video}");
+    assert!(video.contains("/media/remote/video/") && !video.contains(&remote.host()), "{video}");
     for image in images {
         proxied(&image["image"]["url"], &remote);
     }

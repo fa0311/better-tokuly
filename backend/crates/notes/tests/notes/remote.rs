@@ -315,11 +315,18 @@ async fn pictures_and_avatars_reach_clients_only_through_the_proxy() {
     let image = &note["remote"]["images"][0];
     let picture = image["image"]["url"].as_str().unwrap();
     for url in [avatar, picture] {
-        assert!(url.contains("/media/link-image/"), "{url}");
+        assert!(url.contains("/media/remote/"), "{url}");
         assert!(!url.contains("files.m.example"), "the other server's address is not handed out: {url}");
     }
     assert_eq!(image["alt"], "海の写真");
     assert_eq!((&image["image"]["width"], &image["image"]["height"]), (&json!(1200), &json!(800)));
+    // It is being looked at before anybody asks; the avatar is when somebody does.
+    let taken: Vec<(String, String)> =
+        sqlx::query_as("SELECT kind, url FROM media_remote_files WHERE url LIKE 'https://files.m.example/media/1.jpg'")
+            .fetch_all(&ctx.app.core.db)
+            .await
+            .unwrap();
+    assert_eq!(taken, [("image".to_owned(), "https://files.m.example/media/1.jpg".to_owned())]);
 }
 
 #[tokio::test]
@@ -343,7 +350,7 @@ async fn videos_and_recordings_reach_clients_only_through_this_server() {
     assert_eq!(media.len(), 2);
     assert_eq!(media[0]["kind"], "REMOTE_MEDIA_KIND_VIDEO");
     assert_eq!(media[1]["kind"], "REMOTE_MEDIA_KIND_AUDIO");
-    for (item, segment) in media.iter().zip(["/media/remote-av/video/", "/media/remote-av/audio/"]) {
+    for (item, segment) in media.iter().zip(["/media/remote/video/", "/media/remote/audio/"]) {
         let url = item["url"].as_str().unwrap();
         assert!(url.contains(segment), "{url}");
         assert!(!url.contains("files.m.example"), "the other server's address is not handed out: {url}");
