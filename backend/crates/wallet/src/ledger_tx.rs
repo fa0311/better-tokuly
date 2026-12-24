@@ -1,15 +1,17 @@
 //! Ledger operations that run inside the caller's transaction.
 //!
-//! [`crate::ledger`] is the ledger other domains call; each function there is
-//! its own transaction. The wallet's own flows need more than that: a purchase
+//! In [`crate::ledger`], which most domains call, each function is its own
+//! transaction. Some flows need more than that: a purchase
 //! must flip to "completed" in the same transaction that grants its coins, a
 //! payout request must exist if and only if its earnings are locked, and a
-//! manual adjustment must never exist without its audit row. The functions
+//! manual adjustment must never exist without its audit row. Another domain's
+//! order may be charged if and only if it is delivered (a streak restore):
+//! it pays with [`spend`] and gives back with [`refund_by_key`]. The functions
 //! here post to the same tables under the same rules — account rows locked,
 //! postings that sum to zero, one idempotency key per movement, balances that
 //! cannot go negative — but on a transaction the caller owns and commits.
 //!
-//! They also cover the movements the base ledger has no operation for:
+//! They also cover the movements [`crate::ledger`] has no operation for:
 //!
 //! | operation | postings |
 //! |---|---|
@@ -21,14 +23,15 @@
 //! | [`unlink_user`] | none: removes a deleted user's ID from entries |
 //!
 //! Lock order, everywhere in this crate: ledger entry rows (when existing
-//! entries are reversed, settled or unlinked) before account rows. The base
-//! ledger's `refund` follows the same order.
+//! entries are reversed, settled or unlinked) before account rows. A caller from
+//! another domain locks its own rows before it calls anything here.
 //!
 //! The row-level steps (locking, posting, applying) are the ones the base
 //! ledger uses, from `postings.rs`.
 //!
-//! The module is public so the integration tests can drive these operations
-//! directly. Other domains have no business here: they use [`crate::ledger`].
+//! Other domains use [`spend`] and [`refund_by_key`] here, when what is paid for
+//! is a row of theirs that must change with the coins, and [`crate::ledger`] for
+//! everything else.
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 
@@ -139,6 +142,144 @@ pub async fn grant_earnings(
     let after = apply(tx, user_id, 0, amount).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
     Ok(Posted { entry_id, applied: true })
+}
+
+/// Takes coins from a user for something the platform sells, as part of the
+/// caller's transaction. [`crate::ledger::spend`] is this same operation
+/// committed on its own. When it fails with `INSUFFICIENT_COINS` nothing was
+/// written and the transaction goes on.
+pub async fn spend(
+    tx: &mut Transaction<'_, Postgres>,
+    user_id: Uuid,
+    amount: i64,
+    reason: &str,
+    key: &str,
+    memo: &serde_json::Value,
+) -> AppResult<Posted> {
+    check_amount(amount)?;
+    check_key(key)?;
+    let before = lock_account(tx, user_id).await?;
+    if let Some(replay) = replay_of(tx, key, "spend", Some(user_id), None, amount).await? {
+        return Ok(replay);
+    }
+    ensure!(before.coins >= amount, precondition, "INSUFFICIENT_COINS", "not enough coins");
+    let postings = [(Account::Coins.of(user_id), -amount), (system::SPENT.to_owned(), amount)];
+    let entry =
+        NewEntry { kind: "spend", reason, key, from: Some(user_id), to: None, amount, fee: 0, refund_of: None, memo };
+    let entry_id = post(tx, entry, &postings).await?;
+    let after = apply(tx, user_id, -amount, 0).await?;
+    announce(tx, user_id, after, entry_id, reason).await?;
+    Ok(Posted { entry_id, applied: true })
+}
+
+/// Reverses the spend or transfer made under `key`, if there was one and it
+/// was not reversed yet, as part of the caller's transaction. The caller
+/// holds the row the key is made of, and every spend under the key is made
+/// by someone holding it: otherwise one could still be on its way unseen.
+pub async fn refund_by_key(tx: &mut Transaction<'_, Postgres>, key: &str, reason: &str) -> AppResult<()> {
+    match existing_entry(tx, key).await? {
+        Some(existing) => refund(tx, existing.entry_id, reason).await,
+        None => Ok(()),
+    }
+}
+
+/// Reverses a spend or transfer as part of the caller's transaction, with the
+/// failures of [`crate::ledger::refund`], which is this same operation
+/// committed on its own.
+pub async fn refund(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
+    refund_inner(tx, entry_id, reason).await.map_err(|e| {
+        // Coins cannot go back to, or be taken back from, a deleted account.
+        if e.reason == "ACCOUNT_CLOSED" {
+            AppError::precondition("REFUND_IMPOSSIBLE", "an account of this movement was deleted")
+        } else {
+            e
+        }
+    })
+}
+
+async fn refund_inner(tx: &mut Transaction<'_, Postgres>, entry_id: Uuid, reason: &str) -> AppResult<()> {
+    let row: Option<(String, Option<Uuid>, Option<Uuid>, i64, i64, bool)> = sqlx::query_as(
+        "SELECT kind, from_user_id, to_user_id, amount, fee, refunded_at IS NOT NULL FROM wallet_entries WHERE id = $1 FOR UPDATE",
+    )
+    .bind(entry_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (kind, from, to, amount, fee, refunded) = row.or_not_found("ENTRY_NOT_FOUND", "ledger entry not found")?;
+    if refunded {
+        return Ok(());
+    }
+    let payer = from.or_not_found("REFUND_IMPOSSIBLE", "the payer no longer exists")?;
+    let key = format!("refund:{entry_id}");
+    let memo = serde_json::json!({});
+    let refund_id = match kind.as_str() {
+        "spend" => {
+            lock_account(tx, payer).await?;
+            let postings = [(system::SPENT.to_owned(), -amount), (Account::Coins.of(payer), amount)];
+            let entry = NewEntry {
+                kind: "refund",
+                reason,
+                key: &key,
+                from: None,
+                to: Some(payer),
+                amount,
+                fee: 0,
+                refund_of: Some(entry_id),
+                memo: &memo,
+            };
+            let id = post(tx, entry, &postings).await?;
+            let after = apply(tx, payer, amount, 0).await?;
+            announce(tx, payer, after, id, reason).await?;
+            id
+        }
+        "transfer" => {
+            let recipient = to.or_not_found("REFUND_IMPOSSIBLE", "the recipient no longer exists")?;
+            let net = amount - fee;
+            let (first, second) = if payer < recipient { (payer, recipient) } else { (recipient, payer) };
+            let first_balance = lock_account(tx, first).await?;
+            let second_balance = lock_account(tx, second).await?;
+            let recipient_balance = if first == recipient { first_balance } else { second_balance };
+            ensure!(
+                recipient_balance.earnings >= net,
+                precondition,
+                "REFUND_IMPOSSIBLE",
+                "the recipient already withdrew these earnings"
+            );
+            let mut postings = vec![(Account::Earnings.of(recipient), -net), (Account::Coins.of(payer), amount)];
+            if fee > 0 {
+                postings.push((system::FEES.to_owned(), -fee));
+            }
+            let entry = NewEntry {
+                kind: "refund",
+                reason,
+                key: &key,
+                from: Some(recipient),
+                to: Some(payer),
+                amount,
+                fee: 0,
+                refund_of: Some(entry_id),
+                memo: &memo,
+            };
+            let id = post(tx, entry, &postings).await?;
+            let payer_after = apply(tx, payer, amount, 0).await?;
+            let recipient_after = apply(tx, recipient, 0, -net).await?;
+            announce(tx, payer, payer_after, id, reason).await?;
+            announce(tx, recipient, recipient_after, id, reason).await?;
+            id
+        }
+        _ => bail!(precondition, "REFUND_IMPOSSIBLE", "only spends and transfers can be refunded"),
+    };
+    // The refund keeps the same account hidden as the entry it reverses.
+    sqlx::query("UPDATE wallet_entries SET hidden_user_id = (SELECT hidden_user_id FROM wallet_entries WHERE id = $1) WHERE id = $2")
+        .bind(entry_id)
+        .bind(refund_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE wallet_entries SET refunded_at = now() WHERE id = $1")
+        .bind(entry_id)
+        .execute(&mut **tx)
+        .await?;
+    tracing::info!(%entry_id, %refund_id, "ledger entry refunded");
+    Ok(())
 }
 
 /// Locks `amount` of a user's earnings for a payout request: the coins leave

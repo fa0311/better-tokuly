@@ -72,10 +72,10 @@ complete dates.
   happen); read through the API, a streak past its deadline is already lost.
 - A lost streak can be restored for 24 hours by either friend, for coins, once per player and calendar month; it
   forgives every date up to yesterday and gives both until tonight. A restore is an order stored, with the loss it is
-  for, before any coins move; then the wallet is charged (idempotent on the order) and the streak restored. An
-  interrupted order is finished from wherever it is seen next (`RestoreStreak`, `GetStreak`, `ListStreaks`, the
-  `payouts` worker): applied, or, when there is nothing left to restore, refunded and withdrawn, which also gives the
-  month's restore back. An order that cannot be paid is withdrawn.
+  for, before any coins move; one transaction then charges the wallet (idempotent on the order) and restores the
+  streak, or withdraws the order when there is nothing left to restore or it cannot be paid, which also gives the
+  month's restore back. An order left unsettled is finished from wherever it is seen next (`RestoreStreak`,
+  `GetStreak`, `ListStreaks`, the `payouts` worker).
 - Milestone days earn a badge for both. Losing a streak sends no notification on purpose: the only thing to do about
   it costs coins. The state machine (`streaks/days.rs`) is pure and tested against the definition.
 
@@ -92,7 +92,8 @@ Coins settle exactly once and are never lost: grants follow the change they rewa
 entry point and by the `payouts` worker.
 
 Concurrency: no transaction of this domain asks the pool for a second connection (what it needs from another domain or
-the pool is read before it opens; wallet movements happen after it committed). Everything that changes a player's
+the pool is read before it opens; wallet movements happen after it committed, but for a streak restore, whose charge
+is part of it: `ledger_tx`, the wallet's rows locked last). Everything that changes a player's
 numbers locks their `quest_profiles` row first; a streak locks its pair's row, then the two profiles (lower user ID
 first), then a restore order. Decisions that must hold under concurrency (who claims a mission, uses the day's
 reroll, places a month's restore, sends a reminder, settles a season result) are made by the database through a

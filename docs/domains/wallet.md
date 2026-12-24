@@ -78,7 +78,10 @@ impression rewards), `balance`, and `transfer_to_hidden_recipient`. `Wallet` add
 `transfer_with_fee`, `transfer_with_fee_hiding_recipient` and
 `platform_fee_percent`: take the fee from these rather than hard-coding it.
 The wallet's own operations use `ledger_tx` on the caller's transaction, so a
-purchase, payout or adjustment commits with its entry.
+purchase, payout or adjustment commits with its entry. Another domain does the
+same (`ledger_tx::spend`, `ledger_tx::refund_by_key`) when what is paid for is a
+row of its own that must change with the coins, as a streak restore; it locks its
+own rows first and holds nothing slow while the account is locked.
 
 Rules for callers:
 

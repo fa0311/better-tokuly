@@ -26,7 +26,7 @@ use tokuly_core::{
 };
 use tokuly_proto::quest::{self as pb, StreakChange, StreakState, StreakTurn, quest_event::Event as Push};
 use tokuly_social::graph;
-use tokuly_wallet::ledger;
+use tokuly_wallet::ledger_tx;
 
 use crate::{
     Quest,
@@ -144,8 +144,11 @@ enum Settled {
     /// (nothing when another call had charged the order already).
     Restored { paid: i64 },
     /// There was nothing left to restore: the friend was faster, or the
-    /// two are no longer friends. The coins went back and the order is gone.
+    /// two are no longer friends. The order is gone, and no coins with it.
     Undeliverable,
+    /// Another settle had ended the order without a restore: there was
+    /// nothing left to restore, or it could not be paid for.
+    Withdrawn,
 }
 
 /// What a change to a streak means for one of the two friends.
@@ -222,6 +225,12 @@ async fn save(tx: &mut PgConnection, row: &StreakRow, days: &Days, zones: Zones)
     .bind(days.lost_at)
     .execute(&mut *tx)
     .await?;
+    Ok(())
+}
+
+/// Takes back an order that was not carried out; the player's restore of that month is free again.
+async fn withdraw(tx: &mut PgConnection, order: Uuid) -> AppResult<()> {
+    sqlx::query("DELETE FROM quest_streak_restores WHERE id = $1").bind(order).execute(tx).await?;
     Ok(())
 }
 
@@ -571,43 +580,35 @@ impl Quest {
                     ensure!(streak.days > 0, precondition, "STREAK_NOT_LOST", "there is no lost streak to restore");
                     return Ok((streak, paid));
                 }
+                Settled::Withdrawn => {
+                    let streak = self.streak_between(user_id, friend).await?;
+                    if streak.days > 0 {
+                        return Ok((streak, paid));
+                    }
+                    ensure!(
+                        streak.state == StreakState::STREAK_STATE_LOST,
+                        precondition,
+                        "STREAK_NOT_LOST",
+                        "there is no lost streak to restore"
+                    );
+                    // It can still be restored, so what ended the order was the empty wallet:
+                    // every request that shared it answers the same.
+                    bail!(precondition, "INSUFFICIENT_COINS", "not enough coins");
+                }
             }
         }
         Ok((self.streak_between(user_id, friend).await?, paid))
     }
 
-    /// Finishes a placed order: charges the wallet (once per order,
-    /// whoever asks) and restores the streak — or, when there is nothing
-    /// left to restore, gives the coins back and withdraws the order. Safe
-    /// to call any number of times, from anywhere, at any later time.
+    /// Finishes a placed order, in one transaction: charges the wallet and
+    /// restores the streak — or, when there is nothing left to restore or it
+    /// cannot be paid, withdraws the order and leaves the coins where they
+    /// were. Whoever settles an order holds it until all of that is decided,
+    /// so two of them cannot decide differently. Safe to call any number of
+    /// times, from anywhere, at any later time.
     async fn settle_restore(&self, order: &RestoreOrder) -> AppResult<Settled> {
         let key = format!("quest.streak_restore:{}", order.id);
         let memo = serde_json::json!({ "friend_id": order.friend_id });
-        let (entry_id, paid) =
-            match ledger::spend(&self.core, order.user_id, order.cost, "quest.streak_restore", &key, memo).await {
-                Ok(spent) => spent,
-                // Charged and refunded already (a settle that stopped between
-                // the refund and the withdrawal): this restore was undone.
-                // Finish the withdrawal; charging again is what the refund ruled out.
-                Err(e) if e.reason == "ENTRY_REFUNDED" => {
-                    sqlx::query("DELETE FROM quest_streak_restores WHERE id = $1 AND applied_at IS NULL")
-                        .bind(order.id)
-                        .execute(&self.core.db)
-                        .await?;
-                    return Ok(Settled::Undeliverable);
-                }
-                Err(e) => {
-                    if e.reason == "INSUFFICIENT_COINS" {
-                        // It cannot be paid for: the order is withdrawn, and the month's restore is free again.
-                        sqlx::query("DELETE FROM quest_streak_restores WHERE id = $1 AND applied_at IS NULL")
-                            .bind(order.id)
-                            .execute(&self.core.db)
-                            .await?;
-                    }
-                    return Err(e);
-                }
-            };
-        let paid = if paid { order.cost } else { 0 };
         let (lo, hi) = ordered(order.user_id, order.friend_id);
         // Everything the transaction needs to know is read before it opens.
         let zones = self.zones_of(lo, hi).await?;
@@ -616,23 +617,18 @@ impl Quest {
         let now = now();
 
         let mut tx = self.core.db.begin().await?;
-        // The streak first, then the order: the same order of locks as placing one.
+        // The streak first, then the order: the same order of locks as placing one. The wallet's come last.
         let row = lock_streak(&mut tx, lo, hi).await?;
-        let current: Option<RestoreOrder> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {ORDER_COLUMNS} FROM quest_streak_restores WHERE id = $1 FOR UPDATE"
-        )))
-        .bind(order.id)
-        .fetch_optional(&mut *tx)
-        .await?;
-        match &current {
-            Some(current) if current.applied_at.is_some() => return Ok(Settled::Restored { paid }),
-            Some(_) => {}
-            // Withdrawn by a request that found the wallet empty a moment ago.
-            None => {
-                drop(tx);
-                ledger::refund(&self.core, entry_id, "quest.streak_restore.refund").await?;
-                return Ok(Settled::Undeliverable);
-            }
+        let applied: Option<bool> =
+            sqlx::query_scalar("SELECT applied_at IS NOT NULL FROM quest_streak_restores WHERE id = $1 FOR UPDATE")
+                .bind(order.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        match applied {
+            Some(true) => return Ok(Settled::Restored { paid: 0 }),
+            Some(false) => {}
+            // Withdrawn a moment ago, by somebody who settled it.
+            None => return Ok(Settled::Withdrawn),
         }
         // Still the loss the order was placed for? (The friend may have restored
         // it, the two may have started over, the friendship may have ended.)
@@ -645,16 +641,31 @@ impl Quest {
             _ => None,
         };
         let Some((row, mut days, zones)) = lost else {
-            drop(tx);
-            // Refund, then withdraw: stopping in between leaves an order that
-            // is settled the same way next time (the refund is idempotent).
-            ledger::refund(&self.core, entry_id, "quest.streak_restore.refund").await?;
-            sqlx::query("DELETE FROM quest_streak_restores WHERE id = $1 AND applied_at IS NULL")
-                .bind(order.id)
-                .execute(&self.core.db)
-                .await?;
+            // An order from before charging was part of this transaction may have been charged.
+            ledger_tx::refund_by_key(&mut tx, &key, "quest.streak_restore.refund").await?;
+            withdraw(&mut tx, order.id).await?;
+            tx.commit().await?;
             return Ok(Settled::Undeliverable);
         };
+        let charge = ledger_tx::spend(&mut tx, order.user_id, order.cost, "quest.streak_restore", &key, &memo).await;
+        let entry = match charge {
+            Ok(entry) => entry,
+            // It cannot be paid for: the order is withdrawn, and the month's restore is free again.
+            Err(e) if e.reason == "INSUFFICIENT_COINS" => {
+                withdraw(&mut tx, order.id).await?;
+                tx.commit().await?;
+                return Err(e);
+            }
+            // Charged and refunded, with only the withdrawal missing (an order from before all of this was
+            // one transaction): this restore was undone, and charging again is what the refund ruled out.
+            Err(e) if e.reason == "ENTRY_REFUNDED" => {
+                withdraw(&mut tx, order.id).await?;
+                tx.commit().await?;
+                return Ok(Settled::Undeliverable);
+            }
+            Err(e) => return Err(e),
+        };
+        let paid = if entry.applied { order.cost } else { 0 };
         let restored = days.restore(now, zones, limits);
         save(&mut tx, row, &days, zones).await?;
         sqlx::query(
@@ -662,7 +673,7 @@ impl Quest {
         )
         .bind(order.id)
         .bind(restored)
-        .bind(entry_id)
+        .bind(entry.entry_id)
         .execute(&mut *tx)
         .await?;
         let mut unlocked = None;
@@ -716,7 +727,7 @@ impl Quest {
         for order in pending {
             match self.settle_restore(&order).await {
                 Ok(Settled::Restored { paid: now_paid }) => paid += now_paid,
-                Ok(Settled::Undeliverable) => {}
+                Ok(Settled::Undeliverable | Settled::Withdrawn) => {}
                 // Withdrawn: there is nothing to finish.
                 Err(e) if e.reason == "INSUFFICIENT_COINS" => {}
                 Err(e) => return Err(e),

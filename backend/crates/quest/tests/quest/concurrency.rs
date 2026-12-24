@@ -11,7 +11,7 @@ use serde_json::json;
 use tokuly_core::prelude::*;
 use tokuly_proto::quest::*;
 use tokuly_quest::badges;
-use tokuly_testkit::RpcError;
+use tokuly_testkit::{RpcError, TestUser};
 
 use crate::common::*;
 
@@ -265,6 +265,30 @@ async fn a_restore_asked_for_many_times_at_once_is_charged_once() {
     assert_eq!(ctx.notifications(&bob, "quest.streak_restored").await.len(), 1);
 }
 
+/// The requests share one order; the first to settle it finds the wallet empty and withdraws it.
+/// The others say why as well, not that there was nothing to restore.
+#[tokio::test]
+async fn a_restore_asked_for_many_times_at_once_without_coins_says_so_every_time() {
+    let ctx = start().await;
+    let (alice, bob) = (ctx.app.user("alice").await, ctx.app.user("bob").await);
+    ctx.befriend(&alice, &bob).await;
+    ctx.seed_streak(&alice, &bob, 5, 2).await;
+    ctx.fund(&alice, 99).await;
+
+    let restores: Vec<Result<RestoreStreakResponse, RpcError>> =
+        together((0..CALLERS).map(|_| Box::pin(ctx.restore(&alice, &bob)) as BoxFuture<'_, _>).collect()).await;
+    for restore in &restores {
+        assert_eq!(restore.as_ref().unwrap_err().reason, "INSUFFICIENT_COINS", "{restores:?}");
+    }
+    assert_eq!(ctx.coins(&alice).await, 99);
+    let orders: i64 = sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1")
+        .bind(alice.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(orders, 0, "the month's restore is still free");
+}
+
 #[tokio::test]
 async fn two_friends_restoring_the_same_streak_at_once_pay_once_between_them() {
     let ctx = start().await;
@@ -442,6 +466,158 @@ async fn a_restore_interrupted_between_refund_and_withdrawal_settles_once() {
     let restored = ctx.restore(&erin, &frank).await.unwrap();
     assert_eq!((restored.coins_spent, restored.streak.as_option().unwrap().days), (100, 5));
     assert_eq!(ctx.coins(&erin).await, 0);
+}
+
+/// A lost streak of five days and the unsettled order for its restore, placed just now (the other
+/// tests of this module settle only orders older than a minute). Returns the order's ID.
+async fn ordered_restore(ctx: &Ctx, player: &TestUser, friend: &TestUser) -> Uuid {
+    ctx.befriend(player, friend).await;
+    ctx.seed_streak(player, friend, 5, 2).await;
+    let (lo, hi) = if player.id < friend.id { (player.id, friend.id) } else { (friend.id, player.id) };
+    sqlx::query_scalar(
+        "WITH lost AS (
+             UPDATE quest_streaks SET count = 0, expires_at = NULL, lost_count = 5, lost_at = now() - interval '1 hour'
+             WHERE user_lo = $1 AND user_hi = $2 RETURNING lost_at)
+         INSERT INTO quest_streak_restores (user_id, month, friend_id, cost, lost_at)
+         SELECT $3, date_trunc('month', $4::date)::date, $5, 100, lost_at FROM lost RETURNING id",
+    )
+    .bind(lo)
+    .bind(hi)
+    .bind(player.id)
+    .bind(today())
+    .bind(friend.id)
+    .fetch_one(&ctx.app.core.db)
+    .await
+    .unwrap()
+}
+
+/// `player` looks at the streak with `friend`, which settles what they ordered. What they see is
+/// not the point: with a banned friend there is nothing to see.
+async fn look(ctx: &Ctx, player: &TestUser, friend: &TestUser) {
+    let request = GetStreakRequest { user_id: friend.id.to_string(), ..Default::default() };
+    let _: Result<GetStreakResponse, RpcError> = ctx.call(STREAKS, "GetStreak", Some(player), &request).await;
+}
+
+/// Waits until a connection other than `known` waits for a lock one of `holders` has (or is
+/// first in line for), and returns its backend.
+async fn waiting_for(ctx: &Ctx, holders: Vec<i32>, known: Vec<i32>) -> i32 {
+    let waiting = async {
+        loop {
+            let pid: Option<i32> = sqlx::query_scalar(
+                "SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND pg_blocking_pids(pid) && $1 AND pid <> ALL($2) LIMIT 1",
+            )
+            .bind(&holders)
+            .bind(&known)
+            .fetch_optional(&ctx.app.core.db)
+            .await
+            .unwrap();
+            match pid {
+                Some(pid) => return pid,
+                None => tokio::time::sleep(Duration::from_millis(20)).await,
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), waiting).await.expect("nobody waited for the lock")
+}
+
+/// Either the streak is back and paid for, or it is not and the coins are there; and nothing is left to settle.
+async fn assert_settled_one_way(ctx: &Ctx, player: &TestUser, friend: &TestUser) {
+    look(ctx, player, friend).await;
+    let (lo, hi) = if player.id < friend.id { (player.id, friend.id) } else { (friend.id, player.id) };
+    let days: i32 = sqlx::query_scalar("SELECT count FROM quest_streaks WHERE user_lo = $1 AND user_hi = $2")
+        .bind(lo)
+        .bind(hi)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let pending: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM quest_streak_restores WHERE user_id = $1 AND applied_at IS NULL")
+            .bind(player.id)
+            .fetch_one(&ctx.app.core.db)
+            .await
+            .unwrap();
+    let outcome = (ctx.coins(player).await, days, pending);
+    assert!(
+        outcome == (0, 5, 0) || outcome == (100, 0, 0),
+        "(coins, days, unsettled orders) = {outcome:?}: neither paid and restored nor unpaid and lost"
+    );
+}
+
+/// Two processes settle one charged order and see the friend differently (what a process knows of
+/// an account is minutes old): the one finds nothing to deliver and gives the coins back, the other
+/// restores the streak. Only one of the two may happen.
+#[tokio::test]
+async fn a_restore_one_settle_refunds_is_not_delivered_by_another() {
+    let (ctx, other) = (start().await, start().await);
+    let (gina, hugo) = (ctx.app.user("gina").await, ctx.app.user("hugo").await);
+    ctx.fund(&gina, 100).await;
+    let order = ordered_restore(&ctx, &gina, &hugo).await;
+    let key = format!("quest.streak_restore:{order}");
+    let (entry, _) = tokuly_wallet::ledger::spend(&ctx.app.core, gina.id, 100, "quest.streak_restore", &key, json!({}))
+        .await
+        .unwrap();
+    let ban = async |banned: bool| {
+        sqlx::query("UPDATE users SET banned_at = CASE WHEN $2 THEN now() END WHERE id = $1")
+            .bind(hugo.id)
+            .bind(banned)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    };
+    ban(true).await;
+
+    // The refund of the first settle is held up at the charge it reverses.
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    let held: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM wallet_entries WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(entry)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    let second = async {
+        let first = waiting_for(&ctx, vec![held], vec![]).await;
+        ban(false).await;
+        let settle = look(&other, &gina, &hugo);
+        tokio::pin!(settle);
+        // It is through with the order, or waits for the first to be.
+        let through = tokio::select! {
+            () = &mut settle => true,
+            _ = waiting_for(&ctx, vec![first], vec![]) => false,
+        };
+        holder.rollback().await.unwrap();
+        if !through {
+            settle.await;
+        }
+    };
+    tokio::join!(look(&ctx, &gina, &hugo), second);
+    assert_settled_one_way(&other, &gina, &hugo).await;
+}
+
+/// One settle finds the wallet empty and withdraws the order; coins arrive, and another charges for
+/// the same order and stops there. The charge must not outlive the order.
+#[tokio::test]
+async fn an_unpaid_restore_is_not_withdrawn_from_under_a_settle_that_pays() {
+    let ctx = start().await;
+    let (iris, jun) = (ctx.app.user("iris").await, ctx.app.user("jun").await);
+    let order = ordered_restore(&ctx, &iris, &jun).await;
+
+    let mut holder = ctx.app.core.db.begin().await.unwrap();
+    let held: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM quest_streak_restores WHERE id = $1 FOR UPDATE")
+        .bind(order)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    let second = async {
+        let first = waiting_for(&ctx, vec![held], vec![]).await;
+        ctx.fund(&iris, 100).await;
+        // The process stops once it waits: the future is dropped where it stands.
+        tokio::select! {
+            () = look(&ctx, &iris, &jun) => panic!("the order is locked"),
+            _ = waiting_for(&ctx, vec![held, first], vec![first]) => {}
+        }
+        holder.rollback().await.unwrap();
+    };
+    tokio::join!(look(&ctx, &iris, &jun), second);
+    assert_settled_one_way(&ctx, &iris, &jun).await;
 }
 
 #[tokio::test]

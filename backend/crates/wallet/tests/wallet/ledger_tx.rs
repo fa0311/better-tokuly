@@ -53,6 +53,47 @@ async fn posted(app: &TestApp, entry_id: Uuid, account: &str) -> i64 {
 }
 
 #[tokio::test]
+async fn a_charge_and_its_refund_live_and_die_with_the_callers_transaction() {
+    let (app, _) = app().await;
+    let user = app.user("charged").await;
+    ledger::grant(&app.core, user.id, 100, "test.fund", &key("fund"), no_memo()).await.unwrap();
+    let charge = key("charge");
+
+    // Too dear: refused with nothing written, and the caller's transaction goes on.
+    let mut tx = app.core.db.begin().await.unwrap();
+    let refused = ledger_tx::spend(&mut tx, user.id, 101, "quest.test", &charge, &no_memo()).await.unwrap_err();
+    assert_eq!(refused.reason, "INSUFFICIENT_COINS");
+    // Nothing was charged under the key, so there is nothing to give back.
+    ledger_tx::refund_by_key(&mut tx, &charge, "quest.test.refund").await.unwrap();
+    assert!(ledger_tx::spend(&mut tx, user.id, 100, "quest.test", &charge, &no_memo()).await.unwrap().applied);
+    tx.rollback().await.unwrap();
+    assert_eq!(ledger_balance(&app, &user).await.coins, 100, "the charge went with the transaction");
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    let spent = ledger_tx::spend(&mut tx, user.id, 100, "quest.test", &charge, &no_memo()).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(posted(&app, spent.entry_id, "system:spent").await, 100);
+    // The same key on either ledger is the same charge.
+    let again = ledger::spend(&app.core, user.id, 100, "quest.test", &charge, no_memo()).await.unwrap();
+    assert_eq!(again, (spent.entry_id, false));
+
+    let mut tx = app.core.db.begin().await.unwrap();
+    ledger_tx::refund_by_key(&mut tx, &charge, "quest.test.refund").await.unwrap();
+    tx.rollback().await.unwrap();
+    assert_eq!(ledger_balance(&app, &user).await.coins, 0, "the refund went with the transaction");
+
+    for _ in 0..2 {
+        let mut tx = app.core.db.begin().await.unwrap();
+        ledger_tx::refund_by_key(&mut tx, &charge, "quest.test.refund").await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(ledger_balance(&app, &user).await.coins, 100, "given back once");
+    }
+    let mut tx = app.core.db.begin().await.unwrap();
+    let undone = ledger_tx::spend(&mut tx, user.id, 100, "quest.test", &charge, &no_memo()).await.unwrap_err();
+    assert_eq!(undone.reason, "ENTRY_REFUNDED");
+}
+
+#[tokio::test]
 async fn a_grant_lives_and_dies_with_the_callers_transaction() {
     let (app, _) = app().await;
     let user = app.user("granted").await;
