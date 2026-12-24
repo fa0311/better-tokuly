@@ -52,7 +52,7 @@ beside rotating refresh tokens.
 - **Defaults** (`settings::default_privacy`) are one set for every age, chosen for a high-school student using
   Tokuly with friends: found, asked, followed and invited by everyone; messages and calls from friends; notes for
   followers; what one posts is on friends' maps; strangers nearby find nobody who has not turned that on. A changed
-  default comes with a migration that writes the earlier one down for the accounts there are (`0114`).
+  default comes with a migration that writes the earlier one down for the accounts there are (`0115`).
 - **Reach**: who finds, asks or messages an account follows its settings
   (`tokuly_social::reach`), whatever its age. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they

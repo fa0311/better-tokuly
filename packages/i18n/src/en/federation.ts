@@ -8,7 +8,6 @@ export default {
   offHint: "Nothing of yours is on other servers",
   unavailable: {
     server: "This server does not federate yet",
-    minor: "Federation with other servers is for people 18 and over",
   },
   what: {
     title: "What reaches other servers",

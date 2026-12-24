@@ -3,13 +3,7 @@ import { identity } from "@tokuly/api";
 /** What the page that changes a birthdate says, apart from what every signed-in page asks (`./birthdate.ts`). */
 
 /** What follows from a change of the birthdate, in the order it is read (`settings:birthdate.change.effects`). */
-export type BirthdateEffect =
-  | "asked"
-  | "unchanged"
-  | "under18"
-  | "otherServers"
-  | "tooYoung"
-  | "private";
+export type BirthdateEffect = "asked" | "unchanged" | "under18" | "tooYoung" | "private";
 
 /** What a person is told of a change before they confirm it (`PreviewBirthdateChange`). */
 export function birthdateEffects(
@@ -23,7 +17,7 @@ export function birthdateEffects(
   else {
     // The strictest first; who was an adult until now also gets all that is a minor's.
     if (limits === TOO_YOUNG) effects.push("tooYoung");
-    if (!me.minor) effects.push("under18", "otherServers");
+    if (!me.minor) effects.push("under18");
   }
   return [...effects, "private"];
 }

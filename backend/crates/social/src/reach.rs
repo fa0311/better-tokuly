@@ -535,17 +535,10 @@ mod tests {
         const ASKS: [&str; 5] =
             ["age::is_minor(", "age::minors_among(", "age::bands_among(", "age::band(", "age::minor_on("];
         // (file under backend/crates, why it may read the age itself)
-        const SELF_REGARDING: [(&str, &str); 10] = [
+        const SELF_REGARDING: [(&str, &str); 3] = [
             ("video/src/access.rs", "a minor's own viewing of age-restricted videos"),
-            ("federation/src/accounts.rs", "a minor's own account does not federate"),
-            ("dev/src/mini_apps.rs", "what third-party apps get of a minor"),
             ("live/src/gifts.rs", "a minor receives no paid gifts"),
-            ("notes/src/remote.rs", "a minor reader sees no posts from other servers"),
-            ("notify/src/preferences.rs", "the push preview default at sign-up"),
-            ("chat/src/assist/settings.rs", "the AI consent default at sign-up"),
             ("wallet/src/spending.rs", "a minor's own monthly payment limit"),
-            ("feed/src/news/training.rs", "a minor's reading is never training data"),
-            ("geo/src/ctx.rs", "a minor's own live position is shared with nobody until they choose"),
         ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut offenders = Vec::new();

@@ -660,26 +660,17 @@ impl MiniAppService for Dev {
                     "only friends can be handed to a mini app"
                 );
             }
-            // The caller as a minor: their name and the app's ID for them, no picture.
-            let caller_is_minor =
-                people.contains(&user_id) && tokuly_identity::age::is_minor(&self.core, user_id).await?;
             let summaries = tokuly_identity::summaries(&self.core, &people).await?;
             let people = people
                 .iter()
                 .map(|id| {
                     let user = tokuly_identity::users::pick(&summaries, *id);
-                    let picture = !(*id == user_id && caller_is_minor);
                     MiniAppPerson {
                         user_id: id.to_string(),
                         app_user_id: self.app_user_id(approved.app_id, *id),
                         // The display name only: never the handle, even where there is no name.
                         name: user.display_name.clone(),
-                        avatar_url: user
-                            .avatar
-                            .as_option()
-                            .filter(|_| picture)
-                            .map(|image| image.url.clone())
-                            .unwrap_or_default(),
+                        avatar_url: user.avatar.as_option().map(|image| image.url.clone()).unwrap_or_default(),
                         ..Default::default()
                     }
                 })

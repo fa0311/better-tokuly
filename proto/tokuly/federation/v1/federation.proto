@@ -40,7 +40,7 @@ service FederationService {
   // from now on are delivered to its followers there. Off: other servers
   // are told the account is gone, and its followers there are removed.
   // Errors: FEDERATION_UNAVAILABLE (the server does not federate),
-  // MINORS_CANNOT_FEDERATE (under 18, or no birthdate given), RATE_LIMITED.
+  // RATE_LIMITED.
   rpc UpdateFederationSettings(UpdateFederationSettingsRequest) returns (UpdateFederationSettingsResponse);
   // Replaces the key other servers check the account's deliveries with,
   // and tells its followers' servers.
@@ -119,12 +119,12 @@ service FederationAdminService {
 
 // Why the caller cannot turn federation on.
 enum FederationUnavailableReason {
+  reserved 2;
+  reserved "FEDERATION_UNAVAILABLE_REASON_MINOR";
   // They can.
   FEDERATION_UNAVAILABLE_REASON_UNSPECIFIED = 0;
   // The server does not federate.
   FEDERATION_UNAVAILABLE_REASON_SERVER = 1;
-  // Under 18, or no birthdate given.
-  FEDERATION_UNAVAILABLE_REASON_MINOR = 2;
 }
 
 message FederationSettings {

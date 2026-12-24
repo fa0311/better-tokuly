@@ -21,8 +21,8 @@ describe("birthdateEffects", () => {
   it("names every limit that begins at once, and not one that applies already", () => {
     const limits = (limit: identity.BirthdateLimits, minor: boolean) =>
       birthdateEffects({ route: REQUEST, limits: limit }, { minor }).slice(1, -1);
-    expect(limits(UNDER_18, false)).toEqual(["under18", "otherServers"]);
-    expect(limits(TOO_YOUNG, false)).toEqual(["tooYoung", "under18", "otherServers"]);
+    expect(limits(UNDER_18, false)).toEqual(["under18"]);
+    expect(limits(TOO_YOUNG, false)).toEqual(["tooYoung", "under18"]);
     expect(limits(TOO_YOUNG, true)).toEqual(["tooYoung"]);
   });
 });

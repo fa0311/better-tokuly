@@ -22,51 +22,30 @@ async fn set(ctx: &Ctx, user: &TestUser, enabled: Option<bool>) -> Result<NewsTr
     Ok(response.consent.into_option().expect("the consent"))
 }
 
-fn state(enabled: bool, available: bool) -> NewsTrainingConsent {
-    NewsTrainingConsent { enabled, available, ..Default::default() }
-}
-
-async fn make_minor(ctx: &Ctx, user: &TestUser) {
-    sqlx::query("UPDATE users SET birthdate = current_date - interval '15 years' WHERE id = $1")
-        .bind(user.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
+fn state(enabled: bool) -> NewsTrainingConsent {
+    NewsTrainingConsent { enabled, ..Default::default() }
 }
 
 #[tokio::test]
-async fn off_until_an_adult_turns_it_on_and_never_for_minors() {
+async fn off_until_the_reader_turns_it_on() {
     let ctx = start().await;
-    let (adult, minor) = (ctx.app.user("adult").await, ctx.app.user("minor").await);
-    make_minor(&ctx, &minor).await;
+    let reader = ctx.app.user_aged("reader", Some(15)).await;
 
-    assert_eq!(consent(&ctx, Some(&adult)).await.unwrap(), state(false, true), "off by default");
-    assert_eq!(set(&ctx, &adult, Some(true)).await.unwrap(), state(true, true));
-    assert_eq!(set(&ctx, &adult, Some(true)).await.unwrap(), state(true, true), "on twice is on");
-    assert_eq!(consent(&ctx, Some(&adult)).await.unwrap(), state(true, true));
-    assert_eq!(set(&ctx, &adult, Some(false)).await.unwrap(), state(false, true));
+    assert_eq!(consent(&ctx, Some(&reader)).await.unwrap(), state(false), "off by default");
+    assert_eq!(set(&ctx, &reader, Some(true)).await.unwrap(), state(true));
+    assert_eq!(set(&ctx, &reader, Some(true)).await.unwrap(), state(true), "on twice is on");
+    assert_eq!(consent(&ctx, Some(&reader)).await.unwrap(), state(true));
+    assert_eq!(set(&ctx, &reader, Some(false)).await.unwrap(), state(false));
     assert_eq!(
-        set(&ctx, &adult, None).await.unwrap_err().reason,
+        set(&ctx, &reader, None).await.unwrap_err().reason,
         "NEWS_TRAINING_CHOICE_REQUIRED",
         "leaving the choice out turns nothing off"
     );
-
-    assert_eq!(consent(&ctx, Some(&minor)).await.unwrap(), state(false, false));
-    let refused = set(&ctx, &minor, Some(true)).await.unwrap_err();
-    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("failed_precondition", "NEWS_TRAINING_MINORS"));
-    assert_eq!(set(&ctx, &minor, Some(false)).await.unwrap(), state(false, false), "off is always allowed");
-
-    // Someone who said yes and is a minor by their birthdate now (it was
-    // corrected) is shown it off, and cannot turn it on again.
-    set(&ctx, &adult, Some(true)).await.unwrap();
-    make_minor(&ctx, &adult).await;
-    assert_eq!(consent(&ctx, Some(&adult)).await.unwrap(), state(false, false));
-
     assert_eq!(consent(&ctx, None).await.unwrap_err().reason, "SIGN_IN_REQUIRED");
 }
 
 #[tokio::test]
-async fn the_export_holds_opted_in_adults_clicks_since_they_said_yes() {
+async fn the_export_holds_opted_in_readers_clicks_since_they_said_yes() {
     let ctx = start().await;
     let server = FeedServer::start().await;
     let (t, admin) = (token(), ctx.admin().await);
@@ -90,16 +69,11 @@ async fn the_export_holds_opted_in_adults_clicks_since_they_said_yes() {
         .collect();
     let (a1, a2, a3, removed) = (ids[0], ids[1], ids[2], ids[3]);
 
-    let (yes, no, minor, quitter) = (
-        ctx.app.user("yes").await,
-        ctx.app.user("no").await,
-        ctx.app.user("minor").await,
-        ctx.app.user("quitter").await,
-    );
-    for user in [&yes, &minor, &quitter] {
+    let (yes, no, quitter) = (ctx.app.user("yes").await, ctx.app.user("no").await, ctx.app.user("quitter").await);
+    for user in [&yes, &quitter] {
         set(&ctx, user, Some(true)).await.unwrap();
     }
-    for user in [&yes, &no, &minor, &quitter] {
+    for user in [&yes, &no, &quitter] {
         for id in [a1, a2, a3, removed] {
             ctx.call::<_, RecordNewsClickResponse>(
                 NEWS,
@@ -131,7 +105,6 @@ async fn the_export_holds_opted_in_adults_clicks_since_they_said_yes() {
         .execute(db)
         .await
         .unwrap();
-    make_minor(&ctx, &minor).await;
     set(&ctx, &quitter, Some(false)).await.unwrap();
     sqlx::query("UPDATE news_articles SET removed_at = now() WHERE id = $1").bind(removed).execute(db).await.unwrap();
 

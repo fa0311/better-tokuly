@@ -3,7 +3,7 @@
 //! note we published, replies to it, and mentions of an account here.
 //!
 //! Taken only when the note is published to other servers (or, for a
-//! mention, the account federates) — so never a minor's, never a suspended
+//! mention, the account federates) — so never a suspended
 //! account's — and neither side blocked the other. One like and one boost
 //! per account and note; each stored one counts towards the account's cap
 //! (`inbox`). The note's counts are the notes domain's: this domain hands
@@ -114,7 +114,7 @@ impl Federation {
             (None, Some(user_id)) => user_id,
             (None, None) => return ignored,
         };
-        // A minor's, a suspended or deleted account's, one turned off: nothing.
+        // A suspended or deleted account's, one turned off: nothing.
         if self.federating(user_id).await?.is_none() {
             return ignored;
         }

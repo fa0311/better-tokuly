@@ -106,12 +106,12 @@ export function InterestsScreen() {
   );
 }
 
-/** Letting the reader's clicks train the recommendations: off until turned on, never offered to minors. */
+/** Letting the reader's clicks train the recommendations: off until turned on. */
 function TrainingConsent() {
   const { t } = useTranslation(NS);
   const consent = useNewsTrainingConsent();
   const change = useSetTrainingConsent();
-  if (!consent.data?.available) return null;
+  if (!consent.data) return null;
   return (
     <Section>
       <SwitchRow

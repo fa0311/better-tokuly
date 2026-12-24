@@ -127,13 +127,8 @@ export function followStateText(
 /** The `federation` strings key that says why the switch cannot be turned on, if it cannot. */
 export function unavailableText(
   reason: federation.FederationUnavailableReason | undefined,
-): "unavailable.server" | "unavailable.minor" | undefined {
-  switch (reason) {
-    case federation.FederationUnavailableReason.SERVER:
-      return "unavailable.server";
-    case federation.FederationUnavailableReason.MINOR:
-      return "unavailable.minor";
-    default:
-      return undefined;
-  }
+): "unavailable.server" | undefined {
+  return reason === federation.FederationUnavailableReason.SERVER
+    ? "unavailable.server"
+    : undefined;
 }

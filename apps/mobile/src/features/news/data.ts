@@ -24,7 +24,7 @@ export const useNewsSources = () => useQuery(newsQueries.sources(newsClient));
 /** The reader's interests and the tags most common among recent articles. */
 export const useNewsTags = (limit = 20) => useQuery(newsQueries.tags(newsClient, limit));
 
-/** Whether the signed-in reader lets their clicks train the recommendations (`available`: not for minors). */
+/** Whether the signed-in reader lets their clicks train the recommendations. */
 export const useNewsTrainingConsent = () => useQuery(newsQueries.training(newsClient));
 
 /** The news service of the account a write is sent as. */

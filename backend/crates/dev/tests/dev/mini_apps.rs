@@ -350,19 +350,6 @@ async fn befriend(ctx: &Ctx, a: &TestUser, b: &TestUser) {
     }
 }
 
-/// A user who is 15 today, with a profile picture.
-async fn minor(ctx: &Ctx, name: &str) -> TestUser {
-    let user = ctx.app.user(name).await;
-    sqlx::query(
-        "UPDATE users SET birthdate = current_date - interval '15 years', avatar = '{\"url\": \"https://media.test/kid.webp\"}' WHERE id = $1",
-    )
-        .bind(user.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    user
-}
-
 async fn people(
     ctx: &Ctx,
     caller: &TestUser,
@@ -386,7 +373,7 @@ async fn a_mini_app_sees_its_own_ids_and_friends_only() {
         ctx.app.user("eve").await,
         ctx.app.user("fred").await,
     );
-    let kid = minor(&ctx, "kid").await;
+    let kid = ctx.app.user_aged("kid", Some(15)).await;
     befriend(&ctx, &eve, &fred).await;
     befriend(&ctx, &kid, &eve).await;
     let warikan = approved(&ctx, &dana, &mod_, &["profile", "friends"]).await;
@@ -416,15 +403,12 @@ async fn a_mini_app_sees_its_own_ids_and_friends_only() {
     let elsewhere = people(&ctx, &eve, &other, &[&fred]).await.unwrap();
     assert_ne!(elsewhere[0].app_user_id, found[1].app_user_id);
 
-    // Any friend can be handed over, a stranger cannot.
+    // Friends of every age, strangers never.
     assert_eq!(people(&ctx, &eve, &warikan, &[&kid]).await.unwrap()[0].name, "kid");
     assert_eq!(people(&ctx, &eve, &warikan, &[&fred, &dana]).await.unwrap_err().reason, "PERSON_NOT_SHAREABLE");
 
-    // A minor's own grant gives their name and the app's ID for them, no picture.
     grant(&ctx, &kid, &warikan, &["profile"]).await.unwrap();
-    let me = people(&ctx, &kid, &warikan, &[&kid]).await.unwrap();
-    assert_eq!((me[0].name.as_str(), me[0].avatar_url.as_str()), ("kid", ""));
-    assert!(!me[0].app_user_id.is_empty());
+    assert_eq!(people(&ctx, &kid, &warikan, &[&kid]).await.unwrap()[0].name, "kid");
     // Only the friends scope hands over friends.
     assert_eq!(people(&ctx, &kid, &warikan, &[&eve]).await.unwrap_err().reason, "MINI_APP_SCOPE_NOT_GRANTED");
 }

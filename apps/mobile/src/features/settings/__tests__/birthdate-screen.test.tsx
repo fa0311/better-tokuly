@@ -85,7 +85,7 @@ describe("the birthdate screen", () => {
     const { sent } = await open({ birthdate: "2000-01-01" }, REQUEST);
     await chooseBirthday("birthdate-new", "2009-02-03");
     await fireEvent.press(screen.getByTestId("birthdate-check"));
-    await screen.findByText(/18歳未満を守る制限がすぐにかかるよ/);
+    await screen.findByText(/18歳以上向けのものは出てこなくなって/);
     await fireEvent.press(screen.getByTestId("birthdate-confirm-ok"));
     expect(sent).toEqual([]);
 

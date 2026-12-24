@@ -233,15 +233,7 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
   const known = age !== undefined && age >= 0 && age < 130;
   const changed = known && birthdate !== account.birthdate;
   const effect =
-    !known || !changed
-      ? undefined
-      : age < 13
-        ? "tooYoung"
-        : age < 16
-          ? "under16"
-          : age < 18
-            ? "under18"
-            : "adult";
+    !known || !changed ? undefined : age < 13 ? "tooYoung" : age < 18 ? "under18" : "adult";
   const confirm = () => {
     if (!note.trim()) {
       setMissing(true);

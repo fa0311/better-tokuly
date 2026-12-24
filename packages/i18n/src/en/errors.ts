@@ -645,7 +645,6 @@ export default {
   NEWS_ARTICLE_NOT_FOUND: "This article is no longer available",
   NEWS_RANKER_UNAVAILABLE: "News picks can't be made right now. Try again in a moment",
   NEWS_TRAINING_CHOICE_REQUIRED: "Choose on or off",
-  NEWS_TRAINING_MINORS: "Helping improve recommendations is for people 18 and over",
   // notelists
   ANTENNA_NOT_FOUND: "Antenna not found",
   CANNOT_FOLLOW_OWN_LIST: "You can't follow your own list",
@@ -1122,7 +1121,6 @@ export default {
   SPENDING_LIMIT_RESTRICTED: "Until you turn 18, the limit can't go higher than this or be removed",
   // federation
   FEDERATION_UNAVAILABLE: "This server does not federate with other servers",
-  MINORS_CANNOT_FEDERATE: "Federation with other servers is for people 18 and over",
   FEDERATION_OFF: "Turn federation on first",
   FOLLOWER_NOT_FOUND: "This follower is no longer there",
   INVALID_HOST: "Name the server by its host (e.g. mastodon.example)",
