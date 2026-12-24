@@ -135,6 +135,7 @@ jobs:
         with:
           setup_only: true
       - run: buf lint
+      - run: tools/ci/proto-reasons.py
 
   proto-build:
     name: "API contract: build"
@@ -335,6 +336,7 @@ jobs:
           persist-credentials: false
       - run: tools/ci/domain-boundaries.py
       - run: tools/ci/test-modules.sh
+      - run: tools/ci/migration-numbers.sh
 
   # The latest stable release's schema upgrades to this one and ends up as a fresh
   # install's (tools/ci/migrations-upgrade.sh; passes while there is no stable tag).
