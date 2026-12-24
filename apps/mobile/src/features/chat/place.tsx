@@ -1,8 +1,10 @@
 import { Camera, type CameraRef, Map as MapLibre } from "@maplibre/maplibre-react-native";
 import type { chat } from "@tokuly/api";
 import type { OutgoingPlace } from "@tokuly/core/chat";
+import { wherePath } from "@tokuly/core/map";
 import { DEFAULT_CENTER, type LatLng } from "@tokuly/core/places";
-import { ExternalLink, LocateFixed, MapPin, Send, X } from "lucide-react-native";
+import { type Href, router } from "expo-router";
+import { ExternalLink, LocateFixed, MapPin, MapPinned, Send, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -238,9 +240,21 @@ export function PlaceView({
           />
           <PinMap start={position} />
           <View
-            className="border-t border-line bg-surface px-4 pt-3"
+            className="gap-2 border-t border-line bg-surface px-4 pt-3"
             style={{ paddingBottom: insets.bottom + 12 }}
           >
+            <Button
+              testID="chat-place-on-map"
+              block
+              variant="secondary"
+              icon={<MapPinned size={18} color={colors.ink} />}
+              onPress={() => {
+                onClose();
+                router.push(wherePath({ location: position }) as Href);
+              }}
+            >
+              {t("map:actions.showOnMap")}
+            </Button>
             <Button
               testID="chat-place-directions"
               block

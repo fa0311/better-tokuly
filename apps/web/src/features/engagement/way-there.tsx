@@ -8,10 +8,12 @@ const StartTripDialog = onDemand(
 );
 
 /**
- * 「向かう」 to a point, wherever its thing is shown: how to go is asked, and the trip starts. Render
+ * 「向かう」 to a place or a point, wherever its thing is shown: how to go is asked, and the trip starts. Render
  * `dialog` once; `open` is the action's own function.
  */
-export function useWayThere(to: { lat: number; lng: number; name: string } | undefined): {
+export function useWayThere(
+  to: { placeId?: string; lat: number; lng: number; name: string } | undefined,
+): {
   open(): void;
   dialog: ReactNode;
 } {
@@ -29,7 +31,11 @@ export function useWayThere(to: { lat: number; lng: number; name: string } | und
           <StartTripDialog
             open={open}
             onOpenChange={setOpen}
-            destination={{ kind: "point", ...to }}
+            destination={
+              to.placeId
+                ? { kind: "place", placeId: to.placeId, name: to.name }
+                : { kind: "point", lat: to.lat, lng: to.lng, name: to.name }
+            }
           />
         </Suspense>
       ) : null,

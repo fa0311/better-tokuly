@@ -1,4 +1,4 @@
-import { MapPin, X } from "lucide-react-native";
+import { MapPin, MapPinned, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -6,6 +6,7 @@ import { Button } from "#/components/button";
 import { askPermission } from "#/components/permission";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { PickPlaceSheet } from "#/features/places/pick-place-sheet";
 import { useTheme } from "#/lib/theme";
 import { positionSoon } from "#/platform/location";
 
@@ -14,12 +15,17 @@ const PLACE_NAME_MAX = 100;
 
 /** The place a note is tagged with. */
 export interface NotePlace {
+  /** Set when it is a place of the map's directory. */
+  placeId?: string;
   name: string;
   lat: number;
   lng: number;
 }
 
-/** Names the place a note is tagged with; its coordinates are where the phone is right now. */
+/**
+ * Names the place a note is tagged with; its coordinates are where the phone is right now. A place
+ * of the directory can be picked instead.
+ */
 export function PlaceForm({
   onSave,
   onCancel,
@@ -28,8 +34,10 @@ export function PlaceForm({
   onCancel(): void;
 }) {
   const { t } = useTranslation("notes");
+  const { colors } = useTheme();
   const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
   // Cancelled while the phone was looking: what it finds tags nothing.
   const open = useRef(true);
   useEffect(() => {
@@ -69,7 +77,18 @@ export function PlaceForm({
         returnKeyType="done"
         onSubmitEditing={() => void save()}
       />
-      <View className="flex-row justify-end gap-2">
+      <View className="flex-row flex-wrap justify-end gap-2">
+        <View className="mr-auto">
+          <Button
+            testID="note-place-pick"
+            variant="ghost"
+            size="sm"
+            icon={<MapPinned size={16} color={colors.ink} />}
+            onPress={() => setPicking(true)}
+          >
+            {t("compose.pickPlace")}
+          </Button>
+        </View>
         <Button variant="ghost" size="sm" onPress={onCancel}>
           {t("compose.cancel")}
         </Button>
@@ -84,6 +103,13 @@ export function PlaceForm({
           {t("compose.placeSave")}
         </Button>
       </View>
+      <PickPlaceSheet
+        visible={picking}
+        onClose={() => setPicking(false)}
+        onPick={({ placeId, name: picked, location }) =>
+          location && onSave({ placeId, name: picked, lat: location.lat, lng: location.lng })
+        }
+      />
     </View>
   );
 }

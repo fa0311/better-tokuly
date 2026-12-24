@@ -43,6 +43,39 @@ export function pointOf(at: string): MapPoint | null {
   return Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180 ? point : null;
 }
 
+/** A point as an address writes it: what {@link pointOf} reads. */
+export const wherePoint = ({ lat, lng }: MapPoint): string => `${lat},${lng}`;
+
+/** Where a thing is, as far as it says: a place of the map's directory, a point, or only a name. */
+export interface Whereabouts {
+  placeId?: string;
+  location?: MapPoint;
+}
+
+/**
+ * What the map's address asks for to show it, for the line that names it: the place when it was
+ * picked from the map's directory, else the point; `null` for a name nobody put on the map.
+ */
+export function whereQuery({
+  placeId,
+  location,
+}: Whereabouts): { place: string } | { at: string } | null {
+  if (placeId) return { place: placeId };
+  return location ? { at: wherePoint(location) } : null;
+}
+
+/** {@link whereQuery} as a path. */
+export function wherePath(where: Whereabouts): string | null {
+  const [asked] = Object.entries(whereQuery(where) ?? {});
+  return asked ? `/map?${asked[0]}=${encodeURIComponent(asked[1])}` : null;
+}
+
+/** A pressed point as an address writes it: to about a metre, on the one turn of the globe there is. */
+export function pressedPoint(lng: number, lat: number): MapPoint {
+  const metre = (degrees: number) => Number(degrees.toFixed(5));
+  return { lat: metre(lat), lng: metre(((((lng + 180) % 360) + 360) % 360) - 180) };
+}
+
 export interface MapPoint {
   lat: number;
   lng: number;

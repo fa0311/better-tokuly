@@ -49,6 +49,8 @@ their ghost rule.
   `?at=<lat>,<lng>`; the plain `/map` (also in old notifications) is about nothing. Both apps read it with `mapSubject`
   and ask the server at that moment (`findSubject`, `@tokuly/core/map`). Something that is over, does not exist or is
   not this account's to see opens the map and one line, the same for each: the client neither knows nor says why.
+  On the web a place's and a point's sheet keep their address while they are open (`MapSheet`'s `address`), so a reload
+  comes back to them.
 - Without ClickHouse everything but raw history works: `GetDay` returns the day without its path, `GetRoute` and
   `DeleteHistory` fail with `HISTORY_UNAVAILABLE` and points wait in a buffer. Without region seed data footprints
   still count cells, with no regions or percentages.
@@ -265,6 +267,17 @@ It starts on and is absent while the setting `share_posts_on_map` is off, which 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
 waits for no pin; who comes and where they are is not on it.
+
+**A place and a point have one sheet** (`features/map/spot` of each client), opened by a tap on a place (the viewer's own
+and saved ones stand on the map from zoom 12.5, under everybody's pin), by a long press or the other mouse button
+anywhere else, by the address, and by every line that names a place (`PlaceLink`). It shows the actions of
+`@tokuly/core/actions` (`place`, `point`), one line with the area and the walk there, and what happened here. A press or a
+tap never moves the map; only an address does. The sheet has one height whatever is in it.
+
+**What happened here is `ListHappenings` and nothing else** (`happenedQuery`, `happenedAt` of `@tokuly/core/happenings`):
+the box around the spot, a month back, newest first. Around a point that is what stands within 150 m; at a place what
+names it, and what names no place within its radius (150 m at least); what names another place is that place's. No
+number and no face stands there that the list does not give.
 
 What goes between two people plays once and is not kept (`takeOff`). A gift the viewer gave or got is theirs to know:
 it flies between the two pins, or from and to the edge of the map when the other is not seen precisely. A bump of two

@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, create, geo, social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { mapSubject } from "./address";
+import { mapSubject, pressedPoint, wherePath } from "./address";
 import { mapKeys } from "./keys";
 import { findSubject, type SubjectClients } from "./subject";
 
@@ -18,6 +18,28 @@ describe("the subject of a map address", () => {
     expect(mapSubject({ at: "35.68,-139.76" })).toEqual({ kind: "at", id: "35.68,-139.76" });
     for (const at of ["91,0", "0,181", "35.68", "35.68,", "a,b", "1,2,3", "1e1,2", " 1,2"])
       expect(mapSubject({ at })).toBeNull();
+  });
+});
+
+describe("the address of where a thing is", () => {
+  const read = (path: string | null) =>
+    mapSubject(Object.fromEntries(new URL(path ?? "/", "http://x").searchParams));
+
+  it("is the place, else the point, else nothing", () => {
+    const location = { lat: 35.68, lng: -139.76 };
+    expect(read(wherePath({ placeId: "p", location }))).toEqual({ kind: "place", id: "p" });
+    expect(read(wherePath({ placeId: "", location }))).toEqual({ kind: "at", id: "35.68,-139.76" });
+    expect(wherePath({ placeId: "" })).toBeNull();
+  });
+
+  it("holds any point somebody presses", () => {
+    expect(pressedPoint(499.7600049, 35.68)).toEqual({ lat: 35.68, lng: 139.76 });
+    for (const [lng, lat] of [
+      [0.000001, -0.000001],
+      [180, 90],
+      [-539.123456789, -89.99999999],
+    ] as const)
+      expect(read(wherePath({ location: pressedPoint(lng, lat) }))?.kind).toBe("at");
   });
 });
 

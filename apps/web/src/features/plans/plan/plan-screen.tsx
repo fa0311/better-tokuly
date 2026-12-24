@@ -268,6 +268,7 @@ function LoadedPlan({ plan }: { plan: plans.Plan }) {
                   <dd className="min-w-0 flex-1 self-center">
                     <PlaceLink
                       placeId={plan.place.placeId}
+                      location={plan.place.location}
                       name={plan.place.name}
                       className="block break-words font-bold"
                     />

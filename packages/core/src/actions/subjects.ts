@@ -82,10 +82,17 @@ export interface Said {
   };
   /** `PlaceService/GetPlace` answered, so the viewer may see it. */
   place: {
-    /** `mayNamePlace` of `../places`: whether it may be written where others read it (a plan). */
+    /** `mayNamePlace` of `../places`: whether it may be written where others read it (a plan, a note). */
     named?: boolean;
+    /** The viewer's own: it is among their places as it is. */
+    mine?: boolean;
+    /** Whether anybody else may see it: a link to a private place opens for nobody. */
+    shared?: boolean;
+    /** `Place.saved` */
+    saved?: boolean;
+    own?: OwnPosition;
   };
-  point: Record<never, never>;
+  point: { own?: OwnPosition };
   me: Record<never, never>;
   post: {
     /** `Moment.mine`; for the rest the author is the viewer. */
@@ -127,6 +134,9 @@ export interface Said {
   hangout: Record<never, never>;
 }
 
+/** This device's position as the server has it: `null` while it is not shared, unset where nobody looked. */
+type OwnPosition = Point | null;
+
 type CommunityViewer = Pick<
   community.CommunityViewer,
   "status" | "role" | "permissions" | "timeoutUntil"
@@ -156,6 +166,8 @@ export interface Action<K extends SubjectKind> {
   fits?(subject: Subjects[K]): boolean;
   /** Whether this viewer has it, by what the server said; always, when missing. */
   allowed?(said: Said[K], subject: Subjects[K]): Answer;
+  /** Whether it is done already, for one that is switched on and off by the same press. */
+  on?(said: Said[K]): boolean;
   /** The issue that builds the target, for an app that lacks it: until then it is left out there. */
   waits?: Waits | ((subject: Subjects[K]) => Waits);
 }
@@ -274,42 +286,43 @@ const FRIEND: readonly Action<"friend">[] = [
 
 // ── A place, a point, me ─────────────────────────────────────────────────────────────────────
 
+/** Being somewhere, and the way from where one is, need that to be known. */
+const located = ({ own }: { own?: OwnPosition }): Answer =>
+  own === null ? { key: "map:rules.needLocation" } : true;
+
+const mayName = ({ named }: Said["place"]) => when(named !== false);
+
 const PLACE: readonly Action<"place">[] = [
-  { id: "happened", path: ({ id }) => address("/map", { place: id }), waits: both(2224) },
+  // What the server's list of the place gives this viewer (`../happenings`, `happenedAt`).
+  { id: "happened", path: ({ id }) => address("/map", { place: id }) },
   // `PlaceService/CheckIn`
-  { id: "checkIn" },
+  { id: "checkIn", allowed: located },
   // `NoteService/CreateNote`; the composer says where a public note takes no place.
-  { id: "note", waits: both(2224) },
-  {
-    id: "plan",
-    path: ({ id }) => address("/plans/new", { place: id }),
-    allowed: ({ named }) => when(named !== false),
-  },
-  { id: "wayThere" },
+  { id: "note", allowed: mayName },
+  { id: "plan", path: ({ id }) => address("/plans/new", { place: id }), allowed: mayName },
+  // `TripService/StartTrip`
+  { id: "wayThere", allowed: located },
   // `PlaceService/SavePlace`
-  { id: "save" },
-  { id: "share" },
-  { id: "showOnMap", path: ({ id }) => address("/map", { place: id }), waits: both(2224) },
+  { id: "save", allowed: ({ mine }) => when(!mine), on: ({ saved }) => saved === true },
+  { id: "share", allowed: ({ shared }) => when(shared !== false) },
+  { id: "showOnMap", path: ({ id }) => address("/map", { place: id }) },
 ];
 
 const POINT: readonly Action<"point">[] = [
-  { id: "note", waits: both(2224) },
+  { id: "note" },
   {
     id: "plan",
     path: (point) => address("/plans/new", { at: latLng(point), name: point.name }),
   },
-  { id: "wayThere", waits: both(2224) },
-  { id: "share", waits: both(2224) },
+  { id: "wayThere", allowed: located },
+  // Its address on the map: a point is nothing the server counts shares of.
+  { id: "share" },
   {
     id: "addPlace",
     path: ({ lat, lng, name }) =>
       address("/places/new", { lat: String(lat), lng: String(lng), name }),
   },
-  {
-    id: "showOnMap",
-    path: (point) => address("/map", { at: latLng(point) }),
-    waits: both(2224),
-  },
+  { id: "showOnMap", path: (point) => address("/map", { at: latLng(point) }) },
 ];
 
 /** Nothing here depends on the viewer in a lasting way; a missing channel is made on the way. */

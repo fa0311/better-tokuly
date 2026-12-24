@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { ACTION_ICONS } from "./action-icons";
 
 /** What an action without an address does here; a list is a choice first (the answers to a plan). */
@@ -172,8 +172,8 @@ export function ActionMain({
 
 /**
  * What `offers` of `@tokuly/core/actions` gives a card, as the web's `ActionTiles`: four tiles a
- * row, the last one 「もっと見る」 when there are more than fit. A dimmed tile stays where it is and
- * says why when it is pressed.
+ * row, the last one 「もっと見る」 when there are more than fit. One that is on (a saved
+ * place) is filled. A dimmed tile stays where it is and says why when it is pressed.
  */
 export function ActionTiles({
   offers: { front, more },
@@ -195,6 +195,7 @@ export function ActionTiles({
       label: t(slot.label),
       Icon: ACTION_ICONS[slot.icon],
       reason: reasonOf(slot),
+      on: slot.on,
       onPress: () => press(slot),
     })),
     ...(more.length > 0
@@ -204,6 +205,7 @@ export function ActionTiles({
             label: t("common:actions.more"),
             Icon: Ellipsis,
             reason: undefined,
+            on: undefined,
             onPress: () => setOpen(true),
           },
         ]
@@ -314,6 +316,7 @@ function Tile({
   label,
   Icon,
   reason,
+  on,
   first,
   onPress,
 }: {
@@ -322,25 +325,30 @@ function Tile({
   Icon: LucideIcon;
   /** Why it is refused right now: said to a screen reader, and when it is pressed. */
   reason: string | undefined;
+  /** For one that is switched on and off: whether it is on. */
+  on: boolean | undefined;
   first: boolean;
   onPress(): void;
 }) {
   const { colors } = useTheme();
+  const look = on
+    ? { box: "bg-lime", text: "text-[#17122b]", icon: INK_ON_BRIGHT }
+    : first
+      ? { box: "bg-brand", text: "text-on-brand", icon: colors["on-brand"] }
+      : { box: "bg-surface", text: "text-ink", icon: colors.ink };
   return (
     <Pressable
       testID={`action-${id}`}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={reason}
+      accessibilityState={on === undefined ? undefined : { selected: on }}
       onPress={onPress}
-      className={`h-16 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${first ? "bg-brand" : "bg-surface"} ${reason ? "opacity-55" : ""}`}
+      className={`h-16 items-center justify-center gap-1 rounded-control px-1 active:opacity-70 ${look.box} ${reason ? "opacity-55" : ""}`}
       style={sticker(colors, "sm")}
     >
-      <Icon size={20} color={first ? colors["on-brand"] : colors.ink} />
-      <Text
-        numberOfLines={1}
-        className={`text-[11px] font-black ${first ? "text-on-brand" : "text-ink"}`}
-      >
+      <Icon size={20} color={look.icon} />
+      <Text numberOfLines={1} className={`text-[11px] font-black ${look.text}`}>
         {label}
       </Text>
     </Pressable>

@@ -1,5 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import type { chat } from "@tokuly/api";
-import { ExternalLink, LocateFixed, Send } from "lucide-react";
+import { ExternalLink, LocateFixed, MapPinned, Send } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { askPermission } from "#/components/permission";
@@ -163,7 +164,7 @@ export function LocationViewDialog({
   location: chat.LocationShare | null;
   onClose(): void;
 }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "map"]);
   // The last place stays while the dialog animates out.
   const [shown, setShown] = useState(location);
   if (location && location !== shown) setShown(location);
@@ -176,15 +177,26 @@ export function LocationViewDialog({
       title={shown.name || t("location.shared")}
       description={shown.address || undefined}
       footer={
-        <a
-          href={`https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`}
-          target="_blank"
-          rel="noreferrer"
-          className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
-        >
-          <ExternalLink className="size-4" />
-          {t("location.directions")}
-        </a>
+        <>
+          <Link
+            to="/map"
+            search={{ at: `${position.lat},${position.lng}` }}
+            onClick={onClose}
+            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+          >
+            <MapPinned className="size-4" />
+            {t("map:actions.showOnMap")}
+          </Link>
+          <a
+            href={`https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}`}
+            target="_blank"
+            rel="noreferrer"
+            className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-surface px-5 font-bold"
+          >
+            <ExternalLink className="size-4" />
+            {t("location.directions")}
+          </a>
+        </>
       }
     >
       <div className="h-72 overflow-hidden rounded-card border-2 border-line bg-surface-2">

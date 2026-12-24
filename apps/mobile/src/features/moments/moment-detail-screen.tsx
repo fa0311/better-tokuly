@@ -1,12 +1,13 @@
 import { type common, toMillis } from "@tokuly/api";
+import { wherePath } from "@tokuly/core/map";
 import { latenessText } from "@tokuly/core/moments";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
-import { router, useLocalSearchParams, useNavigation } from "expo-router";
+import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
 import { Flag, MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
@@ -124,15 +125,11 @@ export function MomentDetailScreen() {
 
       {location && (
         <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            const { lat, lng } = location;
-            const url =
-              Platform.OS === "android"
-                ? `geo:${lat},${lng}?q=${lat},${lng}`
-                : `https://maps.apple.com/?ll=${lat},${lng}`;
-            void Linking.openURL(url).catch(() => {});
-          }}
+          testID="moment-place"
+          accessibilityRole="link"
+          onPress={() =>
+            router.push(wherePath({ placeId: moment.where?.placeId, location }) as Href)
+          }
           className="flex-row items-center gap-3 rounded-card bg-surface p-4 active:bg-surface-2"
         >
           <MapPin size={20} color={colors.brand} />

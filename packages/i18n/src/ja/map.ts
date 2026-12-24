@@ -364,6 +364,13 @@ export default {
     firedLeft: "{{name}}が{{place}}を出たよ！",
   },
   subject: { gone: "いまはマップで見られないよ" },
+  // A place or a point of the map, and what is known of it.
+  spot: {
+    title: "この場所",
+    page: "場所のページを見る",
+    quiet: "まだ何も起きてないよ",
+    quietBody: "あなたとともだちがここでやったことが、1か月ここに出るよ",
+  },
   sos: {
     failedTitle: "SOSを送れなかったよ",
     failedBody: "まだだれにも届いていないよ。もう一度送ってね。",

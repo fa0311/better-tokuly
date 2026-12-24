@@ -7,6 +7,7 @@
  * a view shows. Drawing it, and asking the features, stay in each app.
  */
 
+export { AROUND_METERS, happenedAt, happenedQuery, type Spot } from "./here";
 export {
   BADGE_POINTS,
   BUBBLE_POINTS,

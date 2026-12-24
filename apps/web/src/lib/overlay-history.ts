@@ -9,11 +9,11 @@ import { useAttention } from "./use-attention";
  * again, marked with its depth (`tokulyOverlay`). Back pops one entry, and the overlays above that
  * depth close. The router never sees these entries: they are pushed with the browser's own
  * `pushState` (the router wraps the instance's), and a pop between two entries of the same router
- * entry is nothing to navigate (same key). Where the router's listener still hears that pop
- * (listeners on the window may run in the order they were added, and the router's came first), its
- * blockers are told to let it through: a page that asks before it is left (an upload under way)
- * does not ask when back closes an overlay over it. A pop that moves to another router entry is a
- * navigation; open overlays close with it.
+ * entry is nothing to navigate (same key). `hearBackFirst` listens before the router does, because
+ * the window calls its listeners in the order they were added, and keeps such a pop from it: the
+ * router would take an overlay's address for the page's, and a page that asks before it is left (an
+ * upload under way) would ask when back closes an overlay over it. A pop that moves to another
+ * router entry is a navigation; open overlays close with it.
  *
  * Nothing here ever moves through the history by itself, except in answer to a back or forward
  * press: a traversal is asynchronous, and one started when an overlay closes would cancel a
@@ -27,6 +27,10 @@ import { useAttention } from "./use-attention";
  * - a back press that lands on it and has nothing left to close goes on to the page before, so
  *   every press does what it shows.
  *
+ * An overlay may have an address of its own (`address`: a place's sheet on the map). Its entry
+ * carries it, so a reload or a copied address comes back to the overlay, while the page's entry
+ * below keeps the page's own. The router is not told: to it the page has not changed.
+ *
  * An overlay that refuses to close (`dismissible: false`: an answer on its way, a ringing call)
  * gets its entry back, so a second back press does not leave the page either. The app's own back
  * controls (`router.history.back()`) skip the overlay entries and go to the previous page.
@@ -37,6 +41,8 @@ const MARK = "tokulyOverlay";
 interface Overlay {
   close(): void;
   dismissible: boolean;
+  /** What the browser's address says while this is the topmost with one. */
+  address?: string;
 }
 
 /** Open overlays, bottom first. */
@@ -79,11 +85,25 @@ function routerKey(): unknown {
   return router?.history.location.state.__TSR_key;
 }
 
+/** The address of the entry at `depth`: of the topmost overlay up to it that has one, else the page's. */
+function addressAt(depth: number): string | undefined {
+  const own = stack.slice(0, depth).findLast((overlay) => overlay.address !== undefined);
+  return own?.address ?? router?.history.location.href;
+}
+
 function pushEntry(depth: number): void {
   const state = { ...(window.history.state as State), [MARK]: depth };
   // The router wraps `window.history.pushState` and would take this for a navigation.
-  History.prototype.pushState.call(window.history, state, "");
+  History.prototype.pushState.call(window.history, state, "", addressAt(depth));
   here = depth;
+}
+
+/** An overlay's entry says what is open now; the page's own is the router's to write. */
+function writeAddress(): void {
+  const wanted = addressAt(here);
+  const { pathname, search, hash } = window.location;
+  if (here === 0 || wanted === undefined || wanted === pathname + search + hash) return;
+  History.prototype.replaceState.call(window.history, window.history.state, "", wanted);
 }
 
 /** Pushes an entry for each open overlay that has none above the current router entry. */
@@ -95,6 +115,7 @@ function sync(): void {
   if (keyOf(state) !== routerKey()) return;
   here = depthOf(state);
   for (let next = here + 1; next <= stack.length; next++) pushEntry(next);
+  writeAddress();
 }
 
 /** After closes and navigations: once the router has written its entry to the browser. */
@@ -123,7 +144,10 @@ function onPopState(event: PopStateEvent): void {
   if (from !== undefined && from === routerKey()) return;
   event.stopImmediatePropagation();
   // Forward onto an entry whose overlay has closed: it stays a spare.
-  if (here >= before) return;
+  if (here >= before) {
+    schedule();
+    return;
+  }
   let closed = false;
   for (let index = stack.length - 1; index >= here; index--) {
     const overlay = stack[index]!;
@@ -149,6 +173,11 @@ function onPopState(event: PopStateEvent): void {
   changed();
 }
 
+/** Listens for back and forward presses. Called once, on the client, before the router is made. */
+export function hearBackFirst(): void {
+  window.addEventListener("popstate", onPopState, { capture: true });
+}
+
 /**
  * Ties the open overlays to the router's history. Called once, on the client, with the app's
  * router.
@@ -160,24 +189,9 @@ export function followOverlays(next: AnyRouter): void {
   }
   router = next;
   here = depthOf(window.history.state as State);
-  // Where capture listeners on the window run first, a pop between overlay entries is kept from the
-  // router's listener; where they run in the order added, its blockers let it through (below).
-  window.addEventListener("popstate", onPopState, { capture: true });
   const history: RouterHistory = next.history;
   // A navigation by the router leaves the open overlays without an entry above the new one.
   history.subscribe(schedule);
-  // A pop between overlay entries of one router entry leaves nothing to block.
-  const block = history.block.bind(history);
-  history.block = (blocker) =>
-    block({
-      ...blocker,
-      blockerFn: (args) =>
-        args.action !== "PUSH" &&
-        args.action !== "REPLACE" &&
-        args.nextLocation.state.__TSR_key === args.currentLocation.state.__TSR_key
-          ? false
-          : blocker.blockerFn(args),
-    });
   // The router's push from an overlay entry takes that entry's place, so the page reached from an
   // overlay sits right above the page it was opened on, and no closed overlay's entry is left
   // between them. These are the router's own wrappers of the browser's functions.
@@ -210,7 +224,7 @@ function following(): boolean {
 /**
  * Gives an open overlay a history entry, so that back closes it. `close` is called when back is
  * pressed over it (unless `dismissible` is false), and when a back or forward press moves to
- * another page. A navigation forward (a link inside the overlay, `navigate`) does not close it:
+ * another page. `address` is where the overlay is found again after a reload. A navigation forward (a link inside the overlay, `navigate`) does not close it:
  * what opens a page from inside an overlay closes the overlay itself (the identity components'
  * `onOpen`, a link's `onClick`).
  *
@@ -220,11 +234,11 @@ function following(): boolean {
 export function useBackToClose(
   open: boolean,
   close: () => void,
-  { dismissible = true }: { dismissible?: boolean } = {},
+  { dismissible = true, address }: { dismissible?: boolean; address?: string } = {},
 ): void {
-  const latest = useRef({ close, dismissible });
+  const latest = useRef({ close, dismissible, address });
   useLayoutEffect(() => {
-    latest.current = { close, dismissible };
+    latest.current = { close, dismissible, address };
   });
   useAttention(open);
   useEffect(() => {
@@ -233,6 +247,9 @@ export function useBackToClose(
       close: () => latest.current.close(),
       get dismissible() {
         return latest.current.dismissible;
+      },
+      get address() {
+        return latest.current.address;
       },
     };
     stack.push(overlay);
@@ -243,8 +260,12 @@ export function useBackToClose(
     return () => {
       const index = stack.indexOf(overlay);
       if (index !== -1) stack.splice(index, 1);
-      // Its entry stays as a spare.
+      // Its entry stays as a spare, with the address of what is below.
+      schedule();
       changed();
     };
   }, [open]);
+  useEffect(() => {
+    if (open && address !== undefined && following()) schedule();
+  }, [open, address]);
 }

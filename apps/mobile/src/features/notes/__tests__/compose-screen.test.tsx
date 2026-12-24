@@ -11,6 +11,7 @@ import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { placeParams } from "../compose-href";
 import { ComposeScreen } from "../compose-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -536,7 +537,49 @@ describe("a note's place", () => {
     await everyone();
     await fireEvent.press(screen.getByTestId("note-post"));
     await waitFor(() => expect(posted(alice)).toBeDefined());
-    expect(posted(alice)?.place).toEqual({ name: "えき", location: { lat: 35.6, lng: 139.7 } });
+    expect(posted(alice)?.place).toEqual({
+      name: "えき",
+      location: { lat: 35.6, lng: 139.7 },
+      placeId: "",
+    });
+  });
+
+  it("is the one the note was started from, by its ID, and comes off like any other", async () => {
+    signIn({ minor: false, publicPostingLimited: false });
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(
+      <ComposeScreen
+        text="ここ"
+        {...placeParams({ placeId: "p1", name: "たまり場", lat: 35.1, lng: 139.2 })}
+      />,
+    );
+    expect(await screen.findByTestId("note-place")).toHaveTextContent("たまり場");
+    await everyone();
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.place).toEqual({
+      name: "たまり場",
+      location: { lat: 35.1, lng: 139.2 },
+      placeId: "p1",
+    });
+    await fireEvent.press(screen.getByTestId("note-place-remove"));
+    expect(screen.queryByTestId("note-place")).toBeNull();
+  });
+
+  it("says that it is left out of a public note of someone under 18", async () => {
+    signIn({ minor: true, publicPostingLimited: false });
+    const alice = account();
+    jest.mocked(api).mockReturnValue(alice.object as never);
+    await open(
+      <ComposeScreen text="ここ" {...placeParams({ name: "たまり場", lat: 35.1, lng: 139.2 })} />,
+    );
+    await screen.findByTestId("note-text");
+    await everyone();
+    expect(await screen.findByTestId("note-place-withheld")).toHaveTextContent(/たまり場/);
+    await fireEvent.press(screen.getByTestId("note-post"));
+    await waitFor(() => expect(posted(alice)).toBeDefined());
+    expect(posted(alice)?.place).toBeUndefined();
   });
 
   it("stays off when the phone does not know where it is", async () => {

@@ -39,13 +39,13 @@ test("a plan opens with the friend and with the place it was started from, and o
   await page.getByLabel("なにする？").fill("たこパ");
   await page.getByRole("button", { name: "この予定でさそう！" }).click();
 
-  // The plan's page: its place leads to the place, and the message offers the way there.
+  // The plan's page: its place leads to its sheet on the map, and the message offers the way there.
   await expect(page).toHaveURL(/\/plans\/[0-9a-f-]{36}$/);
   await expect(
     page.locator("[data-sonner-toast]").getByRole("button", { name: "向かう" }),
   ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("plan.png"), fullPage: true });
-  await expect(page.getByRole("link", { name })).toHaveAttribute("href", `/places/${place.id}`);
+  await expect(page.getByRole("link", { name })).toHaveAttribute("href", `/map?place=${place.id}`);
 
   // In the list the same actions stand under the card.
   await page.goto("/plans");

@@ -1,9 +1,12 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { historyQueries } from "@tokuly/core/history";
 import { type LatLng, placeKeys, placeQueries, withDismissed } from "@tokuly/core/places";
+import { useTranslation } from "react-i18next";
+import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
 import { positionSoon, RECENT_FIX_MS, readLocationAccess } from "#/platform/location";
 
 export { asAccount };
@@ -37,6 +40,32 @@ export function useSavedPlaces() {
 /** A place as the caller may see it (nothing asked without an ID). */
 export function usePlace(placeId: string) {
   return useQuery({ ...placeQueries.place(placeClient, placeId), enabled: placeId !== "" });
+}
+
+/** Keeps a place among the caller's saved ones, or takes it out. */
+export function useSavePlace(placeId: string) {
+  const { t } = useTranslation(NS);
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (saved: boolean) =>
+      asAccount(async () => {
+        await (saved
+          ? placeClient().savePlace({ placeId })
+          : placeClient().unsavePlace({ placeId }));
+        return true;
+      }),
+    onSuccess: (answer, saved) => {
+      if (!answer) return;
+      queryClient.setQueryData(
+        placeKeys.place(placeId),
+        (current: geo.GetPlaceResponse | undefined) =>
+          current?.place ? { ...current, place: { ...current.place, saved } } : current,
+      );
+      void queryClient.invalidateQueries({ queryKey: placeKeys.saved });
+      toast.success(t(saved ? "place.savedToast" : "place.unsavedToast"));
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
+  });
 }
 
 /** The caller's own last visits to a place. */

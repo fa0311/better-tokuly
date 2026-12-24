@@ -73,7 +73,6 @@ export default {
     audience: "いまの位置を見せているともだちに届くよ",
     submit: "チェックイン！",
     done: "チェックインしたよ！",
-    seeDay: "履歴を見る",
   },
   place: {
     notFound: "この場所は見つからなかったよ",

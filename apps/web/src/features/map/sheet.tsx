@@ -87,6 +87,13 @@ export interface MapSheetProps {
   onClose?(): void;
   children: ReactNode;
   testId?: string;
+  /** The map's address with this sheet open, for one that a link can open. */
+  address?: string;
+  /**
+   * As tall as a sheet gets, whatever is in it: for one whose content arrives late, so that
+   * nothing above it moves when it does.
+   */
+  tall?: boolean;
 }
 
 /**
@@ -156,6 +163,8 @@ function MapBottomSheet({
   onClose,
   children,
   testId,
+  address,
+  tall,
   dismiss,
 }: Shown) {
   const popup = useRef<HTMLDivElement>(null);
@@ -168,6 +177,7 @@ function MapBottomSheet({
       <Sheet
         open
         modal={false}
+        address={address}
         // The friend list on wide screens has nothing to close; on phones it is a sheet only once
         // opened, so there is always `dismiss` here.
         dismissible={Boolean(dismiss)}
@@ -193,7 +203,10 @@ function MapBottomSheet({
         data-map-sheet=""
         aria-label={typeof title === "string" ? title : undefined}
         // As tall as its content, up to about half the screen above the tab bar.
-        className="glass max-h-[calc(52dvh+5.25rem)] rounded-t-[2rem] pb-[5.25rem]"
+        className={cn(
+          "glass max-h-[calc(52dvh+5.25rem)] rounded-t-[2rem] pb-[5.25rem]",
+          tall && "h-[calc(52dvh+5.25rem)]",
+        )}
       >
         <SheetHeader {...{ title, subtitle, leading, onBack, onClose }} />
         <SheetContent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
@@ -204,7 +217,17 @@ function MapBottomSheet({
   );
 }
 
-function MapPanel({ title, subtitle, leading, onBack, onClose, children, testId, dismiss }: Shown) {
+function MapPanel({
+  title,
+  subtitle,
+  leading,
+  onBack,
+  onClose,
+  children,
+  testId,
+  address,
+  dismiss,
+}: Shown) {
   const ref = useRef<HTMLElement>(null);
   const covers = useCoveredInset<HTMLElement>("left");
   const stands = useStandsOnBottom(ref);
@@ -220,7 +243,7 @@ function MapPanel({ title, subtitle, leading, onBack, onClose, children, testId,
     [covers, stands],
   );
   useTakesFocus(ref, Boolean(onClose));
-  useBackToClose(Boolean(dismiss), () => dismiss?.());
+  useBackToClose(Boolean(dismiss), () => dismiss?.(), { address });
   return (
     <div className="pointer-events-none absolute inset-y-0 left-0 z-30 flex w-[25.5rem] p-4">
       <section
