@@ -2,7 +2,8 @@
 # Starts the Compose stack and waits until it is fully up: the one-shot migration has
 # finished cleanly and every other service is running and, where it has a health check,
 # healthy. Prints the service states and fails if anything exits or the wait times out;
-# on failure it names the services that are not up and prints their last log lines.
+# on failure it names the services that are not up and prints their last log lines, and when a
+# container cannot start, what listens on the machine.
 #
 #   tools/ci/stack-up.sh [<timeout seconds>]     default 900
 set -euo pipefail
@@ -27,7 +28,17 @@ fail() {
   exit 1
 }
 
-docker compose up -d
+# A container Compose could not start (a port already bound, say) is named above; what the machine
+# listens on and what Docker logged say why, and are gone with the runner.
+if ! docker compose up -d; then
+  echo "::group::What listens on this machine, and Docker's log"
+  sudo ss -Htlnp || true
+  sudo ss -Hulnp || true
+  sudo journalctl -u docker --since "-3 min" --no-pager 2>/dev/null | tail -60 || true
+  echo "::endgroup::"
+  echo "stack-up: docker compose up failed" >&2
+  exit 1
+fi
 deadline=$((SECONDS + timeout))
 while :; do
   states="$(docker compose ps -a --format '{{.Service}} {{.State}} {{.Health}} {{.ExitCode}}')"

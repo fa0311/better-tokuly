@@ -38,3 +38,18 @@ jobs:
         with:
           setup_only: true
       - run: buf lint
+      - run: tools/ci/proto-reasons.py
+
+  # What reads the backend's files without building them: the domains' dependencies and SQL, a test
+  # file its crate leaves out, two migrations with one number.
+  backend-files:
+    name: "Backend: boundaries, test modules, migration numbers"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/ci/domain-boundaries.py
+      - run: tools/ci/test-modules.sh
+      - run: tools/ci/migration-numbers.sh

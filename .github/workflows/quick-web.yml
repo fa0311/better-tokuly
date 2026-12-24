@@ -1,0 +1,39 @@
+# The web's checks that whole-tree changes break without a type error: its unit tests (strings, licences,
+# the catalogue of screens) and what the first page downloads. About two minutes, on every pull
+# request that touches what the web is built from; everything heavier runs in ci.yml
+# (docs/develop/testing.md#ci).
+name: Quick checks (web)
+
+on:
+  pull_request:
+    paths:
+      - apps/web/**
+      - packages/**
+      - proto/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .github/workflows/quick-web.yml
+
+# A newer push to the pull request replaces the run before it.
+concurrency:
+  group: quick-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # check out the source
+
+jobs:
+  web:
+    name: "Web: startup size and unit tests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-js
+      - run: pnpm --filter @tokuly/web build
+      # What the first page of each route downloads must stay within apps/web/startup-budget.json.
+      - run: pnpm --filter @tokuly/web size --check
+      - run: pnpm --filter @tokuly/web test

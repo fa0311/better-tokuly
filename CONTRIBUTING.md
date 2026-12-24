@@ -22,7 +22,7 @@ feature follows: [`docs/product.md`](docs/product.md). The repository is public.
   - `buf lint` when `proto/` changed;
   - `cargo test -p <crate>` from `backend/` for each crate you changed, and the crates that implement a changed
     proto service ([`backend/README.md`](backend/README.md)).
-- A pull request gets only the quick checks (links, `buf lint`); the full CI runs nightly on `main`, before a
+- A pull request gets only the quick checks (what is read without a build, and the web's startup size and unit tests); the full CI runs nightly on `main`, before a
   release and by hand ([`docs/develop/testing.md`](docs/develop/testing.md#ci)). Before merging an outside
   contributor's pull request, a maintainer reads its code, pushes its head to a branch of this repository and
   starts the workflows the change can break there (`gh workflow run ci.yml --ref <branch>`); a run by hand has

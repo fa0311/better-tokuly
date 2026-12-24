@@ -23,7 +23,9 @@ is not enough, agents forget it.
   item after item; a reply that only says what you will do leaves you idle until someone notices.
 - **Never end your turn while waiting**: a build, test or CI run wakes nobody when it finishes. Wait inside a
   command, or report what is left with the run id.
-- **Your own checkout**: a worktree and a build directory of your own; build and test only the crates you
+- **Your own checkout and its places**: begin shell commands with `eval "$(tools/agent/scratch.sh env)"`. It names the
+  checkout's build directory and `$TOKULY_SCRATCH`, the folder for everything temporary (settings, logs, notes,
+  pictures); give `$(tools/agent/scratch.sh name)` where a tool asks for a name. Build and test only the crates you
   touch, the crates implementing a proto service you changed, and `tokuly-server`.
 - **No patchwork, above everything else** ([`rules.md`](rules.md#no-patchwork)): when the design in place cannot
   carry the task cleanly, rebuild it (schema and API breaks allowed, with a migration that carries the existing

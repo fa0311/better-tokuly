@@ -1221,10 +1221,17 @@ message ListSuspendedUserAddressesResponse {
 message BlockSuspendedUserAddressesRequest {
   string user_id = 1;
   // `SignInAddress.address` of those to block.
-  repeated string addresses = 2 [(buf.validate.field).repeated = {
-    min_items: 1
-    max_items: 20
-  }];
+  repeated string addresses = 2 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 20
+    },
+    (tokuly.common.v1.reason) = "IDS_REQUIRED",
+    (tokuly.common.v1.rule_reasons) = {
+      rule: "repeated.max_items"
+      reason: "TOO_MANY_IDS"
+    }
+  ];
   bool covers_sign_in = 3;
   // From 1 hour to 365 days.
   int64 duration_seconds = 4;

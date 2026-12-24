@@ -3,6 +3,7 @@
 # Hypervisor framework). Same device as CI: API 34, google_apis, Pixel 6, headless; x86_64, or
 # arm64-v8a on an ARM processor.
 #   android.sh start | stop | status | env | locale <ja-JP|en-US> | shot <file.png>
+#                               (`shot` with a bare name saves into the checkout's scratch.sh folder and prints where)
 #   android.sh use <command…>   run a command (an APK install, a Maestro run) holding the emulator alone;
 #                               others wait for it. Starts the emulator if it is stopped (keepalive.sh
 #                               stops it after 20 minutes without anyone holding the lock). adb installs,
@@ -164,6 +165,9 @@ case "${1:-status}" in
     clean_media
     "$@" ;;
   shot)
-    adb exec-out screencap -p >"${2:?file.png}"; echo "${2}" ;;
+    file=${2:?file.png}
+    # A bare name goes to the checkout's own folder, never where another agent has the same one.
+    case "$file" in */*) ;; *) file=$("$(dirname "$(readlink -f "$0")")/scratch.sh")/$file ;; esac
+    adb exec-out screencap -p >"$file"; echo "$file" ;;
   *) echo "usage: android.sh start|stop|status|env|locale <tag>|shot <file>|use <command…>|small|fold <command…>" >&2; exit 2 ;;
 esac

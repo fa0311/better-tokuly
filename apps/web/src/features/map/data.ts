@@ -1,9 +1,8 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type common, geo, social, toMillis } from "@tokuly/api";
+import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import {
   activeSosQuery,
   activeTripsQuery,
-  friendPinTold,
   gatheringsQuery,
   geoEventTold,
   liveSharesQuery,
@@ -13,27 +12,34 @@ import {
   nextGhostEnd,
   placeAlertsQuery,
 } from "@tokuly/core/map";
-import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { rereadOnWelcome } from "@tokuly/core/query";
 import { noteServerTime, serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
-import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
+import {
+  friendClient,
+  interactionClient,
+  locationClient,
+  safetyClient,
+  tripClient,
+} from "./clients";
 import { emitEffect } from "./effects";
 
+export {
+  conversationClient,
+  friendClient,
+  interactionClient,
+  locationClient,
+  placeClient,
+  safetyClient,
+  tripClient,
+} from "./clients";
 export { useNow } from "./clock";
-
-export const locationClient = () => api().service(geo.LocationService);
-export const tripClient = () => api().service(geo.TripService);
-export const safetyClient = () => api().service(geo.SafetyService);
-export const placeClient = () => api().service(geo.PlaceService);
-export const friendClient = () => api().service(social.FriendService);
-export const conversationClient = () => api().service(chat.ConversationService);
-export const interactionClient = () => api().service(social.InteractionService);
 
 // The map's keys live in `@tokuly/core/map`; the folder reads them from here.
 export { mapKeys };
@@ -168,7 +174,7 @@ async function readPositions(cancelled: () => boolean): Promise<true> {
 
 /**
  * Where friends are, for a screen without the map that offers the way to one: read once for all who
- * ask, then kept current by the pushes every page takes (`useFriendPositionsHousekeeping`).
+ * ask, then kept current by the pushes every page takes (`./friend-positions.ts`).
  */
 export const useFriendPositions = (enabled: boolean) =>
   useQuery({
@@ -221,45 +227,6 @@ export function useMapSync(): void {
       offFrame();
       offWelcome();
       offForeground();
-    };
-  }, [queryClient, myId]);
-}
-
-/**
- * Runs on every page while someone is signed in, so that a position never
- * stays in memory longer than its reason for being there:
- * - someone who stops being visible to me (unfriended, blocked, banned)
- *   leaves the store at once, whatever page is open (an ended friendship:
- *   `./forget-user.ts`);
- * - the store is emptied when the account signs out or another one signs in,
- *   so the next account never sees the previous one's friends.
- * It also takes the pushes of where friends are, and keeps the server clock in step from the connection's welcome frame.
- */
-export function useFriendPositionsHousekeeping(): void {
-  const queryClient = useQueryClient();
-  const myId = useMe()?.user?.id;
-  useEffect(() => {
-    const client = realtime();
-    const forget = (userId: string, removalSequence: bigint) => {
-      useLocations.getState().remove(userId, removalSequence);
-      void reread(queryClient, [mapKeys.friends]);
-    };
-    const offFrame = client.onFrame((frame) => {
-      if (frame.topic) return;
-      if (frame.body.case === "geo") {
-        const { event, removalSequence } = frame.body.value;
-        if (event.case === "location") {
-          useLocations.getState().upsert(event.value, removalSequence);
-          friendPinTold(queryClient, event.value.userId, removalSequence);
-        } else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
-      }
-    });
-    const offWelcome = rereadOnWelcome(queryClient, client, [mapKeys.positions]);
-    client.start();
-    return () => {
-      offFrame();
-      offWelcome();
-      useLocations.getState().clear();
     };
   }, [queryClient, myId]);
 }
