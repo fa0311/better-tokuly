@@ -297,7 +297,7 @@ mod tests {
             recap: false,
             at: row.occurred_at,
         };
-        (OnMap { row, place }, seen)
+        (OnMap { row, logged: true, place }, seen)
     }
 
     /// Rows as the query returns them: newest first.

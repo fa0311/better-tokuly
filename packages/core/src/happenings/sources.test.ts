@@ -21,7 +21,7 @@ import {
   giftFlight,
   listedHappenings,
   merged,
-  momentHappenings,
+  momentHappening,
   planHappenings,
   roomHappenings,
   type Standing,
@@ -53,7 +53,14 @@ const things = (listing: feed.Happening[], more: Partial<Standing> = {}) =>
 
 describe("what the server lists", () => {
   it("is drawn where the server says, as a post or as news, never without a place", () => {
-    const kinds = ["note.posted", "note.replied", "ask.answered", "video.published", "geo.visit"];
+    const kinds = [
+      "note.posted",
+      "note.replied",
+      "ask.answered",
+      "video.published",
+      "moment.posted",
+      "geo.visit",
+    ];
     const listing = [
       ...kinds.map((kind) => listed(kind)),
       listed("short.published", { where: undefined }),
@@ -63,6 +70,7 @@ describe("what the server lists", () => {
       ["activity:note.replied", "post", { lat: 1, lng: 2 }],
       ["activity:ask.answered", "post", { lat: 1, lng: 2 }],
       ["activity:video.published", "post", { lat: 1, lng: 2 }],
+      ["activity:moment.posted", "post", { lat: 1, lng: 2 }],
       ["activity:geo.visit", "other", { lat: 1, lng: 2 }],
     ]);
   });
@@ -167,18 +175,19 @@ it("a story is news until watched, then a post, and gone after its day; the view
 it("a moment without a place is not on the map, a locked one shows no picture, the viewer's own is there", () => {
   const moment = (id: string, more: object) =>
     create(moments.MomentSchema, { id, author: aoi, back: { url: "/p.jpg" }, ...more });
-  expect(
-    momentHappenings([
-      moment("a", { where: where() }),
-      moment("b", {}),
-      moment("c", { where: where(), locked: true }),
-      moment("d", { where: where(), mine: true }),
-    ]).map(({ id, picture }) => [id, picture]),
-  ).toEqual([
-    ["moment:a", "/p.jpg"],
-    ["moment:c", undefined],
-    ["moment:d", "/p.jpg"],
-  ]);
+  expect(momentHappening(moment("a", { where: where() }))?.picture).toBe("/p.jpg");
+  expect(momentHappening(moment("b", {}))).toBeNull();
+  expect(momentHappening(moment("c", { where: where(), locked: true }))?.picture).toBeUndefined();
+  expect(momentHappening(moment("d", { where: where(), mine: true }))?.picture).toBe("/p.jpg");
+});
+
+it("a moment read by itself and its entry in the server's list are one thing", () => {
+  const subject = { type: common.SubjectType.MOMENT, id: "m" } as never;
+  const [entry] = things([listed("moment.posted", { id: "m", subject, path: "/moments/m" })]);
+  const alone = momentHappening(
+    create(moments.MomentSchema, { id: "m", author: aoi, where: where(), postedAt: at }),
+  );
+  expect(alone).toEqual(entry);
 });
 
 describe("together", () => {

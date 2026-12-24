@@ -72,8 +72,11 @@ coming back on a redelivery.
   gap never tells of hidden ones. `FeedEvent.happened` goes, when the entry is
   stored, to the friends who pass the same rules at that moment, and
   `gone_where_id` / `gone_user_id` to whoever has a happening and may not have it
-  any more ([geo](geo.md#what-leaves-a-map-says-so)). Moments are not
-  in it: they have a lock of their own ([moments](moments.md)).
+  any more ([geo](geo.md#what-leaves-a-map-says-so)). A moment is in it without an entry in the log: the domain that
+  has the thing says for each reader what the map gives them of it
+  (`SubjectResolver::map_entries`), because who sees a moment hangs on more than
+  an audience ([moments](moments.md#who-sees-what)). Nothing is stored here, and it is in no
+  log, feed or map story.
 - **Whether a post is on somebody's map** is asked with the post:
   `SubjectEngagement.where_id` is set exactly when `ListHappenings` gives the
   caller that note, story, short, video or stream, by the same reading. The
@@ -189,9 +192,13 @@ Consumed (durable consumer `feed`):
   `video.video.restricted`, `video.owner.suspended`, `live.owner.suspended`,
   `identity.user.birthdate_given` (a correction to a minor's),
   `social.user.blocked`, `social.follow.removed`,
-  `social.circle.members_changed`, `social.circle.deleted`. Those who have one
+  `social.circle.members_changed`, `social.circle.deleted`,
+  `moments.moment.deleted` (friends' moments lock again for who deleted their
+  own). Those who have one
   of the happenings concerned are looked at again (`crates/feed/src/gone.rs`);
   nothing stored changes.
+- `moments.moment.posted` — tells the open maps of those who may have the
+  moment; nothing is stored.
 - `identity.user.created` — records `account.joined` (public, path
   `/u/<handle>`).
 - `identity.user.deleted` — deletes the user's entries, every entry naming or

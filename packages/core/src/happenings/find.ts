@@ -7,7 +7,7 @@ import { momentQueries } from "../moments";
 import { type ClientSource, journal } from "../query";
 import type { Listing } from "./listing";
 import type { Happening, Point } from "./model";
-import { entryHappening, listedHappenings, momentHappenings, type Standing } from "./sources";
+import { entryHappening, listedHappenings, momentHappening, type Standing } from "./sources";
 
 /**
  * One post on the viewer's map, for the link that leads to it there and for the card that shows it.
@@ -31,7 +31,7 @@ export interface FoundPost {
 
 /**
  * The entry of a post, as a listing: what takes a thing off the map (`./listing`) takes it out of
- * this one too. Moments have none: they carry their place themselves (`momentQueries.moment`).
+ * this one too. A moment is read by itself, with its place in it (`momentQueries.moment`).
  */
 export const postListing = (clients: PostClients, { kind, id }: PostRef) => ({
   queryKey: mapKeys.happeningsIn(`post:${kind}:${id}`),
@@ -62,7 +62,7 @@ export function postIn(listing: Listing, id: string, standing: Standing): FoundP
 
 /** The moment where it was taken; `null` without a place the viewer may know. */
 export function momentOnMap(moment: moments.Moment | undefined): FoundPost | null {
-  const [thing] = moment ? momentHappenings([moment]) : [];
+  const thing = moment ? momentHappening(moment) : null;
   return thing?.post && thing.at !== "pin" ? { post: thing.post, thing, point: thing.at } : null;
 }
 

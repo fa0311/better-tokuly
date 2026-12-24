@@ -14,6 +14,7 @@ use sqlx::{Postgres, QueryBuilder};
 use tokuly_core::{
     prelude::*,
     presence,
+    subject::MapEntry,
     wheres::{MapLayer, Source, SubjectKey, Where},
 };
 use tokuly_geo::{holders::Held, wheres::Nearby};
@@ -57,6 +58,8 @@ const POSTS: [SubjectType; 5] = [
 #[derive(Debug, Clone)]
 pub(crate) struct OnMap {
     pub row: ActivityRow,
+    /// Whether the activity log has it; a moment is only on the map.
+    pub logged: bool,
     pub place: Where,
 }
 
@@ -96,6 +99,9 @@ impl Feed {
         let open: Vec<Uuid> =
             rows.iter().filter(|row| row.audience == AUDIENCE_PUBLIC).map(|row| row.user_id).collect();
         let taggers = reach::public_place_taggers_among(&self.core, &open).await?;
+        let logged: HashSet<Uuid> = rows.iter().filter_map(|row| row.where_id).collect();
+        let others = wheres.iter().filter(|place| !logged.contains(&place.id)).filter_map(|place| place.subject);
+        let mut unlogged = self.core.subjects.map_entries(others, viewer).await?;
         let mut by_where: HashMap<Uuid, ActivityRow> = rows
             .into_iter()
             .filter(|row| row.user_id == viewer || row.subject_id.is_none_or(|id| !withheld.contains(&id)))
@@ -103,20 +109,33 @@ impl Feed {
             .collect();
         Ok(wheres
             .into_iter()
-            .filter_map(|place| Some(OnMap { row: by_where.remove(&place.id)?, place }))
+            .filter_map(|place| {
+                if let Some(row) = by_where.remove(&place.id) {
+                    return Some(OnMap { row, logged: true, place });
+                }
+                let entry = unlogged.remove(&place.subject?)?;
+                Some(OnMap { row: only_on_map(&place, entry), logged: false, place })
+            })
             .filter(|item| shown_on(&item.row, &item.place, viewer, &taggers))
             .collect())
     }
 
     /// The newest things of `owners` in the query's span and viewport that
     /// the reader may have, up to `limit` of them.
-    async fn happened(&self, reader: &Reader, mut query: Nearby<'_>, limit: usize) -> AppResult<Vec<OnMap>> {
+    /// `wanted` says which of them count.
+    async fn happened(
+        &self,
+        reader: &Reader,
+        mut query: Nearby<'_>,
+        limit: usize,
+        wanted: fn(&OnMap) -> bool,
+    ) -> AppResult<Vec<OnMap>> {
         let Some(viewer) = reader.viewer else { return Ok(Vec::new()) };
         query.limit = BATCH;
         let mut items = Vec::new();
         for _ in 0..MAX_BATCHES {
             let found = self.geo.wheres_near(viewer, &query).await?;
-            items.extend(self.on_map(reader, found.wheres).await?);
+            items.extend(self.on_map(reader, found.wheres).await?.into_iter().filter(wanted));
             query.after = found.next;
             if items.len() >= limit || found.next.is_none() {
                 break;
@@ -202,8 +221,9 @@ impl Feed {
             after: None,
             limit: BATCH,
         };
-        let mut items = self.happened(reader, query, limit).await?;
-        items.retain(|item| item.row.audience > AUDIENCE_PRIVATE);
+        // A moment has a lock that a reel would have to keep too: it is seen by itself.
+        let in_reels = |item: &OnMap| item.logged && item.row.audience > AUDIENCE_PRIVATE;
+        let mut items = self.happened(reader, query, limit, in_reels).await?;
         self.keep_seen_by_friends(reader, &mut items).await?;
         Ok(items)
     }
@@ -237,8 +257,22 @@ impl Feed {
                 .fetch_optional(&self.core.db)
                 .await?;
         let Some((owner, audience, where_id)) = row else { return Ok(()) };
+        self.tell_news(owner, where_id, audience > AUDIENCE_PRIVATE).await
+    }
+
+    /// [`Self::tell_happened`] for a moment, which has no entry. Its own
+    /// audience and lock are asked for each person.
+    pub(crate) async fn tell_moment(&self, owner: Uuid, moment_id: Uuid) -> AppResult<()> {
+        let subject_type = SubjectType::SUBJECT_TYPE_MOMENT;
+        let place = self.core.wheres.of_subjects(owner, subject_type, &[moment_id]).await?.remove(&moment_id);
+        let Some(place) = place else { return Ok(()) };
+        self.tell_news(owner, place.id, true).await
+    }
+
+    /// Tells the owner, and with `friends` also friends, about a new `Where`.
+    async fn tell_news(&self, owner: Uuid, where_id: Uuid, friends: bool) -> AppResult<()> {
         let mut told = vec![owner];
-        if audience > AUDIENCE_PRIVATE {
+        if friends {
             let friends = graph::friend_ids(&self.core, owner).await?;
             told.extend(self.geo.who_may_have(where_id, &friends).await?);
         }
@@ -295,8 +329,30 @@ impl MapLayer for Feed {
             .named(&reader, &owners, &where_ids)
             .await?
             .into_iter()
-            .filter_map(|OnMap { row, place }| Some((row.subject_type.zip(row.subject_id)?, place.id)))
+            .filter_map(|OnMap { row, place, .. }| Some((row.subject_type.zip(row.subject_id)?, place.id)))
             .collect())
+    }
+}
+
+/// What a thing without an entry looks like on the map.
+fn only_on_map(place: &Where, entry: MapEntry) -> ActivityRow {
+    let (subject_type, subject_id) = place.subject.unzip();
+    ActivityRow {
+        id: subject_id.unwrap_or(place.id),
+        user_id: place.owner_id,
+        kind: entry.kind.to_owned(),
+        audience: AUDIENCE_FRIENDS,
+        subject_type,
+        subject_id,
+        with_user_ids: Vec::new(),
+        summary_ja: entry.summary.ja,
+        summary_en: entry.summary.en,
+        path: entry.path,
+        image_url: entry.image_url,
+        where_id: Some(place.id),
+        needs_where: false,
+        data: serde_json::Value::Null,
+        occurred_at: place.at,
     }
 }
 
@@ -359,7 +415,7 @@ impl HappeningService for Feed {
                     Some(one) => self.named(&reader, &owners, &[one]).await?,
                     None => {
                         let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
-                        self.happened(&reader, query, page.fetch() as usize).await?
+                        self.happened(&reader, query, page.fetch() as usize, |_| true).await?
                     }
                 };
                 let info = page.finish(&mut items, OnMap::key);

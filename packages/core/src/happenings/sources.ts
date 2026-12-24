@@ -37,6 +37,7 @@ const ENTRY_KINDS: Record<string, HappeningKind> = {
   "short.published": "post",
   "video.published": "post",
   "ask.answered": "post",
+  "moment.posted": "post",
   "story.posted": "story",
   "live.started": "live",
 };
@@ -155,27 +156,26 @@ function saidIn(entry: feed.Activity): string | undefined {
   return entry.kind.startsWith("note.") && said.success ? said.output.text : undefined;
 }
 
-/** Moments of today, where they were taken; a locked one shows no picture. They have a list of their own, for the lock. */
-export function momentHappenings(list: readonly moments.Moment[]): Happening[] {
-  return list.flatMap((moment) =>
-    moment.author && moment.where?.point
-      ? [
-          {
-            id: `moment:${moment.id}`,
-            kind: "post",
-            user: moment.author,
-            at: { lat: moment.where.point.lat, lng: moment.where.point.lng },
-            where: whereOf(moment.where),
-            startedAt: toMillis(moment.postedAt),
-            path: `/moments/${moment.id}`,
-            post: { kind: "moment", id: moment.id },
-            emoji: "⚡",
-            picture: moment.locked ? undefined : imageUrl(moment.back, BUBBLE_POINTS),
-            title: moment.caption,
-          },
-        ]
-      : [],
-  );
+/**
+ * One moment where it was taken, read by itself; a locked one shows no picture. It is the same
+ * thing as its entry in the server's list, which goes by the moment's ID.
+ */
+export function momentHappening(moment: moments.Moment): Happening | null {
+  if (!moment.author || !moment.where?.point) return null;
+  return {
+    id: `activity:${moment.id}`,
+    kind: "post",
+    user: moment.author,
+    at: { lat: moment.where.point.lat, lng: moment.where.point.lng },
+    where: whereOf(moment.where),
+    startedAt: toMillis(moment.postedAt),
+    path: `/moments/${moment.id}`,
+    subjectId: moment.id,
+    post: { kind: "moment", id: moment.id },
+    emoji: kindEmoji("moment"),
+    picture: moment.locked ? undefined : imageUrl(moment.back, BUBBLE_POINTS),
+    title: moment.caption,
+  };
 }
 
 const JOINED = chat.CallParticipantState.JOINED;

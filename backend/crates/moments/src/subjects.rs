@@ -8,13 +8,17 @@
 //! and for everyone it was shown to unlocked — and a reaction also after it
 //! was replaced or taken back, for the moment's owner, the reactor and
 //! everyone the moment was shown to. Until the purge.
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use async_trait::async_trait;
 use tokuly_core::{
     export::DataExporter,
+    outbound::Localized,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver},
+    subject::{MapEntry, SubjectInfo, SubjectResolver},
 };
 use tokuly_proto::common::SubjectType;
 
@@ -52,6 +56,20 @@ fn moment_info(moment: &MomentRow, locked: bool) -> SubjectInfo {
     }
 }
 
+/// An open moment on a map.
+fn map_entry(moment: &MomentRow) -> MapEntry {
+    MapEntry {
+        kind: "moment.posted",
+        summary: if moment.caption.is_empty() {
+            Localized::new("いまの瞬間を投稿しました", "Posted a moment")
+        } else {
+            Localized::same(&moment.caption)
+        },
+        path: moment_path(moment.id),
+        image_url: Some(moment.back().url).filter(|url| !url.is_empty()),
+    }
+}
+
 impl Moments {
     /// Whether the moment was shown to `viewer` unlocked, or is theirs.
     async fn was_shown(&self, moment: &MomentRow, viewer: Uuid) -> AppResult<bool> {
@@ -83,6 +101,14 @@ impl SubjectResolver for MomentSubjects {
             Some(viewer) => self.0.open_moments(viewer, ids).await,
             None => Ok(HashSet::new()),
         }
+    }
+
+    /// Those whose content the viewer gets now, and no word of a locked one.
+    async fn map_entries(&self, ids: &[Uuid], viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
+        let open = Vec::from_iter(self.0.open_moments(viewer, ids).await?);
+        let moments = self.0.find_moments(&open).await?;
+        self.0.delivered(viewer, moments.iter().filter(|m| m.user_id != viewer).map(|m| m.id).collect()).await?;
+        Ok(moments.into_iter().map(|moment| (moment.id, map_entry(&moment))).collect())
     }
 
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {

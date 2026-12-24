@@ -77,6 +77,17 @@ pub struct ShownNow {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+/// What a map shows of a subject that has no entry in the activity log.
+#[derive(Debug, Clone)]
+pub struct MapEntry {
+    /// The kind such an entry would have, e.g. `moment.posted`.
+    pub kind: &'static str,
+    /// Its own words, or a line that says what it is.
+    pub summary: Localized,
+    pub path: String,
+    pub image_url: Option<String>,
+}
+
 /// What links show their reader: by the reference in the link (an ID, a short
 /// ID, a handle), the thing and what is going on with it.
 pub type Cards = HashMap<String, (SubjectInfo, SubjectState)>;
@@ -141,6 +152,16 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// its events carry.
     async fn withheld_by_source(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         Ok(HashSet::new())
+    }
+
+    /// Of `ids`, what a map gives `viewer` right now of subjects that are on
+    /// maps without an entry in the activity log, because who sees them hangs
+    /// on more than an entry's audience (a moment is locked until the viewer
+    /// has posted theirs, and gone with its day). The answer goes to the
+    /// viewer: a domain that remembers what it showed to whom does so here.
+    /// The owner has all of their own.
+    async fn map_entries(&self, _ids: &[Uuid], _viewer: Uuid) -> AppResult<HashMap<Uuid, MapEntry>> {
+        Ok(HashMap::new())
     }
 
     /// The subjects of this type made from this source: a video, a stream, or
@@ -370,6 +391,29 @@ impl Subjects {
             }
         }
         Ok(warned)
+    }
+
+    /// Of `subjects` (type and ID, as stored), what a map gives `viewer` of
+    /// those that keep no entry in the activity log (see
+    /// [`SubjectResolver::map_entries`]).
+    pub async fn map_entries(
+        &self,
+        subjects: impl IntoIterator<Item = (i32, Uuid)>,
+        viewer: Uuid,
+    ) -> AppResult<HashMap<(i32, Uuid), MapEntry>> {
+        let mut asked: HashMap<i32, HashSet<Uuid>> = HashMap::new();
+        for (kind, id) in subjects {
+            asked.entry(kind).or_default().insert(id);
+        }
+        let mut entries = HashMap::new();
+        for (kind, ids) in asked {
+            let resolver = self.resolvers.read().get(&kind).cloned();
+            if let Some(resolver) = resolver {
+                let shown = resolver.map_entries(&Vec::from_iter(ids), viewer).await?;
+                entries.extend(shown.into_iter().map(|(id, entry)| ((kind, id), entry)));
+            }
+        }
+        Ok(entries)
     }
 
     /// Everything made from this source, by type (see

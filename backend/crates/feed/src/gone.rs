@@ -30,6 +30,7 @@ pub const ANSWER_PUBLISHED: &str = "ask.answer.published";
 pub const VIDEO_RESTRICTED: &str = "video.video.restricted";
 pub const VIDEO_OWNER_SUSPENDED: &str = "video.owner.suspended";
 pub const LIVE_OWNER_SUSPENDED: &str = "live.owner.suspended";
+pub const MOMENT_DELETED: &str = "moments.moment.deleted";
 /// Emitted and followed here: someone hides a kind of entry from others.
 pub const KIND_HIDDEN: &str = "feed.activity.kind_hidden";
 
@@ -47,6 +48,7 @@ pub const TOPICS: &[&str] = &[
     FOLLOW_REMOVED,
     CIRCLE_MEMBERS_CHANGED,
     CIRCLE_DELETED,
+    MOMENT_DELETED,
 ];
 
 /// People looked at at the same time.
@@ -63,6 +65,13 @@ pub struct KindHidden {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct AnswerPublished {
     question_id: Uuid,
+}
+
+/// `moments.moment.posted` and `.deleted`, mirrored from the moments domain.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct MomentEvent {
+    pub moment_id: Uuid,
+    pub owner_id: Uuid,
 }
 
 /// `video.video.restricted`, mirrored from the video domain.
@@ -110,12 +119,15 @@ impl Feed {
             }
             CIRCLE_MEMBERS_CHANGED => {
                 let changed: CircleMembersChanged = event.data()?;
-                self.recheck_made_from(USER, changed.owner_id, Some(&changed.removed)).await
+                self.recheck_circle(changed.owner_id, &changed.removed).await
             }
             CIRCLE_DELETED => {
                 let deleted: CircleDeleted = event.data()?;
-                self.recheck_made_from(USER, deleted.owner_id, Some(&deleted.member_ids)).await
+                self.recheck_circle(deleted.owner_id, &deleted.member_ids).await
             }
+            // The moment itself left with its `Where`. Without one of today
+            // its owner's friends' are locked again.
+            MOMENT_DELETED => self.recheck_friends_of(event.data::<MomentEvent>()?.owner_id).await,
             _ => {
                 let Some(change) = withdrawals::subject_change(event) else { return Ok(()) };
                 self.recheck_subjects(change.subject_type, &[change.subject_id], None).await?;
@@ -233,14 +245,30 @@ impl Feed {
         self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, other, Some(&[viewer])).await
     }
 
+    /// People left a circle of `owner`'s: what was shared with it (a moment
+    /// for close friends), and what was made from the owner's footage.
+    async fn recheck_circle(&self, owner: Uuid, left: &[Uuid]) -> AppResult<()> {
+        if left.is_empty() {
+            return Ok(());
+        }
+        self.recheck(owner, None, Some(left)).await?;
+        self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, owner, Some(left)).await
+    }
+
+    /// What `user` holds of their friends'.
+    async fn recheck_friends_of(&self, user: Uuid) -> AppResult<()> {
+        for friend in graph::friend_ids(&self.core, user).await? {
+            self.recheck(friend, None, Some(&[user])).await?;
+        }
+        Ok(())
+    }
+
     /// A moderator found that `user` is a minor: the places they named in
     /// public go for everyone, what is for adults goes for them, and their
     /// footage is not open any more.
     async fn recheck_minor(&self, user: Uuid) -> AppResult<()> {
         self.recheck(user, None, None).await?;
-        for friend in graph::friend_ids(&self.core, user).await? {
-            self.recheck(friend, None, Some(&[user])).await?;
-        }
+        self.recheck_friends_of(user).await?;
         self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, user, None).await
     }
 }
