@@ -256,7 +256,7 @@ Consumed (durable consumer `engagement`, `Engagement::handle_event`; every handl
   owned. Reports about them stay without the owner reference. Counters of other people's subjects follow.
 - `social.user.blocked` — hides what either wrote on the other's subjects (see Behaviour); a late event after the
   block was lifted changes nothing.
-- `social.friend.prefs_changed`, `notify.mute.changed` — mirrored into `engagement_mutes` by the event's time, so
+- `social.friend.prefs_changed`, `notify.mute.changed` — mirrored into `engagement_mutes` by when the event was committed, so
   out-of-order or repeated delivery ends in the latest state.
 - `media.asset.deleted` — a comment with text loses the image; a comment that was only the image is deleted.
 
