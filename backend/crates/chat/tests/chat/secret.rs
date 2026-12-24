@@ -1,7 +1,9 @@
 //! Secret talks: the MLS delivery and authentication service. The tests use
 //! opaque bytes where a client sends MLS messages: the server never reads
 //! them, and the protocol itself is tested where it runs (the web client).
+use chrono::Duration;
 use tokuly_chat::ChatConfig;
+use tokuly_core::prelude::*;
 use tokuly_proto::chat::{chat_event::Event as Push, *};
 use tokuly_testkit::TestUser;
 
@@ -63,13 +65,31 @@ impl Ctx {
     }
 
     async fn upload_packages(&self, user: &TestUser, device_id: &str, count: usize) -> Result<Vec<String>, String> {
+        self.publish_packages(user, device_id, count, false, Duration::days(90)).await
+    }
+
+    async fn publish_packages(
+        &self,
+        user: &TestUser,
+        device_id: &str,
+        count: usize,
+        replace: bool,
+        lasts: Duration,
+    ) -> Result<Vec<String>, String> {
         self.call::<_, UploadKeyPackagesResponse>(
             "SecretTalk",
             "UploadKeyPackages",
             user,
             &UploadKeyPackagesRequest {
                 device_id: device_id.to_owned(),
-                key_packages: (0..count).map(|index| vec![index as u8 + 1; 64]).collect(),
+                key_packages: (0..count)
+                    .map(|index| NewKeyPackage {
+                        key_package: vec![index as u8 + 1; 64],
+                        expires_at: ts(now() + lasts),
+                        ..Default::default()
+                    })
+                    .collect(),
+                replace,
                 ..Default::default()
             },
         )
@@ -326,6 +346,139 @@ async fn key_packages_cannot_be_drained() {
         }
     }
     assert_eq!(refused.as_deref(), Some("RATE_LIMITED"));
+}
+
+impl Ctx {
+    /// Time goes by for the KeyPackages of a device: these have expired.
+    async fn expire(&self, key_package_ids: &[String]) {
+        sqlx::query("UPDATE chat_mls_key_packages SET expires_at = now() WHERE id = ANY($1::uuid[])")
+            .bind(key_package_ids)
+            .execute(&self.app.core.db)
+            .await
+            .unwrap();
+    }
+
+    async fn addable(&self, user: &TestUser, conversation_id: &str, device_id: &str) -> bool {
+        let group = self.mls_group(user, conversation_id).await;
+        group.devices.iter().find(|device| device.device_id == device_id).expect("listed").addable
+    }
+}
+
+#[tokio::test]
+async fn an_expired_key_package_is_never_handed_out_the_last_one_included() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    assert!(!ctx.addable(&a, &conversation_id, &b_device).await);
+    let ids = ctx.upload_packages(&b, &b_device, 3).await.unwrap();
+    assert!(ctx.addable(&a, &conversation_id, &b_device).await);
+
+    // Of the two left, one is the last: it is not used up.
+    ctx.expire(&ids[..1]).await;
+    for expected in [&ids[1], &ids[2], &ids[2]] {
+        let claimed = ctx.claim(&a, &conversation_id, &a_device, &b_device).await.unwrap();
+        assert_eq!(&claimed[0].key_package_id, expected);
+    }
+    ctx.expire(&ids).await;
+    assert_eq!(ctx.claim(&a, &conversation_id, &a_device, &b_device).await.unwrap(), vec![]);
+    assert!(!ctx.addable(&a, &conversation_id, &b_device).await);
+
+    // The device is back: the expired ones are gone, and the others hear that it can be added.
+    assert_eq!(ctx.upload_packages(&b, &b_device, 0).await.unwrap(), Vec::<String>::new());
+    let mut a_events = ctx.listen(&a).await;
+    assert_eq!(ctx.upload_packages(&b, &b_device, 20).await.unwrap().len(), 20);
+    assert!(ctx.events(&mut a_events).await.iter().any(|event| matches!(event, Push::SecretTalk(_))));
+    assert!(ctx.addable(&a, &conversation_id, &b_device).await);
+
+    // One that is over already is not taken.
+    let refused = ctx.publish_packages(&b, &b_device, 1, true, Duration::seconds(-1)).await;
+    assert_eq!(refused, Err("KEY_PACKAGE_INVALID".into()));
+    let request = UploadKeyPackagesRequest {
+        device_id: b_device.clone(),
+        key_packages: vec![NewKeyPackage { key_package: vec![1; 64], ..Default::default() }],
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason("SecretTalk", "UploadKeyPackages", &b, &request).await, "KEY_PACKAGE_INVALID");
+}
+
+#[tokio::test]
+async fn a_device_replaces_its_key_packages_in_one_step() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let old = ctx.upload_packages(&b, &b_device, 20).await.unwrap();
+    // Too many are refused, and nothing is lost by that.
+    let refused = ctx.publish_packages(&b, &b_device, 21, true, Duration::days(90)).await;
+    assert_eq!(refused, Err("TOO_MANY_KEY_PACKAGES".into()));
+    assert_eq!(ctx.upload_packages(&b, &b_device, 0).await.unwrap(), old);
+
+    let new = ctx.publish_packages(&b, &b_device, 20, true, Duration::days(90)).await.unwrap();
+    assert_eq!(new.len(), 20);
+    assert!(new.iter().all(|id| !old.contains(id)));
+    let claimed = ctx.claim(&a, &conversation_id, &a_device, &b_device).await.unwrap();
+    assert_eq!(claimed[0].key_package_id, new[0]);
+    // Nobody replaces another device's.
+    let refused = ctx.publish_packages(&a, &b_device, 1, true, Duration::days(90)).await;
+    assert_eq!(refused, Err("DEVICE_NOT_FOUND".into()));
+}
+
+impl Ctx {
+    async fn device_keys(
+        &self,
+        user: &TestUser,
+        conversation_id: &str,
+        device_ids: &[&str],
+    ) -> Result<Vec<(String, String)>, String> {
+        let request = ListDeviceKeysRequest {
+            conversation_id: conversation_id.to_owned(),
+            device_ids: device_ids.iter().map(ToString::to_string).collect(),
+            ..Default::default()
+        };
+        let mut keys: Vec<(String, String)> = self
+            .call::<_, ListDeviceKeysResponse>("SecretTalk", "ListDeviceKeys", user, &request)
+            .await
+            .map_err(|error| error.reason)?
+            .keys
+            .into_iter()
+            .inspect(|key| assert_eq!(key.signature_key, vec![7; 32]))
+            .map(|key| (key.device_id, key.user_id))
+            .collect();
+        keys.sort_unstable();
+        Ok(keys)
+    }
+}
+
+#[tokio::test]
+async fn whose_a_device_was_is_known_after_it_is_gone_to_the_two_people_only() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let outsider = ctx.app.user("outsider").await;
+    let outsider_device = ctx.device(&outsider).await;
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = ANY($1)")
+        .bind([b.session_id, outsider.session_id])
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.chat.sweep_secret_devices().await.unwrap();
+    assert_eq!(ctx.mls_group(&a, &conversation_id).await.devices.len(), 1);
+
+    let mut expected = vec![(a_device.clone(), a.id.to_string()), (b_device.clone(), b.id.to_string())];
+    expected.sort_unstable();
+    // Somebody else's device is not named: neither of the two may pass for them.
+    let asked = [a_device.as_str(), b_device.as_str(), outsider_device.as_str()];
+    assert_eq!(ctx.device_keys(&a, &conversation_id, &asked).await, Ok(expected));
+    let other = ctx.app.user("other").await;
+    assert_eq!(ctx.device_keys(&other, &conversation_id, &asked).await, Err("CONVERSATION_NOT_FOUND".into()));
+
+    // The one who is in no secret talk leaves no key behind.
+    let query = "SELECT user_id FROM chat_mls_device_keys WHERE user_id = ANY($1) ORDER BY created_at";
+    let kept: Vec<Uuid> =
+        sqlx::query_scalar(query).bind([a.id, b.id, outsider.id]).fetch_all(&ctx.app.core.db).await.unwrap();
+    assert_eq!(kept, [a.id, b.id]);
 }
 
 #[tokio::test]

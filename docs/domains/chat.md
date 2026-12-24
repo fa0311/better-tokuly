@@ -223,9 +223,14 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   A block makes it read-only like a direct conversation, and it goes when both accounts are erased.
 - **The server is MLS's delivery and authentication service only.** It stores each device's public signature
   key, KeyPackages, the group's commits and welcomes, and messages as ciphertext (`MESSAGE_KIND_ENCRYPTED`); it
-  never holds a key that decrypts. What it vouches for is which devices belong to whom: a client accepts a leaf
-  only with the signature key `GetGroup` lists for that device. The first key learnt for a device stays: another one
-  under the same id is refused.
+  never holds a key that decrypts. What it vouches for is which devices belong to whom.
+- **Whose a leaf is** (RFC 9420, section 5.3.1). A client accepts a leaf, in a KeyPackage it adds a device by, in a
+  commit or in the group it joins, only when it names one of the two people and a device the server lists for that
+  person (`GetGroup`) or listed once (`ListDeviceKeys`), with that device's signature key. So nobody can put a leaf
+  under the other person's name. The first key learnt for a device stays: another one under the same id is refused.
+  The server keeps the public keys of devices that are gone (`chat_mls_device_keys`) as long as their person has a
+  secret talk, since a device that was away still reads commits that name them. A device whose KeyPackage fails the
+  check is not added; a commit that brings in such a leaf is not followed, and the group starts over without it.
 - **Who reads a talk is on the screen.** 端末 in the bar over the talk lists the devices the group is encrypted to,
   from the group's own state and not from the server's list: one's own by the name of their session, each with a
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
@@ -241,9 +246,25 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices
   (`e2ee_max_devices`). Signing in again is a new device that the other devices add, so new messages decrypt;
   history from before stays unreadable there, as there is no key backup.
+- **Keys are refreshed weekly** (RFC 9420, section 16.6). A device whose leaf keys are a week old commits new ones when
+  it next brings the talk up to date, so whoever once copied its state cannot read on. It is a commit without
+  proposals, on the path every commit takes, and nobody sees it; every other commit renews the keys of the device
+  that makes it as well. A device added by its last-resort KeyPackage does it at once. When the server takes no
+  commit (a blocked talk, a limit) the talk goes on and the refresh comes with a later sync. Each device renews its
+  own leaf only: one that is away holds nobody up, and reads the commits it missed when it is back. A device that
+  stays away leaves the group when its session expires (by default after 60 days unused), which is the eviction the
+  RFC asks for.
 - **KeyPackages cannot be drained.** A device keeps at most 20 on the server. Only a member device of an open
   secret talk the two share claims one, a limited number of times per hour, and a device's last KeyPackage is
   handed out without being used up (a last-resort package).
+- **KeyPackages end** (RFC 9420, sections 7.2, 7.3 and 10.1). One lasts 90 days, longer than an unused session. The
+  device says the end when it uploads it, and the server hands none out after that, the last one included. A device
+  replaces all of them at once, the last-resort one too, when a third of that time is over: it looks when a secret talk
+  is opened, then daily. The device that adds another checks the lifetime itself. In a commit or a group made by
+  others it is not checked against the clock, as the RFC allows: a device that was away would otherwise fall out over
+  a KeyPackage that has ended since. A device without a usable KeyPackage (`GroupDevice.addable`) is left out until it
+  is back and has uploaded new ones, and the others are told then. The private part goes when the KeyPackage has been
+  used, or after its end when no welcome is waiting for it.
 - **Ordering.** The server accepts a commit only in the group's current epoch (`STALE_EPOCH` otherwise; the
   device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
   of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes

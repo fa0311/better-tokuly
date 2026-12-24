@@ -16,6 +16,12 @@
  * state was lost), it restarts the group: a fresh group with every live
  * device, which the others join from their welcomes. Messages already read
  * stay readable; a new device cannot read what came before it.
+ *
+ * What RFC 9420 leaves to the application, all without the person noticing:
+ * a device gives itself new keys every `REFRESH_MS` (section 16.6),
+ * KeyPackages have an end and are replaced long before it (sections 7.2 and
+ * 16.6), and a leaf counts only for a device the server names, or named, as
+ * that person's, with that key (section 5.3.1).
  */
 import * as mls from "ts-mls";
 import { decodePayload, encodePayload, isControl, type Payload } from "./payload";
@@ -25,8 +31,20 @@ const SUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
 /** KeyPackages a device keeps on the server; it tops up below `REFILL_BELOW`. */
 const KEY_PACKAGES = 20;
 const REFILL_BELOW = 10;
-/** A claimed KeyPackage's private part is kept this long for its welcome. */
-const CLAIMED_KEPT_MS = 7 * 24 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+/**
+ * How long others may add a device by a KeyPackage it made. Longer than a session lasts unused (60
+ * days by default), so a device that is still signed in can be added however long it was away.
+ */
+const KEY_PACKAGE_MS = 90 * DAY_MS;
+/** How far the clocks of two devices may be apart. */
+const CLOCK_SLACK_MS = DAY_MS;
+/**
+ * How old the keys of a device's own leaf get. Who copied a device's state reads on for at most this
+ * long while its person uses it. Weekly commits of a full talk (20 devices) stay far below what the
+ * server keeps of them (4 MiB) for as long as an unused session lasts, so they push nobody out.
+ */
+const REFRESH_MS = 7 * DAY_MS;
 const PAGE = 100;
 
 // ───────────────────────────── the server, as the engine sees it ─────────────────────────────
@@ -48,10 +66,22 @@ export interface MessagePage {
   hasNewer: boolean;
 }
 
-export interface GroupDevice {
+/** Whose a device is, and the key it signs with. */
+export interface DeviceKey {
   deviceId: string;
   userId: string;
   signatureKey: Uint8Array;
+}
+
+export interface GroupDevice extends DeviceKey {
+  /** It has a KeyPackage to be added with. */
+  addable: boolean;
+}
+
+export interface NewKeyPackage {
+  keyPackage: Uint8Array;
+  /** The end of its lifetime, in milliseconds. */
+  expiresAt: number;
 }
 
 export interface ServerGroup {
@@ -84,9 +114,18 @@ export interface SecretApi {
   registerDevice(signatureKey: Uint8Array): Promise<string>;
   /** The ids of the caller's live devices. */
   listDevices(): Promise<string[]>;
-  /** Every KeyPackage id of the device on the server after the upload, the new ones last. */
-  uploadKeyPackages(deviceId: string, keyPackages: Uint8Array[]): Promise<string[]>;
+  /**
+   * Every KeyPackage id of the device on the server after the upload, the new ones last; with
+   * `replace` only those. Expired ones are not on the server.
+   */
+  uploadKeyPackages(
+    deviceId: string,
+    keyPackages: NewKeyPackage[],
+    replace: boolean,
+  ): Promise<string[]>;
   getGroup(conversationId: string): Promise<ServerGroup>;
+  /** Those of the named devices that are, or were, the two people's. */
+  listDeviceKeys(conversationId: string, deviceIds: string[]): Promise<DeviceKey[]>;
   claimKeyPackages(
     conversationId: string,
     deviceId: string,
@@ -139,6 +178,19 @@ export class SecretApiError extends Error {
 
 const reasonOf = (error: unknown) => (error instanceof SecretApiError ? error.reason : undefined);
 
+/** The server did not say whose a device is: nothing is known about the leaf, so it is neither taken nor refused. */
+class Unanswered extends Error {
+  constructor(override readonly cause: unknown) {
+    super("the server did not say whose a device is");
+    this.name = "Unanswered";
+  }
+}
+
+/** What an MLS step failed with, when it was not the message's fault: that is tried again. */
+function rethrowUnanswered(error: unknown): void {
+  if (error instanceof Unanswered) throw error.cause;
+}
+
 // ───────────────────────────── what is kept ─────────────────────────────
 
 /** What a message said, as this device read it. */
@@ -188,6 +240,7 @@ interface DeviceRecord {
 interface KeyPackageRecord {
   pub: Uint8Array;
   priv: Uint8Array;
+  /** When it was made. */
   at: number;
 }
 
@@ -203,12 +256,19 @@ interface GroupRecord {
   members: string[];
   /** The epoch the server was last told this device is at. */
   reported?: number;
+  /** When the keys of this device's own leaf were made; unset (kept from before this was noted) counts as long ago. */
+  leafAt?: number;
 }
 
+/** A commit handed to the server, until the talk's list of commits says what became of it. */
 interface PendingRecord {
   epoch: number;
+  /** The envelope as it was sent. */
+  commit: Uint8Array;
+  /** Where it leads. */
   state: Uint8Array;
   members: string[];
+  at: number;
 }
 
 interface KnownKey {
@@ -290,11 +350,13 @@ export function decodeEnvelope(bytes: Uint8Array): Envelope | undefined {
 const text = new TextEncoder();
 const untext = new TextDecoder();
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 function identityOf(credential: mls.Credential): { userId: string; deviceId: string } | undefined {
   if (credential.credentialType !== mls.defaultCredentialTypes.basic || !("identity" in credential))
     return undefined;
   const [userId, deviceId, extra] = untext.decode(credential.identity).split(":");
-  if (!userId || !deviceId || extra !== undefined) return undefined;
+  if (!userId || !deviceId || extra !== undefined || !UUID.test(deviceId)) return undefined;
   return { userId, deviceId };
 }
 
@@ -356,12 +418,32 @@ function decodeState(bytes: Uint8Array): mls.ClientState {
   return state;
 }
 
+/**
+ * RFC 9420, section 7.3, on a leaf's lifetime: who adds a device MUST check that now is within it
+ * (`addingConfig`, and `createCommit` by itself). In what others send (a commit, the tree of a group
+ * being joined) the check is not mandatory, "because the LeafNode might have expired in the time
+ * between when the message was sent and when it was received": a device that was away would refuse
+ * commits that were fine when they were made and fall out of the talk, so there only the longest
+ * lifetime there may be (section 7.2; the library's four months) is checked.
+ */
 const clientConfig: mls.ClientConfig = {
   keyRetentionConfig: { ...mls.defaultKeyRetentionConfig, retainKeysForEpochs: 8 },
   lifetimeConfig: mls.defaultLifetimeConfig,
   keyPackageEqualityConfig: mls.defaultKeyPackageEqualityConfig,
   paddingConfig: mls.defaultPaddingConfig,
 };
+
+const addingConfig: mls.ClientConfig = {
+  ...clientConfig,
+  lifetimeConfig: { ...mls.defaultLifetimeConfig, validateLifetimeOnReceive: true },
+};
+
+/** From when until when a KeyPackage may be used, in milliseconds. */
+function lifetimeOf(pub: Uint8Array): { from: number; until: number } {
+  const lifetime = mls.decode(mls.keyPackageDecoder, pub)?.leafNode.lifetime;
+  if (!lifetime) throw new Error("unreadable KeyPackage");
+  return { from: Number(lifetime.notBefore) * 1000, until: Number(lifetime.notAfter) * 1000 };
+}
 
 type Lock = <T>(work: () => Promise<T>) => Promise<T>;
 
@@ -377,6 +459,12 @@ export interface EngineOptions {
   onPlain?: (conversationId: string, puts: Array<[string, Plain]>, removed: string[]) => void;
   /** Told whenever the devices of a talk changed. */
   onDevices?: (conversationId: string, devices: TalkDevices) => void;
+}
+
+/** A device to add: the KeyPackage claimed for it, checked. */
+interface Add {
+  claimed: Claimed;
+  proposal: mls.Proposal;
 }
 
 /** One group being read or changed, written back with `flush`. */
@@ -570,21 +658,48 @@ export class SecretEngine {
     await this.store.write([], [K.device, ...keys.flat().map(([key]) => key)]);
   }
 
+  private makeKeyPackage(device: DeviceRecord) {
+    const seconds = (ms: number) => BigInt(Math.floor(ms / 1000));
+    return mls.generateKeyPackageWithKey({
+      credential: this.credential(device),
+      cipherSuite: this.cs,
+      signatureKeyPair: { signKey: device.signKey, publicKey: device.publicKey },
+      lifetime: {
+        notBefore: seconds(this.now() - CLOCK_SLACK_MS),
+        notAfter: seconds(this.now() + KEY_PACKAGE_MS),
+      },
+    });
+  }
+
+  /**
+   * Whether a KeyPackage on the server is to be replaced: a third of its lifetime is over (a month),
+   * so it neither runs out while the device is away nor adds it by an old key (RFC 9420, section
+   * 16.6), or its private part is not here and it would only add the device in vain.
+   */
+  private wornOut(record: KeyPackageRecord | undefined): boolean {
+    if (!record) return true;
+    const { from, until } = lifetimeOf(record.pub);
+    return this.now() < from || this.now() - from > (until - from) / 3;
+  }
+
+  /** Keeps the device's KeyPackages on the server enough and young; all are replaced at once, the last-resort one too. */
   private async refill(device: DeviceRecord): Promise<void> {
-    let onServer = await this.api.uploadKeyPackages(device.id, []);
+    let onServer = await this.api.uploadKeyPackages(device.id, [], false);
+    const held = new Map(await this.store.list<KeyPackageRecord>("kp/"));
+    const replace = onServer.some((id) => this.wornOut(held.get(K.keyPackage(id))));
     const puts: Array<[string, KeyPackageRecord]> = [];
-    if (onServer.length < REFILL_BELOW) {
+    if (replace || onServer.length < REFILL_BELOW) {
       const made = await Promise.all(
-        Array.from({ length: KEY_PACKAGES - onServer.length }, () =>
-          mls.generateKeyPackageWithKey({
-            credential: this.credential(device),
-            cipherSuite: this.cs,
-            signatureKeyPair: { signKey: device.signKey, publicKey: device.publicKey },
-          }),
+        Array.from({ length: KEY_PACKAGES - (replace ? 0 : onServer.length) }, () =>
+          this.makeKeyPackage(device),
         ),
       );
       const pubs = made.map((pair) => mls.encode(mls.keyPackageEncoder, pair.publicPackage));
-      onServer = await this.api.uploadKeyPackages(device.id, pubs);
+      onServer = await this.api.uploadKeyPackages(
+        device.id,
+        pubs.map((pub) => ({ keyPackage: pub, expiresAt: lifetimeOf(pub).until })),
+        replace,
+      );
       const fresh = onServer.slice(-made.length);
       made.forEach((pair, i) => {
         const id = fresh[i];
@@ -599,14 +714,24 @@ export class SecretEngine {
           ]);
       });
     }
-    // Private parts of KeyPackages someone claimed are kept a while for their welcome.
+    if (puts.length) await this.store.write(puts);
+    // The private part of a KeyPackage that is off the server is kept while someone who claimed it
+    // may still make a welcome with it, and while one waits.
     const listed = new Set(onServer);
-    const stale = (await this.store.list<KeyPackageRecord>("kp/"))
+    const over = [...held]
       .filter(
-        ([key, record]) => !listed.has(key.slice(3)) && record.at < this.now() - CLAIMED_KEPT_MS,
+        ([key, record]) =>
+          !listed.has(key.slice(3)) && lifetimeOf(record.pub).until + CLOCK_SLACK_MS < this.now(),
       )
       .map(([key]) => key);
-    if (puts.length || stale.length) await this.store.write(puts, stale);
+    if (!over.length) return;
+    const waiting = new Set(
+      (await this.api.listWelcomes(device.id)).map((welcome) => K.keyPackage(welcome.keyPackageId)),
+    );
+    await this.store.write(
+      [],
+      over.filter((key) => !waiting.has(key)),
+    );
   }
 
   // ───────────── MLS context ─────────────
@@ -618,48 +743,77 @@ export class SecretEngine {
    */
   private async group(conversationId: string): Promise<ServerGroup> {
     const group = await this.api.getGroup(conversationId);
-    const learnt = await Promise.all(
-      group.devices.map((device) => this.store.get<KnownKey>(K.key(device.deviceId))),
-    );
-    const fresh = group.devices.filter((_, i) => !learnt[i]);
-    if (fresh.length)
-      await this.store.write(
-        fresh.map((device) => [
-          K.key(device.deviceId),
-          { userId: device.userId, key: device.signatureKey },
-        ]),
-      );
+    const known = await this.learn(group.devices);
     return {
       ...group,
-      devices: group.devices.map((device, i) => {
-        const known = learnt[i];
-        return known ? { ...device, userId: known.userId, signatureKey: known.key } : device;
+      devices: group.devices.map((device) => {
+        const first = known.get(device.deviceId);
+        return first ? { ...device, userId: first.userId, signatureKey: first.key } : device;
       }),
     };
   }
 
+  /** Keeps what the server says about devices, unless it said something before; what holds for each. */
+  private async learn(devices: DeviceKey[]): Promise<Map<string, KnownKey>> {
+    const known = new Map<string, KnownKey>();
+    const fresh: Array<[string, KnownKey]> = [];
+    for (const { deviceId, userId, signatureKey } of devices) {
+      const first = await this.store.get<KnownKey>(K.key(deviceId));
+      const key = first ?? { userId, key: signatureKey };
+      if (!first) fresh.push([K.key(deviceId), key]);
+      known.set(deviceId, key);
+    }
+    if (fresh.length) await this.store.write(fresh);
+    return known;
+  }
+
+  /** Whose these devices are; the server is asked about those this device never heard of, which may be gone by now. */
+  private async keysOf(
+    conversationId: string,
+    deviceIds: string[],
+  ): Promise<Map<string, KnownKey>> {
+    const known = new Map<string, KnownKey>();
+    for (const id of deviceIds) {
+      const key = await this.store.get<KnownKey>(K.key(id));
+      if (key) known.set(id, key);
+    }
+    const unheard = [...new Set(deviceIds)].filter((id) => !known.has(id));
+    if (!unheard.length) return known;
+    let listed: DeviceKey[];
+    try {
+      listed = await this.api.listDeviceKeys(conversationId, unheard);
+    } catch (error) {
+      throw new Unanswered(error);
+    }
+    return new Map([...known, ...(await this.learn(listed))]);
+  }
+
   /**
-   * The authentication service: a member's credential names one of the
-   * talk's two people and one of their devices, with the signature key the
-   * server published for it (devices already gone are checked by person only).
+   * The authentication service of RFC 9420, section 5.3.1, which the library asks about every leaf
+   * that comes in: a KeyPackage to add, a commit's adds and its committer's new leaf, the whole tree
+   * when joining. A credential holds when it names one of the talk's two people and a device of
+   * theirs, present or gone, and the leaf has the signature key the server named for that device
+   * first. One device has one key, so no leaf can turn into another device's either.
    */
-  private async context(members: Set<string>): Promise<mls.MlsContext> {
-    const known = new Map(
-      (await this.store.list<KnownKey>("keys/")).map(([key, value]) => [key.slice(5), value]),
-    );
+  private context(conversationId: string, members: Set<string>): mls.MlsContext {
     const authService: mls.AuthenticationService = {
       batchSize: 32,
-      async validateCredentialBatch(batches) {
-        for (const item of batches.flat()) {
-          const identity = identityOf(item.credential);
-          if (!identity || !members.has(identity.userId))
-            return { kind: "error", error: "credential of someone outside the talk" };
-          const key = known.get(identity.deviceId);
-          if (
-            key &&
-            (key.userId !== identity.userId || !equalBytes(key.key, item.signaturePublicKey))
-          )
-            return { kind: "error", error: "signature key does not match the device" };
+      validateCredentialBatch: async (batches) => {
+        for (const batch of batches) {
+          const leaves = batch.map((item) => ({ item, identity: identityOf(item.credential) }));
+          const keys = await this.keysOf(
+            conversationId,
+            leaves.flatMap(({ identity }) => (identity ? [identity.deviceId] : [])),
+          );
+          for (const { item, identity } of leaves) {
+            if (!identity || !members.has(identity.userId))
+              return { kind: "error", error: "credential of someone outside the talk" };
+            const known = keys.get(identity.deviceId);
+            if (known?.userId !== identity.userId)
+              return { kind: "error", error: "this person never had the device" };
+            if (!equalBytes(known.key, item.signaturePublicKey))
+              return { kind: "error", error: "signature key does not match the device" };
+          }
         }
         return { kind: "ok" };
       },
@@ -729,7 +883,7 @@ export class SecretEngine {
       record,
       state,
       devices,
-      context: await this.context(members),
+      context: this.context(conversationId, members),
       device,
       known,
       commits: [],
@@ -769,6 +923,8 @@ export class SecretEngine {
     device: DeviceRecord,
     state: mls.ClientState,
     epoch: number,
+    leafAt: number,
+    deletes: string[] = [],
   ): Promise<void> {
     const devices = devicesAfter(
       await this.devices(conversationId),
@@ -782,13 +938,14 @@ export class SecretEngine {
       epoch,
       joined: epoch,
       members: devices.now.map((d) => d.deviceId),
+      leafAt,
     };
     await this.store.write(
       [
         [K.group(conversationId), record],
         [K.devices(conversationId), devices],
       ],
-      [K.pending(conversationId)],
+      [K.pending(conversationId), ...deletes],
     );
     this.options.onDevices?.(conversationId, devices);
   }
@@ -809,9 +966,8 @@ export class SecretEngine {
     members: Set<string>,
     device: DeviceRecord,
   ): Promise<boolean> {
-    const welcomes = (await this.api.listWelcomes(device.id)).filter(
-      (welcome) => welcome.conversationId === conversationId,
-    );
+    const waiting = await this.api.listWelcomes(device.id);
+    const welcomes = waiting.filter((welcome) => welcome.conversationId === conversationId);
     let joined = false;
     for (const welcome of welcomes) {
       const keyPackage = await this.store.get<KeyPackageRecord>(K.keyPackage(welcome.keyPackageId));
@@ -823,17 +979,30 @@ export class SecretEngine {
           const priv = mls.decode(mls.privateKeyPackageDecoder, keyPackage.priv);
           if (message?.wireformat === mls.wireformats.mls_welcome && pub && priv)
             state = await mls.joinGroup({
-              context: await this.context(members),
+              context: this.context(conversationId, members),
               welcome: message.welcome,
               keyPackage: pub,
               privateKeys: priv,
             });
-        } catch {
+        } catch (error) {
+          rethrowUnanswered(error);
           state = undefined;
         }
       }
-      if (state) {
-        await this.enter(conversationId, device, state, welcome.epoch);
+      if (state && keyPackage) {
+        const id = welcome.keyPackageId;
+        const lastResort = (await this.api.uploadKeyPackages(device.id, [], false)).includes(id);
+        const usedElsewhere = waiting.some((w) => w !== welcome && w.keyPackageId === id);
+        await this.enter(
+          conversationId,
+          device,
+          state,
+          welcome.epoch,
+          // The key of a last-resort package is not only this group's: the leaf gets one of its own now.
+          lastResort ? 0 : keyPackage.at,
+          // A KeyPackage is used once (RFC 9420, section 16.8).
+          lastResort || usedElsewhere ? [] : [K.keyPackage(id)],
+        );
         joined = true;
       }
       await this.api.deleteWelcome(device.id, conversationId);
@@ -866,12 +1035,8 @@ export class SecretEngine {
     group: ServerGroup,
     device: DeviceRecord,
   ): Promise<void> {
-    const context = await this.context(members);
-    const own = await mls.generateKeyPackageWithKey({
-      credential: this.credential(device),
-      cipherSuite: this.cs,
-      signatureKeyPair: { signKey: device.signKey, publicKey: device.publicKey },
-    });
+    const context = this.context(conversationId, members);
+    const own = await this.makeKeyPackage(device);
     const state = await mls.createGroup({
       context,
       groupId: crypto.getRandomValues(new Uint8Array(16)),
@@ -882,6 +1047,8 @@ export class SecretEngine {
       conversationId,
       device,
       group.devices.filter((d) => d.deviceId !== device.id),
+      state,
+      context,
     );
     await this.commit(
       conversationId,
@@ -896,12 +1063,18 @@ export class SecretEngine {
     );
   }
 
-  /** Takes and checks KeyPackages of devices to add; a device whose package does not match is left out. */
+  /**
+   * Takes and checks KeyPackages of devices to add. A device whose package is not its own, has
+   * expired or is otherwise not valid (RFC 9420, section 10.1) is left out.
+   */
   private async claim(
     conversationId: string,
     device: DeviceRecord,
-    wanted: GroupDevice[],
-  ): Promise<Array<{ claimed: Claimed; keyPackage: mls.KeyPackage }>> {
+    devices: GroupDevice[],
+    state: mls.ClientState,
+    context: mls.MlsContext,
+  ): Promise<Add[]> {
+    const wanted = devices.filter((d) => d.addable);
     if (!wanted.length) return [];
     let claimed: Claimed[];
     try {
@@ -915,26 +1088,35 @@ export class SecretEngine {
       if (reasonOf(error) === "RATE_LIMITED") return [];
       throw error;
     }
-    return claimed.flatMap((item) => {
-      const target = wanted.find((d) => d.deviceId === item.deviceId);
+    const adds: Add[] = [];
+    for (const item of claimed) {
       const keyPackage = mls.decode(mls.keyPackageDecoder, item.keyPackage);
-      if (!target || !keyPackage) return [];
-      const identity = identityOf(keyPackage.leafNode.credential);
-      if (
-        identity?.userId !== target.userId ||
-        identity.deviceId !== target.deviceId ||
-        !equalBytes(keyPackage.leafNode.signaturePublicKey, target.signatureKey)
-      )
-        return [];
-      return [{ claimed: item, keyPackage }];
-    });
+      if (!keyPackage || !wanted.some((d) => d.deviceId === item.deviceId)) continue;
+      if (identityOf(keyPackage.leafNode.credential)?.deviceId !== item.deviceId) continue;
+      try {
+        const proposal = await mls.processKeyPackage({
+          context: { ...context, clientConfig: addingConfig },
+          state,
+          keyPackage,
+        });
+        adds.push({ claimed: item, proposal });
+      } catch (error) {
+        rethrowUnanswered(error);
+      }
+    }
+    return adds;
   }
 
   /**
    * Hands a commit to the server. The state it leads to is kept as pending
-   * first, so a device that reloads between the server's answer and its own
-   * write still recognizes the commit as its own. Returns the new state, or
-   * `undefined` when another commit came first.
+   * first, so a device that reloads before its own write, or never gets the
+   * server's answer, still recognizes the commit as its own when it reads it
+   * (`nextCommit`). Returns the new state, or `undefined` when another commit
+   * came first.
+   *
+   * Every commit carries a path, also one that only adds: this device's leaf
+   * and the nodes above it get new keys, which heals the talk at once if the
+   * old ones were known to someone (RFC 9420, sections 12.4 and 16.6).
    */
   private async commit(
     conversationId: string,
@@ -944,22 +1126,23 @@ export class SecretEngine {
     state: mls.ClientState,
     context: mls.MlsContext,
     removes: number[],
-    adds: Array<{ claimed: Claimed; keyPackage: mls.KeyPackage }>,
+    adds: Add[],
     fresh: boolean,
-  ): Promise<{ state: mls.ClientState; epoch: number; members: string[] } | undefined> {
+  ): Promise<
+    { state: mls.ClientState; epoch: number; members: string[]; leafAt: number } | undefined
+  > {
     const result = await mls.createCommit({
       context,
       state,
       ratchetTreeExtension: true,
+      // Asks for a path where the proposals alone need none.
+      leafNodePatch: {},
       extraProposals: [
         ...removes.map((removed) => ({
           proposalType: mls.defaultProposalTypes.remove,
           remove: { removed },
         })),
-        ...adds.map(({ keyPackage }) => ({
-          proposalType: mls.defaultProposalTypes.add,
-          add: { keyPackage },
-        })),
+        ...adds.map(({ proposal }) => proposal),
       ],
     });
     const memberIds = leavesOf(result.newState).map((leaf) => leaf.deviceId);
@@ -979,23 +1162,28 @@ export class SecretEngine {
       : [];
     const pending: PendingRecord = {
       epoch,
+      commit: envelope,
       state: encodeState(result.newState),
       members: memberIds,
+      at: this.now(),
     };
     await this.store.write([[K.pending(conversationId), pending]]);
     let next: number;
     try {
       next = await this.api.commit(conversationId, device.id, epoch, envelope, welcomes);
     } catch (error) {
-      await this.store.write([], [K.pending(conversationId)]);
       if (reasonOf(error) === "STALE_EPOCH") return undefined;
       throw error;
     }
-    if (fresh) await this.enter(conversationId, device, result.newState, next);
-    return { state: result.newState, epoch: next, members: memberIds };
+    if (fresh) await this.enter(conversationId, device, result.newState, next, pending.at);
+    return { state: result.newState, epoch: next, members: memberIds, leafAt: pending.at };
   }
 
-  /** Adds the server's devices the group lacks and removes those it no longer has. */
+  /**
+   * Adds the server's devices the group lacks, removes those it no longer has, and gives this
+   * device's leaf new keys when it is time. Each device does that for its own leaf, whenever it is
+   * there: one that is away holds nobody up, and reads these commits like any other when it is back.
+   */
   private async reconcile(live: Live, group: ServerGroup): Promise<"done" | "stale"> {
     const leaves = leavesOf(live.state);
     const wanted = new Set(group.devices.map((d) => d.deviceId));
@@ -1006,23 +1194,40 @@ export class SecretEngine {
     const missing = group.devices.filter(
       (d) => d.deviceId !== live.device.id && !inTree.has(d.deviceId),
     );
-    const adds = await this.claim(live.conversationId, live.device, missing);
-    if (!removes.length && !adds.length) return "done";
-    const done = await this.commit(
+    const adds = await this.claim(
       live.conversationId,
-      live.record.epoch,
       live.device,
-      "commit",
+      missing,
       live.state,
       live.context,
-      removes,
-      adds,
-      false,
     );
+    const refreshOnly = !removes.length && !adds.length;
+    if (refreshOnly && Math.abs(this.now() - (live.record.leafAt ?? 0)) < REFRESH_MS) return "done";
+    let done: Awaited<ReturnType<SecretEngine["commit"]>>;
+    try {
+      done = await this.commit(
+        live.conversationId,
+        live.record.epoch,
+        live.device,
+        "commit",
+        live.state,
+        live.context,
+        removes,
+        adds,
+        false,
+      );
+    } catch (error) {
+      // The talk works without new keys too (a blocked one takes none): they come with a later sync.
+      if (!refreshOnly || reasonOf(error) === "DEVICE_NOT_FOUND") throw error;
+      if (!(error instanceof SecretApiError))
+        console.error("secret talk: no new keys this time", error);
+      return "done";
+    }
     if (!done) return "stale";
     live.state = done.state;
     live.record.epoch = done.epoch;
     live.record.members = done.members;
+    live.record.leafAt = done.leafAt;
     this.moved(live);
     live.deletes.push(K.pending(live.conversationId));
     await this.flush(live);
@@ -1145,10 +1350,17 @@ export class SecretEngine {
     if (!entry || entry.epoch !== live.record.epoch) return this.leave(live);
     const envelope = decodeEnvelope(entry.commit);
     const pending = await this.store.get<PendingRecord>(K.pending(live.conversationId));
-    if (envelope && envelope.committer === live.device.id && pending?.epoch === entry.epoch) {
+    // Its fate is known now: it is this commit, or another one came first.
+    if (pending) live.deletes.push(K.pending(live.conversationId));
+    if (
+      envelope &&
+      pending?.epoch === entry.epoch &&
+      pending.commit &&
+      equalBytes(pending.commit, entry.commit)
+    ) {
       live.state = decodeState(pending.state);
       live.record.members = pending.members;
-      live.deletes.push(K.pending(live.conversationId));
+      live.record.leafAt = pending.at;
     } else if (!envelope || envelope.kind === "restart" || envelope.committer === live.device.id) {
       return this.leave(live);
     } else {
@@ -1169,7 +1381,9 @@ export class SecretEngine {
           return this.leave(live);
         live.state = result.newState;
         live.record.members = envelope.members;
-      } catch {
+      } catch (error) {
+        rethrowUnanswered(error);
+        // Also a commit that brings in a leaf that is nobody's device: this device takes no part in that.
         return this.leave(live);
       }
     }
@@ -1201,7 +1415,7 @@ export class SecretEngine {
         record = await this.store.get<GroupRecord>(K.group(conversationId));
       }
       if (!record) throw new SecretApiError("SECRET_TALK_NOT_READY");
-      const context = await this.context(members);
+      const context = this.context(conversationId, members);
       const created = await mls.createApplicationMessage({
         context,
         state: decodeState(record.state),

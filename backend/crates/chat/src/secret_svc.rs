@@ -3,7 +3,10 @@ use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use tokuly_core::prelude::*;
 use tokuly_proto::chat::*;
 
-use crate::{Chat, secret::WelcomeIn};
+use crate::{
+    Chat,
+    secret::{KeyPackageIn, WelcomeIn, key_package_invalid},
+};
 
 /// The caller, who must be signed in with a session: a device belongs to a
 /// session, and an API token has none.
@@ -65,8 +68,16 @@ impl SecretTalkService for Chat {
     ) -> ServiceResult<UploadKeyPackagesResponse> {
         handle(async {
             let auth = session(&ctx)?;
-            let packages: Vec<Vec<u8>> = request.key_packages.iter().map(|package| package.to_vec()).collect();
-            let ids = self.upload_key_packages(auth, parse_id(request.device_id)?, &packages).await?;
+            let req = request.to_owned_message();
+            let packages = req
+                .key_packages
+                .into_iter()
+                .map(|new| {
+                    let expires_at = from_ts(new.expires_at.as_option().ok_or_else(key_package_invalid)?);
+                    Ok(KeyPackageIn { data: new.key_package, expires_at })
+                })
+                .collect::<AppResult<Vec<KeyPackageIn>>>()?;
+            let ids = self.upload_key_packages(auth, parse_id(&req.device_id)?, &packages, req.replace).await?;
             ok(UploadKeyPackagesResponse {
                 key_package_ids: ids.iter().map(Uuid::to_string).collect(),
                 ..Default::default()
@@ -93,10 +104,36 @@ impl SecretTalkService for Chat {
                         user_id: device.user_id.to_string(),
                         signature_key: device.signature_key,
                         created_at: ts(device.created_at),
+                        addable: device.addable,
                         ..Default::default()
                     })
                     .collect(),
                 open: group.open,
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
+    async fn list_device_keys(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListDeviceKeysRequest>,
+    ) -> ServiceResult<ListDeviceKeysResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            let devices = request.device_ids.iter().map(|id| parse_id(id)).collect::<AppResult<Vec<Uuid>>>()?;
+            let keys = self.list_device_keys(auth.user_id, parse_id(request.conversation_id)?, &devices).await?;
+            ok(ListDeviceKeysResponse {
+                keys: keys
+                    .into_iter()
+                    .map(|key| DeviceKey {
+                        device_id: key.device_id.to_string(),
+                        user_id: key.user_id.to_string(),
+                        signature_key: key.signature_key,
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
         })

@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import * as mls from "ts-mls";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type Claimed,
+  decodeEnvelope,
+  encodeEnvelope,
   type MessagePage,
+  type NewKeyPackage,
   type Plain,
   type SecretApi,
   SecretApiError,
@@ -15,7 +19,11 @@ import { MemoryStore } from "./store";
 /** The delivery service as the server runs it, in memory, with its rules. */
 class FakeServer {
   private devices = new Map<string, { userId: string; session: string; key: Uint8Array }>();
-  private keyPackages = new Map<string, Array<{ id: string; data: Uint8Array }>>();
+  /** Of every device there was. */
+  private keys = new Map<string, { userId: string; key: Uint8Array }>();
+  private keyPackages = new Map<string, Array<{ id: string } & NewKeyPackage>>();
+  /** A server that hands out KeyPackages also after their end. */
+  servesExpired = false;
   private groups = new Map<string, { epoch: number; users: [string, string]; open: boolean }>();
   private commits = new Map<string, Array<{ epoch: number; commit: Uint8Array }>>();
   private welcomes = new Map<string, WelcomeIn>();
@@ -60,11 +68,11 @@ class FakeServer {
   }
 
   /** KeyPackages in place of the ones a device published itself. */
-  replacePackages(deviceId: string, packages: Uint8Array[]): string[] {
+  replacePackages(deviceId: string, packages: NewKeyPackage[]): string[] {
     if (packages.length)
       this.keyPackages.set(
         deviceId,
-        packages.map((data) => ({ id: this.id(), data })),
+        packages.map((made) => ({ id: this.id(), ...made })),
       );
     return packages.length ? (this.keyPackages.get(deviceId) ?? []).map((kp) => kp.id) : [];
   }
@@ -72,6 +80,23 @@ class FakeServer {
   /** The server names another key for a device than it did before. */
   swapKey(userId: string, key: Uint8Array): void {
     for (const device of this.devices.values()) if (device.userId === userId) device.key = key;
+  }
+
+  /** The device's KeyPackages that can still be used. */
+  usable(deviceId: string) {
+    const held = this.keyPackages.get(deviceId) ?? [];
+    return this.servesExpired ? held : held.filter((kp) => kp.expiresAt > Date.now());
+  }
+
+  /** The others were claimed: only the last-resort one is left. */
+  keepLast(deviceId: string): string | undefined {
+    const left = this.usable(deviceId).slice(-1);
+    this.keyPackages.set(deviceId, left);
+    return left[0]?.id;
+  }
+
+  deviceOf(session: string): string {
+    return [...this.devices].find(([, d]) => d.session === session)?.[0] ?? "";
   }
 
   serverMessages(conversationId: string): WireMessage[] {
@@ -94,7 +119,12 @@ class FakeServer {
     const group = this.groups.get(conversationId);
     return [...this.devices.entries()]
       .filter(([, d]) => group?.users.includes(d.userId))
-      .map(([deviceId, d]) => ({ deviceId, userId: d.userId, signatureKey: d.key }));
+      .map(([deviceId, d]) => ({
+        deviceId,
+        userId: d.userId,
+        signatureKey: d.key,
+        addable: this.usable(deviceId).length > 0,
+      }));
   }
 
   /** The API of one signed-in session. */
@@ -104,21 +134,32 @@ class FakeServer {
         this.signOut(session);
         const id = this.id();
         this.devices.set(id, { userId, session, key: signatureKey });
+        this.keys.set(id, { userId, key: signatureKey });
         return id;
       },
       listDevices: async () =>
         [...this.devices.entries()].filter(([, d]) => d.userId === userId).map(([id]) => id),
-      uploadKeyPackages: async (deviceId, packages) => {
+      uploadKeyPackages: async (deviceId, packages, replace) => {
         this.own(userId, deviceId);
-        const held = this.keyPackages.get(deviceId) ?? [];
+        const held = replace ? [] : this.usable(deviceId);
         if (held.length + packages.length > 20) throw new SecretApiError("TOO_MANY_KEY_PACKAGES");
-        for (const data of packages) held.push({ id: this.id(), data });
+        for (const made of packages) held.push({ id: this.id(), ...made });
         this.keyPackages.set(deviceId, held);
         return held.map((kp) => kp.id);
       },
       getGroup: async (conversationId) => {
         const group = this.group(conversationId, userId);
         return { epoch: group.epoch, open: group.open, devices: this.groupDevices(conversationId) };
+      },
+      listDeviceKeys: async (conversationId, deviceIds) => {
+        const { users } = this.group(conversationId, userId);
+        if (deviceIds.some((id) => id.length !== 36)) throw new SecretApiError("INVALID_ID");
+        return deviceIds.flatMap((deviceId) => {
+          const known = this.keys.get(deviceId);
+          return known && users.includes(known.userId)
+            ? [{ deviceId, userId: known.userId, signatureKey: known.key }]
+            : [];
+        });
       },
       claimKeyPackages: async (conversationId, deviceId, deviceIds) => {
         const group = this.group(conversationId, userId);
@@ -131,10 +172,11 @@ class FakeServer {
         const out: Claimed[] = [];
         for (const target of deviceIds) {
           if (target === deviceId || !allowed.has(target)) continue;
-          const held = this.keyPackages.get(target) ?? [];
+          const held = this.usable(target);
           // The last one is handed out without being used up.
           const kp = held.length > 1 ? held.shift() : held[0];
-          if (kp) out.push({ deviceId: target, keyPackageId: kp.id, keyPackage: kp.data });
+          this.keyPackages.set(target, held);
+          if (kp) out.push({ deviceId: target, keyPackageId: kp.id, keyPackage: kp.keyPackage });
         }
         return out;
       },
@@ -511,10 +553,10 @@ describe("secret talk engine", () => {
     // Creating the group took one; 18 more are used up, then the last one comes again and again.
     expect(ids.length).toBe(29);
     expect(new Set(ids).size).toBe(19);
-    expect((await bobApi.uploadKeyPackages(bobDevice as string, [])).length).toBe(1);
+    expect((await bobApi.uploadKeyPackages(bobDevice as string, [], false)).length).toBe(1);
     // Bob's device tops its KeyPackages up again.
     await bob.engine.prepare();
-    expect((await bobApi.uploadKeyPackages(bobDevice as string, [])).length).toBe(20);
+    expect((await bobApi.uploadKeyPackages(bobDevice as string, [], false)).length).toBe(20);
   });
 
   it("forgets an unsent message and marks what it cannot read", async () => {
@@ -722,5 +764,391 @@ describe("secret talk engine", () => {
     server.accept(talk);
     expect(await sync(alice)).toBe("ready");
     expect((await alice.engine.devices(talk))?.now.map((d) => d.userId)).toEqual([ALICE]);
+  });
+});
+
+const DAY = 24 * 3600 * 1000;
+
+/** The keys of a client's group, as the library holds them. */
+async function groupOf(c: Client): Promise<mls.ClientState> {
+  const record = await c.store.get<{ state: Uint8Array }>(`group/${c.conversationId}`);
+  const state = record && mls.decode(mls.clientStateDecoder, record.state);
+  if (!state) throw new Error("not in the group");
+  return state;
+}
+
+const privateKeysOf = async (c: Client) =>
+  Object.values((await groupOf(c)).privatePath.privateKeys).map((key) => key.toString());
+
+/** An API in which one call goes wrong as `make` says, until `mend`. */
+function broken<K extends keyof SecretApi>(
+  api: SecretApi,
+  name: K,
+  make: (work: SecretApi[K]) => SecretApi[K],
+) {
+  const right = api[name];
+  api[name] = make(right.bind(api) as SecretApi[K]);
+  return () => {
+    api[name] = right;
+  };
+}
+
+describe("what RFC 9420 leaves to the application", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const pass = (days: number) => vi.setSystemTime(Date.now() + days * DAY);
+
+  /** A talk of two devices (more with `phone`), all in the group; `apis` are what the engines call. */
+  async function talking(...sessions: Array<[string, string]>) {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const clients: Client[] = [];
+    const apis: SecretApi[] = [];
+    for (const [userId, session] of sessions) {
+      const api = server.session(userId, session);
+      const store = new MemoryStore();
+      const engine = await SecretEngine.create({ api, store, userId });
+      await engine.prepare();
+      apis.push(api);
+      clients.push({ engine, store, members: [ALICE, BOB], conversationId: talk });
+    }
+    for (const c of clients) expect(await sync(c)).toBe("ready");
+    return { server, talk, clients, apis };
+  }
+
+  describe("key refresh", () => {
+    it("gives a device's leaf new keys once a week, and says nothing about it", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const epoch = server.epoch(talk);
+      pass(6);
+      await sync(alice);
+      await sync(bob);
+      expect(server.epoch(talk)).toBe(epoch);
+
+      const before = await privateKeysOf(alice);
+      pass(2);
+      expect(await sync(alice)).toBe("ready");
+      expect(server.epoch(talk)).toBe(epoch + 1);
+      const after = await privateKeysOf(alice);
+      // Nothing a copy of the old state held opens what comes now.
+      expect(after.filter((key) => before.includes(key))).toEqual([]);
+      await sync(alice);
+      expect(server.epoch(talk)).toBe(epoch + 1);
+
+      // Bob's leaf is Bob's to refresh, on top of Alice's commit.
+      expect(await sync(bob)).toBe("ready");
+      expect(server.epoch(talk)).toBe(epoch + 2);
+      await say(alice, "hi");
+      await sync(bob);
+      await say(bob, "hi yourself");
+      await sync(alice);
+      expect(await texts(alice)).toEqual(["hi", "hi yourself"]);
+      expect(await texts(bob)).toEqual(["hi", "hi yourself"]);
+      for (const c of clients) expect((await c.engine.devices(talk))?.changes).toEqual([]);
+    });
+
+    it("refreshes the leaf also with a commit that adds a device", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice] = clients as [Client];
+      const before = await privateKeysOf(alice);
+      const phone = await client(server, BOB, "b2", talk);
+      await phone.engine.prepare();
+      await sync(alice);
+      const after = await privateKeysOf(alice);
+      expect(after.filter((key) => before.includes(key))).toEqual([]);
+      expect(await sync(phone)).toBe("ready");
+      await say(phone, "here");
+      await sync(alice);
+      expect(await texts(alice)).toEqual(["here"]);
+    });
+
+    it("does so also while the friend has no device yet", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"]);
+      const [alice] = clients as [Client];
+      pass(8);
+      expect(await sync(alice)).toBe("ready");
+      expect(server.epoch(talk)).toBe(2);
+      const bob = await client(server, BOB, "b1", talk);
+      await bob.engine.prepare();
+      await sync(alice);
+      expect(await sync(bob)).toBe("ready");
+      await say(bob, "hello");
+      await sync(alice);
+      expect(await texts(alice)).toEqual(["hello"]);
+    });
+
+    it("strands no device that was away over many refreshes", async () => {
+      const { server, talk, clients } = await talking(
+        [ALICE, "a1"],
+        [ALICE, "a2"],
+        [BOB, "b1"],
+        [BOB, "b2"],
+      );
+      const [alice, alicePhone, bob, away] = clients as [Client, Client, Client, Client];
+      const there = [alice, alicePhone, bob];
+      for (const c of clients) await sync(c);
+      const epoch = server.epoch(talk);
+      const said: string[] = [];
+      for (let week = 0; week < 8; week++) {
+        pass(8);
+        for (const [i, c] of there.entries()) {
+          said.push(`week ${week}, from ${i}`);
+          await say(c, said.at(-1) as string);
+          for (const reader of there) expect(await sync(reader)).toBe("ready");
+        }
+      }
+      // Each of the three refreshed every week, though the fourth was away.
+      expect(server.epoch(talk)).toBe(epoch + 8 * 3);
+
+      expect(await sync(away)).toBe("ready");
+      expect(await texts(away)).toEqual(said);
+      expect((await away.engine.devices(talk))?.changes).toEqual([]);
+      // It was never put out of the group, and gives itself new keys now.
+      expect(server.epoch(talk)).toBe(epoch + 8 * 3 + 1);
+      await say(away, "back");
+      for (const c of there) {
+        await sync(c);
+        expect(await texts(c)).toEqual([...said, "back"]);
+      }
+    });
+
+    it("comes later when the server takes no commit, and the talk goes on", async () => {
+      const { server, talk, clients, apis } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const epoch = server.epoch(talk);
+      pass(8);
+      const mend = broken(apis[0] as SecretApi, "commit", () => async () => {
+        throw new SecretApiError("RATE_LIMITED");
+      });
+      expect(await sync(alice)).toBe("ready");
+      await say(alice, "still fine");
+      mend();
+      expect(await sync(alice)).toBe("ready");
+      expect(server.epoch(talk)).toBe(epoch + 1);
+      await sync(bob);
+      expect(await texts(bob)).toEqual(["still fine"]);
+    });
+
+    it("knows its own commit when the server's answer got lost", async () => {
+      const { server, talk, clients, apis } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      await say(bob, "unread");
+      const epoch = server.epoch(talk);
+      pass(8);
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const mend = broken(apis[0] as SecretApi, "commit", (commit) => async (...args) => {
+        await commit(...args);
+        throw new Error("the network went away");
+      });
+      expect(await sync(alice)).toBe("ready");
+      expect(error).toHaveBeenCalledOnce();
+      error.mockRestore();
+      mend();
+      expect(server.epoch(talk)).toBe(epoch + 1);
+      expect(await sync(alice)).toBe("ready");
+      // It went on from there: no new group, and no second refresh.
+      expect(server.epoch(talk)).toBe(epoch + 1);
+      await say(alice, "still me");
+      await sync(bob);
+      expect(await texts(bob)).toEqual(["unread", "still me"]);
+      expect(await texts(alice)).toEqual(["unread", "still me"]);
+    });
+  });
+
+  describe("lifetime of KeyPackages", () => {
+    const listed = (server: FakeServer, session: string) =>
+      server.usable(server.deviceOf(session)).map((kp) => kp.id);
+
+    it("replaces them after a month, the last one included, and drops the old keys at their end", async () => {
+      const { server, clients } = await talking([ALICE, "a1"]);
+      const [alice] = clients as [Client];
+      const first = listed(server, "a1");
+      expect(first).toHaveLength(20);
+      pass(28);
+      await alice.engine.prepare();
+      expect(listed(server, "a1")).toEqual(first);
+      pass(3);
+      await alice.engine.prepare();
+      const second = listed(server, "a1");
+      expect(second).toHaveLength(20);
+      expect(second.filter((id) => first.includes(id))).toEqual([]);
+      // Somebody may have claimed an old one just before.
+      const held = async () => (await alice.store.list("kp/")).map(([key]) => key.slice(3)).sort();
+      expect(await held()).toEqual([...first, ...second].sort());
+      pass(61);
+      await alice.engine.prepare();
+      expect(await held()).toEqual(expect.not.arrayContaining(first));
+    });
+
+    it("replaces those whose private part it lost", async () => {
+      const { server, clients } = await talking([ALICE, "a1"]);
+      const [alice] = clients as [Client];
+      const first = listed(server, "a1");
+      await alice.store.write([], [`kp/${first[3]}`]);
+      await alice.engine.prepare();
+      expect(listed(server, "a1").filter((id) => first.includes(id))).toEqual([]);
+    });
+
+    it.each([
+      ["the server keeps back", false],
+      ["the server hands out all the same", true],
+    ])("adds nobody by an expired one that %s, and the others go on", async (_, servesExpired) => {
+      const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      // A phone that registered and was never opened again.
+      const phone = await client(server, BOB, "b2", talk);
+      await phone.engine.prepare();
+      pass(91);
+      server.servesExpired = servesExpired;
+      const laptop = await client(server, BOB, "b3", talk);
+      await laptop.engine.prepare();
+      expect(await sync(alice)).toBe("ready");
+      expect(await sync(bob)).toBe("ready");
+      expect(await sync(laptop)).toBe("ready");
+      const inGroup = async () =>
+        (await alice.engine.devices(talk))?.now.map((d) => d.deviceId).sort();
+      const without = ["a1", "b1", "b3"].map((s) => server.deviceOf(s)).sort();
+      expect(await inGroup()).toEqual(without);
+
+      // It is opened again: new KeyPackages by itself, and the next device to look adds it.
+      await phone.engine.prepare();
+      expect(await sync(phone)).toBe("waiting");
+      await sync(alice);
+      expect(await sync(phone)).toBe("ready");
+      expect(await inGroup()).toEqual([...without, server.deviceOf("b2")].sort());
+    });
+
+    it("joins by a welcome that waited for longer than the KeyPackage lasted", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"]);
+      const [alice] = clients as [Client];
+      const bob = await client(server, BOB, "b1", talk);
+      await bob.engine.prepare();
+      await sync(alice);
+      await say(alice, "are you there?");
+      pass(95);
+      await bob.engine.prepare();
+      expect(await sync(bob)).toBe("ready");
+      expect(await texts(bob)).toEqual(["are you there?"]);
+      expect((await alice.engine.devices(talk))?.now).toHaveLength(2);
+      expect((await bob.engine.devices(talk))?.now).toHaveLength(2);
+    });
+
+    it("uses a KeyPackage's private part once, and leaves a last-resort one's key at once", async () => {
+      const { server, talk, clients } = await talking([ALICE, "a1"]);
+      const [alice] = clients as [Client];
+      const bob = await client(server, BOB, "b1", talk);
+      await bob.engine.prepare();
+      const [used] = listed(server, "b1");
+      await sync(alice);
+      const epoch = server.epoch(talk);
+      await sync(bob);
+      expect(await bob.store.get(`kp/${used}`)).toBeUndefined();
+      expect(server.epoch(talk)).toBe(epoch);
+
+      const phone = await client(server, BOB, "b2", talk);
+      await phone.engine.prepare();
+      const last = server.keepLast(server.deviceOf("b2"));
+      await sync(alice);
+      const added = server.epoch(talk);
+      expect(await sync(phone)).toBe("ready");
+      expect(server.epoch(talk)).toBe(added + 1);
+      expect(await phone.store.get(`kp/${last}`)).toBeDefined();
+    });
+  });
+
+  describe("the credential check", () => {
+    /** Bob's own client puts a leaf into the group that says it is `userId`'s `deviceId`, with a key of Bob's making. */
+    async function slipIn(server: FakeServer, bob: Client, userId: string, deviceId: string) {
+      const cs = await mls.getCiphersuiteImpl("MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519");
+      const made = await mls.generateKeyPackage({
+        credential: {
+          credentialType: mls.defaultCredentialTypes.basic,
+          identity: new TextEncoder().encode(`${userId}:${deviceId}`),
+        },
+        cipherSuite: cs,
+      });
+      const state = await groupOf(bob);
+      const result = await mls.createCommit({
+        context: { cipherSuite: cs, authService: mls.unsafeTestingAuthenticationService },
+        state,
+        ratchetTreeExtension: true,
+        extraProposals: [
+          {
+            proposalType: mls.defaultProposalTypes.add,
+            add: { keyPackage: made.publicPackage },
+          },
+        ],
+      });
+      const api = server.session(BOB, "b1");
+      const own = server.deviceOf("b1");
+      const epoch = server.epoch(bob.conversationId);
+      const last = (await api.listCommits(bob.conversationId, epoch - 1))[0]?.commit;
+      await api.commit(
+        bob.conversationId,
+        own,
+        epoch,
+        encodeEnvelope({
+          kind: "commit",
+          committer: own,
+          members: decodeEnvelope(last as Uint8Array)?.members ?? [],
+          mls: mls.encode(mls.mlsMessageEncoder, result.commit),
+        }),
+        [],
+      );
+    }
+
+    it.each([
+      ["that never was", "0c000000-0000-4000-8000-00000000000c"],
+      ["with a name that is no id", "phone"],
+    ])("takes no leaf in the other person's name for a device %s", async (_, deviceId) => {
+      const { server, talk, clients } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      await say(bob, "read before");
+      await sync(alice);
+      await slipIn(server, bob, ALICE, deviceId);
+      expect(await sync(alice)).toBe("ready");
+      const now = (await alice.engine.devices(talk))?.now.map((d) => d.deviceId);
+      expect(now?.sort()).toEqual([server.deviceOf("a1"), server.deviceOf("b1")].sort());
+      // It was not even in for the moment until somebody takes it out.
+      expect((await alice.engine.devices(talk))?.changes).toEqual([]);
+      expect(await texts(alice)).toEqual(["read before"]);
+      await sync(bob);
+      await say(bob, "after");
+      await sync(alice);
+      expect(await texts(alice)).toEqual(["read before", "after"]);
+    });
+
+    it("reads commits about devices that came and went while it was away", async () => {
+      const { server, talk, clients, apis } = await talking([ALICE, "a1"], [BOB, "b1"]);
+      const [alice, bob] = clients as [Client, Client];
+      const phone = await client(server, ALICE, "a2", talk);
+      await phone.engine.prepare();
+      await sync(alice);
+      await sync(phone);
+      await say(phone, "from a phone you never heard of");
+      server.signOut("a2");
+      await sync(alice);
+      await say(alice, "it is gone");
+      const epoch = server.epoch(talk);
+
+      // Without an answer about the phone nothing is decided: it is asked again.
+      const mend = broken(apis[1] as SecretApi, "listDeviceKeys", () => async () => {
+        throw new Error("the network went away");
+      });
+      await expect(sync(bob)).rejects.toThrow("the network went away");
+      mend();
+      expect(await sync(bob)).toBe("ready");
+      expect(await texts(bob)).toEqual(["from a phone you never heard of", "it is gone"]);
+      expect(server.epoch(talk)).toBe(epoch);
+      expect((await bob.engine.devices(talk))?.changes.map((x) => [x.change, x.userId])).toEqual([
+        ["joined", ALICE],
+        ["left", ALICE],
+      ]);
+    });
   });
 });

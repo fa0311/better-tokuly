@@ -342,6 +342,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListDevices", Session, SignedIn),
         ("UploadKeyPackages", Session, SignedIn),
         ("GetGroup", Session, SignedIn),
+        ("ListDeviceKeys", Session, SignedIn),
         ("ClaimKeyPackages", Session, SignedIn),
         ("Commit", Session, SignedIn),
         ("ReportEpoch", Session, SignedIn),
