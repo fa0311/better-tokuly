@@ -26,10 +26,11 @@ writing assistant and Tokuly Bot.
     messages, not who made it. So the picture counts as open content from the first link on
     ([screening](media.md#screening)): one that may not be shown to everyone refuses the link, and a new picture is
     refused while a link works.
-  - Every refusal is one answer, `INVITE_INVALID`, so that a link tells nothing about the group or its people: an
-    unknown, ended or used-up code, a full group, a block with a manager or with the invite's creator, a removal, or
-    the reach policy (`Action::JoinGroup`), which asks each member's own setting `group_joins_from` (everyone, or
-    friends of friends). A block with an ordinary member refuses nothing, as when a
+  - A full group says so (`TOO_MANY_MEMBERS`, or `TOO_MANY_JOIN_REQUESTS` when too many wait for approval), and so
+    does a removal (`REMOVED_FROM_GROUP`). `INVITE_INVALID` is the one answer for an unknown, ended or used-up code, a
+    block with a manager or with the invite's creator, or the reach policy (`Action::JoinGroup`), which asks each
+    member's own setting `group_joins_from` (everyone, or friends of friends). A block with an ordinary member refuses
+    nothing, as when a
     friend adds someone. A bot counts as its owner; Tokuly Bot does not count.
   - With `join_approval` people wait until a manager lets them in; the wait holds one use, given back when it ends.
     Declining is silent: the page says "waiting" to whoever asked, also once the link has ended, and withdrawing
@@ -94,7 +95,7 @@ writing assistant and Tokuly Bot.
     cannot be taken back, and the setting says so.
   - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
     its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
-    that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
+    that the erasing waits for (`SubjectResolver::lock_for_report`): so either the report has everything, however late a
     case is opened, or the reporter is told that the message is gone. Nobody reads it in that time, staff included. What
     staff see: [admin](admin.md#behaviour).
   - Clients take it out of what they hold by themselves, also offline and from the copy on the device
@@ -220,9 +221,18 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   device catches up and tries again) and a message only in the current epoch, so every device sees one sequence
   of commits and reads messages in epoch order. Any member device adds the devices the group lacks and removes
   the ones that are gone; when two race, the server's order picks one.
+- **How long a commit is kept.** Until every signed-in device of the talk is past it: a device says which epoch its
+  stored state is at (`ReportEpoch`, `chat_mls_positions`), and a welcome says it for the device it adds. Commits
+  before the lowest epoch are deleted on the next report or commit, and by the hourly housekeeping when a session
+  ended. A talk keeps 4 MiB of commits at most (a commit is a few KiB), the oldest go first, and the newest always
+  stays, since it names the group's devices. A device whose next commit is gone joins the group anew, like one without
+  state: what it had read stays, what was sent while it was away is not readable there.
 - **Content.** Text, stamps, replies, edits, reactions and unsending. Replies, stamps and edits travel inside the
   ciphertext; edits and reactions are messages of their own marked `control` (no unread count, no notification);
-  unsending is `DeleteMessage`, which drops the ciphertext. Plain messages, server reactions, pins, forwards,
+  unsending is `DeleteMessage`, which drops the ciphertext and numbers the unsending (`chat_mls_unsent`). A device
+  drops what an unsent message said, and the edits of it, when it hears of it; one that was away asks first, whenever
+  it brings the talk up to date, for what was unsent after the last number it knows (`ListUnsent`), so also a message
+  it read long before goes, and no reply quotes it. Plain messages, server reactions, pins, forwards,
   search, link previews, calls, POV requests, the AI assistant and Tokuly Bot are refused (`NOT_IN_SECRET_TALK`).
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
@@ -377,7 +387,7 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Subject `SUBJECT_TYPE_CHAT_MESSAGE` (reports only): resolves for members who can see the message (not from before
   they joined or cleared history, not declined) and for reports also a deleted message while its kept text lives; an
   edited or deleted message reports as its version history. A report holds its uploads from its own transaction on
-  (`hold_for_report`). Owner is the sender; notices resolve nowhere.
+  (`lock_for_report`). Owner is the sender; notices resolve nowhere.
 - Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
   whoever the invite's page would let in. No comments, reactions or reports.
 - Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an

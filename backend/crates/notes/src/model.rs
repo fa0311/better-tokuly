@@ -45,6 +45,18 @@ pub fn draft_holder(draft_id: Uuid) -> String {
     format!("notes:draft:{draft_id}")
 }
 
+/// Holds what a draft took over from the note it was made of ("delete and
+/// redraft"). Readers of that note have seen it, so taken out of the draft it
+/// is over like the note, where an upload of the draft's own can be used again.
+pub fn redraft_holder(draft_id: Uuid) -> String {
+    format!("notes:redraft:{draft_id}")
+}
+
+/// Everything a draft holds.
+pub fn draft_holders(draft_id: Uuid) -> [String; 2] {
+    [draft_holder(draft_id), redraft_holder(draft_id)]
+}
+
 pub fn channel_holder(channel_id: Uuid) -> String {
     format!("notes:channel:{channel_id}")
 }

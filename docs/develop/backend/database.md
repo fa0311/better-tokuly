@@ -18,11 +18,13 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
 - Structured values that mirror API messages (images, for example) are stored as proto JSON in `jsonb`. Give
   tables an `attrs jsonb NOT NULL DEFAULT '{}'` column where per-row extras are likely.
 - Keyset pagination with `Page` (`page.fetch()` rows, `page.finish(&mut rows, key)`).
+- No `NOTIFY` in a transaction that changes something, a trigger's included: such commits wait for each other's flush
+  ([jobs](jobs.md#the-queue)).
 - A multi-step change runs in one transaction (`core.db.begin()`), with its events emitted on the same
   transaction ([events](cross-domain.md#events)). Inside a transaction, read on the transaction, not the
   pool: holding one connection while waiting for another starves the pool under load.
-- Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under a lock while a transaction commits,
-  and a second deferred check could deadlock with it ([keys and order](cross-domain.md#keys-and-order)).
+- Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under locks while a transaction commits,
+  and a second deferred check could deadlock with them ([keys and order](cross-domain.md#keys-and-order)).
 
 ## Migrations
 

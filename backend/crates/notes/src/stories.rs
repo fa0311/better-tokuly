@@ -412,7 +412,7 @@ impl Notes {
         .await?;
         let mut removed = Vec::with_capacity(gone.len());
         for (id, owner_id, story_audience, live) in gone {
-            assets::detach_holder(&mut **tx, &story_holder(id)).await?;
+            assets::detach_holder(tx, &story_holder(id)).await?;
             events::emit(
                 &mut **tx,
                 STORY_DELETED,

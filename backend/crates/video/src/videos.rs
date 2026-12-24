@@ -1273,8 +1273,8 @@ pub async fn delete_in(
             .bind(video.id)
             .fetch_optional(&mut **tx)
             .await?;
-    assets::detach_holder(&mut **tx, &holder(video.id)).await?;
-    assets::detach_holder(&mut **tx, &crate::replace::retired_holder(video.id)).await?;
+    assets::detach_holder(tx, &holder(video.id)).await?;
+    assets::detach_holder(tx, &crate::replace::retired_holder(video.id)).await?;
     sqlx::query("DELETE FROM videos WHERE id = $1").bind(video.id).execute(&mut **tx).await?;
     // Whatever `video` says: it may have been read before the video went
     // public, and removing a document that does not exist costs nothing.

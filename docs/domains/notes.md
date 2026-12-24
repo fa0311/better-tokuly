@@ -95,6 +95,11 @@ Lists, antennas, channels, clips:
 - Clips: a named, public or private collection of notes. Everything a reader gets from a clip is computed from the
   notes that reader may see, so a clip never confirms a note hidden from them. A note goes into a clip only if the
   clipper may see it.
+- The uploads of a deleted note or story leave their public addresses at once
+  ([withdrawn](media.md#withdrawn-assets)), unless a draft or another note shows them: "delete and redraft" stores the
+  draft first, so its pictures stay usable, and at their addresses, for as long as the draft or a note made from it is
+  there. A picture taken out of a draft can be used again, unless it came from the deleted note: that one leaves its
+  address then. So does one of a deleted draft that no note shows.
 - Account deletion deletes the account's lists, antennas, clips and channels; it leaves other people's lists, list
   follows and antennas. Notes others posted in a deleted channel stay, outside any channel.
 

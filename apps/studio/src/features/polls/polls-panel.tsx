@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button, IconButton } from "#/components/button";
 import { Dialog } from "#/components/dialog";
+import { LoadFailed } from "#/components/load-failed";
 import { pollClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -53,7 +54,8 @@ export function PollsPanel({ stream }: { stream: live.Stream }) {
         )}
       </header>
       {open && <PollResult poll={open} canEnd />}
-      {!open && past.length === 0 && !polls.isPending && (
+      {polls.isLoadingError && <LoadFailed query={polls} />}
+      {!open && polls.data?.length === 0 && (
         <p className="text-sm text-ink-soft">{t("poll.emptyBody")}</p>
       )}
       {past.length > 0 && (

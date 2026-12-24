@@ -34,7 +34,7 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
         settle(message.conversationId, message.clientId);
       if (message.kind === chat.MessageKind.POV_REQUEST)
         live.setOpenPov(message.conversationId, message.povRequest);
-      if (message.encrypted) secretMessage(message);
+      if (message.encrypted) secretMessage(message, context.myId);
       break;
     }
     case "messageUpdated": {
@@ -43,7 +43,7 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
         live.setOpenPov(message.conversationId, message.povRequest);
       // An unsent secret message comes back as a tombstone, without its ciphertext.
       if (message && (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED))
-        secretMessage(message);
+        secretMessage(message, context.myId);
       break;
     }
     case "readReceipt":
@@ -67,8 +67,8 @@ function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): v
 const secretTalk = (use: (talk: typeof import("./secret/talk")) => void) =>
   loadModule(() => import("./secret/talk"), use);
 
-function secretMessage(message: chat.Message): void {
-  secretTalk((talk) => talk.secretMessageChanged(message));
+function secretMessage(message: chat.Message, myId: string): void {
+  secretTalk((talk) => talk.secretMessageChanged(message, myId));
 }
 
 /**

@@ -218,7 +218,7 @@ async fn release(tx: &mut Transaction<'_, Postgres>, mut deleted: Vec<DeletedSta
     deleted.sort_by_key(|stamp| stamp.asset_id);
     for stamp in &deleted {
         if let Some(asset_id) = stamp.asset_id {
-            assets::detach(&mut **tx, asset_id, &holder(stamp.id)).await?;
+            assets::detach(tx, asset_id, &holder(stamp.id)).await?;
         }
     }
     Ok(deleted)

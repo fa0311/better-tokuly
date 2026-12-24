@@ -60,7 +60,6 @@ export default {
     noChannelTitle: "まずはチャンネルを作ろう！",
     noChannelBody: "ライブ配信はチャンネルから行うよ。Web 版で30秒で作れるよ。",
     openWeb: "Web で作る",
-    reload: "もう一度読みこむ",
     pick: "左の一覧から配信をえらんでね",
     pickLead: "配信をえらぶと、配信キー・チャット・いまの様子がここに出るよ。",
   },

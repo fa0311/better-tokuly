@@ -50,14 +50,14 @@ async function ask(
   text: string,
   signed = false,
 ): Promise<Question> {
-  return (
-    await rpc<{ question: Question }>(
-      request,
-      `${BOX}/AskQuestion`,
-      { user: to.userId, text, signed },
-      from,
-    )
-  ).question;
+  await rpc(request, `${BOX}/AskQuestion`, { user: to.userId, text, signed }, from);
+  const asked = await rpc<{ questions: Question[] }>(
+    request,
+    `${BOX}/ListAskedQuestions`,
+    {},
+    from,
+  );
+  return asked.questions[0]!;
 }
 
 async function inboxOf(
@@ -86,7 +86,7 @@ async function delivered(
   return found as Question;
 }
 
-/** `count` fresh accounts who are all friends with each other and with `me`: enough of a crowd for anything anonymous among friends. */
+/** `count` fresh accounts who are all friends with each other and with `me`. */
 async function circleOf(
   request: APIRequestContext,
   me: Account,
@@ -423,11 +423,7 @@ test("an anonymous question can carry a picture when the owner takes pictures", 
   await expect(questionRow(page, "これどこだと思う？").locator("img")).toBeVisible();
 });
 
-test("a friends-only box whose owner has few friends takes signed questions only, and says why", async ({
-  page,
-  request,
-  me,
-}) => {
+test("an only friend can ask anonymously in a friends-only box", async ({ page, request, me }) => {
   const owner = await createAccount(request, "shinyu");
   await befriend(request, me, owner);
   await rpc(
@@ -437,59 +433,11 @@ test("a friends-only box whose owner has few friends takes signed questions only
     owner,
   );
   await open(page, `/ask/u/${owner.handle}`);
-
-  await expect(page.getByTestId("privacy-note")).toContainText("名前つきでだけ送れるよ");
-  await expect(page.getByRole("radio", { name: "匿名で送る" })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
   await page.getByPlaceholder("質問を書いてね").fill("テスト勉強してる？");
   await page.getByRole("button", { name: "質問を送る" }).click();
   await expect(page.getByTestId("ask-sent")).toBeVisible();
-  expect((await delivered(request, owner, "テスト勉強してる？")).asker?.handle).toBe(me.handle);
-});
-
-test("a question begun anonymously never goes out signed by itself when the box stops hiding askers", async ({
-  page,
-  request,
-  me,
-}) => {
-  const owner = await createAccount(request, "hitomishiri");
-  const leaving = await createAccount(request, "tomo1");
-  for (const friend of [me, leaving, await createAccount(request, "tomo2")])
-    await befriend(request, owner, friend);
-  await rpc(
-    request,
-    `${BOX}/UpdateSettings`,
-    { boxOpen: true, audience: "ASKER_AUDIENCE_FRIENDS" },
-    owner,
-  );
-  await page.clock.install();
-  await open(page, `/ask/u/${owner.handle}`);
-  await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
-  await page.getByPlaceholder("質問を書いてね").fill("すきな人いる？");
-
-  // While the asker writes, the owner drops under three friends, and the box is read again:
-  // what is on screen is read again when the device comes back online, once it is 30 s old.
-  await rpc(
-    request,
-    "tokuly.social.v1.FriendService/RemoveFriend",
-    { userId: leaving.userId },
-    owner,
-  );
-  await page.clock.fastForward("00:31");
-  await page.context().setOffline(true);
-  await page.context().setOffline(false);
-  await expect(page.getByTestId("privacy-note")).toContainText("名前つきでだけ送れるよ", {
-    timeout: 20_000,
-  });
-  await expect(page.getByRole("radio", { name: "匿名で送る" })).toBeChecked();
-  await expect(page.getByTestId("privacy-note")).not.toContainText("あなたの名前が見えるよ");
-  await expect(page.getByRole("button", { name: "質問を送る" })).toBeDisabled();
-
-  // Only the asker's own choice signs it.
-  await page.getByRole("radio", { name: "名前つきで送る" }).click();
-  await expect(page.getByTestId("privacy-note")).toContainText("あなたの名前が見えるよ");
-  await page.getByRole("button", { name: "質問を送る" }).click();
-  await expect(page.getByTestId("ask-sent")).toBeVisible();
-  expect((await delivered(request, owner, "すきな人いる？")).asker?.handle).toBe(me.handle);
+  expect((await delivered(request, owner, "テスト勉強してる？")).anonymous).toBe(true);
 });
 
 test("a closed box and a friends-only box turn strangers away kindly", async ({
@@ -690,8 +638,7 @@ test("blocking a sender keeps their next question out, without saying who it was
   await live(page);
 
   // The blocked sender's request succeeds like anyone's; only the kind one arrives.
-  const dropped = await ask(request, troll, me, "またきたよ");
-  expect(dropped.sentState).toBe("SENT_STATE_WAITING");
+  await ask(request, troll, me, "またきたよ");
   await ask(request, friend, me, "げんき？");
   await expect(questionRow(page, "げんき？")).toBeVisible({ timeout: 20_000 });
   await expect(questionRow(page, "またきたよ")).toHaveCount(0);
@@ -742,8 +689,8 @@ test("a question its sender took back can still be blocked and reported", async 
       .blocks ?? [];
   expect(blocks.map((block) => block.preview)).toEqual(["やっぱりなし"]);
 
-  // The block holds: what they send next does not arrive.
-  await ask(request, troll, me, "もういっかい");
+  // The block holds: what they send next does not arrive, and is kept nowhere.
+  await rpc(request, `${BOX}/AskQuestion`, { user: me.userId, text: "もういっかい" }, troll);
   await ask(request, await createAccount(request, "yasashii"), me, "こんにちは！");
   await delivered(request, me, "こんにちは！");
   expect((await inboxOf(request, me)).map((item) => item.text)).not.toContain("もういっかい");

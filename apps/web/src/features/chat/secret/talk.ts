@@ -59,14 +59,16 @@ export function syncSecretTalk(conversationId: string, members: string[], myId: 
     });
 }
 
-/** A message arrived or was unsent: read it, when the talk was opened in this tab. */
-export function secretMessageChanged(message: chat.Message): void {
-  if (!runtime) return;
-  void runtime.then((r) =>
-    message.deleted
-      ? r.forgetMessages(message.conversationId, [message.id])
-      : r.syncAgain(message.conversationId),
-  );
+/**
+ * A message arrived: read it, when the talk was opened in this tab. One was unsent: what it said
+ * leaves this browser at once, opened or not (a browser that missed it learns when it next syncs).
+ */
+export function secretMessageChanged(message: chat.Message, myId: string): void {
+  if (message.deleted)
+    void load()
+      .then((r) => r.forgetMessages(message.conversationId, [message.id], myId))
+      .catch((error) => console.error("secret talk: could not drop an unsent message", error));
+  else void runtime?.then((r) => r.syncAgain(message.conversationId));
 }
 
 /** The signed-in account's id, outside React. */

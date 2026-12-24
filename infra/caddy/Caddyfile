@@ -80,8 +80,8 @@
 	# caches (a CDN in front of this edge) revalidate every request
 	# (s-maxage=0: an unchanged object costs a 304 and no body), browsers keep
 	# a copy for five minutes. A CDN that caches longer must purge on
-	# `media.asset.deleted`: docs/domains/media.md, "Caches and CDNs". The
-	# values are the media domain's `store::PUBLIC_CACHE` and, for the one file
+	# `media.asset.deleted` and `media.asset.put_away`: docs/domains/media.md,
+	# "Caches and CDNs". The values are the media domain's `store::PUBLIC_CACHE` and, for the one file
 	# that is written twice, `store::PLAYLIST_CACHE` (a test keeps them equal);
 	# they replace whatever an object was stored with.
 	handle_path /media/* {

@@ -14,7 +14,7 @@ use tokio_tungstenite::{
     WebSocketStream,
     tungstenite::{Message, client::IntoClientRequest as _, protocol::CloseFrame},
 };
-use tokuly_core::keys::b64url;
+use tokuly_core::{config::Config, keys::b64url};
 use tokuly_proto::realtime::{
     AppState, ClientFrame, Error as ErrorFrame, GetEndpointsRequest, GetEndpointsResponse, Hello, Ping, ServerFrame,
     Subscribe, Unsubscribe, Welcome, client_frame::Body as ClientBody, server_frame::Body,
@@ -64,8 +64,18 @@ impl Harness {
     }
 
     pub async fn start_with(cfg: RealtimeConfig) -> Self {
+        Self::start_in(cfg, |_| {}).await
+    }
+
+    /// A gateway of another deployment that shares every server with this
+    /// module's: its bus prefix is its own.
+    pub async fn of_another_deployment() -> Self {
+        Self::start_in(test_config(), another_deployment).await
+    }
+
+    async fn start_in(cfg: RealtimeConfig, configure: impl FnOnce(&mut Config)) -> Self {
         let mut created = None;
-        let app = TestApp::start(MIGRATIONS, |core, _identity, router| {
+        let app = TestApp::start_with(MIGRATIONS, configure, |core, _identity, router| {
             let gateway = Gateway::new(core.clone(), cfg).expect("gateway configuration");
             let router = gateway.register(router);
             created = Some(gateway);
@@ -128,6 +138,16 @@ async fn run(gateway: &Gateway) -> (ListenAddrs, JoinHandle<anyhow::Result<()>>)
     });
     let addrs = tokio::time::timeout(WAIT, gateway.listening()).await.expect("gateway starts listening");
     (addrs, running)
+}
+
+/// An app without a gateway, in a deployment nobody else is in.
+pub async fn lone_app() -> TestApp {
+    TestApp::start_with(MIGRATIONS, another_deployment, |_, _, router| router).await
+}
+
+/// Named after the run, so that its streams are removed with the run's.
+fn another_deployment(cfg: &mut Config) {
+    cfg.nats_prefix = format!("{}_{}", cfg.nats_prefix, Uuid::now_v7().simple());
 }
 
 /// A topic name no other test uses.

@@ -21,6 +21,12 @@ export const postedPlaceQuery = (client: ClientSource<typeof geo.LocationService
  */
 export function postedPlaceRefusal(place: geo.PostedPlace | undefined) {
   if (place === geo.PostedPlace.NO_POSITION) return "onTheMap.noPosition" as const;
-  if (place === geo.PostedPlace.SEEN_BY_NOBODY) return "onTheMap.hidden" as const;
   return undefined;
 }
+
+/**
+ * Whether the choice starts off: they hide their position from everybody, and so say on each thing
+ * that it is to be on the map. Otherwise it starts as the setting is.
+ */
+export const postedPlaceStartsOff = (place: geo.PostedPlace | undefined) =>
+  place === geo.PostedPlace.STARTS_OFF;

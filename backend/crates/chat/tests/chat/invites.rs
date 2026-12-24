@@ -333,16 +333,16 @@ async fn a_removed_member_comes_back_by_no_invite_and_the_group_keeps_its_limit(
     let troll = ctx.app.user("troll").await;
     assert_eq!(ctx.join(&troll, &invite.code).await.standing, STANDING_MEMBER);
     let full = ctx.app.user("full").await;
-    assert_eq!(ctx.join_reason(&full, &invite.code).await, "INVITE_INVALID", "a full group says no more");
-    assert_eq!(ctx.preview_reason(&full, &invite.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.join_reason(&full, &invite.code).await, "TOO_MANY_MEMBERS");
+    assert_eq!(ctx.preview_reason(&full, &invite.code).await, "TOO_MANY_MEMBERS");
 
     let remove =
         RemoveMemberRequest { conversation_id: group.id.clone(), user_id: troll.id.to_string(), ..Default::default() };
     let _: RemoveMemberResponse = ctx.call("Conversation", "RemoveMember", &owner, &remove).await.unwrap();
-    assert_eq!(ctx.join_reason(&troll, &invite.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.join_reason(&troll, &invite.code).await, "REMOVED_FROM_GROUP");
     // Not by a new invite either.
     let fresh = ctx.invite(&owner, &group.id, 0).await;
-    assert_eq!(ctx.join_reason(&troll, &fresh.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.join_reason(&troll, &fresh.code).await, "REMOVED_FROM_GROUP");
     assert!(!ctx.is_member(&troll, &group.id).await);
 
     // Someone who left by themselves may come back; a manager adding the removed one brings them back.
@@ -525,7 +525,7 @@ async fn a_removal_is_lifted_by_managers_alone() {
     let troll = ctx.app.user("troll").await;
     ctx.join(&troll, &invite.code).await;
     ctx.remove(&owner, &group.id, &troll).await;
-    assert_eq!(ctx.preview_reason(&troll, &invite.code).await, "INVITE_INVALID");
+    assert_eq!(ctx.preview_reason(&troll, &invite.code).await, "REMOVED_FROM_GROUP");
 
     // A friend among the members does not get them around it.
     ctx.befriend(plain, &troll).await;
@@ -576,6 +576,27 @@ async fn a_request_holds_one_use_until_it_is_answered() {
     let came: ListGroupInviteUsesResponse =
         ctx.call("GroupInvite", "ListGroupInviteUses", &owner, &uses_of(&group.id, &invite.id)).await.unwrap();
     assert_eq!(came.uses[0].user.id, first.id.to_string());
+}
+
+#[tokio::test]
+async fn a_group_too_many_wait_for_says_so() {
+    let ctx = start().await;
+    let (group, owner, _) = ctx.group_of("承認制", 1).await;
+    ctx.approval(&owner, &group.id, true).await;
+    let invite = ctx.invite(&owner, &group.id, 0).await;
+    sqlx::query(
+        "WITH new AS (INSERT INTO users (handle, display_name)
+                      SELECT 'w' || substr(md5($1 || n), 1, 15), 'waiting' FROM generate_series(1, 100) AS n RETURNING id)
+         INSERT INTO chat_join_requests (conversation_id, user_id, invite_id) SELECT $1::uuid, id, $2::uuid FROM new",
+    )
+    .bind(&group.id)
+    .bind(&invite.id)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    let late = ctx.app.user("late").await;
+    assert_eq!(ctx.preview_reason(&late, &invite.code).await, "TOO_MANY_JOIN_REQUESTS");
+    assert_eq!(ctx.join_reason(&late, &invite.code).await, "TOO_MANY_JOIN_REQUESTS");
 }
 
 #[tokio::test]
@@ -643,14 +664,11 @@ async fn the_card_of_a_link_shows_what_the_page_shows_to_the_same_people() {
     assert!(card.is_err_and(|error| error.is_not_found()));
 }
 
-/// Whoever a link does not let in is told the same, to the byte: a refusal for a setting, a block, a
-/// removal or a full group reads as a link that ended or never was.
+/// A refusal for a setting or a block reads as a link that ended or never was, to the byte.
 #[tokio::test]
-async fn every_refusal_is_the_same_answer_to_the_byte() {
+async fn a_refusal_for_a_setting_or_a_block_reads_as_a_link_that_never_was() {
     use tokuly_proto::identity::Audience;
-    let mut cfg = test_config();
-    cfg.max_group_members = 3;
-    let ctx = start_with(cfg).await;
+    let ctx = start().await;
     let owner = ctx.app.user("owner").await;
     let classmate = ctx.app.user("classmate").await;
     ctx.befriend(&owner, &classmate).await;
@@ -666,13 +684,6 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
     let stranger = ctx.app.user("stranger").await;
     let blocked = ctx.app.user("blocked").await;
     ctx.block(&owner, &blocked).await;
-    let removed = ctx.app.user("removed").await;
-    ctx.join(&removed, &open.code).await;
-    ctx.remove(&owner, &class.id, &removed).await;
-
-    let crowd = ctx.group(&owner, "満員", &[&classmate]).await;
-    let full = ctx.invite(&owner, &crowd.id, 0).await;
-    ctx.join(&ctx.app.user("one").await, &full.code).await;
     let ended = ctx.invite(&owner, &class.id, 0).await;
     let revoke = RevokeGroupInviteRequest {
         conversation_id: class.id.clone(),
@@ -681,12 +692,8 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
     };
     let _: RevokeGroupInviteResponse = ctx.call("GroupInvite", "RevokeGroupInvite", &owner, &revoke).await.unwrap();
     // (One each: the tries of an account are counted.)
-    let (nobody, typist, late, fourth) = (
-        ctx.app.user("nobody").await,
-        ctx.app.user("typist").await,
-        ctx.app.user("late").await,
-        ctx.app.user("fourth").await,
-    );
+    let (nobody, typist, late) =
+        (ctx.app.user("nobody").await, ctx.app.user("typist").await, ctx.app.user("late").await);
 
     // Also where a manager approves joiners, and however often they try.
     for approval in [false, true] {
@@ -699,10 +706,8 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
                 ("no such link", &nobody, "Ab12Cd34Ef56Gh78"),
                 ("not a code", &typist, "nosuchcode"),
                 ("revoked", &late, ended.code.as_str()),
-                ("full", &fourth, full.code.as_str()),
                 ("setting", &stranger, closed.code.as_str()),
                 ("blocked", &blocked, open.code.as_str()),
-                ("removed", &removed, open.code.as_str()),
             ] {
                 let path = format!("tokuly.chat.v1.GroupInviteService/{method}");
                 for _ in 0..4 {

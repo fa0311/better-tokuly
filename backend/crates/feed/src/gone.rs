@@ -1,11 +1,11 @@
 //! Taking happenings off the maps of those who may not have them any more.
 //!
 //! Nothing here decides who may have what: a change says which `Where`s it
-//! may concern ([`Feed::handle_withdrawal`]), and for everyone who was handed
-//! one of them ([`tokuly_geo::holders`]) the list's own reading is done again
-//! ([`Feed::recheck`]). Who has lost one is told that it is gone, and not why.
-//! What changes between two people (ghost mode, a friendship's end, a ban)
-//! takes the person's pin off the map as well and is told by the geo domain.
+//! may concern ([`Feed::handle_withdrawal`]), and for each friend whose map is
+//! open the list's own reading is done again ([`Feed::recheck`]). Who may not
+//! have one is told that it is gone, and not why; a map without it ignores
+//! that. What changes between two people (a friendship's end, a ban) takes the
+//! person's pin off the map as well and is told by the geo domain.
 use std::collections::HashSet;
 
 use buffa::Enumeration as _;
@@ -91,9 +91,9 @@ impl Feed {
         match event.topic.as_str() {
             WHERE_WITHDRAWN => {
                 let withdrawn: WhereWithdrawn = event.data()?;
-                self.recheck(withdrawn.owner_id, Some(&withdrawn.where_ids), None).await
+                self.recheck(withdrawn.owner_id, &withdrawn.where_ids, None).await
             }
-            KIND_HIDDEN => self.recheck(event.data::<KindHidden>()?.user_id, None, None).await,
+            KIND_HIDDEN => self.drop_all_of(event.data::<KindHidden>()?.user_id, None).await,
             ANSWER_PUBLISHED => {
                 self.recheck_subjects(QUESTION as i32, &[event.data::<AnswerPublished>()?.question_id], None).await
             }
@@ -127,7 +127,7 @@ impl Feed {
             }
             // The moment itself left with its `Where`. Without one of today
             // its owner's friends' are locked again.
-            MOMENT_DELETED => self.recheck_friends_of(event.data::<MomentEvent>()?.owner_id).await,
+            MOMENT_DELETED => self.recheck_moments_for(event.data::<MomentEvent>()?.owner_id).await,
             _ => {
                 let Some(change) = withdrawals::subject_change(event) else { return Ok(()) };
                 self.recheck_subjects(change.subject_type, &[change.subject_id], None).await?;
@@ -139,42 +139,48 @@ impl Feed {
         }
     }
 
-    /// Reads again, for each person who was handed one of these `Where`s of
-    /// `owner` (`None`: any), what they may have of them now, and tells those
-    /// who lost some. `among`: only these people.
+    /// Reads again, for `owner` and each friend, what they may have of these
+    /// `Where`s now, and tells them of the others. `among`: only these people.
     ///
     /// Only an open app is told: every other one reads its map when it opens.
-    /// Of what was deleted nothing is remembered about anybody.
-    pub(crate) async fn recheck(
-        &self,
-        owner: Uuid,
-        where_ids: Option<&[Uuid]>,
-        among: Option<&[Uuid]>,
-    ) -> AppResult<()> {
-        let held = self.geo.held(owner, where_ids, among).await?;
-        if held.is_empty() {
+    pub(crate) async fn recheck(&self, owner: Uuid, where_ids: &[Uuid], among: Option<&[Uuid]>) -> AppResult<()> {
+        if where_ids.is_empty() {
             return Ok(());
         }
-        let viewers: Vec<Uuid> = held.iter().map(|(viewer, _)| *viewer).collect();
-        let online: HashSet<Uuid> = presence::online_among(&self.core.cache, &viewers).await?.into_iter().collect();
-        // What was deleted is asked about once, not for each person.
-        let all: HashSet<Uuid> = held.iter().flat_map(|(_, ids)| ids).copied().collect();
-        let left: HashSet<Uuid> = self.geo.wheres_left(&Vec::from_iter(all)).await?.into_iter().collect();
-        let (open, mut away): (Vec<_>, Vec<_>) = held.into_iter().partition(|(viewer, _)| online.contains(viewer));
-        away.iter_mut().for_each(|(_, ids)| ids.retain(|id| !left.contains(id)));
-        self.geo.let_go(owner, &away).await?;
+        let mut viewers = self.friends_among(owner, among).await?;
+        if among.is_none_or(|among| among.contains(&owner)) {
+            viewers.push(owner);
+        }
+        let viewers: Vec<Uuid> = presence::online_among(&self.core.cache, &viewers).await?.into_iter().collect();
+        if viewers.is_empty() {
+            return Ok(());
+        }
+        let left = self.geo.wheres_left(where_ids).await?;
         let people: Vec<_> =
-            open.into_iter().map(|(viewer, ids)| self.recheck_one(owner, viewer, ids, &left)).collect();
+            viewers.into_iter().map(|viewer| self.recheck_one(owner, viewer, where_ids, &left)).collect();
         stream::iter(people).buffer_unordered(AT_ONCE).try_collect().await
     }
 
-    /// [`Self::recheck`] for one person, who holds `ids`; `left` of all are
-    /// not deleted.
-    async fn recheck_one(&self, owner: Uuid, viewer: Uuid, mut ids: Vec<Uuid>, left: &HashSet<Uuid>) -> AppResult<()> {
-        let left: Vec<Uuid> = ids.iter().copied().filter(|id| left.contains(id)).collect();
-        let seen = self.still_on_map(viewer, &left).await?;
-        ids.retain(|id| !seen.contains(id));
-        self.geo.tell_gone(owner, viewer, &ids).await
+    /// [`Self::recheck`] for one person; `left` of the `Where`s are not deleted.
+    async fn recheck_one(&self, owner: Uuid, viewer: Uuid, where_ids: &[Uuid], left: &[Uuid]) -> AppResult<()> {
+        let seen = self.still_on_map(viewer, left).await?;
+        let gone: Vec<Uuid> = where_ids.iter().copied().filter(|id| !seen.contains(id)).collect();
+        self.geo.tell_gone(&[viewer], owner, &gone).await;
+        Ok(())
+    }
+
+    /// Too much of `owner`'s may have changed to name it: friends' open maps
+    /// drop all of theirs and read again. `among`: only these people's.
+    async fn drop_all_of(&self, owner: Uuid, among: Option<&[Uuid]>) -> AppResult<()> {
+        let viewers = self.friends_among(owner, among).await?;
+        self.geo.tell_all_gone(&viewers, owner).await;
+        Ok(())
+    }
+
+    async fn friends_among(&self, owner: Uuid, among: Option<&[Uuid]>) -> AppResult<Vec<Uuid>> {
+        let mut friends = graph::friend_ids(&self.core, owner).await?;
+        friends.retain(|friend| among.is_none_or(|among| among.contains(friend)));
+        Ok(friends)
     }
 
     /// Those of these `Where`s that `viewer`'s map may show right now.
@@ -199,7 +205,7 @@ impl Feed {
         .fetch_all(&self.core.db)
         .await?;
         for (owner, where_ids) in entries {
-            self.recheck(owner, Some(&where_ids), among).await?;
+            self.recheck(owner, &where_ids, among).await?;
         }
         Ok(())
     }
@@ -240,7 +246,7 @@ impl Feed {
         .fetch_all(&self.core.db)
         .await?;
         for (owner, where_ids) in entries {
-            self.recheck(owner, Some(&where_ids), Some(&[viewer])).await?;
+            self.recheck(owner, &where_ids, Some(&[viewer])).await?;
         }
         self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, other, Some(&[viewer])).await
     }
@@ -251,14 +257,20 @@ impl Feed {
         if left.is_empty() {
             return Ok(());
         }
-        self.recheck(owner, None, Some(left)).await?;
+        self.drop_all_of(owner, Some(left)).await?;
         self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, owner, Some(left)).await
     }
 
-    /// What `user` holds of their friends'.
-    async fn recheck_friends_of(&self, user: Uuid) -> AppResult<()> {
-        for friend in graph::friend_ids(&self.core, user).await? {
-            self.recheck(friend, None, Some(&[user])).await?;
+    /// The moments of `user`'s friends, on `user`'s map.
+    async fn recheck_moments_for(&self, user: Uuid) -> AppResult<()> {
+        if presence::online_among(&self.core.cache, &[user]).await?.is_empty() {
+            return Ok(());
+        }
+        let friends = graph::friend_ids(&self.core, user).await?;
+        // A day's moments may be taken well into the next one.
+        let since = now() - chrono::Duration::days(2);
+        for (friend, ids) in self.geo.wheres_of_kind(&friends, SubjectType::SUBJECT_TYPE_MOMENT, since).await? {
+            self.recheck(friend, &ids, Some(&[user])).await?;
         }
         Ok(())
     }
@@ -267,8 +279,10 @@ impl Feed {
     /// public go for everyone, what is for adults goes for them, and their
     /// footage is not open any more.
     async fn recheck_minor(&self, user: Uuid) -> AppResult<()> {
-        self.recheck(user, None, None).await?;
-        self.recheck_friends_of(user).await?;
+        self.drop_all_of(user, None).await?;
+        for friend in graph::friend_ids(&self.core, user).await? {
+            self.drop_all_of(friend, Some(&[user])).await?;
+        }
         self.recheck_made_from(SubjectType::SUBJECT_TYPE_USER, user, None).await
     }
 }

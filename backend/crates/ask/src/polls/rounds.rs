@@ -22,21 +22,12 @@
 //! What was read in step 1 can be a moment old in step 2; the lock only has
 //! to keep the round's own rows consistent.
 //!
-//! # What a vote must not reveal
-//!
-//! A vote for someone who blocked the voter ("whoever sent this") is stored
-//! as a dropped flame and otherwise treated exactly like any other vote:
-//! it advances the round, counts as a vote and earns the same coins. If a
-//! dropped vote earned less, or the blocker stopped appearing among the
-//! choices, the voter could tell they were blocked. For the same reason
-//! [`Ask::eligible_friends`] knows nothing about sender blocks.
-//!
 //! # Who can be picked
 //!
-//! A flame says "one of your friends picked you". For someone with a single
-//! friend that is a name, so only friends who themselves have at least
-//! [`MIN_ANONYMITY_SET`](crate::senders::MIN_ANONYMITY_SET) friends are
-//! seated in a poll, and a vote for anyone else is refused.
+//! Friends who take part, without a block between the two and not muted by
+//! the voter. Someone who blocked the voter as an anonymous sender
+//! ("whoever sent this") is not offered to them either: the vote could not
+//! arrive ([`Ask::eligible_friends`]).
 use std::{collections::HashMap, time::Duration as StdDuration};
 
 use chrono::{DateTime, Duration, Utc};
@@ -61,11 +52,6 @@ pub(crate) const REWARD_REASON: &str = "ask.round";
 const RECENT_ROUNDS: i64 = 3;
 /// Round requests (look, vote, skip, shuffle) one user may make per minute.
 const ROUND_CALLS_PER_MINUTE: u32 = 120;
-/// Friends looked at, at most, to seat one poll. Each look asks how many
-/// friends that friend has; someone whose friends nearly all have fewer
-/// than three is told there are not enough rather than made to wait.
-const MAX_SEAT_CHECKS: usize = 48;
-
 const WAITING: i16 = 0;
 const VOTED: i16 = 1;
 const SKIPPED: i16 = 2;
@@ -113,6 +99,16 @@ struct Table {
     /// Those without a stored count yet, and the count they start from.
     newcomers: Vec<Uuid>,
     start: i32,
+}
+
+impl Table {
+    /// Up to `count` friends for a poll, leaving out `exclude`: those shown
+    /// least first. Fewer when there are not that many.
+    fn seat(&self, exclude: &[Uuid], count: usize) -> Vec<Uuid> {
+        let mut picked = draw::order(&self.eligible, &self.shown, exclude, &mut rand::rng());
+        picked.truncate(count);
+        draw::seat(picked, &mut rand::rng())
+    }
 }
 
 /// What a request prepared, before the lock, for a poll it may have to
@@ -178,10 +174,7 @@ fn reseated(choices: &[Uuid], keep: &[bool], added: &[Uuid]) -> Vec<Uuid> {
 }
 
 fn not_enough_friends() -> AppError {
-    AppError::precondition(
-        "NOT_ENOUGH_FRIENDS",
-        "a poll needs four friends who take part in compliment polls and have three friends of their own",
-    )
+    AppError::precondition("NOT_ENOUGH_FRIENDS", "a poll needs four friends who take part in compliment polls")
 }
 
 fn round_not_active() -> AppError {
@@ -204,11 +197,8 @@ impl Ask {
 
     /// The friends of `user` who can be shown in their polls: active
     /// accounts, with no block in either direction, who did not opt out of
-    /// polls, and whom `user` did not mute.
-    ///
-    /// Deliberately not considered: whether a friend blocked `user` as an
-    /// anonymous sender. Such a friend still appears, and a vote for them is
-    /// dropped silently (see the module documentation).
+    /// polls or block `user` as an anonymous sender, and whom `user` did not
+    /// mute.
     pub(crate) async fn eligible_friends(&self, user: Uuid) -> AppResult<Vec<Uuid>> {
         let friends = graph::friend_ids(&self.core, user).await?;
         if friends.is_empty() {
@@ -219,7 +209,8 @@ impl Ask {
         Ok(sqlx::query_scalar(
             "SELECT u.id FROM users u
              WHERE u.id = ANY($1) AND u.id <> $3 AND NOT (u.id = ANY($2)) AND u.deleted_at IS NULL AND u.banned_at IS NULL
-               AND NOT EXISTS (SELECT 1 FROM ask_settings s WHERE s.user_id = u.id AND NOT s.in_polls)",
+               AND NOT EXISTS (SELECT 1 FROM ask_settings s WHERE s.user_id = u.id AND NOT s.in_polls)
+               AND NOT EXISTS (SELECT 1 FROM ask_sender_blocks b WHERE b.owner_id = u.id AND b.sender_id = $3)",
         )
         .bind(friends)
         .bind(hidden)
@@ -244,34 +235,10 @@ impl Ask {
         Ok(Table { eligible, shown, newcomers, start })
     }
 
-    /// Whether `friend` can be picked by the voter the table is for: they
-    /// take part, and a flame would not point at whoever sent it.
-    async fn can_be_picked(&self, table: &Table, friend: Uuid) -> AppResult<bool> {
-        Ok(table.eligible.contains(&friend) && self.has_anonymity_set(friend).await?)
-    }
-
-    /// Up to `count` friends for a poll, leaving out `exclude`: those shown
-    /// least first, among the ones who can be picked. Fewer when there are
-    /// not that many.
-    async fn seat(&self, table: &Table, exclude: &[Uuid], count: usize) -> AppResult<Vec<Uuid>> {
-        // The thread's generator must not be held across an await.
-        let order = draw::order(&table.eligible, &table.shown, exclude, &mut rand::rng());
-        let mut picked = Vec::with_capacity(count);
-        for friend in order.into_iter().take(MAX_SEAT_CHECKS) {
-            if picked.len() == count {
-                break;
-            }
-            if self.has_anonymity_set(friend).await? {
-                picked.push(friend);
-            }
-        }
-        Ok(draw::seat(picked, &mut rand::rng()))
-    }
-
     /// The table of `user` with the next poll's four friends seated.
     async fn look_ahead(&self, user: Uuid) -> AppResult<Ahead> {
         let table = self.table(user).await?;
-        let seats = self.seat(&table, &[], CHOICES).await?;
+        let seats = table.seat(&[], CHOICES);
         Ok(Ahead { table, seats })
     }
 
@@ -290,25 +257,22 @@ impl Ask {
 
     /// What to do about a waiting poll whose choices may have stopped being
     /// pickable since it was drawn (unfriended, blocked, account gone, opted
-    /// out, too few friends left). Replacing them is not a shuffle: it costs
+    /// out). Replacing them is not a shuffle: it costs
     /// the voter nothing.
-    async fn repair(&self, table: &Table, poll: &PollRow) -> AppResult<Repair> {
-        let mut keep = Vec::with_capacity(poll.choices.len());
-        for choice in &poll.choices {
-            keep.push(self.can_be_picked(table, *choice).await?);
-        }
+    fn repair(table: &Table, poll: &PollRow) -> Repair {
+        let keep: Vec<bool> = poll.choices.iter().map(|choice| table.eligible.contains(choice)).collect();
         let missing = keep.iter().filter(|keep| !**keep).count();
         let seats = if missing == 0 && poll.choices.len() == CHOICES {
             Seats::Same
         } else {
-            let added = self.seat(table, &poll.choices, missing).await?;
+            let added = table.seat(&poll.choices, missing);
             if added.len() < missing {
                 Seats::TooFew
             } else {
                 Seats::Changed { choices: reseated(&poll.choices, &keep, &added), added }
             }
         };
-        Ok(Repair { poll_id: poll.id, seen: poll.choices.clone(), seats })
+        Repair { poll_id: poll.id, seen: poll.choices.clone(), seats }
     }
 }
 
@@ -451,10 +415,7 @@ impl Ask {
         // whether or not the cooldown is over.
         self.settle_unpaid(user).await?;
         let ahead = self.look_ahead(user).await?;
-        let repair = match self.waiting_poll(user).await? {
-            Some(poll) => Some(self.repair(&ahead.table, &poll).await?),
-            None => None,
-        };
+        let repair = self.waiting_poll(user).await?.map(|poll| Self::repair(&ahead.table, &poll));
 
         let mut tx = self.core.db.begin().await?;
         Self::lock_rounds(&mut tx, user).await?;
@@ -502,9 +463,8 @@ impl Ask {
     pub(crate) async fn cast_vote(&self, user: Uuid, poll_id: Uuid, picked: Uuid) -> AppResult<Round> {
         self.limit_round_calls(user).await?;
         let ahead = self.look_ahead(user).await?;
-        // Someone who stopped being a friend since the poll was drawn, or
-        // whose flame would name its sender, cannot be picked.
-        let pickable = self.can_be_picked(&ahead.table, picked).await?;
+        // Someone who stopped being a friend since the poll was drawn cannot be picked.
+        let pickable = ahead.table.eligible.contains(&picked);
         // What this vote will sell as hints is decided now and never again.
         let hints = if pickable { self.hints_on_offer(user, picked).await? } else { serde_json::json!([]) };
 
@@ -518,16 +478,12 @@ impl Ask {
         ensure!(poll.choices.contains(&picked), invalid, "CHOICE_INVALID", "pick one of the four friends shown");
         ensure!(pickable, invalid, "CHOICE_INVALID", "this friend can no longer be picked; shuffle or skip");
 
-        // The same statements for every voter: a blocked one differs in the
-        // value of `dropped` and nowhere else.
-        let dropped = Self::is_sender_blocked(&mut *tx, picked, user).await?;
         let flame_id: Uuid = sqlx::query_scalar(
-            "INSERT INTO ask_flames (receiver_id, sender_id, question_id, dropped, hints) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+            "INSERT INTO ask_flames (receiver_id, sender_id, question_id, hints) VALUES ($1, $2, $3, $4) RETURNING id",
         )
         .bind(picked)
         .bind(user)
         .bind(poll.question_id)
-        .bind(dropped)
         .bind(&hints)
         .fetch_one(&mut *tx)
         .await?;
@@ -563,13 +519,9 @@ impl Ask {
         let seen = self.waiting_poll(user).await?.filter(|poll| poll.id == poll_id);
         let plan = match &seen {
             Some(poll) => {
-                let others = self.seat(&table, &poll.choices, CHOICES).await?;
-                let mut staying = Vec::with_capacity(poll.choices.len());
-                for choice in &poll.choices {
-                    if self.can_be_picked(&table, *choice).await? {
-                        staying.push(*choice);
-                    }
-                }
+                let others = table.seat(&poll.choices, CHOICES);
+                let staying: Vec<Uuid> =
+                    poll.choices.iter().copied().filter(|choice| table.eligible.contains(choice)).collect();
                 reshuffled(&staying, others.clone())
                     .filter(|choices| choices.len() == CHOICES)
                     .map(|choices| (others, choices))

@@ -6,8 +6,8 @@
 //!
 //! - `rt:fg:u:<user>` — sorted set of gateway instances holding a foreground
 //!   connection of the user, scored by when their lease expires;
-//! - `rt:fg:leases` — sorted set of users, scored by their latest lease
-//!   expiry, so expired leases can be found without scanning.
+//! - `rt:fg:leases` — sorted set of the deployment's users, scored by their
+//!   latest lease expiry, so expired leases can be found without scanning.
 //!
 //! Gateways renew their leases on a heartbeat. When a gateway dies its leases
 //! run out and any surviving gateway *reaps* them, announcing the users
@@ -222,7 +222,7 @@ impl Presence {
     async fn went_offline(&self, user_id: Uuid) -> AppResult<()> {
         let (released, remaining): (i64, i64) = self
             .release
-            .key(keys::FOREGROUND_LEASES)
+            .key(keys::foreground_leases(&self.core))
             .arg(keys::FOREGROUND_PREFIX)
             .arg(&self.instance)
             .arg(user_id.simple().to_string())
@@ -239,7 +239,7 @@ impl Presence {
     /// Takes or renews this gateway's leases; returns each user's live lease
     /// count from before the call.
     async fn renew(&self, user_ids: &[Uuid]) -> AppResult<Vec<i64>> {
-        let mut invocation = self.renew.key(keys::FOREGROUND_LEASES);
+        let mut invocation = self.renew.key(keys::foreground_leases(&self.core));
         invocation.arg(keys::FOREGROUND_PREFIX).arg(&self.instance).arg(self.lease.as_millis() as u64);
         for user_id in user_ids {
             invocation.arg(user_id.simple().to_string());
@@ -279,7 +279,7 @@ impl Presence {
         loop {
             let claimed: Vec<String> = match self
                 .reap
-                .key(keys::FOREGROUND_LEASES)
+                .key(keys::foreground_leases(&self.core))
                 .arg(keys::FOREGROUND_PREFIX)
                 .arg(BATCH)
                 .invoke_async(&mut self.core.cache.conn())

@@ -540,15 +540,16 @@ async fn expiry_is_announced_once_and_deleting_removes_a_story_everywhere() {
     assert_eq!(ctx.story_reason("DeleteStory", Some(&friend), &delete(&live)).await, "STORY_NOT_FOUND");
     assert_eq!(ctx.story_reason("DeleteStory", None, &delete(&live)).await, "SIGN_IN_REQUIRED");
     ctx.watch(&friend, &live).await;
+    let uploads: Vec<_> = live.items.iter().map(|item| id(&item.media.asset_id)).collect();
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STORY;
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, id(&live.id), &uploads).await;
     let mut friend_feed = ctx.app.listen_user(friend.id).await;
     let _: DeleteStoryResponse = ctx.story("DeleteStory", Some(&alice), &delete(&live)).await.unwrap();
     let gone = StoryRef { story_id: live.id.clone(), owner_id: alice.id.to_string(), ..Default::default() };
     assert_eq!(next_push(&mut friend_feed).await, Some(Push::StoryDeleted(Box::new(gone))));
     assert_eq!(ctx.get_story(&alice, &live.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
     assert_eq!(ctx.story_reason("DeleteStory", Some(&alice), &delete(&live)).await, "STORY_NOT_FOUND");
-    for item in &live.items {
-        assert!(!tokuly_media::assets::is_attached(&ctx.app.core, id(&item.media.asset_id)).await.unwrap());
-    }
+    reported.is_only_the_cases().await;
     let views: i64 = sqlx::query_scalar("SELECT count(*) FROM story_views WHERE story_id = $1")
         .bind(id(&live.id))
         .fetch_one(&ctx.app.core.db)

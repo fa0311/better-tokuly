@@ -151,6 +151,8 @@ pub(crate) async fn put_back(core: &Core, action_id: Uuid, upload: Option<Uuid>)
         .execute(&mut *tx)
         .await?;
         forget_holder(&mut tx, asset_id, action_id).await?;
+        // The domain let go of it when the content was removed.
+        holders::end_withdrawal(&mut tx, &[asset_id]).await?;
         let mut back = false;
         if withholds(&mut tx, asset_id, action_id).await? {
             // Another takedown keeps it, and nothing shows it but what that one took down.
@@ -247,7 +249,7 @@ pub(crate) async fn let_go_of(core: &Core, owner_id: Uuid) -> AppResult<()> {
     .await?;
     for (asset_id, holder) in kept {
         sqlx::query("DELETE FROM media_takedown_holders WHERE asset_id = $1").bind(asset_id).execute(&core.db).await?;
-        holders::detach(&core.db, asset_id, &holder).await?;
+        holders::detach(&mut *core.db.acquire().await?, asset_id, &holder).await?;
     }
     Ok(())
 }

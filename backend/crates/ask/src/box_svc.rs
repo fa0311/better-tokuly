@@ -13,7 +13,7 @@ use crate::{
     Ask,
     answers::question_holder,
     events::{QUESTION_STORED, Stored},
-    questions::{ANSWERED, ARCHIVED, FILTERED, INBOX, MAX_PAGE, QuestionRow, question_columns},
+    questions::{ANSWERED, ARCHIVED, FILTERED, INBOX, MAX_PAGE},
     senders::BlockTarget,
     settings, text,
 };
@@ -29,16 +29,7 @@ impl Ask {
         self.visible_user(reference, viewer).await?.or_not_found("BOX_NOT_FOUND", "question box not found")
     }
 
-    /// Whether an anonymous question to `owner`'s box has a crowd to hide
-    /// in: the owner's friends for a friends-only box, everyone with an
-    /// account otherwise.
-    async fn box_has_anonymity_set(&self, owner: Uuid, settings: &settings::SettingsRow) -> AppResult<bool> {
-        Ok(!settings.friends_only() || self.has_anonymity_set(owner).await?)
-    }
-
-    /// Stores a question and queues its delivery. The statements are the
-    /// same for every sender; what differs for a blocked sender or a muted
-    /// word is two column values.
+    /// Stores a question and queues its delivery.
     async fn store_question(
         &self,
         sender: Uuid,
@@ -47,17 +38,12 @@ impl Ask {
         text: &str,
         image: Option<(Uuid, serde_json::Value)>,
         folder: i16,
-        dropped: bool,
-    ) -> AppResult<QuestionRow> {
+    ) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        // `$1` is the sender: the columns compare it with the stored sender,
-        // so the row comes back as "sent by the viewer".
-        let question: QuestionRow = sqlx::query_as(concat!(
-            "INSERT INTO ask_questions AS q (sender_id, owner_id, signed, text, image, image_asset_id, folder, dropped)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-             RETURNING ",
-            question_columns!()
-        ))
+        let question_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO ask_questions (sender_id, owner_id, signed, text, image, image_asset_id, folder)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        )
         .bind(sender)
         .bind(owner)
         .bind(signed)
@@ -65,23 +51,22 @@ impl Ask {
         .bind(image.as_ref().map(|(_, image)| image))
         .bind(image.as_ref().map(|(asset_id, _)| *asset_id))
         .bind(folder)
-        .bind(dropped)
         .fetch_one(&mut *tx)
         .await?;
         if let Some((asset_id, _)) = &image {
             assets::attach(
                 &mut *tx,
                 *asset_id,
-                &question_holder(question.id),
+                &question_holder(question_id),
                 assets::Shown::chosen_unnamed_if(!signed),
             )
             .await?;
         }
         // No actor: the event stream must not say who asked.
-        events::emit(&mut *tx, QUESTION_STORED, Key::of("question", question.id), None, &Stored { id: question.id })
+        events::emit(&mut *tx, QUESTION_STORED, Key::of("question", question_id), None, &Stored { id: question_id })
             .await?;
         tx.commit().await?;
-        Ok(question)
+        Ok(())
     }
 }
 
@@ -138,7 +123,6 @@ impl QuestionBoxService for Ask {
                 }
                 _ => false,
             };
-            let anonymous_available = can_ask && self.box_has_anonymity_set(owner.id, &settings).await?;
             let audiences = self.page_audiences(owner.id, viewer).await?;
             let prompt = if settings.box_prompt.is_empty() {
                 settings::DEFAULT_BOX_PROMPT.0.to_owned()
@@ -155,7 +139,6 @@ impl QuestionBoxService for Ask {
                 can_ask,
                 share_url: self.core.web_url(&format!("/q/{}", owner.handle)),
                 answer_count: self.answer_count(owner.id, audiences).await? as i32,
-                anonymous_available,
                 ..Default::default()
             };
             ok(GetBoxResponse { r#box: question_box.into(), ..Default::default() })
@@ -189,29 +172,15 @@ impl QuestionBoxService for Ask {
                 "SIGNED_NOT_ALLOWED",
                 "this box takes anonymous questions only"
             );
-            // Who can ask a friends-only box can be a short list. It is decided before anything that depends on a
-            // block.
-            if !signed {
-                ensure!(
-                    self.box_has_anonymity_set(owner.id, &settings).await?,
-                    precondition,
-                    "AUDIENCE_TOO_SMALL",
-                    "too few people can ask here for a question to stay anonymous; sign it instead"
-                );
-            }
             let text = text::required(request.text, text::QUESTION_MAX, "QUESTION_TEXT_INVALID", "the question")?;
             let image = self.sender_image(sender, request.image_asset_id, settings.allow_images).await?;
-            // From here on nothing may depend on whether the owner blocked
-            // the sender: the limits count first, and both outcomes store
-            // the same row and event.
             self.limit_sends(sender, owner.id).await?;
-            let intake = self.intake(sender, owner.id, &text, &settings.muted_words).await?;
-            let folder = if intake.held { FILTERED } else { INBOX };
-            let question = self.store_question(sender, owner.id, signed, &text, image, folder, intake.dropped).await?;
-            ok(AskQuestionResponse {
-                question: self.render_one(&question, Some(sender)).await?.into(),
-                ..Default::default()
-            })
+            // The sender is not told that they are blocked.
+            if !self.is_sender_blocked(owner.id, sender).await? {
+                let folder = if self.is_held(&text, &settings.muted_words) { FILTERED } else { INBOX };
+                self.store_question(sender, owner.id, signed, &text, image, folder).await?;
+            }
+            ok(AskQuestionResponse::default())
         })
         .await
     }

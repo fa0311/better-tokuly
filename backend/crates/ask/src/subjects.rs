@@ -122,7 +122,7 @@ impl Item {
 /// The facts about a question the decision needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct QuestionFacts {
-    /// Delivered to the recipient at some point (and not dropped), whatever
+    /// Delivered to the recipient at some point, whatever
     /// became of it since.
     pub received: bool,
     /// In the recipient's box now (`questions::in_box`).
@@ -176,7 +176,7 @@ pub(crate) fn decide_question(viewer: Viewer, facts: QuestionFacts) -> Option<De
 /// The facts about a prompt response the decision needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ResponseFacts {
-    /// Delivered to the prompt's owner at some point (and not dropped).
+    /// Delivered to the prompt's owner at some point.
     pub received: bool,
     /// In the prompt owner's view now (`prompts::response_in_box`), and its
     /// prompt still exists.
@@ -309,7 +309,7 @@ impl AskSubjects {
         // "In the box" is the same condition the inbox itself uses.
         let row: Option<QuestionSubject> = sqlx::query_as(concat!(
             "SELECT q.owner_id, q.text, q.answer_image,
-                    (q.delivered_at IS NOT NULL AND NOT q.dropped) AS received, (",
+                    (q.delivered_at IS NOT NULL) AS received, (",
             in_box!(),
             ") AS in_box,
                     (q.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
@@ -376,7 +376,7 @@ impl AskSubjects {
         // The owner's view of responses, and a prompt that still exists.
         let row: Option<ResponseSubject> = sqlx::query_as(concat!(
             "SELECT r.owner_id, r.prompt_id, r.text,
-                    (r.delivered_at IS NOT NULL AND NOT r.dropped) AS received, (",
+                    (r.delivered_at IS NOT NULL) AS received, (",
             response_in_box!(),
             " AND EXISTS (SELECT 1 FROM ask_prompts p WHERE p.id = r.prompt_id AND p.removed_at IS NULL)) AS in_box,
                     (r.removed_by IS NOT DISTINCT FROM $3) AS taken_down,
@@ -457,7 +457,7 @@ mod tests {
         QuestionFacts { in_box: false, ..incoming() }
     }
 
-    /// Never delivered: dropped, or stopped before it arrived.
+    /// Never delivered: stopped before it arrived.
     fn never_received() -> QuestionFacts {
         QuestionFacts { received: false, in_box: false, ..incoming() }
     }
@@ -580,8 +580,7 @@ mod tests {
 
     #[test]
     fn what_was_never_delivered_does_not_exist_for_its_recipient() {
-        // Dropped (a blocked sender) or stopped before delivery: a guessed
-        // ID must not resolve for the person it was meant for.
+        // A guessed ID must not resolve for the person it was meant for.
         assert_eq!(decide_question(Viewer::Recipient, never_received()), None);
         assert_eq!(decide_response(Viewer::Recipient, response(false, false, false)), None);
         // Staff still reach the sender of something that was reported earlier.
@@ -608,15 +607,6 @@ mod tests {
                 "{viewer:?}"
             );
         }
-    }
-
-    #[test]
-    fn the_sender_cannot_tell_a_dropped_question_from_an_ignored_one() {
-        // Not answered: nothing for the sender, whatever happened to it.
-        let ignored = incoming();
-        let dropped = never_received();
-        assert_eq!(decide_question(Viewer::Sender, ignored), decide_question(Viewer::Sender, dropped));
-        assert_eq!(decide_question(Viewer::Sender, ignored), None);
     }
 
     #[test]

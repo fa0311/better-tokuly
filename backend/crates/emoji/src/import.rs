@@ -343,7 +343,7 @@ async fn complete_if_done(tx: &mut Tx<'_>, import_id: Uuid) -> AppResult<bool> {
     .rows_affected()
         == 1;
     if completed {
-        assets::detach_holder(&mut **tx, &archive_holder(import_id)).await?;
+        assets::detach_holder(tx, &archive_holder(import_id)).await?;
     }
     Ok(completed)
 }
@@ -496,7 +496,7 @@ impl Emoji {
         .rows_affected()
             == 1;
         if failed {
-            assets::detach_holder(&mut *tx, &archive_holder(import_id)).await?;
+            assets::detach_holder(&mut tx, &archive_holder(import_id)).await?;
         }
         tx.commit().await?;
         if failed {

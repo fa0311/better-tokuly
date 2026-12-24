@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
-import { askKeys, charCount, QUESTION_MAX, signature } from "@tokuly/core/ask";
+import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { router } from "expo-router";
 import { Send } from "lucide-react-native";
 import { useState } from "react";
@@ -29,15 +29,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   const owner = box.owner!;
   const name = nameOf({ user: owner });
 
-  // A box that stops hiding its askers while one is writing signs nothing by itself (`signature`).
-  const [beganAnonymous] = useState(box.anonymousAvailable);
-  const { choice, signed, allowed } = signature({
-    allowSigned: box.allowSigned,
-    anonymousAvailable: box.anonymousAvailable,
-    beganAnonymous,
-    wantSigned,
-  });
-  const possible = box.anonymousAvailable || box.allowSigned;
+  const signed = box.allowSigned && wantSigned;
   const length = charCount(text.trim());
 
   const send = async () => {
@@ -78,13 +70,6 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
       </View>
     );
 
-  if (!possible)
-    return (
-      <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-        {t("askForm.unavailable", { name })}
-      </Text>
-    );
-
   return (
     <View className="gap-3">
       <View className="rounded-control border-2 border-line bg-surface px-4 pt-3 pb-2">
@@ -104,7 +89,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
         </View>
       </View>
 
-      {choice && (
+      {box.allowSigned && (
         <View
           accessibilityRole="radiogroup"
           className="flex-row gap-1 rounded-full bg-surface-3 p-1"
@@ -142,18 +127,13 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
       )}
 
       <View testID="ask-privacy-note" className="gap-1 rounded-2xl bg-surface-2 px-4 py-3">
-        {!box.anonymousAvailable && (
-          <Text className="text-sm font-bold text-ink">{t("askForm.signedOnly", { name })}</Text>
-        )}
         {signed ? (
           <Text className="text-sm font-bold text-ink">{t("askForm.signedNote", { name })}</Text>
         ) : (
-          allowed && (
-            <>
-              <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
-              <Text className="text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
-            </>
-          )
+          <>
+            <Text className="text-sm font-bold text-ink">{t("askForm.anonymousNote")}</Text>
+            <Text className="text-xs text-ink-soft">{t("askForm.anonymousNote2")}</Text>
+          </>
         )}
       </View>
 
@@ -163,7 +143,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
         size="lg"
         icon={<Send size={20} color={colors["on-brand"]} />}
         loading={sending}
-        disabled={!allowed || length === 0 || length > QUESTION_MAX}
+        disabled={length === 0 || length > QUESTION_MAX}
         onPress={() => void send()}
       >
         {t("askForm.send")}

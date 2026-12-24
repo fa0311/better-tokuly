@@ -592,6 +592,8 @@ async fn notes_are_deleted_by_their_author_only() {
         "a hidden note does not admit to existing"
     );
 
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_NOTE;
+    let reported = tokuly_media::testing::Reported::new(&ctx.app.core, kind, note_id, &[id(&image)]).await;
     let mut watching = ctx.app.listen_topic(&format!("subject:3:{note_id}")).await;
     ctx.delete_note(&alice, &note).await;
     assert_eq!(next_push(&mut watching).await, Some(notes_event::Event::NoteDeletedId(note.id.clone())));
@@ -608,7 +610,7 @@ async fn notes_are_deleted_by_their_author_only() {
     .await
     .unwrap();
     assert_eq!(leftovers, 0);
-    assert!(!tokuly_media::assets::is_attached(&ctx.app.core, id(&image)).await.unwrap(), "the upload is released");
+    reported.is_only_the_cases().await;
     assert!(!ctx.is_indexed("note", note_id).await);
     let (hashtag_id, count): (Uuid, i64) =
         sqlx::query_as("SELECT id, note_count FROM hashtags WHERE tag = $1").bind(&tag).fetch_one(db).await.unwrap();

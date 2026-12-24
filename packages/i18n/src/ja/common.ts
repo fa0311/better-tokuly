@@ -13,10 +13,10 @@ export default {
   appName: "Tokuly",
   onTheMap: {
     label: "地図にのせる",
-    hint: "正確な位置が見えるともだちにだけ",
+    hint: "これが見えるともだちに、いまの場所も見えるよ",
     later: "あとで公開するものにはつかないよ",
     noPosition: "いまの場所がとどいてないよ",
-    hidden: "いまはゴーストモード中だよ",
+    hidden: "ゴーストモード中だから、オフにしてあるよ",
   },
   nav: {
     map: "マップ",

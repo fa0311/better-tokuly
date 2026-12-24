@@ -44,9 +44,9 @@ async fn respond(
         image_asset_id: image.map(|id| id.to_string()).unwrap_or_default(),
         ..Default::default()
     };
-    let response: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await?;
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await?;
     ctx.deliver().await;
-    Ok(response.response.as_option().cloned().expect("response"))
+    Ok(ctx.my_response(sender, &prompt.id).await)
 }
 
 async fn publish(ctx: &Ctx, owner: &TestUser, response: &PromptResponse) {
@@ -124,8 +124,7 @@ async fn a_suspension_changes_nothing_a_recipient_sees_of_anonymous_items() {
     let ctx = start().await;
     let (owner, sender, other) = (ctx.user("Owner").await, ctx.user(SENDER).await, ctx.user("Other").await);
     ctx.befriend(&owner, &sender).await;
-    let crowd = ctx.crowd(&owner).await;
-    let friend = &crowd[0];
+    let friend = &ctx.friends_of(&owner, 1).await[0];
     ctx.friends_of(&sender, 3).await;
     ctx.open_box(&owner, true).await;
 
@@ -210,11 +209,10 @@ async fn a_suspension_changes_nothing_a_recipient_sees_of_anonymous_items() {
         signed_responses.responses.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
         vec![signed_response.id.as_str()]
     );
-    // The sender sees the stopped question like any unanswered one.
+    // Nor is it among what the sender asked.
     // (The suspension ended their session; they sign in again.)
     let sender = ctx.app.sign_in(sender.id).await;
-    let stopped = ctx.asked(&sender).await.into_iter().find(|q| q.id == on_its_way.id).expect("still in their list");
-    assert_eq!(stopped.sent_state, SentState::SENT_STATE_WAITING);
+    assert!(ctx.asked(&sender).await.iter().all(|q| q.id != on_its_way.id));
 }
 
 #[tokio::test]
@@ -222,8 +220,7 @@ async fn a_deleted_account_leaves_what_it_sent_anonymously_exactly_as_it_was() {
     let ctx = start().await;
     let (owner, sender) = (ctx.user("Owner").await, ctx.user(SENDER).await);
     ctx.befriend(&owner, &sender).await;
-    let crowd = ctx.crowd(&owner).await;
-    let friend = &crowd[0];
+    let friend = &ctx.friends_of(&owner, 1).await[0];
     ctx.friends_of(&sender, 3).await;
     ctx.open_box(&owner, true).await;
     ctx.update_settings(&owner, UpdateSettingsRequest { allow_images: Some(true), ..Default::default() }).await;
@@ -306,8 +303,8 @@ async fn an_anonymous_question_can_carry_a_picture_uploaded_for_it() {
 
     // An anonymous question with a picture: the owner gets both, and
     // nothing about either says who sent them.
-    let sent = ask(&sender, picture.id, false).await.unwrap();
-    let sent = sent.question.as_option().unwrap().clone();
+    ask(&sender, picture.id, false).await.unwrap();
+    let sent = ctx.asked(&sender).await.remove(0);
     assert!(sent.anonymous);
     assert_eq!(sent.image.as_option().expect("the picture").asset_id, picture.id.to_string());
     for event in ctx.deliver().await {
@@ -329,8 +326,8 @@ async fn an_anonymous_question_can_carry_a_picture_uploaded_for_it() {
         assert_eq!(ask(&sender, picture.id, signed).await.unwrap_err().reason, "IMAGE_ALREADY_USED");
     }
     let fresh = ready_image(core, sender.id, AssetPurpose::ASSET_PURPOSE_CHAT_IMAGE).await.unwrap();
-    let signed = ask(&sender, fresh.id, true).await.unwrap();
-    assert!(!signed.question.as_option().unwrap().anonymous);
+    ask(&sender, fresh.id, true).await.unwrap();
+    assert!(!ctx.asked(&sender).await[0].anonymous);
     assert_eq!(ask(&sender, fresh.id, false).await.unwrap_err().reason, "IMAGE_ALREADY_USED");
 }
 
@@ -339,7 +336,6 @@ async fn a_prompt_response_can_carry_a_picture() {
     let ctx = start().await;
     let (owner, sender) = (ctx.user("Owner").await, ctx.user(SENDER).await);
     ctx.befriend(&owner, &sender).await;
-    ctx.crowd(&owner).await;
     let core = &ctx.app.core;
     let picture = ready_image(core, sender.id, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await.unwrap();
     let first = post_prompt(&ctx, &owner, "写真で答えてね").await;

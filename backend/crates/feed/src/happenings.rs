@@ -18,7 +18,7 @@ use tokuly_core::{
     subject::MapEntry,
     wheres::{MapLayer, Source, SubjectKey, Where},
 };
-use tokuly_geo::{holders::Held, wheres::Nearby};
+use tokuly_geo::wheres::Nearby;
 use tokuly_proto::{
     common::SubjectType,
     feed::{feed_event::Event as Push, *},
@@ -40,11 +40,6 @@ const MAX_SPAN: chrono::Duration = chrono::Duration::days(31);
 /// `Where`s asked for at a time, and at most looked at for one page.
 const BATCH: i64 = 100;
 const MAX_BATCHES: usize = 20;
-/// Times something is read, at most, because things of the same people were
-/// withdrawn while it was (`tokuly_geo::holders`): what is handed out then is
-/// remembered, so a withdrawal it has missed is told. The last time counts
-/// whatever happens; the next read sees what that one missed.
-const MAX_READS: usize = 3;
 /// What somebody posts: one author's, with one entry that says where. Of
 /// anything else (a place, a plan) many entries may be about the same.
 const POSTS: [SubjectType; 5] = [
@@ -84,7 +79,7 @@ impl Feed {
             QueryBuilder::new(concat!("SELECT ", activity_columns!(), " FROM activities a WHERE a.where_id = ANY("));
         query.push_bind(wheres.iter().map(|place| place.id).collect::<Vec<_>>());
         query.push(") AND (a.user_id = ").push_bind(viewer);
-        query.push(" OR (a.audience >= ").push_bind(AUDIENCE_FRIENDS).push(concat!(" AND ", kind_shown!("a"), "))"));
+        query.push(concat!(" OR ", kind_shown!("a"), ")"));
         query.push(concat!(" AND ", author_active!("a")));
         push_not_involving(&mut query, "a", reader);
         let rows: Vec<ActivityRow> = query.build_query_as().fetch_all(&self.core.db).await?;
@@ -110,13 +105,27 @@ impl Feed {
             .into_iter()
             .filter_map(|place| {
                 if let Some(row) = by_where.remove(&place.id) {
-                    return Some(OnMap { row, place });
+                    let shown =
+                        row.user_id == viewer || row.audience >= AUDIENCE_FRIENDS || self.is_own_post(&row, &place);
+                    return shown.then_some(OnMap { row, place });
                 }
                 let entry = unlogged.remove(&place.subject?)?;
                 Some(OnMap { row: only_on_map(&place, entry), place })
             })
             .filter(|item| shown_on(&item.row, &item.place, viewer, &taggers))
             .collect())
+    }
+
+    /// Whether the entry is about the post its `Where` belongs to. Who sees a
+    /// post is its own domain's answer, which the geo domain got before it
+    /// handed the `Where` out; the log knows no circles and calls an entry
+    /// about a post for close friends private.
+    fn is_own_post(&self, row: &ActivityRow, place: &Where) -> bool {
+        place.subject.is_some()
+            && place.subject == row.subject_type.zip(row.subject_id)
+            && POSTS.iter().any(|post| {
+                place.subject.is_some_and(|(kind, _)| kind == *post as i32) && self.core.subjects.is_registered(*post)
+            })
     }
 
     /// The newest things of `owners` in the query's span and viewport that
@@ -153,8 +162,8 @@ impl Feed {
     }
 
     /// The items as the API shows them, a trip's recap with what happened
-    /// along it, and everything in them that the reader holds from then on.
-    async fn to_happenings(&self, reader: &Reader, items: &[OnMap]) -> AppResult<(Vec<Happening>, Vec<Held>)> {
+    /// along it.
+    async fn to_happenings(&self, reader: &Reader, items: &[OnMap]) -> AppResult<Vec<Happening>> {
         let Some(viewer) = reader.viewer else { return Ok(Default::default()) };
         let trips: Vec<Uuid> =
             items.iter().filter(|item| item.place.recap).filter_map(|item| item.place.trip_id).collect();
@@ -165,16 +174,8 @@ impl Feed {
         let all: Vec<&OnMap> = items.iter().chain(along.values().flatten()).collect();
         let mut context = self.shown_in(reader, all.iter().map(|item| &item.row)).await?;
         context.wheres = all.iter().map(|item| (item.place.id, item.place.clone())).collect();
-        let held = all
-            .iter()
-            .map(|OnMap { place, .. }| Held {
-                owner: place.owner_id,
-                where_id: place.id,
-                named: place.source == Source::NamedPlace,
-            })
-            .collect();
         let shown = |item: &OnMap| to_activity(&item.row, reader, &context, None);
-        let happenings = items
+        Ok(items
             .iter()
             .map(|item| Happening {
                 activity: shown(item).into(),
@@ -187,25 +188,7 @@ impl Feed {
                     .unwrap_or_default(),
                 ..Default::default()
             })
-            .collect();
-        Ok((happenings, held))
-    }
-
-    /// What to tell `viewer` about something new of `owner`'s: nothing when
-    /// they may not have it. They hold it from here on.
-    async fn news_for(&self, viewer: Uuid, owner: Uuid, where_id: Uuid) -> AppResult<Vec<Happening>> {
-        let mut rounds = 0;
-        loop {
-            let since = self.geo.withdrawals(&[owner]).await?;
-            let reader = self.reader_for(viewer).await?;
-            let place = self.geo.seen_wheres(Some(viewer), &[where_id]).await?.into_values().collect();
-            let items = self.on_map(&reader, place).await?;
-            let (happenings, held) = self.to_happenings(&reader, &items).await?;
-            rounds += 1;
-            if self.geo.hold(viewer, &held, (rounds < MAX_READS).then_some(&since)).await? {
-                return Ok(happenings);
-            }
-        }
+            .collect())
     }
 
     /// Map-story material: what `owners` did in the last hours that the
@@ -225,26 +208,19 @@ impl Feed {
         let reader = &Reader { beyond_log: Some(Scopes::default()), ..reader.clone() };
         let in_reels = |item: &OnMap| item.row.audience > AUDIENCE_PRIVATE;
         let mut items = self.happened(reader, query, limit, in_reels).await?;
-        self.keep_seen_by_friends(reader, &mut items).await?;
+        self.keep_shown_to_friends(reader, &mut items).await?;
         Ok(items)
     }
 
-    /// The reader's own reel is what friends see of it: without what no friend may have (posted while
-    /// nobody saw them, a place they may not tag for everyone).
-    async fn keep_seen_by_friends(&self, reader: &Reader, items: &mut Vec<OnMap>) -> AppResult<()> {
-        let Some(viewer) = reader.viewer else { return Ok(()) };
-        let mine: Vec<Uuid> =
-            items.iter().filter(|item| item.row.user_id == viewer).map(|item| item.place.id).collect();
-        if mine.is_empty() {
+    /// The reader's own reel is what friends see of it: nothing without a
+    /// friend, and without a place they may not tag for everyone.
+    async fn keep_shown_to_friends(&self, reader: &Reader, items: &mut Vec<OnMap>) -> AppResult<()> {
+        let Some(viewer) = reader.viewer.filter(|viewer| items.iter().any(|item| item.row.user_id == *viewer)) else {
             return Ok(());
-        }
-        let friends = graph::friend_ids(&self.core, viewer).await?;
-        let had = self.geo.had_by_any(viewer, &mine, &friends).await?;
+        };
+        let seen = !graph::friend_ids(&self.core, viewer).await?.is_empty();
         let taggers = reach::public_place_taggers_among(&self.core, &[viewer]).await?;
-        items.retain(|item| {
-            item.row.user_id != viewer
-                || (had.contains(&item.place.id) && shown_to_friends(&item.row, &item.place, &taggers))
-        });
+        items.retain(|item| item.row.user_id != viewer || (seen && shown_to_friends(&item.row, &item.place, &taggers)));
         Ok(())
     }
 
@@ -252,13 +228,15 @@ impl Feed {
     /// the author's own, and friends' by the same reading as the list. For
     /// everyone else there is no event.
     pub(crate) async fn tell_happened(&self, activity_id: Uuid) -> AppResult<()> {
-        let row: Option<(Uuid, i16, Uuid)> =
-            sqlx::query_as("SELECT user_id, audience, where_id FROM activities WHERE id = $1 AND where_id IS NOT NULL")
+        let row: Option<(Uuid, Uuid)> =
+            sqlx::query_as("SELECT user_id, where_id FROM activities WHERE id = $1 AND where_id IS NOT NULL")
                 .bind(activity_id)
                 .fetch_optional(&self.core.db)
                 .await?;
-        let Some((owner, audience, where_id)) = row else { return Ok(()) };
-        self.tell_news(owner, where_id, audience > AUDIENCE_PRIVATE).await
+        match row {
+            Some((owner, where_id)) => self.tell_news(owner, where_id).await,
+            None => Ok(()),
+        }
     }
 
     /// [`Self::tell_happened`] for a moment, which has no entry. Its own
@@ -267,29 +245,21 @@ impl Feed {
         let subject_type = SubjectType::SUBJECT_TYPE_MOMENT;
         let place = self.core.wheres.of_subjects(owner, subject_type, &[moment_id]).await?.remove(&moment_id);
         let Some(place) = place else { return Ok(()) };
-        self.tell_news(owner, place.id, true).await
+        self.tell_news(owner, place.id).await
     }
 
-    /// Tells the owner, and with `friends` also friends, about a new `Where`.
-    async fn tell_news(&self, owner: Uuid, where_id: Uuid, friends: bool) -> AppResult<()> {
-        let mut told = vec![owner];
-        if friends {
-            let friends = graph::friend_ids(&self.core, owner).await?;
-            told.extend(self.geo.who_may_have(where_id, &friends).await?);
-        }
-        for viewer in presence::online_among(&self.core.cache, &told).await? {
-            let happened = self.news_for(viewer, owner, where_id).await?;
-            if happened.is_empty() {
-                continue;
-            }
-            for happening in happened {
+    /// Tells the owner and friends about a new `Where`: each what the list
+    /// would give them now, and nothing when that is nothing.
+    async fn tell_news(&self, owner: Uuid, where_id: Uuid) -> AppResult<()> {
+        let mut people = graph::friend_ids(&self.core, owner).await?;
+        people.push(owner);
+        for viewer in presence::online_among(&self.core.cache, &people).await? {
+            let reader = self.reader_for(viewer).await?;
+            let place = self.geo.seen_wheres(Some(viewer), &[where_id]).await?.into_values().collect();
+            let items = self.on_map(&reader, place).await?;
+            for happening in self.to_happenings(&reader, &items).await? {
                 let event = FeedEvent { event: Some(Push::Happened(Box::new(happening))), ..Default::default() };
                 self.core.rt.notify_user(viewer, &event).await;
-            }
-            // Withdrawn between the reading and the push: "gone" may have
-            // gone out first, and it has to be the last word.
-            if !self.geo.holds(owner, viewer, where_id).await? {
-                self.geo.take_back(viewer, where_id).await;
             }
         }
         Ok(())
@@ -397,37 +367,28 @@ impl HappeningService for Feed {
             let after: Option<(Time, Uuid)> = page.decode()?;
             let only = parse_opt_id(&request.user_id)?;
             let one = parse_opt_id(&request.where_id)?;
-            let mut people = graph::friend_ids(&self.core, user_id).await?;
-            people.push(user_id);
-            let mut rounds = 0;
-            loop {
-                let since = self.geo.withdrawals(&people).await?;
-                let mut reader = self.reader_for(user_id).await?;
-                reader.beyond_log = auth.scopes().cloned();
-                let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
-                match only {
-                    Some(only) => {
-                        // Strangers, blocked people and unknown IDs all look the same.
-                        let known = only == user_id || owners.contains(&only);
-                        ensure!(known, not_found, "USER_NOT_FOUND", "user not found");
-                        owners = vec![only];
-                    }
-                    None => owners.push(user_id),
+            let mut reader = self.reader_for(user_id).await?;
+            reader.beyond_log = auth.scopes().cloned();
+            let mut owners = self.visible_friends(user_id, &reader.hidden).await?;
+            match only {
+                Some(only) => {
+                    // Strangers, blocked people and unknown IDs all look the same.
+                    let known = only == user_id || owners.contains(&only);
+                    ensure!(known, not_found, "USER_NOT_FOUND", "user not found");
+                    owners = vec![only];
                 }
-                let mut items = match one {
-                    Some(one) => self.named(&reader, &owners, &[one]).await?,
-                    None => {
-                        let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
-                        self.happened(&reader, query, page.fetch() as usize, |_| true).await?
-                    }
-                };
-                let info = page.finish(&mut items, OnMap::key);
-                let (happenings, held) = self.to_happenings(&reader, &items).await?;
-                rounds += 1;
-                if self.geo.hold(user_id, &held, (rounds < MAX_READS).then_some(&since)).await? {
-                    return ok(ListHappeningsResponse { happenings, page: info.into(), ..Default::default() });
-                }
+                None => owners.push(user_id),
             }
+            let mut items = match one {
+                Some(one) => self.named(&reader, &owners, &[one]).await?,
+                None => {
+                    let query = Nearby { owners: &owners, from, to, bounds, after, limit: BATCH };
+                    self.happened(&reader, query, page.fetch() as usize, |_| true).await?
+                }
+            };
+            let info = page.finish(&mut items, OnMap::key);
+            let happenings = self.to_happenings(&reader, &items).await?;
+            ok(ListHappeningsResponse { happenings, page: info.into(), ..Default::default() })
         })
         .await
     }

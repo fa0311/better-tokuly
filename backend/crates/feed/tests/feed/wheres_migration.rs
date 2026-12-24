@@ -1,6 +1,6 @@
 //! Migrations 1303 to 1306 and 2506 to 2509: what was stored before `Where` existed moves
-//! onto it. A module of its own: they touch every account and change
-//! tables of the database the tests of a module share.
+//! onto it, and 1310: a place belongs to its thing. A module of its own: they touch every
+//! account and change tables of the database the tests of a module share.
 use serde_json::{Value, json};
 use tokuly_testkit::TestApp;
 use uuid::Uuid;
@@ -13,6 +13,7 @@ async fn what_was_stored_before_moves_over() {
     .await;
     let db = &app.core.db;
     // The columns as they were.
+    sqlx::raw_sql(include_str!("audiences_as_they_were.sql")).execute(db).await.unwrap();
     sqlx::raw_sql(
         "DROP INDEX activities_where;
          ALTER TABLE activities DROP COLUMN where_id, DROP COLUMN needs_where,
@@ -209,6 +210,41 @@ async fn what_was_stored_before_moves_over() {
                 .unwrap();
         assert_eq!(audience, std::slice::from_ref(seen_by), "{name}");
     }
+
+    // A trip's recap for friends, and one that was its traveller's alone.
+    for ids in [vec![author.id], vec![]] {
+        sqlx::query(
+            "INSERT INTO geo_wheres (owner_id, source, lat, lng, south, west, north, east, at, recap, audience, audience_ids)
+             VALUES ($1, 1, $2, 5, 5, 5, 5, 5, now(), true, 2, $3)",
+        )
+        .bind(author.id)
+        .bind(if ids.is_empty() { 6.0 } else { 5.0 })
+        .bind(ids)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    sqlx::raw_sql(include_str!("../../../../migrations/1310_feed_wheres_belong_to_things.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    let kinds: Vec<(f64, bool, bool)> =
+        sqlx::query_as("SELECT lat, automatic, own_only FROM geo_wheres WHERE owner_id = $1 ORDER BY lat")
+            .bind(author.id)
+            .fetch_all(db)
+            .await
+            .unwrap();
+    let of_things = [1.0_f64, 2.0, 3.0, 4.0].map(|lat| (lat, false, false));
+    let mut expected: Vec<(f64, bool, bool)> = of_things.to_vec();
+    expected.extend([(3.5, true, false), (5.0, true, false), (6.0, true, true)]);
+    expected.sort_by(|one, other| one.0.total_cmp(&other.0));
+    assert_eq!(kinds, expected);
+    let need: Vec<String> = sqlx::query_scalar("SELECT kind FROM activities WHERE user_id = $1 AND needs_where")
+        .bind(author.id)
+        .fetch_all(db)
+        .await
+        .unwrap();
+    assert_eq!(need, ["geo.new_region"]);
 
     for (user, (name, _, _, stored, on)) in users.iter().zip(people) {
         let privacy: Value = app

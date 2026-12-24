@@ -31,7 +31,6 @@ struct Parties {
     sender_id: Option<Uuid>,
     recipient_id: Uuid,
     signed: bool,
-    dropped: bool,
     sender_banned: bool,
     created_at: DateTime<Utc>,
 }
@@ -41,7 +40,6 @@ struct InspectedQuestion {
     sender_id: Option<Uuid>,
     owner_id: Uuid,
     signed: bool,
-    dropped: bool,
     sender_banned: bool,
     created_at: DateTime<Utc>,
     text: String,
@@ -61,7 +59,6 @@ struct InspectedResponse {
     sender_id: Option<Uuid>,
     owner_id: Uuid,
     signed: bool,
-    dropped: bool,
     sender_banned: bool,
     created_at: DateTime<Utc>,
     text: String,
@@ -77,7 +74,6 @@ struct InspectedResponse {
 struct InspectedFlame {
     sender_id: Option<Uuid>,
     receiver_id: Uuid,
-    dropped: bool,
     sender_banned: bool,
     created_at: DateTime<Utc>,
     question_id: Uuid,
@@ -138,7 +134,6 @@ impl Ask {
             sender: sender.into(),
             recipient: users.remove(&parties.recipient_id).into(),
             signed: parties.signed,
-            dropped: parties.dropped,
             sender_banned: parties.sender_banned,
             created_at: ts(parties.created_at),
             ..Default::default()
@@ -157,10 +152,10 @@ impl AskModerationService for Ask {
             let staff = ctx.require_role(MODERATOR)?.user_id;
             let question_id = parse_id(request.question_id)?;
             let mut tx = self.core.db.begin().await?;
-            // Removed and dropped questions are found too: a report may be
+            // Removed questions are found too: a report may be
             // about something its recipient has since deleted.
             let row: Option<InspectedQuestion> = sqlx::query_as(concat!(
-                "SELECT q.sender_id, q.owner_id, q.signed, q.dropped, ",
+                "SELECT q.sender_id, q.owner_id, q.signed, ",
                 sender_banned!("q"),
                 ", q.created_at, q.text, q.image, q.folder, q.removed_at, q.answer_text, q.answer_image, q.answer_stamp_id,
                    q.answer_audience, q.answered_at, q.answer_edited_at
@@ -196,7 +191,6 @@ impl AskModerationService for Ask {
                 sender_id: row.sender_id,
                 recipient_id: row.owner_id,
                 signed: row.signed,
-                dropped: row.dropped,
                 sender_banned: row.sender_banned,
                 created_at: row.created_at,
             };
@@ -223,7 +217,7 @@ impl AskModerationService for Ask {
             let response_id = parse_id(request.response_id)?;
             let mut tx = self.core.db.begin().await?;
             let row: Option<InspectedResponse> = sqlx::query_as(concat!(
-                "SELECT r.sender_id, r.owner_id, r.signed, r.dropped, ",
+                "SELECT r.sender_id, r.owner_id, r.signed, ",
                 sender_banned!("r"),
                 ", r.created_at, r.text, r.image, r.prompt_id, p.text AS prompt_text, (r.published_at IS NOT NULL) AS published, r.held, r.removed_at
                  FROM ask_prompt_responses r JOIN ask_prompts p ON p.id = r.prompt_id WHERE r.id = $1"
@@ -240,7 +234,6 @@ impl AskModerationService for Ask {
                 sender_id: row.sender_id,
                 recipient_id: row.owner_id,
                 signed: row.signed,
-                dropped: row.dropped,
                 sender_banned: row.sender_banned,
                 created_at: row.created_at,
             };
@@ -269,7 +262,7 @@ impl AskModerationService for Ask {
             let flame_id = parse_id(request.flame_id)?;
             let mut tx = self.core.db.begin().await?;
             let row: Option<InspectedFlame> = sqlx::query_as(concat!(
-                "SELECT f.sender_id, f.receiver_id, f.dropped, ",
+                "SELECT f.sender_id, f.receiver_id, ",
                 sender_banned!("f"),
                 ", f.created_at, f.question_id, p.text_ja, p.text_en, p.emoji,
                    (SELECT count(*) FROM ask_flame_hints h WHERE h.flame_id = f.id) AS hints_bought
@@ -288,7 +281,6 @@ impl AskModerationService for Ask {
                 recipient_id: row.receiver_id,
                 // A vote is never signed.
                 signed: false,
-                dropped: row.dropped,
                 sender_banned: row.sender_banned,
                 created_at: row.created_at,
             };

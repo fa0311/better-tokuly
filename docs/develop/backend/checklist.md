@@ -47,7 +47,9 @@ request which items led to a change.
 8. **An aggregate over one person is that person's value.** A result that is meant to hide who voted is not
    shown while only one person has.
 9. **Retention and purge clocks.** A purge that counts from creation instead of removal deletes evidence the
-   moment the owner removes something old, and a report filed just before cannot be acted on.
+   moment the owner removes something old, and a report filed just before cannot be acted on. What is kept after its
+   deletion is not public any more: `tokuly_media::assets::withdraw` on its uploads, in the transaction that deletes it,
+   and a test through `tokuly_media::testing::Reported` ([withdrawn assets](../../domains/media.md#withdrawn-assets)).
 10. **Events arrive at least once, and in order only per key.** Every consumer gives the same result when an
     event arrives twice, or after its row is gone, and expects an order only between events of one key
     ([keys](cross-domain.md#keys-and-order)). A redriven event is late, and which of two is the later one is told by

@@ -1565,9 +1565,9 @@
 # (TOKULY_ASK_HINT_PRICES; empty is a value; restart: api, worker)
 # hint_prices = "30,60"
 
-# Days a deleted, withdrawn or dropped question is kept for moderators before it is erased.
-# Unanswered questions leave the sender's "asked" list after the same time, so the erasure itself
-# tells the sender nothing.
+# Days a deleted or withdrawn question is kept for moderators before it is erased. Unanswered
+# questions leave the sender's "asked" list after the same time, so the erasure itself tells the
+# sender nothing.
 # (TOKULY_ASK_RETENTION_DAYS; console; restart: api, worker)
 # retention_days = 180
 

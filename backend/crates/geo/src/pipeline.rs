@@ -359,8 +359,7 @@ impl Geo {
                 for event in state.stay.update(rules, sample.lat, sample.lng, sample.accuracy, at_ms) {
                     let news = match event {
                         StayEvent::Started { lat, lng, since_ms } => {
-                            let live = Utc::now().timestamp_millis() - at_ms <= LIVE_WINDOW_MS;
-                            self.begin_stay(user_id, ctx, state, (lat, lng), since_ms, live).await?
+                            self.begin_stay(user_id, ctx, state, (lat, lng), since_ms).await?
                         }
                         StayEvent::Ended { until_ms, .. } => self.finish_stay(user_id, ctx, state, until_ms).await?,
                     };
@@ -574,11 +573,11 @@ impl Geo {
     /// Who sees `owner` precisely has changed (a ghost rule or an SOS began
     /// or ended). What they share with people who no longer do ends now,
     /// whatever they do next, and friends' maps follow; `pin` is what those
-    /// say about the pin.
+    /// say about the pin. What Tokuly recorded of them goes with it.
     pub(crate) async fn sight_changed(&self, owner: Uuid, pin: PinNews<'_>) -> AppResult<()> {
         self.cut_lost_links(owner).await?;
-        self.narrow_ongoing(owner).await?;
-        self.update_maps(owner, pin).await
+        self.update_maps(owner, pin).await?;
+        self.take_records_off_maps(owner).await
     }
 
     /// Whatever `owner` shares with someone by being near them ends at once

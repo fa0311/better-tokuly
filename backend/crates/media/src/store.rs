@@ -40,7 +40,7 @@ use tokuly_core::{
 /// cache may answer without asking the edge (`s-maxage=0`, revalidated: an
 /// unchanged object costs a `304` and no body), and browsers keep a copy
 /// for five minutes. A CDN that wants to cache longer purges on
-/// `media.asset.deleted` (`docs/domains/media.md`, "Caches and CDNs").
+/// `media.asset.deleted` and `media.asset.put_away` (`docs/domains/media.md`, "Caches and CDNs").
 ///
 /// The master playlist of a video is the one object that is written twice (it
 /// gains the renditions that were not there when the video was first shown):

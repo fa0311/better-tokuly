@@ -4,16 +4,21 @@
 //! public URLs. Nothing else writes there, and nothing serves it but presigned
 //! URLs for the owner and for moderators, and the addresses of an upload with
 //! an end (`crate::timed`), which look at the clock.
+use futures::{TryStreamExt as _, stream};
 use sqlx::PgConnection;
-use tokuly_core::{prelude::*, storage::Bucket};
+use tokuly_core::{events, prelude::*, storage::Bucket};
 use tokuly_proto::common::Image;
 
 use crate::{
     assets::{AssetRow, PRIVATE_URL_TTL, STORED_COLUMNS},
+    events::{ASSET_PUT_AWAY, AssetRef},
     lifecycle, store, timed,
 };
 
 const HELD: &str = "held/";
+
+/// Objects of one asset moved at once.
+const OBJECTS_AT_ONCE: usize = 16;
 
 /// [`AssetRow::is_put_away`] of a row of `media_assets`, in SQL.
 macro_rules! put_away {
@@ -123,18 +128,20 @@ pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>>
 /// has the [`lock`].
 async fn move_objects(core: &Core, row: &AssetRow) -> AppResult<()> {
     for (bucket, prefix) in shown_prefixes(row) {
-        if row.is_put_away() {
-            for key in core.storage.list_prefix(bucket, &prefix).await? {
-                core.storage.copy((bucket, &key), (Bucket::Private, &held_key(&key)), None).await?;
-                core.storage.delete(bucket, &key).await?;
-            }
-        } else {
-            for held in core.storage.list_prefix(Bucket::Private, &held_key(&prefix)).await? {
-                let Some(key) = held.strip_prefix(HELD) else { continue };
-                core.storage.copy((Bucket::Private, &held), (bucket, key), None).await?;
-                core.storage.delete(Bucket::Private, &held).await?;
-            }
-        }
+        let away = row.is_put_away();
+        let (from, listed) = if away { (bucket, prefix) } else { (Bucket::Private, held_key(&prefix)) };
+        let keys = core.storage.list_prefix(from, &listed).await?;
+        // A long video is thousands of segments.
+        stream::iter(keys.into_iter().map(Ok))
+            .try_for_each_concurrent(OBJECTS_AT_ONCE, |key| async move {
+                let to = match key.strip_prefix(HELD) {
+                    Some(shown) if !away => (bucket, shown.to_owned()),
+                    _ => (Bucket::Private, held_key(&key)),
+                };
+                core.storage.copy((from, &key), (to.0, &to.1), None).await?;
+                core.storage.delete(from, &key).await
+            })
+            .await?;
     }
     Ok(())
 }
@@ -189,6 +196,9 @@ async fn place_tx(core: &Core, conn: &mut PgConnection, asset_id: Uuid) -> AppRe
         .bind(row.is_put_away())
         .execute(&mut *conn)
         .await?;
+    if row.is_put_away() {
+        events::emit(&mut *conn, ASSET_PUT_AWAY, Key::of("asset", asset_id), None, &AssetRef { asset_id }).await?;
+    }
     Ok(true)
 }
 

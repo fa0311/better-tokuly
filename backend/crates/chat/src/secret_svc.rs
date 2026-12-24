@@ -175,6 +175,20 @@ impl SecretTalkService for Chat {
         .await
     }
 
+    async fn report_epoch(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ReportEpochRequest>,
+    ) -> ServiceResult<ReportEpochResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            self.report_epoch(auth, parse_id(request.conversation_id)?, parse_id(request.device_id)?, request.epoch)
+                .await?;
+            ok(ReportEpochResponse::default())
+        })
+        .await
+    }
+
     async fn list_commits(
         &self,
         ctx: RequestContext,
@@ -244,6 +258,24 @@ impl SecretTalkService for Chat {
             let (access, row, duplicate) = self.send_encrypted(auth, &req).await?;
             let message = self.render_for(&access, std::slice::from_ref(&row)).await?.pop();
             ok(SendEncryptedResponse { message: message.into(), duplicate, ..Default::default() })
+        })
+        .await
+    }
+    async fn list_unsent(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListUnsentRequest>,
+    ) -> ServiceResult<ListUnsentResponse> {
+        handle(async {
+            let auth = session(&ctx)?;
+            let (unsent, has_more) =
+                self.list_unsent(auth.user_id, parse_id(request.conversation_id)?, request.after).await?;
+            ok(ListUnsentResponse {
+                last: unsent.last().map_or(request.after, |(number, _)| *number),
+                message_ids: unsent.iter().map(|(_, message_id)| message_id.to_string()).collect(),
+                has_more,
+                ..Default::default()
+            })
         })
         .await
     }

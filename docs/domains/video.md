@@ -37,8 +37,8 @@ that `live` and `shorts` build on.
     position past the end starts over, "watched" stays; subtitles stay as they are and the studio warns
     that their timings may no longer match; audience retention counts sessions since the switch only.
   - What a replacement cannot escape: a takedown deletes the video with every file it holds; a reported
-    video's files are held by the moderation case (`replace::hold_evidence`, through the server's
-    `ReportEvidence`), so the replaced file stays for moderators; age restriction is the owner's flag on
+    video's files are kept for the moderation case, the replaced one too, off its public address once the ten
+    minutes are over ([withdrawn](media.md#withdrawn-assets)); age restriction is the owner's flag on
     the video and stays; publication, its announcement and quests happen once, never again for a new
     file.
   - Live archives cannot be replaced (`VIDEO_NOT_REPLACEABLE`): their chat replay and clips follow the

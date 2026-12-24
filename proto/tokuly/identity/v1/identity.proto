@@ -872,9 +872,8 @@ enum Audience {
 }
 
 // Accounts under 18 start with the defaults of their age band, decided when
-// the birthdate is given and then stored; they may change them. Who reaches
-// whom whatever the settings say (adults reach minors only as friends of
-// friends) is the reach policy's, not a cap on these values:
+// the birthdate is given and then stored; they may change them. What each
+// setting decides between two people is the reach policy's:
 // `docs/develop/backend/cross-domain.md`.
 message PrivacySettings {
   reserved 4;
@@ -923,10 +922,10 @@ message PrivacySettings {
   // (only as a friend of a friend among "people you may know"; never
   // through search or an address book) or AUDIENCE_NOBODY.
   Audience discoverable_to = 19;
-  // Who may follow me, or ask to when the account is locked (a request from
-  // anyone else looks to them like one that waits, and I never see it).
-  // Followers from before a change stay. An account elsewhere (federation) follows only with
-  // AUDIENCE_EVERYONE.
+  // Who may follow me, or ask to when the account is locked (anyone else is
+  // refused with FOLLOW_NOT_ALLOWED, and I hear nothing of it). Followers
+  // from before a change stay. An account elsewhere (federation) follows only
+  // with AUDIENCE_EVERYONE.
   Audience follows_from = 20;
   // Who may join, by an invite link or its QR code, a group chat I am in:
   // AUDIENCE_EVERYONE or AUDIENCE_FRIENDS_OF_FRIENDS (friends included). To
@@ -934,8 +933,9 @@ message PrivacySettings {
   // not asked about.
   Audience group_joins_from = 21;
   // Things I post (notes, stories, shorts, videos, streams, moments...) and
-  // the recaps of my trips carry where I was, for friends who see my precise,
-  // live position. On by default for adults; off for accounts under 18 or
+  // the recaps of my trips carry where I was: a thing's place for my friends
+  // who may see the thing, a recap for friends who see my precise, live
+  // position. On by default for adults; off for accounts under 18 or
   // without a birthdate, who may turn it on. A birthdate corrected to a
   // minor's turns it off and removes what was recorded.
   bool share_posts_on_map = 22;
@@ -1702,9 +1702,7 @@ service ProfileService {
   // The summaries of the users with these IDs.
   rpc BatchGetUsers(BatchGetUsersRequest) returns (BatchGetUsersResponse);
   // Finds users by handle or display name, as the reach policy lets the
-  // caller find each (`PrivacySettings.discoverable_to`; a minor is found by
-  // minors, and by adults only as a friend of a friend; never signed out).
-  // Works anonymously.
+  // caller find each (`PrivacySettings.discoverable_to`). Works anonymously.
   // Errors: QUERY_TOO_LONG.
   rpc SearchUsers(SearchUsersRequest) returns (SearchUsersResponse);
   // Records that the caller viewed a profile (deduplicated per day). Does

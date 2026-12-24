@@ -180,8 +180,8 @@ impl Moments {
     }
 
     /// Deletes a vlog for `reason`. It stays on record (for reports) until
-    /// the evidence period is over. Whoever could see it is told (realtime).
-    /// Idempotent.
+    /// the evidence period is over, the file off its public address. Whoever
+    /// could see it is told (realtime). Idempotent.
     pub(crate) async fn withdraw_vlog(&self, vlog_id: Uuid, reason: &str, actor: Option<Uuid>) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let withdrawn: Option<VlogRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -194,6 +194,7 @@ impl Moments {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(vlog) = withdrawn else { return Ok(()) };
+        assets::withdraw(&mut tx, &[vlog_holder(vlog_id)]).await?;
         self.core.wheres.forget(&mut tx, (SubjectType::SUBJECT_TYPE_VLOG as i32, vlog_id)).await?;
         let deleted = VlogDeleted { vlog_id, owner_id: vlog.user_id, reason: reason.to_owned() };
         events::emit(&mut *tx, VLOG_DELETED, Key::of("vlog", vlog_id), actor, &deleted).await?;

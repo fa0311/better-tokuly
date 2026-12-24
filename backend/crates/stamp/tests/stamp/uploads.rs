@@ -51,15 +51,13 @@ async fn personal_stamps_and_saved_copies_each_hold_the_upload() {
     assert_eq!(assets::delete(core, upload, Some(alice.id)).await.unwrap_err().reason, "ASSET_IN_USE");
     assert!(stamp_refs(core, &[copy.stamp_ref.id.parse().unwrap()]).await.unwrap().len() == 1);
 
-    // Once the last stamp is gone the upload is free again (and would be collected in time).
+    // Once the last stamp is gone nobody but a case has the picture.
+    let kind = tokuly_proto::common::SubjectType::SUBJECT_TYPE_STAMP;
+    let copy_id = copy.stamp_ref.id.parse().unwrap();
+    let reported = tokuly_media::testing::Reported::new(core, kind, copy_id, &[upload]).await;
     let _: DeletePersonalStampResponse =
         ctx.call("Library", "DeletePersonalStamp", Some(&bob), &delete(&copy)).await.unwrap();
-    assert!(ctx.holders(upload).await.is_empty());
-    assert!(!assets::is_attached(core, upload).await.unwrap());
-    assert!(
-        assets::delete(core, upload, Some(alice.id)).await.unwrap(),
-        "nothing holds it, so its owner may delete it"
-    );
+    reported.is_only_the_cases().await;
 }
 
 #[tokio::test]

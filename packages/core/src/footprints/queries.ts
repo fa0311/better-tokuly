@@ -6,9 +6,9 @@ type Footprints = ClientSource<typeof geo.FootprintService>;
 
 /**
  * Query options of the footprint screens on every app. `userId` empty is the
- * caller; someone else's numbers are what they show the caller, as of the
- * last moment the caller saw them precisely (FOOTPRINTS_PRIVATE otherwise,
- * not asked twice).
+ * caller; someone else's are there while they show them to the caller and the
+ * caller sees their precise position (FOOTPRINTS_PRIVATE otherwise, not asked
+ * twice).
  */
 export const footprintQueries = {
   stats: (client: Footprints, userId = "") => ({

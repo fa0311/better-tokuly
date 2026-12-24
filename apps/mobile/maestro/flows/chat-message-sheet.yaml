@@ -43,8 +43,10 @@ env:
 - takeScreenshot: 62-who-reacted
 - back
 
-# A friend's message is reported with a category.
-- longPressOn: "やっほー！あそぼ"
+# A friend's message is reported with a category: theirs, above one's own forwarded copy of it.
+- longPressOn:
+    text: "やっほー！あそぼ"
+    above: { id: "message-forwarded" }
 - tapOn: { id: "sheet-report" }
 - tapOn: { id: "sheet-SPAM" }
 - extendedWaitUntil:

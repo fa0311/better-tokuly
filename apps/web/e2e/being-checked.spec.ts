@@ -21,6 +21,9 @@ import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "./videos"
  * the same words in both cases, in the place of the picture or the progress, and nothing moves.
  */
 
+// `answerChecks` stands in for the server (see there).
+test.use({ serviceWorkers: "block" });
+
 type State = (typeof CHECK)[keyof typeof CHECK];
 
 const veil = (page: Page): Locator => page.getByTestId("upload-veil");

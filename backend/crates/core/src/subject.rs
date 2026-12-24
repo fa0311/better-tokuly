@@ -111,14 +111,13 @@ pub trait SubjectResolver: Send + Sync + 'static {
         self.resolve(id, viewer).await
     }
 
-    /// Keeps, on the transaction that files a report about the subject,
-    /// whatever a case about it needs and the subject could take with it: its
-    /// uploads, under `holder`. `false` when the subject went since it was
-    /// resolved, and with it what would be kept: then there is nothing to
-    /// report. A domain whose content goes by itself or can be withdrawn
-    /// answers under the lock that its removal takes, so that of a report and
-    /// a removal one comes first and the other sees it.
-    async fn hold_for_report(&self, _conn: &mut PgConnection, _id: Uuid, _holder: &str) -> AppResult<bool> {
+    /// Whether the subject is still there, asked on the transaction that files
+    /// a report about it, right before the report keeps its uploads. `false`
+    /// when it went since it was resolved, and with it what would be kept: then
+    /// there is nothing to report. A domain whose content goes by itself or can
+    /// be withdrawn answers under the lock that its removal takes, so that of a
+    /// report and a removal one comes first and the other sees it.
+    async fn lock_for_report(&self, _conn: &mut PgConnection, _id: Uuid) -> AppResult<bool> {
         Ok(true)
     }
 
@@ -182,8 +181,9 @@ pub trait SubjectResolver: Send + Sync + 'static {
     }
 
     /// Of `ids`, the subjects that are there for `viewer` (`None`: a visitor)
-    /// right now: they may see it and it was not removed. For things that must
-    /// vanish together with a subject. Asks one by one unless the domain can
+    /// right now: they may see it, find it without having been given its link
+    /// (an unlisted one is not there), and it was not removed. For things that
+    /// must vanish together with a subject. Asks one by one unless the domain can
     /// answer for all at once.
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let mut seen = HashSet::new();
@@ -319,17 +319,12 @@ impl Subjects {
             .ok_or_else(|| AppError::not_found("SUBJECT_NOT_FOUND", "the item does not exist or is not visible to you"))
     }
 
-    /// Has the owning domain keep what a report about the subject needs, on
-    /// the report's transaction (see [`SubjectResolver::hold_for_report`]), or
-    /// fails with `not_found` when it is gone.
-    pub async fn hold_for_report(
-        &self,
-        conn: &mut PgConnection,
-        subject_type: SubjectType,
-        id: Uuid,
-        holder: &str,
-    ) -> AppResult<()> {
-        if self.resolver(subject_type)?.hold_for_report(conn, id, holder).await? {
+    /// Has the owning domain keep the subject from going while a report about
+    /// it is filed on this transaction (see
+    /// [`SubjectResolver::lock_for_report`]), or fails with `not_found` when it
+    /// is gone.
+    pub async fn lock_for_report(&self, conn: &mut PgConnection, subject_type: SubjectType, id: Uuid) -> AppResult<()> {
+        if self.resolver(subject_type)?.lock_for_report(conn, id).await? {
             return Ok(());
         }
         Err(AppError::not_found("SUBJECT_NOT_FOUND", "the item is gone; there is nothing left to report"))

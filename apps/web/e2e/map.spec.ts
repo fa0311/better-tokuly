@@ -233,7 +233,7 @@ test("a friend's moment of today sits on the map where it was taken and opens it
   await expect(page.getByTestId("moment-detail")).toBeVisible();
 });
 
-test("a friend's new note pops at their pin and opens; one who froze their pin shows nothing", async ({
+test("a friend's new note pops where they posted it and opens, also while they hide their position", async ({
   page,
   me,
   request,
@@ -271,7 +271,7 @@ test("a friend's new note pops at their pin and opens; one who froze their pin s
   await openMap(page);
   await expect(pinOf(page, ren)).toBeVisible();
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "post", { timeout: 20_000 });
-  await expect(happeningOf(page, ren)).toHaveCount(0);
+  await expect(happeningOf(page, ren)).toHaveAttribute("data-kind", "post");
 
   // Calm: what was posted waits in the feed, and the map is pins again.
   const calm = page.getByRole("button", { name: "しずかなマップ" });
@@ -388,10 +388,10 @@ test("a composer says why a post would not be on the map, and lets it be once it
 
   await report(request, me, sample(HERE.lat, HERE.lng));
   await compose();
-  await expect(page.getByText("正確な位置が見えるともだちにだけ")).toBeVisible();
+  await expect(page.getByText("これが見えるともだちに、いまの場所も見えるよ")).toBeVisible();
   await expect(onTheMap).toBeChecked();
 
-  // Hidden from every friend.
+  // Hidden from everybody: off, until they turn it on.
   await rpc(
     request,
     "tokuly.geo.v1.LocationService/SetGhostMode",
@@ -399,8 +399,10 @@ test("a composer says why a post would not be on the map, and lets it be once it
     me,
   );
   await compose();
-  await expect(page.getByText("いまはゴーストモード中だよ")).toBeVisible();
-  await expect(onTheMap).toBeDisabled();
+  await expect(page.getByText("ゴーストモード中だから、オフにしてあるよ")).toBeVisible();
+  await expect(onTheMap).not.toBeChecked();
+  await onTheMap.click();
+  await expect(onTheMap).toBeChecked();
 });
 
 test("a pin shows battery and how long the friend has been there, and so does their sheet", async ({

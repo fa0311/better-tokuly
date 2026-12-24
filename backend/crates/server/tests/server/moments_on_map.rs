@@ -1,6 +1,6 @@
 //! Moments in the list of what happened where: each friend finds one there
 //! only while they may see the moment itself (its audience, its lock, its
-//! day) and where its owner was then (`tokuly_geo::wheres`).
+//! day), whatever ghost mode was or is.
 use std::{collections::HashSet, sync::Arc};
 
 use async_trait::async_trait;
@@ -257,7 +257,7 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
         world.post(viewer, "MOMENT_AUDIENCE_FRIENDS").await;
     }
     assert!(world.sees(&world.friend, &moment).await && world.sees(&world.close, &moment).await);
-    assert!(!world.sees(&world.far, &moment).await, "the author is frozen for them");
+    assert!(world.sees(&world.far, &moment).await, "also to whom the author's position is hidden from");
     assert!(!world.sees(&world.stranger, &moment).await, "no friend");
 
     let map = world.map_of(&world.friend).await;
@@ -269,9 +269,11 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
     assert!(!text(&entry["imageUrl"]).is_empty());
     assert_eq!(entry["where"]["point"], json!({ "lat": SPOT.0, "lng": SPOT.1 }));
 
-    // Frozen from now on: like everything they saw happen, it stays.
-    world.ghost("GHOST_MODE_FROZEN", &world.close).await;
-    assert!(world.sees(&world.close, &moment).await);
+    // Hidden from now on: the moment is theirs to see all the same.
+    for mode in ["GHOST_MODE_FROZEN", "GHOST_MODE_BLURRED"] {
+        world.ghost(mode, &world.close).await;
+        assert!(world.sees(&world.close, &moment).await);
+    }
 
     // It was shown to them there, so they can report it, also once it is gone.
     let was_shown = async |viewer: &TestUser| -> bool {
@@ -285,7 +287,7 @@ async fn a_moment_for_friends_is_listed_to_friends_who_posted_theirs() {
         .unwrap()
     };
     assert!(was_shown(&world.friend).await);
-    assert!(!was_shown(&world.far).await && !was_shown(&world.stranger).await);
+    assert!(was_shown(&world.far).await && !was_shown(&world.stranger).await);
 
     // A reel of the author's day does not have it: it would be there without its lock.
     let stories = world.call(&world.friend, "feed.v1.MapStoryService/ListMapStories", json!({})).await;
@@ -324,9 +326,7 @@ async fn a_moment_for_close_friends_is_listed_to_them_only() {
 /// open one with the event.
 #[tokio::test]
 async fn a_moment_leaves_the_maps_of_those_who_may_not_have_it() {
-    for (what, by_pin) in
-        [("blurred", true), ("blocked", true), ("unfriended", true), ("deleted", false), ("locked again", false)]
-    {
+    for (what, by_pin) in [("blocked", true), ("unfriended", true), ("deleted", false), ("locked again", false)] {
         let world = World::start().await;
         let own = world.post(&world.friend, "MOMENT_AUDIENCE_FRIENDS").await;
         world.post(&world.close, "MOMENT_AUDIENCE_FRIENDS").await;
@@ -338,7 +338,6 @@ async fn a_moment_leaves_the_maps_of_those_who_may_not_have_it() {
         assert!(told(&mut others).await.0.contains(&moment), "{what}: said when it was posted");
         let (author, friend) = (&world.author, &world.friend);
         match what {
-            "blurred" => world.ghost("GHOST_MODE_BLURRED", friend).await,
             "blocked" => {
                 world.call(author, "social.v1.FriendService/BlockUser", json!({ "userId": friend.id })).await;
             }
@@ -384,23 +383,13 @@ async fn a_token_finds_moments_only_with_the_scope_of_moments() {
     assert!(world.sees(&world.friend, &moment).await, "their own session");
 }
 
-/// Where the author was goes by what each friend saw when the moment was
-/// taken, not by what they see when they look.
+/// The owner takes a moment off the map; the moment stays.
 #[tokio::test]
-async fn a_moment_taken_out_of_sight_stays_off_the_map() {
+async fn a_moment_taken_off_the_map_is_still_a_moment() {
     let world = World::start().await;
-    for viewer in [&world.friend, &world.close, &world.far] {
-        world.post(viewer, "MOMENT_AUDIENCE_FRIENDS").await;
-    }
-    world.ghost("GHOST_MODE_BLURRED", &world.friend).await;
+    world.post(&world.close, "MOMENT_AUDIENCE_FRIENDS").await;
     let moment = world.post(&world.author, "MOMENT_AUDIENCE_FRIENDS").await;
-    for viewer in [&world.friend, &world.far] {
-        world.ghost("GHOST_MODE_PRECISE", viewer).await;
-        assert!(!world.sees(viewer, &moment).await, "in sight again only now");
-    }
     assert!(world.sees(&world.close, &moment).await);
-
-    // Taken off the map, it is still a moment, and nowhere on one.
     let place = world.app.core.wheres.of_subjects(world.author.id, MOMENT, &[id_of(&moment)]).await.unwrap();
     let request = json!({ "whereId": place[&id_of(&moment)].id });
     world.call(&world.author, "geo.v1.WhereService/RemoveWhere", request).await;

@@ -240,8 +240,8 @@ impl Ctx {
     ) -> Result<Question, RpcError> {
         let request =
             AskQuestionRequest { user: owner.id.to_string(), text: text.to_owned(), signed, ..Default::default() };
-        let response: AskQuestionResponse = self.call(BOX, "AskQuestion", sender, &request).await?;
-        Ok(response.question.as_option().cloned().expect("question"))
+        let _: AskQuestionResponse = self.call(BOX, "AskQuestion", sender, &request).await?;
+        Ok(self.asked(sender).await.remove(0))
     }
 
     pub async fn inbox(&self, owner: &TestUser, folder: QuestionFolder) -> Vec<Question> {
@@ -314,23 +314,15 @@ impl Ctx {
         self.app.user(name).await
     }
 
-    /// `count` friends of `user` who can be picked in a compliment poll:
-    /// each is befriended through the social API and has two more friends
-    /// of their own (the same two bystanders), which makes the three
-    /// someone needs before a flame can stay anonymous.
-    pub async fn friends_of(&self, user: &TestUser, count: usize) -> Vec<TestUser> {
-        let bystanders = [self.app.user("Bystander0").await, self.app.user("Bystander1").await];
-        let friends = self.lone_friends_of(user, count).await;
-        for friend in &friends {
-            for bystander in &bystanders {
-                self.befriend(friend, bystander).await;
-            }
-        }
-        friends
+    /// The response `sender` wrote to a prompt, as its page shows it to them.
+    pub async fn my_response(&self, sender: &TestUser, prompt_id: &str) -> PromptResponse {
+        let request = GetPromptRequest { prompt_id: prompt_id.to_owned(), ..Default::default() };
+        let page: GetPromptResponse = self.call(PROMPTS, "GetPrompt", sender, &request).await.expect("the prompt");
+        page.my_response.as_option().cloned().expect("a response")
     }
 
-    /// `count` friends of `user` who have no other friends.
-    pub async fn lone_friends_of(&self, user: &TestUser, count: usize) -> Vec<TestUser> {
+    /// `count` friends of `user`.
+    pub async fn friends_of(&self, user: &TestUser, count: usize) -> Vec<TestUser> {
         let mut friends = Vec::with_capacity(count);
         for n in 0..count {
             let friend = self.app.user(&format!("Friend{n}")).await;
@@ -338,12 +330,6 @@ impl Ctx {
             friends.push(friend);
         }
         friends
-    }
-
-    /// Gives `user` three friends: enough for their friends to send them
-    /// something anonymously.
-    pub async fn crowd(&self, user: &TestUser) -> Vec<TestUser> {
-        self.lone_friends_of(user, 3).await
     }
 
     /// Suspends `user`'s account and lets this domain hear about it.

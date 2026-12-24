@@ -1181,13 +1181,9 @@ service MiniAppService {
   rpc RevokeMiniAppGrant(RevokeMiniAppGrantRequest) returns (RevokeMiniAppGrantResponse);
   // The people the caller hands to a mini app, as the mini app may see
   // them: the caller (needs `profile`) and friends they picked (needs
-  // `friends`; never a minor). All or nothing. Errors: MINI_APP_NOT_FOUND,
-  // MINI_APP_SCOPE_NOT_GRANTED, PERSON_NOT_SHAREABLE (not a friend, or a
-  // minor).
+  // `friends`). All or nothing. Errors: MINI_APP_NOT_FOUND,
+  // MINI_APP_SCOPE_NOT_GRANTED, PERSON_NOT_SHAREABLE (not a friend).
   rpc GetMiniAppPeople(GetMiniAppPeopleRequest) returns (GetMiniAppPeopleResponse);
-  // Which of the caller's friends cannot be handed to a mini app (shown
-  // disabled in the picker).
-  rpc CheckMiniAppFriends(CheckMiniAppFriendsRequest) returns (CheckMiniAppFriendsResponse);
   // A one-time authorization code that signs the caller in to the mini
   // app's server (the bridge's `requestSignIn`, see
   // `docs/develop/miniapps.md`): the server redeems it at the token endpoint
@@ -1392,17 +1388,6 @@ message GetMiniAppPeopleRequest {
 message GetMiniAppPeopleResponse {
   // In the order asked.
   repeated MiniAppPerson people = 1;
-}
-
-message CheckMiniAppFriendsRequest {
-  repeated string user_ids = 1 [
-    (buf.validate.field).repeated.max_items = 200,
-    (tokuly.common.v1.reason) = "TOO_MANY_PEOPLE"
-  ];
-}
-
-message CheckMiniAppFriendsResponse {
-  repeated string unshareable_user_ids = 1;
 }
 
 message ListMiniAppReviewsRequest {

@@ -6,6 +6,7 @@ use std::time::Duration;
 use buffa::Message as _;
 use chrono::Utc;
 use tokuly_core::{
+    Core,
     presence::{
         self, CONVERSATION_PRESENCE_SUBJECT, ConversationPresenceSignal, LOCATION_SUBJECT_PREFIX, PRESENCE_SUBJECT,
         PresenceChange, TYPING_SUBJECT, TypingSignal,
@@ -146,6 +147,27 @@ async fn heartbeats_keep_a_connected_user_online_past_the_lease() {
     assert!(presence::is_online(&core.cache, alice.id).await.unwrap());
 }
 
+/// What a gateway leaves behind when it dies with a user online: the online
+/// marker and a lease nobody renews anymore.
+async fn left_by_a_dead_gateway(core: &Core, user_id: Uuid) {
+    presence::mark_online(&core.cache, user_id).await.unwrap();
+    let expired = Utc::now().timestamp_millis() - 1;
+    redis::pipe()
+        .cmd("ZADD")
+        .arg(keys::foreground(user_id))
+        .arg(expired)
+        .arg("dead-gateway")
+        .ignore()
+        .cmd("ZADD")
+        .arg(keys::foreground_leases(core))
+        .arg(expired)
+        .arg(user_id.simple().to_string())
+        .ignore()
+        .query_async::<()>(&mut core.cache.conn())
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn users_of_a_dead_gateway_are_announced_offline() {
     let harness = Harness::start().await;
@@ -153,26 +175,7 @@ async fn users_of_a_dead_gateway_are_announced_offline() {
     let ghost = harness.app.user("ghost").await;
     let mut announcements = core.bus.subscribe(PRESENCE_SUBJECT).await.unwrap();
 
-    // What a gateway leaves behind when it dies with a user online: the
-    // online marker and a lease nobody renews anymore.
-    presence::mark_online(&core.cache, ghost.id).await.unwrap();
-    let expired = Utc::now().timestamp_millis() - 1;
-    let mut conn = core.cache.conn();
-    redis::pipe()
-        .cmd("ZADD")
-        .arg(keys::foreground(ghost.id))
-        .arg(expired)
-        .arg("dead-gateway")
-        .ignore()
-        .cmd("ZADD")
-        .arg(keys::FOREGROUND_LEASES)
-        .arg(expired)
-        .arg(ghost.id.simple().to_string())
-        .ignore()
-        .query_async::<()>(&mut conn)
-        .await
-        .unwrap();
-
+    left_by_a_dead_gateway(core, ghost.id).await;
     let change = presence_change(&mut announcements, ghost.id, WAIT)
         .await
         .expect("a surviving gateway announces the user offline");
@@ -180,6 +183,22 @@ async fn users_of_a_dead_gateway_are_announced_offline() {
     assert!(!presence::is_online(&core.cache, ghost.id).await.unwrap());
     // Announced once: the lease is gone from the index.
     assert!(presence_change(&mut announcements, ghost.id, Duration::from_millis(800)).await.is_none());
+}
+
+/// It would announce them on its own bus, where none of their friends hears it.
+#[tokio::test]
+async fn a_gateway_leaves_the_users_of_another_deployment_alone() {
+    let app = lone_app().await;
+    let ghost = app.user("ghost").await;
+    left_by_a_dead_gateway(&app.core, ghost.id).await;
+
+    let other = Harness::of_another_deployment().await;
+    let own = other.app.user("own").await;
+    let mut announcements = other.app.core.bus.subscribe(PRESENCE_SUBJECT).await.unwrap();
+    left_by_a_dead_gateway(&other.app.core, own.id).await;
+    // It has gone through the leases that ran out: its own user is offline.
+    assert!(!presence_change(&mut announcements, own.id, WAIT).await.expect("its own user").online);
+    assert!(presence::is_online(&app.core.cache, ghost.id).await.unwrap());
 }
 
 // ───────────────────────────── Locations ─────────────────────────────

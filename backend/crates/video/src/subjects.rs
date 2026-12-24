@@ -176,7 +176,7 @@ impl SubjectResolver for VideoSubjects {
     async fn seen_among(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashSet<Uuid>> {
         let viewer = Viewer::load(&self.core, viewer).await?;
         let mut rows: Vec<VideoRow> = videos::find_many(&self.core, ids).await?.into_values().collect();
-        rows.retain(|row| viewer.can_watch(&row.facts()));
+        rows.retain(|row| viewer.sees_listed(&row.facts()));
         viewer.drop_closed(&self.core, &mut rows, VideoRow::lock_facts).await?;
         Ok(rows.iter().map(|row| row.id).collect())
     }

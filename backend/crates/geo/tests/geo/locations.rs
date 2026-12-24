@@ -955,6 +955,20 @@ async fn a_deleted_account_is_taken_off_its_friends_maps() {
 }
 
 #[tokio::test]
+async fn taking_someone_without_friends_off_the_map_is_nothing_to_warn_of() {
+    let ctx = start().await;
+    let aoi = ctx.app.user("aoi").await;
+    ctx.at(&aoi, somewhere()).await;
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1")
+        .bind(aoi.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let ban = ctx.deliver("identity.user.banned", aoi.id, serde_json::json!({ "user_id": aoi.id }));
+    assert_eq!(tokuly_testkit::warnings(ban).await.1, Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn banned_and_deleted_accounts_disappear_from_the_map() {
     let ctx = start().await;
     let (aoi, ren) = (ctx.app.user("aoi").await, ctx.app.user("ren").await);

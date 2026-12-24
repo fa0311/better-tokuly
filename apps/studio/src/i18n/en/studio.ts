@@ -64,7 +64,6 @@ export default {
     noChannelTitle: "Make a channel first!",
     noChannelBody: "You go live from a channel. It takes 30 seconds on the web.",
     openWeb: "Make one on the web",
-    reload: "Load again",
     pick: "Pick a stream on the left",
     pickLead: "Its stream key, chat and live numbers show up here.",
   },

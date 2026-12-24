@@ -23,6 +23,9 @@ import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
  * every place that shows the viewer's own picture says it while the picture is withheld (#2213).
  */
 
+// `answerChecks` stands in for the server (see there).
+test.use({ serviceWorkers: "block" });
+
 type State = (typeof CHECK)[keyof typeof CHECK];
 
 const picture = (name = "sky.png", size = 480) => discPicture(name, [79, 195, 255], size);

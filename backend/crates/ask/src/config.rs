@@ -85,7 +85,7 @@ pub struct AskConfig {
     #[arg(id = "ask_hint_prices", long = "ask-hint-prices", env = "TOKULY_ASK_HINT_PRICES", default_value = "30,60")]
     pub hint_prices: String,
 
-    /// Days a deleted, withdrawn or dropped question is kept for moderators
+    /// Days a deleted or withdrawn question is kept for moderators
     /// before it is erased. Unanswered questions leave the sender's "asked"
     /// list after the same time, so the erasure itself tells the sender
     /// nothing.

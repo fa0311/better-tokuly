@@ -198,6 +198,18 @@ async fn friend_limit_applies_to_both_sides() {
 }
 
 #[tokio::test]
+async fn whoever_accepts_is_told_that_the_other_ones_list_is_full() {
+    let ctx = start_with(SocialConfig { max_friends: 1, ..Default::default() }).await;
+    let (alice, bob, carol) = (ctx.app.user("alice").await, ctx.app.user("bob").await, ctx.app.user("carol").await);
+    let pending = ctx.request(&bob, &alice).await.request.into_option().unwrap();
+    ctx.befriend(&bob, &carol).await;
+    let accept = RespondFriendRequestRequest { request_id: pending.id, accept: true, ..Default::default() };
+    let full =
+        ctx.friends::<_, RespondFriendRequestResponse>("RespondFriendRequest", &alice, &accept).await.unwrap_err();
+    assert_eq!(full.reason, "THEIR_FRIEND_LIMIT_REACHED");
+}
+
+#[tokio::test]
 async fn accepting_two_requests_at_once_does_not_pass_the_friend_limit() {
     let ctx = start_with(SocialConfig { max_friends: 2, ..Default::default() }).await;
     // Each accept holds the lock of its own pair; the limit is per user.

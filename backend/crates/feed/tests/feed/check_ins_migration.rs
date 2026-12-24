@@ -29,6 +29,7 @@ async fn older_check_ins_move_onto_the_one_rule() {
     .await;
     let db = &app.core.db;
     // The tables as they were.
+    sqlx::raw_sql(include_str!("audiences_as_they_were.sql")).execute(db).await.unwrap();
     sqlx::raw_sql(
         "ALTER TABLE geo_wheres DROP COLUMN visit_id;
          ALTER TABLE notifications DROP COLUMN where_id, DROP COLUMN without_where_ja,

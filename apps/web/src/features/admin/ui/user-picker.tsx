@@ -93,7 +93,9 @@ export function UserPicker({
         setOpen(true);
       }}
       itemToStringValue={(account: admin.AdminUser) => account.user?.handle ?? ""}
-      autoHighlight
+      // Plain `autoHighlight` marks a line only as a key is typed; the answer comes later, and the
+      // list is empty until then.
+      autoHighlight="always"
       onItemHighlighted={(account) => {
         highlighted.current = account;
       }}

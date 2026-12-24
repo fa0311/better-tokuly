@@ -996,7 +996,7 @@ impl Notes {
                 outbound::unindex(&mut **tx, "note", note.id).await?;
             }
             if note.has_assets {
-                assets::detach_holder(&mut **tx, &note_holder(note.id)).await?;
+                assets::detach_holder(tx, &note_holder(note.id)).await?;
             }
             events::emit(
                 &mut **tx,

@@ -7,6 +7,8 @@
 use crate::common;
 
 use common::*;
+use tokuly_community::SweepJob;
+use tokuly_media::testing::Reported;
 use tokuly_proto::{
     common::SubjectType,
     community::{content_ref::Content, get_content_history_response::Current, *},
@@ -86,6 +88,11 @@ async fn removed_days_ago(ctx: &Ctx, table: &str, id: &str, days: i32) {
     .unwrap();
 }
 
+/// A case about a piece of content that shows one upload.
+async fn reported<'a>(ctx: &'a Ctx, kind: SubjectType, id: &str, asset: &str) -> Reported<'a> {
+    Reported::new(&ctx.app.core, kind, id_of(id), &[id_of(asset)]).await
+}
+
 fn texts(response: &GetContentHistoryResponse) -> Vec<(&str, &str)> {
     response.revisions.iter().map(|revision| (revision.title.as_str(), revision.body.as_str())).collect()
 }
@@ -146,7 +153,7 @@ async fn a_reworded_and_deleted_thread_stays_reportable_and_readable_by_the_staf
         Some(Current::Thread(current)) => {
             assert_eq!((current.title.as_str(), current.body.as_str()), ("ふつうのスレ", "何もなかった"));
             assert_eq!(current.author.id, author.id.to_string());
-            assert_eq!(current.images.len(), 1, "the picture is still on file");
+            assert!(current.images.is_empty(), "the picture is on file for a moderation case only");
         }
         other => panic!("expected the thread, got {other:?}"),
     }
@@ -374,7 +381,7 @@ async fn a_removed_event_keeps_what_it_said() {
 
     let seen = history(&ctx, &moderator, event_of(&event)).await.unwrap();
     assert!(
-        matches!(&seen.current, Some(Current::Event(current)) if current.title == "オフ会" && current.cover.asset_id == cover)
+        matches!(&seen.current, Some(Current::Event(current)) if current.title == "オフ会" && current.cover.is_unset())
     );
     assert!(seen.removed_at.as_option().is_some());
     // Title, description, place: each version, oldest first.
@@ -444,6 +451,12 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
         .try_event(&owner, &CreateEventRequest { cover_asset_id: cover.clone(), ..ctx.new_event(&community) })
         .await
         .unwrap();
+    let reported = [
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, &thread_image).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &inside.id, &reply_image).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_REPLY, &lone.id, &lone_image).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, &cover).await,
+    ];
     delete_thread(&ctx, &author, &thread).await;
     delete_reply(&ctx, &author, &lone).await;
     let _: DeleteEventResponse = ctx
@@ -455,6 +468,9 @@ async fn removed_content_is_purged_once_its_retention_is_over() {
         )
         .await
         .unwrap();
+    for content in &reported {
+        assert!(!content.is_public().await, "off its address from the deletion on, not from the purge");
+    }
     let holds = || {
         let ctx = &ctx;
         let holders = [
@@ -571,12 +587,32 @@ async fn closing_a_community_does_not_destroy_what_was_in_it() {
         .unwrap();
     let reply = ctx.reply(&member, &thread, "被害を受けた人の返信").await;
 
+    let cover = ctx.image(&owner, AssetPurpose::ASSET_PURPOSE_BANNER).await;
+    let event = ctx
+        .try_event(&owner, &CreateEventRequest { cover_asset_id: cover.clone(), ..ctx.new_event(&community) })
+        .await
+        .unwrap();
+    let reported = [
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY, &community.id, &icon).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD, &thread.id, &image).await,
+        reported(&ctx, SubjectType::SUBJECT_TYPE_COMMUNITY_EVENT, &event.id, &cover).await,
+    ];
+
     // The owner closes the community the moment the reports come in.
     let close = DeleteCommunityRequest { community_id: community.id.clone(), ..Default::default() };
     let _: DeleteCommunityResponse =
         ctx.call("CommunityService", "DeleteCommunity", Some(&owner), &close).await.unwrap();
     assert_eq!(ctx.get(Some(&member), &community.id).await.unwrap_err().reason, "COMMUNITY_NOT_FOUND");
     assert_eq!(ctx.get_thread(Some(&member), &thread.id).await.unwrap_err().reason, "THREAD_NOT_FOUND");
+
+    // What was in it leaves its address, the posts with the job that also takes them out of the search.
+    assert!(!reported[0].is_public().await);
+    let sweep = SweepJob { community_id: id_of(&community.id), channel_id: None };
+    ctx.community.run_sweep(sweep.clone()).await.unwrap();
+    ctx.community.run_sweep(sweep).await.unwrap();
+    for content in &reported {
+        assert!(!content.is_public().await);
+    }
 
     // It can still be reported, as a whole and post by post…
     use SubjectType::*;
@@ -616,4 +652,49 @@ async fn closing_a_community_does_not_destroy_what_was_in_it() {
     .await
     .unwrap();
     assert_eq!(left, 0);
+    for content in reported {
+        content.is_only_the_cases().await;
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_channel_takes_its_pictures_off_their_addresses() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let general = ctx.general(&owner, &community).await;
+    let request = CreateChannelRequest {
+        community_id: community.id.clone(),
+        name: "消えるチャンネル".into(),
+        ..Default::default()
+    };
+    let doomed: CreateChannelResponse =
+        ctx.call("CommunityBoardService", "CreateChannel", Some(&owner), &request).await.unwrap();
+    let doomed = doomed.channel.as_option().unwrap().clone();
+    let shared = ctx.image(&owner, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let own = ctx.image(&owner, AssetPurpose::ASSET_PURPOSE_NOTE_IMAGE).await;
+    let post = async |channel: &Channel, asset: &str| {
+        let request = CreateThreadRequest {
+            channel_id: channel.id.clone(),
+            title: "写真".into(),
+            asset_ids: vec![asset.to_owned()],
+            ..Default::default()
+        };
+        ctx.try_thread(&owner, &request).await.unwrap()
+    };
+    let (gone, also_gone) = (post(&doomed, &own).await, post(&doomed, &shared).await);
+    let staying = post(&general, &shared).await;
+    let thread = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
+    let of_gone = reported(&ctx, thread, &gone.id, &own).await;
+    let of_shared = reported(&ctx, thread, &also_gone.id, &shared).await;
+
+    let delete = DeleteChannelRequest { channel_id: doomed.id.clone(), ..Default::default() };
+    let _: DeleteChannelResponse =
+        ctx.call("CommunityBoardService", "DeleteChannel", Some(&owner), &delete).await.unwrap();
+    let sweep = SweepJob { community_id: id_of(&community.id), channel_id: Some(id_of(&doomed.id)) };
+    ctx.community.run_sweep(sweep).await.unwrap();
+    of_gone.is_only_the_cases().await;
+    assert!(of_shared.is_public().await, "a thread that is still there shows it");
+    delete_thread(&ctx, &owner, &staying).await;
+    of_shared.is_only_the_cases().await;
 }

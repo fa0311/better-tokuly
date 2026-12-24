@@ -254,7 +254,6 @@ async fn answering_or_responding_twice_at_once_happens_once() {
     let ctx = start().await;
     let (owner, sender) = (ctx.user("Owner").await, ctx.user("Sender").await);
     ctx.befriend(&owner, &sender).await;
-    ctx.crowd(&owner).await;
     ctx.open_box(&owner, true).await;
 
     // One question, six answers at once.

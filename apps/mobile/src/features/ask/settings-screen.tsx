@@ -114,6 +114,7 @@ export function SettingsScreen() {
             },
           ]}
         />
+        <Text className="px-4 pb-2 text-xs text-ink-soft">{t("settings.fewFriends")}</Text>
         <SwitchRow
           label={t("settings.allowSigned")}
           hint={t("settings.allowSignedHint")}

@@ -1,6 +1,6 @@
 # media — アップロード・画像・動画
 
-Crate `tokuly-media`, migrations `0400_media.sql` to `0414_media_taken_down_index.sql`, API `tokuly.media.v1`
+Crate `tokuly-media`, migrations `0400_media.sql` to `0415_media_withdraw_kept.sql`, API `tokuly.media.v1`
 (`MediaService`, realtime `MediaEvent`). Depends on `identity`.
 
 Resumable uploads to object storage; image variants with thumbhash; video
@@ -155,10 +155,14 @@ tokuly_media::assets::attach(&mut *tx, asset_id, "notes:note:<id>", shown)  // i
 tokuly_media::assets::attach(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN) // chosen people: no gate
 tokuly_media::assets::attach_until(&mut *tx, asset_id, "chat:message:<id>", Shown::CHOSEN, ends_at) // over at a moment
 tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", shown)          // its new audience
-tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
-tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
+tokuly_media::assets::replace(&mut tx, "identity:avatar:<user_id>", &[asset_id], shown) // this in the place of what it showed
+tokuly_media::assets::detach(&mut tx, asset_id, "geo:day-memo:<user_id>:<day>")         // what it showed is over
+tokuly_media::assets::detach_holder(&mut tx, "notes:note:<id>")            // everything that holder held
+tokuly_media::assets::withdraw(&mut tx, &["shorts:short:<id>".into()])      // deleted, and its domain keeps it for reports
+tokuly_media::assets::release(&mut tx, asset_id, "notes:draft:<id>")        // not over: its owner may use it again
 tokuly_media::assets::keep(&mut *tx, asset_id, "admin:case:<id>")           // kept for the record, shown to nobody
-tokuly_media::assets::withdraw(&mut tx, &["chat:message:<id>".into()])      // its content is over for good, its files are not yet
+tokuly_media::assets::keep_shown_by(&mut tx, subject_type, subject_id, "admin:case:<id>") // all that this content shows
+tokuly_media::assets::move_to(&mut tx, asset_id, "video:video:<id>", "video:retired:<id>") // shown by another holder now
 tokuly_media::assets::hand_over(&mut tx, "engagement:report:<id>", "admin:case:<id>")
 tokuly_media::assets::is_attached(core, asset_id)
 ```
@@ -171,8 +175,8 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   takedown) deletes regardless and drops the holds; holders learn of it
   through `media.asset.deleted`.
 - An asset that can be shown and that nothing has held for the configured time is deleted by the
-  janitor; the clock starts when it became so or when its last holder
-  detached. Account deletion removes only the account's unheld assets.
+  janitor; the clock starts when it became so or when it was released. One whose content is over goes
+  [at once](#withdrawn-assets). Account deletion removes only the account's unheld assets.
 - **Every domain that keeps an asset's URLs must attach it**, or those URLs
   die when the janitor collects the asset.
 
@@ -195,18 +199,39 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
 
 ### Withdrawn assets
 
-What a public URL serves is served to whoever has it. Content that is over for good while its files are still kept (a
-chat message that was unsent or [disappeared](chat.md#behaviour), and is reported or still can be) calls `withdraw`
-with its holder: that holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and
-once no other holder shows the asset it is withdrawn (`media_assets.withdrawn_at`).
+What a public URL serves is served to whoever has it. **What a person deleted is not to be fetched by somebody who kept
+its address**, also while a moderation case or the domain itself still keeps the files. So letting go of an asset means
+that what it showed is over, whichever domain does it, and nobody has to remember a second call:
 
-- Its objects are put away under `held/` like those of a [held](#screening) asset, so every URL stops answering; the
-  worker does it within seconds, the job `media.screening` within a minute if that failed.
+| The domain | calls | |
+|---|---|---|
+| deletes the content, or shows something else in its place | `detach`, `detach_holder`, `replace` | as it has to anyway |
+| deletes the content and keeps its row for reports | `withdraw` with its holders | they only *keep* the files from then on (`media_asset_holders.keeps`), as a case does, until `detach_holder` |
+| has the content back, because a takedown was reversed | `show_again` with its holders (media does it itself for those that a domain registered with `core.takedowns`) | they show the files again, at the same addresses |
+| lets go of something its owner may use again (a picture taken out of a draft) | `release` | the one exception, by name |
+
+An asset that no other holder shows is then withdrawn (`media_assets.withdrawn_at`). One that is shown somewhere else
+(a forwarded photo, a saved stamp, a reaction's face that is still in the library) stays where it is until the last of
+them goes.
+
+- Its objects are put away under `held/` like those of a [held](#screening) asset, so every URL (pictures, MP4,
+  playlists, segments, sprites) stops answering, like one that never was; the worker does it within seconds, the job
+  `media.screening` within a minute if that failed. A move that was interrupted goes on where it stopped. While it runs,
+  a long video of thousands of segments is off its address piece by piece.
 - It is not there for anyone, its owner and their export included (`ASSET_NOT_FOUND`), nothing can `attach` it, and it
-  never comes back. Processing that was under way stops and leaves nothing public.
-- Evidence can still `keep` it, and the moderators of its case open it as they open a held one.
-- When its last holder lets go the janitor deletes it at its next sweep, without the lifetime of an unused upload; one
-  that waits for its screening gets that first.
+  never comes back: a picture that was replaced or removed has to be uploaded again. Processing that was under way stops
+  and leaves nothing public.
+- A report takes hold of everything the content shows in its own transaction, and its case after it (`keep_shown_by`).
+  Which holder shows what is one table, `crates/media/src/shown.rs`: **new content that shows uploads and can be reported
+  has its line there**, and a test that deletes it goes through `tokuly_media::testing::Reported`. The moderators of the
+  case open the files as they open held ones; nobody else does.
+- When its last holder lets go it is deleted within seconds, without the lifetime of an unused upload; one that waits
+  for its screening gets that first.
+- What was deleted before deleting did this is seen to once after the update, by the job `media.withdraw_kept`.
+
+What this is not about: content that is still there and not for everyone. Friends-only posts and chat pictures are in
+the public bucket, at addresses nobody can guess and that answer whoever has them; narrowing an audience or suspending
+an account does not change an address.
 
 ### Uploads with an end
 
@@ -427,6 +452,8 @@ Emitted:
 - `media.asset.deleted` — the owner, another domain or the janitor removed a
   completed asset. Not for uploads aborted before completion (unless something
   held them) nor for the bulk removal of a deleted account's unheld assets.
+- `media.asset.put_away` — the files of an asset left the public bucket and are still kept: withdrawn, withheld, or shown
+  only until some time from now on. For whoever caches them; payload `AssetRef` (`asset_id`). It may come more than once.
 
 Consumed:
 
@@ -470,6 +497,8 @@ None. The domains that own the content notify about it.
 - `media.screening` (every minute, worker) — queues again what waited too long and moves objects a stopped process left in
   the wrong bucket. Every worker also exports the age of the oldest waiting upload once a minute
   (`tokuly.media.screening.waiting_age`).
+- `media.withdraw_kept` — queued once by migration `0415`: goes over the holders, withdraws what is only kept and moves
+  its files, four assets at a time, and queues the next page; its job says how far it got.
 - `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
   unheld failed assets, deletes unheld ready assets (withdrawn ones at once), purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
@@ -515,7 +544,8 @@ caches by file extension or ignores `Cache-Control` has to leave `/api/` out.
 A CDN that honours these headers needs nothing else. One that caches
 `/media/*` for longer, or pulls straight from the bucket, keeps serving
 removed media and **must purge on deletion**: consume `media.asset.deleted`
-(JetStream subject `evt.media.asset.deleted`, prefixed with
+and `media.asset.put_away` (deleted, and its files kept for a moderation case)
+(JetStream subjects `evt.media.asset.…`, prefixed with
 `TOKULY_NATS_PREFIX.` when set) with a durable consumer of its own, purge by
 tag `asset-<asset_id>` or by the prefixes under the media URL, and
 acknowledge only after the CDN confirmed (events arrive at least once;

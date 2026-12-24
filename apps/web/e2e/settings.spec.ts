@@ -871,38 +871,6 @@ test("who can follow is chosen, saved and shown again", async ({ page, me, reque
   await expect(page.getByTestId("follow-button")).toContainText("フォロー");
 });
 
-// Adults reach a minor only as a friend of a friend whatever the minor chose (the reach policy,
-// docs/product.md "Minors"): the settings offer every audience and say so.
-test("a minor is told adults reach them only through friends of friends", async ({
-  page,
-  request,
-}) => {
-  const teen = await createAccount(request, "teen", {
-    birthdate: `${new Date().getFullYear() - 15}-04-02`,
-  });
-  await signInAs(page, teen);
-  await page.goto("/settings/privacy");
-  await expect(
-    page.getByText(
-      "18歳になるまでは「だれでも」にしても、大人から見つかったり、リクエストやフォローが来たり、リンクで同じグループに入ったりするのは「ともだちのともだち」までだよ。同年代のクラスメイトとはすぐつながれる！",
-    ),
-  ).toBeVisible();
-  for (const name of [
-    "あなたを見つけられる人",
-    "ともだちリクエストを送れる人",
-    "フォローできる人",
-  ]) {
-    const select = page.getByRole("combobox", { name });
-    await expect(select).toContainText("だれでも");
-    await select.click();
-    await expect(page.getByRole("option", { name: /^ともだちのともだち/ })).toBeVisible();
-    await expect(page.getByRole("option", { name: /^だれにも/ })).toBeVisible();
-    await page.keyboard.press("Escape");
-  }
-  const notes = page.getByRole("combobox", { name: "ノートのはじめの公開範囲" });
-  await expect(notes).toContainText("フォロワーだけ");
-});
-
 test("blocked people are listed and can be unblocked", async ({ page, me, request }) => {
   const other = await createAccount(request, "blocked");
   await rpc(request, `${FRIENDS}/BlockUser`, { userId: other.userId }, me);

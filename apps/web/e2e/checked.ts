@@ -22,6 +22,10 @@ export const CHECK = {
  * Has the media service answer the page with what `state` says about each upload it asks for, so
  * that a spec needs neither the models nor a picture they would withhold. While a picture is
  * withheld its files answer nobody.
+ *
+ * A spec that uses it runs without the service worker (`test.use({ serviceWorkers: "block" })`):
+ * once the first worker takes over an open page, Playwright now and then no longer sees that page's
+ * requests, and the real server answers instead of this (#2366).
  */
 export async function answerChecks(
   page: Page,

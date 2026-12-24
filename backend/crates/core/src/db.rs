@@ -3,12 +3,20 @@ use std::time::Duration;
 
 use sqlx::{PgExecutor, PgPool, postgres::PgPoolOptions};
 
-pub async fn connect(url: &str, max_connections: u32) -> anyhow::Result<PgPool> {
+use crate::events::Written;
+
+/// The pool of a process. `written` hears of each connection that comes
+/// back, and with it of the end of a transaction.
+pub(crate) async fn connect(url: &str, max_connections: u32, written: Written) -> anyhow::Result<PgPool> {
     PgPoolOptions::new()
         .max_connections(max_connections)
         .min_connections(1)
         .acquire_timeout(Duration::from_secs(10))
         .idle_timeout(Duration::from_secs(300))
+        .after_release(move |_, _| {
+            written.returned();
+            Box::pin(async { Ok(true) })
+        })
         .connect(url)
         .await
         .map_err(|e| anyhow::anyhow!("cannot connect to PostgreSQL: {e}"))

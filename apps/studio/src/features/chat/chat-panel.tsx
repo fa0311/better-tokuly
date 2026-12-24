@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { IconButton } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { api, chatClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -141,6 +142,12 @@ function ChatLines({
     const element = list.current;
     if (element && atEnd.current && messages.length > 0) element.scrollTop = element.scrollHeight;
   }, [messages]);
+  if (query.isLoadingError)
+    return (
+      <div className="min-h-0 flex-1 p-4">
+        <LoadFailed query={query} />
+      </div>
+    );
   if (!query.isPending && messages.length === 0)
     return (
       <div className="grid min-h-0 flex-1 place-items-center p-6 text-center">

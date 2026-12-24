@@ -6,6 +6,7 @@ import { Timer } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { api, streamClient } from "#/lib/api";
 import { RestrictDialog } from "../chat/restrict-dialog";
 
@@ -37,6 +38,12 @@ export function ViewersPane({ stream }: { stream: live.Stream }) {
     );
   }
   if (query.isPending) return <div className="m-3 h-24 animate-pulse rounded-2xl bg-surface-2" />;
+  if (query.isLoadingError)
+    return (
+      <div className="p-4">
+        <LoadFailed query={query} />
+      </div>
+    );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-testid="viewers">
       <p className="px-1 pb-2 text-sm font-bold text-ink-soft" data-testid="viewers-total">
