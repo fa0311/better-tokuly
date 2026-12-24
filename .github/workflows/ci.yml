@@ -349,6 +349,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: tools/ci/domain-boundaries-test.py
       - run: tools/ci/domain-boundaries.py
       - run: tools/ci/test-modules.sh
       - run: tools/ci/migration-numbers.sh

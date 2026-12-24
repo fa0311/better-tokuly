@@ -8,9 +8,8 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
   the `set_updated_at()` trigger.
 - Reference users with `REFERENCES users (id) ON DELETE CASCADE` (accounts are anonymized, not removed, so
   this fires only on hard cleanup). No foreign keys to tables of domains you do not depend on.
-- Another domain's tables are off limits, with one exception: read-only joins and lookups on identity's
-  `users` table (names, status, deleted or banned) where a call per row would be wasteful. Never write to it
-  or add indexes, functions or triggers on it.
+- Another domain's tables are off limits, also those of a domain you depend on: ask its API
+  ([below](#other-domains-tables)).
 - Queries are runtime-checked `sqlx::query_as::<_, Row>` / `query_scalar` with `#[derive(sqlx::FromRow)]`
   rows. Static SQL strings only; a query that must be assembled uses `sqlx::QueryBuilder` or
   `sqlx::AssertSqlSafe(format!(…))` with no user input in the string (bind everything).
@@ -25,6 +24,28 @@ PostgreSQL 18 with PostGIS, one migration range per domain ([`backend/README.md`
   pool: holding one connection while waiting for another starves the pool under load.
 - Constraints and triggers are not `DEFERRABLE`: the outbox numbers events under locks while a transaction commits,
   and a second deferred check could deadlock with them ([keys and order](cross-domain.md#keys-and-order)).
+
+## Other domains' tables
+
+A domain's SQL names its own tables. What it needs from another domain is a function there, named for the question
+(`tokuly_identity::activity::signed_in`), that takes the caller's transaction where the answer or the change belongs
+to it. `tools/ci/domain-boundaries.py` fails on anything else in a crate's source, the server's included; tests may
+arrange and inspect what they like. Open to every domain are:
+
+- **core's tables** (`outbox`, `feature_flags`, `content_takedowns`, …): core is the foundation all crates build on, not
+  a domain.
+- **What identity publishes for joins**, to read and never to write:
+
+  | Relation | What it is for |
+  |---|---|
+  | `users` | names, status, deleted or banned, where a call per row would be wasteful |
+  | `account_principals` | who answers for an account. The block check of every notification and every push joins it; two lookups first take 0.4 to 1 ms longer on a local database, more over a network |
+  | `live_sessions` | the sessions that are signed in, for what is stored per session (push registrations, devices of secret talks). Asked separately it is one more round trip in every push delivery, and the sweeps of ended sessions would send every session ID |
+
+  Nobody else adds indexes, functions or triggers on them.
+
+A further relation is published only for a join that a call cannot replace, with the measurement here and its name in
+the script's `PUBLISHED`. Prefer a view that says what a row means over the table behind it.
 
 ## Migrations
 
