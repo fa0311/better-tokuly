@@ -2,8 +2,9 @@
 //!
 //! [`crate::ledger`] (operations that are their own transaction, called by
 //! other domains) and [`crate::ledger_tx`] (operations on the caller's
-//! transaction, used by the wallet itself) both build their movements from
-//! the functions here, always in this order:
+//! transaction, used by the wallet itself and where another domain's row must
+//! change with the coins) both build their movements from the functions here,
+//! always in this order:
 //!
 //! 1. [`check_amount`], [`check_key`] — refuse nonsense before touching a row;
 //! 2. [`lock_account`] — lock every account row involved (two accounts: in
