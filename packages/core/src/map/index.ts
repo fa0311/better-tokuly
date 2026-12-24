@@ -95,6 +95,7 @@ export {
   type MapWords,
   tripDestinationName,
 } from "./news";
+export { postedPlaceQuery, postedPlaceRefusal } from "./posted-place";
 export {
   awaitsAnswer,
   type Delivery,

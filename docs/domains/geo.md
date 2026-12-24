@@ -323,6 +323,9 @@ The author sees their own things and takes them off the map there (`RemoveWhere`
 its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
 It starts on and is absent while the setting `share_posts_on_map` is off, which is what the server gives minors.
+`GetMyLocationResponse.posted_place` says whether something posted now gets its place, from the check that decides it
+at the post (`postable`); without a fresh position, and while ghost mode hides the author from every friend, the choice
+is dimmed and says why.
 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
