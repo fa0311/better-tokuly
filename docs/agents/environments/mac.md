@@ -68,8 +68,8 @@ tools/agent/machine/dev.sh metro           # Metro for the app's debug build (:5
 
 The shared web must run for every other web server and for the app: the API links media and map tiles on its address,
 and without it a map is empty and pictures are missing. `dev.sh stop` stops the API and the web,
-`tools/agent/android.sh stop` the emulators (an idle one stops by itself after twenty minutes) and `infra.sh down` the services. Live
-streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
+`tools/agent/android.sh stop` the emulators (an idle one stops by itself after twenty minutes) and
+`infra.sh down` the services. Live streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
 
 ### What is different here
 
@@ -91,8 +91,8 @@ streams also need `TOKULY_DEV_MEDIAMTX=1` in the first command.
 - **Several emulators**: `android.sh use` gives a command one of its own ([`linux.md`](linux.md#how-many-emulators)). A Mac
   runs one for every 4 cores, and beyond the first one for every 6 GB of memory above 16, 3 at most: 3 with 12 cores
   and 36 GB. Measured there with flows running on two while a third was in use as well: each emulator takes 0.9 cores on average
-  and 2 at its peak, and 4.4 GB of memory (3.6 without what macOS can take back); the Maestro run beside it another
-  0.3 GB and 0.1 cores. With all three, more than half of the memory was free. From a stop to a command that runs takes a
+  and 2.4 at its peak, and 4.4 GB of memory (3.6 without what macOS can take back); the Maestro run beside it another
+  0.3 GB and 0.1 cores. With all three, 56 % of the memory was free on average and 40 % at the lowest. From a stop to a command that runs takes a
   minute.
 - **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
