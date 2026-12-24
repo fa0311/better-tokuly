@@ -110,10 +110,13 @@ function Row({ post, onLeave }: { post: Post; onLeave(): void }) {
 export function PostsPill({
   kind,
   match,
+  aboveButton = false,
 }: {
   kind: Post["kind"];
   /** Only the posts it holds true for (one video's new file). */
   match?: (post: Post) => boolean;
+  /** The screen has a button floating in its corner: the pill lies above it. */
+  aboveButton?: boolean;
 }) {
   const { t } = useTranslation("mobile");
   const { colors } = useTheme();
@@ -136,7 +139,7 @@ export function PostsPill({
         <View
           pointerEvents="box-none"
           className="items-center px-4"
-          style={{ position: "absolute", left: 0, right: 0, bottom: 12 }}
+          style={{ position: "absolute", left: 0, right: 0, bottom: aboveButton ? 88 : 12 }}
         >
           <Pressable
             testID={`posts-pill-${isStuck(shown) ? "stuck" : "going"}`}

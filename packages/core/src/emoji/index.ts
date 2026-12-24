@@ -19,6 +19,7 @@ export {
 } from "./catalog";
 export { emojiKeys } from "./keys";
 export { DECK_MAX, emojiQueries } from "./queries";
+export { QUICK_COUNT, quickEmoji } from "./quick";
 export {
   customChoice,
   type EmojiChoice,

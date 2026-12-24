@@ -29,6 +29,11 @@ export default {
     deleted: "Story deleted",
     report: "Report",
     reportLabel: "a story by @{{handle}}",
+    replyPlaceholder: "Reply to {{name}}…",
+    replySend: "Send",
+    replied: "Sent in chat!",
+    replyTo: "📸 Replied to your story: {{text}}",
+    replyToTitled: "📸 Replied to “{{title}}”: {{text}}",
   },
   viewers: {
     title: "Seen by",

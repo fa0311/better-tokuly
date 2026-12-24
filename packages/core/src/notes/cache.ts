@@ -266,9 +266,13 @@ export function addPostedNote(
 ): void {
   const authorId = note.author?.id;
   const isReply = Boolean(note.replyTo?.noteId);
-  // A channel note reaches home only through a followed channel, and never the global timeline.
+  // A channel note reaches these only through a followed channel, and never the global timeline.
   const inChannel = Boolean(note.channel?.id);
-  if (!inChannel) prependNote(queryClient, { kind: "home" }, note);
+  if (!inChannel) {
+    // Both hold the viewer's own notes beside those of their friends and of who they follow.
+    prependNote(queryClient, { kind: "home" }, note);
+    prependNote(queryClient, { kind: "following" }, note);
+  }
   if (!isReply && !inChannel && note.viewer?.canQuote)
     prependNote(queryClient, { kind: "global" }, note);
   for (const tag of note.hashtags) prependNote(queryClient, { kind: "hashtag", tag }, note);

@@ -1,7 +1,7 @@
 import { InfiniteQueryObserver, QueryClient } from "@tanstack/query-core";
 import { create, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { forgetUserNotes } from "./cache";
+import { addPostedNote, forgetUserNotes } from "./cache";
 import { notesKeys, type TimelineSource } from "./keys";
 import { putRefreshedNote } from "./live";
 import {
@@ -146,5 +146,41 @@ describe("a note read again", () => {
     putRefreshedNote(queryClient, note("v2", 2n));
     const data = queryClient.getQueryData<TimelineData>(key);
     expect(data?.pages[0]?.entries[0]?.note?.text).toBe("v3");
+  });
+});
+
+describe("a note just posted", () => {
+  const timeline = (id: string): TimelineData => ({
+    pages: [{ entries: [entry(id, "friend")], nextCursor: "" }],
+    pageParams: [""],
+  });
+  const top = (queryClient: QueryClient, kind: "home" | "following" | "global") =>
+    queryClient.getQueryData<TimelineData>(notesKeys.timeline({ kind }))?.pages[0]?.entries[0]?.note
+      ?.id;
+  const posted = (extra: object = {}) =>
+    create(notes.NoteSchema, {
+      id: "mine",
+      author: { id: "me" },
+      viewer: { canQuote: true },
+      ...extra,
+    });
+
+  it("is on top of every timeline that holds one's own notes", () => {
+    const queryClient = new QueryClient();
+    for (const kind of ["home", "following", "global"] as const)
+      queryClient.setQueryData(notesKeys.timeline({ kind }), timeline("old"));
+    addPostedNote(queryClient, posted(), {});
+    expect(top(queryClient, "home")).toBe("mine");
+    expect(top(queryClient, "following")).toBe("mine");
+    expect(top(queryClient, "global")).toBe("mine");
+  });
+
+  it("stays in its channel when it was posted into one", () => {
+    const queryClient = new QueryClient();
+    for (const kind of ["home", "following"] as const)
+      queryClient.setQueryData(notesKeys.timeline({ kind }), timeline("old"));
+    addPostedNote(queryClient, posted({ channel: { id: "c" } }), {});
+    expect(top(queryClient, "home")).toBe("old");
+    expect(top(queryClient, "following")).toBe("old");
   });
 });

@@ -51,8 +51,8 @@ export const PRIMARY_ITEMS: readonly PrimaryItem[] = [
     label: "common:nav.notes",
     icon: "StickyNote",
     keywords: {
-      ja: ["タイムライン", "投稿", "つぶやき", "ポスト", "フィード"],
-      en: ["notes", "posts", "timeline", "feed", "tweets"],
+      ja: ["タイムライン", "投稿", "つぶやき", "ポスト", "フィード", "ストーリー", "記憶"],
+      en: ["notes", "posts", "timeline", "feed", "tweets", "stories"],
     },
   },
   {

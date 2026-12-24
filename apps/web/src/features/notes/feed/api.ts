@@ -4,26 +4,12 @@ import { feedKeys } from "@tokuly/core/feed";
 import { api } from "#/lib/api";
 
 export const activityClient = () => api().service(feed.ActivityService);
-export const homeFeedClient = () => api().service(feed.HomeFeedService);
 export const recapClient = () => api().service(feed.RecapService);
 
 // The keys live in `@tokuly/core/feed`; the folder reads them from here.
 export { feedKeys };
 
 const PAGE_SIZE = 30;
-
-/** The mixed home feed: friends' notes, stories, videos, bumps… as typed cards, newest first. */
-export function useHomeFeed(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: feedKeys.home,
-    queryFn: ({ pageParam }) =>
-      homeFeedClient().listHomeFeed({ page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    enabled,
-    staleTime: 60_000,
-  });
-}
 
 /** The viewer's own log: everything they did, private entries included. */
 export function useMyActivity(kindPrefix: string) {

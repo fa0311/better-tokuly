@@ -1,7 +1,6 @@
 export default {
   title: "Notes",
   tabs: {
-    feed: "Home",
     home: "Friends",
     following: "Following",
     global: "Everyone",
@@ -24,8 +23,6 @@ export default {
   },
   empty: {
     write: "Write a note",
-    feed: "Nothing here yet",
-    feedBody: "Your friends' notes, stories and what they're up to gather here!",
     home: "Your timeline is quiet…",
     homeBody: "What are you up to? Liven it up with your first note!",
     global: "Nobody has posted yet",
@@ -378,7 +375,6 @@ export default {
     redrafted: "Moved back to your drafts",
   },
   drafts: {
-    title: "Drafts & scheduled",
     all: "Drafts",
     scheduled: "Scheduled",
     empty: "No drafts",

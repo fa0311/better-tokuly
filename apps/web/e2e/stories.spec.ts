@@ -203,8 +203,8 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await expect(viewer.getByText(title)).toBeVisible();
   await expect(viewer.getByText("あおい！")).toBeVisible();
   await expect(reel).toHaveAttribute("data-unseen", "false", { timeout: 20_000 });
-  await viewer.getByRole("button", { name: "🔥" }).click();
-  await expect(viewer.getByRole("button", { name: "🔥" })).toHaveAttribute("aria-pressed", "true");
+  await viewer.getByRole("button", { name: "🎉" }).click();
+  await expect(viewer.getByRole("button", { name: "🎉" })).toHaveAttribute("aria-pressed", "true");
   await viewer.getByRole("button", { name: "閉じる" }).click();
   await expect(viewer).toHaveCount(0);
 
@@ -215,7 +215,7 @@ test("a story is posted, a friend watches it live, and the owner sees who watche
   await views.click();
   const viewers = page.getByTestId("story-viewers");
   await expect(viewers).toContainText(friend.displayName);
-  await expect(viewers.getByRole("img", { name: /🔥/ })).toBeVisible();
+  await expect(viewers.getByRole("img", { name: /🎉/ })).toBeVisible();
   // The list is on top of the story: a row can be followed to the profile.
   await viewers.getByRole("link", { name: new RegExp(friend.handle) }).click();
   await expect(page).toHaveURL(new RegExp(`/u/${friend.handle}$`));
@@ -251,6 +251,55 @@ test("a story plays from its own address and ends when it was the last", async (
   await page.goto(`/stories/${story.id}`);
   // A full page load and a lookup: slow on a busy machine.
   await expect(page.getByText("この記憶はもう見られないよ")).toBeVisible({ timeout: 30_000 });
+});
+
+test("a friend's story is answered in words, which arrive in the chat", async ({
+  page,
+  me,
+  request,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const title = `e2e こたえる記憶 ${tag()}`;
+  const story = await postStory(request, friend, title);
+
+  await page.goto(`/stories/${story.id}`);
+  const viewer = page.getByTestId("story-viewer");
+  const field = page.getByTestId("story-reply-input");
+  await expect(viewer.getByText(title)).toBeVisible();
+  await expect(page.getByTestId("story-reply-send")).toBeDisabled();
+  await field.fill("いいね！");
+  // The story waits for what is being written, longer than its photo stays.
+  await page.waitForTimeout(6_000);
+  await expect(viewer.getByText(title)).toBeVisible();
+  await field.press("Enter");
+  const said = page.locator("[data-sonner-toast]", { hasText: "チャットで送ったよ！" });
+  await expect(said).toBeVisible();
+  // It lies on no button: on a phone it stops above the reactions.
+  await expect
+    .poll(async () => {
+      const toast = await said.boundingBox();
+      const reaction = await viewer.getByRole("button", { name: "🎉" }).boundingBox();
+      if (!toast || !reaction) return null;
+      return toast.y + toast.height <= reaction.y || toast.y >= reaction.y + reaction.height;
+    })
+    .toBe(true);
+  // Said: it goes on, and closes after its last piece.
+  await expect(viewer).toHaveCount(0);
+
+  await expect
+    .poll(async () => {
+      const { conversations = [] } = await rpc<{
+        conversations?: { lastMessage?: { text?: string } }[];
+      }>(
+        request,
+        "tokuly.chat.v1.ConversationService/ListConversations",
+        { filter: "CONVERSATION_FILTER_INBOX" },
+        me,
+      );
+      return conversations.map((each) => each.lastMessage?.text);
+    })
+    .toContain(`📸「${title}」に返信: いいね！`);
 });
 
 test("the stage takes swipes: a short one comes back, sideways past the last person and down both close", async ({
@@ -403,7 +452,7 @@ test("the keyboard moves through a story, wherever the focus is in the viewer", 
   await expect(viewer.getByText("いちまいめ")).toBeVisible();
 
   // With the focus on a control inside the viewer the arrows still work.
-  await viewer.getByRole("button", { name: "🔥" }).focus();
+  await viewer.getByRole("button", { name: "🎉" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByText("にまいめ")).toBeVisible();
 
@@ -416,7 +465,7 @@ test("the keyboard moves through a story, wherever the focus is in the viewer", 
   await expect(viewer.getByText("にまいめ")).toBeVisible();
 
   // Past the last piece the viewer closes.
-  await viewer.getByRole("button", { name: "🔥" }).focus();
+  await viewer.getByRole("button", { name: "🎉" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(viewer).toHaveCount(0);
 });
@@ -467,7 +516,6 @@ test("blocking someone takes their notes and stories off what is already loaded"
     .getByRole("link", { name: "ノート" })
     .first()
     .click();
-  await page.getByRole("tab", { name: "ともだち" }).click();
   await expect(page.getByTestId("timeline")).toBeVisible();
   await expect(note).toHaveCount(0);
   await expect(page.getByTestId("story-reel")).toHaveCount(0);

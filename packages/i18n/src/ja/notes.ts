@@ -1,7 +1,6 @@
 export default {
   title: "ノート",
   tabs: {
-    feed: "ホーム",
     home: "ともだち",
     following: "フォロー中",
     global: "みんな",
@@ -24,8 +23,6 @@ export default {
   },
   empty: {
     write: "ノートを書く",
-    feed: "まだ何も流れてきてないよ",
-    feedBody: "ともだちのノートや記憶、うごきがここにあつまるよ！",
     home: "タイムラインはまだしずか…",
     homeBody: "今何してる？ 最初のノートでにぎやかにしよう！",
     global: "まだだれもノートしてないよ",
@@ -379,7 +376,6 @@ export default {
     redrafted: "下書きにもどしたよ",
   },
   drafts: {
-    title: "下書き・予約",
     all: "下書き",
     scheduled: "予約",
     empty: "下書きはないよ",

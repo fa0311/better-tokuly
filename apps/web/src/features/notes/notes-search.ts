@@ -1,8 +1,9 @@
-export const NOTES_TABS = ["feed", "home", "following", "global", "mentions"] as const;
-export type NotesTab = (typeof NOTES_TABS)[number];
+import { NOTES_TABS, type NotesTab } from "@tokuly/core/notes";
 
-/** Reads `/notes?tab=…`; anything else means "the default tab". */
+/**
+ * Reads `/notes?tab=…`; anything else means "the default tab". The key is always there: the router
+ * keeps the address's own value of one that is left out.
+ */
 export function parseNotesSearch(search: Record<string, unknown>): { tab?: NotesTab } {
-  const tab = NOTES_TABS.find((value) => value === search.tab);
-  return tab ? { tab } : {};
+  return { tab: NOTES_TABS.find((value) => value === search.tab) };
 }

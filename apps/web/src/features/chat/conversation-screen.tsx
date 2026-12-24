@@ -18,6 +18,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, FillPage } from "#/components/ui/page";
 import { ShowTogether } from "#/components/ui/show-together";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { useQuickEmoji } from "#/features/emoji/quick";
 import { ReportDialog } from "#/features/engagement";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -385,6 +386,7 @@ function OpenConversation({
     }
   };
 
+  const quickReactions = useQuickEmoji() ?? [];
   const context: ConversationContextValue = {
     conversation,
     me,
@@ -407,6 +409,7 @@ function OpenConversation({
     openStamp: setStampId,
     showReactions: setReactionsOf,
     showReceipts: setReceiptsOf,
+    quickReactions,
     pickReaction: setReacting,
     answerPov: setAnsweringPov,
   };

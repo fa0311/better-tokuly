@@ -10,6 +10,7 @@ import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { replyInChat } from "../reply";
 import {
   ArchivedStoryViewerScreen,
   HighlightViewerScreen,
@@ -21,6 +22,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() },
 }));
+jest.mock("../reply", () => ({ replyInChat: jest.fn(async () => {}) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
@@ -143,10 +145,31 @@ describe("StoryViewerScreen", () => {
     await fireEvent.changeText(await screen.findByTestId("emoji-search"), "すし");
     await fireEvent.press(await screen.findByTestId("emoji-🍣"));
     expect(reactToStory).toHaveBeenCalledWith({ storyId: "s1", emoji: "🍣" });
-    // What the viewer gave comes first in the row, lit, to take back with a tap.
+    // What the viewer gave is in the row, lit, to take back with a tap.
     await waitFor(() =>
       expect(screen.getByTestId("react-🍣").props.accessibilityState.selected).toBe(true),
     );
+  });
+
+  it("answers in words, as a message to its owner that says what it answers", async () => {
+    const queryClient = setUp();
+    jest.mocked(replyInChat).mockRejectedValueOnce(new Error("down"));
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    const field = screen.getByTestId("story-reply-input");
+    await fireEvent.changeText(field, " いいね ");
+    await fireEvent.press(screen.getByTestId("story-reply-send"));
+    expect(replyInChat).toHaveBeenLastCalledWith(
+      queryClient,
+      "friend",
+      expect.objectContaining({ id: "s1" }),
+      "いいね",
+    );
+    // It did not go: the words are still there to send again.
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(field.props.value).toBe("いいね");
+    await fireEvent.press(screen.getByTestId("story-reply-send"));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("story-reply-input").props.value).toBe("");
   });
 
   it("offers to report someone else's story", async () => {

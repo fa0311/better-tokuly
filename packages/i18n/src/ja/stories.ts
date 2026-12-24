@@ -29,6 +29,11 @@ export default {
     deleted: "記憶を削除したよ",
     report: "通報する",
     reportLabel: "@{{handle}}さんの記憶",
+    replyPlaceholder: "{{name}}さんに返信…",
+    replySend: "送る",
+    replied: "チャットで送ったよ！",
+    replyTo: "📸 記憶に返信: {{text}}",
+    replyToTitled: "📸「{{title}}」に返信: {{text}}",
   },
   viewers: {
     title: "見た人",

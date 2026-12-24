@@ -1,6 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, type notes, toMillis } from "@tokuly/api";
-import { reelStart, type StorySegment, storySegments } from "@tokuly/core/stories";
+import { QUICK_COUNT } from "@tokuly/core/emoji";
+import {
+  reelStart,
+  STORY_REPLY_MAX,
+  type StorySegment,
+  storyReply,
+  storySegments,
+} from "@tokuly/core/stories";
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +16,7 @@ import {
   Flag,
   Pause,
   Pencil,
+  Send,
   SmilePlus,
   Sparkles,
   Trash2,
@@ -16,7 +24,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { handleOf, nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -24,12 +32,17 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
+import { recordEmojiUse } from "#/features/emoji";
+import { useQuickEmoji } from "#/features/emoji/quick";
 import { EmojiPicker, ReportDialog, useBurst } from "#/features/engagement";
 import { isVideo, useAttachedVideo } from "#/features/notes";
+import { useStandsOnBottom } from "#/lib/bottom-sheets";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
+import { isInputMethodKey } from "#/lib/input-method";
+import { loadNow } from "#/lib/load-module";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -41,7 +54,6 @@ import { ViewersDialog } from "./viewers";
 
 /** How long a photo stays before the next one. */
 const PHOTO_MS = 5000;
-const QUICK_REACTIONS = ["❤️", "😂", "😮", "😢", "👏", "🔥"];
 
 const segmentsOf = (reel: ViewerReel): StorySegment[] => storySegments(reel.stories);
 const startOf = (reel: ViewerReel, storyId?: string): number => reelStart(reel.stories, storyId);
@@ -59,7 +71,7 @@ type OpenSheet =
 /**
  * Stories full screen: a tap on the right goes on, a tap on the left goes
  * back, holding pauses, a swipe sideways moves between people and a swipe
- * down closes. Friends react with an emoji; the owner sees who watched.
+ * down closes. Friends react with an emoji or answer in words; the owner sees who watched.
  */
 export function StoryViewer({
   reels,
@@ -87,6 +99,10 @@ export function StoryViewer({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   /** The viewer's reactions made here, by story; `""` = taken back. */
   const [reacted, setReacted] = useState<Record<string, string>>({});
+  /** The answer being written, to which story; the story waits for it. */
+  const [reply, setReply] = useState({ storyId: "", text: "" });
+  const [typing, setTyping] = useState(false);
+  const replyField = useRef<HTMLInputElement>(null);
   const marked = useRef(new Set<string>());
   const bar = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -95,12 +111,16 @@ export function StoryViewer({
 
   const removedUsers = useStoryViewer((state) => state.removedUserIds);
   const popup = useRef<HTMLDivElement>(null);
+  // Toasts stop above the reactions and the reply.
+  const foot = useStandsOnBottom<HTMLDivElement>();
   const gone = (index: number) => removedUsers.has(reels[index]?.user?.id ?? "");
   const reel = reels[position.reel]!;
   const segments = segmentsOf(reel).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
-  const paused = holding || sheet !== undefined || pickerOpen || hidden || !ready;
+  const words = reply.storyId === segment?.story.id ? reply.text : "";
+  const writing = typing || words !== "";
+  const paused = holding || writing || sheet !== undefined || pickerOpen || hidden || !ready;
 
   const close = () => closeStoryViewer();
   const goReel = (delta: number) => {
@@ -258,6 +278,24 @@ export function StoryViewer({
     } catch (error) {
       setReacted({ ...reacted, [story.id]: myReaction });
       toast.error(errorMessage(error, { namespace: "stories" }));
+    }
+  };
+
+  const sendReply = async () => {
+    const text = words.trim();
+    if (!text || !reel.user) return;
+    // Said: the story goes on.
+    replyField.current?.blur();
+    setReply({ storyId: "", text: "" });
+    try {
+      const { sendDirect } = await loadNow(() => import("#/features/chat"));
+      const { key, values } = storyReply(story, text);
+      await sendDirect(queryClient, reel.user.id, t(key, values));
+      toast(t("viewer.replied"));
+    } catch (error) {
+      // Back in the field, unless something else is being written by now.
+      setReply((current) => (current.text ? current : { storyId: story.id, text }));
+      toast.error(errorMessage(error, { namespace: "chat" }));
     }
   };
 
@@ -473,45 +511,54 @@ export function StoryViewer({
               {segment.item.caption}
             </p>
           )}
-          <div className="pointer-events-auto mt-3 mb-1">
+          <div ref={foot} className="pointer-events-auto mt-3 mb-1">
             {mine ? (
               <OwnerBar story={story} onOpen={() => setSheet("viewers")} />
             ) : (
-              // biome-ignore lint/a11y/useSemanticElements: a row of emoji buttons, not a form group.
-              <div
-                className="relative flex items-center justify-between gap-1"
-                role="group"
-                aria-label={t("viewer.react")}
-              >
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={emoji}
-                    aria-pressed={myReaction === emoji}
-                    onClick={() => void react(emoji)}
-                    className={cn(
-                      "grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-125",
-                      myReaction === emoji
-                        ? "bg-white/30 ring-2 ring-white"
-                        : "bg-white/10 hover:bg-white/20",
-                    )}
-                  >
-                    <span aria-hidden>{emoji}</span>
-                  </button>
-                ))}
-                <EmojiPickerButton
-                  current={
-                    myReaction && !QUICK_REACTIONS.includes(myReaction) ? myReaction : undefined
-                  }
-                  onOpenChange={setPickerOpen}
-                  onPick={(emoji) => void react(emoji)}
-                  label={t("viewer.moreReactions")}
+              <>
+                <QuickReactions
+                  given={myReaction}
+                  burst={burst}
+                  onReact={(emoji) => void react(emoji)}
+                  onPickerChange={setPickerOpen}
                 />
-                <span className="pointer-events-none absolute top-0 left-1/2 text-2xl">
-                  {burst}
-                </span>
-              </div>
+                <form
+                  method="post"
+                  className="mt-2.5 flex items-center gap-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void sendReply();
+                  }}
+                >
+                  <input
+                    ref={replyField}
+                    value={words}
+                    onChange={(event) => setReply({ storyId: story.id, text: event.target.value })}
+                    onFocus={() => setTyping(true)}
+                    onBlur={() => setTyping(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && isInputMethodKey(event)) event.preventDefault();
+                    }}
+                    maxLength={STORY_REPLY_MAX}
+                    enterKeyHint="send"
+                    aria-label={t("viewer.replyPlaceholder", { name: nameOf({ user: reel.user }) })}
+                    placeholder={t("viewer.replyPlaceholder", {
+                      name: nameOf({ user: reel.user }),
+                    })}
+                    className="h-11 min-w-0 flex-1 rounded-full border-2 border-white/40 bg-black/35 px-4 text-base outline-none placeholder:text-white/70 focus:border-white"
+                    data-testid="story-reply-input"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!words.trim()}
+                    aria-label={t("viewer.replySend")}
+                    className="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50"
+                    data-testid="story-reply-send"
+                  >
+                    <Send className="size-5" />
+                  </button>
+                </form>
+              </>
             )}
           </div>
         </div>
@@ -653,35 +700,67 @@ function OwnerBar({ story, onOpen }: { story: notes.Story; onOpen(): void }) {
   );
 }
 
-/** The "any emoji" button at the end of the quick reactions. It shows the viewer's reaction when that is not a quick one. */
-function EmojiPickerButton({
-  current,
-  label,
-  onPick,
-  onOpenChange,
+/**
+ * The reactions one tap away, from the viewer's deck, and the whole picker.
+ * The row keeps its places while the deck is read.
+ */
+function QuickReactions({
+  given,
+  burst,
+  onReact,
+  onPickerChange,
 }: {
-  current?: string;
-  label: string;
-  onPick(emoji: string): void;
-  onOpenChange(open: boolean): void;
+  /** The viewer's reaction, or `""`. */
+  given: string;
+  burst: ReactNode;
+  onReact(emoji: string): void;
+  onPickerChange(open: boolean): void;
 }) {
+  const { t } = useTranslation("stories");
+  const quick = useQuickEmoji(given ? [given] : []);
   return (
-    <EmojiPicker
-      onPick={onPick}
-      onOpenChange={onOpenChange}
-      trigger={
-        <button
-          type="button"
-          aria-label={label}
-          aria-pressed={Boolean(current)}
-          className={cn(
-            "grid size-11 place-items-center rounded-full text-2xl",
-            current ? "bg-white/30 ring-2 ring-white" : "bg-white/10 hover:bg-white/20",
-          )}
-        >
-          {current ? <span aria-hidden>{current}</span> : <SmilePlus className="size-5" />}
-        </button>
-      }
-    />
+    // biome-ignore lint/a11y/useSemanticElements: a row of emoji buttons, not a form group.
+    <div
+      className="relative flex items-center justify-between gap-1"
+      role="group"
+      aria-label={t("viewer.react")}
+    >
+      {quick
+        ? quick.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={emoji}
+              aria-pressed={given === emoji}
+              onClick={() => {
+                recordEmojiUse([emoji]);
+                onReact(emoji);
+              }}
+              className={cn(
+                "grid size-11 place-items-center rounded-full text-2xl transition-transform active:scale-125",
+                given === emoji ? "bg-white/30 ring-2 ring-white" : "bg-white/10 hover:bg-white/20",
+              )}
+            >
+              <span aria-hidden>{emoji}</span>
+            </button>
+          ))
+        : Array.from({ length: QUICK_COUNT }, (_, index) => (
+            <span key={index} className="size-11 rounded-full bg-white/10" />
+          ))}
+      <EmojiPicker
+        onPick={onReact}
+        onOpenChange={onPickerChange}
+        trigger={
+          <button
+            type="button"
+            aria-label={t("viewer.moreReactions")}
+            className="grid size-11 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+          >
+            <SmilePlus className="size-5" />
+          </button>
+        }
+      />
+      <span className="pointer-events-none absolute top-0 left-1/2 text-2xl">{burst}</span>
+    </div>
   );
 }

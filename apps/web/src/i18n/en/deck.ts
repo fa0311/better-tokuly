@@ -25,7 +25,7 @@ export default {
   },
 
   columns: {
-    "notes-home": "Home",
+    "notes-home": "Friends",
     "notes-following": "Following",
     "notes-global": "Everyone's notes",
     "notes-mentions": "Mentions",

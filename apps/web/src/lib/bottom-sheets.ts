@@ -17,12 +17,21 @@ function update(): void {
   for (const listener of listeners) listener();
 }
 
+/** What moves the sheet when it moves: itself, and what it stands in (the foot of a full screen sliding in). */
+function carriers(sheet: HTMLElement): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (let at: HTMLElement | null = sheet; at; at = at.parentElement) found.push(at);
+  return found;
+}
+
 /** How far up from the bottom edge the sheet reaches where it rests. */
 function measure(sheet: HTMLElement): void {
   if (!sheets.has(sheet)) return;
   // Sliding in or out, it is not where it will rest: measure once it is there.
   // (An animation that has finished but holds its last frame is listed too: not moving.)
-  const moving = sheet.getAnimations().filter((animation) => animation.playState === "running");
+  const moving = carriers(sheet)
+    .flatMap((element) => element.getAnimations())
+    .filter((animation) => animation.playState === "running");
   if (moving.length > 0) {
     void Promise.allSettled(moving.map((animation) => animation.finished)).then(() =>
       measure(sheet),
@@ -41,14 +50,15 @@ function standsOnBottom(sheet: HTMLElement): () => void {
   window.addEventListener("resize", onResize);
   // A sheet first measured in its starting style (below the screen, its slide-in not begun, so
   // nothing is running yet) is measured again where the slide-in ends: moving does not resize it.
-  const onArrived = (event: Event) => event.target === sheet && measure(sheet);
-  sheet.addEventListener("transitionend", onArrived);
-  sheet.addEventListener("animationend", onArrived);
+  const onArrived = ({ target }: Event) =>
+    target instanceof Node && target.contains(sheet) && measure(sheet);
+  document.addEventListener("transitionend", onArrived);
+  document.addEventListener("animationend", onArrived);
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", onResize);
-    sheet.removeEventListener("transitionend", onArrived);
-    sheet.removeEventListener("animationend", onArrived);
+    document.removeEventListener("transitionend", onArrived);
+    document.removeEventListener("animationend", onArrived);
     sheets.delete(sheet);
     update();
   };

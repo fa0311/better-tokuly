@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, media, type notes, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { reelStart, removeStory, type StorySegment, storySegments } from "@tokuly/core/stories";
+import {
+  reelStart,
+  removeStory,
+  STORY_REPLY_MAX,
+  type StorySegment,
+  storySegments,
+} from "@tokuly/core/stories";
 import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -9,7 +15,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { Ellipsis, Eye, Send, Volume2, VolumeX, X } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -113,7 +119,7 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
 }
 
 /** Away from the viewer; one opened by a link on a cold start has nothing behind it. */
-const leave = () => (router.canGoBack() ? router.back() : router.replace("/chats"));
+const leave = () => (router.canGoBack() ? router.back() : router.replace("/notes"));
 
 /**
  * One story by its ID (`/stories/<id>`, where a reaction to one's own, the feed and reports
@@ -219,7 +225,6 @@ function Player({
   startStory?: string;
 }) {
   const { t } = useTranslation("stories");
-  const { t: tm } = useTranslation("mobile");
   const queryClient = useQueryClient();
   const me = useMe();
   const { width } = useWindowDimensions();
@@ -242,8 +247,8 @@ function Player({
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   /** The viewer's reactions made here, by story; `""` = taken back. */
   const [reacted, setReacted] = useState<Record<string, string>>({});
-  const [reply, setReply] = useState("");
-  const [replied, setReplied] = useState(false);
+  /** The answer being written, to which story; the story waits for it. */
+  const [reply, setReply] = useState({ storyId: "", text: "" });
   const mark = useMemo(() => seenMarker(queryClient), [queryClient]);
   const progress = useSharedValue(0);
 
@@ -251,7 +256,8 @@ function Player({
   const segments = storySegments(reel.stories).filter((segment) => !removed.has(segment.story.id));
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
-  const paused = holding || typing || sheet !== null || !inFront || !ready;
+  const words = reply.storyId === segment?.story.id ? reply.text : "";
+  const paused = holding || typing || words !== "" || sheet !== null || !inFront || !ready;
 
   const player = useVideoPlayer(null, (created) => {
     created.loop = false;
@@ -281,6 +287,13 @@ function Player({
   };
   // The latest of these for the timer, which outlives a render.
   const live = useRef({ next, paused, video: false });
+
+  // Android puts the keyboard away with "back" and leaves the cursor in the field: the writing is
+  // over then too, and the story must not wait for it.
+  useEffect(() => {
+    const hidden = Keyboard.addListener("keyboardDidHide", () => Keyboard.dismiss());
+    return () => hidden.remove();
+  }, []);
 
   // A reel that lost its last story (deleted from here) has nothing left to show.
   const empty = segments.length === 0;
@@ -359,14 +372,18 @@ function Player({
     }
   };
   const sendReply = async () => {
-    const text = reply.trim();
+    const text = words.trim();
     if (!text || !reel.user) return;
+    // Said: the story goes on.
+    Keyboard.dismiss();
+    setReply({ storyId: "", text: "" });
     try {
       const { id } = reel.user;
       await asAccount(() => replyInChat(queryClient, id, story, text));
-      setReply("");
-      setReplied(true);
+      toast(t("viewer.replied"));
     } catch (error) {
+      // Back in the field, unless something else is being written by now.
+      setReply((current) => (current.text ? current : { storyId: story.id, text }));
       toast.error(errorMessage(error, { namespace: "chat" }));
     }
   };
@@ -543,14 +560,12 @@ function Player({
                 <View className="flex-row items-center gap-2">
                   <TextInput
                     testID="story-reply-input"
-                    value={reply}
-                    onChangeText={(text) => {
-                      setReply(text);
-                      setReplied(false);
-                    }}
+                    value={words}
+                    maxLength={STORY_REPLY_MAX}
+                    onChangeText={(text) => setReply({ storyId: story.id, text })}
                     onFocus={() => setTyping(true)}
                     onBlur={() => setTyping(false)}
-                    placeholder={tm("stories.replyPlaceholder", {
+                    placeholder={t("viewer.replyPlaceholder", {
                       name: nameOf({ user: reel.user }),
                     })}
                     placeholderTextColor="rgba(255,255,255,0.6)"
@@ -561,19 +576,14 @@ function Player({
                   <Pressable
                     testID="story-reply-send"
                     accessibilityRole="button"
-                    accessibilityLabel={tm("stories.replySend")}
-                    disabled={!reply.trim()}
+                    accessibilityLabel={t("viewer.replySend")}
+                    disabled={!words.trim()}
                     onPress={() => void sendReply()}
                     className={CONTROL}
                   >
                     <Send color="white" size={24} />
                   </Pressable>
                 </View>
-                {replied && (
-                  <Text className="text-center text-sm font-bold text-white">
-                    {tm("stories.replied")}
-                  </Text>
-                )}
               </>
             )}
           </View>
