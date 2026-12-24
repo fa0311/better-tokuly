@@ -85,9 +85,15 @@ let announcing = false;
 function reloadAsActiveAccount(): void {
   const { state } = useSessionStore.getState();
   window.localStorage.setItem(SESSION_HINT_KEY, "1");
-  void forgetKept(state.status === "signedIn" ? state.sessionId : undefined).then(() =>
-    window.location.reload(),
-  );
+  void forgetKept(state.status === "signedIn" ? state.sessionId : undefined).then(() => {
+    if (!movingOn) window.location.reload();
+  });
+}
+
+/** This page is about to open another one as the next account (`enterAccount`): no reload may win over that. */
+let movingOn = false;
+export function moveOn(): void {
+  movingOn = true;
 }
 
 /**
@@ -168,14 +174,16 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   });
   // The hand-off may have brought another account than the one kept here: the server says who.
   if (handedOff) void session.restore();
-  else if (window.localStorage.getItem(SESSION_HINT_KEY))
-    void session.restore(
-      loadKept().then(
+  else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
+    const loading = loadKept();
+    // Read only once it is needed: by then another tab may have signed the account out.
+    void session.restore(() =>
+      loading.then(
         (kept) => kept.rememberedAccount(),
         () => undefined,
       ),
     );
-  else session.assumeSignedOut();
+  } else session.assumeSignedOut();
 }
 
 /** The signed-in account, or `null` while unknown / signed out. */

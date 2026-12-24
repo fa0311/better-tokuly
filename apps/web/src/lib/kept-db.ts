@@ -47,11 +47,18 @@ export function keptDb(): Promise<IDBPDatabase<KeptSchema>> {
   return opening;
 }
 
+/** Storage that does not answer by then (Safari's has hung) is as good as none. */
+const READ_WAIT_MS = 1_000;
+
+/** What `read` brings, or `undefined` when the storage fails or does not answer in time. */
+export function inTime<T>(read: Promise<T>): Promise<T | undefined> {
+  return Promise.race([
+    read.catch(() => undefined),
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), READ_WAIT_MS)),
+  ]);
+}
+
 /** Whether an account is kept: the app can open without a connection. */
 export async function accountIsKept(): Promise<boolean> {
-  try {
-    return (await (await keptDb()).getKey("kept", "active")) !== undefined;
-  } catch {
-    return false;
-  }
+  return (await inTime(keptDb().then((db) => db.getKey("kept", "active")))) !== undefined;
 }

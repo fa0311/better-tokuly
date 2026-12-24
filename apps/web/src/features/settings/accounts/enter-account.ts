@@ -1,4 +1,4 @@
-import { announceAccountChange, forgetKept, rememberSession } from "#/stores/session";
+import { announceAccountChange, forgetKept, moveOn, rememberSession } from "#/stores/session";
 
 /**
  * Opens the app as the account that just became active. Everything cached
@@ -7,6 +7,7 @@ import { announceAccountChange, forgetKept, rememberSession } from "#/stores/ses
  * account), at `to`: a path of this app.
  */
 export async function enterAccount(to = "/map"): Promise<void> {
+  moveOn();
   await forgetKept();
   rememberSession();
   announceAccountChange();

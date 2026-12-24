@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { RememberedAccount } from "@tokuly/api";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
 import { type Keeping, keepQueries as keepIn } from "@tokuly/core/query/keep";
-import { keptDb } from "#/lib/kept-db";
+import { inTime, keptDb } from "#/lib/kept-db";
 
 /**
  * What this browser keeps of the account signed in, so that opening Tokuly shows what was last
@@ -16,16 +16,6 @@ import { keptDb } from "#/lib/kept-db";
  * Losing it (the browser clears storage by itself when a device is full) costs a spinner. Loaded
  * by `./session` beside the first page, never before it.
  */
-
-/** Storage that does not answer by then (Safari's has hung) is as good as none. */
-const READ_WAIT_MS = 1_000;
-
-function inTime<T>(read: Promise<T>): Promise<T | undefined> {
-  return Promise.race([
-    read.catch(() => undefined),
-    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), READ_WAIT_MS)),
-  ]);
-}
 
 /** Who was signed in here last, for a start the server does not answer. */
 export async function rememberedAccount(): Promise<RememberedAccount | undefined> {

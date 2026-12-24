@@ -295,11 +295,11 @@ export class Session {
    * sent in its name, and the first request once the server answers refreshes. A refresh the
    * server refuses signs it out then; one that comes back as anybody else
    * makes the session stale, as always. A refresh token the server refused
-   * now is never resumed this way. It may still be on its way from storage:
-   * the server is asked meanwhile.
+   * now is never resumed this way. A function is asked for it only then: another
+   * tab may have signed the account out while this one waited.
    */
   restore(
-    remembered?: RememberedAccount | Promise<RememberedAccount | undefined>,
+    remembered?: RememberedAccount | (() => Promise<RememberedAccount | undefined>),
   ): Promise<boolean> {
     this.restoring ??= this.doRestore(remembered).finally(() => {
       this.restoring = null;
@@ -308,7 +308,7 @@ export class Session {
   }
 
   private async doRestore(
-    remembered?: RememberedAccount | Promise<RememberedAccount | undefined>,
+    remembered?: RememberedAccount | (() => Promise<RememberedAccount | undefined>),
   ): Promise<boolean> {
     const asked = this.resume();
     if (!remembered) return this.settle(await asked);
@@ -320,7 +320,8 @@ export class Session {
     cancel();
     // An answer that settled the session, whichever way, needs nobody remembered.
     if (answer === true || this.current.status !== "unknown") return answer === true;
-    const account = answer === false ? undefined : await remembered;
+    const recall = typeof remembered === "function" ? remembered : async () => remembered;
+    const account = answer === false ? undefined : await recall();
     if (!account) return this.settle(await asked);
     // The server may have answered while it was read.
     const { state } = this;

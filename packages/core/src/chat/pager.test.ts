@@ -120,12 +120,43 @@ describe("message pager", () => {
   describe("a window from before, read again", () => {
     const heldUpTo = (to: number) => timelineOf({ ...page(to - 19, to), hasNewer: false });
 
-    it("takes the newest messages where they join it", async () => {
+    it("takes the newest messages where they join it, as far back as it goes", async () => {
       const { pager: again, fetchPage } = pager();
       const next = await again.first("c", undefined, undefined, heldUpTo(95));
-      expect(next.messages.at(-1)?.seq).toBe(100n);
-      expect(fetchPage).toHaveBeenCalledTimes(1);
+      expect(next.messages.map((item) => Number(item.seq))).toEqual(
+        Array.from({ length: 30 }, (_, index) => 71 + index),
+      );
+      expect(fetchPage).toHaveBeenCalledTimes(3);
       expect(fetchPage.mock.calls[0]?.[3]).toBe(100);
+    });
+
+    it("pages back without a gap from the part of a window the device kept", async () => {
+      const { pager: again } = pager();
+      // 1…95 was held; the device kept its end, without a cursor.
+      const kept = { ...heldUpTo(95), olderCursor: "", hasOlder: true };
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(chatKeys.timeline("c"), kept);
+      await again.loadOlder(queryClient, "c");
+      expect(seqs(queryClient)?.[0]).toBe(76);
+
+      queryClient.setQueryData(
+        chatKeys.timeline("c"),
+        await again.first("c", undefined, undefined, kept),
+      );
+      await again.loadOlder(queryClient, "c");
+      expect(seqs(queryClient)).toEqual(Array.from({ length: 40 }, (_, index) => 61 + index));
+    });
+
+    it("drops what was unsent further back than the newest page", async () => {
+      const { pager: again, fetchPage } = pager();
+      const second = page(81, 90);
+      fetchPage.mockResolvedValueOnce(page(91, 100)).mockResolvedValueOnce({
+        ...second,
+        messages: second.messages.filter((item) => item.seq !== 85n),
+      });
+      const next = await again.first("c", undefined, undefined, heldUpTo(95));
+      expect(next.messages.some((item) => item.seq === 85n)).toBe(false);
+      expect(next.messages.some((item) => item.seq === 84n)).toBe(true);
     });
 
     it("opens as new when more was said than one page holds", async () => {
@@ -177,7 +208,7 @@ describe("message pager", () => {
       });
       await back.refresh(queryClient, "c");
       expect(seqs(queryClient)).not.toContain(95);
-      expect(seqs(queryClient)?.[0]).toBe(85);
+      expect(seqs(queryClient)).toContain(85);
     });
 
     it("starts over at the newest when too much was said", async () => {

@@ -472,7 +472,7 @@ describe("Session", () => {
       fake.answer = () => answer.promise;
       const session = new Session(transport, memoryStore());
       const me = tokens("alice").me as Me;
-      void session.restore(Promise.resolve({ me, sessionId: "s1" }));
+      void session.restore(async () => ({ me, sessionId: "s1" }));
       await vi.advanceTimersByTimeAsync(2_900);
       expect(fake.refreshes).toHaveLength(1);
       expect(session.state.status).toBe("unknown");
@@ -489,8 +489,15 @@ describe("Session", () => {
       const { fake, transport } = server();
       fake.answer = never;
       const session = new Session(transport, memoryStore());
-      const resumed = session.restore(Promise.resolve(undefined));
-      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      // Kept when the page opened; another tab signed the account out while this one waited.
+      let kept: { me: Me; sessionId: string } | undefined = {
+        me: tokens("alice").me as Me,
+        sessionId: "s1",
+      };
+      const resumed = session.restore(async () => kept);
+      await vi.advanceTimersByTimeAsync(1_000);
+      kept = undefined;
+      await vi.advanceTimersByTimeAsync(LIMIT - 1_001);
       expect(session.state.status).toBe("unknown");
       await vi.advanceTimersByTimeAsync(1);
       expect(await resumed).toBe(false);

@@ -119,7 +119,8 @@ describe("what is kept", () => {
     ]);
     expect(kept?.messages).toHaveLength(KEPT_MESSAGES);
     expect(kept?.messages[0]?.seq).toBe(5n);
-    expect(kept?.hasOlder).toBe(true);
+    // The cursor pointed before the ones left out: paging back with it would skip them.
+    expect(kept).toMatchObject({ hasOlder: true, olderCursor: "" });
   });
 
   it("keeps the windows of the conversations read last", () => {
