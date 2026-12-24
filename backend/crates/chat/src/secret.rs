@@ -8,12 +8,15 @@
 //!   MLS signature public key ([`Chat::register_device`]). A device lives as
 //!   long as its session: signing out, a revocation or the expiry takes it
 //!   out of every listing at once, and [`Chat::sweep_secret_devices`] deletes
-//!   the rows. An account has at most `e2ee_max_devices` live devices.
+//!   the rows. An account has at most `e2ee_max_devices` live devices. Its
+//!   public key stays ([`Chat::list_device_keys`]): commits still to be read
+//!   name the device after it is gone.
 //! - **KeyPackages.** A device publishes up to [`MAX_KEY_PACKAGES`]
 //!   KeyPackages. Only a member device of an open secret talk the two share
 //!   can take one, a limited number of times per hour, and a device's last
 //!   KeyPackage is handed out without being used up: nobody can drain a
-//!   device.
+//!   device. Each has an end, which its device says; none is handed out after
+//!   it, the last one included.
 //! - **Ordering.** A group's commits are accepted one epoch at a time
 //!   ([`Chat::secret_commit`]): a commit made in an epoch that has moved on is
 //!   refused (`STALE_EPOCH`), so every member device sees the same sequence.
@@ -26,7 +29,7 @@
 //! Which devices belong in a group is the server's answer
 //! ([`Chat::secret_group`]); the members' clients add the missing ones and
 //! remove those that are gone, and accept a leaf only with the signature key
-//! the server lists for it.
+//! the server lists, or listed, for it.
 use std::time::Duration;
 
 use sqlx::{Postgres, Transaction};
@@ -62,6 +65,10 @@ pub(crate) fn disabled() -> AppError {
 
 pub(crate) fn device_not_found() -> AppError {
     AppError::not_found("DEVICE_NOT_FOUND", "device not found")
+}
+
+pub(crate) fn key_package_invalid() -> AppError {
+    AppError::invalid("KEY_PACKAGE_INVALID", "a KeyPackage needs an end that is still to come")
 }
 
 pub(crate) fn not_a_secret_talk() -> AppError {
@@ -103,6 +110,24 @@ pub(crate) struct GroupDeviceRow {
     pub user_id: Uuid,
     pub signature_key: Vec<u8>,
     pub created_at: Time,
+    /// It has a KeyPackage that can be claimed.
+    pub addable: bool,
+}
+
+/// Whose a device is or was.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct DeviceKeyRow {
+    pub device_id: Uuid,
+    pub user_id: Uuid,
+    pub signature_key: Vec<u8>,
+}
+
+/// A KeyPackage a device publishes.
+#[derive(Debug, Clone)]
+pub(crate) struct KeyPackageIn {
+    pub data: Vec<u8>,
+    /// The end of the lifetime in its leaf, as the device says.
+    pub expires_at: Time,
 }
 
 /// The SQL condition for a device whose session is still signed in (`d`
@@ -330,7 +355,9 @@ impl Chat {
             "this account has as many devices as it may: sign out somewhere first"
         );
         let device: DeviceRow = sqlx::query_as(
-            "INSERT INTO chat_mls_devices (user_id, session_id, signature_key) VALUES ($1, $2, $3)
+            "WITH key AS (INSERT INTO chat_mls_device_keys (device_id, user_id, signature_key) VALUES (uuidv7(), $1, $3)
+                          RETURNING device_id)
+             INSERT INTO chat_mls_devices (id, user_id, session_id) SELECT device_id, $1, $2 FROM key
              RETURNING id, session_id, created_at",
         )
         .bind(user_id)
@@ -357,7 +384,8 @@ impl Chat {
     /// Deletes devices whose session ended (sign-out, revocation, expiry);
     /// listings left them out already. The commits only they still needed go
     /// too, and the other devices are told to take them out of their groups.
-    /// Returns how many devices went.
+    /// The keys of devices that are gone go with the last secret talk that
+    /// could name them. Returns how many devices went.
     pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
         let mut tx = self.core.db.begin().await?;
         let (devices, talks): (i64, Vec<Uuid>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -368,6 +396,15 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         prune_commits(&mut tx, &talks).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM chat_mls_device_keys k
+             WHERE NOT EXISTS (SELECT 1 FROM chat_mls_devices d WHERE d.id = k.device_id)
+               AND NOT EXISTS (SELECT 1 FROM chat_conversations c WHERE c.kind = {secret} AND c.user_lo = k.user_id)
+               AND NOT EXISTS (SELECT 1 FROM chat_conversations c WHERE c.kind = {secret} AND c.user_hi = k.user_id)",
+            secret = kind::SECRET
+        )))
+        .execute(&mut *tx)
+        .await?;
         tx.commit().await?;
         for conversation_id in talks {
             self.push_secret_changed(conversation_id).await;
@@ -377,16 +414,21 @@ impl Chat {
 
     // ───────────────────────────── KeyPackages ─────────────────────────────
 
-    /// Stores KeyPackages of the caller's device and lists those it has.
+    /// Stores KeyPackages of the caller's device, in place of those it had
+    /// when `replace`, and lists those it has.
     pub(crate) async fn upload_key_packages(
         &self,
         auth: &AuthContext,
         device_id: Uuid,
-        packages: &[Vec<u8>],
+        packages: &[KeyPackageIn],
+        replace: bool,
     ) -> AppResult<Vec<Uuid>> {
         self.ensure_secret_enabled()?;
         self.own_device(auth, device_id).await?;
         let core = &self.core;
+        if packages.iter().any(|package| package.expires_at <= now()) {
+            return Err(key_package_invalid());
+        }
         if !packages.is_empty() {
             core.cache.rate_limit(&format!("chat-secret-kp:{device_id}"), 60, Duration::from_secs(3600)).await?;
         }
@@ -396,20 +438,32 @@ impl Chat {
             .bind(device_id)
             .execute(&mut *tx)
             .await?;
-        let stored: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_key_packages WHERE device_id = $1")
+        sqlx::query("DELETE FROM chat_mls_key_packages WHERE device_id = $1 AND expires_at <= now()")
+            .bind(device_id)
+            .execute(&mut *tx)
+            .await?;
+        let before: i64 = sqlx::query_scalar("SELECT count(*) FROM chat_mls_key_packages WHERE device_id = $1")
             .bind(device_id)
             .fetch_one(&mut *tx)
             .await?;
+        if replace {
+            sqlx::query("DELETE FROM chat_mls_key_packages WHERE device_id = $1")
+                .bind(device_id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        let stored = if replace { 0 } else { before };
         ensure!(
             stored + packages.len() as i64 <= MAX_KEY_PACKAGES,
             precondition,
             "TOO_MANY_KEY_PACKAGES",
             "this device has as many KeyPackages on the server as it may"
         );
-        for data in packages {
-            sqlx::query("INSERT INTO chat_mls_key_packages (device_id, data) VALUES ($1, $2)")
+        for package in packages {
+            sqlx::query("INSERT INTO chat_mls_key_packages (device_id, data, expires_at) VALUES ($1, $2, $3)")
                 .bind(device_id)
-                .bind(data)
+                .bind(&package.data)
+                .bind(package.expires_at)
                 .execute(&mut *tx)
                 .await?;
         }
@@ -420,8 +474,9 @@ impl Chat {
                 .await?;
         tx.commit().await?;
         // Only from here on can the other devices add this one: when they were
-        // told of its registration it may not have had a KeyPackage yet.
-        if stored == 0 && !packages.is_empty() {
+        // told of its registration it may not have had a KeyPackage yet, or all
+        // it had have expired since.
+        if before == 0 && !packages.is_empty() {
             self.push_secret_talks_of(auth.user_id).await;
         }
         Ok(ids)
@@ -432,7 +487,9 @@ impl Chat {
     async fn group_devices(&self, conv: &ConversationRow) -> AppResult<Vec<GroupDeviceRow>> {
         let Some((lo, hi)) = conv.pair() else { return Ok(Vec::new()) };
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT d.id, d.user_id, d.signature_key, d.created_at FROM chat_mls_devices d
+            "SELECT d.id, d.user_id, k.signature_key, d.created_at,
+                    EXISTS (SELECT 1 FROM chat_mls_key_packages p WHERE p.device_id = d.id AND p.expires_at > now()) AS addable
+             FROM chat_mls_devices d JOIN chat_mls_device_keys k ON k.device_id = d.id
              WHERE d.user_id = ANY($1) AND {LIVE}
                AND EXISTS (SELECT 1 FROM chat_members m WHERE m.conversation_id = $2 AND m.user_id = d.user_id)
              ORDER BY d.created_at, d.id"
@@ -454,6 +511,25 @@ impl Chat {
         Ok(GroupView { epoch, devices, open })
     }
 
+    /// The keys of those of `devices` that are or were devices of the secret
+    /// talk's two people.
+    pub(crate) async fn list_device_keys(
+        &self,
+        user_id: Uuid,
+        conversation_id: Uuid,
+        devices: &[Uuid],
+    ) -> AppResult<Vec<DeviceKeyRow>> {
+        let access = self.secret_access(user_id, conversation_id).await?;
+        let Some((lo, hi)) = access.conv.pair() else { return Ok(Vec::new()) };
+        Ok(sqlx::query_as(
+            "SELECT device_id, user_id, signature_key FROM chat_mls_device_keys WHERE device_id = ANY($1) AND user_id = ANY($2)",
+        )
+        .bind(devices)
+        .bind([lo, hi])
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
     /// What every handshake of a device in a group needs: the caller's
     /// session's device, an open secret talk anybody can still write in.
     async fn group_member_device(
@@ -472,7 +548,8 @@ impl Chat {
     }
 
     /// Takes one KeyPackage of each named device of the secret talk's
-    /// members. A device's last KeyPackage stays on the server.
+    /// members, of those that have not expired. A device's last KeyPackage
+    /// stays on the server.
     pub(crate) async fn claim_key_packages(
         &self,
         auth: &AuthContext,
@@ -504,11 +581,12 @@ impl Chat {
                 .bind(target)
                 .execute(&mut *tx)
                 .await?;
-            let packages: Vec<(Uuid, Vec<u8>)> =
-                sqlx::query_as("SELECT id, data FROM chat_mls_key_packages WHERE device_id = $1 ORDER BY id LIMIT 2")
-                    .bind(target)
-                    .fetch_all(&mut *tx)
-                    .await?;
+            let packages: Vec<(Uuid, Vec<u8>)> = sqlx::query_as(
+                "SELECT id, data FROM chat_mls_key_packages WHERE device_id = $1 AND expires_at > now() ORDER BY id LIMIT 2",
+            )
+            .bind(target)
+            .fetch_all(&mut *tx)
+            .await?;
             let Some((key_package_id, data)) = packages.first().cloned() else { continue };
             // The last one is a last-resort package: handed out, never used up.
             if packages.len() > 1 {

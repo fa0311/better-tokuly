@@ -2126,18 +2126,28 @@ service SecretTalkService {
   // this list alone would register again.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   // Publishes KeyPackages of a device, for being added to groups, and lists
-  // those it has on the server (an empty request only lists them).
-  // Errors: DEVICE_NOT_FOUND, TOO_MANY_KEY_PACKAGES (more than
-  // `max_key_packages` stored), RATE_LIMITED.
+  // those it has on the server (an empty request only lists them). One that
+  // has expired is gone. A device replaces its KeyPackages well before that.
+  // Errors: DEVICE_NOT_FOUND, KEY_PACKAGE_INVALID (it has expired already),
+  // TOO_MANY_KEY_PACKAGES (more than `max_key_packages` stored),
+  // RATE_LIMITED.
   rpc UploadKeyPackages(UploadKeyPackagesRequest) returns (UploadKeyPackagesResponse);
 
   // The group of a secret talk as the server knows it: the current epoch and
   // every device that belongs in it.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
   rpc GetGroup(GetGroupRequest) returns (GetGroupResponse);
+  // Whose the named devices are or were, with their signature keys: the
+  // devices of the secret talk's members, those signed out since included. A
+  // client accepts a leaf of the group only as this (or GetGroup) names it;
+  // it meets devices that are gone in commits it reads late and in groups
+  // nobody has taken them out of yet.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK.
+  rpc ListDeviceKeys(ListDeviceKeysRequest) returns (ListDeviceKeysResponse);
   // Takes one KeyPackage of each named device, for adding it to the group.
   // Only devices of the secret talk's members, once both accepted. A
-  // device's last KeyPackage is handed out without being used up.
+  // device's last KeyPackage is handed out without being used up, an expired
+  // one never.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_SECRET_TALK, DEVICE_NOT_FOUND,
   // REQUEST_PENDING, CONVERSATION_READ_ONLY, RATE_LIMITED.
   rpc ClaimKeyPackages(ClaimKeyPackagesRequest) returns (ClaimKeyPackagesResponse);
@@ -2220,28 +2230,36 @@ message ListDevicesResponse {
   repeated SecretDevice devices = 1;
 }
 
+message NewKeyPackage {
+  // The MLS KeyPackage.
+  bytes key_package = 1 [
+    (buf.validate.field).bytes = {
+      min_len: 1
+      max_len: 16384
+    },
+    (tokuly.common.v1.reason) = "KEY_PACKAGE_INVALID"
+  ];
+  // The end of the lifetime its leaf carries (RFC 9420, section 7.2), which
+  // the server does not read. It hands the KeyPackage out until then.
+  google.protobuf.Timestamp expires_at = 2 [
+    (buf.validate.field).required = true,
+    (tokuly.common.v1.reason) = "KEY_PACKAGE_INVALID"
+  ];
+}
+
 message UploadKeyPackagesRequest {
+  reserved 2;
   string device_id = 1 [
     (buf.validate.field).string.uuid = true,
     (tokuly.common.v1.reason) = "INVALID_ID"
   ];
-  // MLSMessages holding one KeyPackage each.
-  repeated bytes key_packages = 2 [
-    (buf.validate.field).repeated = {
-      max_items: 20
-      items: {
-        bytes: {
-          min_len: 1
-          max_len: 16384
-        }
-      }
-    },
-    (tokuly.common.v1.reason) = "KEY_PACKAGE_INVALID",
-    (tokuly.common.v1.rule_reasons) = {
-      rule: "repeated.max_items"
-      reason: "TOO_MANY_KEY_PACKAGES"
-    }
+  repeated NewKeyPackage key_packages = 3 [
+    (buf.validate.field).repeated.max_items = 20,
+    (tokuly.common.v1.reason) = "TOO_MANY_KEY_PACKAGES"
   ];
+  // They take the place of every KeyPackage the device has on the server, the
+  // last one included.
+  bool replace = 4;
 }
 
 message UploadKeyPackagesResponse {
@@ -2267,6 +2285,9 @@ message GroupDevice {
   // When it was registered. Which session, browser or phone it is only its
   // owner learns (SecretDevice).
   google.protobuf.Timestamp created_at = 4;
+  // It has a KeyPackage to be added with (ClaimKeyPackages). A device that
+  // was away until all of them had expired has none until it is back.
+  bool addable = 5;
 }
 
 message GetGroupResponse {
@@ -2276,6 +2297,36 @@ message GetGroupResponse {
   repeated GroupDevice devices = 2;
   // Both members accepted: devices may be added and messages sent.
   bool open = 3;
+}
+
+message ListDeviceKeysRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  repeated string device_ids = 2 [
+    (buf.validate.field).repeated = {
+      min_items: 1
+      max_items: 256
+      unique: true
+      items: {
+        string: {uuid: true}
+      }
+    },
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message DeviceKey {
+  string device_id = 1;
+  string user_id = 2;
+  // As GroupDevice.signature_key.
+  bytes signature_key = 3;
+}
+
+message ListDeviceKeysResponse {
+  // A device that never was one of the two members' is left out.
+  repeated DeviceKey keys = 1;
 }
 
 message ClaimKeyPackagesRequest {

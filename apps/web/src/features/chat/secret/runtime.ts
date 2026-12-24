@@ -3,7 +3,7 @@
  * IndexedDB store per account, a lock shared by the account's tabs, and the
  * `useSecret` store the screens read. Loaded lazily (see `talk.ts`).
  */
-import { ConnectError, chat, type chat as chatApi, errorReason } from "@tokuly/api";
+import { ConnectError, chat, type chat as chatApi, errorReason, fromDate } from "@tokuly/api";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { messageClient } from "../api";
@@ -58,9 +58,19 @@ const serverApi: SecretApi = {
     call(async () => (await secretClient().registerDevice({ signatureKey })).device?.id ?? ""),
   listDevices: () =>
     call(async () => (await secretClient().listDevices({})).devices.map((d) => d.id)),
-  uploadKeyPackages: (deviceId, keyPackages) =>
+  uploadKeyPackages: (deviceId, keyPackages, replace) =>
     call(
-      async () => (await secretClient().uploadKeyPackages({ deviceId, keyPackages })).keyPackageIds,
+      async () =>
+        (
+          await secretClient().uploadKeyPackages({
+            deviceId,
+            keyPackages: keyPackages.map(({ keyPackage, expiresAt }) => ({
+              keyPackage,
+              expiresAt: fromDate(new Date(expiresAt)),
+            })),
+            replace,
+          })
+        ).keyPackageIds,
     ),
   getGroup: (conversationId) =>
     call(async () => {
@@ -72,9 +82,18 @@ const serverApi: SecretApi = {
           deviceId: d.deviceId,
           userId: d.userId,
           signatureKey: d.signatureKey,
+          addable: d.addable,
         })),
       };
     }),
+  listDeviceKeys: (conversationId, deviceIds) =>
+    call(async () =>
+      (await secretClient().listDeviceKeys({ conversationId, deviceIds })).keys.map((key) => ({
+        deviceId: key.deviceId,
+        userId: key.userId,
+        signatureKey: key.signatureKey,
+      })),
+    ),
   claimKeyPackages: (conversationId, deviceId, deviceIds) =>
     call(async () =>
       (
@@ -171,8 +190,11 @@ const serverApi: SecretApi = {
 // ───────────────────────────── one engine per signed-in account ─────────────────────────────
 
 let current:
-  | { userId: string; engine: Promise<SecretEngine>; store: IdbStore; prepared: boolean }
+  | { userId: string; engine: Promise<SecretEngine>; store: IdbStore; preparedAt: number }
   | undefined;
+
+/** How often a tab that stays open looks after this browser's KeyPackages. */
+const PREPARE_EVERY_MS = 24 * 3600 * 1000;
 
 /** Runs work alone across this account's tabs, where the browser can. */
 function lockFor(userId: string) {
@@ -207,7 +229,7 @@ function engineFor(userId: string): Promise<SecretEngine> {
     onPlain: publish,
     onDevices: publishDevices,
   });
-  current = { userId, engine, store, prepared: false };
+  current = { userId, engine, store, preparedAt: 0 };
   // An engine that could not start (no IndexedDB here, say) is made anew on the next try.
   engine.catch(() => {
     if (current?.engine === engine) current = undefined;
@@ -218,10 +240,15 @@ function engineFor(userId: string): Promise<SecretEngine> {
 /** The engine for taking part in talks: this browser is a device from here on, with KeyPackages to be added by. */
 function deviceFor(userId: string): Promise<SecretEngine> {
   const engine = engineFor(userId);
-  // Topping up KeyPackages is not urgent; a failure is tried again next time.
-  if (current && !current.prepared) {
-    current.prepared = true;
-    void engine.then((e) => e.prepare()).catch(() => {});
+  // Topping up and replacing KeyPackages is not urgent; a failure is tried again next time.
+  const held = current;
+  if (held && Date.now() - held.preparedAt > PREPARE_EVERY_MS) {
+    held.preparedAt = Date.now();
+    void engine
+      .then((e) => e.prepare())
+      .catch(() => {
+        held.preparedAt = 0;
+      });
   }
   return engine;
 }

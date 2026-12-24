@@ -46,8 +46,10 @@ async function secretTalk(request: APIRequestContext, me: Account) {
   return { friend, conversationId: conversation.id };
 }
 
-/** Another browser of `account`, with a storage of its own, at the size of the running project. */
-async function browserOf(browser: Browser, account: Account): Promise<Page> {
+const DAY_MS = 24 * 3600 * 1000;
+
+/** Another browser of `account`, with a storage of its own, at the size of the running project; `at` starts a clock the test moves. */
+async function browserOf(browser: Browser, account: Account, at?: number): Promise<Page> {
   const { baseURL, viewport, hasTouch } = test.info().project.use;
   const context = await browser.newContext({
     baseURL,
@@ -57,6 +59,7 @@ async function browserOf(browser: Browser, account: Account): Promise<Page> {
     timezoneId: "Asia/Tokyo",
   });
   const page = await context.newPage();
+  if (at !== undefined) await page.clock.install({ time: at });
   await signInAs(page, account);
   return page;
 }
@@ -190,4 +193,67 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
   await theirs.context().close();
   await stranger.context().close();
+});
+
+test("weeks of new keys pass unseen, and a device that was away reads everything", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  const { friend, conversationId } = await secretTalk(request, me);
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await signInAs(page, me);
+  // Two devices each; the friend's second one is the one that will be away.
+  const mine = await browserOf(browser, me, start);
+  const theirs = await browserOf(browser, friend, start);
+  const away = await browserOf(browser, friend, start);
+  const there = [page, mine, theirs];
+  await openTalk(page, conversationId);
+  for (const other of [mine, theirs, away]) await openTalk(other, conversationId);
+  await say(page, "はじまり");
+  for (const other of [mine, theirs, away])
+    await expect(other.getByText("はじまり", { exact: true })).toBeVisible();
+  await away.goto("about:blank");
+
+  const epoch = async () =>
+    Number(
+      (
+        await rpc<{ epoch: string }>(
+          request,
+          "tokuly.chat.v1.SecretTalkService/GetGroup",
+          { conversationId },
+          me,
+        )
+      ).epoch,
+    );
+  let before = await epoch();
+  const said: string[] = [];
+  // Past a month, so the KeyPackages are replaced on the way too.
+  for (let week = 1; week <= 5; week++) {
+    for (const [i, device] of there.entries()) {
+      await device.clock.setSystemTime(start + week * 8 * DAY_MS);
+      await openTalk(device, conversationId);
+      said.push(`${week}週目の${i + 1}`);
+      await say(device, said.at(-1) as string);
+      for (const other of there)
+        await expect(other.getByText(said.at(-1) as string, { exact: true })).toBeVisible();
+    }
+    // Each of the three gave its leaf new keys, though the fourth is away.
+    await expect.poll(epoch).toBe(before + 3);
+    before = await epoch();
+  }
+
+  await away.clock.setSystemTime(start + 41 * DAY_MS);
+  await openTalk(away, conversationId);
+  for (const text of ["はじまり", ...said])
+    await expect(away.getByText(text, { exact: true })).toBeVisible();
+  await say(away, "ただいま");
+  for (const device of there)
+    await expect(device.getByText("ただいま", { exact: true })).toBeVisible();
+  // Nobody saw any of it: no device came or went after all four were in.
+  await expect(away.getByText(/端末が(増えた|外れた)よ/)).toHaveCount(0);
+  for (const device of [mine, theirs, away]) await device.context().close();
 });
