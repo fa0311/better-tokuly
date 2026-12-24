@@ -41,7 +41,7 @@
 //! | `cleanup`, `workers` | reactions to other domains' events; background workers |
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::prelude::*;
+use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_identity::Identity;
 use tokuly_proto::notes::{NotesEvent, notes_event::Event as Push};
 
@@ -119,6 +119,11 @@ impl Notes {
         subjects::register(&notes);
         notes.core.content_tables.register(&[("notes", "notes"), ("stories", "stories")]);
         notes.core.takedowns.register(cleanup::KEPT);
+        notes.core.copies.register(&[
+            Copied::json("notes", "notes:note:", &["attachments"]),
+            Copied::json("stories", "notes:story:", &["items"]),
+            Copied::json("note_channels", "notes:channel:", &["banner"]),
+        ]);
         notes.register_jobs();
         Ok(notes)
     }

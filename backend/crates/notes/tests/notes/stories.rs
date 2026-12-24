@@ -596,3 +596,26 @@ async fn story_counters_stay_exact_under_concurrent_taps() {
             .unwrap();
     assert_eq!(stored, (6, 6));
 }
+
+/// No request makes a story one for everyone; what media does when an audience is narrowed holds for it too.
+#[tokio::test]
+async fn a_story_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friends() {
+    use tokuly_media::assets::{Audience, Shown, set_shown};
+    let ctx = start().await;
+    let (alice, friend) = (ctx.member("alice").await, ctx.member("friend").await);
+    let stranger = ctx.member("stranger").await;
+    ctx.befriend(&alice, &friend).await;
+    let story = ctx.story_with(&alice, "trip", 2, |_| {}).await;
+    let uploads: Vec<_> = story.items.iter().map(|item| id(&item.media.asset_id)).collect();
+    let holder = format!("notes:story:{}", story.id);
+    let mut conn = ctx.app.core.db.acquire().await.unwrap();
+    set_shown(&mut conn, &holder, Shown::as_admitted(Audience::OPEN)).await.unwrap();
+    let public = tokuly_media::testing::Narrowed::new(&ctx.app.core, &uploads).await;
+    set_shown(&mut conn, &holder, Shown::CHOSEN).await.unwrap();
+    drop(conn);
+    public.moved().await;
+    for viewer in [&alice, &friend] {
+        assert_eq!(public.is_seen_anew_in(&ctx.get_story(viewer, &story.id).await.unwrap()).await, 8);
+    }
+    assert_eq!(ctx.get_story(&stranger, &story.id).await.unwrap_err().reason, "STORY_NOT_FOUND");
+}

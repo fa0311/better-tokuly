@@ -362,7 +362,7 @@ impl Media {
     /// Frames spread over a video, from its storyboard.
     async fn video_frames(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
         let duration = row.video().map_or(0.0, |video| video.duration_seconds);
-        let prefix = format!("{}storyboard/sprite_", store::video_prefix(row.id));
+        let prefix = format!("{}storyboard/sprite_", store::video_prefix(row.id, &row.place));
         let (bucket, prefix) = placement::place_of(row, Bucket::Media, &prefix);
         let mut sheets = self.core.storage.list_prefix(bucket, &prefix).await?;
         sheets.sort_unstable();

@@ -38,7 +38,10 @@ use std::{
 };
 
 use parking_lot::RwLock;
-use tokuly_core::prelude::*;
+use tokuly_core::{
+    copies::{Copied, Rows},
+    prelude::*,
+};
 use tokuly_identity::Identity;
 
 mod apps;
@@ -143,6 +146,12 @@ impl Dev {
             .subjects
             .register(tokuly_proto::common::SubjectType::SUBJECT_TYPE_APP, Arc::new(cleanup::AppSubjects(dev.clone())));
         dev.core.exporters.register(Arc::new(cleanup::DevExporter(dev.clone())));
+        let mini_app = |prefix| Rows::HeldAsPart { prefix, condition: "app_id = $1::uuid" };
+        dev.core.copies.register(&[
+            Copied::json("dev_apps", "dev:app-icon:", &["icon"]),
+            Copied { rows: mini_app("dev:mini-app-icon:"), ..Copied::json("dev_mini_apps", "", &["icon"]) },
+            Copied { rows: mini_app("dev:mini-app-live-icon:"), ..Copied::json("dev_mini_apps", "", &["live_icon"]) },
+        ]);
         dev.register_jobs();
         Ok(dev)
     }

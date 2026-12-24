@@ -37,6 +37,7 @@ use std::{ops::Deref, sync::Arc};
 use parking_lot::RwLock;
 use tokuly_core::{
     Core,
+    copies::Copied,
     prelude::{AppResult, Uuid},
     takedown::Kept,
 };
@@ -115,6 +116,11 @@ impl Video {
             ..Kept::content("video", "videos", SubjectType::SUBJECT_TYPE_VIDEO)
         }]);
         core.topic_guards.register("party", party::guard(&core));
+        core.copies.register(&[
+            Copied::json("videos", "video:video:", &["thumbnail", "poster"]),
+            Copied::json("channels", "video:channel-icon:", &["icon"]),
+            Copied::json("channels", "video:channel-banner:", &["banner"]),
+        ]);
         core.topic_guards.register("video", replace::guard(&core));
         let video = Self(Arc::new(VideoInner {
             core,

@@ -237,3 +237,30 @@ async fn the_location_outlasts_a_phone_that_fell_silent() {
     assert!(map.moments.iter().any(|m| m.id == moment.id));
     assert!(ctx.get(a, &moment.id).await.unwrap().r#where.is_set(), "the owner keeps theirs");
 }
+
+/// No request makes a moment one for everyone; what media does when an audience is narrowed holds for it too.
+#[tokio::test]
+async fn a_moment_everyone_saw_is_at_none_of_its_addresses_once_it_is_for_friends() {
+    use tokuly_media::assets::{Audience, Shown, set_shown};
+    let ctx = start().await;
+    let users = ctx.circle_of(&["あや", "べに"]).await;
+    let (a, b) = (&users[0], &users[1]);
+    let stranger = ctx.app.user("たにん").await;
+    let region = ctx.region(&[a, b]).await;
+    ctx.prompt(&region).await;
+    let theirs = ctx.post(b).await;
+    ctx.post(a).await;
+    let uploads = [&theirs.back, &theirs.front].map(|image| id(&image.asset_id));
+    let holder = format!("moments:moment:{}", theirs.id);
+    let mut conn = ctx.app.core.db.acquire().await.unwrap();
+    set_shown(&mut conn, &holder, Shown::as_admitted(Audience::OPEN)).await.unwrap();
+    let public = tokuly_media::testing::Narrowed::new(&ctx.app.core, &uploads).await;
+    set_shown(&mut conn, &holder, Shown::CHOSEN).await.unwrap();
+    drop(conn);
+    public.moved().await;
+    for viewer in [a, b] {
+        let seen = ctx.get(viewer, &theirs.id).await.unwrap();
+        assert_eq!(public.is_seen_anew_in(&(&seen.back, &seen.front)).await, 8);
+    }
+    assert!(ctx.get(&stranger, &theirs.id).await.is_err());
+}

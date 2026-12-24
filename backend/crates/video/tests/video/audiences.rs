@@ -333,3 +333,71 @@ async fn a_followers_video_is_not_in_the_feed_of_someone_who_only_subscribed() {
         assert_eq!(feed.videos.iter().any(|entry| entry.id == card(&video).id), shown, "{}", viewer.handle);
     }
 }
+
+#[tokio::test]
+async fn a_video_narrowed_to_friends_is_at_none_of_the_addresses_everyone_had() {
+    use tokuly_core::storage::Bucket;
+    use tokuly_proto::media::AssetPurpose;
+    let ctx = start().await;
+    let (alice, friend) = (ctx.app.user("alice").await, ctx.app.user("friend").await);
+    let stranger = ctx.app.user("stranger").await;
+    ctx.befriend(&alice, &friend).await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let thumbnail = ctx.image_upload(&alice, AssetPurpose::ASSET_PURPOSE_THUMBNAIL).await;
+    let video = ctx
+        .published_with(&alice, &channel, "for everyone", Visibility::VISIBILITY_PUBLIC, |request| {
+            request.thumbnail_asset_id = thumbnail.clone();
+        })
+        .await;
+    let video_id = card(&video).id.clone();
+    let file = id(&video.studio.as_option().unwrap().asset_id);
+    let add = AddSubtitleRequest {
+        video_id: video_id.clone(),
+        language: "ja".into(),
+        source: Some(add_subtitle_request::Source::Content("WEBVTT\n\n00:01.000 --> 00:02.000\nこんにちは\n".into())),
+        ..Default::default()
+    };
+    let _: AddSubtitleResponse = ctx.call(VIDEOS, "AddSubtitle", Some(&alice), &add).await.unwrap();
+    let subtitles = async || {
+        let prefix = format!("subtitles/{video_id}/");
+        ctx.app.core.storage.list_prefix(Bucket::Media, &prefix).await.unwrap()
+    };
+    let public = tokuly_media::testing::Narrowed::new(&ctx.app.core, &[file, id(&thumbnail)]).await;
+    let before = subtitles().await;
+    let change = |visibility: Visibility| UpdateVideoRequest {
+        video_id: video_id.clone(),
+        visibility: Some(visibility.into()),
+        ..Default::default()
+    };
+    let narrow = change(Visibility::VISIBILITY_FRIENDS);
+    let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &narrow).await.unwrap();
+    public.moved().await;
+
+    // What the CDN hears, and what moves the subtitles.
+    let told: Vec<_> = ctx.app.events("media.asset.put_away").await;
+    let told: Vec<_> = told.into_iter().filter(|event| event.data["asset_id"] == file.to_string()).collect();
+    assert_eq!(told.len(), 1);
+    ctx.video.handle_event(told[0].clone()).await.unwrap();
+    let kind = tokuly_core::jobs::JobKind::worker("video.moved_subtitles");
+    ctx.app.core.jobs.start_kind(kind, &ctx.app.core.shutdown);
+    let gone = async {
+        while subtitles().await.contains(&before[0]) {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), gone).await.expect("the old subtitles are deleted");
+    let after = subtitles().await;
+    assert!(before.len() == 1 && after.len() == 1 && before != after, "{before:?} {after:?}");
+
+    for viewer in [&alice, &friend] {
+        let seen = ctx.get_video(Some(viewer), &video_id).await.unwrap();
+        assert!(public.is_seen_anew_in(&seen).await >= 10, "the renditions, the poster, the thumbnail, the subtitles");
+        assert!(serde_json::to_string(&seen).unwrap().contains(&after[0]));
+    }
+    assert_eq!(ctx.get_video(Some(&stranger), &video_id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+
+    let widen = change(Visibility::VISIBILITY_PUBLIC);
+    let _: UpdateVideoResponse = ctx.call(VIDEOS, "UpdateVideo", Some(&alice), &widen).await.unwrap();
+    public.work().await;
+    public.is_seen_anew_in(&ctx.get_video(Some(&stranger), &video_id).await.unwrap()).await;
+}

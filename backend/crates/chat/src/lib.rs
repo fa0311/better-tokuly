@@ -38,7 +38,7 @@
 //! | `*_svc`, `assist::svc` | the Connect services: thin handlers over the modules above |
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::{Core, prelude::Uuid};
+use tokuly_core::{Core, copies::Copied, prelude::Uuid};
 use tokuly_identity::Identity;
 use tokuly_social::Social;
 
@@ -133,6 +133,10 @@ impl Chat {
             "TOKULY_CHAT_DISAPPEAR_TEST_SECONDS must not be set in production"
         );
         subjects::register(&core, &identity);
+        core.copies.register(&[
+            Copied::json("chat_messages", "chat:message:", &["attachments"]),
+            Copied::json("chat_conversations", "chat:icon:", &["icon"]),
+        ]);
         let chat = Self(Arc::new(ChatInner {
             core,
             identity,

@@ -97,6 +97,16 @@
 //! they join the caller's transaction: a reference and its hold are stored
 //! or rolled back together. All three are idempotent.
 //!
+//! # Narrowed assets
+//!
+//! What everyone could see and only chosen people see from now on gets new
+//! addresses, and the old ones stop answering. It follows from what the
+//! holders say (`open`, by [`set_shown`], [`detach`] and the rest): a trigger sees that the last open
+//! one is gone while a chosen one stays, so domains do nothing when they
+//! narrow an audience (`crate::screening::placement` moves the objects). The
+//! copies of addresses that they store are brought up to date for them, in the
+//! columns they registered (`tokuly_core::copies`). Opening again changes nothing.
+//!
 //! # Uploads with an end
 //!
 //! Content that is shown until some time ([`attach_until`]) takes its uploads
@@ -177,6 +187,12 @@ pub struct AssetRow {
     pub(crate) withdrawn: bool,
     /// Everything that shows it has an end (module documentation, "Uploads with an end").
     pub(crate) timed: bool,
+    /// The segment all its addresses have ("Narrowed assets"); '' for none.
+    pub(crate) place: String,
+    /// The place it goes to, because it was narrowed.
+    pub(crate) next_place: Option<String>,
+    /// It was shown to everyone once, and only chosen people see it now.
+    pub(crate) narrowed: bool,
     /// Its files are made and it is not let out yet: only its check is left.
     pub made: bool,
     /// Its score forbids open content (`crate::gate`), whether or not somebody tried.
@@ -193,7 +209,9 @@ macro_rules! asset_columns {
              part_size, part_count, progress, error, attempts, ladder_version, ",
             $results,
             ", holder_count, held_at IS NOT NULL AS held, \
-             (withdrawn_at IS NOT NULL OR taken_down_by IS NOT NULL) AS withdrawn, timed, \
+             (withdrawn_at IS NOT NULL OR taken_down_by IS NOT NULL) AS withdrawn, timed, place, next_place, \
+             (next_place IS NOT NULL OR (place <> '' AND NOT EXISTS (SELECT 1 FROM media_asset_holders o \
+                 WHERE o.asset_id = media_assets.id AND NOT o.keeps AND o.open IS NOT FALSE))) AS narrowed, \
              status = 2 AND processed_at IS NOT NULL AS made, \
              EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id AND ",
             $crate::gate::score_forbids!(),
@@ -306,10 +324,12 @@ impl AssetRow {
     /// shown, or from the start where it is shown without waiting for its
     /// check. A held one is not there for them, nor one that may not be shown
     /// openly and that nothing uses yet, nor location history to import, not
-    /// even that it exists. One with an end is for what shows it to hand out.
+    /// even that it exists. One with an end is for what shows it to hand out,
+    /// and so is one that was narrowed: its old addresses tell everyone its ID.
     pub(crate) fn is_shown_to_others(&self) -> bool {
         let purpose = self.asset_purpose();
         !self.is_put_away()
+            && !self.narrowed
             && (!self.chosen_only || self.is_attached())
             && purpose != AssetPurpose::ASSET_PURPOSE_LOCATION_IMPORT
             && (self.is_playable() || !crate::screening::waits(purpose))

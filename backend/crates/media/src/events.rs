@@ -7,8 +7,8 @@
 //! | `media.asset.failed` | the upload was rejected or could not be processed |
 //! | `media.asset.deleted` | the owner (or account deletion) removed the asset |
 //! | `media.asset.flagged` | screening asks for a moderation case ([`AssetFlagged`]) |
-//! | `media.asset.hold_changed` | an asset was held, given back or withdrawn ([`AssetRef`]); consumed here |
-//! | `media.asset.put_away` | the files of an asset that still exists have left the public bucket ([`AssetRef`]) |
+//! | `media.asset.hold_changed` | the files of an asset are to move: held, given back, withdrawn, narrowed ([`AssetRef`]); consumed here |
+//! | `media.asset.put_away` | the files of an asset that still exists have left their public addresses ([`AssetRef`]) |
 //!
 //! The first four carry an [`AssetEvent`]. Realtime: every state or progress change
 //! is pushed as `MediaEvent.asset_updated` to the owner, and to the topic

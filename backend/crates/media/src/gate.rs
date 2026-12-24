@@ -85,7 +85,7 @@ impl Shown {
     /// trait that cannot hand its answer on. Not a way around the gate:
     /// `attach` refuses here too what it would have refused, only without the
     /// case, which opens at the next try.
-    pub fn as_admitted(audience: Audience) -> Self {
+    pub const fn as_admitted(audience: Audience) -> Self {
         Self(audience)
     }
 

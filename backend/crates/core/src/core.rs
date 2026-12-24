@@ -15,6 +15,7 @@ use crate::{
     cache::Cache,
     config::Config,
     content_tables::ContentTables,
+    copies::Copies,
     db,
     error::AppResult,
     events,
@@ -31,7 +32,7 @@ use crate::{
     settings::{self, Settings},
     storage::Storage,
     subject::Subjects,
-    takedown::Takedowns,
+    takedown::{self, Takedowns},
     view_events::ViewEvents,
     wheres::Wheres,
 };
@@ -73,6 +74,8 @@ pub struct CoreInner {
     pub takedowns: Takedowns,
     /// What the domains have that staff see counted.
     pub content_tables: ContentTables,
+    /// Which columns repeat addresses of uploads.
+    pub copies: Copies,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
     /// Where things happened, which the geo domain records and shows.
@@ -178,11 +181,13 @@ impl Core {
             link_names: LinkNames::default(),
             takedowns: Takedowns::default(),
             content_tables: ContentTables::default(),
+            copies: Copies::default(),
             settings,
             shutdown: CancellationToken::new(),
         }));
         failed::register_pruning(&core);
         mail::register_sending(&core);
+        core.copies.register(&[takedown::COPIED]);
         tokio::spawn(written.announce(core.bus.clone(), core.shutdown.clone()));
         core.spawn_system_listeners().await?;
         Ok(core)

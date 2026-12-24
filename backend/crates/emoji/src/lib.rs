@@ -29,7 +29,7 @@
 //! | [`subjects`] | subject resolver (reports), data export, profile card |
 use std::{ops::Deref, sync::Arc};
 
-use tokuly_core::Core;
+use tokuly_core::{Core, copies::Copied};
 use tokuly_identity::Identity;
 
 pub mod catalog;
@@ -75,6 +75,7 @@ impl Emoji {
     pub fn new(core: Core, identity: Identity, cfg: EmojiConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
         subjects::register(&core, &identity);
+        core.copies.register(&[Copied::json("emojis", "emoji:", &["image"])]);
         let emoji = Self(Arc::new(EmojiInner { core, identity, cfg }));
         emoji.register_jobs();
         Ok(emoji)

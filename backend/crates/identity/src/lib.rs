@@ -26,7 +26,7 @@ use std::{collections::HashMap, ops::Deref, sync::Arc};
 
 use async_trait::async_trait;
 use parking_lot::RwLock;
-use tokuly_core::prelude::*;
+use tokuly_core::{copies::Copied, prelude::*};
 use tokuly_proto::{
     common::PersonReach,
     identity::{Me, Profile, Relationship},
@@ -228,6 +228,14 @@ impl Identity {
             link_hosts: parking_lot::Mutex::new(HashMap::new()),
         }));
         identity.register_jobs();
+        identity.core.copies.register(&[
+            Copied::json("users", "identity:avatar:", &["avatar"]),
+            Copied::json("users", "identity:avatar-video:", &[]).and_text(&["avatar_video_url"]),
+            Copied::json("users", "identity:banner:", &["banner"]),
+            // A bot is an account; its picture is given in the developer console.
+            Copied::json("users", "dev:bot-avatar:", &["avatar"]),
+            Copied::json("profile_oshi", "identity:oshi:", &["image"]),
+        ]);
         identity.core.tokens.register_source(Arc::new(session_source::Source(identity.clone())));
         Ok(identity)
     }

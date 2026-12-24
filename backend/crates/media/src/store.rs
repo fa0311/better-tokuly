@@ -99,9 +99,26 @@ pub fn animation_key(asset_id: Uuid, hash: &str) -> String {
     format!("anim/{asset_id}/{hash}.webp")
 }
 
-pub fn video_prefix(asset_id: Uuid) -> String {
-    format!("video/{asset_id}/")
+/// Where the renditions of a video are at `place` (`AssetRow::place`). The other
+/// kinds are written once, before anyone can have narrowed them, and need none.
+pub fn video_prefix(asset_id: Uuid, place: &str) -> String {
+    at_place(format!("video/{asset_id}/"), place)
 }
+
+/// The prefix of an asset, down to what is at `place`; '' is the asset's own.
+pub fn at_place(prefix: String, place: &str) -> String {
+    if place.is_empty() { prefix } else { format!("{prefix}{place}/") }
+}
+
+/// Whether `key`, which is somewhere below `prefix` (one of an asset's), is at `place`.
+pub fn is_at_place(key: &str, prefix: &str, place: &str) -> bool {
+    let Some(rest) = key.strip_prefix(prefix) else { return false };
+    let first = rest.split_once('/').map_or("", |(first, _)| first);
+    if place.is_empty() { !first.starts_with(PLACE) } else { first == place }
+}
+
+/// What a place starts with (`media_asset_shown` in the migrations), and no name below an asset does.
+const PLACE: &str = "p-";
 
 pub fn audio_prefix(asset_id: Uuid) -> String {
     format!("audio/{asset_id}/")
@@ -111,12 +128,12 @@ pub fn public_file_key(asset_id: Uuid, hash: &str, extension: &str) -> String {
     format!("file/{asset_id}/{hash}.{extension}")
 }
 
-/// Every media-bucket prefix an asset may have written to.
+/// Every media-bucket prefix an asset may have written to, whatever its place.
 pub fn public_prefixes(asset_id: Uuid) -> [String; 5] {
     [
         format!("img/{asset_id}/"),
         format!("anim/{asset_id}/"),
-        video_prefix(asset_id),
+        video_prefix(asset_id, ""),
         audio_prefix(asset_id),
         format!("file/{asset_id}/"),
     ]
@@ -460,6 +477,22 @@ mod tests {
         assert_eq!(image_key(id, 512, "abcd"), format!("img/{id}/512-abcd.webp"));
         for prefix in public_prefixes(id) {
             assert!(prefix.ends_with(&format!("{id}/")), "{prefix}");
+        }
+        let place = "p-0123456789abcdef0123456789abcdef";
+        let (first, second) = (video_prefix(id, ""), video_prefix(id, place));
+        assert_eq!(second, format!("video/{id}/{place}/"));
+        for (key, at_first, at_second) in [
+            (format!("{first}hls/master.m3u8"), true, false),
+            (format!("{first}clip.mp4"), true, false),
+            (format!("{second}hls/master.m3u8"), false, true),
+            (format!("{second}clip.mp4"), false, true),
+            (format!("video/{id}/p-00000000000000000000000000000000/clip.mp4"), false, false),
+        ] {
+            assert_eq!(
+                (is_at_place(&key, &first, ""), is_at_place(&key, &first, place)),
+                (at_first, at_second),
+                "{key}"
+            );
         }
         assert_eq!(content_hash(b"hello").len(), 16);
         assert_ne!(content_hash(b"hello"), content_hash(b"hellp"));

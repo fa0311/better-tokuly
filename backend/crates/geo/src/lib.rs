@@ -43,7 +43,11 @@
 //! ([`Geo::sweep`], [`Geo::enforce_retention`], [`Geo::flush_history`]).
 use std::{ops::Deref, sync::Arc, time::Duration};
 
-use tokuly_core::{prelude::*, takedown::Kept};
+use tokuly_core::{
+    copies::{Copied, Rows},
+    prelude::*,
+    takedown::Kept,
+};
 use tokuly_identity::Identity;
 use tokuly_proto::common::SubjectType;
 use tokuly_social::Social;
@@ -140,6 +144,18 @@ impl Geo {
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLACE, Arc::new(hooks::PlaceSubjects(geo.clone())));
         core.content_tables.register(&[("places", "geo_places"), ("visits", "geo_visits")]);
         core.takedowns.register(&[Kept::hanging("geo", "geo_wheres")]);
+        core.copies.register(&[
+            Copied::json("geo_places", "geo:place:", &["photo"]),
+            Copied {
+                table: "geo_day_memos",
+                rows: Rows::HeldAsPart {
+                    prefix: "geo:day-memo:",
+                    condition: "user_id = split_part($1, ':', 1)::uuid AND day = split_part($1, ':', 2)::date",
+                },
+                json: &["photos"],
+                text: &[],
+            },
+        ]);
         core.exporters.register(Arc::new(hooks::GeoExporter(geo.clone())));
         social.set_position_check(Arc::new(geo.clone()));
         core.wheres.plug_in(Arc::new(geo.clone()));

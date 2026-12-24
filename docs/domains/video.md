@@ -199,6 +199,8 @@ Consumed (durable consumer `video`, every handler idempotent):
   upload or a replaced file is only forgotten); a custom thumbnail
   falls back to the poster; channel art is cleared (forced deletions only,
   holds prevent the rest).
+- `media.asset.put_away` — when the video is only for chosen people now, its subtitles get [new
+  addresses](media.md#narrowed-assets) like its file.
 - `identity.user.deleted` — channels with all content, playlists,
   subscriptions, ratings, history, settings, "not interested" marks and party
   seats go; hosting is handed over or the party ends.
@@ -292,6 +294,7 @@ players that show only what a playlist names. It is empty for a video without su
 - Job `video.announce` — one page of `video.published` notifications, which moves
   the cursor on the video (`announce_cursor`) and queues the next page in the same
   transaction; run again, or after an event that comes again, it tells nobody twice.
+- Job `video.moved_subtitles` — deletes the subtitle files at the addresses a narrowed video had.
 - Timer `video.publish` — publishes due scheduled videos. Timer `video.catch_up`,
   every 5 minutes — catches up videos and replacements whose `media.asset.*`
   event was missed, and deletes files replaced more than ten minutes ago.
@@ -315,7 +318,8 @@ players that show only what a playlist names. It is empty for a video without su
   clip, a short) holds it; takedowns delete regardless.
 - Subtitle tracks are served from the media bucket under
   `subtitles/<video_id>/…`, revalidated so a removed track stops at once
-  ([media](media.md#caches-and-cdns)).
+  ([media](media.md#caches-and-cdns)). They are not of an asset, so a CDN that caches for longer purges them by that
+  prefix.
 - HTTP route `/video/captioned/…` below the API's root: [subtitles in the playlist](#subtitles-in-the-playlist).
 - Analytics events (owner = the channel's owner, read by
   `StudioAnalyticsService`): `video.play`, `video.watch`, `video.view`,

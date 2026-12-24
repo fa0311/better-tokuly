@@ -8,6 +8,7 @@
 //! | job `video.publish` | `publish_interval_seconds` | publishes scheduled videos that are due |
 //! | job `video.catch_up` | 5 min | catches up videos and replacements whose processing result was missed, and deletes files replaced more than [`replace::RETIRED_GRACE`] ago |
 //! | job `video.trending` | `trending_interval_seconds` | recomputes trending scores |
+//! | job `video.moved_subtitles` | — | deletes the subtitle files a narrowed video left at their old addresses |
 //! | job `video.parties` | 10 s | drops silent members, ends over-long parties, purges old ones |
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use tokuly_core::{
     prelude::*,
     takedown::{self, EXPUNGED_TOPIC, RESTORED_TOPIC, Restored},
 };
-use tokuly_media::events::AssetEvent;
+use tokuly_media::events::{AssetEvent, AssetRef};
 use tokuly_proto::common::SubjectType;
 use tokuly_social::graph;
 
@@ -26,11 +27,11 @@ use crate::{
     Video, access,
     channels::{self, ChannelRow, channel_columns},
     events::{
-        ASSET_DELETED, ASSET_FAILED, ASSET_READY, Announce, AnnounceJob, CONTENT_REMOVED, ContentRemoved,
-        FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, OWNER_SUSPENDED, OwnerSuspended, USER_BANNED, USER_BLOCKED,
-        USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
+        ASSET_DELETED, ASSET_FAILED, ASSET_PUT_AWAY, ASSET_READY, Announce, AnnounceJob, CONTENT_REMOVED,
+        ContentRemoved, FOLLOW_SETTINGS_CHANGED, FollowSettingsChanged, OWNER_SUSPENDED, OwnerSuspended, USER_BANNED,
+        USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_PUBLISHED, VideoEvent,
     },
-    feeds, party, playlists, replace, search,
+    feeds, party, playlists, replace, search, subtitles,
     videos::{self, VideoRow, video_columns},
 };
 
@@ -96,6 +97,13 @@ impl Video {
         });
 
         let video = self.clone();
+        // Run again: what is gone is gone.
+        self.core.jobs.serve(subtitles::Moved, ServeOptions::default(), move |files: subtitles::MovedFiles| {
+            let video = video.clone();
+            async move { subtitles::delete_moved(&video.core, files).await }
+        });
+
+        let video = self.clone();
         // Run again: nothing is left to catch up with.
         self.core.jobs.every(CatchUp, Schedule::EveryMinutes(5, 2), move || {
             let video = video.clone();
@@ -130,6 +138,7 @@ impl Video {
                     ASSET_READY,
                     ASSET_FAILED,
                     ASSET_DELETED,
+                    ASSET_PUT_AWAY,
                     USER_DELETED,
                     USER_BANNED,
                     USER_UNBANNED,
@@ -181,6 +190,7 @@ impl Video {
         match event.topic.as_str() {
             ASSET_READY | ASSET_FAILED => self.on_asset_processed(event.data::<AssetEvent>()?.asset_id).await,
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetEvent>()?.asset_id).await,
+            ASSET_PUT_AWAY => subtitles::follow_file(&self.core, event.data::<AssetRef>()?.asset_id).await,
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BANNED => self.on_user_suspended(event.data::<UserRef>()?.user_id, true).await,
             USER_UNBANNED => self.on_user_suspended(event.data::<UserRef>()?.user_id, false).await,

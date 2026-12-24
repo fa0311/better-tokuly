@@ -214,7 +214,7 @@ impl Media {
     }
 
     /// The row names the new renditions, and what they replace is deleted
-    /// later. `false` when the asset was deleted, held, given an end or taken over meanwhile.
+    /// later. `false` when the asset was deleted, held, narrowed, given an end or taken over meanwhile.
     async fn finish_remake(&self, mine: &AssetRow, made: Processed, dirs: Vec<String>) -> AppResult<bool> {
         let video = made
             .video
@@ -225,13 +225,14 @@ impl Media {
         let done = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE media_assets SET url = $3, video = COALESCE($4, video), ladder_version = $5, remake_since = NULL,
                     heartbeat_at = NULL, progress = 100, rest_pending = false
-             WHERE id = $1 AND attempts = $2 AND {REMAKE_AWAITS}"
+             WHERE id = $1 AND attempts = $2 AND place = $6 AND {REMAKE_AWAITS}"
         )))
         .bind(mine.id)
         .bind(mine.attempts)
         .bind(&made.url)
         .bind(video)
         .bind(VERSION)
+        .bind(&mine.place)
         .execute(&mut *tx)
         .await?;
         if done.rows_affected() == 0 {
@@ -256,7 +257,7 @@ impl Media {
     }
 
     /// A remake that stopped because there is nothing to do for it now. One
-    /// whose video still waits made room for an upload, which costs no try.
+    /// whose video still waits made room for an upload, or its video was narrowed: that costs no try.
     async fn leave_remake(&self, asset: &AssetRow) -> AppResult<()> {
         let yielded = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE media_assets SET attempts = attempts - 1, heartbeat_at = NULL
@@ -266,10 +267,9 @@ impl Media {
         .bind(asset.attempts)
         .execute(&self.core.db)
         .await?;
-        if yielded.rows_affected() == 0 {
-            self.discard_output(asset).await;
-        } else {
-            tracing::info!(asset_id = %asset.id, "a remake made room for an upload");
+        self.discard_output(asset).await;
+        if yielded.rows_affected() > 0 {
+            tracing::info!(asset_id = %asset.id, "a remake starts over later");
         }
         Ok(())
     }
@@ -284,10 +284,11 @@ impl Media {
         let mut tx = self.core.db.begin().await?;
         let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "UPDATE media_assets SET remake_since = NULL, heartbeat_at = NULL
-             WHERE id = $1 AND attempts = $2 AND {REMAKE_AWAITS} RETURNING {ASSET_COLUMNS}"
+             WHERE id = $1 AND attempts = $2 AND place = $3 AND {REMAKE_AWAITS} RETURNING {ASSET_COLUMNS}"
         )))
         .bind(asset.id)
         .bind(asset.attempts)
+        .bind(&asset.place)
         .fetch_optional(&mut *tx)
         .await?;
         if row.is_none() {
@@ -301,8 +302,8 @@ impl Media {
     }
 
     /// What the stored master playlist of a video names, by directory.
-    async fn named_by_master(&self, asset_id: Uuid) -> AppResult<Vec<String>> {
-        let key = format!("{}hls/{}", store::video_prefix(asset_id), store::MASTER_PLAYLIST);
+    async fn named_by_master(&self, asset: &AssetRow) -> AppResult<Vec<String>> {
+        let key = format!("{}hls/{}", store::video_prefix(asset.id, &asset.place), store::MASTER_PLAYLIST);
         let master = self.core.storage.get(Bucket::Media, &key).await?;
         Ok(hls::directories(&String::from_utf8_lossy(&master)))
     }
@@ -311,9 +312,9 @@ impl Media {
     /// playlist names: replaced renditions, and what a remake left that ended
     /// with its process.
     async fn unnamed_dirs(&self, asset: &AssetRow, info: &VideoInfo) -> AppResult<Vec<String>> {
-        let mut named = self.named_by_master(asset.id).await?;
+        let mut named = self.named_by_master(asset).await?;
         named.extend(info.renditions.iter().filter_map(|rendition| self.dir_of(asset, rendition)));
-        let prefix = format!("{}hls/", store::video_prefix(asset.id));
+        let prefix = format!("{}hls/", store::video_prefix(asset.id, &asset.place));
         let stored = self.core.storage.list_prefix(Bucket::Media, &prefix).await?;
         let dirs = stored.iter().filter_map(|key| Some(key.strip_prefix(&prefix)?.rsplit_once('/')?.0));
         let mut dirs: Vec<String> =
@@ -327,7 +328,7 @@ impl Media {
     /// master playlist names it already: then the next one replaces it.
     async fn clear_unnamed(&self, asset: &AssetRow, dir: &str) {
         let cleared = async {
-            if self.named_by_master(asset.id).await?.iter().any(|name| name.starts_with(dir)) {
+            if self.named_by_master(asset).await?.iter().any(|name| name.starts_with(dir)) {
                 return Ok(());
             }
             self.remove_dirs(asset.id, &[dir.to_owned()]).await
@@ -347,8 +348,13 @@ impl Media {
         let mut tx = self.core.db.begin().await?;
         // Not while its objects are being moved: a copy could land behind us.
         placement::lock(&mut tx, asset_id).await?;
+        let place: Option<String> = sqlx::query_scalar("SELECT place FROM media_assets WHERE id = $1")
+            .bind(asset_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let place = place.unwrap_or_default();
         for dir in dirs {
-            let prefix = format!("{}hls/{dir}/", store::video_prefix(asset_id));
+            let prefix = format!("{}hls/{dir}/", store::video_prefix(asset_id, &place));
             self.core.storage.delete_prefix(Bucket::Media, &prefix).await?;
             self.core.storage.delete_prefix(Bucket::Private, &placement::held_key(&prefix)).await?;
         }

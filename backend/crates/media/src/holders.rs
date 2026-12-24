@@ -25,6 +25,9 @@
 //! asset whether everything that shows it has an end (`media_assets.timed`, by a
 //! trigger on the holders). Attaching and withdrawing have its objects follow at once; when a
 //! detach changes it, the sweep of the next minute does (`crate::screening::placement`).
+//!
+//! The same trigger sees when the last holder that showed the asset to everyone
+//! is gone or narrowed, and gives it a new place (`media_assets.next_place`).
 use chrono::{DateTime, Utc};
 use sqlx::{Acquire, PgConnection, Postgres};
 use tokuly_core::prelude::*;
@@ -329,10 +332,16 @@ where
         return Err(being_checked());
     }
     if added {
-        sqlx::query("UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL WHERE id = $1")
-            .bind(asset_id)
-            .execute(&mut *tx)
-            .await?;
+        // Whoever read its addresses before it was moved, and stores them only now, has them put right.
+        sqlx::query(
+            "UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL,
+                    strays_at = CASE WHEN place <> '' AND NOT $2 THEN now() ELSE strays_at END
+             WHERE id = $1",
+        )
+        .bind(asset_id)
+        .bind(only_keeps)
+        .execute(&mut *tx)
+        .await?;
     } else {
         sqlx::query(
             "UPDATE media_asset_holders SET open = $3, unnamed = $4, keeps = $5, ends_at = $6, addressed = $7
@@ -384,10 +393,12 @@ pub async fn set_shown(conn: &mut PgConnection, holder: &str, shown: Shown) -> A
         .bind(shown.unnamed)
         .execute(&mut *conn)
         .await?;
-    for (asset_id, _) in changed {
-        screening::settle(&mut *conn, asset_id, None).await?;
+    for (asset_id, _) in &changed {
+        screening::settle(&mut *conn, *asset_id, None).await?;
     }
-    Ok(())
+    // Narrowed, it leaves the addresses everyone had ([`crate::assets`], "Narrowed assets").
+    let changed: Vec<Uuid> = changed.into_iter().map(|(asset_id, _)| asset_id).collect();
+    placement::follow(conn, &changed).await
 }
 
 /// `holder` does not use the asset any more, and what it showed is over: the
@@ -420,7 +431,8 @@ pub async fn detach_holders(conn: &mut PgConnection, holders: &[String]) -> AppR
 /// right away: a picture taken out of a draft. Nobody but the owner can have
 /// seen it there. It stays usable for the lifetime of an unused upload.
 pub async fn release(conn: &mut PgConnection, asset_id: Uuid, holder: &str) -> AppResult<()> {
-    let_go(conn, Some(asset_id), &[holder.to_owned()]).await.map(drop)
+    let_go(&mut *conn, Some(asset_id), &[holder.to_owned()]).await?;
+    placement::follow(conn, &[asset_id]).await
 }
 
 struct LetGo {
