@@ -186,6 +186,11 @@ beside rotating refresh tokens.
   (`ListDeviceAccounts`, `SwitchAccount`, `RemoveDeviceAccount`) a replaced token counts exactly as long as for a
   refresh, so a lost answer to a switch is asked for again and no parked account drops off the device
   (`TokenState::of` in `crates/identity/src/sessions.rs` decides it for all of them).
+- **A switch whose answer was lost.** The device goes on as the account it had, which is parked on the server. That
+  account's next refresh answers `SWITCH_REQUIRED`, which ends nothing: the browser keeps its cookie, and the client
+  (`packages/api/src/session.ts`) switches back to the account it shows, under the rules of any switch. When that asks
+  for the second factor, the account is set aside instead: signed out on the screen, and among the accounts of the
+  device to continue as with the code. Work done as an account that is meant to be parked never switches to it.
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made

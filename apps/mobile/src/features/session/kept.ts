@@ -66,14 +66,14 @@ let active: string | null = null;
  * one when the app starts over): signed in, who it is is kept; signed out after that (here, or
  * by the server), what was kept of the account goes. An account that is only set aside (a
  * switch) never passes through "signed out": the next session starts unknown, and its files
- * wait for it.
+ * wait for it, as they do for one that asks for its second factor (`setAside`).
  */
 export function rememberSession(state: SessionState): void {
   if (state.status === "signedIn") {
     active = state.sessionId;
     writeKept(activeName(), toKeptText({ me: state.me, sessionId: state.sessionId }));
   } else if (state.status === "signedOut") {
-    if (active) forgetKept(active);
+    if (active && !state.setAside) forgetKept(active);
     active = null;
     removeKept(activeName());
   } else {

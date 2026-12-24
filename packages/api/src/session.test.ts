@@ -45,6 +45,9 @@ function memoryStore(
 function server() {
   const fake = {
     refreshes: [] as string[],
+    /** What was switched to: the token sent, and the ones named beside it. */
+    switches: [] as { refreshToken: string; parkedRefreshTokens: string[] }[],
+    switchAnswer: (): Promise<AuthResponse> => Promise.resolve(tokens("alice")),
     signOuts: [] as { allSessions: boolean; authorization: string | null }[],
     answer: (): Promise<AuthResponse> => Promise.resolve(tokens("alice")),
     signOutFails: false,
@@ -54,6 +57,10 @@ function server() {
       refreshToken: (request) => {
         fake.refreshes.push(request.refreshToken);
         return fake.answer();
+      },
+      switchAccount: ({ refreshToken, parkedRefreshTokens }) => {
+        fake.switches.push({ refreshToken, parkedRefreshTokens });
+        return fake.switchAnswer();
       },
       signOut: (request, context) => {
         fake.signOuts.push({
@@ -486,6 +493,95 @@ describe("Session", () => {
       expect(seen).toEqual(["rt-1", "rt-1", "rt-2"]);
       for (const tab of [first, second])
         expect(tab.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+    });
+  });
+
+  // The answer to a switch to another account was lost: the server parked this one, which this
+  // device goes on as.
+  describe("a session the server parked", () => {
+    const switchRequired = () =>
+      new ConnectError("parked", Code.FailedPrecondition, { "x-tokuly-error": "SWITCH_REQUIRED" });
+    /** The store of a phone's account in use, which knows of one parked beside it. */
+    const inUse = () => Object.assign(memoryStore(), { beside: async () => ["rt-bob"] });
+    /** Signed in as alice, the access token run out, parked on the server. */
+    async function parked(store?: RefreshTokenStore) {
+      const { fake, transport } = server();
+      const session = new Session(transport, store);
+      await session.adopt(tokens("alice"));
+      vi.setSystemTime(Date.now() + 20 * MINUTE);
+      fake.answer = () => Promise.reject(switchRequired());
+      return { fake, session };
+    }
+
+    it("is switched back to at the next refresh, and goes on", async () => {
+      const store = inUse();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      const changed = vi.fn();
+      session.onAccountChange(changed);
+      expect(await session.accessToken()).toMatch(/^at-alice-/);
+      expect(fake.switches).toEqual([{ refreshToken: held, parkedRefreshTokens: ["rt-bob"] }]);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      expect(store.token).toMatch(/^rt-alice-/);
+      expect(store.token).not.toBe(held);
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("is switched back to by a browser, whose cookies say which it is", async () => {
+      const { fake, session } = await parked();
+      expect(await session.refresh()).toBe(true);
+      expect(fake.switches).toEqual([{ refreshToken: "", parkedRefreshTokens: [] }]);
+      expect(session.state.status).toBe("signedIn");
+    });
+
+    it("is switched back to at a start", async () => {
+      const { fake, transport } = server();
+      fake.answer = () => Promise.reject(switchRequired());
+      const session = new Session(transport);
+      expect(await session.restore()).toBe(true);
+      expect(session.state.status).toBe("signedIn");
+    });
+
+    it("stays on the device when its second factor is asked for", async () => {
+      const store = inUse();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      fake.switchAnswer = async () =>
+        create(AuthResponseSchema, { mfaRequired: true, sessionId: "s1" });
+      expect(await session.accessToken()).toBeNull();
+      expect(session.state).toEqual({ status: "signedOut", setAside: "s1" });
+      expect(store.token).toBe(held);
+    });
+
+    it("changes nothing when an older server asks for the second factor without saying whose", async () => {
+      const store = inUse();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      fake.switchAnswer = async () => create(AuthResponseSchema, { mfaRequired: true });
+      expect(await session.refresh()).toBe(false);
+      expect(session.state.status).toBe("signedIn");
+      expect(store.token).toBe(held);
+    });
+
+    it("stays signed in while the switch is not answered, and is tried again", async () => {
+      const store = inUse();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      fake.switchAnswer = () => Promise.reject(new ConnectError("offline", Code.Unavailable));
+      await expect(session.accessToken()).rejects.toThrow("offline");
+      expect(session.state.status).toBe("signedIn");
+      expect(store.token).toBe(held);
+      fake.switchAnswer = async () => tokens("alice");
+      expect(await session.accessToken()).toMatch(/^at-alice-/);
+    });
+
+    it("is not switched to by work done as an account that is meant to be parked", async () => {
+      const store = memoryStore();
+      const { fake, session } = await parked(store);
+      const held = store.token;
+      expect(await session.refresh()).toBe(false);
+      expect(fake.switches).toEqual([]);
+      expect(store.token).toBe(held);
     });
   });
 

@@ -55,6 +55,8 @@ export function accountsOnDevice(): Promise<Set<string>> {
     const ids = new Set(Object.keys(await parkedTokens()));
     const { state } = useSessionStore.getState();
     if (state.status === "signedIn") ids.add(state.sessionId);
+    // Not moved to the parked ones yet (the phone refused to write): it is still here.
+    if (state.status === "signedOut" && state.setAside) ids.add(state.setAside);
     return ids;
   });
 }

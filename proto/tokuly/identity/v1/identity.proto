@@ -150,7 +150,9 @@ service AuthService {
   // authentication on and its session on this device has not passed the
   // second factor in the last 12 hours, the answer is `mfa_required` until
   // `totp_code` (or a recovery code) is given. The switch is written to the
-  // target account's security log (ACCOUNT_SWITCHED).
+  // target account's security log (ACCOUNT_SWITCHED). A client whose refresh
+  // was answered SWITCH_REQUIRED takes its account back with it: the answer to
+  // a switch to another account was lost, and the server parked this one.
   // Errors: ACCOUNT_NOT_ON_DEVICE (no such parked session: signed out,
   // expired, revoked by a password change), ACCOUNT_ALREADY_ACTIVE,
   // INVALID_TOTP, ACCOUNT_BANNED.
@@ -264,7 +266,8 @@ message AuthResponse {
   Me me = 4;
   // Set instead of tokens when a second factor is needed.
   bool mfa_required = 5;
-  // Names the session in `ListSessions` and `RevokeSession`.
+  // Names the session in `ListSessions` and `RevokeSession`. SwitchAccount sets
+  // it beside `mfa_required` too: the account that asks.
   string session_id = 6;
 }
 
@@ -556,12 +559,17 @@ message ListDeviceAccountsResponse {
 }
 
 message SwitchAccountRequest {
-  // The parked session to switch to (web).
+  // The parked session to switch to (web). Empty: the one of the browser's own
+  // refresh cookie, which RefreshToken answered SWITCH_REQUIRED for.
   string session_id = 1;
   // Native clients: the refresh token of the parked account instead.
   string refresh_token = 2;
   // The target account's TOTP or recovery code, when `mfa_required` was answered.
   string totp_code = 3;
+  // Native clients: the refresh tokens of the other accounts they hold, which
+  // are parked. Needed only without an access token, whose account is parked
+  // anyway.
+  repeated string parked_refresh_tokens = 4;
 }
 
 message RemoveDeviceAccountRequest {
