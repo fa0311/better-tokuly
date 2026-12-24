@@ -61,7 +61,7 @@ fn map_entry(moment: &MomentRow) -> MapEntry {
     MapEntry {
         kind: "moment.posted",
         summary: if moment.caption.is_empty() {
-            Localized::new("いまの瞬間を投稿しました", "Posted a moment")
+            Localized::new("いまの瞬間を投稿した", "Posted a moment")
         } else {
             Localized::same(&moment.caption)
         },
