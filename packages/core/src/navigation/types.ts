@@ -9,6 +9,7 @@ export type IconName =
   | "Code"
   | "Database"
   | "FilePen"
+  | "Film"
   | "Footprints"
   | "GraduationCap"
   | "Hash"

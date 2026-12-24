@@ -36,6 +36,8 @@ export interface MediaRules {
   maxVideoSeconds?: number;
   /** The editor's tools; `[]` adds what was chosen as it is. Default: crop and cut-out for pictures, trim for videos. */
   tools?: readonly EditTool[];
+  /** The editor's tools for what our own camera took, where they differ: it keeps to the limits already. */
+  takenTools?: readonly EditTool[];
   /** The camera the general camera starts with. */
   facing?: Facing;
 }

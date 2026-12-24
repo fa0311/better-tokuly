@@ -61,6 +61,7 @@ export default {
     circles: "リスト・親しいともだち",
     plans: "あそぶ",
     moments: "いまの瞬間",
+    vlog: "2秒Vlog",
     quest: "クエスト",
     ask: "質問箱・ほめ投票",
     community: "コミュニティ",

@@ -74,6 +74,7 @@ const OPENED_FROM: Record<string, string> = {
   "/moments/calendar": "/moments",
   "/moments/camera": "/moments",
   "/moments/year": "/moments/calendar",
+  "/vlog/new": "/vlog",
   "/news/interests": "/news",
   "/news/sources": "/news",
   // Where a notification's push lands before it opens what it is about.

@@ -114,12 +114,15 @@ back or replaced leave their public addresses at once
 ([withdrawn](media.md#withdrawn-assets)); only a moderation case shows them then. One upload is
 one vlog (`UNIQUE (asset_id)`).
 
-Screens: the app has them (`apps/mobile/src/features/moments/vlog`: friends'
-clips by the hour, the caller's days with a day played through, the capture,
-one vlog with its reactions and replies). The web has the page of one vlog
-(`/vlog/<id>`), where the map and links lead; its list and capture do not exist
-yet. The keys, queries, hour grouping and what a pushed `vlog_posted` /
-`vlog_deleted` changes are shared (`@tokuly/core/moments`, `vlog.ts`).
+Screens, the same in both apps (`apps/web/src/features/moments/vlog*.tsx`,
+`apps/mobile/src/features/moments/vlog`): 2秒Vlog, a page of the あそぶ section
+(`/vlog`), with friends' clips by the hour and the caller's days, their calendar and
+a day played through; the capture (`/vlog/new`), also in the create sheet; one vlog
+with its reactions and replies (`/vlog/<id>`). The web films with the browser's
+camera; where there is none, the camera says so and offers the device's own camera
+and the library. The keys, queries, hour grouping, headings, the audience's choices
+and what a pushed `vlog_posted` / `vlog_deleted` changes are shared
+(`@tokuly/core/moments`). Days are the account's, not the device's.
 
 On the map a vlog is a post like any other: the map's list, the place's
 「ここで起きたこと」 and the link to it (`/map?post=vlog:<id>`) have it for whoever

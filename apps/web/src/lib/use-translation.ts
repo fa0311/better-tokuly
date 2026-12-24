@@ -16,9 +16,16 @@ import { useMissingWords } from "./words";
  *
  * The page as a whole does wait: one that opens before its words are there stays out of sight until
  * they are (`WithWords`), since text that comes in later moves everything under it.
+ *
+ * Until the strings are there `i18n` is another object than afterwards, as `t` is another function:
+ * the React Compiler keeps what a helper made of it (`vlogDayLabel(i18n, …)`) for as long as its
+ * arguments are the same, and would keep the empty text.
  */
 export const useTranslation: typeof useStrings = (namespace, options) => {
   const strings = useStrings(namespace, { useSuspense: useHydrating(), ...options });
   useMissingWords(!strings.ready);
-  return strings;
+  if (strings.ready) return strings;
+  const { t, ready } = strings;
+  const i18n: typeof strings.i18n = Object.create(strings.i18n);
+  return Object.assign([t, i18n, ready], { t, i18n, ready }) as unknown as typeof strings;
 };

@@ -12,7 +12,7 @@ export default [
     name: "moments/friends/[momentId]",
     options: () => ({ title: i18n.t("moments:today.friends") }),
   },
-  { name: "vlog/index", options: () => ({ title: i18n.t("moments:vlog.title") }) },
+  { name: "vlog/index" },
   {
     name: "vlog/new",
     covers: true,

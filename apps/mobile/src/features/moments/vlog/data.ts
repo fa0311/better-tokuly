@@ -39,15 +39,3 @@ export function vlogPoster(vlog: moments.Vlog): string | undefined {
   const url = vlog.video?.poster?.url;
   return url ? absolute(url) : undefined;
 }
-
-/** `YYYY-MM-DD` of a date by the device's clock. */
-export function localDay(date: Date): string {
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
-/** The day `by` days from `day` (`YYYY-MM-DD`). */
-export function shiftDay(day: string, by: number): string {
-  const [year, month, date] = day.split("-").map(Number);
-  return localDay(new Date(year!, month! - 1, date! + by));
-}

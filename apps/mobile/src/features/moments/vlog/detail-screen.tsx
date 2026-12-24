@@ -65,7 +65,7 @@ export function VlogDetailScreen() {
           <EmptyState emoji="🫥" title={t("vlog.detail.gone")} body={t("vlog.detail.goneBody")} />
         </View>
         <Button variant="secondary" onPress={() => router.replace("/vlog")}>
-          {t("vlog.open")}
+          {t("vlog.title")}
         </Button>
       </Page>
     );

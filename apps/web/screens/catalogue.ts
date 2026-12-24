@@ -224,6 +224,11 @@ export const WEB_SCREENS: Record<string, Entry> = {
   ...area("moments", {
     "_app/moments.index.tsx": member(),
     "_app/moments.$momentId.tsx": member({ params: (w) => ({ momentId: w.moment }) }),
+    "_app/vlog.index.tsx": owner({
+      variants: ["friends", "mine"],
+      search: (_, variant) => (variant === "mine" ? "tab=mine" : undefined),
+    }),
+    "_app/vlog.new.tsx": owner(),
     "_app/vlog.$vlogId.tsx": owner({ params: (w) => ({ vlogId: w.vlog }) }),
     "_app/moments.calendar.tsx": owner(),
     "_app/moments.year.tsx": owner(),

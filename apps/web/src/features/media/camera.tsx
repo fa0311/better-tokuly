@@ -82,9 +82,12 @@ function CameraBody({
   onLibrary,
 }: GeneralCameraProps) {
   const { t, i18n } = useTranslation("media");
-  const { access, allow, fail } = useCameraAccess();
+  const camera = useCameraAccess();
+  const { allow, fail } = camera;
   const canVideo = rules.kinds.includes("video") && typeof MediaRecorder !== "undefined";
   const canPhoto = rules.kinds.includes("image");
+  // A browser that cannot record has no use for the camera where only a video will do.
+  const access = canVideo || canPhoto ? camera.access : "missing";
   const [mode, setMode] = useState<"photo" | "video">(canPhoto ? "photo" : "video");
   const [facing, setFacing] = useState<Facing>(rules.facing ?? "environment");
   const [stream, setStream] = useState<MediaStream | null>(null);

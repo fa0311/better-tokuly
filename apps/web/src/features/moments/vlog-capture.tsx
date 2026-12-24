@@ -1,0 +1,203 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { media } from "@tokuly/api";
+import { AFTER, vlogThings } from "@tokuly/core/actions";
+import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import {
+  cleanVlogCaption,
+  VLOG_AUDIENCE_CHOICES,
+  VLOG_CAPTION_MAX,
+  VLOG_SECONDS,
+  type VlogAudienceChoice,
+  vlogAudience,
+  vlogsChanged,
+} from "@tokuly/core/moments";
+import { Film, RefreshCcw, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "#/components/ui/button";
+import { TextField } from "#/components/ui/field";
+import { Page } from "#/components/ui/page";
+import { SelectField } from "#/components/ui/select";
+import { useNextStep } from "#/features/engagement/next-step";
+import { circleClient } from "#/features/friends/follow-data";
+import { useAddMedia } from "#/features/media";
+import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { errorMessage } from "#/lib/errors";
+import { uploadAndProcess } from "#/lib/upload";
+import { useTranslation } from "#/lib/use-translation";
+import { useHideTabBar } from "#/stores/shell";
+import { vlogClient } from "./api";
+
+/** Width by height of a vlog, as every list and player frames it. */
+const ASPECT = 3 / 4;
+
+/**
+ * Films two seconds and posts them: the camera first, then the clip on a loop with a word, who
+ * sees it and whether the place goes with it. Where the browser has no camera to give, the camera
+ * says so and offers the device's own and the library.
+ */
+export function VlogCaptureScreen() {
+  const { t } = useTranslation("moments");
+  const [clip, setClip] = useState<File>();
+  useHideTabBar();
+  const camera = useAddMedia({
+    rules: {
+      kinds: ["video"],
+      max: 1,
+      maxVideoSeconds: VLOG_SECONDS,
+      aspect: ASPECT,
+      tools: ["trim"],
+      takenTools: [],
+    },
+    onAdd: ([file]) => setClip(file),
+    testId: "vlog-file",
+  });
+  // The camera is what this screen is for: it opens with it.
+  useEffect(() => camera.openCamera(), []);
+
+  return (
+    <Page title={clip ? t("vlog.review.title") : t("vlog.capture")} back={{ fallback: "/vlog" }}>
+      {clip ? (
+        <Review clip={clip} onRetake={camera.openCamera} />
+      ) : (
+        <div className="mx-auto grid aspect-[3/4] w-full max-w-sm place-items-center rounded-card bg-surface-2">
+          <Button size="lg" icon={<Film className="size-5" />} onClick={camera.openCamera}>
+            {t("vlog.openCamera")}
+          </Button>
+        </div>
+      )}
+      {camera.node}
+    </Page>
+  );
+}
+
+function Review({ clip, onRetake }: { clip: File; onRetake(): void }) {
+  const { t } = useTranslation("moments");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    const made = URL.createObjectURL(clip);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [clip]);
+  const [caption, setCaption] = useState("");
+  const [audience, setAudience] = useState<VlogAudienceChoice>("friends");
+  const [circleId, setCircleId] = useState("");
+  const [progress, setProgress] = useState(0);
+  /** The clip once it is up: a post that failed is tried again without sending it again. */
+  const uploaded = useRef<{ clip: File; assetId: string }>(undefined);
+  const map = useOnTheMap();
+  const next = useNextStep(AFTER.vlogPosted);
+
+  const circles = useQuery({
+    queryKey: circleKeys.list,
+    queryFn: async ({ signal }) => (await circleClient().listCircles({}, { signal })).circles,
+    enabled: audience === "circle",
+  });
+  const own = (circles.data ?? []).filter((circle) => !isCloseFriends(circle));
+  const circle = own.find(({ id }) => id === circleId);
+
+  const post = useMutation({
+    mutationFn: async () => {
+      setProgress(0);
+      if (uploaded.current?.clip !== clip) {
+        const { id } = await uploadAndProcess(clip, {
+          purpose: media.AssetPurpose.VLOG,
+          onProgress: setProgress,
+        });
+        uploaded.current = { clip, assetId: id };
+      }
+      return vlogClient().postVlog({
+        assetId: uploaded.current.assetId,
+        caption: cleanVlogCaption(caption),
+        onMap: map.onMap,
+        ...vlogAudience(audience, circleId),
+      });
+    },
+    onSuccess: ({ vlog }) => {
+      vlogsChanged(queryClient);
+      toast.success(t("vlog.review.posted"), vlog && next(vlogThings(vlog)));
+      if (map.onMap && !vlog?.where) toast(t("vlog.review.locationFailed"));
+      void navigate({ to: "/vlog", search: { tab: "mine" }, replace: true });
+    },
+    onError: (error) =>
+      toast.error(t("vlog.review.failed"), {
+        description: errorMessage(error, { namespace: "moments" }),
+      }),
+  });
+
+  return (
+    <form
+      method="post"
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (audience === "circle" && !circle) toast.error(t("vlog.review.circleMissing"));
+        else if (!post.isPending) post.mutate();
+      }}
+    >
+      <video
+        src={url}
+        autoPlay
+        loop
+        muted
+        playsInline
+        className="mx-auto aspect-[3/4] w-2/3 max-w-64 rounded-card bg-black object-cover"
+        data-testid="vlog-preview"
+      />
+      <TextField
+        label={t("vlog.review.caption")}
+        placeholder={t("vlog.review.captionPlaceholder")}
+        value={caption}
+        onChange={(event) => setCaption(event.target.value)}
+        maxLength={VLOG_CAPTION_MAX}
+        disabled={post.isPending}
+      />
+      <SelectField<VlogAudienceChoice>
+        label={t("vlog.review.audience")}
+        value={audience}
+        onChange={setAudience}
+        disabled={post.isPending}
+        options={VLOG_AUDIENCE_CHOICES.map(({ value, label }) => ({ value, label: t(label) }))}
+      />
+      {audience === "circle" &&
+        (circles.data && own.length === 0 ? (
+          <p className="px-1 text-sm text-ink-soft">{t("vlog.review.circleNone")}</p>
+        ) : circles.isLoadingError ? (
+          <p className="px-1 text-sm text-ink-soft">{errorMessage(circles.error)}</p>
+        ) : (
+          <SelectField
+            label={t("vlog.review.circle")}
+            value={circle?.id ?? ""}
+            onChange={setCircleId}
+            disabled={post.isPending || !circles.data}
+            options={own.map(({ id, emoji, name }) => ({ value: id, label: `${emoji} ${name}` }))}
+          />
+        ))}
+      <OnTheMapSwitch place={map} />
+      <Button
+        type="submit"
+        block
+        size="lg"
+        variant="lime"
+        icon={<Send className="size-5" />}
+        loading={post.isPending}
+      >
+        {post.isPending
+          ? t("vlog.review.posting", { percent: Math.round(progress * 100) })
+          : t("vlog.review.post")}
+      </Button>
+      <Button
+        variant="secondary"
+        block
+        icon={<RefreshCcw className="size-4" />}
+        disabled={post.isPending}
+        onClick={onRetake}
+      >
+        {t("vlog.review.retake")}
+      </Button>
+    </form>
+  );
+}

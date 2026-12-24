@@ -114,7 +114,7 @@ export function PermissionNote({
   alternatives?: ReactNode;
   className?: string;
 }) {
-  const { t } = useTranslation("permissions");
+  const { t, ready } = useTranslation("permissions");
   const [asking, setAsking] = useState(false);
   const name = t(`kinds.${kind}.name`);
   const allow = async () => {
@@ -137,7 +137,12 @@ export function PermissionNote({
         : [reason ?? t(`kinds.${kind}.body`), extra].filter(Boolean).join(" ");
   return (
     <div
-      className={cn("flex flex-col items-center gap-3 p-6 text-center", className)}
+      // Out of sight until its words are there: it is opened by a tap, after the page had its own.
+      className={cn(
+        "flex flex-col items-center gap-3 p-6 text-center",
+        !ready && "invisible",
+        className,
+      )}
       data-testid={`permission-${kind}`}
       data-state={state}
     >

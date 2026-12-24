@@ -2,7 +2,8 @@ import { moments, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
 import { durationClock } from "../format";
-import { parseDay } from "../format/days";
+import { parseDay, shiftDay } from "../format/days";
+import type { VlogHour } from "./vlog";
 
 /**
  * How late a moment was posted: 「時間内！」 within the window, otherwise
@@ -38,6 +39,23 @@ export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language:
   return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
     timeStyle: "short",
   }).format(new Date(toMillis(postedAt)));
+}
+
+/** The day of vlogs as a heading: きょう, きのう, else its date. `today` is the account's. */
+export function vlogDayLabel(i18n: I18n, date: string, today: string): string {
+  if (date === today) return i18n.t("moments:vlog.today");
+  if (date === shiftDay(today, -1)) return i18n.t("moments:vlog.yesterday");
+  return momentDayLabel(date, i18n.language);
+}
+
+/** The heading of an hour's vlogs: 「14時」, with its day where hours of several days are listed. */
+export function vlogHourLabel(
+  i18n: I18n,
+  { date, hour }: Pick<VlogHour, "date" | "hour">,
+  today?: string,
+): string {
+  const time = i18n.t("moments:vlog.hour", { hour });
+  return today ? `${vlogDayLabel(i18n, date, today)} ${time}` : time;
 }
 
 const VLOG_AUDIENCES = {
