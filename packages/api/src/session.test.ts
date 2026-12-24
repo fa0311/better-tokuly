@@ -6,6 +6,7 @@ import {
   type AuthResponse,
   AuthResponseSchema,
   AuthService,
+  type Me,
   MeSchema,
 } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { type RefreshTokenStore, Session } from "./session.js";
@@ -148,7 +149,7 @@ describe("Session", () => {
         expect(await session.restore(remembered())).toBe(false);
         expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
         // Nothing is sent in its name without a token.
-        expect(await session.accessToken()).toBeNull();
+        await expect(session.accessToken()).rejects.toMatchObject({ code: Code.Unavailable });
         expect(session.state.status).toBe("signedIn");
         fake.answer = () => Promise.resolve(tokens("alice"));
         expect(await session.accessToken()).toMatch(/^at-alice-/);
@@ -278,6 +279,148 @@ describe("Session", () => {
       await session.restore();
       expect(await session.accessToken()).toBeNull();
       expect(session.peekAccessToken()).toBeNull();
+    });
+  });
+
+  describe("a refresh that is not answered", () => {
+    const LIMIT = 10_000;
+    const never = () => new Promise<AuthResponse>(() => {});
+    /** What a request without a network fails with (`errorMessage` reads it so). */
+    const noNetwork = { code: Code.Unknown, cause: expect.any(TypeError) };
+
+    /** Signed in, with an access token that ran out. */
+    async function expired(store = memoryStore()) {
+      const { fake, transport } = server();
+      const session = new Session(transport, store);
+      await session.adopt(tokens("alice", "s1", MINUTE));
+      vi.advanceTimersByTime(2 * MINUTE);
+      return { fake, session, store };
+    }
+
+    it("fails every call that waited, in time, and signs nobody out", async () => {
+      const { fake, session, store } = await expired();
+      const kept = store.token;
+      fake.answer = never;
+      const waiting = [session.accessToken(), session.accessToken()];
+      const failed = Promise.all(
+        waiting.map((call) => expect(call).rejects.toMatchObject(noNetwork)),
+      );
+      const settled = vi.fn();
+      void Promise.allSettled(waiting).then(settled);
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await failed;
+      expect(fake.refreshes).toHaveLength(1);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      expect(store.token).toBe(kept);
+    });
+
+    it("lets the next call start another, with the token it still holds", async () => {
+      const { fake, session, store } = await expired();
+      const kept = store.token;
+      fake.answer = never;
+      const refreshed = session.refresh();
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await refreshed).toBe(false);
+
+      const response = tokens("alice");
+      fake.answer = () => Promise.resolve(response);
+      expect(await session.accessToken()).toBe(response.accessToken);
+      expect(fake.refreshes).toEqual([kept, kept]);
+      expect(store.token).toBe(response.refreshToken);
+    });
+
+    it("is not adopted when its answer comes after all", async () => {
+      const { fake, session, store } = await expired();
+      const late = later<AuthResponse>();
+      fake.answer = () => late.promise;
+      const refreshed = session.refresh();
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await refreshed).toBe(false);
+
+      const next = tokens("alice");
+      fake.answer = () => Promise.resolve(next);
+      expect(await session.refresh()).toBe(true);
+      late.resolve(create(AuthResponseSchema, { ...tokens("alice"), refreshToken: "rt-late" }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.token).toBe(next.refreshToken);
+      expect(session.peekAccessToken()).toBe(next.accessToken);
+    });
+
+    it("gets its time once more when the device slept through it", async () => {
+      const { fake, session } = await expired();
+      const answer = later<AuthResponse>();
+      fake.answer = () => answer.promise;
+      const refreshed = session.refresh();
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      vi.setSystemTime(Date.now() + 5 * MINUTE);
+      await vi.advanceTimersByTimeAsync(1);
+      // The answer had arrived; it is read only now.
+      answer.resolve(tokens("alice"));
+      expect(await refreshed).toBe(true);
+
+      fake.answer = never;
+      const again = session.refresh();
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      vi.setSystemTime(Date.now() + 5 * MINUTE);
+      await vi.advanceTimersByTimeAsync(1 + LIMIT);
+      expect(await again).toBe(false);
+    });
+
+    it("at the start leaves a session the next start can resume", async () => {
+      const { fake, transport } = server();
+      fake.answer = never;
+      const store = memoryStore();
+      const session = new Session(transport, store);
+      const resumed = session.restore();
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await resumed).toBe(false);
+      expect(session.state).toEqual({ status: "signedOut", resumable: true });
+      expect(store.token).toBe("rt-start");
+    });
+
+    it("at the start shows the remembered account, whose next call refreshes", async () => {
+      const { fake, transport } = server();
+      fake.answer = never;
+      const session = new Session(transport, memoryStore());
+      const me = tokens("alice").me as Me;
+      const resumed = session.restore({ me, sessionId: "s1" });
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      expect(await resumed).toBe(false);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+
+      fake.answer = () => Promise.resolve(tokens("alice"));
+      expect(await session.accessToken()).toMatch(/^at-alice-/);
+    });
+
+    it("in one tab does not keep another from refreshing with the cookie they share", async () => {
+      // The server: a rotation whose answer the first tab never gets, repeated for the second.
+      let cookie = "rt-1";
+      const { fake, transport } = server();
+      const [first, second] = [new Session(transport), new Session(transport)];
+      for (const tab of [first, second]) await tab.adopt(tokens("alice", "s1", MINUTE));
+      vi.advanceTimersByTime(2 * MINUTE);
+      const seen: string[] = [];
+      let lost = false;
+      fake.answer = () => {
+        seen.push(cookie);
+        if (!lost) {
+          lost = true;
+          return never();
+        }
+        cookie = "rt-2";
+        return Promise.resolve(tokens("alice"));
+      };
+      const waiting = expect(first.accessToken()).rejects.toMatchObject(noNetwork);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await second.accessToken()).toMatch(/^at-alice-/);
+      await vi.advanceTimersByTimeAsync(LIMIT);
+      await waiting;
+      expect(await first.accessToken()).toMatch(/^at-alice-/);
+      expect(seen).toEqual(["rt-1", "rt-1", "rt-2"]);
+      for (const tab of [first, second])
+        expect(tab.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
     });
   });
 

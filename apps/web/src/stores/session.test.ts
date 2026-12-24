@@ -54,12 +54,15 @@ describe("the session store", () => {
   it("forgets the account once it was signed in and signs out, not on a start that finds nobody", () => {
     startSession();
     // An offline start: signed out here, its session kept for later. Its drafts stay.
-    fake.become({ status: "signedOut" });
+    fake.become({ status: "signedOut", resumable: true });
     expect(forget).not.toHaveBeenCalled();
+    // The next load still knows that there is a session to ask for.
+    expect(stored.has("tokuly.signedIn")).toBe(true);
 
     fake.become(signedIn);
     fake.become({ status: "signedOut" });
     expect(forget).toHaveBeenCalledOnce();
+    expect(stored.has("tokuly.signedIn")).toBe(false);
   });
 
   it("signs out only once nothing of the account is left: the next screen comes after it", async () => {

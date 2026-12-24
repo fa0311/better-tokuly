@@ -73,8 +73,9 @@ export function createApi(options: ApiOptions): Api {
       await notice(error);
       // Streams cannot be replayed; unary calls are retried once.
       if (request.stream || !isStaleToken(error)) throw error;
-      // A refresh that came back as another account leaves nothing to resend with.
-      if (!(await session.refresh())) throw error;
+      // A refresh that came back as another account leaves nothing to resend with; one that is
+      // not answered fails the call as the network does.
+      if (!(await session.renew())) throw error;
       const fresh = session.peekAccessToken();
       if (!fresh) throw error;
       request.header.set("authorization", `Bearer ${fresh}`);
