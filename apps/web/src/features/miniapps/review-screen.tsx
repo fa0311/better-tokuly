@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
@@ -316,6 +317,7 @@ function Decide({ review }: { review: dev.MiniAppReview }) {
 
 function TakeDown({ appId, name }: { appId: string; name: string }) {
   const { t } = useTranslation(NS);
+  const { t: tc } = useTranslation("common");
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const form = useAppForm({
@@ -331,6 +333,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
     },
   });
+  const sending = useStore(form.store, (state) => state.isSubmitting);
   return (
     <>
       <Button
@@ -344,6 +347,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
       <Dialog
         open={open}
         onOpenChange={setOpen}
+        dismissible={!sending}
         title={t("review.takeDownTitle", { name })}
         description={t("review.takeDownLead")}
       >
@@ -358,13 +362,18 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
                 />
               )}
             </form.AppField>
-            <form.Subscribe selector={(state) => state.values.note.trim() === ""}>
-              {(empty) => (
-                <form.SubmitButton variant="danger" disabled={empty}>
-                  {t("review.takeDown")}
-                </form.SubmitButton>
-              )}
-            </form.Subscribe>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={sending}>
+                {tc("actions.cancel")}
+              </Button>
+              <form.Subscribe selector={(state) => state.values.note.trim() === ""}>
+                {(empty) => (
+                  <form.SubmitButton variant="danger" disabled={empty}>
+                    {t("review.takeDown")}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </div>
           </form.Form>
         </form.AppForm>
       </Dialog>
