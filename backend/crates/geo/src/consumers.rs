@@ -438,7 +438,6 @@ impl Geo {
         self.delete_points(user_id, DateTime::UNIX_EPOCH, Utc::now() + chrono::Duration::days(3650)).await?;
         self.drop_state(user_id).await?;
         self.drop_changes(user_id).await?;
-        self.forget_holding(user_id).await?;
         geoindex::remove(&self.core.cache, user_id).await?;
         self.forget_language(user_id);
         affected.push(user_id);

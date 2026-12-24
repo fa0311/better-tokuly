@@ -29,8 +29,7 @@ const MAX_TAGGED = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
  * `/places/<id>/check-in` and `/places/check-in`: "I'm here", at a place,
  * or — without one — where the phone is, with the places around it to pick
  * from. A few words and the friends who are along are optional. It reaches
- * the friends who see the account's precise location (the server applies
- * ghost mode).
+ * all friends, whatever ghost mode says.
  */
 export function CheckInScreen({ placeId }: { placeId?: string }) {
   const { t } = useTranslation(NS);

@@ -15,12 +15,13 @@
 //!
 //! - **The person's own position** ([`Wheres::here`]): taken by the server
 //!   from what their phone last reported, never from the request. It is
-//!   recorded only while they show what they post on the map, and reaches a
-//!   viewer only if that viewer saw their precise position then and they do
-//!   not hide from them now.
+//!   recorded only while they show what they post on the map, and is part of
+//!   the thing: their friends who may see the thing see it there.
 //! - **A place the person named** ([`Wheres::named`]): a venue they typed or
-//!   picked. It says nothing about where they were, so it follows the
-//!   audience of the thing it belongs to.
+//!   picked. Whoever may see the thing it belongs to gets it.
+//!
+//! What the geo domain records by itself (a trip's recap) follows the live
+//! position instead; no other domain records such a one.
 //!
 //! Whether a thing is on somebody's map is the feed domain's answer, which
 //! keeps what the map lists: [`Wheres::on_map`] asks it, for a domain that
@@ -148,8 +149,8 @@ impl Spot {
 #[async_trait]
 pub trait Whereabouts: Send + Sync + 'static {
     /// Where `owner` was when they did something at `acted_at`; `None` when
-    /// it may not be recorded (setting off, no live position, everyone kept
-    /// out by ghost mode) or can no longer be told.
+    /// it may not be recorded (setting off, no live position) or can no longer
+    /// be told.
     async fn here(&self, owner: Uuid, acted_at: Time) -> AppResult<Option<Spot>>;
 
     fn named(&self, place: NamedPlace) -> Option<Spot>;
@@ -193,7 +194,7 @@ pub trait Whereabouts: Send + Sync + 'static {
 pub trait MapLayer: Send + Sync + 'static {
     /// Those of these posts that `viewer`'s map shows right now, with the ID
     /// of the [`Where`] they stand at. Never the place: only the map's own
-    /// list tells it, which remembers whom it told. It decides everything
+    /// list tells it. It decides everything
     /// itself, so the caller need not know who may see the posts. What is no
     /// post (a place, a plan: many things happen at one) is not in the answer.
     async fn on_map(&self, viewer: Uuid, subjects: &[SubjectKey]) -> AppResult<HashMap<SubjectKey, Uuid>>;

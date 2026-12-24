@@ -59,43 +59,63 @@ async fn show_posts(ctx: &Ctx, user: &TestUser, on: bool) {
     ctx.set_privacy(user, |privacy| privacy.share_posts_on_map = Some(on)).await;
 }
 
+/// Every kind of thing a person puts on the map, with an audience its domain gives it.
+const POSTS: &[(&str, SubjectType)] = &[
+    ("note.posted", SubjectType::SUBJECT_TYPE_NOTE),
+    ("note.replied", SubjectType::SUBJECT_TYPE_NOTE),
+    ("story.posted", SubjectType::SUBJECT_TYPE_STORY),
+    ("short.published", SubjectType::SUBJECT_TYPE_SHORT),
+    ("video.published", SubjectType::SUBJECT_TYPE_VIDEO),
+    ("live.started", SubjectType::SUBJECT_TYPE_LIVE_STREAM),
+    ("ask.answered", SubjectType::SUBJECT_TYPE_QUESTION),
+];
+
 #[tokio::test]
-async fn a_position_reaches_only_the_friends_who_see_it_now() {
+async fn what_somebody_puts_on_the_map_is_there_for_whoever_may_see_the_thing() {
     let (ctx, aoi, ren, kai, spot) = three().await;
     let stranger = ctx.app.user("stranger").await;
-    let note = ctx.note(&aoi).await;
-
+    for (kind, subject_type) in POSTS {
+        // As it was posted: seen by both friends, hidden from one, hidden from everybody.
+        for hidden_from in [None, Some(vec![&ren]), Some(vec![])] {
+            if let Some(viewers) = &hidden_from {
+                ctx.ghost(&aoi, viewers, GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+            }
+            for audience in [ActivityAudience::Friends, ActivityAudience::Public, ActivityAudience::Private] {
+                let thing = ctx.act(&aoi, kind, *subject_type, audience, true).await;
+                let why = format!("{kind} for {audience:?}, hidden from {:?}", hidden_from.as_ref().map(Vec::len));
+                assert_eq!(ctx.on_map(&aoi).await.first(), Some(&thing), "{why}: one's own");
+                for friend in [&ren, &kai] {
+                    let on_map = ctx.on_map(friend).await.contains(&thing);
+                    assert_eq!(on_map, audience != ActivityAudience::Private, "{why}");
+                }
+                if audience != ActivityAudience::Private {
+                    assert!(placed(&ctx, &ren, &aoi, thing).await, "{why}: in the log");
+                }
+                assert!(ctx.on_map(&stranger).await.is_empty(), "{why}");
+            }
+            ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+            ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+        }
+    }
     let seen = ctx.happenings(&ren).await;
-    assert_eq!(seen.iter().filter_map(subject_of).collect::<Vec<_>>(), [note]);
     assert!(at(spot_of(&seen[0]), spot));
     let place = seen[0].activity.as_option().unwrap().r#where.as_option().unwrap();
     assert_eq!(place.source, WhereSource::WHERE_SOURCE_OWN_POSITION);
     assert!(place.place_name.is_empty() && !place.route.is_set() && place.trip_id.is_empty());
-    assert!(placed(&ctx, &ren, &aoi, note).await && placed(&ctx, &kai, &aoi, note).await);
-    assert!(ctx.on_map(&stranger).await.is_empty());
 
-    // Frozen: like the pin, what Ren has stands still.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    assert_eq!(ctx.on_map(&ren).await, [note]);
-    assert!(placed(&ctx, &ren, &aoi, note).await);
-    ctx.note(&aoi).await;
-    assert_eq!(ctx.on_map(&ren).await, [note], "nothing is added");
-    // Blurred: the note stays, its place goes; Kai is not concerned.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    assert!(ctx.on_map(&ren).await.is_empty());
-    assert!(!placed(&ctx, &ren, &aoi, note).await);
-    assert_eq!(ctx.on_map(&kai).await.len(), 2);
-    assert_eq!(ctx.on_map(&aoi).await.len(), 2, "one's own is always there");
-    // What was posted meanwhile stays unknown when ghost mode is lifted.
-    let hidden = ctx.note(&aoi).await;
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    assert_eq!(ctx.on_map(&ren).await, [note]);
-    assert!(!placed(&ctx, &ren, &aoi, hidden).await);
-    assert_eq!(ctx.on_map(&kai).await.first(), Some(&hidden));
-
-    // A friend no more.
+    // Whatever ghost mode is afterwards, too.
+    let before = ctx.on_map(&ren).await;
+    for mode in [GhostMode::GHOST_MODE_FROZEN, GhostMode::GHOST_MODE_BLURRED] {
+        ctx.ghost(&aoi, &[&ren], mode, 0).await.unwrap();
+        assert_eq!(ctx.on_map(&ren).await, before);
+        ctx.ghost(&aoi, &[], mode, 0).await.unwrap();
+        assert_eq!(ctx.on_map(&ren).await, before);
+    }
+    // A friend no more, and a new one.
     ctx.unfriend(&aoi, &ren).await;
     assert!(ctx.on_map(&ren).await.is_empty());
+    ctx.befriend(&aoi, &stranger).await;
+    assert_eq!(ctx.on_map(&stranger).await, before);
 }
 
 /// How many things "how friends see you" plays for `user`.
@@ -109,31 +129,21 @@ async fn own_reel(ctx: &Ctx, user: &TestUser) -> usize {
 }
 
 #[tokio::test]
-async fn the_own_reel_has_what_a_friend_sees_and_nothing_else() {
-    let (ctx, aoi, ren, kai, _) = three().await;
+async fn the_own_reel_has_what_friends_see_and_nothing_else() {
+    let (ctx, aoi, ren, _, _) = three().await;
     ctx.note(&aoi).await;
-    assert_eq!(own_reel(&ctx, &aoi).await, 1);
-    // Frozen for one of two friends: the other still sees it.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
+    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     ctx.note(&aoi).await;
-    assert_eq!(own_reel(&ctx, &aoi).await, 2);
-    // Kai is no friend any more, and Ren was not shown the second.
-    ctx.unfriend(&aoi, &kai).await;
-    assert_eq!(own_reel(&ctx, &aoi).await, ctx.on_map(&ren).await.len());
-    assert_eq!(own_reel(&ctx, &aoi).await, 1);
-    assert_eq!(ctx.on_map(&aoi).await.len(), 2, "one's own map keeps both");
-    // Blurred: what they had is withheld, and is back afterwards.
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    assert_eq!(own_reel(&ctx, &aoi).await, 0);
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    assert_eq!(own_reel(&ctx, &aoi).await, 1);
+    ctx.act(&aoi, "note.posted", SubjectType::SUBJECT_TYPE_NOTE, ActivityAudience::Private, true).await;
+    assert_eq!((own_reel(&ctx, &aoi).await, ctx.on_map(&ren).await.len()), (2, 2));
+    assert_eq!(ctx.on_map(&aoi).await.len(), 3, "one's own map keeps all");
 }
 
 #[tokio::test]
 async fn a_composer_is_told_whether_its_place_goes_along() {
     let (ctx, aoi, ren, kai, _) = three().await;
     let told = async || ctx.my_location(&aoi).await.posted_place.as_known().expect("a known answer");
-    /// What is told and what then happens are one: the note is on a map exactly when it says so.
+    /// Whether a note posted now with "on the map" on is there: only starting off is a default, not a refusal.
     async fn posted(ctx: &Ctx, user: &TestUser) -> bool {
         let before = wheres_of(ctx, user).await;
         ctx.note(user).await;
@@ -144,7 +154,7 @@ async fn a_composer_is_told_whether_its_place_goes_along() {
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_READY, true));
     ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_SEEN_BY_NOBODY, false));
+    assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_STARTS_OFF, true));
     show_posts(&ctx, &aoi, false).await;
     assert_eq!((told().await, posted(&ctx, &aoi).await), (PostedPlace::POSTED_PLACE_OFF, false));
     // Kai stops sharing: there is a last position, but it is not where they are now.
@@ -197,7 +207,7 @@ async fn a_place_somebody_named_follows_the_thing() {
 }
 
 #[tokio::test]
-async fn nothing_is_recorded_that_nobody_may_know_or_that_is_switched_off() {
+async fn nothing_is_recorded_that_is_switched_off_or_not_known() {
     let (ctx, aoi, ren, _, spot) = three().await;
     let core = &ctx.app.core;
     let here = async |on_map| core.wheres.here(aoi.id, Utc::now(), on_map).await.unwrap().is_some();
@@ -212,9 +222,7 @@ async fn nothing_is_recorded_that_nobody_may_know_or_that_is_switched_off() {
     assert!(!placed(&ctx, &aoi, &aoi, note).await);
     show_posts(&ctx, &aoi, true).await;
     ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    assert!(!here(true).await, "frozen for everyone");
-    ctx.ghost(&aoi, &[], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
-    assert!(here(true).await);
+    assert!(here(true).await, "ghost mode is about the pin: what they put on the map is theirs to say");
     assert_eq!(wheres_of(&ctx, &aoi).await, 0);
 
     // A phone that has not reported for a while.
@@ -366,7 +374,7 @@ fn recap_in(log: &[Activity]) -> Option<&Activity> {
 }
 
 #[tokio::test]
-async fn a_trip_ends_in_a_recap_for_those_who_could_follow_it() {
+async fn a_trip_ends_in_a_recap_for_those_who_see_the_traveller_now() {
     let (ctx, aoi, ren, kai, spot) = three().await;
     let target = offset(spot, 45.0, 5000.0);
     ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
@@ -392,8 +400,10 @@ async fn a_trip_ends_in_a_recap_for_those_who_could_follow_it() {
     );
     assert!(recap_in(&log_of(&ctx, &ren, &aoi).await).is_some());
 
-    // For Kai the note was posted and nobody went anywhere.
-    assert!(ctx.happenings(&kai).await.is_empty());
+    // For Kai the note was posted there, and nobody went anywhere.
+    let kais = ctx.happenings(&kai).await;
+    assert_eq!(kais.iter().filter_map(subject_of).collect::<Vec<_>>(), [note]);
+    assert!(kais[0].activity.as_option().unwrap().r#where.as_option().unwrap().trip_id.is_empty());
     let log = log_of(&ctx, &kai, &aoi).await;
     assert!(recap_in(&log).is_none() && log.iter().any(|entry| entry.kind == "note.posted"));
     // ...and for Ren too, as long as Aoi is blurred.
@@ -401,6 +411,9 @@ async fn a_trip_ends_in_a_recap_for_those_who_could_follow_it() {
     assert!(recap_in(&log_of(&ctx, &ren, &aoi).await).is_none());
     ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
     assert!(recap_in(&log_of(&ctx, &ren, &aoi).await).is_some());
+    // Nor does it matter that Aoi was hidden from Kai on the way.
+    ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    assert!(recap_in(&log_of(&ctx, &kai, &aoi).await).is_some());
 
     // The way itself is kept in the recap alone, which goes with the history.
     let points: i64 = sqlx::query_scalar("SELECT count(*) FROM geo_trip_points WHERE trip_id = $1::uuid")
@@ -434,36 +447,35 @@ async fn a_recap_towards_a_friend_is_the_travellers_alone_and_none_without_the_s
     assert!(recap_in(&log_of(&ctx, &ren, &ren).await).is_none());
 }
 
+/// A stream is put on the map by its owner; the way gone meanwhile is the trip's record.
 #[tokio::test]
-async fn who_was_shut_out_on_the_way_has_none_of_it() {
+async fn the_way_along_a_stream_follows_the_live_position_and_the_stream_does_not() {
     let (ctx, aoi, ren, kai, spot) = three().await;
     let core = &ctx.app.core;
     let target = offset(spot, 90.0, 5000.0);
     let trip: Value =
         ctx.trips("StartTrip", &aoi, &json!({ "destination": { "position": lat_lng(target) } })).await.unwrap();
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     let stream = (SubjectType::SUBJECT_TYPE_LIVE_STREAM as i32, Uuid::now_v7());
     let here = core.wheres.here(aoi.id, Utc::now(), true).await.unwrap();
     let mut conn = core.db.acquire().await.unwrap();
     core.wheres.record_ongoing(&mut conn, aoi.id, stream, here).await.unwrap().unwrap();
-    for meters in [200.0, 400.0, 600.0, 800.0, 1000.0] {
-        // Frozen for Ren between 400 m and 800 m only.
-        let mode = match meters {
-            400.0 => Some(GhostMode::GHOST_MODE_FROZEN),
-            800.0 => Some(GhostMode::GHOST_MODE_PRECISE),
-            _ => None,
-        };
-        if let Some(mode) = mode {
-            ctx.ghost(&aoi, &[&ren], mode, 0).await.unwrap();
-        }
+    for meters in [200.0, 400.0, 600.0] {
         ctx.report(&aoi, vec![sample(offset(spot, 90.0, meters), next_fix_time(aoi.id))]).await;
     }
     core.wheres.finish(&mut conn, aoi.id, stream).await.unwrap();
     end(&ctx, &aoi, trip["trip"]["id"].as_str().unwrap()).await;
-    let kind = SubjectType::SUBJECT_TYPE_LIVE_STREAM;
-    for (viewer, sees) in [(&ren, false), (&kai, true), (&aoi, true)] {
-        assert_eq!(recap_in(&log_of(&ctx, viewer, &aoi).await).is_some(), sees);
-        assert_eq!(core.wheres.of_subjects(viewer.id, kind, &[stream.1]).await.unwrap().len(), usize::from(sees));
-    }
+    let has = async |viewer: &TestUser| {
+        let kind = SubjectType::SUBJECT_TYPE_LIVE_STREAM;
+        let shown = core.wheres.of_subjects(viewer.id, kind, &[stream.1]).await.unwrap();
+        let place = &shown[&stream.1];
+        assert_eq!(place.route.is_some(), place.trip_id.is_some());
+        (place.route.is_some(), recap_in(&log_of(&ctx, viewer, &aoi).await).is_some())
+    };
+    assert_eq!((has(&ren).await, has(&kai).await, has(&aoi).await), ((false, false), (true, true), (true, true)));
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_PRECISE, 0).await.unwrap();
+    ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    assert_eq!((has(&ren).await, has(&kai).await, has(&aoi).await), ((true, true), (false, false), (true, true)));
 }
 
 #[tokio::test]
@@ -585,35 +597,28 @@ async fn the_map_is_listed_by_viewport_and_time_in_bounded_pages() {
 }
 
 #[tokio::test]
-async fn an_open_map_is_told_only_when_its_viewer_may_know() {
+async fn an_open_map_is_told_of_what_its_viewer_may_see() {
     let (ctx, aoi, ren, kai, spot) = three().await;
+    let stranger = ctx.app.user("stranger").await;
     ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
-    let (mut rens, mut kais, mut aois) = (ctx.open_app(&ren).await, ctx.open_app(&kai).await, ctx.open_app(&aoi).await);
-    let note = ctx.note(&aoi).await;
-    let heard = told(&mut rens, QUIET).await;
-    assert_eq!(heard.iter().filter_map(subject_of).collect::<Vec<_>>(), [note]);
-    assert!(at(spot_of(&heard[0]), spot));
-    assert_eq!(told(&mut aois, QUIET).await.len(), 1);
-    assert!(told(&mut kais, QUIET).await.is_empty());
-
-    // Decided when it is sent, not when it was posted.
-    let core = &ctx.app.core;
-    let there = core.wheres.here(aoi.id, Utc::now(), true).await.unwrap();
-    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
-    let mut tx = core.db.begin().await.unwrap();
-    let where_id = core.wheres.record(&mut tx, aoi.id, None, there).await.unwrap();
-    let summary = tokuly_core::outbound::Localized::new("投稿したよ", "Posted");
-    let entry = tokuly_core::outbound::ActivityEntry::new(aoi.id, "note.posted", ActivityAudience::Friends, summary)
-        .happened_at(where_id);
-    tokuly_core::outbound::activity(&mut *tx, &entry).await.unwrap();
-    tx.commit().await.unwrap();
-    ctx.deliver_activity(aoi.id).await;
-    assert!(told(&mut rens, QUIET).await.is_empty());
+    let mut apps = Vec::new();
+    for user in [&aoi, &ren, &kai, &stranger] {
+        apps.push(ctx.open_app(user).await);
+    }
+    for (audience, expected) in [(ActivityAudience::Friends, [1, 1, 1, 0]), (ActivityAudience::Private, [1, 0, 0, 0])] {
+        let note = ctx.act(&aoi, "note.posted", SubjectType::SUBJECT_TYPE_NOTE, audience, true).await;
+        for (app, times) in apps.iter_mut().zip(expected) {
+            let heard = told(app, QUIET).await;
+            assert_eq!(heard.iter().filter_map(subject_of).collect::<Vec<_>>(), vec![note; times]);
+            assert!(heard.iter().all(|item| at(spot_of(item), spot)));
+        }
+    }
 }
 
 #[tokio::test]
 async fn map_stories_are_a_reading_of_the_same() {
     let (ctx, aoi, ren, kai, spot) = three().await;
+    let stranger = ctx.app.user("stranger").await;
     ctx.ghost(&aoi, &[&kai], GhostMode::GHOST_MODE_FROZEN, 0).await.unwrap();
     ctx.note(&aoi).await;
     let reels = async |viewer: &TestUser| {
@@ -624,8 +629,10 @@ async fn map_stories_are_a_reading_of_the_same() {
             .unwrap();
         response.reels
     };
-    let seen = reels(&ren).await;
-    assert_eq!(seen.len(), 1);
-    assert!(at(point(seen[0].latest_location.as_option()), spot));
-    assert!(reels(&kai).await.is_empty());
+    for friend in [&ren, &kai] {
+        let seen = reels(friend).await;
+        assert_eq!(seen.len(), 1);
+        assert!(at(point(seen[0].latest_location.as_option()), spot));
+    }
+    assert!(reels(&stranger).await.is_empty());
 }

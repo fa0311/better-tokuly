@@ -589,26 +589,21 @@ impl Feed {
     }
 
     /// The people named on entries that say where their author was (tagged in
-    /// a check-in) whose past the reader does not keep, or who was no friend
-    /// then. (That each reader saw them there then was asked when the entry
-    /// was written: `tokuly_geo`, `tags_to_name`.)
+    /// a check-in) whom the reader does not see on the map now: they were there
+    /// too, and did not say so themselves.
     async fn learn_companions(&self, reader: &Reader, rows: &[&ActivityRow]) -> AppResult<HashSet<(Uuid, Uuid)>> {
-        let named: Vec<(Uuid, Uuid, Time)> = rows
+        let named: Vec<(Uuid, Uuid)> = rows
             .iter()
             .filter(|row| row.needs_where && reader.viewer != Some(row.user_id))
-            .flat_map(|row| row.with_user_ids.iter().map(|person| (row.id, *person, row.occurred_at)))
-            .filter(|(_, person, _)| reader.viewer != Some(*person))
+            .flat_map(|row| row.with_user_ids.iter().map(|person| (row.id, *person)))
+            .filter(|(_, person)| reader.viewer != Some(*person))
             .collect();
         let (Some(viewer), false) = (reader.viewer, named.is_empty()) else {
-            return Ok(named.into_iter().map(|(entry, person, _)| (entry, person)).collect());
+            return Ok(named.into_iter().collect());
         };
-        let people: Vec<Uuid> = named.iter().map(|(_, person, _)| *person).collect();
+        let people: Vec<Uuid> = named.iter().map(|(_, person)| *person).collect();
         let sighted = self.geo.sighted(viewer, &people).await?;
-        Ok(named
-            .into_iter()
-            .filter(|(_, person, at)| !sighted.since_before(*person, *at))
-            .map(|(entry, person, _)| (entry, person))
-            .collect())
+        Ok(named.into_iter().filter(|(_, person)| !sighted.sees(*person)).collect())
     }
 
     /// What the rows refer to, for this reader.

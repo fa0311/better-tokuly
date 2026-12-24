@@ -76,9 +76,10 @@ struct World {
     ask: Ask,
     plans: Plans,
     author: TestUser,
-    /// Sees the author's precise position.
+    /// A friend who sees the author's precise position.
     near: TestUser,
-    /// The author is frozen for them.
+    /// A friend for whom the author is frozen: what the author puts on the
+    /// map is there for them all the same.
     far: TestUser,
 }
 
@@ -234,11 +235,13 @@ impl World {
 
     /// `subject` was just posted from where the author is.
     async fn check_position(&self, what: &str, subject: &str) {
-        let near = self.map_of(&self.near).await;
-        let (_, place) = near.iter().find(|(id, _)| id == subject).unwrap_or_else(|| panic!("{what}: not on the map"));
-        assert_eq!(place["source"], "WHERE_SOURCE_OWN_POSITION", "{what}");
-        assert_eq!((place["point"]["lat"].as_f64(), place["point"]["lng"].as_f64()), (Some(SPOT.0), Some(SPOT.1)));
-        assert!(self.map_of(&self.far).await.is_empty(), "{what}: shown to a friend who does not see the author");
+        for friend in [&self.near, &self.far] {
+            let map = self.map_of(friend).await;
+            let (_, place) =
+                map.iter().find(|(id, _)| id == subject).unwrap_or_else(|| panic!("{what}: not on the map"));
+            assert_eq!(place["source"], "WHERE_SOURCE_OWN_POSITION", "{what}");
+            assert_eq!((place["point"]["lat"].as_f64(), place["point"]["lng"].as_f64()), (Some(SPOT.0), Some(SPOT.1)));
+        }
     }
 
     /// `subject` was posted without a position.
@@ -261,7 +264,7 @@ async fn video(world: &World, purpose: AssetPurpose) -> Uuid {
 }
 
 #[tokio::test]
-async fn every_kind_is_on_the_map_of_those_who_see_its_author() {
+async fn every_kind_is_on_the_map_of_friends_whatever_ghost_mode_is() {
     let world = World::start().await;
     let world = &world;
     world.post("ask.v1.QuestionBoxService/UpdateSettings", json!({ "boxOpen": true })).await;
@@ -377,20 +380,29 @@ fn engaged_as(kind: i32) -> Option<&'static str> {
     .map(|known| known.proto_name())
 }
 
-/// What an open app was told is gone, by the ID of its `Where`.
-async fn gone(app: &mut FrameListener) -> Vec<String> {
-    let events: Vec<FeedEvent> = app.events(std::time::Duration::from_millis(400)).await;
-    let gone = events.into_iter().filter_map(|event| match event.event? {
-        FeedPush::Happened(_) => None,
-        FeedPush::GoneWhereId(id) => Some(id),
-        FeedPush::GoneUserId(id) => Some(format!("everything of {id}")),
-    });
-    gone.collect()
+/// What the open app of `user` was told so far is gone, by the ID of its
+/// `Where`. (What an app does not have, or was told before, may be among it:
+/// that changes nothing.) Everything travels in order, so a marker ends the
+/// reading, however slow the machine is.
+async fn gone(world: &World, user: &TestUser, app: &mut FrameListener) -> Vec<String> {
+    let marker = Uuid::now_v7().to_string();
+    let end = FeedEvent { event: Some(FeedPush::GoneWhereId(marker.clone())), ..Default::default() };
+    world.app.core.rt.notify_users([user.id], &end).await;
+    let mut gone = Vec::new();
+    loop {
+        let event: FeedEvent = app.next_event(std::time::Duration::from_secs(20)).await.expect("the marker arrives");
+        match event.event {
+            Some(FeedPush::GoneWhereId(id)) if id == marker => return gone,
+            Some(FeedPush::GoneWhereId(id)) => gone.push(id),
+            Some(FeedPush::GoneUserId(id)) => gone.push(format!("everything of {id}")),
+            Some(FeedPush::Happened(_)) | None => {}
+        }
+    }
 }
 
 /// What is deleted, or no longer for a friend, is off their map at the next
-/// look, before any event about it is delivered. With the events, an open map
-/// that shows it is told, and nobody else is.
+/// look, before any event about it is delivered. With the events, friends' open
+/// maps are told.
 #[tokio::test]
 async fn what_is_withdrawn_is_off_the_map_at_once() {
     let world = World::start().await;
@@ -496,8 +508,14 @@ async fn what_is_withdrawn_is_off_the_map_at_once() {
                 "{what}: its entry still says where"
             );
             world.relay().await;
-            assert_eq!(gone(&mut nears).await, [where_id], "{what}: after {path}");
-            assert_eq!(gone(&mut fars).await, [""; 0], "{what}: said to who never had it");
+            // Far asked the question: an answer made private is still for them.
+            let kept = narrow && what == "answer";
+            assert_eq!(world.map_of(&world.far).await.iter().any(|(id, _)| *id == subject), kept, "{what}: Far's map");
+            for (who, user, app, told) in
+                [("Near", &world.near, &mut nears, true), ("Far", &world.far, &mut fars, !kept)]
+            {
+                assert_eq!(gone(world, user, app).await.contains(&where_id), told, "{what}: {who}, after {path}");
+            }
         }
     }
 }
@@ -568,41 +586,38 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
     for (from, to) in [(&world.author, &grown), (&grown, &world.author)] {
         world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
     }
-    // (The short was posted before the two were friends.)
-    sqlx::query("UPDATE friendships SET created_at = created_at - interval '1 day' WHERE $1 IN (user_id, friend_id)")
-        .bind(grown.id)
-        .execute(db)
-        .await
-        .unwrap();
     near_is(15).await;
     assert!(on_nears_map().await, "the source is open");
     let where_id = world.where_id(&grown, &short).await;
     let (mut nears, mut growns) = (world.open_app(&world.near).await, world.open_app(&grown).await);
     let mut fars = world.open_app(&world.far).await;
-    let mut told = async |cause: &str, near: usize, grown: usize| {
+    let mut told = async |cause: &str, near: bool, for_grown: bool| {
         world.relay().await;
-        assert_eq!(gone(&mut nears).await, vec![where_id.clone(); near], "{cause}: Near");
-        assert_eq!(gone(&mut growns).await, vec![where_id.clone(); grown], "{cause}: an adult");
-        assert_eq!(gone(&mut fars).await, [""; 0], "{cause}: who does not see the author");
+        for (who, user, app, told) in
+            [("Near", &world.near, &mut nears, near), ("an adult", &grown, &mut growns, for_grown)]
+        {
+            assert_eq!(gone(world, user, app).await.contains(&where_id), told, "{cause}: {who}");
+        }
+        assert!(!gone(world, &world.far, &mut fars).await.contains(&where_id), "{cause}: whose video it was cut from");
     };
-    told("nothing yet", 0, 0).await;
+    told("nothing yet", false, false).await;
     let restricted = json!({ "videoId": source_id, "ageRestricted": true });
     world.call(&world.far, "video.v1.VideoService/UpdateVideo", restricted).await;
     assert!(!on_nears_map().await, "the source became age-restricted and Near is 15");
-    told("age-restricted", 1, 0).await;
+    told("age-restricted", true, false).await;
     near_is(30).await;
     assert!(on_nears_map().await, "an adult");
     near_is(15).await;
     let corrected = json!({ "user_id": world.near.id, "minor": true, "replaces": "adult" });
     let key = tokuly_core::events::Key::of("user", world.near.id);
     tokuly_core::events::emit(db, "identity.user.birthdate_given", key, Some(world.near.id), &corrected).await.unwrap();
-    told("Near turns out to be 15", 1, 0).await;
+    told("Near turns out to be 15", true, false).await;
     near_is(30).await;
     assert!(on_nears_map().await, "and is 30 after all");
     let closed = json!({ "videoId": source_id, "visibility": "VISIBILITY_PRIVATE" });
     world.call(&world.far, "video.v1.VideoService/UpdateVideo", closed).await;
     assert!(!on_nears_map().await, "the source closed");
-    told("the source closed", 1, 1).await;
+    told("the source closed", true, true).await;
 
     let opened = json!({ "videoId": source_id, "visibility": "VISIBILITY_PUBLIC" });
     world.call(&world.far, "video.v1.VideoService/UpdateVideo", opened).await;
@@ -610,14 +625,14 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
     world.where_id(&grown, &short).await;
     let far = json!({ "userId": world.far.id });
     world.call(&world.near, "social.v1.FriendService/BlockUser", far.clone()).await;
-    told("Near blocked the source's owner", 1, 0).await;
+    told("Near blocked the source's owner", true, false).await;
     world.call(&world.near, "social.v1.FriendService/UnblockUser", far).await;
     assert!(on_nears_map().await, "unblocked");
     sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(world.far.id).execute(db).await.unwrap();
     let banned = json!({ "user_id": world.far.id });
     let key = tokuly_core::events::Key::of("user", world.far.id);
     tokuly_core::events::emit(db, "identity.user.banned", key, Some(world.far.id), &banned).await.unwrap();
-    told("the source's owner is suspended", 1, 1).await;
+    told("the source's owner is suspended", true, true).await;
     assert!(world.map_of(&world.author).await.iter().any(|(id, _)| *id == short), "one's own stays");
 }
 
@@ -700,11 +715,14 @@ async fn a_post_says_it_is_on_the_map_only_to_those_whose_map_has_it() {
     };
     let note = post("いい天気", json!({ "onMap": true })).await;
     let nowhere = post("いい天気", json!({})).await;
-    let (stranger, late) = (world.app.user("stranger").await, world.app.user("late").await);
+    let stranger = world.app.user("stranger").await;
+    assert!(on_map(&world.author, &note).await && on_map(&world.near, &note).await && on_map(&world.far, &note).await);
+    // Friends since after it was posted: it is a post like any other to them.
+    let late = world.app.user("late").await;
     for (from, to) in [(&world.author, &late), (&late, &world.author)] {
         world.call(from, "social.v1.FriendService/SendFriendRequest", json!({ "userId": to.id })).await;
     }
-    assert!(on_map(&world.author, &note).await && on_map(&world.near, &note).await);
+    assert!(on_map(&late, &note).await);
 
     // To the others, and signed out, the answer is the one about a post that was never anywhere.
     let about = async |viewer: Option<&TestUser>, id: &str| {
@@ -714,7 +732,7 @@ async fn a_post_says_it_is_on_the_map_only_to_those_whose_map_has_it() {
         assert_eq!(answer["engagement"]["subject"]["id"], id);
         answer.to_string().replace(id, "it")
     };
-    for viewer in [Some(&world.far), Some(&stranger), Some(&late), None] {
+    for viewer in [Some(&stranger), None] {
         if let Some(viewer) = viewer {
             assert!(!on_map(viewer, &note).await);
         }
@@ -723,20 +741,13 @@ async fn a_post_says_it_is_on_the_map_only_to_those_whose_map_has_it() {
     assert_ne!(about(Some(&world.near), &note).await, about(Some(&world.near), &nowhere).await);
     // Whoever has the ID from somebody else gets nothing for it.
     let where_id = world.where_id(&world.near, &note).await;
-    for viewer in [&world.far, &stranger, &late] {
-        assert!(world.happenings_at(viewer, &where_id).await.is_empty());
-    }
+    assert!(world.happenings_at(&stranger, &where_id).await.is_empty());
 
-    // Thawed: what was posted meanwhile stays unseen. Blurred: gone at once.
-    ghost(&world.far, "GHOST_MODE_PRECISE").await;
-    assert!(!on_map(&world.far, &note).await, "posted while frozen");
-    ghost(&world.near, "GHOST_MODE_BLURRED").await;
-    assert!(!on_map(&world.near, &note).await, "hidden now");
-    ghost(&world.near, "GHOST_MODE_PRECISE").await;
-    assert!(on_map(&world.near, &note).await, "what they had seen is theirs again");
-    ghost(&world.near, "GHOST_MODE_FROZEN").await;
-    assert!(on_map(&world.near, &note).await, "frozen takes nothing back");
-    ghost(&world.near, "GHOST_MODE_PRECISE").await;
+    // Whatever ghost mode becomes.
+    for mode in ["GHOST_MODE_BLURRED", "GHOST_MODE_FROZEN", "GHOST_MODE_PRECISE"] {
+        ghost(&world.near, mode).await;
+        assert!(on_map(&world.near, &note).await, "{mode}");
+    }
 
     // A check-in is on the map; its subject is the place, which says nothing.
     let cafe = json!({

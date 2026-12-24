@@ -6,14 +6,16 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use tokuly_core::{prelude::*, presence};
-use tokuly_proto::geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event};
+use tokuly_proto::{
+    feed::{FeedEvent, feed_event::Event as Push},
+    geo::{FriendLocation, GeoEvent, GetMyLocationResponse, PostedPlace, VisitEvent, geo_event::Event},
+};
 use tokuly_social::graph;
 
 use crate::{
     Geo,
     ctx::OwnerCtx,
     geocode::Gazetteer,
-    holders::Losing,
     math::Point,
     places::{PUBLIC, PublicOwners},
     state::{Area, Pin, StayPlace},
@@ -87,12 +89,12 @@ pub(crate) enum Recipients<'a> {
 
 /// What becomes of someone's pin on friends' maps ([`Geo::update_maps`]).
 pub(crate) enum PinNews<'a> {
-    /// It leaves the maps of these people, and so does all the person did.
+    /// It leaves the maps of these people, and so does all the person did:
+    /// the two are friends no more, or the person is on nobody's map.
     Removed(&'a [Uuid]),
     /// Friends get it as they see it now.
     Shown(Recipients<'a>, Cause),
-    /// Nothing is said about it: a pin that is being frozen must not twitch,
-    /// and nor must what the viewers have of the person's happenings.
+    /// Nothing is said about it: a pin that is being frozen must not twitch.
     Still,
 }
 
@@ -155,26 +157,31 @@ impl Geo {
     }
 
     /// Who sees `owner`, or how, has changed: brings friends' maps in line,
-    /// the pin and what the owner did ([`crate::holders`]) together. Every
+    /// the pin and, where it goes, what the owner did with it. Every
     /// path that takes a pin off a map or shows it another way comes through
     /// here (new samples do not: they change nothing about who sees what).
     pub(crate) async fn update_maps(&self, owner: Uuid, news: PinNews<'_>) -> AppResult<()> {
         if let PinNews::Removed(viewers) = news {
             self.push_removed(viewers, owner).await;
-            self.lose_happenings(owner, Losing::These(viewers)).await;
+            self.tell_all_gone(viewers, owner).await;
             return Ok(());
         }
-        let ctx = self.ctx_of(owner).await?;
-        let shown = match news {
+        match news {
             PinNews::Shown(recipients, cause) => {
+                let ctx = self.ctx_of(owner).await?;
                 let state = self.load_state(owner).await?;
                 let pin = state.as_ref().filter(|state| state.located()).map(|state| &state.pin);
                 self.fan_out(owner, pin, &ctx, recipients, cause).await
             }
             _ => Ok(()),
-        };
-        self.lose_happenings(owner, Losing::Hidden(&ctx)).await;
-        shown
+        }
+    }
+
+    /// Tells the open maps of these people that something is gone for them,
+    /// and not why. A map without it does nothing.
+    pub(crate) async fn push_gone(&self, viewers: &[Uuid], gone: Push) {
+        let event = FeedEvent { event: Some(gone), ..Default::default() };
+        self.core.rt.notify_users(viewers.iter().copied(), &event).await;
     }
 
     /// Takes `user_id` off the maps of `viewers`. The removal is numbered
@@ -512,6 +519,7 @@ impl Geo {
         let public_owners = PublicOwners::default();
         let now = Utc::now();
         let posted_place = match postable(state.as_ref(), &ctx, now) {
+            Ok(_) if visibility::hides_from_everybody(&ctx, now) => PostedPlace::POSTED_PLACE_STARTS_OFF,
             Ok(_) => PostedPlace::POSTED_PLACE_READY,
             Err(why) => why,
         };
@@ -538,12 +546,10 @@ impl Geo {
     /// The friends of `owner` who see their precise, live position right
     /// now: the only people who may be told anything derived from it.
     pub(crate) async fn precise_viewers(&self, owner: Uuid, ctx: &OwnerCtx) -> AppResult<Vec<Uuid>> {
-        let audience = visibility::Audience::of(ctx, Utc::now());
-        Ok(graph::friend_ids(&self.core, owner)
-            .await?
-            .into_iter()
-            .filter(|friend| audience.includes(*friend))
-            .collect())
+        let now = Utc::now();
+        let mut friends = graph::friend_ids(&self.core, owner).await?;
+        friends.retain(|friend| visibility::sees_precisely(ctx, *friend, now));
+        Ok(friends)
     }
 
     /// The friends of `viewer` whose precise, live location `viewer` sees:

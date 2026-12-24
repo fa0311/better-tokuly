@@ -75,18 +75,18 @@ their ghost rule.
 ### Ghost mode: what a viewer may learn
 
 The rule: anything derived from a person's true position (the pin, who is near them, gatherings and trips they are
-part of, the places they visit and how often, the cells they uncover, where they were when they posted something (its
-[`Where`](#where-things-happened)), the recaps of their trips, map stories, notifications, activity entries) reaches a viewer only if that viewer is a friend who sees that person's precise, live position at that moment. It
-lives in one place, `tokuly_geo::visibility` (`Audience`, `sees_precisely`, `friend_view`, `seen_pin`), and every
-path that tells someone about someone else goes through it. `tests/ghost_property.rs` checks it as a property: with
-Aoi frozen for Ren, everything Ren can observe is the same whether Aoi stays put or goes anywhere, and whatever Aoi
-posts with a position on the way.
+part of, the places they visit and how often, the cells they uncover, the recaps of their trips) reaches a viewer only
+if that viewer is a friend who sees that person's precise, live position at that moment. It lives in one place,
+`tokuly_geo::visibility` (`sees_precisely`, `friend_view`, `seen_pin`), and every path that tells someone about someone
+else goes through it. `tests/geo/ghost_property.rs` checks it as a property: with Aoi frozen for Ren, everything Ren can
+observe is the same whether Aoi stays put or goes anywhere. What a person puts on the map themselves is not part of it
+([where things happened](#where-things-happened)).
 
 | Mode | The viewer gets |
 |---|---|
 | PRECISE | the true pin, minus what `share_battery`, `share_activity`, `share_online_status`, `share_place_labels` withhold |
 | BLURRED | a stand-in point for the ~5 km² H3 cell (resolution 7) the person is in. It depends only on (owner, viewer, cell): stable inside the cell, different per viewer, not reversible. Coarse accuracy; no speed, heading, activity, sleep, time on the spot, place, trip or weather |
-| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy, and what they saw of the person before the freeze stays theirs ([below](#where-things-happened)) |
+| FROZEN | the pin as it was when freezing began, with its original `recorded_at` and battery, the same message a phone that stopped reporting would produce; nothing is pushed. What is computed for the viewer afterwards (distance, directions, a trip towards the person) is answered from that copy |
 | SOS active | the people alerted get the precise live pin with nothing withheld |
 
 Rules are a default for everyone plus per-friend overrides, optionally timed. A minor (no birthdate counts as one; a bot
@@ -111,35 +111,29 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   together by themselves. `gathering_updated` is pushed only when a viewer's own view changed.
 - Trips are shown to the friends they are shared with who see the traveller precisely. A trip towards a friend also
   says where that friend is, so only viewers who see both precisely get it.
-- Footprints of someone else follow their `footprints_visible_to` setting. A viewer under a non-precise rule (strangers
-  are under the default rule) gets them as of the moment that rule chain began (`geo_ghost_rules.hidden_since` and
-  the totals kept in `footprint`); with `EVERYONE`, a friend cannot get around a ghost rule by signing out. While the
-  owner's default rule is not PRECISE they are out of the global ranking.
-- Places: every visit records who saw the visitor precisely when the stay began (`geo_visits.audience`), and a check-in
-  has its [`Where`](#check-ins). Place cards and place search are made of the caller's own visits and those of friends
-  whose pin they saw there, for as long as that friend does not hide from them (`Geo::visitors`, the rule of
-  [an own position](#where-things-happened)), in names, ranks, badges and numbers alike: like the pin, a stay outlasts
-  a silent phone and a freeze, and goes with a blur. The owner of a place learns nothing about visitors they do not
-  see. No number anyone can see moves when someone visits (a place's search score is 0).
-- Activity entries have one audience, all friends or none, so they go to friends only while every friend sees the
-  person precisely; otherwise they are private. That is the entry's audience, not who may know the place: an entry
-  that is a position is shown to each friend by its `Where` on top of it.
-- Tags in a check-in say where the tagged friend is. The tagger and the tagged friend always see the tag; a check-in
-  story names a tagged friend only if every other friend of the tagger is also their friend and sees them precisely,
-  and notifications to the tagger's friends name no one. When it is read, the tagged friend is named only to a reader
-  who was *their* friend by then and from whom they do not hide.
+- Footprints of someone else follow their `footprints_visible_to` setting and the live position: whoever does not see
+  the person now gets `FOOTPRINTS_PRIVATE`, zeros on the profile and no rank for them, whoever does gets all of it.
+  Whoever is no friend has no pin to go by; for them, and in the global ranking, the owner must hide from nobody, so a
+  friend cannot get around a ghost rule by signing out.
+- Places: place cards and place search are made of the caller's own visits, those of friends they see precisely now,
+  and friends' [check-ins](#check-ins) (`Geo::visitors`), in names, ranks, badges and numbers alike. The owner of a
+  place learns nothing about visitors they do not see. No number anyone can see moves when someone visits (a place's
+  search score is 0).
+- Tags in a check-in say where the tagged friend is, who did not say so themselves. The tagger and the tagged friend
+  always see the tag; anybody else is given the name while they are the tagged person's friend and see them precisely.
+  Notifications to the tagger's friends name no one.
 - Place alerts fire only while the owner sees the subject precisely; alerts on home, work or school only while the
   subject shares place labels.
 - Pushes: a blurred viewer is sent the stand-in only when what they see changes (another cell, the battery, the paused
   flag, a ten-minute step of a rounded `recorded_at`); a frozen viewer is sent nothing. Pins are pushed only to
   friends who are watching (app in the foreground, a `WatchFriendLocations` stream, or a recent
   `ListFriendLocations`); what a blurred viewer was last shown is kept up to date while they are away.
-- Rule changes: a timed override that ends while the default hides the owner keeps its own copy of the pin and
-  watermark; when an SOS ends, those alerted go back under their rule from what they last saw. When who sees whom
+- Rule changes: a timed override that ends while the default hides the owner keeps its own copy of the pin;
+  when an SOS ends, those alerted go back under their rule from what they last saw. When who sees whom
   changes, links that are not allowed any more end at once without looking at anyone's position (proximity trackers and gathering
   views are recomputed).
 - Known limits: freezing mid-trip or mid-gathering is detectable (the person leaves that gathering or trip view at
-  that instant, and so does the place of a stream that runs along the trip), which tells the viewer that something was switched off, not where the person is; a buzz towards a
+  that instant, and so do their recaps, visits and footprints), which tells the viewer that something was switched off, not where the person is; a buzz towards a
   frozen friend answers `NOT_NEARBY` immediately.
 
 ### Where things happened
@@ -147,49 +141,38 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
 One `Where` (`tokuly.common.v1.Where`: a point or a simplified route) for every kind of thing, stored here only
 (`geo_wheres`, `crates/geo/src/wheres.rs`). Another domain asks `core.wheres` for the spot before its transaction and
 records it inside, and keeps at most the row's ID; there is no other way to say where something happened. Who gets one
-is decided on every read, by its source:
+is decided on every read:
 
-| Source | Recorded | Who gets it |
+| What | Recorded | Who gets it |
 |---|---|---|
-| the owner's **own position** | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map`, the position is live and some friend sees it precisely | the owner; a friend for whom both halves of the ghost rule hold (below) |
-| a **place they named** (a venue, a place tag) | whatever the setting: it is not their position | whoever may see the thing it is on; one everyone could see is withheld while the author is under 18 |
+| a **place named** on something (a venue, a place tag) | whatever the setting: it is not the author's position | whoever may see the thing; one everyone could see is withheld while the author is under 18 |
+| the author's **own position** on something they posted | from what their phone last reported, never from the request; only while `share_posts_on_map` is on, the request says `on_map` and the position is live | the author's friends who may see the thing |
+| what Tokuly **recorded by itself** (`geo_wheres.automatic`): a trip's recap, a region entered for the first time | without being asked | friends who see the person's precise position *now* (`visibility::sees_precisely`), all of it, also what is from before; a recap only those the trip was shared with |
 
-**The ghost rule has two halves, and an own position needs both**: the viewer saw the author precisely *when it was
-recorded* (the stored `Audience`, which leaves out whoever the author is frozen for; and they were friends by then),
-*and* the author does not hide from them *now* (`visibility::keeps_past`): they are friends with no block between them,
-the author is not blurred for them and shows a position at all (a minor who has not turned sharing on does not).
-Blurring, the end of a friendship and a block take effect on what was posted before, at the next read.
-
-**A silent phone and a freeze take nothing back**, and neither does `StopSharing`, which is the phone saying that it
-will be silent: the pin stays where it was, and so does what the viewer saw. Neither the age of the last position nor a
-freeze is asked about, so a frozen friend and a silent phone look the same in the pin and in what is around it; what
-is recorded during a freeze is never given. Lifting ghost mode, unfreezing, unblurring, becoming
-friends or being unblocked never reveals what was posted meanwhile. The property test (`ghost_property.rs`) holds both
-halves for every kind of thing.
+**A place on something belongs to that thing.** Ghost mode is not asked, neither as it was then nor as it is now: it is
+about the live position, not about what one chose to show. The map is the friends' map, so a stranger who may see a
+public post gets it without the position. Nothing stores who could see somebody at some moment.
 
 What is read is what is there: the domain of the thing is asked on every read (`Subjects::seen_among`), so a deleted
 post, one whose audience no longer has the viewer, and a story after its day are off the map at the next read, whether
-or not the event about it has arrived.
+or not the event about it has arrived. A post for close friends or a circle is on the map of those in it. What only its
+link opens (an unlisted video) is on nobody else's.
 
 Everyone else gets the thing without a word that a position exists. Recording nothing is never an error, and
 `RemoveWhere` answers the same whether or not there was one.
 
 - **Routes** are simplified to points within 20 m of the line, 200 at most (a long way gets a wider tolerance).
-  A route is a position at every point of it: it is for those who saw the traveller precisely at all of them
-  (`geo_trip_points.audience`), so whoever was shut out for a part of the way has none of it. Others get it from where
-  the traveller was 200 m outside their private places (home, work and school always are) to where they last were, and
-  from a hidden destination likewise: a route does not lead to the door.
-- **On a trip**, what is recorded carries the trip, shown only to those who see it. A stream's `Where` is *ongoing*:
-  while it runs on a trip its route is read from the trip; there is no second live position. Whoever is shut out while
-  it runs on a trip loses it at that moment (`Geo::narrow_ongoing`), not at its end: there it would tell whether the
-  traveller moved after the freeze.
+  Others get one from where the traveller was 200 m outside their private places (home, work and school always are) to
+  where they last were, and from a hidden destination likewise: a route does not lead to the door.
+- **On a trip**, what is recorded carries the trip. A stream's `Where` is *ongoing*: while it runs on a trip its route
+  is read from the trip; there is no second live position. The place is the stream's; the trip and the way along it are
+  the trip's record, for those who may see the trip's recap.
 - **Recaps**: a finished trip becomes an activity entry (`geo.trip`) that is its route, with what its traveller posted
-  on the way, while `record_history` and the setting are on. As a whole it is the traveller's position: for the friends
-  who could see the trip, and for the traveller alone when it led to a friend or a private place. It goes with the trip
-  (deletion, retention: `geo.recap.deleted`). The way is kept in `geo_trip_points` only while the trip runs.
+  on the way, while `record_history` and the setting are on. It is the traveller's alone (`own_only`) when it led to a
+  friend or a private place. It goes with the trip (deletion, retention: `geo.recap.deleted`). The way is kept in
+  `geo_trip_points` only while the trip runs.
 - **Kept** as long as the thing it is on, or its activity entry; a recap as long as its trip. Friends' feeds and
   profiles list recaps of the last 30 days.
-- **Leaving a map** is said to those who have it ([below](#what-leaves-a-map-says-so)).
 - **Removal** deletes: `RemoveWhere`, `DeleteHistory` (own positions of the time and recaps), the thing's own deletion,
   the account's, and a birthdate corrected to a minor's (all own positions, and the setting goes off). Turning the
   setting off stops recording and leaves what is there.
@@ -201,42 +184,29 @@ Two events of the feed domain (`FeedEvent`) take happenings off an open map: `go
 between friends sends what the end of a friendship sends; what goes besides are friends' things that name the other
 person or were made from their videos, which the list withholds from both as well.
 
-**They go to who holds the happening, and to nobody else.** After a change nobody can work out who could see a thing
-before it (the post is deleted, the friendship over), and an event about something its receiver never had would tell
-them that it existed. So what is handed out, by `ListHappenings` (what is `along` a recap too) or `FeedEvent.happened`,
-is remembered in Valkey for three days (`crates/geo/src/holders.rs`). A page read while something of the same people
-was being withdrawn is read again, so no withdrawal misses a reader.
-
-What is remembered is a record about people itself: which `Where` IDs of whom were handed to whom, and when. It holds no
-position and no kind, no RPC, staff tool or export reads it, and it needs no job to end: an ID is dropped at the
-viewer's next read once it was last handed out three days ago, and everything of a pair three days after their last
-read. What is deleted (`RemoveWhere`, `DeleteHistory`, the thing) is forgotten for everybody with the event about it,
-and a deleted account on both sides (`Geo::forget_holding`). Whoever has not read their map for three days is told
-nothing: the list refuses all the same, and an app that was away reads before it shows.
+They go to the open maps of the owner's friends who may not have it now, whether or not they did before: nothing
+remembers which map was given what, and a client ignores an ID it does not know.
 
 | Cause | Event |
 |---|---|
-| the pin blurred: by a rule, or because an SOS or a timed exception to one ends | `gone_user_id`, to who holds an own position of the person |
-| the pin frozen, in the same ways; the phone silent, or saying so (`StopSharing`) | nothing: what was seen stays |
-| the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's (who loses the pin with it) | `gone_user_id`, to who holds anything of the person |
-| `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people, its kind hidden in the log, a stream along a trip whose owner somebody no longer sees | `gone_where_id` |
+| the friendship ended, a block between friends (both ways), the account suspended or deleted, a birthdate corrected to a minor's | `gone_user_id` |
+| the live position hidden (blurred or frozen, by a rule or because an SOS or a timed exception ends) | `gone_where_id` for each thing Tokuly recorded by itself in the last 31 days; what the person posted stays |
+| `RemoveWhere`, `DeleteHistory`, the post or its entry deleted, taken down, expired or for fewer people | `gone_where_id` |
 | what a short was made from closed, became age-restricted, or its owner was suspended or is in a block with the viewer | `gone_where_id` |
-| a friend's entry that names somebody the viewer is in a block with; the viewer's own birthdate corrected to a minor's | `gone_where_id` |
+| a friend's entry that names somebody the viewer is in a block with | `gone_where_id` |
+| a kind of entry hidden in the log; the viewer left a circle of the owner's | `gone_user_id` |
 | more than 20 of one person's at once | `gone_user_id` instead |
 
-- **Between two people** one function moves everything: `Geo::update_maps` shows or removes the pin and withdraws the
-  happenings, and every change to who sees whom comes through it. The coarse event is used there because it costs one
-  command per 200 friends however many positions there are. Who holds only places the person named keeps them when the
-  person hides, and hears nothing of it.
-- **About one thing** the feed asks again: `Feed::recheck` repeats the list's own reading for those who hold it, and
-  tells who lost it. No other domain knows of these events. Every statement that deletes a `Where`, or gives it to
-  fewer people, emits `geo.where.withdrawn` in its transaction; the rest follows events that existed.
-- **The read is the truth.** An event may be lost (delivery is at most once, and what is remembered may be too):
-  `ListHappenings` refuses what is withdrawn whatever was said. Clients read again on every `Welcome` (which is how the
-  stream says that events may have been missed, [client contract](realtime.md#client-contract)) and when the map comes
-  back into focus. What they do on the two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
+- **Between two people** `Geo::update_maps` removes the pin and says that the happenings are gone.
+- **About one thing** the feed asks again: `Feed::recheck` repeats the list's own reading for each friend whose app is
+  open, and tells who may not have it. No other domain knows of these events. Every statement that deletes a `Where`
+  emits `geo.where.withdrawn` in its transaction; the rest follows events that existed.
+- **The read is the truth.** An event may be lost (delivery is at most once): `ListHappenings` refuses what is gone
+  whatever was said. Clients read again on every `Welcome` (which is how the stream says that events may have been
+  missed, [client contract](realtime.md#client-contract)) and when the map comes back into focus. What they do on the
+  two events is [below](#the-happenings-layer-what-friends-do-on-the-live-map).
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
-  or when a pin grows stale or is frozen (nothing leaves the map then).
+  or when a pin grows stale.
 
 A moment also leaves for a friend when their own of the day is deleted (it is locked again) or they leave the owner's close
 friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. Map
@@ -244,35 +214,32 @@ stories are read again when they are opened; the two events take entries out of 
 
 ### Check-ins
 
-A check-in is its author's own position, whatever place it names, and there is no other rule for it: its `Where` is
-recorded with it (`geo_wheres.visit_id` names the visit it belongs to), whatever the setting says and whether or not
-the phone has just reported, since the person tells where they are. Every surface asks the module above, as lists do for
-a page (`Geo::seen_wheres`) or as a condition inside a query that pages or counts (`Geo::sighted`), so what is left out
-takes no place and is in no number. On the map it is a happening like any other, and
-[leaves it](#what-leaves-a-map-says-so) with the same events.
+A check-in is something a person puts on the map themselves: they say where they are, to all their friends, whatever
+ghost mode says. Its `Where` is recorded with it (`geo_wheres.visit_id` names the visit it belongs to), whatever the
+setting says and whether or not the phone has just reported. Every surface asks the module above, as lists do for a page
+(`Geo::seen_wheres`) or as a condition inside a query that pages or counts (`Geo::sighted`), so what is left out takes no
+place and is in no number. On the map it is a happening like any other, and [leaves it](#what-leaves-a-map-says-so) with
+the same events.
 
 | Surface | A reader who may not have the `Where` |
 |---|---|
 | the entry: log on the profile, friends' activity, home, map, map stories and their tray | has no entry. Its words, its message, who was there and its link are all said *at the place*, so nothing is left of it without one |
 | place card, place search | the check-in is in no name, rank, badge or number |
-| `geo.checkin`, `geo.checkin_tagged`, the `visit` event | is not told: they go to those who may have it at that moment (`Geo::who_saw`) |
-| a notification they were sent: inbox, a push that still waits, their export | keeps it without the place and the message ("… checked in"), and it opens the friend. They were told that it happened; an entry or an unread count that vanished would say that they were shut out ([notify.md](notify.md)) |
+| `geo.checkin`, `geo.checkin_tagged`, the `visit` event | is not told: they go to friends |
+| a notification they were sent: inbox, a push that still waits, their export | keeps it without the place and the message ("… checked in"), and it opens the friend. They were told that it happened; an entry or an unread count would vanish otherwise ([notify.md](notify.md)) |
 | a webhook of theirs | is told without the place from the start: a delivery is kept, listed and repeated without asking again ([dev.md](dev.md)) |
-| level, XP, badges ([quest](quest.md)) | not concerned: numbers about the person, which name no place and no check-in. They take only entries that every friend could see, so nobody who is shut out sees one move, and are not recounted per reader |
+| level, XP, badges ([quest](quest.md)) | not concerned: numbers about the person, which name no place and no check-in. They are not recounted per reader |
 | the author's own log, history, monthly recap and export | not concerned: nobody else reads them |
 
 An entry that is not there is so in every answer the same way as one that never was. What follows from the rule:
 
 - `RemoveWhere`, or deleting the entry, takes a check-in off place cards too; the visit stays in the author's history.
   So does the retention of the log (`feed_activity_retention_days`), which ends an entry and its `Where`.
-- A check-in made during a stay belongs to that visit. Whoever saw the stay begin has the visit on the card without
-  the check-in; whoever has only the check-in has the visit through it. A stay that was at no place until the check-in
-  named one is on that place's card through the check-in alone: otherwise somebody frozen out in between would see a
-  visit appear.
+- A check-in made during a stay belongs to that visit, so friends have the visit on the place's card through it, also
+  those who do not see the person now.
 - A tagged friend's place is theirs: they are named to each reader by the rule for *them*.
 
-**Older check-ins** (migrations 0305 to 0306, 1307 to 1309) keep what was known: the visit's audience, or that every
-friend saw it. One made during a stay and kept from some friends says nowhere from whom, so only its author has it.
+**Older check-ins** that not every friend was to have are entries of their author's alone, and stay so.
 
 ### The happenings layer: what friends do, on the live map
 
@@ -285,13 +252,12 @@ listings are read again when they post or delete theirs and when a prompt comes.
 come from their own domains.
 
 **Who may see where something happened is the server's word, both ways.** A thing it gives is drawn at once, and stays
-until the server takes it back, it is over, or the friendship ends. No pin is asked: a phone that fell silent and a
-pin that is frozen look the same and take nothing away.
+until the server takes it back, it is over, or the friendship ends. No pin is asked.
 
 **What the server takes back leaves the screen at once** (`applyFeedEvent` in `listing.ts`, the one place that handles
 the [two events](#what-leaves-a-map-says-so)). On `gone_where_id` that one thing goes, `along` a recap and in a reel
-too; on `gone_user_id` everything of the person goes, and the lists are read again, since places they named may still be
-the viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
+too; on `gone_user_id` everything of the person goes, and the lists are read again, since some of it may still be the
+viewer's to see (they do not pop a second time). Both go through the read journal, and an ID nothing here has is
 ignored. What is open on the thing closes with it and nothing else moves: its bubble, its line in a stack's list (the
 list keeps its height and closes with its last line; a stack with one thing left is a bubble), its line in what
 happened at a place or a point (that sheet is about the spot and stays), and a reel while that entry plays; another entry leaves the reel and the one that plays goes on. The web's story row is read again if it is
@@ -320,16 +286,16 @@ the row to react with, and every action the model has for a post (`usePostAction
 surface that has only the post at hand). The way to it, "show on the map", stands wherever the post's menu or the card of
 a link to it does, and only while `SubjectEngagement.where_id` is set ([feed.md](feed.md)). A link finds a post however
 old it is (`findPost`): the ID the server says, then the entry `ListHappenings` has for it. When the post leaves the map
-its card closes, and nothing offers the way to it any more: at once on an app that is told ([above](#what-leaves-a-map-says-so)),
-which is one whose map was given the post, else when the post is next read; until then the way there ends in the one line.
+its card closes, and nothing offers the way to it any more: at once on an open app, which is told ([above](#what-leaves-a-map-says-so)), else when the post is next read; until then the way there ends in the one line.
 
 The author sees their own things and takes them off the map there (`RemoveWhere`): a post on its card, anything else in
 its line's menu; the thing itself stays. Every composer
 has the same switch, `OnTheMapSwitch`, right above its post button (`features/settings/on-the-map.tsx` of each client).
-It starts on and is absent while the setting `share_posts_on_map` is off, which is what the server gives minors.
-`GetMyLocationResponse.posted_place` says whether something posted now gets its place, from the check that decides it
-at the post (`postable`); without a fresh position, and while ghost mode hides the author from every friend, the choice
-is dimmed and says why.
+It is absent while the setting `share_posts_on_map` is off, which is what the server gives minors, and starts on, but off
+while the author hides their position from everybody (a rule for everyone, no friend excepted): then they turn it on for
+the thing. `GetMyLocationResponse.posted_place` says which (`POSTED_PLACE_STARTS_OFF`), and whether the server has a
+fresh position at all, from the check that decides it at the post (`postable`); without one the choice is dimmed and
+says why.
 
 **A plan's or an event's flag is nobody's position.** It stands at the place its own domain gave the viewer (their
 plans, the community events they answered to), from 72 hours before it starts until it ends, names no person and so
@@ -400,7 +366,7 @@ ghost mode.
 ## Events
 
 Emitted: `geo.recap.deleted` (a trip's recap is gone, with its trip or by its owner; the feed deletes the entry),
-`geo.where.withdrawn` (`Where`s were deleted or are for fewer people; the feed takes them off open maps).
+`geo.where.withdrawn` (`Where`s were deleted; the feed takes them off open maps).
 What else other domains need is live (`geoindex`) or goes through the generic topics
 ([`docs/develop/backend/cross-domain.md`](../develop/backend/cross-domain.md)): `notify.requested`, `activity.recorded`,
 `search.changed` (kind `place`: shown to everyone, changed while so, stopped being public, deleted) and `subject.deleted`
@@ -454,7 +420,7 @@ history, nothing else). A deployment that wants none of it runs the pipeline in 
 - `location_removed_user_id` — unfriended, blocked, banned (also when an account is deleted); on `share:<token>` the
   share ended.
 - `visit` — to friends who see the precise pin: arrival or departure at a place they may know about; of a
-  check-in, to those who may have its `Where`.
+  check-in, to all friends.
 - `gathering_updated` / `gathering_ended_id` — members and their friends, each viewer's own view.
 - `trip_updated`, `place_alert_updated`, `place_alert_fired`, `sos_updated` — to the people involved;
   `footprint_progress` — to the user themselves (new cells, one extra event per region entered first).
@@ -476,8 +442,8 @@ those the text names it to, and the friend for everyone else: an address must no
 | Kind | Recipient | Notes |
 |---|---|---|
 | `geo.gathering` | friends of at least two members who see both precisely | When a gathering forms, not at a member's home/work/school, throttled per pair. |
-| `geo.checkin_tagged` | tagged friends who may have the check-in's [`Where`](#check-ins) | Without the place once they may not. |
-| `geo.checkin` | other friends who may have it | Collapsed per user; not under ghost mode. Without the place once they may not. |
+| `geo.checkin_tagged` | friends tagged in the [check-in](#check-ins) | Without the place once they may not. |
+| `geo.checkin` | other friends | Collapsed per user. Without the place once they may not. |
 | `geo.new_region` | the user (no actor) | First time in a country or first-level subdivision, except where the account starts. |
 | `geo.import_completed` | the user (no actor) | What an import added. |
 | `geo.trip_started` | friends a trip was explicitly shared with, as far as they may see it | Not for trips shared with all friends. |
@@ -488,9 +454,9 @@ those the text names it to, and the friend for everyone else: an address must no
 | `geo.sos` | the people alerted | Urgent; collapsed per SOS. |
 | `geo.sos_resolved` | the people alerted | Resolved by the sender or by timeout. |
 
-Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, private
-unless every friend sees the precise pin, and shown only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
-whose footprints are visible to nobody and unless every friend sees the precise pin). `place_name`, `region_code` and
+Activity entries: `geo.visit` (a check-in only, never visits found by stay detection; for friends, shown
+only with its `Where`), `geo.trip` (a trip's recap, see [Where things happened](#where-things-happened)) and `geo.new_region` (friends, private for a user
+whose footprints are visible to nobody; shown only with its `Where`, so to friends who see the precise pin now). `place_name`, `region_code` and
 `region_name` are the fields the feed domain's recaps read ([feed.md](feed.md)).
 
 Search documents: kind `place` for places shown to everyone; for one whose owner is under 18 see

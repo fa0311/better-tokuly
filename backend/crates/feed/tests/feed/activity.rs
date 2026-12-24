@@ -848,12 +848,9 @@ async fn the_activity_of_a_thousand_friends() {
                               [1 + floor(random() * 4 + day * 0)::int] AS kind) k
          WHERE f.user_id = $1::uuid")
     .await;
-    run("INSERT INTO geo_wheres (id, owner_id, source, lat, lng, south, west, north, east, at, audience, audience_ids)
-         SELECT id, owner, 1, 35, 139, 35, 139, 35, 139, at, CASE WHEN chance < 0.8 THEN 0 WHEN chance < 0.9 THEN 1 ELSE 2 END,
-                CASE WHEN chance < 0.8 THEN '{}'::uuid[]
-                     ELSE (SELECT array_agg(uuidv7()) FROM generate_series(1, 20)) || CASE WHEN chance < 0.95 THEN $1::uuid END
-                END
-         FROM done WHERE visit")
+    run("INSERT INTO geo_wheres (id, owner_id, source, lat, lng, south, west, north, east, at)
+         SELECT id, owner, 1, 35, 139, 35, 139, 35, 139, at
+         FROM done WHERE visit AND $1::uuid IS NOT NULL")
     .await;
     run("INSERT INTO activities (user_id, kind, audience, summary_ja, summary_en, where_id, needs_where, occurred_at)
          SELECT owner, kind, 2, 'したよ', 'Did it', CASE WHEN visit THEN id END, visit, at FROM done WHERE $1::uuid IS NOT NULL")
