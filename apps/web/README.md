@@ -258,9 +258,10 @@ type. Two features can be built side by side without touching the same file.
   caches, push and notification clicks, and opens the app without a connection
   ([below](#what-the-browser-keeps)). Only a production build has it.
 - A tab left open across a deploy (`src/lib/deploy.ts`) learns of it when the server refuses its version of the API
-  ([`proto.md`](../../docs/develop/proto.md#the-apis-version)) or no longer has its chunks. It lets the new worker in
-  and reloads, once per build; while the person would lose something (`src/lib/page-held.ts`), or when the reload did
-  not help, it says so instead (`OfflineLine`, `VersionToast`) and the reload is theirs. `e2e/version.spec.ts`.
+  ([`proto.md`](../../docs/develop/proto.md#the-apis-version)) or no longer has its chunks. It reloads, once
+  per build, and the page that comes lets its own worker in (`features/pwa/service-worker.ts`); while the person would
+  lose something (`src/lib/page-held.ts`), or when the reload did not help, it says so instead (`OfflineLine`,
+  `VersionToast`) and the reload is theirs. `e2e/version.spec.ts`.
 - The installed app is a share target (`share_target` in `public/manifest.webmanifest`): the
   worker keeps what the share sheet posts (`src/lib/shared-in.ts`) and `/share-in` offers a chat, a
   note or a story, whose composer opens with it attached. Without a worker the route answers the

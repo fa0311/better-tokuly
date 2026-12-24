@@ -373,7 +373,8 @@ test("after a sign-out nothing of the account is left on the device", async ({
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
   await page.waitForURL(/\/(login)?(\?.*)?$/);
-  expect(await kept(page)).toBe("");
+  // The next screen waits two seconds for it, then it goes on (`forgetKept`).
+  await expect.poll(() => kept(page)).toBe("");
   await offlineAt(page, context, `/chat/${conversationId}`);
   await expect(page.getByRole("heading", { name: "オフラインみたい…" })).toBeVisible();
   await expect(page.getByText("ハチ公のとこにいるね")).toHaveCount(0);

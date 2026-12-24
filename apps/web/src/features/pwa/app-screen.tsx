@@ -346,7 +346,7 @@ function VersionRow() {
       }
       trailing={
         updateReady ? (
-          <Button size="sm" onClick={() => void loadNewBuild()}>
+          <Button size="sm" onClick={loadNewBuild}>
             {t("status.version.apply")}
           </Button>
         ) : (

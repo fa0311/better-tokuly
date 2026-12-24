@@ -1,14 +1,14 @@
 import type { Workbox } from "workbox-window";
 import { create } from "zustand";
-import { isLeaving } from "#/lib/deploy";
+import { arrivedByReload } from "#/lib/deploy";
 import { loadModule } from "#/lib/load-module";
 import { forgetKept } from "#/stores/session";
 
 /**
  * The page's side of the service worker (`sw/sw.ts`), through `workbox-window`:
- * registering it and noticing that a newer version is waiting. Whoever loads the
- * new build lets that version in (`loadNewBuild`, `lib/deploy.ts`). The worker never replaces a
- * running version by itself, so nobody's page changes underneath them.
+ * registering it and noticing that a newer version is waiting. The worker never replaces a
+ * running version by itself, so nobody's page changes underneath them: a page that was reloaded to
+ * have the new build (`lib/deploy.ts`) lets in the version that belongs to it.
  */
 
 const SERVICE_WORKER_URL = "/sw.js";
@@ -57,7 +57,13 @@ function refresh(): void {
   if (!registration) return;
   const active = Boolean(registration.active);
   // A worker that waits while another one runs is an update; the very first one never waits.
-  const waiting = Boolean(registration.waiting && active);
+  let waiting = Boolean(registration.waiting && active);
+  if (waiting && arriving()) {
+    // The page's own: it goes in without a question.
+    const own = registration.waiting;
+    setTimeout(() => own?.postMessage({ type: "SKIP_WAITING" }), LET_IN_AFTER_MS);
+    waiting = false;
+  }
   useWorker.setState((state) => ({
     status: active ? "active" : "starting",
     updateReady: waiting,
@@ -67,6 +73,17 @@ function refresh(): void {
     replaced: state.replaced || (state.updateReady && !waiting),
   }));
 }
+
+/** How long after its load a worker that comes is taken for the one of the page's own build. */
+const ARRIVAL_MS = 60_000;
+/** This page was loaded to have the new build, and its worker has not taken over yet. */
+let arrived = false;
+/**
+ * The page has loaded by then. Asked while the worker before still fetches for it, Chromium stops
+ * that one, has to start it again for the next request, and does not try again before it is idle.
+ */
+const LET_IN_AFTER_MS = 3_000;
+const arriving = () => arrived && performance.now() < ARRIVAL_MS;
 
 function follow(worker: ServiceWorker | null): void {
   worker?.addEventListener("statechange", refresh);
@@ -82,14 +99,16 @@ export function startServiceWorker(): void {
     return;
   }
 
+  arrived = arrivedByReload();
   // A page that already had a worker and gets another one was updated from elsewhere.
   let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    // The new worker was let in for the reload that follows.
-    if (isLeaving()) return;
+    // The worker of this page's own build.
+    const own = arriving();
+    arrived = false;
     // The first worker taking this page changes nothing for it. An update accepted in
     // another tab does: this page still runs the old app, so it offers a reload too.
-    if (controlled) useWorker.setState({ replaced: true });
+    if (controlled && !own) useWorker.setState({ replaced: true });
     controlled = true;
     refresh();
   });

@@ -52,6 +52,14 @@ async function controlled(page: Page): Promise<void> {
     .toBe("activated");
 }
 
+/** From its next load on, the page finds the new version on the server. */
+async function serveNext(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+    navigator.serviceWorker.register = (_url, options) => register("/sw.js?version=next", options);
+  });
+}
+
 /** Paths of everything the service worker has stored. */
 function storedPaths(page: Page): Promise<string[]> {
   return page.evaluate(async () => {
@@ -392,12 +400,15 @@ test("a new version announces itself and takes over only when asked", async ({ p
   ).toBe("installed");
   expect(await running()).toMatch(/\/sw\.js$/);
 
-  // "Update" hands over and reloads the page into the new version.
+  // "Update" reloads the page into the new version, which lets its worker in by itself.
+  await serveNext(page);
   const reloaded = page.waitForEvent("load");
   await pressInToast(offer.getByRole("button", { name: "更新する" }));
   await reloaded;
   await expect(mainNav(page)).toBeVisible();
-  expect(await running()).toMatch(/\/sw\.js\?version=next$/);
+  // Up to half a minute: the browser waits until the worker before has nothing to do.
+  await expect.poll(running, { timeout: 45_000 }).toMatch(/\/sw\.js\?version=next$/);
+  await expect(offer).toHaveCount(0);
 });
 
 test("an update accepted in another tab is offered here too, as a reload", async ({
@@ -413,6 +424,7 @@ test("an update accepted in another tab is offered here too, as a reload", async
 
   await other.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
   await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
+  await serveNext(other);
   const otherReloaded = other.waitForEvent("load");
   await pressInToast(
     toast(other, "新しいバージョンがあるよ！").getByRole("button", { name: "更新する" }),
@@ -421,7 +433,9 @@ test("an update accepted in another tab is offered here too, as a reload", async
 
   // The new worker now runs this page as well, but the page itself is still the old one: the offer stays.
   await expect
-    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ""))
+    .poll(() => page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ""), {
+      timeout: 45_000,
+    })
     .toMatch(/\/sw\.js\?version=next$/);
   await expect(toast(page, "新しいバージョンがあるよ！")).toBeVisible();
   const reloaded = page.waitForEvent("load");

@@ -29,7 +29,6 @@ export const versionNotice = createStore<{ mismatch: VersionMismatch | undefined
 
 /** The page is on its way out. */
 let leaving = false;
-export const isLeaving = () => leaving;
 
 let checking: Promise<void> | undefined;
 
@@ -83,17 +82,13 @@ async function moveOn(): Promise<void> {
   };
   await new Promise((resolve) => setTimeout(resolve, SETTLES_MS));
   if (pageHeld() || !firstTimeHere()) return stay();
-  await letNewWorkerIn();
-  // Something was begun meanwhile.
-  if (pageHeld()) return stay();
-  window.location.reload();
+  reload();
 }
 
 /** Loads the new build because the person asks for it. */
-export async function loadNewBuild(): Promise<void> {
+export function loadNewBuild(): void {
   leaving = true;
-  await letNewWorkerIn();
-  window.location.reload();
+  reload();
 }
 
 /** Whether this tab has not reloaded away from this build yet; it has from now on. */
@@ -110,32 +105,35 @@ function firstTimeHere(): boolean {
   }
 }
 
-/** The reload does not wait longer than this for the new service worker. */
-const WORKER_WAIT_MS = 4_000;
+/**
+ * Set on the way out, for the page that comes next (sessionStorage): the service worker of the build
+ * it is of takes over without a question.
+ */
+const ARRIVING = "tokuly.arriving";
 
 /**
- * Has the service worker of the new build take over, where one runs, so that the page that comes
- * next does not find it waiting. Never rejects: without it the reload brings the new build all the
- * same (`sw/sw.ts` asks the network first).
+ * Reloads. The new service worker is left to the next page (`arrivedByReload`), since pages come from
+ * the network first (`sw/sw.ts`): told to take over from here, it might do so while the reload is
+ * being answered by the old one, and the page then hangs (Chromium).
  */
-async function letNewWorkerIn(): Promise<void> {
-  const takeOver = async () => {
-    const registration = await navigator.serviceWorker?.getRegistration();
-    if (!registration?.active) return;
-    await registration.update().catch(() => {});
-    const worker = registration.installing ?? registration.waiting;
-    if (!worker) return;
-    await new Promise<void>((resolve) => {
-      const follow = () => {
-        if (worker.state === "installed") worker.postMessage({ type: "SKIP_WAITING" });
-        else if (worker.state !== "installing" && worker.state !== "activating") resolve();
-      };
-      worker.addEventListener("statechange", follow);
-      follow();
-    });
-  };
-  const late = new Promise<void>((resolve) => setTimeout(resolve, WORKER_WAIT_MS));
-  await Promise.race([takeOver().catch(() => {}), late]);
+function reload(): void {
+  try {
+    sessionStorage.setItem(ARRIVING, "1");
+  } catch {
+    // Without storage the next page asks before it lets the worker in.
+  }
+  window.location.reload();
+}
+
+/** Whether this page was loaded to have the new build. Answers it once. */
+export function arrivedByReload(): boolean {
+  try {
+    const arrived = sessionStorage.getItem(ARRIVING) !== null;
+    sessionStorage.removeItem(ARRIVING);
+    return arrived;
+  } catch {
+    return false;
+  }
 }
 
 /** The entry chunk this page started from; none in development, where nothing is deployed. */

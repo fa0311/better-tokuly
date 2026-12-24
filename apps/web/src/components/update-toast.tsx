@@ -30,7 +30,7 @@ function UpdateToast({
       </span>
       <div className="min-w-0 flex-1">
         <p className="font-black leading-snug">{text}</p>
-        <Button size="sm" className="mt-2" onClick={() => void loadNewBuild()}>
+        <Button size="sm" className="mt-2" onClick={loadNewBuild}>
           {reload}
         </Button>
       </div>
