@@ -14,13 +14,13 @@ export const REPORT_CATEGORIES = [
 
 /** `admin.ModerationActionKind`: everything a staff member (or the system) can have done. */
 export const ACTION_KINDS = [
-  1, 2, 3, 4, 5, 6,
+  1, 2, 3, 4, 5, 6, 7,
 ] as const satisfies readonly admin.ModerationActionKind[];
 
 /** `admin.AccountState`: ACTIVE … DELETED. */
 export const ACCOUNT_STATES = [1, 2, 3, 4] as const satisfies readonly admin.AccountState[];
 
-/** Everything that can be reported, in the order of the API's enum. */
+/** Everything a case can be about, in the order of the API's enum. */
 export const SUBJECT_TYPES = [
   common.SubjectType.USER,
   common.SubjectType.CHANNEL,
@@ -40,4 +40,5 @@ export const SUBJECT_TYPES = [
   common.SubjectType.NEWS_ARTICLE,
   common.SubjectType.REMOTE_ACCOUNT,
   common.SubjectType.UPLOAD,
+  common.SubjectType.BIRTHDATE_REQUEST,
 ] as const;

@@ -49,157 +49,157 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 
 **Find (search)**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
-| met in person | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
-| friend of a friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
-| follower | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
+| met in person | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
+| follower | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Suggest as a friend**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
-| met in person | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
-| friend of a friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
-| follower | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
+| met in person | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` | `discoverable_to` |
+| follower | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Match from contacts**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny |
-| met in person | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny |
-| friend of a friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny |
-| follower | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny |
+| met in person | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny |
+| follower | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | `discoverable_to` = everyone | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Suggest to follow**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `discoverable_to` = everyone | deny |
-| met in person | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `discoverable_to` = everyone | deny |
-| friend of a friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `discoverable_to` = everyone | deny |
-| follower | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `discoverable_to` = everyone | deny |
-| stranger | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `discoverable_to` = everyone | deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `discoverable_to` = everyone | deny | deny |
+| met in person | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `discoverable_to` = everyone | deny | deny |
+| friend of a friend | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `discoverable_to` = everyone | deny | deny |
+| follower | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `discoverable_to` = everyone | deny | deny |
+| stranger | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `discoverable_to` = everyone; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `discoverable_to` = everyone | deny | deny |
 
 **Friend request**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | allow | allow | allow | allow |
-| friend of a friend | `friend_requests_from` | `friend_requests_from` | `friend_requests_from` | `friend_requests_from` |
-| follower | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny | `friend_requests_from` | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny | `friend_requests_from` | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow | allow |
+| met in person | allow | allow | allow | allow | allow |
+| friend of a friend | `friend_requests_from` | `friend_requests_from` | `friend_requests_from` | `friend_requests_from` | `friend_requests_from` |
+| follower | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | `friend_requests_from` | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | `friend_requests_from` | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `friend_requests_from`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Nearby discovery and bumps**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `nearby_discoverable` | deny |
-| friend of a friend | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `nearby_discoverable` | deny |
-| follower | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `nearby_discoverable` | deny |
-| stranger | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `nearby_discoverable` | deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `nearby_discoverable` | deny | deny |
+| friend of a friend | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `nearby_discoverable` | deny | deny |
+| follower | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `nearby_discoverable` | deny | deny |
+| stranger | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `nearby_discoverable`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `nearby_discoverable` | deny | deny |
 
 **Direct message, direct note**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` |
-| met in person | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny |
-| friend of a friend | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` |
-| follower | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` |
+| met in person | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` | `direct_messages_from` |
+| follower | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `direct_messages_from` | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `direct_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Call**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `calls_from` | `calls_from` | `calls_from` | `calls_from` |
-| met in person | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny |
-| friend of a friend | `calls_from` | `calls_from` | `calls_from` | `calls_from` |
-| follower | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `calls_from` | `calls_from` | `calls_from` | `calls_from` | `calls_from` |
+| met in person | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | `calls_from` | `calls_from` | `calls_from` | `calls_from` | `calls_from` |
+| follower | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | `calls_from` | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `calls_from`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **See footprints**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `footprints_visible_to` | `footprints_visible_to` | `footprints_visible_to` | `footprints_visible_to` |
-| met in person | deny | deny | `footprints_visible_to` | deny |
-| friend of a friend | deny | deny | `footprints_visible_to` | deny |
-| follower | deny | deny | `footprints_visible_to` | deny |
-| stranger | deny | deny | `footprints_visible_to` | deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `footprints_visible_to` | `footprints_visible_to` | `footprints_visible_to` | `footprints_visible_to` | `footprints_visible_to` |
+| met in person | deny | deny | `footprints_visible_to` | deny | deny |
+| friend of a friend | deny | deny | `footprints_visible_to` | deny | deny |
+| follower | deny | deny | `footprints_visible_to` | deny | deny |
+| stranger | deny | deny | `footprints_visible_to` | deny | deny |
 
 **Question box**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| friend of a friend | allow | allow | allow | allow |
-| follower | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | allow | allow | allow | allow | allow |
+| follower | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Mention**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| friend of a friend | allow | allow | allow | allow |
-| follower | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: allow; actor 18+, unknown: deny | actor 13–15, 16–17: allow; actor 18+, unknown: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | allow | allow | allow | allow | allow |
+| follower | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | allow | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: allow; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Follow, follow request**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
-| met in person | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
-| friend of a friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
-| follower | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
+| met in person | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | `follows_from` | `follows_from` | `follows_from` | `follows_from` | `follows_from` |
+| follower | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | `follows_from` | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `follows_from`; actor 18+, unknown, 16–17 or 18+: deny |
 
 **Join a group by invite (the target is a member)**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | allow | allow | allow | allow |
-| met in person | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
-| friend of a friend | allow | allow | allow | allow |
-| follower | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
-| stranger | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | allow | allow | allow | allow | allow |
+| met in person | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `group_joins_from` | deny | deny |
+| friend of a friend | allow | allow | allow | allow | allow |
+| follower | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `group_joins_from` | deny | deny |
+| stranger | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17, unknown, 16–17 or 18+: deny; actor 18+: `group_joins_from` | deny | deny |
 
 **Turn on disappearing messages (the target is in the conversation)**
 
-| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
-|---|---|---|---|---|
-| self | allow | allow | allow | allow |
-| friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
-| met in person | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
-| friend of a friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
-| follower | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
-| stranger | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown | target 16–17 or 18+ |
+|---|---|---|---|---|---|
+| self | allow | allow | allow | allow | allow |
+| friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| met in person | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| friend of a friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| follower | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
+| stranger | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown, 16–17 or 18+: deny |
 
 <!-- reach-table:end -->
 
@@ -347,7 +347,7 @@ is an entity the transaction creates.
 | `geo.recap.deleted`, `geo.where.withdrawn` | `user` | the owner's `Where`s, deleted or changed (a recap with its trip) |
 | `identity.export.ready` | `export` | the export |
 | `identity.profile.updated` | `user` | the account's `profile_extras` |
-| `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
+| `identity.birthdate.asked`, `identity.user.banned`, `identity.user.birthdate_given`, `identity.user.created`, `identity.user.deleted`, `identity.user.deletion_requested`, `identity.user.email_verified`, `identity.user.privacy_changed`, `identity.user.recovery_codes_revoked`, `identity.user.status_changed`, `identity.user.unbanned`, `identity.user.updated` | `user` | the account; `updated` after a change of the profile's extras: its `profile_extras` only |
 | `live.clip.deleted`, `live.clip.ready` | `clip` | the clip |
 | `live.gift.sent` | `gift` | the gift |
 | `live.owner.suspended` | `user` | the streams of the account |

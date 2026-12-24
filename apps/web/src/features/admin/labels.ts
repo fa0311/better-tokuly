@@ -30,6 +30,7 @@ const ACTION_TONES: Partial<Record<admin.ModerationActionKind, Tone>> = {
   [admin.ModerationActionKind.SUSPEND]: "danger",
   [admin.ModerationActionKind.BAN]: "danger",
   [admin.ModerationActionKind.UNSUSPEND]: "good",
+  [admin.ModerationActionKind.CHANGE_BIRTHDATE]: "good",
 };
 
 export const actionTone = (value: admin.ModerationActionKind): Tone =>

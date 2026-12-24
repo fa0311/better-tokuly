@@ -4,15 +4,15 @@ import { graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { NotebookPen } from "lucide-react-native";
+import { ChevronRight, NotebookPen } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { Page, Row, Section } from "#/components/page";
-import { TextField } from "#/components/text-field";
+import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
@@ -313,7 +313,9 @@ function ProfileForm({ me }: { me: identity.Me }) {
           defaultValue: t("settings:profile.handle.reasons.INVALID_FORMAT"),
         })
       : errorFor("handle");
-  const birthdate = me.birthdate ? new Date(`${me.birthdate}T00:00:00`) : undefined;
+  const birthdateText = me.birthdate
+    ? new Date(`${me.birthdate}T00:00:00`).toLocaleDateString(i18n.language, { dateStyle: "long" })
+    : "";
 
   return (
     <Section title={t("settings:profile.about.title")}>
@@ -374,14 +376,23 @@ function ProfileForm({ me }: { me: identity.Me }) {
           editable={!profile.isPending}
           onChangeText={setSchoolDraft}
         />
-        {birthdate && (
-          <TextField
+        {birthdateText && (
+          <Field
             label={t("settings:profile.birthdate.label")}
             hint={t("settings:profile.birthdate.hint")}
-            value={birthdate.toLocaleDateString(i18n.language, { dateStyle: "long" })}
-            editable={false}
-            style={{ color: colors["ink-soft"] }}
-          />
+          >
+            <Pressable
+              testID="profile-birthdate"
+              accessibilityRole="link"
+              accessibilityLabel={t("settings:birthdate.change.title")}
+              accessibilityValue={{ text: birthdateText }}
+              onPress={() => router.push("/settings/birthdate")}
+              className="min-h-12 flex-row items-center gap-3 rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
+            >
+              <Text className="flex-1 text-base text-ink">{birthdateText}</Text>
+              <ChevronRight size={18} color={colors["ink-faint"]} />
+            </Pressable>
+          </Field>
         )}
         <Button
           testID="profile-save"

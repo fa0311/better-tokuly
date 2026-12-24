@@ -12,7 +12,9 @@ import { ActionDialog, type ActionTexts } from "../ui/action-dialog";
 import { FilterSelect } from "../ui/filters";
 
 /** Accounts are suspended, not taken down, so they are not offered here. */
-const REMOVABLE_TYPES = SUBJECT_TYPES.filter((type) => type !== common.SubjectType.USER);
+const REMOVABLE_TYPES = SUBJECT_TYPES.filter(
+  (type) => type !== common.SubjectType.USER && type !== common.SubjectType.BIRTHDATE_REQUEST,
+);
 
 /**
  * Takes a piece of content down by reference, without a report: the tool for

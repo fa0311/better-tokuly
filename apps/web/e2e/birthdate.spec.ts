@@ -1,9 +1,19 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { sql } from "./database";
-import { type Account, createAccount, expect, PASSWORD, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  adminAccount,
+  createAccount,
+  expect,
+  PASSWORD,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // The two screens a minor may meet first: the question for the birthdate, asked of an account
 // made before sign-up asked for one, and the page an account under 13 sees in place of the app.
+// And the page of the settings where the date is corrected, or a change is asked for.
 
 const ACCOUNT = "tokuly.identity.v1.AccountService";
 
@@ -107,4 +117,110 @@ test("an answer under 13 shows the too-young page, every page leads back to it, 
   // Still nothing else to reach.
   await page.goto("/chat");
   await expect(gate).toBeVisible();
+});
+
+/** Writes `birthdate` into the form of the settings page and opens what follows from it. */
+async function look(page: Page, birthdate: string) {
+  await page.getByLabel("正しい生年月日").fill(birthdate);
+  await page.getByRole("button", { name: "どうなるか見る" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByTestId("birthdate-effects")).toBeVisible();
+  return dialog;
+}
+
+test("a person corrects their birthdate once, after reading what it does", async ({
+  page,
+  request,
+}) => {
+  const account = await createAccount(request, "typo", { birthdate: "2000-04-02" });
+  await signInAs(page, account);
+  await page.goto("/settings/profile");
+  await page.getByRole("link", { name: "生年月日" }).click();
+  await expect(page).toHaveURL(/\/settings\/birthdate$/);
+  await expect(page.getByTestId("birthdate-on-record")).toHaveText("2000年4月2日");
+
+  const dialog = await look(page, "2001-04-02");
+  await expect(dialog).toContainText("自分で直せるのはこの1回だけ");
+  await dialog.getByRole("button", { name: "キャンセル" }).click();
+  await expect(dialog).toBeHidden();
+  expect((await getMe(request, account)).birthdate).toBe("2000-04-02");
+
+  await (await look(page, "2001-04-02")).getByRole("button", { name: "変える" }).click();
+  await expect(page.getByTestId("birthdate-on-record")).toHaveText("2001年4月2日");
+  await expect(page.getByText("自分で直せる回数はもう使ったよ")).toBeVisible();
+  expect((await getMe(request, account)).birthdate).toBe("2001-04-02");
+
+  // The next one is asked for, however small it is.
+  const next = await look(page, "2002-04-02");
+  await expect(next.getByRole("button", { name: "運営にお願いする" })).toBeDisabled();
+});
+
+test("a change across 18 waits with the minor's limits until a moderator decides", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const account = await createAccount(request, "grownup", { birthdate: "2000-04-02" });
+  await signInAs(page, account);
+  await page.goto("/settings/birthdate");
+  const dialog = await look(page, yearsAgo(15));
+  await expect(dialog).toContainText("18歳未満を守る制限がすぐにかかるよ");
+  await dialog.getByLabel("変えたい理由").fill("ほんとうは15歳です");
+  await dialog.getByRole("button", { name: "運営にお願いする" }).click();
+  await expect(page.getByTestId("birthdate-waiting")).toContainText("ほんとうは15歳です");
+  await expect(page.getByTestId("birthdate-on-record")).toHaveText("2000年4月2日");
+  const minor = async () =>
+    (await rpc<{ me: { minor?: boolean } }>(request, `${ACCOUNT}/GetMe`, {}, account)).me.minor;
+  expect(await minor()).toBe(true);
+
+  const admin = await adminAccount(request);
+  let caseId = "";
+  await expect(async () => {
+    const { cases = [] } = await rpc<{ cases?: { id: string }[] }>(
+      request,
+      "tokuly.admin.v1.ModerationService/ListCases",
+      { ownerId: account.userId },
+      admin,
+    );
+    expect(cases).toHaveLength(1);
+    caseId = cases[0]?.id ?? "";
+  }).toPass({ timeout: 20_000 });
+  const staff = await (await browser.newContext({ locale: "ja-JP" })).newPage();
+  await signInAs(staff, admin);
+  await staff.goto(`/admin/moderation/${caseId}`);
+  await expect(staff.getByText("生年月日の変更のお願い").first()).toBeVisible();
+  await staff.getByRole("button", { name: "記録を表示" }).click();
+  await expect(staff.getByTestId("birthdate-record")).toContainText("2000-04-02");
+  await expect(staff.getByTestId("birthdate-record")).toContainText("ほんとうは15歳です");
+  await staff.getByRole("radio", { name: /生年月日を変更/ }).click();
+  await staff.getByRole("button", { name: "この内容で解決する" }).click();
+  await staff.getByRole("dialog").getByRole("button", { name: "解決する" }).click();
+  await expect(staff.getByRole("button", { name: "ケースを再オープン" })).toHaveCount(0);
+  await expect
+    .poll(async () => (await getMe(request, account)).birthdate, { timeout: 10_000 })
+    .toBe(yearsAgo(15));
+  await staff.context().close();
+
+  await page.reload();
+  await expect(page.getByTestId("birthdate-waiting")).toHaveCount(0);
+  await expect(page.getByLabel("正しい生年月日")).toBeVisible();
+});
+
+test("an account held as too young can ask for the date it meant", async ({ page, request }) => {
+  const account = await accountWithoutBirthdate(request, "mistyped");
+  await signInAs(page, account);
+  await page.goto("/me");
+  await answer(page, yearsAgo(8));
+  await page
+    .getByTestId("too-young")
+    .getByRole("button", { name: "生年月日がまちがっているとき" })
+    .click();
+  const dialog = await look(page, "1998-04-02");
+  await dialog.getByLabel("変えたい理由").fill("年を打ちまちがえた");
+  await dialog.getByRole("button", { name: "運営にお願いする" }).click();
+  await expect(page.getByTestId("birthdate-waiting")).toBeVisible();
+  // Nothing opens before the answer.
+  expect((await getMe(request, account)).tooYoung).toBe(true);
+  await page.getByRole("button", { name: "もどる" }).click();
+  await expect(page.getByTestId("too-young")).toBeVisible();
 });

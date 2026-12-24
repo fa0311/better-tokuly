@@ -37,6 +37,7 @@ const ACTIONS: Record<string, string[]> = {
     "case.note_added",
     "case.resolved",
     "case.reopened",
+    "case.birthdate_viewed",
   ],
   "content.": ["content.removed"],
   "user.": [

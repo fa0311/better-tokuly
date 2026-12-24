@@ -31,7 +31,7 @@ pub async fn start_with(cfg: AdminConfig) -> (TestApp, Admin) {
     let mut slot = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let admin = Admin::new(core.clone(), identity.clone(), cfg).expect("admin config");
-        let router = admin.register(router);
+        let router = admin.register(identity.register(router));
         slot = Some(admin);
         router
     })

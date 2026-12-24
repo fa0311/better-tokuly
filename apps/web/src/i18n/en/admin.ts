@@ -186,6 +186,25 @@ export default {
     },
   },
   moderation: {
+    birthdate: {
+      title: "Record of the date of birth",
+      lead: "Every change so far, with what the person wrote. Looking is written to the audit log.",
+      open: "Show the record",
+      empty: "Nothing was changed.",
+      untitled: "Request to change a date of birth",
+      none: "none",
+      decided: "Decided {{at}}",
+      keep: "Keep the date",
+      hints: {
+        CHANGE_BIRTHDATE:
+          "Puts the date the person asked for on the account. Settings stay as they are until the person changes them.",
+        DISMISS:
+          "The date on the account stays. The limits that applied meanwhile end, and the person cannot ask again for 30 days.",
+      },
+      reason: "Why not (optional)",
+      reasonHint: "Goes into the notice to the person as written.",
+      told: "Only the person hears the outcome (the notice holds no date)",
+    },
     profileBook: {
       title: "Profile book (what others can see)",
       lead: "Every field and card that reaches anybody (friends-only included), with its audience; not what the owner keeps to themself. Looking is written to the audit log.",
@@ -863,6 +882,7 @@ export default {
         note_added: "Note added",
         resolved: "Case resolved",
         reopened: "Case reopened",
+        birthdate_viewed: "Date of birth record viewed",
       },
       content: { removed: "Content taken down" },
       user: {
@@ -1007,6 +1027,7 @@ export default {
       SUSPEND: "Suspend",
       BAN: "Ban permanently",
       UNSUSPEND: "Lift suspension",
+      CHANGE_BIRTHDATE: "Change the date of birth",
     },
     subjectType: {
       UNSPECIFIED: "Unknown",
@@ -1028,6 +1049,20 @@ export default {
       NEWS_ARTICLE: "News article",
       REMOTE_ACCOUNT: "Account on another server",
       UPLOAD: "Uploaded file",
+      BIRTHDATE_REQUEST: "Change of a date of birth",
+    },
+    birthdateState: {
+      UNSPECIFIED: "Unknown",
+      DONE: "Done",
+      WAITING: "Waiting",
+      REFUSED: "Not changed",
+    },
+    birthdateOrigin: {
+      UNSPECIFIED: "Unknown",
+      FIRST: "First answer",
+      CORRECTION: "Corrected by the person",
+      REQUEST: "Asked for by the person",
+      MODERATOR: "Corrected by staff",
     },
     accountState: {
       UNSPECIFIED: "Unknown",

@@ -1,6 +1,6 @@
 //! Who sees a birthday.
 //!
-//! The birthday is the account's (`users.birthdate`, given at sign-up for
+//! The birthday is the account's (`users.birthdate_shown`, given at sign-up for
 //! the minimum-age check). Whether anyone else sees it is a privacy setting
 //! (`PrivacySettings.birthday_visible_to` / `birthday_show_year`): nobody
 //! (the default), friends or everyone, the month and day or the full date.
@@ -44,10 +44,13 @@ pub fn audience_of(privacy: &PrivacySettings) -> Audience {
     }
 }
 
-/// The birthday of one owner as a viewer of the given closeness sees it.
+/// The birthday of one owner as a viewer of the given closeness sees it:
+/// `birthdate` is the one shown (`users.birthdate_shown`), `limits_by` the one
+/// the rule for the year goes by (`users.birthdate`).
 pub fn share(
     user_id: Uuid,
     birthdate: NaiveDate,
+    limits_by: NaiveDate,
     privacy: &PrivacySettings,
     closeness: Closeness,
 ) -> Option<SharedBirthday> {
@@ -60,7 +63,7 @@ pub fn share(
         return None;
     }
     // The rule of `check_year_rule` again, for what is stored regardless.
-    let year_allowed = check_year_rule(privacy, Some(birthdate), Utc::now().date_naive()).is_ok();
+    let year_allowed = check_year_rule(privacy, Some(limits_by), Utc::now().date_naive()).is_ok();
     let year =
         (closeness == Closeness::Owner || (privacy.birthday_show_year && year_allowed)).then(|| birthdate.year());
     Some(SharedBirthday { user_id, month: birthdate.month(), day: birthdate.day(), year })
@@ -79,8 +82,8 @@ pub async fn shared_birthdays(
     if owners.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, NaiveDate, serde_json::Value)> = sqlx::query_as(
-        "SELECT id, birthdate, privacy FROM users
+    let rows: Vec<(Uuid, NaiveDate, NaiveDate, serde_json::Value)> = sqlx::query_as(
+        "SELECT id, birthdate_shown, birthdate, privacy FROM users
          WHERE id = ANY($1) AND birthdate IS NOT NULL AND deleted_at IS NULL AND banned_at IS NULL",
     )
     .bind(owners)
@@ -88,8 +91,8 @@ pub async fn shared_birthdays(
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, birthdate, privacy)| {
-            share(id, birthdate, &settings::privacy_from_json(&privacy), closeness(id)).map(|b| (id, b))
+        .filter_map(|(id, birthdate, limits_by, privacy)| {
+            share(id, birthdate, limits_by, &settings::privacy_from_json(&privacy), closeness(id)).map(|b| (id, b))
         })
         .collect())
 }
@@ -180,18 +183,18 @@ mod tests {
         let id = Uuid::now_v7();
         let date = NaiveDate::from_ymd_opt(2008, 7, 7).unwrap();
         let friends = privacy(Audience::AUDIENCE_FRIENDS, false);
-        assert_eq!(share(id, date, &friends, Closeness::Other), None);
-        assert_eq!(share(id, date, &friends, Closeness::Friend).unwrap().year, None);
-        assert_eq!(share(id, date, &friends, Closeness::Owner).unwrap().year, Some(2008));
+        assert_eq!(share(id, date, date, &friends, Closeness::Other), None);
+        assert_eq!(share(id, date, date, &friends, Closeness::Friend).unwrap().year, None);
+        assert_eq!(share(id, date, date, &friends, Closeness::Owner).unwrap().year, Some(2008));
         let everyone = privacy(Audience::AUDIENCE_EVERYONE, true);
-        let seen = share(id, date, &everyone, Closeness::Other).unwrap();
+        let seen = share(id, date, date, &everyone, Closeness::Other).unwrap();
         assert_eq!((seen.month, seen.day, seen.year), (7, 7, Some(2008)));
         // Never set, or set to something that is not offered, is nobody.
         let unset =
             PrivacySettings { birthday_visible_to: Audience::AUDIENCE_UNSPECIFIED.into(), ..Default::default() };
-        assert_eq!(share(id, date, &unset, Closeness::Friend), None);
+        assert_eq!(share(id, date, date, &unset, Closeness::Friend), None);
         let fof = privacy(Audience::AUDIENCE_FRIENDS_OF_FRIENDS, false);
-        assert_eq!(share(id, date, &fof, Closeness::Friend), None);
+        assert_eq!(share(id, date, date, &fof, Closeness::Friend), None);
     }
 
     /// Whatever is stored (a save that raced `SetBirthdate`, settings from
@@ -204,12 +207,12 @@ mod tests {
         let fifteen = today.checked_sub_months(chrono::Months::new(12 * 15)).unwrap();
         let open = privacy(Audience::AUDIENCE_EVERYONE, true);
         for closeness in [Closeness::Other, Closeness::Friend] {
-            let seen = share(id, fifteen, &open, closeness).unwrap();
+            let seen = share(id, fifteen, fifteen, &open, closeness).unwrap();
             assert_eq!((seen.month, seen.day, seen.year), (fifteen.month(), fifteen.day(), None));
         }
-        assert_eq!(share(id, fifteen, &open, Closeness::Owner).unwrap().year, Some(fifteen.year()));
+        assert_eq!(share(id, fifteen, fifteen, &open, Closeness::Owner).unwrap().year, Some(fifteen.year()));
         let friends = privacy(Audience::AUDIENCE_FRIENDS, true);
-        assert_eq!(share(id, fifteen, &friends, Closeness::Friend).unwrap().year, Some(fifteen.year()));
+        assert_eq!(share(id, fifteen, fifteen, &friends, Closeness::Friend).unwrap().year, Some(fifteen.year()));
     }
 
     #[test]

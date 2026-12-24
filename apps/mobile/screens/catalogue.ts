@@ -604,6 +604,7 @@ export const APP_SCREENS: Record<string, Entry> = {
     ),
     "(app)/settings/totp.tsx": owner(undefined, { secure: true }),
     "(app)/(pages)/settings/privacy.tsx": owner("_app/settings.privacy.index.tsx"),
+    "(app)/(pages)/settings/birthdate.tsx": owner("_app/settings.birthdate.tsx"),
     "(app)/(pages)/settings/blocked.tsx": owner("_app/settings.privacy.blocked.tsx"),
     "(app)/(pages)/settings/follows.tsx": owner("_app/settings.follows.tsx"),
     "(app)/(pages)/settings/chat-ai.tsx": owner("_app/settings.chat-ai.tsx"),

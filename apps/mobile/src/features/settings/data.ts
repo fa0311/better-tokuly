@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type Api, create, identity, social } from "@tokuly/api";
+import { birthdateKey } from "@tokuly/core/session";
 import {
   type SettingsChange,
   type SettingsGroup,
@@ -23,6 +24,7 @@ const accountService = (from: Api) => from.service(identity.AccountService);
 
 export const settingsKeys = {
   settings: ["identity", "settings"] as const,
+  birthdate: birthdateKey,
   blocked: ["social", "blocked"] as const,
 };
 
@@ -68,6 +70,15 @@ export async function unblockUser(query: QueryClient, userId: string): Promise<b
   );
   await query.invalidateQueries({ queryKey: ["social"] });
   return true;
+}
+
+/** The date on record, what waits, and what may still be changed. */
+export function useBirthdate() {
+  return useQuery({
+    queryKey: settingsKeys.birthdate,
+    queryFn: async () =>
+      (await accountService(api()).getBirthdate({})).state ?? create(identity.BirthdateStateSchema),
+  });
 }
 
 /** The account's privacy and appearance settings. */

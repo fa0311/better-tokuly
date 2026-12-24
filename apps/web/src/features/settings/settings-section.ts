@@ -28,6 +28,7 @@ export default [
     id: "security",
     to: "/settings/security",
   },
+  { id: "birthdate", to: "/settings/birthdate", unlisted: true },
   { id: "security-log", to: "/settings/security/log", unlisted: true },
   { id: "device-login", to: "/settings/security/device", unlisted: true },
   { id: "blocked", to: "/settings/privacy/blocked", unlisted: true },

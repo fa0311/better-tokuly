@@ -292,7 +292,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   system message; a group nobody is left in is deleted and its uploads released.
 - `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
 - `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose; turns disappearing
-  messages off where they could not be turned on any more.
+  messages off where they could not be turned on any more. An adult who turned out to be a minor: declines the message
+  requests of unknown adults that still wait, as the person would; conversations they accepted go on.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `chat.member.joined` — turns disappearing messages off where the new member does not allow them (see Behaviour).

@@ -596,13 +596,34 @@ service AccountService {
   // Errors: SETTINGS_INVALID, BIRTHDAY_YEAR_RESTRICTED.
   rpc UpdateSettings(UpdateSettingsRequest) returns (UpdateSettingsResponse);
   // Gives the birthdate of an account that has none (clients ask when
-  // `Me.birthdate` is empty). It cannot be changed afterwards. An account
+  // `Me.birthdate` is empty); ChangeBirthdate changes it afterwards. An account
   // under 18 then gets the privacy defaults of minors, as at sign-up. Under
   // the minimum age the account is too young (`Me.too_young`): from
   // its next request on every session of it reaches what a too-young
   // account may.
   // Errors: BIRTHDATE_INVALID, BIRTHDATE_ALREADY_SET.
   rpc SetBirthdate(SetBirthdateRequest) returns (SetBirthdateResponse);
+  // The birthdate on record and what the caller may do about it. Reachable
+  // while too young.
+  rpc GetBirthdate(GetBirthdateRequest) returns (GetBirthdateResponse);
+  // What ChangeBirthdate would do with a date, for the caller to read before
+  // they confirm. Changes nothing. Reachable while too young.
+  // Errors: as ChangeBirthdate, except BIRTHDATE_REASON_REQUIRED and
+  // RATE_LIMITED.
+  rpc PreviewBirthdateChange(PreviewBirthdateChangeRequest) returns (PreviewBirthdateChangeResponse);
+  // Changes a birthdate given before. The caller corrects it themselves once,
+  // and only when neither the minimum age, 16 nor 18 lies between the two
+  // ages; anything else a moderator decides. While that waits, the stricter
+  // of the two ages applies everywhere, and the birthday shown stays the one
+  // on record. An account whose limits become those of a minor gets the
+  // privacy defaults of minors at once; one that becomes an adult's keeps its
+  // settings. Nobody else is told. Reachable while too young.
+  // Errors: BIRTHDATE_INVALID, BIRTHDATE_UNCHANGED, BIRTHDATE_NOT_SET (use
+  // SetBirthdate), BIRTHDATE_REASON_REQUIRED (a moderator has to decide and
+  // `reason` is empty), BIRTHDATE_REQUEST_WAITING, BIRTHDATE_REQUEST_TOO_SOON
+  // (before `BirthdateState.next_request_at`), BOT_HAS_NO_BIRTHDATE,
+  // RATE_LIMITED.
+  rpc ChangeBirthdate(ChangeBirthdateRequest) returns (ChangeBirthdateResponse);
 
   // Sets a new password and signs the other sessions out.
   // Errors: INVALID_CREDENTIALS (wrong `current_password`), PASSWORD_TOO_WEAK.
@@ -712,6 +733,9 @@ message Me {
   // Set while the account is scheduled for deletion.
   google.protobuf.Timestamp deletion_scheduled_at = 11;
   Status status = 12;
+  // The date on record, YYYY-MM-DD; empty when none was given. While a change
+  // waits for a moderator the limits (`minor`, `too_young`) may go by the other
+  // date (`AccountService.GetBirthdate`).
   string birthdate = 13;
   // Feature flags evaluated for this user (name -> enabled).
   map<string, bool> features = 14;
@@ -735,7 +759,8 @@ message Me {
   bool public_posting_limited = 25;
   // Under the minimum age (13 by default) by the birthdate given: the
   // account cannot use the app until that birthday. Its sessions reach the
-  // AuthService, GetMe, RequestAccountDeletion and CancelAccountDeletion
+  // AuthService, GetMe, GetBirthdate, PreviewBirthdateChange,
+  // ChangeBirthdate, RequestAccountDeletion and CancelAccountDeletion
   // only; everything else answers PERMISSION_DENIED with ACCOUNT_TOO_YOUNG.
   bool too_young = 22;
   // When a too-young account is let in (midnight of that birthday in the
@@ -1225,6 +1250,84 @@ message SetBirthdateResponse {
   Me me = 1;
   // With the defaults of the age group applied.
   Settings settings = 2;
+}
+
+// The caller's birthdate and what they may do about it.
+message BirthdateState {
+  // YYYY-MM-DD, on record; empty when none was given (SetBirthdate gives one).
+  string birthdate = 1;
+  // The caller may still correct it themselves, once, as far as no age limit
+  // turns with it.
+  bool correction_left = 2;
+  // The change that waits for a moderator, if one does.
+  WaitingBirthdate waiting = 3;
+  // After a refusal: when the caller may ask again. Unset when they may.
+  google.protobuf.Timestamp next_request_at = 4;
+}
+
+message WaitingBirthdate {
+  // YYYY-MM-DD, as asked for.
+  string birthdate = 1;
+  // The caller's own words.
+  string reason = 2;
+  google.protobuf.Timestamp asked_at = 3;
+}
+
+// What becomes of a change of the birthdate.
+enum BirthdateChangeRoute {
+  BIRTHDATE_CHANGE_ROUTE_UNSPECIFIED = 0;
+  // Done at once: the caller's one own correction.
+  BIRTHDATE_CHANGE_ROUTE_CORRECTION = 1;
+  // It waits for a moderator.
+  BIRTHDATE_CHANGE_ROUTE_REQUEST = 2;
+}
+
+// The limits that begin at once with a change, also while it waits.
+enum BirthdateLimits {
+  // None that do not apply already.
+  BIRTHDATE_LIMITS_UNSPECIFIED = 0;
+  // Those of a minor.
+  BIRTHDATE_LIMITS_UNDER_18 = 1;
+  // Those of a minor under 16: nothing is public.
+  BIRTHDATE_LIMITS_UNDER_16 = 2;
+  // The account cannot be used (`Me.too_young`).
+  BIRTHDATE_LIMITS_TOO_YOUNG = 3;
+}
+
+message GetBirthdateRequest {}
+
+message GetBirthdateResponse {
+  BirthdateState state = 1;
+}
+
+message PreviewBirthdateChangeRequest {
+  // YYYY-MM-DD.
+  string birthdate = 1;
+}
+
+message PreviewBirthdateChangeResponse {
+  BirthdateChangeRoute route = 1;
+  BirthdateLimits limits = 2;
+}
+
+message ChangeBirthdateRequest {
+  // YYYY-MM-DD.
+  string birthdate = 1;
+  // Why the date on record is wrong, for the moderator who decides. Required
+  // when the route is BIRTHDATE_CHANGE_ROUTE_REQUEST; not kept otherwise.
+  string reason = 2 [
+    (buf.validate.field).string.max_len = 500,
+    (tokuly.common.v1.reason) = "BIRTHDATE_REASON_TOO_LONG"
+  ];
+}
+
+message ChangeBirthdateResponse {
+  // What became of it.
+  BirthdateChangeRoute route = 1;
+  BirthdateState state = 2;
+  Me me = 3;
+  // With the defaults of the age group applied.
+  Settings settings = 4;
 }
 
 // Password changes, new passkeys and turning TOTP on or off are also told to

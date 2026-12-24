@@ -57,16 +57,13 @@ beside rotating refresh tokens.
   settings, adults only as friends of friends. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
-  next sign-in and counts as a minor until it answers. The answer is given once; a moderator corrects it
-  (`UserAdminService.SetUserBirthdate`, `Identity::correct_birthdate_on`): the limits of the new age at once, a
-  minor's defaults as if it had answered so that day, too young under the minimum age. A correction to an adult's
-  age changes no setting, in no domain: unlike the person's own answer it opens nothing (sharing the position, the
-  place on a moment). From too young to old enough the account is let in with
+  next sign-in and counts as a minor until it answers. The answer is given once; how it changes after that is
+  [below](#changing-a-birthdate). From too young to old enough the account is let in with
   its next request ([what a session may do](#what-a-session-may-do)). What it already posted for everyone stays where it is: the indexer and the audiences read at the time of
   reading follow the new age, the rest is the moderator's to remove. A birthdate under the
   minimum age (`TOKULY_MIN_AGE`, 13) makes the account **too young**: it signs
-  in only to read why and to delete itself until its 13th birthday (midnight in
-  the account's time zone), and cannot answer again. Sign-up refuses under 13.
+  in only to read why, to have a wrong date changed and to delete itself until its 13th birthday (midnight in
+  the account's time zone). Sign-up refuses under 13.
   Product-wide minors' rules are in [`docs/product.md`](../product.md#rules).
 - **Access blocks** (`access_blocks`) say who may not sign up and, where a block covers it, not sign in: by network
   (an address, a range; a single IPv6 address means its /64) or by mail domain (the registrable one with its
@@ -182,10 +179,36 @@ beside rotating refresh tokens.
   and not parked. Security log entry `WEB_SIGN_IN_FROM_APP`. The model is in
   `crates/identity/src/handoff.rs`.
 - **`share_posts_on_map`** is one setting for everything posted ([geo](geo.md#where-things-happened)): on for adults,
-  off for minors and without a birthdate, who may turn it on; a birthdate corrected to a minor's turns it off, one given later turns nothing on.
+  off for minors and without a birthdate, who may turn it on; a birthdate changed to a minor's turns it off, one given later turns nothing on.
 - **No activity entries for profile edits**: an activity entry goes to friends
   as a whole, while each field has its own audience. Domains that want to react
   follow `identity.profile.updated` and read the field under its audience.
+
+### Changing a birthdate
+
+One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one transaction with the record and the events.
+
+- **By the person** (`AccountService.GetBirthdate`, `PreviewBirthdateChange`, `ChangeBirthdate`; all three also while
+  too young). `Route` says which way a change goes: a *correction* at once, once per account and not after a
+  moderator's either, when `age::crosses_a_line` finds none of `age::lines` between the two dates (judged by the date in
+  UTC and in the account's time zone); else a *request* with a reason. One request waits at a time
+  (`BIRTHDATE_REQUEST_WAITING`), and after a refusal the next may come 30 days later (`BIRTHDATE_REQUEST_TOO_SOON`).
+  The preview tells what will begin or be narrowed, so the clients can say it before the person confirms.
+- **By a moderator**: a decision on the request (`Identity::decide_birthdate_on`, on the transaction that closes its
+  [case](admin.md#behaviour)), or of their own accord (`UserAdminService.SetUserBirthdate`,
+  `Identity::correct_birthdate_on`; not while a request waits, which is to be decided instead).
+- **While a request waits** `users.birthdate`, which every limit reads, holds the later (younger) of the two dates, so
+  a query that knows nothing of requests is as strict as either asks for. `birthdate_on_record` and `birthdate_asked`
+  hold the two. Being younger is no way in either: what minors may do because the other is a minor too goes by
+  `birthdate_oldest`. The birthday others see is `birthdate_shown`, the one on record.
+- **What follows**: the limits of the new age at once, too young under the minimum age. Who counted as an adult, or
+  moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
+  narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
+  (sharing the position, the place on a moment). A refused request brings no setting or follow back.
+- **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
+  note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
+  (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry
+  carries a date.
 
 ## For other domains
 
@@ -197,12 +220,15 @@ beside rotating refresh tokens.
   events below say which group), limits by the age today: `is_minor(core, id)`,
   `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
   `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
-  `band`, `AgeBand::on`. No birthdate counts as a minor, a bot goes by its
+  `band`, `AgeBand::on`; `TeenOrAdult` is somebody a change waits for that would
+  take them across 18: limited as a minor, and no minor to other minors.
+  `lines(min_age)` names every age the rules turn at. No birthdate counts as a minor, a bot goes by its
   owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Person-to-person decisions do not
   read these: they ask `tokuly_social::reach`. Strangers put in
   touch by position or school meet within their `AgeGroup` only:
-  `age_group`, `age_groups_among` (accounts without a birthdate left out),
-  `adult_if_born_by(today)` for a query. Too young: `too_young_on`,
+  `age_group`, `age_groups_among` (accounts without a birthdate, or with a change waiting across 18, left out),
+  `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`, "is a minor like them" with
+  `users.birthdate_oldest`, and what is shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
   an account without a session; its sessions reach
   `tokuly_core::auth::reachable_while_too_young` only. An unconfirmed address:
@@ -212,8 +238,8 @@ beside rotating refresh tokens.
   Both holds are looked up with every request
   ([what a session may do](#what-a-session-may-do)).
 - **Answers a person gave** (`answers`): a domain that keeps a consent asks `Identity::answers_of(ids)` before it acts
-  on one. `counts(answered_at)`: not given while under the minimum age, by the birthdate stored now or by one a
-  correction replaced (`users.answers_void_before`, written with the correction; for corrections from before the column,
+  on one. `counts(answered_at)`: not given while under the minimum age, by the birthdate stored now or by one that
+  was replaced (`users.answers_void_before`, written with the change; for corrections from before the column,
   migration `1604` took it from the audit log). `in_force()`: it may be used, and
   they may be asked: not while they cannot change it (too young, suspended, held for an unconfirmed address), nor once
   they asked for their account to be deleted, though they can still sign in and cancel that. `may_act()`: they can use
@@ -307,10 +333,14 @@ Emitted:
   minors; `band` the age band that day (absent in older events: go by `minor`
   as 13–15). Carries `handle` and `invite_code`.
 - `identity.user.birthdate_given` — an account without a birthdate gave one
-  (`SetBirthdate`), a moderator corrected the one stored
-  (`Identity::correct_birthdate_on`, any age to any age; `replaces` is the band until then), or, once, an account under 18 gave it before the minors'
+  (`SetBirthdate`), it changed or a change of it began or stopped waiting
+  ([changing a birthdate](#changing-a-birthdate); `replaces` is the band whose limits applied until then, `minor` and
+  `band` go by the stricter date), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
-  person chose otherwise; with `replaces`, open nothing for an adult. Emitted with `identity.user.privacy_changed`.
+  person chose otherwise; with `replaces`, open nothing for an adult, and with `turned_minor()` (an adult until now) end
+  what unknown adults began and your domain stored. Emitted with `identity.user.privacy_changed`.
+- `identity.birthdate.asked` — the person asked for a change that a moderator decides; the moderation console opens
+  the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,
   verified badge, プロフ帳); search rebuilds its document.
 - `identity.profile.updated` — the プロフ帳 changed; `changed` names the groups

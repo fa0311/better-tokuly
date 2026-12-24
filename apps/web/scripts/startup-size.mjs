@@ -105,6 +105,9 @@
  * the cache clean afterwards loads once the page is up. 210.2 kB (209.5 before); the budget is 213 kB.
  * With those the map stood at 1090.0 kB on main, at its budget; reading the friends again when an
  * unknown one's pin comes (#2291) is 65 bytes more. The budget is the next 5 kB: 1095 kB.
+ * Changing a birthdate (#1255) adds 0.8 kB to the root: what the account API says of its three calls,
+ * which the session's own calls are defined beside, and one route. Its screens and rules load when
+ * opened. The root is at 270.2 kB (269.4 on main); its budget is 273 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
