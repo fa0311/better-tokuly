@@ -78,6 +78,8 @@ async fn what_hung_on_other_content_comes_back_with_it() {
     ctx.deliver("subject.deleted", None, deleted.clone()).await;
     let deleted_at = chrono::Utc::now();
     assert!(deleted_at > removed_at);
+    // `event_id_at` is right to the millisecond only, so the reversal is not in the same one.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     ctx.give_back(&takedown).await;
     ctx.deliver_at("subject.deleted", deleted.clone(), deleted_at).await;
     assert_eq!(rows().await, before);
