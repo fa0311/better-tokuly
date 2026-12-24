@@ -23,6 +23,7 @@ import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Fact } from "../parts";
@@ -85,7 +86,7 @@ export function PayoutQueue({
                 <Skeleton key={row} className="h-16" />
               ))}
             </div>
-          ) : query.isError ? (
+          ) : readFailed(query) ? (
             <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
           ) : payouts.length > 0 ? (
             <>

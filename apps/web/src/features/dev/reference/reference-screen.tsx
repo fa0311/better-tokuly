@@ -11,6 +11,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { API_PATH } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { WithWords } from "#/lib/words";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
@@ -115,7 +116,7 @@ function ServiceBrowser({ className }: { className?: string }) {
               <Skeleton className="h-8" />
             </div>
           </Held>
-        ) : services.isError ? (
+        ) : readFailed(services) ? (
           <Notice tone="danger">{errorMessage(services.error, { namespace: "dev" })}</Notice>
         ) : query.trim() ? (
           <SearchResults services={services.data} query={query} />
@@ -288,7 +289,7 @@ export function ReferenceHome() {
         <Held>
           <Skeleton className="h-64" />
         </Held>
-      ) : scopes.isError ? (
+      ) : readFailed(scopes) ? (
         <Notice tone="danger">{errorMessage(scopes.error, { namespace: "dev" })}</Notice>
       ) : (
         <ul className="divide-y-2 divide-line rounded-2xl border-2 border-line">
@@ -334,7 +335,7 @@ export function ReferenceHome() {
         <Held>
           <Skeleton className="h-48" />
         </Held>
-      ) : eventTypes.isError ? (
+      ) : readFailed(eventTypes) ? (
         <Notice tone="danger">{errorMessage(eventTypes.error, { namespace: "dev" })}</Notice>
       ) : (
         <ul className="divide-y-2 divide-line rounded-2xl border-2 border-line">
@@ -376,7 +377,7 @@ export function ReferenceService({ service: name }: { service: string }) {
         <EmptyState
           emoji="🧭"
           title={
-            services.isError
+            services.isLoadingError
               ? errorMessage(services.error, { namespace: "dev" })
               : t("reference.notFound")
           }
@@ -443,7 +444,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
         <Skeleton className="h-96" />
       </Article>
     );
-  if (method.isError || !method.data)
+  if (readFailed(method) || !method.data)
     return (
       <Article wide>
         <EmptyState

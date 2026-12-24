@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleMinus, X } from "lucide-react";
 import { Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { decisionKey } from "../labels";
@@ -56,7 +57,7 @@ export function EvaluatePanel({
             <Skeleton className="h-10" />
             <Skeleton className="h-10" />
           </div>
-        ) : evaluation.isError ? (
+        ) : readFailed(evaluation) ? (
           <div className="border-t-2 border-line">
             <ErrorState error={evaluation.error} onRetry={() => evaluation.refetch()} />
           </div>

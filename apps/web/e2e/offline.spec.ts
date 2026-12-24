@@ -317,31 +317,35 @@ test("a conversation read offline takes the changes in place once the connection
   await expect(list).toContainText("ハチ公のとこにいるね");
 });
 
-test("what was last seen stays when the server answers with errors", async ({
-  page,
-  context,
-  request,
-  me,
-}) => {
-  const { friend, conversationId } = await friendWithNews(request, me, "Mio");
-  await lookAround(page, conversationId, friend);
-  let refused = 0;
-  await context.route("**/api/**", (route) => {
-    refused += 1;
-    return route.fulfill({ status: 503, body: "" });
+for (const unread of [false, true])
+  test(`what was last seen stays when the server answers with errors${unread ? ", also of a conversation known only from the list" : ""}`, async ({
+    page,
+    context,
+    request,
+    me,
+  }) => {
+    const { friend, conversationId } = await friendWithNews(request, me, "Mio");
+    // Left before its own read was answered: its messages are kept, and its row in the list.
+    if (unread)
+      await context.route("**/tokuly.chat.v1.ConversationService/GetConversation", () => {});
+    await lookAround(page, conversationId, friend);
+    let refused = 0;
+    await context.route("**/api/**", (route) => {
+      refused += 1;
+      return route.fulfill({ status: 503, body: "" });
+    });
+    await page.goto(`/chat/${conversationId}`);
+    const list = page.getByTestId("message-list");
+    await expect(list).toContainText("ハチ公のとこにいるね");
+    // Long enough for the reads and their retries to have failed.
+    await page.waitForTimeout(10_000);
+    expect(refused).toBeGreaterThan(3);
+    await expect(list).toContainText("ハチ公のとこにいるね");
+    await context.unroute("**/api/**");
+    await say(request, friend, conversationId, "先にカフェ入ってる");
+    await page.reload();
+    await expect(list).toContainText("先にカフェ入ってる");
   });
-  await page.goto(`/chat/${conversationId}`);
-  const list = page.getByTestId("message-list");
-  await expect(list).toContainText("ハチ公のとこにいるね");
-  // Long enough for the reads and their retries to have failed.
-  await page.waitForTimeout(10_000);
-  expect(refused).toBeGreaterThan(3);
-  await expect(list).toContainText("ハチ公のとこにいるね");
-  await context.unroute("**/api/**");
-  await say(request, friend, conversationId, "先にカフェ入ってる");
-  await page.reload();
-  await expect(list).toContainText("先にカフェ入ってる");
-});
 
 /** Signs the browser in once: a later page load finds what the app itself left. */
 async function signInOnce(page: Page, account: Account) {

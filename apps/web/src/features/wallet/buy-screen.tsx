@@ -46,7 +46,7 @@ export function BuyScreen() {
     queryKey: walletKeys.packages,
     queryFn: () => walletClient().listCoinPackages({}),
   });
-  const { data, isPending, isError, error, refetch } = shop;
+  const { data, isPending, isLoadingError, error, refetch } = shop;
   /** The provider picked by the buyer; the server's first one until they choose. */
   const [chosenProvider, setChosenProvider] = useState<string | null>(null);
   const [buying, setBuying] = useState<{ pkg: wallet.CoinPackage; attempt: number } | null>(null);
@@ -71,7 +71,7 @@ export function BuyScreen() {
             ))}
           </div>
         </Held>
-      ) : isError ? (
+      ) : isLoadingError ? (
         <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
       ) : providers.length === 0 ? (
         <EmptyState emoji="🏪" title={t("shop.closed")} body={t("shop.closedBody")} />

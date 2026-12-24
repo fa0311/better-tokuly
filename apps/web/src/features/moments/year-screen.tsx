@@ -11,6 +11,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { momentClient } from "./api";
@@ -34,7 +35,7 @@ export function MomentYearScreen() {
       staleTime: 60_000,
     })),
   });
-  const failed = months.find((month) => month.isError);
+  const failed = months.find((month) => month.isLoadingError);
   const ready = months.every((month) => month.data !== undefined);
   const loaded = months.flatMap((month) => (month.data ? [month.data] : []));
   const posted = ready ? loaded.reduce((sum, month) => sum + month.postedCount, 0) : undefined;
@@ -78,7 +79,7 @@ export function MomentYearScreen() {
         <LoadFailed
           error={failed.error}
           retry={() => {
-            for (const month of months) if (month.isError) void month.refetch();
+            for (const month of months) if (readFailed(month)) void month.refetch();
           }}
           namespace="moments"
         />

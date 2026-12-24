@@ -92,7 +92,7 @@ export function ShareScreen({ token }: { token: string }) {
     if (expired) void refetch();
   }, [expired, refetch]);
 
-  const over = ended || (share.isError && isNotFound(share.error));
+  const over = ended || isNotFound(share.error);
   if (!over && share.isPending) {
     return (
       <div className="grid h-dvh place-items-center bg-bg">
@@ -100,7 +100,7 @@ export function ShareScreen({ token }: { token: string }) {
       </div>
     );
   }
-  if (!over && share.isError && !share.data) {
+  if (!over && share.isLoadingError) {
     // Not "ended": the page could not ask. Saying the share is over would be a guess.
     return (
       <main className="grid h-dvh place-items-center bg-bg p-6">

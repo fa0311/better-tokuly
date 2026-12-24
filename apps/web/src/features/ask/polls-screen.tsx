@@ -23,6 +23,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { complimentClient } from "./api";
 import { localized } from "./model";
@@ -67,7 +68,7 @@ export function PollsScreen() {
       setCoolingUntil(stillCooling(answer.data, serverNow()));
   };
   const round = query.data;
-  const reason = query.isError ? errorReason(query.error) : undefined;
+  const reason = errorReason(query.error);
 
   const apply = (next: ask.Round | undefined) => {
     if (!next) return;
@@ -103,7 +104,7 @@ export function PollsScreen() {
         </div>
       ) : reason === "NOT_ENOUGH_FRIENDS" ? (
         <Nothing of="praisePolls" />
-      ) : query.isError || !round ? (
+      ) : readFailed(query) || !round ? (
         <EmptyState
           emoji="😴"
           title={t("polls.unavailable")}

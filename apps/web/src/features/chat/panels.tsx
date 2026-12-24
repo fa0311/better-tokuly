@@ -9,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useMediaQuery } from "#/lib/media-query";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -150,7 +151,7 @@ export function SearchPanel({
         <EmptyState emoji="🔎" title={t("search.start")} />
       ) : results.isPending ? (
         <RowsSkeleton />
-      ) : results.isError ? (
+      ) : readFailed(results) ? (
         <p className="px-2 text-sm text-danger">{errorMessage(results.error)}</p>
       ) : messages.length === 0 ? (
         <EmptyState emoji="🫥" title={t("search.empty")} />

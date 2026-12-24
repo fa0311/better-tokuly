@@ -21,6 +21,7 @@ import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { scriptUrl } from "../player/media-url";
@@ -82,7 +83,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
 
       {tracks.isPending ? (
         <Skeleton className="h-20 rounded-card" />
-      ) : tracks.isError ? (
+      ) : readFailed(tracks) ? (
         <LoadFailed error={tracks.error} retry={() => void tracks.refetch()} namespace="video" />
       ) : tracks.data.length === 0 ? (
         <EmptyState

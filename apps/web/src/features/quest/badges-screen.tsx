@@ -17,7 +17,7 @@ import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./
 export function BadgesScreen() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const { data, isPending, isError, refetch } = useBadgeCatalog();
+  const { data, isPending, isLoadingError, refetch } = useBadgeCatalog();
   const mine = useUserBadges("");
 
   return (
@@ -27,7 +27,7 @@ export function BadgesScreen() {
           <Skeleton className="h-56" />
           <Skeleton className="h-56" />
         </div>
-      ) : isError || !data ? (
+      ) : isLoadingError || !data ? (
         <EmptyState
           emoji="🛰️"
           title={t("badges.error")}

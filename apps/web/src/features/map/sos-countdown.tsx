@@ -46,8 +46,8 @@ function SosCountdown() {
     <Dialog
       open
       onOpenChange={(open) => !open && !trigger.isPending && close()}
-      title={trigger.isError ? t("sos.failedTitle") : t("sos.countdownTitle")}
-      description={trigger.isError ? undefined : t("sos.countdownBody")}
+      title={trigger.error ? t("sos.failedTitle") : t("sos.countdownTitle")}
+      description={trigger.error ? undefined : t("sos.countdownBody")}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={trigger.isPending}>
@@ -58,12 +58,12 @@ function SosCountdown() {
             onClick={() => (left <= 0 ? trigger.mutate() : setLeft(0))}
             loading={trigger.isPending}
           >
-            {trigger.isError ? t("sos.retry") : t("sos.sendNow")}
+            {trigger.error ? t("sos.retry") : t("sos.sendNow")}
           </Button>
         </>
       }
     >
-      {trigger.isError ? (
+      {trigger.error ? (
         <div
           role="alert"
           data-testid="sos-failed"

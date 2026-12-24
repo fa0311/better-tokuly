@@ -21,7 +21,7 @@ type Change = Partial<
 export function QuestSettingsScreen() {
   const { t } = useTranslation("quest");
   const queryClient = useQueryClient();
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isLoadingError } = useQuery({
     queryKey: questKeys.preferences,
     queryFn: async () => (await questClient().getPreferences({})).preferences,
   });
@@ -61,7 +61,7 @@ export function QuestSettingsScreen() {
     <Page title={t("settings.title")} back="/quest">
       {isPending ? (
         <Skeleton className="h-56" />
-      ) : isError || !data ? (
+      ) : isLoadingError || !data ? (
         <EmptyState emoji="🛰️" title={t("settings.error")} />
       ) : (
         <Card className="p-2">

@@ -22,6 +22,7 @@ import { Sortable } from "#/components/ui/sortable";
 import { CommentThread } from "#/features/comments";
 import { ContentActions, MoreAction, SaveAction, ShareAction } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { formatAge } from "../format";
@@ -270,7 +271,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
               ))}
             </div>
           </Held>
-        ) : items.isError ? (
+        ) : readFailed(items) ? (
           <LoadFailed error={items.error} retry={() => void items.refetch()} namespace="video" />
         ) : rows.length === 0 ? (
           <EmptyState

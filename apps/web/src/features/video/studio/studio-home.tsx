@@ -34,6 +34,7 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useWatchedAsset } from "#/lib/withheld";
 import {
@@ -70,7 +71,7 @@ export function StudioHome() {
       </StudioPage>
     );
   }
-  if (query.isError) {
+  if (readFailed(query)) {
     return (
       <StudioPage>
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
@@ -296,7 +297,7 @@ function VideoList({ channelId }: { channelId: string }) {
               <Skeleton key={row} className="h-24 rounded-card" />
             ))}
           </div>
-        ) : list.isError ? (
+        ) : readFailed(list) ? (
           <LoadFailed error={list.error} retry={() => void list.refetch()} namespace="video" />
         ) : videos.length === 0 && !uploading ? (
           filter === "all" ? (

@@ -329,7 +329,7 @@ export function TranslationBlock({ message, onHide }: { message: chat.Message; o
       </View>
       {translation.isPending ? (
         <ActivityIndicator color={colors.brand} />
-      ) : translation.isError ? (
+      ) : translation.isLoadingError ? (
         <Text accessibilityRole="alert" className="text-sm text-danger">
           {errorMessage(translation.error, { namespace: "chat" })}
         </Text>

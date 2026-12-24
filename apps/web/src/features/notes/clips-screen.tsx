@@ -13,6 +13,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { profileClient } from "#/lib/api";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
 import { useMe } from "#/stores/session";
@@ -54,7 +55,7 @@ export function ClipsScreen({ handle }: { handle?: string }) {
       }
     >
       {own && <p className="mb-3 text-sm font-bold text-ink-soft">{t("lead")}</p>}
-      {owner.isError || (owner.isSuccess && !owner.data) ? (
+      {readFailed(owner) || (owner.isSuccess && !owner.data) ? (
         owner.error && !isNotFound(owner.error) ? (
           <LoadFailed error={owner.error} retry={() => void owner.refetch()} namespace="clips" />
         ) : (

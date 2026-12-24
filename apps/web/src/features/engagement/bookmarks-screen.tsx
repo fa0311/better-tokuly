@@ -19,6 +19,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   bookmarkClient,
@@ -94,7 +95,7 @@ function Saved({
         className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1 md:overflow-visible md:px-0"
       >
         {collections.isPending && <Skeleton className="h-10 w-28 shrink-0 md:w-full" />}
-        {collections.isError && !collections.data && (
+        {collections.isLoadingError && (
           <button
             type="button"
             onClick={() => void collections.refetch()}
@@ -305,7 +306,7 @@ function BookmarkList({ collectionId }: { collectionId: string }) {
         <ListSkeleton />
       </Held>
     );
-  if (query.isError)
+  if (readFailed(query))
     return (
       <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="engagement" />
     );

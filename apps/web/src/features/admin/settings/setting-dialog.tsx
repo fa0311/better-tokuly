@@ -10,6 +10,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { formatDateTime } from "../format";
@@ -179,7 +180,7 @@ export function SettingHistoryDialog({
     >
       {changes.isPending ? (
         <RowsSkeleton />
-      ) : changes.isError ? (
+      ) : readFailed(changes) ? (
         <ErrorState error={changes.error} onRetry={() => changes.refetch()} />
       ) : changes.data.changes.length === 0 ? (
         <p className="py-4 text-sm text-ink-soft">{t("settings.historyEmpty")}</p>

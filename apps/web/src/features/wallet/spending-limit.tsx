@@ -88,14 +88,14 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
 /** `/wallet/limit`: this month's spending against the limit, and choosing one's own. */
 export function SpendingLimitScreen() {
   const { t } = useTranslation(["wallet", "common"]);
-  const { data: limit, isPending, isError, error, refetch } = useSpendingLimit();
+  const { data: limit, isPending, isLoadingError, error, refetch } = useSpendingLimit();
   return (
     <Page title={t("limit.title")} back="/wallet">
       {isPending ? (
         <Held>
           <Skeleton className="h-48 rounded-card" />
         </Held>
-      ) : isError || !limit ? (
+      ) : isLoadingError || !limit ? (
         <LoadFailed error={error} retry={() => void refetch()} namespace="wallet" />
       ) : (
         <div className="flex flex-col gap-5">

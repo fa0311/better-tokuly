@@ -13,6 +13,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { clipClient, storeClip, useClip, useClipNotes } from "./clips-api";
@@ -50,7 +51,7 @@ export function ClipPage({ clipId }: { clipId: string }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "clips" })),
   });
 
-  if (clip.isError) {
+  if (readFailed(clip)) {
     return (
       <Page title={t("title")} back="/notes/clips">
         {clip.error && !isNotFound(clip.error) ? (

@@ -11,6 +11,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LogoMark } from "#/components/ui/logo";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
@@ -138,8 +139,8 @@ export function PartyGuestScreen({ code }: { code: string }) {
         preview.isPending ||
         (join.isPending && !join.variables.guestName) ? (
           <PaneSpinner />
-        ) : preview.isError || !party ? (
-          preview.isError && !isNotFound(preview.error) ? (
+        ) : readFailed(preview) || !party ? (
+          preview.isLoadingError && !isNotFound(preview.error) ? (
             <LoadFailed
               error={preview.error}
               retry={() => void preview.refetch()}

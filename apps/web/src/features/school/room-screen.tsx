@@ -43,6 +43,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { ReportDialog } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -78,16 +79,13 @@ export function RoomScreen({ roomId }: { roomId: string }) {
   const now = useNow(250);
   const mySession = useActiveSession((state) => state.session);
   const key = schoolKeys.room(roomId);
-  const {
-    data: room,
-    isPending,
-    isError,
-  } = useQuery({
+  const read = useQuery({
     // The clock follows the answer as it arrives; timer changes pushed meanwhile are newer and
     // are applied to it by the journal.
     ...schoolQueries.room(roomClient, roomId, syncClock),
     persister: journal,
   });
+  const room = read.data;
   const [closed, setClosed] = useState(false);
   const [bursts, setBursts] = useState<Burst[]>([]);
   const [joinSubject, setJoinSubject] = useState("");
@@ -219,14 +217,14 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     onError: toastError,
   });
 
-  if (isPending) {
+  if (read.isPending) {
     return (
       <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
         <Skeleton className="h-80" />
       </SchoolPage>
     );
   }
-  if (isError || !room || closed || room.closedAt) {
+  if (readFailed(read) || !room || closed || room.closedAt) {
     return (
       <SchoolPage back="/school/rooms" title={t("rooms.one")} wide>
         <EmptyState

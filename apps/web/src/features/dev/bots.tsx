@@ -19,6 +19,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
@@ -122,7 +123,7 @@ export function BotsScreen() {
         <Held>
           <Skeleton className="h-40" />
         </Held>
-      ) : bots.isError ? (
+      ) : readFailed(bots) ? (
         <Notice tone="danger">{errorMessage(bots.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
         <EmptyState
@@ -201,7 +202,7 @@ export function BotScreen({ botId }: { botId: string }) {
         <Held>
           <Skeleton className="h-96" />
         </Held>
-      ) : bot.isError || !bot.data ? (
+      ) : readFailed(bot) || !bot.data ? (
         <LoadFailed error={bot.error} retry={() => void bot.refetch()} namespace="dev" />
       ) : (
         <BotDetail bot={bot.data} />
@@ -436,7 +437,7 @@ function BotTokens({ botId }: { botId: string }) {
         <Held>
           <Skeleton className="h-24" />
         </Held>
-      ) : tokens.isError ? (
+      ) : readFailed(tokens) ? (
         <Notice tone="danger">{errorMessage(tokens.error, { namespace: "dev" })}</Notice>
       ) : tokens.data.length === 0 ? (
         <Notice>{t("bots.noTokens")}</Notice>

@@ -35,9 +35,9 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignments, useExams } from "./api";
-
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
 import { Block, LoadFailed, RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
@@ -86,7 +86,7 @@ export function ExamsScreen() {
       >
         {exams.isPending ? (
           <RowsSkeleton className="h-24" rows={2} />
-        ) : exams.isError ? (
+        ) : readFailed(exams) ? (
           <LoadFailed />
         ) : list.length === 0 ? (
           <Nothing of="exams" runs={{ exam: () => setCreating(true) }} />
@@ -265,11 +265,7 @@ export function ExamScreen({ examId }: { examId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const countdown = useExamCountdown();
-  const {
-    data: exam,
-    isPending,
-    isError,
-  } = useQuery({
+  const read = useQuery({
     queryKey: schoolKeys.exam(examId),
     queryFn: async () => (await examClient().getExam({ examId })).exam,
   });
@@ -293,14 +289,15 @@ export function ExamScreen({ examId }: { examId: string }) {
     onError: toastError,
   });
 
-  if (isPending) {
+  const exam = read.data;
+  if (read.isPending) {
     return (
       <SchoolPage back="/school/exams" title={t("exams.one")}>
         <Skeleton className="h-40" />
       </SchoolPage>
     );
   }
-  if (isError || !exam) {
+  if (readFailed(read) || !exam) {
     return (
       <SchoolPage back="/school/exams" title={t("exams.one")}>
         <EmptyState emoji="🫥" title={t("errors:EXAM_NOT_FOUND")} />
@@ -767,7 +764,7 @@ export function AssignmentsScreen() {
       </div>
       {assignments.isPending ? (
         <RowsSkeleton />
-      ) : assignments.isError ? (
+      ) : readFailed(assignments) ? (
         <LoadFailed />
       ) : list.length === 0 ? (
         tab === "open" ? (

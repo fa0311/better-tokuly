@@ -30,6 +30,7 @@ import { BalancePill, useBalance } from "#/features/wallet";
 import { useAccountNow, useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { streakClient } from "./api";
 import { ProgressBar, SectionTitle, useRemainingText } from "./parts";
@@ -102,7 +103,7 @@ export function StreaksScreen() {
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
         </div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <EmptyState
           emoji="🛰️"
           title={t("streaks.error")}

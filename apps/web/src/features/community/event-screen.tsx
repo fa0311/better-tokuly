@@ -62,6 +62,7 @@ import {
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useAttendees, useEvent } from "./api";
 import { useCurrentCommunity } from "./context";
@@ -508,7 +509,7 @@ function Attendees({ event }: { event: community.CalendarEvent }) {
       <div className="mt-2 rounded-card bg-surface p-1.5">
         {attendees.isPending ? (
           <Skeleton className="h-14" />
-        ) : attendees.isError ? (
+        ) : readFailed(attendees) ? (
           <LoadFailed
             error={attendees.error}
             retry={() => void attendees.refetch()}

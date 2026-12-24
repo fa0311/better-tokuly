@@ -19,6 +19,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
 import { API_PATH } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { appClient, dev, keys, nextCursorOf, PAGE_SIZE } from "./api";
 import { ImageField, SquareImage } from "./image-field";
@@ -334,7 +335,7 @@ export function AppsScreen() {
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("apps.lead")}</p>
       {apps.isPending ? (
         <Skeleton className="h-48" />
-      ) : apps.isError ? (
+      ) : readFailed(apps) ? (
         <Notice tone="danger">{errorMessage(apps.error, { namespace: "dev" })}</Notice>
       ) : rows.length === 0 ? (
         <EmptyState
@@ -403,7 +404,7 @@ export function AppScreen({ appId }: { appId: string }) {
     <Page title={app.data?.name ?? t("apps.title")} back="/developers/apps">
       {app.isPending ? (
         <Skeleton className="h-96" />
-      ) : app.isError || !app.data ? (
+      ) : readFailed(app) || !app.data ? (
         <LoadFailed error={app.error} retry={() => void app.refetch()} namespace="dev" />
       ) : (
         <AppDetail app={app.data} />
@@ -641,7 +642,7 @@ function AppUsers({ appId }: { appId: string }) {
     getNextPageParam: nextCursorOf,
   });
   if (users.isPending) return <Skeleton className="h-24" />;
-  if (users.isError)
+  if (readFailed(users))
     return <Notice tone="danger">{errorMessage(users.error, { namespace: "dev" })}</Notice>;
   const rows = users.data.pages.flatMap((page) => page.users);
   if (rows.length === 0) return <Notice>{t("apps.noUsers")}</Notice>;

@@ -11,6 +11,7 @@ import { EmptyState, Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient } from "./api";
 import { type BrowseSearch, SORTS, type Sort, validateBrowseSearch } from "./browse-search";
@@ -294,7 +295,7 @@ function SearchResults({ query, category }: { query: string; category: string | 
     placeholderData: (previous) => previous,
   });
   if (results.isPending) return <TileSkeletons />;
-  if (results.isError)
+  if (readFailed(results))
     return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
   if (results.data.length === 0)
     return (
@@ -315,7 +316,7 @@ function PopularResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
       (await emojiClient().listPopularEmoji({ limit: 100 })).emojis.map(toCatalogEmoji),
   });
   if (popular.isPending) return <TileSkeletons />;
-  if (popular.isError)
+  if (readFailed(popular))
     return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
   const emojis = popular.data.filter(keep);
   if (emojis.length === 0)
@@ -333,7 +334,7 @@ function NewestResults({ keep }: { keep(entry: CatalogEmoji): boolean }) {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   if (newest.isPending) return <TileSkeletons />;
-  if (newest.isError)
+  if (readFailed(newest))
     return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
   const emojis = newest.data.pages
     .flatMap((page) => page.emojis)
@@ -395,7 +396,7 @@ function AuthorResults({ userId }: { userId: string }) {
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   if (made.isPending) return <TileSkeletons />;
-  if (made.isError)
+  if (readFailed(made))
     return <EmptyState emoji="😵‍💫" title={t("browse.error")} body={t("browse.errorBody")} />;
   const emojis = made.data.pages.flatMap((page) => page.emojis).map(toCatalogEmoji);
   if (emojis.length === 0) return <EmptyState emoji="🎨" title={t("browse.authorEmpty")} />;

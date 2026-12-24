@@ -4,6 +4,7 @@ import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { signOut } from "#/stores/session";
 import { BirthdateChange, useBirthdate } from "../birthdate/birthdate-change";
@@ -63,7 +64,7 @@ function Correcting({ me, onBack }: { me: identity.Me; onBack(): void }) {
       <div data-testid="too-young-birthdate">
         {birthdate.data ? (
           <BirthdateChange me={me} state={birthdate.data} />
-        ) : birthdate.isError ? (
+        ) : readFailed(birthdate) ? (
           <LoadFailed error={birthdate.error} retry={() => birthdate.refetch()} />
         ) : (
           <Skeleton className="h-64" />

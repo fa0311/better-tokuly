@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { playlistClient, videoKeys } from "../api";
 import { PlaylistCard } from "./playlist-card";
@@ -38,7 +39,7 @@ export function PlaylistLibraryScreen() {
             <Skeleton key={card} className="aspect-video" />
           ))}
         </div>
-      ) : lists.isError ? (
+      ) : readFailed(lists) ? (
         <LoadFailed error={lists.error} retry={() => void lists.refetch()} namespace="video" />
       ) : (
         <>

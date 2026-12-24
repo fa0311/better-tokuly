@@ -5,6 +5,7 @@ import { useDebounce } from "use-debounce";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Spinner } from "#/components/ui/spinner";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, miniAppClient, NS } from "./api";
 import { RowContent, SearchBox } from "./parts";
@@ -47,7 +48,7 @@ function Results({ query, onPick }: { query: string; onPick(miniApp: dev.MiniApp
   const results = useInfiniteQuery(miniAppQueries.store(miniAppClient, query));
   const miniApps = results.data?.pages.flatMap((page) => page.miniApps) ?? [];
   if (results.isPending) return <Spinner className="mx-auto my-8" />;
-  if (results.isError)
+  if (readFailed(results))
     return <p className="py-8 text-center text-sm text-danger">{t("store.failed")}</p>;
   if (miniApps.length === 0)
     return (

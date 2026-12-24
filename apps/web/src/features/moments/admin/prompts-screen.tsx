@@ -11,6 +11,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 
 const adminClient = () => api().service(moments.MomentAdminService);
@@ -69,7 +70,7 @@ function Regions() {
   });
 
   if (regions.isPending) return <Skeleton className="h-96" />;
-  if (regions.isError)
+  if (readFailed(regions))
     return <LoadFailed error={regions.error} retry={() => void regions.refetch()} />;
 
   return (

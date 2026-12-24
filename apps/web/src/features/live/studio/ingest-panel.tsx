@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { streamClient } from "../api";
 import { CopyField, SecretField } from "./shared";
@@ -42,7 +43,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
       </div>
     );
   const ingest = query.data;
-  if (query.isError || !ingest)
+  if (readFailed(query) || !ingest)
     return (
       <p
         className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft"

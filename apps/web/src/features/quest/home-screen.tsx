@@ -43,7 +43,7 @@ function LevelCard() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const read = useProgress();
-  const { data: progress, isPending, isError, refetch } = read;
+  const { data: progress, isPending, isLoadingError, refetch } = read;
 
   if (isPending)
     return (
@@ -51,7 +51,7 @@ function LevelCard() {
         <Skeleton className="h-56" />
       </Held>
     );
-  if (isError || !progress?.level)
+  if (isLoadingError || !progress?.level)
     return (
       <EmptyState
         emoji="🛰️"

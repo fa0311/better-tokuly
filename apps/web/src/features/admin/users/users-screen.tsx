@@ -5,6 +5,7 @@ import { shownAccount } from "@tokuly/core/hosts";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { ACCOUNT_STATES } from "../filter-values";
@@ -148,7 +149,7 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
 
       {users.isPending ? (
         <RowsSkeleton />
-      ) : users.isError ? (
+      ) : readFailed(users) ? (
         <ErrorState error={users.error} onRetry={() => users.refetch()} />
       ) : accounts.length === 0 ? (
         <EmptyState

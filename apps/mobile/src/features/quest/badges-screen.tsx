@@ -20,7 +20,7 @@ import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./
 export function BadgesScreen() {
   const { t } = useTranslation(["quest", "common"]);
   const text = useLocalized();
-  const { data, isPending, isError, refetch } = useBadgeCatalog();
+  const { data, isPending, isLoadingError, refetch } = useBadgeCatalog();
   const mine = useUserBadges("");
   const { showcase } = useBadgeChoices();
   const badgeName = useBadgeName();
@@ -31,7 +31,7 @@ export function BadgesScreen() {
         <Spinner />
       </Page>
     );
-  if (isError || !data)
+  if (isLoadingError || !data)
     return (
       <Page>
         <EmptyState

@@ -60,7 +60,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyText } from "#/lib/clipboard";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, notThere } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
@@ -123,7 +123,8 @@ export function ConversationScreen({ conversationId }: { conversationId: string 
   const conversation = useConversation(conversationId);
   if (!me) return null;
   // The header keeps its place, with the way back, while the conversation is read and when it is gone.
-  if (!conversation.data && !notRead(conversation))
+  // The list may still hold a row of a conversation the server says is not there.
+  if ((notThere(conversation.error) || !conversation.data) && !notRead(conversation))
     return (
       <Screen>
         <ScreenHeader fallback="/chats">{null}</ScreenHeader>

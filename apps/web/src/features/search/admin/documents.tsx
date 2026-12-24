@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
 import { KindTile } from "../kind-icon";
@@ -81,7 +82,7 @@ export function Documents() {
             <Skeleton className="h-14" />
             <Skeleton className="h-14" />
           </div>
-        ) : results.isError ? (
+        ) : readFailed(results) ? (
           <EmptyState emoji="🌀" title={staffErrorMessage(results.error)} />
         ) : hits.length === 0 ? (
           <p className="px-5 pb-5 text-sm text-ink-soft">{t("staff.documents.none", { query })}</p>

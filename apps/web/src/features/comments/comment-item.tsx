@@ -820,7 +820,9 @@ function Replies({
           <Spinner />
         </div>
       )}
-      {query.isError && <p className="text-sm font-bold text-ink-faint">{t("replies.error")}</p>}
+      {query.isLoadingError && (
+        <p className="text-sm font-bold text-ink-faint">{t("replies.error")}</p>
+      )}
       {replies.map((reply) => (
         <CommentItem
           key={reply.id}

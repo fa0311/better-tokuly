@@ -42,7 +42,7 @@ export function EarningsScreen() {
   const payouts = useInfiniteQuery(walletQueries.payouts(earningsClient, PAGE_SIZE));
   const requests = uniqueById(payouts.data?.pages.flatMap((page) => page.payouts) ?? []);
 
-  if (summary.isError && !summary.data) {
+  if (summary.isLoadingError) {
     return (
       <Page title={t("earnings.title")} back="/wallet" wide>
         <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />

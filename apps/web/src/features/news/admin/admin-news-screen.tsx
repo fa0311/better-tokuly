@@ -11,6 +11,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { newsAdminClient } from "../api";
 import { SourceIcon } from "../parts";
@@ -170,7 +171,7 @@ function Sources({
             <Skeleton className="h-20" />
           </div>
         </Held>
-      ) : sources.isError ? (
+      ) : readFailed(sources) ? (
         <EmptyState emoji="🌀" title={staffErrorMessage(sources.error)} />
       ) : list.length === 0 ? (
         <EmptyState

@@ -47,10 +47,10 @@ function FollowStats(props: ProfileSectionProps) {
 function FollowContext(props: ProfileSectionProps) {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
-  const { data: summary, isPlaceholderData, isFetching } = useProfileFollows(props);
+  const { data: summary, isReading } = useProfileFollows(props);
   const { user, isSelf } = props;
   // Who among one's own follows follows them comes with the summary, not with the card.
-  useHeld({ isLoading: isPlaceholderData && isFetching && !isSelf });
+  useHeld({ isLoading: summary !== undefined && isReading && !isSelf });
   if (!summary || isSelf) return null;
   const known = summary.knownFollowers;
   const others = Math.max(0, summary.knownFollowerCount - known.length);

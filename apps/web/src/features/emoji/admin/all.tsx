@@ -22,6 +22,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { EmojiImage } from "../emoji";
 import { SearchBox, StateChip } from "../parts";
@@ -192,7 +193,7 @@ export function AllEmoji({ initialQuery }: { initialQuery: string }) {
             <Skeleton className="h-14" />
             <Skeleton className="h-14" />
           </div>
-        ) : list.isError ? (
+        ) : readFailed(list) ? (
           <EmptyState
             emoji="😵‍💫"
             title={t("browse.error")}

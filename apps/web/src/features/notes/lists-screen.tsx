@@ -30,6 +30,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import {
@@ -127,7 +128,7 @@ export function ListsScreen() {
 function MyLists({ onCreate }: { onCreate(): void }) {
   const lists = useLists();
   if (lists.isPending) return <RowsSkeleton />;
-  if (lists.isError)
+  if (readFailed(lists))
     return (
       <LoadFailed
         error={lists.error}
@@ -153,7 +154,7 @@ function PagedLists({
   empty: ReactNode;
 }) {
   if (query.isPending) return <RowsSkeleton />;
-  if (query.isError)
+  if (readFailed(query))
     return (
       <LoadFailed
         error={query.error}

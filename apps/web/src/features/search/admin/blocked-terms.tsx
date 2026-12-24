@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
@@ -118,7 +119,7 @@ export function BlockedTerms() {
             <Skeleton className="h-12" />
             <Skeleton className="h-12" />
           </div>
-        ) : list.isError ? (
+        ) : readFailed(list) ? (
           <EmptyState emoji="🌀" title={staffErrorMessage(list.error)} />
         ) : terms.length === 0 ? (
           <EmptyState

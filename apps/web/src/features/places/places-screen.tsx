@@ -23,6 +23,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { currentPosition, type LatLng, placeClient, placeKeys, toLatLng } from "./api";
@@ -344,7 +345,7 @@ function PlaceSearch({
             <Skeleton className="h-16" />
             <Skeleton className="h-16" />
           </div>
-        ) : search.isError ? (
+        ) : readFailed(search) ? (
           <LoadFailed error={search.error} retry={() => void search.refetch()} namespace="places" />
         ) : results.length === 0 ? (
           query ? (

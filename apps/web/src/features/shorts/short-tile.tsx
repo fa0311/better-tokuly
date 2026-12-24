@@ -9,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
 import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type ListOptions, listQuery } from "./lists";
 
@@ -122,7 +123,7 @@ export function ShortList({
 }) {
   const query = useInfiniteQuery(listQuery(context, options));
   if (query.isPending) return <ShortGridSkeleton />;
-  if (query.isError)
+  if (readFailed(query))
     return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />;
   const entries = query.data.pages.flatMap((page) => page.entries);
   if (entries.length === 0) return empty;

@@ -212,7 +212,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   });
 
   if (query.isPending) return <TimelineSkeleton />;
-  if (query.isError && entries.length === 0) {
+  if (query.isLoadingError) {
     return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="notes" />;
   }
 

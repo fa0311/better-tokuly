@@ -84,11 +84,11 @@ function LevelCard() {
   const { t } = useTranslation(["quest", "mobile", "common"]);
   const { colors } = useTheme();
   const text = useLocalized();
-  const { data: progress, isPending, isError, refetch } = useProgress();
+  const { data: progress, isPending, isLoadingError, refetch } = useProgress();
   const coins = useCoins();
 
   if (isPending) return <Spinner />;
-  if (isError || !progress?.level)
+  if (isLoadingError || !progress?.level)
     return (
       <EmptyState
         emoji="🛰️"
@@ -267,14 +267,14 @@ function Heading({ title, aside }: { title: string; aside?: string }) {
 function Missions() {
   const { t } = useTranslation(["quest", "common"]);
   const { colors } = useTheme();
-  const { data, isPending, isError, refetch } = useMissions();
+  const { data, isPending, isLoadingError, refetch } = useMissions();
   const now = useNow(30_000);
   const left = useRemainingText();
   const { claim, claiming } = useClaim();
   const reroll = useReroll();
 
   if (isPending) return <Spinner />;
-  if (isError || !data)
+  if (isLoadingError || !data)
     return (
       <EmptyState
         emoji="🛰️"

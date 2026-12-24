@@ -8,6 +8,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { compactCount } from "#/features/engagement";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
 import { ShortList } from "./short-tile";
@@ -26,11 +27,11 @@ export function HashtagScreen({ tag }: { tag: string }) {
   });
   const info = hashtag.data;
   // A tag nothing public carries is simply an empty page; anything else is an error to show.
-  const missing = hashtag.isError && errorReason(hashtag.error) === "HASHTAG_NOT_FOUND";
+  const missing = errorReason(hashtag.error) === "HASHTAG_NOT_FOUND";
 
   return (
     <Page title={`#${name}`} back="/shorts/tags" wide>
-      {hashtag.isError && !missing ? (
+      {hashtag.isLoadingError && !missing ? (
         <LoadFailed error={hashtag.error} retry={() => void hashtag.refetch()} namespace="shorts" />
       ) : (
         <>
@@ -107,7 +108,7 @@ export function TrendingTagsScreen() {
             <Skeleton key={index} className="h-16" />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="shorts" />
       ) : query.data.length === 0 ? (
         <Nothing of="shortTags" />

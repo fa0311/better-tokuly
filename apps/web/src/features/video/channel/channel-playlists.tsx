@@ -3,6 +3,7 @@ import type { video } from "@tokuly/api";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { PlaylistCard } from "../playlists/playlist-card";
@@ -33,7 +34,7 @@ export function ChannelPlaylists({ channel }: { channel: video.Channel }) {
       </div>
     );
   }
-  if (query.isError)
+  if (readFailed(query))
     return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />;
   if (playlists.length === 0)
     return (

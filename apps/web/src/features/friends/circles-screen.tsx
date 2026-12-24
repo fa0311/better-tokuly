@@ -11,6 +11,7 @@ import { Page } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
@@ -122,7 +123,7 @@ export function CirclesScreen() {
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {circles.isPending ? (
         <RowsSkeleton />
-      ) : circles.isError ? (
+      ) : readFailed(circles) ? (
         <LoadFailed
           error={circles.error}
           retry={() => void circles.refetch()}

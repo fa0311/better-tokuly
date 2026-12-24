@@ -28,7 +28,7 @@ export function ShowcaseScreen() {
   const badgeName = useBadgeName();
   const me = useMe();
   const queryClient = useQueryClient();
-  const { data, isPending, isError } = useUserBadges("");
+  const { data, isPending, isLoadingError } = useUserBadges("");
 
   const afterChange = () => {
     void queryClient.invalidateQueries({ queryKey: questKeys.progress });
@@ -73,7 +73,7 @@ export function ShowcaseScreen() {
         <Skeleton className="mt-4 h-56" />
       </Page>
     );
-  if (isError || !data)
+  if (isLoadingError || !data)
     return (
       <Page title={t("showcase.title")} back="/quest/badges">
         <EmptyState emoji="🛰️" title={t("badges.error")} />

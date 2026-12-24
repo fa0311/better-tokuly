@@ -10,6 +10,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
 import { SettingsPage } from "../shell/settings-page";
@@ -126,7 +127,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
       />
     );
   if (request.isPending) return <Skeleton className="h-72" />;
-  if (request.isError)
+  if (readFailed(request))
     return (
       <EmptyState
         emoji="🤔"
@@ -200,9 +201,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
 
       <div className="mt-3">
         <FormError
-          error={
-            respond.isError ? errorMessage(respond.error, { namespace: "settings" }) : undefined
-          }
+          error={respond.error ? errorMessage(respond.error, { namespace: "settings" }) : undefined}
         />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">

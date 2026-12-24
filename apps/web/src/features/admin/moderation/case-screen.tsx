@@ -12,6 +12,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { SuspendedAddressesDialog } from "../access-blocks/suspended-addresses-dialog";
@@ -164,7 +165,7 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
   if (!detail.data || !moderationCase) {
     return (
       <ConsolePage title={back} back="/admin/moderation" backSearch={search}>
-        {detail.isError ? (
+        {readFailed(detail) ? (
           <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
         ) : (
           <EmptyState emoji="🧭" title={t("errors:CASE_NOT_FOUND")} />

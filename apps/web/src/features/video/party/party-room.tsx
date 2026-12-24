@@ -30,6 +30,7 @@ import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
 import { type PlayerHandle, VideoPlayer } from "../player/player";
@@ -290,7 +291,7 @@ export function PartyRoomView({
             />
           ) : (
             <div className="grid aspect-video w-full place-items-center bg-black text-center text-sm font-bold text-white lg:rounded-card">
-              {details.isError || (!details.isPending && !playback) ? (
+              {readFailed(details) || (!details.isPending && !playback) ? (
                 <p className="max-w-xs p-4">{t("party.videoUnavailable")}</p>
               ) : (
                 <Skeleton className="size-full rounded-none bg-white/10" />

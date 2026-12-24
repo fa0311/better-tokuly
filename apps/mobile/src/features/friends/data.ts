@@ -8,7 +8,7 @@ import {
   friendQueries,
   refreshFollows,
 } from "@tokuly/core/friends";
-import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { orHeld, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -35,16 +35,19 @@ export function useAccountLocked(): boolean {
   return settings.data?.settings?.locked ?? false;
 }
 
-/** Someone's follow numbers and the viewer's relation to them, as the web's: the profile's card until it is in. */
-export function useFollowSummary(userId: string | undefined, placeholder?: social.FollowSummary) {
-  return useQuery({
+/**
+ * Someone's follow numbers and the viewer's relation to them, as the web's. `card`: what the profile
+ * says of them, shown until the answer is in (`isReading`) and when it does not come.
+ */
+export function useFollowSummary(userId: string | undefined, card?: social.FollowSummary) {
+  const read = useQuery({
     queryKey: followKeys.summary(userId ?? ""),
     queryFn: async () =>
       (await followClient().getFollowSummary({ userId: userId! })).summary ??
       create(social.FollowSummarySchema, { userId }),
     enabled: !!userId,
-    placeholderData: placeholder,
   });
+  return { data: orHeld(read, () => card), isReading: read.isLoading };
 }
 
 export const useFriends = (query: string) => useQuery(friendQueries.list(friendClient, query));

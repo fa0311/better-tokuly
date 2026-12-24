@@ -248,7 +248,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   }
   // Opened by its link, the short plays at once and the feed behind it may still be loading.
   if (query.isPending && !(start.data && context.kind === "link")) return <Loading />;
-  if (query.isError && entries.length === 0 && !start.data) {
+  if (query.isLoadingError && !start.data) {
     return (
       <Message emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })}>
         <Button variant="secondary" onClick={() => void query.refetch()}>

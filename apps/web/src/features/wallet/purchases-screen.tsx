@@ -10,6 +10,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { Fact, LinkButton } from "./parts";
@@ -35,7 +36,7 @@ export function PurchasesScreen() {
             <Skeleton key={row} className="h-16" />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
       ) : purchases.length > 0 ? (
         <>

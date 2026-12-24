@@ -4,6 +4,7 @@ import { UserRow } from "#/components/identity";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "../api";
 
@@ -21,7 +22,7 @@ export function ChannelSubscribers({ channel }: { channel: video.Channel }) {
   const subscribers = query.data?.pages.flatMap((page) => page.subscribers) ?? [];
 
   if (query.isPending) return <Skeleton className="h-40 rounded-card" />;
-  if (query.isError)
+  if (readFailed(query))
     return <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />;
   if (subscribers.length === 0)
     return (

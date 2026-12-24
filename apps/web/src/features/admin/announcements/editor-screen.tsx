@@ -120,7 +120,7 @@ export function AnnouncementEditorScreen({ announcementId }: { announcementId?: 
   if (!announcement) {
     return (
       <ConsolePage title={t("announcements.title")} back="/admin/announcements">
-        {detail.isError && !isNotFound(detail.error) ? (
+        {detail.isLoadingError && !isNotFound(detail.error) ? (
           <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
         ) : (
           <EmptyState emoji="🧭" title={t("announcements.notFound")} />

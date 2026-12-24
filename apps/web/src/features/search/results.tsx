@@ -26,6 +26,7 @@ import { Menu } from "#/components/ui/menu";
 import { profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import {
   refreshRecentSearches,
@@ -118,7 +119,7 @@ export function Results({
             <HitSkeleton key={index} />
           ))}
         </div>
-      ) : list.isError ? (
+      ) : readFailed(list) ? (
         <Problem error={list.error} onRetry={() => void list.refetch()} />
       ) : hits.length === 0 ? (
         inApp.length === 0 && <NoResults params={params} kind={kind} counts={counts} />

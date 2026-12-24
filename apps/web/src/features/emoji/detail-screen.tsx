@@ -35,6 +35,7 @@ import { ReportButton } from "#/features/engagement";
 import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useDeck, useEmojiDetail } from "./api";
 import { useSaveDeck } from "./deck";
@@ -63,8 +64,8 @@ export function DetailScreen({ name }: { name: string }) {
     );
   }
   const data = detail.data;
-  if (detail.isError || !data?.emoji) {
-    const missing = !detail.isError || errorReason(detail.error) === "EMOJI_NOT_FOUND";
+  if (readFailed(detail) || !data?.emoji) {
+    const missing = !detail.isLoadingError || errorReason(detail.error) === "EMOJI_NOT_FOUND";
     return (
       <Page title={t("title")} back="/emoji">
         <EmptyState

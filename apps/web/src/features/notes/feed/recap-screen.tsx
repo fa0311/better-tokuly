@@ -16,6 +16,7 @@ import { dopamineFactor } from "#/lib/appearance";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useRecap } from "./api";
 import { renderRecapImage } from "./recap-image";
@@ -140,7 +141,7 @@ export function RecapScreen({
         <Held>
           <Skeleton className="mx-auto aspect-[4/5] w-full max-w-md rounded-[2rem]" />
         </Held>
-      ) : recap.isError || !recap.data ? (
+      ) : readFailed(recap) || !recap.data ? (
         <EmptyState
           emoji="🌧️"
           title={

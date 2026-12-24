@@ -18,6 +18,7 @@ import { accountClient } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { FormPasswordField } from "../account/password-field";
 import { keys, refreshMe } from "../data";
@@ -133,7 +134,7 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
       title={t("settings:security.totp.setupTitle")}
       description={t("settings:security.totp.setupLead")}
     >
-      {setup.isError ? (
+      {readFailed(setup) ? (
         <div className="flex flex-col items-center gap-3 py-6 text-center">
           <p className="text-sm font-bold text-danger">
             {errorMessage(setup.error, { namespace: "settings" })}

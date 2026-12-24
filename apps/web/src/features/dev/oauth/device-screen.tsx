@@ -4,6 +4,7 @@ import { Button } from "#/components/ui/button";
 import { FormError, useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient } from "../api";
 import { Notice } from "../parts";
@@ -117,7 +118,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
       />
     );
   if (consent.isPending) return <Skeleton className="h-72" />;
-  if (consent.isError || !consent.data)
+  if (readFailed(consent) || !consent.data)
     return (
       <EmptyState
         emoji="🤔"

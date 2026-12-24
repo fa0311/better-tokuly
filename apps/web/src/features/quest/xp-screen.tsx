@@ -8,6 +8,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { questClient, useLocalized, useProgress } from "./api";
 import { SectionTitle } from "./parts";
@@ -41,7 +42,7 @@ function Rules() {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const { data: progress } = useProgress();
-  const { data, isPending, isError } = useQuery(questQueries.rules(questClient));
+  const { data, isPending, isLoadingError } = useQuery(questQueries.rules(questClient));
 
   if (isPending)
     return (
@@ -50,7 +51,7 @@ function Rules() {
         <Skeleton className="h-32" />
       </div>
     );
-  if (isError || !data) return <EmptyState emoji="🛰️" title={t("xpGuide.error")} />;
+  if (isLoadingError || !data) return <EmptyState emoji="🛰️" title={t("xpGuide.error")} />;
 
   const today = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item]));
   const curve = data.curve;
@@ -162,7 +163,7 @@ function History() {
       </div>
     );
   const days = query.data?.pages.flatMap((page) => page.days) ?? [];
-  if (query.isError || days.length === 0) return <Nothing of="xp" />;
+  if (readFailed(query) || days.length === 0) return <Nothing of="xp" />;
 
   const sources = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.source]));
   const most = Math.max(1, ...days.map((day) => day.xp));

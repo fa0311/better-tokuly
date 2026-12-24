@@ -34,7 +34,7 @@ export function Leaderboard({
   const me = useMe();
   const scopeValue =
     scope === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL;
-  const { data, isPending, isError } = useQuery(
+  const { data, isPending, isLoadingError } = useQuery(
     footprintQueries.leaderboard(footprintClient, regionId, scopeValue),
   );
 
@@ -74,7 +74,7 @@ export function Leaderboard({
             <Skeleton className="h-12" />
             <Skeleton className="h-12" />
           </div>
-        ) : isError || entries.length === 0 ? (
+        ) : isLoadingError || entries.length === 0 ? (
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
         ) : (
           <ol>

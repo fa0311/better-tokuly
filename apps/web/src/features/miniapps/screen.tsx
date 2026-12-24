@@ -32,6 +32,7 @@ import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionStatus } from "#/stores/session";
 import {
@@ -177,7 +178,7 @@ function Frame({
     launchUrl: miniApp.launchUrl,
     cardPath: search.p,
     language: i18n.language,
-    inConversation: Boolean(conversationId) && !conversation.isError,
+    inConversation: Boolean(conversationId) && !readFailed(conversation),
     requested,
     granted,
   });

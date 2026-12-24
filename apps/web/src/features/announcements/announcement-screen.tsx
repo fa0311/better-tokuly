@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementClient } from "./api";
 import { AnnouncementArticle } from "./article";
@@ -27,7 +28,9 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
       ) : !announcement ? (
         <EmptyState
           emoji="🧭"
-          title={detail.isError ? errorMessage(detail.error) : t("errors:ANNOUNCEMENT_NOT_FOUND")}
+          title={
+            readFailed(detail) ? errorMessage(detail.error) : t("errors:ANNOUNCEMENT_NOT_FOUND")
+          }
           action={
             <Link
               to="/announcements"

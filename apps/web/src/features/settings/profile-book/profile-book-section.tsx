@@ -58,6 +58,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { accountClient, api, profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 
@@ -195,7 +196,7 @@ export function ProfileBookGroups() {
       <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {fresh.isPending ? (
         [0, 1, 2].map((i) => <Skeleton key={i} className="mt-7 h-48" />)
-      ) : fresh.isError ? (
+      ) : readFailed(fresh) ? (
         <LoadFailed error={fresh.error} retry={() => void fresh.refetch()} />
       ) : (
         <>

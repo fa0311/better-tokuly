@@ -16,7 +16,7 @@ export function BirthdatePage() {
   return (
     <SettingsPage title={t("birthdate.change.title")} back="/settings/profile">
       {!state ? (
-        birthdate.isError ? (
+        birthdate.isLoadingError ? (
           <LoadFailed error={birthdate.error} retry={() => birthdate.refetch()} />
         ) : (
           <Skeleton className="h-40" />

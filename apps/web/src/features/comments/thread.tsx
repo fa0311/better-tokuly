@@ -15,6 +15,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { commentClient, commentKeys, isUuid, type SubjectKey, updateThread } from "./api";
@@ -217,7 +218,7 @@ export function CommentThread({
           <Held>
             <CommentsSkeleton />
           </Held>
-        ) : query.isError ? (
+        ) : readFailed(query) ? (
           <p
             role="alert"
             className="rounded-2xl bg-surface-2 px-4 py-6 text-center text-sm font-bold text-ink-soft"

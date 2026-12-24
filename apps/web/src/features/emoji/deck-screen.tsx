@@ -10,6 +10,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiClient, useDeck, useRecentEmoji } from "./api";
 import { useCatalog } from "./catalog";
@@ -95,7 +96,7 @@ export function DeckScreen() {
           <Held>
             <Skeleton className="h-40" />
           </Held>
-        ) : deck.isError ? (
+        ) : readFailed(deck) ? (
           <EmptyState
             emoji="😵‍💫"
             title={t("browse.error")}

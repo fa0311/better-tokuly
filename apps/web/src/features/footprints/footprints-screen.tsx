@@ -26,6 +26,7 @@ import {
   toLatLng,
 } from "#/features/places";
 import { profileClient } from "#/lib/api";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { footprintClient, footprintKeys, regionName } from "./api";
@@ -302,11 +303,11 @@ function FriendFootprints({ userId }: { userId: string }) {
   const failed =
     !gone &&
     !withheld &&
-    ((profile.isError && !notFound(profile.error)) ||
-      stats.isError ||
-      (probe.isError && !refused(probe.error) && !notFound(probe.error)));
+    ((profile.isLoadingError && !notFound(profile.error)) ||
+      stats.isLoadingError ||
+      (probe.isLoadingError && !refused(probe.error) && !notFound(probe.error)));
   const retry = () => {
-    for (const query of [profile, stats, probe]) if (query.isError) void query.refetch();
+    for (const query of [profile, stats, probe]) if (readFailed(query)) void query.refetch();
   };
 
   return (

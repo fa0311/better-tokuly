@@ -3,6 +3,7 @@ import { errorReason } from "@tokuly/api";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, keys, type UsageSubject, usageClient } from "./api";
 import { Notice } from "./parts";
@@ -36,7 +37,7 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
   });
 
   if (usage.isPending) return <Skeleton className="h-40" />;
-  if (usage.isError)
+  if (readFailed(usage))
     return (
       <Notice tone={errorReason(usage.error) === "ANALYTICS_UNAVAILABLE" ? "info" : "danger"}>
         {errorMessage(usage.error, { namespace: "dev" })}

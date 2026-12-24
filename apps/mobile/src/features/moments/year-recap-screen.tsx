@@ -57,9 +57,8 @@ export function MomentYearRecapScreen() {
           : 0;
   const months = useMomentYear(selectedYear, monthCount);
   const monthsReady =
-    months.length === monthCount &&
-    months.every((month) => month.data !== undefined && !month.isPending && !month.isError);
-  const monthError = months.some((month) => month.isError);
+    months.length === monthCount && months.every((month) => month.data !== undefined);
+  const monthError = months.some((month) => month.isLoadingError);
   const responses = months.flatMap((month) => (month.data ? [month.data] : []));
   const posted = monthsReady
     ? responses.reduce((total, month) => total + month.postedCount, 0)
@@ -104,10 +103,10 @@ export function MomentYearRecapScreen() {
       {monthError && (
         <LoadFailed
           compact
-          error={months.find((month) => month.isError)?.error}
+          error={months.find((month) => month.isLoadingError)?.error}
           retry={() => {
             for (const query of months) {
-              if (query.isError) void query.refetch();
+              if (query.isLoadingError) void query.refetch();
             }
           }}
         />
@@ -151,7 +150,7 @@ export function MomentYearRecapScreen() {
           const response = query?.data;
           const available = month <= monthCount;
           const loading = available && query?.isPending === true;
-          const failed = available && query?.isError === true;
+          const failed = available && query?.isLoadingError === true;
           const label = new Intl.DateTimeFormat(
             formatterLocale(i18n.language, Intl.DateTimeFormat),
             {

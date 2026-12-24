@@ -6,6 +6,7 @@ import { Coins } from "#/components/ui/coins";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { readFailed } from "#/lib/read-failed";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
@@ -30,7 +31,7 @@ export function AdjustmentsLog({ onOpenUser }: { onOpenUser(userId: string): voi
             <Skeleton key={row} className="h-12" />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : readFailed(query) ? (
         <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="wallet" />
       ) : adjustments.length > 0 ? (
         <>
