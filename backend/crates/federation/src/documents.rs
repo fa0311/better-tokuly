@@ -13,6 +13,7 @@
 //! place or a quoted note is not sent.
 use std::collections::HashMap;
 
+use maud::html;
 use serde_json::{Value, json};
 use tokuly_core::{links, prelude::*};
 use webfinger_rs::{Link, Rel, WebFingerResponse};
@@ -268,11 +269,8 @@ pub fn actor(urls: &Urls, account: &LocalActor, face: Option<&Face>) -> Value {
             .links
             .iter()
             .filter_map(|(title, url)| {
-                let mut value = String::new();
-                rich_text::push_link(&mut value, url, "me nofollow noopener noreferrer", |html| {
-                    rich_text::push_text(html, url);
-                })
-                .then(|| json!({ "type": "PropertyValue", "name": title, "value": value }))
+                let value = rich_text::web_link(url, "me nofollow noopener noreferrer", &rich_text::lines(url))?;
+                Some(json!({ "type": "PropertyValue", "name": title, "value": value.into_string() }))
             })
             .collect();
     }
@@ -379,9 +377,8 @@ fn note_object(urls: &Urls, actor: Uuid, note: &PublicNote, mentioned: &Mentione
         .collect();
     // What cannot be sent, or a note of nothing but such things, is a link to it here.
     if attachments.len() < note.media.len() || (written.html.is_empty() && attachments.is_empty()) {
-        written.html.push_str("<p>");
-        rich_text::push_link(&mut written.html, &page, rich_text::REL, |html| rich_text::push_text(html, &page));
-        written.html.push_str("</p>");
+        let link = rich_text::web_link(&page, rich_text::REL, &rich_text::lines(&page));
+        written.html.push_str(&html! { p { @if let Some(link) = link { (link) } } }.into_string());
     }
     let mut tags: Vec<Value> = Vec::new();
     let mut cc = vec![urls.followers(actor)];
@@ -596,21 +593,16 @@ pub fn counted_collection(id: String, total: i64) -> Value {
 /// Plain text (a bio) as the HTML other servers show: escaped, one paragraph,
 /// line breaks kept, `http(s)` links made links.
 pub fn content_html(text: &str) -> String {
-    let mut html = String::from("<p>");
+    let mut parts = Vec::new();
     let mut written = 0;
     for link in links::http_links(text) {
-        let label = &text[link.clone()];
-        let before = html.len();
-        rich_text::push_text(&mut html, &text[written..link.start]);
-        if rich_text::push_link(&mut html, label, rich_text::REL, |html| rich_text::push_text(html, label)) {
-            written = link.end;
-        } else {
-            html.truncate(before);
-        }
+        let address = &text[link.clone()];
+        let Some(html) = rich_text::web_link(address, rich_text::REL, &rich_text::lines(address)) else { continue };
+        parts.push(rich_text::lines(&text[written..link.start]));
+        parts.push(html);
+        written = link.end;
     }
-    rich_text::push_text(&mut html, &text[written..]);
-    html.push_str("</p>");
-    html
+    html! { p { @for part in parts { (part) } (rich_text::lines(&text[written..])) } }.into_string()
 }
 
 #[cfg(test)]

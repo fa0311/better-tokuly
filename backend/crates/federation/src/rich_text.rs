@@ -3,10 +3,11 @@
 //!
 //! The HTML is what Mastodon and Misskey keep of a post: paragraphs, line
 //! breaks, quotes, code, emphasis and links; the class names on hashtags and
-//! mentions are the ones they and other servers look for. Everything a person
-//! wrote is escaped. An effect is its text, a custom emoji its `:name:`.
+//! mentions are the ones they and other servers look for. It is written with maud, which
+//! escapes everything that is not a tag written here. An effect is its text, a custom emoji its `:name:`.
 use std::collections::HashSet;
 
+use maud::{Html, html};
 use tokuly_core::prelude::*;
 use tokuly_proto::notes::{RichText, TextInline, TextParagraph, TextStyle, text_block::Block, text_inline::Inline};
 
@@ -34,24 +35,9 @@ pub struct Written {
 /// The text as HTML. Who is in `mentioned` becomes a mention; any other name stays text.
 pub fn html(urls: &Urls, body: &RichText, mentioned: &Mentioned) -> Written {
     let mut writer = Writer { urls, mentioned, out: Written::default() };
-    for block in &body.blocks {
-        match &block.block {
-            Some(Block::Paragraph(paragraph)) => writer.paragraph(paragraph),
-            Some(Block::Quote(quote)) => {
-                writer.out.html.push_str("<blockquote>");
-                quote.paragraphs.iter().for_each(|paragraph| writer.paragraph(paragraph));
-                writer.out.html.push_str("</blockquote>");
-            }
-            Some(Block::Center(center)) => center.paragraphs.iter().for_each(|paragraph| writer.paragraph(paragraph)),
-            Some(Block::Code(code)) => {
-                writer.out.html.push_str("<pre><code>");
-                html_escape::encode_quoted_attribute_to_string(&code.code, &mut writer.out.html);
-                writer.out.html.push_str("</code></pre>");
-            }
-            None => {}
-        }
-    }
-    writer.out
+    let html =
+        html! { @for block in body.blocks.iter().filter_map(|block| block.block.as_ref()) { (writer.block(block)) } };
+    Written { html: html.into_string(), ..writer.out }
 }
 
 /// The accounts here a text names.
@@ -148,129 +134,109 @@ struct Writer<'a> {
 }
 
 impl Writer<'_> {
-    fn paragraph(&mut self, paragraph: &TextParagraph) {
-        self.out.html.push_str("<p>");
-        self.inlines(&paragraph.inlines, true);
-        self.out.html.push_str("</p>");
+    fn block(&mut self, block: &Block) -> Html {
+        match block {
+            Block::Paragraph(paragraph) => self.paragraph(paragraph),
+            Block::Quote(quote) => html! { blockquote { (self.paragraphs(&quote.paragraphs)) } },
+            Block::Center(center) => self.paragraphs(&center.paragraphs),
+            Block::Code(code) => html! { pre { code { (code.code) } } },
+        }
+    }
+
+    fn paragraphs(&mut self, paragraphs: &[TextParagraph]) -> Html {
+        html! { @for paragraph in paragraphs { (self.paragraph(paragraph)) } }
+    }
+
+    fn paragraph(&mut self, paragraph: &TextParagraph) -> Html {
+        html! { p { (self.inlines(&paragraph.inlines, true)) } }
     }
 
     /// `linked`: links, hashtags and mentions are made (not inside a link's label).
-    fn inlines(&mut self, inlines: &[TextInline], linked: bool) {
-        for inline in inlines.iter().filter_map(|node| node.inline.as_ref()) {
-            match inline {
-                Inline::Text(text) => self.text(text, linked),
-                Inline::Span(span) => {
-                    let tag = match span.style.as_known() {
-                        Some(TextStyle::TEXT_STYLE_BOLD) => "strong",
-                        Some(TextStyle::TEXT_STYLE_ITALIC) => "em",
-                        Some(TextStyle::TEXT_STYLE_STRIKE) => "del",
-                        Some(TextStyle::TEXT_STYLE_SMALL) => "small",
-                        Some(TextStyle::TEXT_STYLE_UNSPECIFIED) | None => "span",
-                    };
-                    self.out.html.push_str(&format!("<{tag}>"));
-                    self.inlines(&span.children, linked);
-                    self.out.html.push_str(&format!("</{tag}>"));
+    fn inlines(&mut self, inlines: &[TextInline], linked: bool) -> Html {
+        html! {
+            @for inline in inlines.iter().filter_map(|node| node.inline.as_ref()) { (self.inline(inline, linked)) }
+        }
+    }
+
+    fn inline(&mut self, inline: &Inline, linked: bool) -> Html {
+        match inline {
+            Inline::Text(text) => self.text(text, linked),
+            Inline::Span(span) => {
+                let inner = self.inlines(&span.children, linked);
+                match span.style.as_known() {
+                    Some(TextStyle::TEXT_STYLE_BOLD) => html! { strong { (inner) } },
+                    Some(TextStyle::TEXT_STYLE_ITALIC) => html! { em { (inner) } },
+                    Some(TextStyle::TEXT_STYLE_STRIKE) => html! { del { (inner) } },
+                    Some(TextStyle::TEXT_STYLE_SMALL) => html! { small { (inner) } },
+                    Some(TextStyle::TEXT_STYLE_UNSPECIFIED) | None => html! { span { (inner) } },
                 }
-                Inline::Code(code) => {
-                    self.out.html.push_str("<code>");
-                    push_text(&mut self.out.html, code);
-                    self.out.html.push_str("</code>");
-                }
-                Inline::Link(link) => {
-                    let Some(address) = web_address(&link.url).filter(|_| linked) else {
-                        push_text(&mut self.out.html, &link.url);
-                        continue;
-                    };
-                    self.out.html.push_str(&open_link(&address, REL));
-                    if link.label.is_empty() {
-                        push_text(&mut self.out.html, &link.url);
-                    } else {
-                        self.inlines(&link.label, false);
-                    }
-                    self.out.html.push_str("</a>");
-                }
-                Inline::Mention(mention) => {
-                    let named = mention.user_id.parse().ok().and_then(|id: Uuid| self.mentioned.local.get(&id));
-                    match named.filter(|_| linked) {
-                        Some(named) => self.mention(named, &mention.handle),
-                        None => push_text(&mut self.out.html, &format!("@{}", mention.handle)),
-                    }
-                }
-                Inline::Hashtag(hashtag) => {
-                    if !linked {
-                        push_text(&mut self.out.html, &format!("#{}", hashtag.text));
-                        continue;
-                    }
-                    let page = self.urls.hashtag_page(&hashtag.tag);
-                    self.out.html.push_str("<a href=\"");
-                    html_escape::encode_double_quoted_attribute_to_string(&page, &mut self.out.html);
-                    self.out.html.push_str("\" class=\"mention hashtag\" rel=\"tag\">#<span>");
-                    push_text(&mut self.out.html, &hashtag.text);
-                    self.out.html.push_str("</span></a>");
-                    if !self.out.hashtags.contains(&hashtag.tag) {
-                        self.out.hashtags.push(hashtag.tag.clone());
-                    }
-                }
-                Inline::Emoji(emoji) => push_text(&mut self.out.html, &format!(":{}:", emoji.name)),
-                Inline::Effect(effect) => self.inlines(&effect.children, linked),
             }
+            Inline::Code(code) => html! { code { (lines(code)) } },
+            Inline::Link(link) => {
+                let label =
+                    if link.label.is_empty() || !linked { lines(&link.url) } else { self.inlines(&link.label, false) };
+                web_link(&link.url, REL, &label).filter(|_| linked).unwrap_or_else(|| lines(&link.url))
+            }
+            Inline::Mention(mention) => {
+                let named = mention.user_id.parse().ok().and_then(|id: Uuid| self.mentioned.local.get(&id));
+                match named.filter(|_| linked) {
+                    Some(named) => self.mention(named, &mention.handle),
+                    None => html! { "@" (mention.handle) },
+                }
+            }
+            Inline::Hashtag(hashtag) if linked => {
+                if !self.out.hashtags.contains(&hashtag.tag) {
+                    self.out.hashtags.push(hashtag.tag.clone());
+                }
+                html! {
+                    a href=(self.urls.hashtag_page(&hashtag.tag)) class="mention hashtag" rel="tag" {
+                        "#" span { (hashtag.text) }
+                    }
+                }
+            }
+            Inline::Hashtag(hashtag) => html! { "#" (hashtag.text) },
+            Inline::Emoji(emoji) => html! { ":" (emoji.name) ":" },
+            Inline::Effect(effect) => self.inlines(&effect.children, linked),
         }
     }
 
     /// Plain text, the addresses in it made mentions.
-    fn text(&mut self, text: &str, linked: bool) {
+    fn text(&mut self, text: &str, linked: bool) -> Html {
+        let mut parts = Vec::new();
         let mut written = 0;
         for address in if linked { addresses_in(text) } else { Vec::new() } {
             let Some(named) = self.mentioned.remote.get(&address.key) else { continue };
-            push_text(&mut self.out.html, &text[written..address.range.start]);
-            self.mention(named, &address.name);
+            parts.push(lines(&text[written..address.range.start]));
+            parts.push(self.mention(named, &address.name));
             written = address.range.end;
         }
-        push_text(&mut self.out.html, &text[written..]);
+        html! { @for part in parts { (part) } (lines(&text[written..])) }
     }
 
-    fn mention(&mut self, named: &Named, name: &str) {
-        self.out.html.push_str("<span class=\"h-card\" translate=\"no\"><a href=\"");
-        html_escape::encode_double_quoted_attribute_to_string(&named.page, &mut self.out.html);
-        self.out.html.push_str("\" class=\"u-url mention\">@<span>");
-        push_text(&mut self.out.html, name);
-        self.out.html.push_str("</span></a></span>");
+    fn mention(&mut self, named: &Named, name: &str) -> Html {
         if !self.out.mentions.contains(named) {
             self.out.mentions.push(named.clone());
         }
+        html! {
+            span class="h-card" translate="no" { a href=(named.page) class="u-url mention" { "@" span { (name) } } }
+        }
     }
 }
 
-/// The address of a link, if it leads to a web page.
-fn web_address(url: &str) -> Option<String> {
+/// A link around `label`; `None` for an address that does not lead to a web page.
+pub fn web_link(url: &str, rel: &str, label: &Html) -> Option<Html> {
     let url = url::Url::parse(url).ok()?;
-    (matches!(url.scheme(), "http" | "https") && url.host_str().is_some()).then(|| url.into())
+    let web = matches!(url.scheme(), "http" | "https") && url.host_str().is_some();
+    web.then(|| html! { a href=(url.as_str()) rel=(rel) target="_blank" { (label) } })
 }
 
-fn open_link(address: &str, rel: &str) -> String {
-    let mut open = String::from("<a href=\"");
-    html_escape::encode_double_quoted_attribute_to_string(address, &mut open);
-    open.push_str(&format!("\" rel=\"{rel}\" target=\"_blank\">"));
-    open
-}
-
-/// Writes a link to `url` around what `label` writes; whether it leads to a web page
-/// (nothing is written otherwise).
-pub fn push_link(html: &mut String, url: &str, rel: &str, label: impl FnOnce(&mut String)) -> bool {
-    let Some(address) = web_address(url) else { return false };
-    html.push_str(&open_link(&address, rel));
-    label(html);
-    html.push_str("</a>");
-    true
-}
-
-/// Escaped text with its line breaks as `<br>`.
-pub fn push_text(html: &mut String, text: &str) {
-    for (index, line) in text.split('\n').enumerate() {
-        if index > 0 {
-            html.push_str("<br>");
+/// Text with its line breaks as `<br>`.
+pub fn lines(text: &str) -> Html {
+    html! {
+        @for (index, line) in text.split('\n').enumerate() {
+            @if index > 0 { br; }
+            (line.replace('\r', ""))
         }
-        html_escape::encode_quoted_attribute_to_string(line.replace('\r', ""), html);
     }
 }
 
