@@ -384,7 +384,7 @@ async fn requests_of_unknown_adults_end_when_a_minor_turns_out_to_be_one() {
     let change = ChangeBirthdateRequest { birthdate, reason: "まちがえた".into(), ..Default::default() };
     let _: ChangeBirthdateResponse =
         ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&user), &change).await.unwrap();
-    let told = ctx.app.events_by("identity.user.birthdate_given", user.id).await.pop().unwrap();
+    let told = ctx.app.events_by("identity.user.reach_narrowed", user.id).await.pop().unwrap();
     for _ in 0..2 {
         ctx.chat.handle_event(&told).await.unwrap();
     }
@@ -393,4 +393,67 @@ async fn requests_of_unknown_adults_end_when_a_minor_turns_out_to_be_one() {
     let kept = ctx.list(&user, ConversationFilter::CONVERSATION_FILTER_INBOX).await;
     assert_eq!(kept.conversations.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [talked.id.as_str()]);
     assert_eq!(ctx.conversation(&asks, &asked.id).await, before, "the one who asked sees no difference");
+}
+
+/// The other way round: an adult who counted as a minor. The minors they wrote to lose the request as if they had
+/// declined it, and the one who asked sees no difference; whom they know, adults and who answered stay.
+#[tokio::test]
+async fn requests_of_a_minor_found_to_be_an_adult_end_with_the_minors_they_do_not_know() {
+    let ctx = start().await;
+    let [user, stranger, of_friend, between, adult, talks] = futures::future::join_all(
+        ["user", "stranger", "of_friend", "between", "adult", "talks"].map(|n| ctx.app.user(n)),
+    )
+    .await
+    .try_into()
+    .ok()
+    .unwrap();
+    for person in [&stranger, &of_friend, &adult, &talks] {
+        ctx.open_to_everyone(person).await;
+    }
+    for minor in [&user, &stranger, &of_friend, &between, &talks] {
+        sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
+            .bind(minor.id)
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+    }
+    ctx.befriend(&user, &between).await;
+    ctx.befriend(&between, &of_friend).await;
+    let mut conversations = Vec::new();
+    for to in [&stranger, &of_friend, &adult, &talks] {
+        let conversation = ctx.direct(&user, to).await;
+        ctx.text(&user, &conversation.id, "こんにちは").await;
+        conversations.push(conversation.id);
+    }
+    let accept =
+        RespondToRequestRequest { conversation_id: conversations[3].clone(), accept: true, ..Default::default() };
+    let _: serde_json::Value = ctx.call("Conversation", "RespondToRequest", &talks, &accept).await.unwrap();
+    let before = ctx.conversation(&user, &conversations[0]).await;
+
+    let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * 30);
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    ctx.app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "確認した").await.unwrap();
+    tx.commit().await.unwrap();
+    let told = ctx.app.events_by("identity.user.reach_narrowed", user.id).await.pop().unwrap();
+    // (The tests of this binary share an outbox.)
+    let about = async || {
+        let events = ctx.app.events("").await;
+        events.iter().filter(|event| event.data.to_string().contains(&user.id.to_string())).count()
+    };
+    let events = about().await;
+    for _ in 0..2 {
+        ctx.chat.handle_event(&told).await.unwrap();
+    }
+    assert_eq!(about().await, events, "nobody is told");
+
+    for (person, filter, left) in [
+        (&stranger, ConversationFilter::CONVERSATION_FILTER_REQUESTS, 0),
+        (&stranger, ConversationFilter::CONVERSATION_FILTER_INBOX, 0),
+        (&of_friend, ConversationFilter::CONVERSATION_FILTER_REQUESTS, 1),
+        (&adult, ConversationFilter::CONVERSATION_FILTER_REQUESTS, 1),
+        (&talks, ConversationFilter::CONVERSATION_FILTER_INBOX, 1),
+    ] {
+        assert_eq!(ctx.list(person, filter).await.conversations.len(), left, "{} {filter:?}", person.handle);
+    }
+    assert_eq!(ctx.conversation(&user, &conversations[0]).await, before, "the one who asked sees no difference");
 }

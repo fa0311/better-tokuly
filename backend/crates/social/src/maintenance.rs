@@ -7,7 +7,7 @@ use tokuly_core::{
     jobs::{self, EnqueueOptions, JobKind, Kind, Tick},
     prelude::*,
 };
-use tokuly_identity::maintenance::{BirthdateGiven, UserCreated, UserRef};
+use tokuly_identity::maintenance::{BirthdateGiven, REACH_NARROWED, ReachNarrowed, UserCreated, UserRef};
 use tokuly_proto::social::social_event::Event as Push;
 
 use crate::{
@@ -68,6 +68,7 @@ impl Social {
             &[
                 USER_CREATED,
                 BIRTHDATE_GIVEN,
+                REACH_NARROWED,
                 USER_DELETED,
                 PRIVACY_CHANGED,
                 MUTE_CHANGED,
@@ -104,13 +105,16 @@ impl Social {
             }
             BIRTHDATE_GIVEN => {
                 let given: BirthdateGiven = event.data()?;
-                self.lock_if_youngest(given.user_id, given.band, given.minor).await?;
-                if given.turned_minor() {
-                    let job = BeginLimitsJob { user_id: given.user_id };
-                    let mut tx = self.core.db.begin().await?;
+                self.lock_if_youngest(given.user_id, given.band, given.minor).await
+            }
+            REACH_NARROWED => {
+                let ReachNarrowed { account_ids, begun_by } = event.data()?;
+                let mut tx = self.core.db.begin().await?;
+                for user_id in account_ids {
+                    let job = BeginLimitsJob { user_id, begun_by };
                     jobs::enqueue(&mut tx, BeginLimits, &job, EnqueueOptions::default()).await?;
-                    tx.commit().await?;
                 }
+                tx.commit().await?;
                 Ok(())
             }
             USER_DELETED => self.forget_user(event.data::<UserRef>()?.user_id).await,

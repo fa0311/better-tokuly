@@ -155,8 +155,7 @@ pub async fn everyone(core: &Core, user_id: Uuid) -> AppResult<Option<Everyone>>
 /// [`everyone`] on the caller's transaction, for a decision made under its
 /// locks (who takes a thing over is known only then).
 pub async fn everyone_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<Option<Everyone>> {
-    let band = bands_on(conn, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown);
-    Ok(Everyone::granted(user_id, band))
+    Ok(Everyone::granted(user_id, band_in(conn, user_id).await?))
 }
 
 /// [`require_everyone`] on the transaction that publishes, with the account
@@ -239,6 +238,11 @@ async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppR
     Ok(bands)
 }
 
+/// [`band`] on the caller's transaction.
+pub(crate) async fn band_in(conn: &mut PgConnection, user_id: Uuid) -> AppResult<AgeBand> {
+    Ok(bands_on(conn, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown))
+}
+
 /// The [`AgeBand`] of `user_id` today.
 pub async fn band(core: &Core, user_id: Uuid) -> AppResult<AgeBand> {
     Ok(bands_among(core, &[user_id]).await?.remove(&user_id).unwrap_or(AgeBand::Unknown))
@@ -280,6 +284,15 @@ pub fn crosses_a_line(a: NaiveDate, b: NaiveDate, days: &[NaiveDate], min_age: u
 pub fn corrects_alone(from: NaiveDate, to: NaiveDate, days: &[NaiveDate], min_age: u32) -> bool {
     let past_every_line = |day: &NaiveDate| lines(min_age).iter().all(|line| !too_young_on(Some(from), *day, *line));
     !crosses_a_line(from, to, days, min_age) && (to >= from || days.iter().all(past_every_line))
+}
+
+/// Whether an account made on `since`, on record as born on `from` and found
+/// to be born on `to`, counted as a minor's on a day (until `today`) on which
+/// it was an adult's: what it began with minors then, as one of them, an
+/// adult could not have begun.
+pub fn passed_for_a_minor(from: NaiveDate, to: NaiveDate, since: NaiveDate, today: NaiveDate) -> bool {
+    let an_adult = old_enough_on(to, ADULT_AGE).max(since);
+    an_adult <= today && an_adult < old_enough_on(from, ADULT_AGE)
 }
 
 /// The first day someone born on `born` is no longer [`too_young_on`]: the
@@ -441,6 +454,21 @@ mod tests {
             assert!(waits.is_minor() && !waits.is_known_minor(), "a minor to adults, nobody's fellow minor");
         }
         assert!(!between(child, adult).may_post_publicly() && between(teen, adult).may_post_publicly());
+    }
+
+    #[test]
+    fn who_passed_for_a_minor() {
+        let (today, since) = (day(2026, 6, 1), day(2025, 1, 1));
+        let (minor, adult) = (day(2010, 1, 1), day(1990, 1, 1));
+        let passed = |from, to| passed_for_a_minor(from, to, since, today);
+        assert!(passed(minor, adult));
+        assert!(!passed(adult, minor) && !passed(adult, adult) && !passed(adult, day(1980, 1, 1)));
+        assert!(!passed(minor, day(2009, 1, 1)), "a minor by both");
+        // Eighteen by the wrong date as well by now, and a minor by it when the account was made.
+        assert!(passed(day(2008, 1, 1), adult));
+        assert!(!passed(day(2006, 1, 1), adult), "an adult by both ever since");
+        // The day itself.
+        assert!(passed(minor, day(2008, 6, 1)) && !passed(minor, day(2008, 6, 2)));
     }
 
     #[test]

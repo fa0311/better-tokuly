@@ -564,27 +564,28 @@ pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members
     }))
 }
 
-/// Those of `actors` the table itself keeps from doing `action` to `target`
-/// today, whatever the target's settings say: an unknown adult towards a
-/// minor. Not the opposite of [`actors_who_may`], which asks the settings,
-/// blocks and account states too.
-pub async fn denied_among(core: &Core, actors: &[Uuid], target: Uuid, action: Action) -> AppResult<HashSet<Uuid>> {
-    if actors.is_empty() {
-        return Ok(HashSet::new());
+/// How the two of each of many pairs stand to each other today, for whoever
+/// asks the table itself ([`verdict`]) and not the target's settings, blocks
+/// and account states: what was begun before ([`crate::age_limits`]).
+pub(crate) struct Pairs {
+    ties: Ties,
+    bands: HashMap<Uuid, AgeBand>,
+}
+
+impl Pairs {
+    /// Of each actor and the target at the same position.
+    pub(crate) async fn load(core: &Core, actors: &[Uuid], targets: &[Uuid]) -> AppResult<Self> {
+        let ties = ties_of(core, actors, targets).await?;
+        Ok(Self { ties, bands: age::bands_among(core, &[actors, targets].concat()).await? })
     }
-    let ties = ties_of(core, actors, &vec![target; actors.len()]).await?;
-    let mut everyone = actors.to_vec();
-    everyone.push(target);
-    let bands = age::bands_among(core, &everyone).await?;
-    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
-    Ok(actors
-        .iter()
-        .copied()
-        .filter(|actor| {
-            let rel = tie(&ties, *actor, target).relationship(false);
-            *actor != target && verdict(action, rel, band_of(actor), band_of(&target)) == Verdict::Deny
-        })
-        .collect())
+
+    /// Their tie, and the bands of the actor and the target.
+    pub(crate) fn of(&self, actor: Uuid, target: Uuid, in_person: bool) -> (Relationship, AgeBand, AgeBand) {
+        let band_of = |id: Uuid| self.bands.get(&id).copied().unwrap_or(AgeBand::Unknown);
+        let rel =
+            if actor == target { Relationship::Myself } else { tie(&self.ties, actor, target).relationship(in_person) };
+        (rel, band_of(actor), band_of(target))
+    }
 }
 
 /// Whether at least `n` other accounts could do `action` to `target` as

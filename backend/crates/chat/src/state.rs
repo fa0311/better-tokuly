@@ -2,9 +2,9 @@
 //! archive), hiding, message requests, and the read state: the read cursor,
 //! what is unread, and the member's own unread mark.
 use tokuly_core::prelude::*;
-use tokuly_identity::users;
+use tokuly_identity::{maintenance::BegunBy, users};
 use tokuly_proto::chat as pb;
-use tokuly_social::reach;
+use tokuly_social::age_limits::{Begun, Link, retain_ended};
 
 use crate::{
     Chat,
@@ -263,25 +263,40 @@ impl Chat {
         Ok(None)
     }
 
-    /// Declines what unknown adults asked of `user_id`, who turned out to be a
-    /// minor, as if it had never been let through (`identity.user.birthdate_given`).
-    /// Whom they answered they go on talking to. Safe to repeat.
-    pub(crate) async fn decline_unknown_adults(&self, user_id: Uuid) -> AppResult<()> {
-        let waiting: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT m.conversation_id, other.user_id
-             FROM chat_members m JOIN chat_members other
-               ON other.conversation_id = m.conversation_id AND other.user_id <> m.user_id
-             JOIN chat_conversations c ON c.id = m.conversation_id AND c.user_lo IS NOT NULL
-             WHERE m.user_id = $1 AND m.request_state = $2",
-        )
-        .bind(user_id)
+    /// Declines the waiting message requests that `begun_by` sent and that may
+    /// not stand any more (`identity.user.reach_narrowed`,
+    /// [`tokuly_social::age_limits`]), as if they had never been let through.
+    /// Who was answered goes on talking. Safe to repeat.
+    pub(crate) async fn decline_what_may_not_stand(&self, account_id: Uuid, begun_by: BegunBy) -> AppResult<()> {
+        // (conversation, who asks, who is asked)
+        let mut waiting: Vec<(Uuid, Uuid, Uuid)> = sqlx::query_as(match begun_by {
+            BegunBy::Others => {
+                "SELECT asked.conversation_id, asks.user_id, asked.user_id
+                 FROM chat_members asked
+                 JOIN chat_members asks ON asks.conversation_id = asked.conversation_id AND asks.user_id <> asked.user_id
+                 JOIN chat_conversations c ON c.id = asked.conversation_id AND c.user_lo IS NOT NULL
+                 WHERE asked.user_id = $1 AND asked.request_state = $2"
+            }
+            BegunBy::Account => {
+                "SELECT asked.conversation_id, asks.user_id, asked.user_id
+                 FROM chat_members asks
+                 JOIN chat_members asked ON asked.conversation_id = asks.conversation_id AND asked.user_id <> asks.user_id
+                 JOIN chat_conversations c ON c.id = asks.conversation_id AND c.user_lo IS NOT NULL
+                 WHERE asks.user_id = $1 AND asked.request_state = $2"
+            }
+        })
+        .bind(account_id)
         .bind(request::PENDING)
         .fetch_all(&self.core.db)
         .await?;
-        let senders: Vec<Uuid> = waiting.iter().map(|(_, sender)| *sender).collect();
-        let denied = reach::denied_among(&self.core, &senders, user_id, reach::Action::DirectMessage).await?;
-        for (conversation_id, _) in waiting.into_iter().filter(|(_, sender)| denied.contains(sender)) {
-            self.decline_request_of(conversation_id, user_id).await?;
+        retain_ended(&self.core, &mut waiting, |(_, from, to)| Link {
+            begun: Begun::MessageRequest,
+            from: *from,
+            to: *to,
+        })
+        .await?;
+        for (conversation_id, _, asked) in waiting {
+            self.decline_request_of(conversation_id, asked).await?;
         }
         Ok(())
     }

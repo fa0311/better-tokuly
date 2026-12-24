@@ -107,6 +107,7 @@ pub(crate) const CONSUMED: &[&str] = &[
     USER_BANNED,
     USER_UNBANNED,
     USER_BLOCKED,
+    tokuly_identity::maintenance::REACH_NARROWED,
     FRIEND_REMOVED,
     CONTENT_REMOVED,
     ASSET_DELETED,

@@ -1074,3 +1074,94 @@ async fn under_sixteen_an_answer_for_everyone_is_stored_for_friends() {
     let settled: UpdateAnswerResponse = ctx.call(BOX, "UpdateAnswer", &owner, &widen).await.unwrap();
     assert_eq!(audience_of(settled.question.as_option().unwrap()), AnswerAudience::ANSWER_AUDIENCE_FRIENDS);
 }
+
+/// `user` turns out to be `years` old: a moderator corrects it, and this domain hears of it as often as `times`.
+async fn found_to_be(ctx: &Ctx, user: &TestUser, years: u32, times: usize) {
+    let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * years + 1);
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    ctx.app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "確認した").await.unwrap();
+    tx.commit().await.unwrap();
+    let told = ctx.new_events().await;
+    assert!(told.iter().any(|event| event.topic == "identity.user.reach_narrowed"));
+    for _ in 0..times {
+        ctx.handle(&told).await;
+    }
+    assert!(ctx.new_events().await.is_empty(), "nobody is told");
+}
+
+/// The box of an adult who turns out to be a minor: what unknown adults wait for an answer to is gone from every
+/// folder, anonymous or signed, arrived or on its way. They go on seeing it wait.
+#[tokio::test]
+async fn questions_of_unknown_adults_leave_the_box_of_a_minor_found_to_be_one() {
+    let ctx = start().await;
+    let [owner, stranger, answered, bridge, fof, classmate] =
+        futures::future::join_all(["Owner", "Stranger", "Answered", "Bridge", "Fof", "Classmate"].map(|n| ctx.user(n)))
+            .await
+            .try_into()
+            .ok()
+            .unwrap();
+    aged(&ctx, &classmate, 16).await;
+    ctx.befriend(&owner, &bridge).await;
+    ctx.befriend(&bridge, &fof).await;
+    ctx.open_box(&owner, true).await;
+    ctx.ask(&stranger, &owner, "だれ？").await;
+    ctx.try_ask(&stranger, &owner, "名前つき", true).await.unwrap();
+    let archived = ctx.ask(&stranger, &owner, "しまった").await;
+    sqlx::query("UPDATE ask_questions SET folder = 3 WHERE id = $1::uuid")
+        .bind(&archived.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    let done = ctx.ask(&answered, &owner, "好きな色は？").await;
+    ctx.answer(&owner, &done.id, "あお！", AnswerAudience::ANSWER_AUDIENCE_PRIVATE).await;
+    for sender in [&bridge, &fof, &classmate] {
+        ctx.ask(sender, &owner, &format!("{}から", sender.handle)).await;
+    }
+    // On its way: stored, and not delivered yet.
+    ctx.try_ask(&stranger, &owner, "まだ届いてない", false).await.unwrap();
+    let on_its_way = ctx.new_events().await;
+    let before = ctx.asked(&stranger).await;
+
+    found_to_be(&ctx, &owner, 15, 2).await;
+    ctx.handle(&on_its_way).await;
+
+    let mut left: Vec<String> =
+        ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await.into_iter().map(|q| q.text).collect();
+    left.sort();
+    let mut stay = [&bridge, &fof, &classmate].map(|sender| format!("{}から", sender.handle));
+    stay.sort();
+    assert_eq!(left, stay);
+    let counts = ctx.counts(&owner).await;
+    assert_eq!((counts.inbox, counts.unread, counts.archived, counts.answered), (3, 3, 0, 1));
+    assert_eq!(ctx.asked(&stranger).await, before, "to the one who asked they wait");
+    // It arrived, so it can still be blocked and reported.
+    ctx.block_sender_of_question(&owner, &archived.id).await;
+}
+
+/// The other way round: an adult who asked minors as one of them.
+#[tokio::test]
+async fn questions_of_a_minor_found_to_be_an_adult_leave_the_boxes_of_minors_they_do_not_know() {
+    let ctx = start().await;
+    let [user, stranger, friend, adult] =
+        futures::future::join_all(["User", "Stranger", "Friend", "Adult"].map(|n| ctx.user(n)))
+            .await
+            .try_into()
+            .ok()
+            .unwrap();
+    for minor in [&user, &stranger, &friend] {
+        aged(&ctx, minor, 16).await;
+    }
+    // Any of the minors who hide an anonymous one: three have to be there.
+    aged(&ctx, &ctx.user("Another").await, 16).await;
+    ctx.befriend(&user, &friend).await;
+    for owner in [&stranger, &friend, &adult] {
+        ctx.open_box(owner, true).await;
+        ctx.ask(&user, owner, "なにしてる？").await;
+    }
+    let before = ctx.asked(&user).await;
+    found_to_be(&ctx, &user, 30, 2).await;
+    for (owner, left) in [(&stranger, 0), (&friend, 1), (&adult, 1)] {
+        assert_eq!(ctx.counts(owner).await.inbox, left, "{}", owner.handle);
+    }
+    assert_eq!(ctx.asked(&user).await, before);
+}

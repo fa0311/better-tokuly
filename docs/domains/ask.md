@@ -39,6 +39,12 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   `anonymous_available` says so beforehand). Polls seat only friends who themselves have three friends. A box open
   to everyone needs three possible askers as the reach policy counts them (`reach::possible_actors_at_least`: an
   adult's box has everyone; a minor's its friends, friends of friends and the accounts that are minors).
+- **A wrong age ends what waits.** When an account turns out to be a minor's, or an adult's that had counted as a
+  minor's, the unanswered questions of an unknown adult in a minor's box, and their responses to prompts that were not
+  published, leave it as if the owner had deleted them (`tokuly_social::age_limits`): anonymous or signed, in every
+  folder, on their way too. The sender sees them wait; answers stay. To the owner it is like a question its sender
+  took back, with no push and no notice. This is the one exception to the next rule: somebody who notes that a question
+  and a follower went at the same time may guess.
 - **Nothing that arrived disappears** when the recipient blocks a sender (here or in the social graph) or mutes a
   friend. A social block withdraws only *signed* waiting items, in both directions; the box is `BOX_NOT_FOUND` for
   both from then on.
@@ -115,6 +121,8 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
   box and of questions they asked under their name. Anonymous items are not touched.
 - `social.user.blocked` — withdraws signed, still waiting questions and responses between the two; forgets their
   friendship here. Anonymous items stay on purpose.
+- `identity.user.reach_narrowed` — takes waiting questions and responses that may not stand out of the box
+  ([above](#behaviour)).
 - `social.friend.removed` — forgets how often the two were shown to each other in polls. Friendship age and mutes
   come from `tokuly_social::graph` (`friends_since`, `muted_friend_ids`, `muted_by`).
 - `admin.content.removed` — `SUBJECT_TYPE_QUESTION`: the question, prompt or response with that ID is removed for

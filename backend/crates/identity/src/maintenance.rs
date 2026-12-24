@@ -3,6 +3,7 @@
 //! Events emitted (see `docs/develop/backend/cross-domain.md`):
 //! - `identity.user.created` — [`UserCreated`]
 //! - `identity.user.birthdate_given` — [`BirthdateGiven`]
+//! - `identity.user.reach_narrowed` — [`ReachNarrowed`]
 //! - `identity.profile.updated` — [`crate::extras::ProfileUpdated`]
 //! - `identity.user.updated`, `identity.user.status_changed`,
 //!   `identity.user.privacy_changed`, `identity.user.deletion_requested`,
@@ -66,13 +67,32 @@ pub struct BirthdateGiven {
     pub replaces: Option<crate::age::AgeBand>,
 }
 
-impl BirthdateGiven {
-    /// An adult until now, whom the limits for minors apply to from now on:
-    /// what unknown adults began with them while nothing kept them from it
-    /// ends, as if the limits had been there from the start.
-    pub fn turned_minor(&self) -> bool {
-        self.minor && self.replaces == Some(crate::age::AgeBand::Adult)
-    }
+/// `identity.user.reach_narrowed`: an account turned out to be a minor's, or
+/// an adult's that had counted as a minor's, so what one side had begun with
+/// the other would be refused today. Whoever stores such beginnings (a
+/// follow, a request, a question) asks
+/// `tokuly_social::age_limits::retain_ended` which of them end, by the ages as
+/// they are when the event is handled, and ends those like its owner would.
+/// Not sent for a birthday: a minor who turns 18 keeps whom they know.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReachNarrowed {
+    /// The account and the bots that go by its age, or a bot that was handed
+    /// to somebody of another age.
+    pub account_ids: Vec<Uuid>,
+    pub begun_by: BegunBy,
+}
+
+pub const REACH_NARROWED: &str = "identity.user.reach_narrowed";
+
+/// Which side began what [`ReachNarrowed`] may end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BegunBy {
+    /// Others began it with the account: it is a minor's.
+    #[default]
+    Others,
+    /// The account began it with others: it is an adult's.
+    Account,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

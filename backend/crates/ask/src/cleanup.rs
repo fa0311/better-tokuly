@@ -26,17 +26,26 @@
 //! The rule behind all three: if an anonymous item appeared, disappeared or
 //! changed when something happened to an account, whoever noticed both
 //! would know who sent it.
+//!
+//! The one exception is a wrong age ([`Ask::on_reach_narrowed`]): a minor does
+//! not keep the waiting question of an adult they do not know, anonymous or
+//! not. To its recipient it is gone like a question its sender took back,
+//! which can happen to any at any time, and nothing announces it.
 use tokuly_core::{outbound, prelude::*};
+use tokuly_identity::maintenance::{BegunBy, ReachNarrowed};
 use tokuly_media::assets;
 use tokuly_proto::common::SubjectType;
-use tokuly_social::events::BlockChanged;
+use tokuly_social::{
+    age_limits::{Begun, Link, retain_ended},
+    events::BlockChanged,
+};
 
 use crate::{
     Ask,
     answers::{SEARCH_KIND, answer_holder, question_holder, search_doc},
     events::ContentRemoved,
     prompts::response_holder,
-    questions::{QuestionRow, REMOVED_BY_MODERATION, in_box, question_columns},
+    questions::{QuestionRow, REMOVED_BY_MODERATION, REMOVED_BY_OWNER, in_box, question_columns},
 };
 
 /// Rows removed per statement by the purge.
@@ -211,6 +220,58 @@ impl Ask {
         .execute(&self.core.db)
         .await?;
         self.forget_pair(a, b).await
+    }
+
+    /// `identity.user.reach_narrowed`: what waits for an answer and may not
+    /// stand any more ([`tokuly_social::age_limits`]) leaves the box, signed
+    /// or not, delivered or not, as if its owner had deleted it: who sent it
+    /// sees it wait, and it can still be reported. What was answered or
+    /// published stays.
+    pub(crate) async fn on_reach_narrowed(&self, event: ReachNarrowed) -> AppResult<()> {
+        for account_id in event.account_ids {
+            let (questions, responses) = match event.begun_by {
+                BegunBy::Others => (
+                    "SELECT id, sender_id, owner_id FROM ask_questions
+                     WHERE owner_id = $1 AND sender_id IS NOT NULL AND folder <> 2 AND removed_at IS NULL AND NOT dropped",
+                    "SELECT id, sender_id, owner_id FROM ask_prompt_responses
+                     WHERE owner_id = $1 AND sender_id IS NOT NULL AND published_at IS NULL AND removed_at IS NULL
+                       AND NOT dropped",
+                ),
+                BegunBy::Account => (
+                    "SELECT id, sender_id, owner_id FROM ask_questions
+                     WHERE sender_id = $1 AND folder <> 2 AND removed_at IS NULL AND NOT dropped",
+                    "SELECT id, sender_id, owner_id FROM ask_prompt_responses
+                     WHERE sender_id = $1 AND published_at IS NULL AND removed_at IS NULL AND NOT dropped",
+                ),
+            };
+            for (waiting, end) in [
+                (
+                    questions,
+                    "UPDATE ask_questions SET removed_at = now(), removed_by = $2
+                     WHERE id = ANY($1) AND folder <> 2 AND removed_at IS NULL",
+                ),
+                (
+                    responses,
+                    "UPDATE ask_prompt_responses SET removed_at = now(), removed_by = $2
+                     WHERE id = ANY($1) AND published_at IS NULL AND removed_at IS NULL",
+                ),
+            ] {
+                let mut waiting: Vec<(Uuid, Uuid, Uuid)> =
+                    sqlx::query_as(waiting).bind(account_id).fetch_all(&self.core.db).await?;
+                retain_ended(&self.core, &mut waiting, |(_, from, to)| Link {
+                    begun: Begun::Question,
+                    from: *from,
+                    to: *to,
+                })
+                .await?;
+                sqlx::query(end)
+                    .bind(waiting.into_iter().map(|(id, ..)| id).collect::<Vec<_>>())
+                    .bind(REMOVED_BY_OWNER)
+                    .execute(&self.core.db)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     /// `admin.content.removed`: a moderator took a question, a prompt or a

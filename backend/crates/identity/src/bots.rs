@@ -15,7 +15,12 @@
 use std::collections::{HashMap, HashSet};
 
 use sqlx::PgConnection;
-use tokuly_core::prelude::*;
+use tokuly_core::{events, prelude::*};
+
+use crate::{
+    age::{self, AgeBand},
+    maintenance::{BegunBy, REACH_NARROWED, ReachNarrowed},
+};
 
 /// Creates the account of a bot owned by `owner`: no email, no password, no
 /// birthday, in the owner's language and time zone. The handle must already
@@ -96,7 +101,8 @@ pub async fn find_service_bot(conn: &mut PgConnection, handle: &str) -> AppResul
 
 /// Hands a bot to `owner` (an accepted transfer), on the caller's
 /// transaction. `BOT_NOT_FOUND` when `bot_id` is not a live bot; a bot
-/// cannot own a bot (`OWNER_INVALID`).
+/// cannot own a bot (`OWNER_INVALID`). The bot goes by the age of its new
+/// owner: what was begun across 18 ends ([`ReachNarrowed`]).
 pub async fn set_bot_owner(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> AppResult<()> {
     let owner_ok: bool =
         sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND deleted_at IS NULL AND NOT bot)")
@@ -104,12 +110,26 @@ pub async fn set_bot_owner(tx: &mut PgConnection, bot_id: Uuid, owner: Uuid) -> 
             .fetch_one(&mut *tx)
             .await?;
     ensure!(owner_ok, invalid, "OWNER_INVALID", "a bot belongs to a person");
+    let before = age::band_in(&mut *tx, bot_id).await?;
     let done = sqlx::query("UPDATE users SET bot_owner_id = $2 WHERE id = $1 AND bot AND deleted_at IS NULL")
         .bind(bot_id)
         .bind(owner)
         .execute(&mut *tx)
         .await?;
     ensure!(done.rows_affected() == 1, not_found, "BOT_NOT_FOUND", "bot not found");
+    let begun_by = match (before, age::band_in(&mut *tx, bot_id).await?) {
+        (AgeBand::Adult, now) if now.is_minor() => BegunBy::Others,
+        (before, now) if before.is_known_minor() && !now.is_known_minor() => BegunBy::Account,
+        _ => return Ok(()),
+    };
+    events::emit(
+        &mut *tx,
+        REACH_NARROWED,
+        Key::of("user", bot_id),
+        Some(bot_id),
+        &ReachNarrowed { account_ids: vec![bot_id], begun_by },
+    )
+    .await?;
     Ok(())
 }
 

@@ -3,7 +3,8 @@
 use chrono::{Months, NaiveDate, Utc};
 use tokuly_identity::{
     age::{self, AgeBand},
-    maintenance::BirthdateGiven,
+    bots,
+    maintenance::{BegunBy, BirthdateGiven, ReachNarrowed},
 };
 use tokuly_proto::{common::Visibility, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
@@ -68,6 +69,19 @@ async fn privacy(app: &TestApp, user: &TestUser) -> PrivacySettings {
 async fn given(app: &TestApp, user: &TestUser) -> Vec<BirthdateGiven> {
     let events = app.events_by("identity.user.birthdate_given", user.id).await;
     events.iter().map(|event| event.data().unwrap()).collect()
+}
+
+/// Whose beginnings were told to be looked at again, one entry for each time.
+async fn narrowed(app: &TestApp, account: Uuid) -> Vec<ReachNarrowed> {
+    let events = app.events_by("identity.user.reach_narrowed", account).await;
+    events.iter().map(|event| event.data().unwrap()).collect()
+}
+
+/// A moderator corrects it of their own accord.
+async fn found(app: &TestApp, user: &TestUser, birthdate: NaiveDate) {
+    let mut tx = app.core.db.begin().await.unwrap();
+    app.identity.correct_birthdate_on(&mut tx, user.id, birthdate, None, "確認した").await.unwrap();
+    tx.commit().await.unwrap();
 }
 
 async fn band(app: &TestApp, user: &TestUser) -> AgeBand {
@@ -214,7 +228,8 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     assert_eq!(settings.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
     let told = given(&app, &user).await;
     assert_eq!((told.len(), told[0].minor, told[0].replaces), (1, true, Some(AgeBand::Adult)));
-    assert!(told[0].turned_minor());
+    let ends = narrowed(&app, user.id).await;
+    assert_eq!(ends.iter().map(|ends| ends.begun_by).collect::<Vec<_>>(), [BegunBy::Others]);
 
     // One at a time.
     assert_eq!(change(&app, &user, aged(14), "x").await.unwrap_err().reason, "BIRTHDATE_REQUEST_WAITING");
@@ -223,6 +238,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     decide(&app, &user, false).await;
     assert_eq!(band(&app, &user).await, AgeBand::Adult);
     assert_eq!(privacy(&app, &user).await, settings);
+    assert_eq!(narrowed(&app, user.id).await.len(), 1, "they had been an adult all along");
     let after = state(&app, &user).await;
     assert!(after.waiting.is_unset() && after.next_request_at.is_set());
     assert_eq!(after.birthdate, aged(30).to_string());
@@ -268,7 +284,9 @@ async fn becoming_an_adult_opens_nothing_by_itself() {
     assert_eq!(privacy(&app, &user).await, before);
     let told = given(&app, &user).await;
     assert_eq!(told.iter().map(|given| given.minor).collect::<Vec<_>>(), [true, false]);
-    assert!(told.iter().all(|given| given.replaces == Some(AgeBand::Teen16To17) && !given.turned_minor()));
+    assert!(told.iter().all(|given| given.replaces == Some(AgeBand::Teen16To17)));
+    let ends = narrowed(&app, user.id).await;
+    assert_eq!(ends.iter().map(|ends| ends.begun_by).collect::<Vec<_>>(), [BegunBy::Account], "with the decision");
 }
 
 /// Somebody who mistyped the year is held as too young; the way out is a moderator.
@@ -444,4 +462,67 @@ async fn the_record_is_in_the_persons_own_data_and_erased_with_the_account() {
     .await
     .unwrap();
     assert!(left);
+}
+
+/// What an account began while it counted as a minor's is looked at again when a moderator finds it was an adult's
+/// then: not for a birthday, not for what the person corrects alone, and not where both dates say the same.
+#[tokio::test]
+async fn only_a_moderators_finding_looks_at_what_was_begun() {
+    let app = app().await;
+    let begun_by =
+        async |user: &TestUser| narrowed(&app, user.id).await.into_iter().map(|ends| ends.begun_by).collect::<Vec<_>>();
+    // (on record, found, the account's age in years, what ends)
+    for (from, to, account, expected) in [
+        (17, 18, 1, vec![BegunBy::Account]),
+        (15, 40, 0, vec![BegunBy::Account]),
+        // Eighteen by the wrong date since, and seventeen by it when the account was made.
+        (18, 40, 2, vec![BegunBy::Account]),
+        (20, 40, 1, vec![]),
+        (14, 17, 1, vec![]),
+        (17, 14, 1, vec![]),
+        (40, 20, 1, vec![]),
+        (18, 17, 1, vec![BegunBy::Others]),
+    ] {
+        let user = person(&app, Some(aged(from))).await;
+        sqlx::query("UPDATE users SET created_at = now() - make_interval(years => $2) WHERE id = $1")
+            .bind(user.id)
+            .bind(account)
+            .execute(&app.core.db)
+            .await
+            .unwrap();
+        found(&app, &user, aged(to)).await;
+        assert_eq!(begun_by(&user).await, expected, "{from} -> {to}");
+        found(&app, &user, aged(to)).await;
+        assert_eq!(begun_by(&user).await, expected, "the same date again");
+    }
+
+    // Eighteen since a month, and the day was a typing mistake: classmates stay.
+    let user = person(&app, Some(aged(18))).await;
+    sqlx::query("UPDATE users SET created_at = now() - interval '2 years' WHERE id = $1")
+        .bind(user.id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(change(&app, &user, aged(18) - chrono::Days::new(5), "").await.unwrap().route, CORRECTION);
+    assert!(begun_by(&user).await.is_empty());
+}
+
+/// A bot goes by its owner's age: it is named with them, and looked at when somebody of another age takes it over.
+#[tokio::test]
+async fn bots_follow_the_age_of_their_owner() {
+    let app = app().await;
+    let (minor, adult) = (person(&app, Some(aged(15))).await, person(&app, Some(aged(30))).await);
+    let mut tx = app.core.db.begin().await.unwrap();
+    let handle = format!("bot_{}", &minor.id.simple().to_string()[20..]);
+    let bot = bots::create_bot_account(&mut tx, minor.id, &handle, "Bot", "").await.unwrap();
+    bots::set_bot_owner(&mut tx, bot, adult.id).await.unwrap();
+    bots::set_bot_owner(&mut tx, bot, adult.id).await.unwrap();
+    bots::set_bot_owner(&mut tx, bot, minor.id).await.unwrap();
+    tx.commit().await.unwrap();
+    let told = narrowed(&app, bot).await;
+    assert_eq!(told.iter().map(|ends| ends.begun_by).collect::<Vec<_>>(), [BegunBy::Account, BegunBy::Others]);
+    assert!(told.iter().all(|ends| ends.account_ids == [bot]));
+
+    found(&app, &minor, aged(30)).await;
+    assert_eq!(narrowed(&app, minor.id).await[0].account_ids, [bot, minor.id]);
 }

@@ -8,7 +8,7 @@ use tokuly_core::{
     jobs::{JobKind, Kind, Schedule, Tick},
     prelude::*,
 };
-use tokuly_identity::maintenance::UserRef;
+use tokuly_identity::maintenance::{REACH_NARROWED, ReachNarrowed, UserRef};
 
 use crate::{
     Ask,
@@ -87,6 +87,7 @@ impl Ask {
             USER_BANNED => self.on_ban_changed(event.data::<UserRef>()?.user_id, true).await,
             USER_UNBANNED => self.on_ban_changed(event.data::<UserRef>()?.user_id, false).await,
             USER_BLOCKED => self.on_user_blocked(event.data()?).await,
+            REACH_NARROWED => self.on_reach_narrowed(event.data::<ReachNarrowed>()?).await,
             FRIEND_REMOVED => self.on_friend_removed(event.data()?).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetDeleted>()?.asset_id).await,

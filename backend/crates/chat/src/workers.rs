@@ -20,6 +20,7 @@ use tokuly_core::{
     events::{self, ConsumeOptions},
     jobs::{JobKind, Kind, Schedule, ServeOptions, Tick},
 };
+use tokuly_identity::maintenance::REACH_NARROWED;
 
 use crate::{
     Chat,
@@ -185,6 +186,7 @@ impl Chat {
                 &[
                     USER_CREATED,
                     BIRTHDATE_GIVEN,
+                    REACH_NARROWED,
                     USER_DELETED,
                     USER_BLOCKED,
                     USER_UNBLOCKED,

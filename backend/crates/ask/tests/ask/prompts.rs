@@ -667,3 +667,38 @@ async fn an_anonymous_response_needs_an_owner_with_three_friends() {
     // The owner is not asked about their own prompt.
     assert!(!page_of(&ctx, &owner, &prompt.id).await.unwrap().prompt.as_option().unwrap().anonymous_available);
 }
+
+/// A response to a prompt waits like a question. Prompts are for friends, so it is somebody who no longer is one:
+/// what the owner published stays, and the one who responded sees no difference.
+#[tokio::test]
+async fn responses_of_unknown_adults_end_when_the_owner_turns_out_to_be_a_minor() {
+    let ctx = start().await;
+    let (owner, former) = (ctx.user("Owner").await, ctx.user("Former").await);
+    let friends = ctx.crowd(&owner).await;
+    ctx.befriend(&owner, &former).await;
+    let (first, second) = (post(&ctx, &owner, "最近どう？").await, post(&ctx, &owner, "おすすめは？").await);
+    for (prompt, sender) in [(&first, &former), (&first, &friends[0]), (&second, &former)] {
+        respond(&ctx, sender, &prompt.id, "いいかんじ", true).await.unwrap();
+    }
+    let publish = responses(&ctx, &owner, &second.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await.remove(0);
+    sqlx::query("UPDATE ask_prompt_responses SET published_at = now() WHERE id = $1::uuid")
+        .bind(&publish.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM friendships WHERE user_id = $1 OR friend_id = $1")
+        .bind(former.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+
+    let birthdate = chrono::Utc::now().date_naive() - chrono::Months::new(12 * 15 + 1);
+    let mut tx = ctx.app.core.db.begin().await.unwrap();
+    ctx.app.identity.correct_birthdate_on(&mut tx, owner.id, birthdate, None, "確認した").await.unwrap();
+    tx.commit().await.unwrap();
+    ctx.deliver().await;
+
+    let received = responses(&ctx, &owner, &first.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await;
+    assert_eq!(received.len(), 1, "the friend's");
+    assert_eq!(responses(&ctx, &owner, &second.id, ResponseFilter::RESPONSE_FILTER_PUBLISHED).await.len(), 1);
+}

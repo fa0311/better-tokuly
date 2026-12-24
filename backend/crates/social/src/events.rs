@@ -3,6 +3,7 @@
 //! Consumers deserialize these payloads with [`tokuly_core::events::Event::data`].
 use serde::{Deserialize, Serialize};
 use tokuly_core::jobs::{JobKind, Kind};
+use tokuly_identity::maintenance::BegunBy;
 use uuid::Uuid;
 
 pub const FRIEND_REQUESTED: &str = "social.friend.requested";
@@ -168,8 +169,8 @@ pub(crate) struct ApproveWaitingJob {
     pub user_id: Uuid,
 }
 
-/// The job behind an adult's account that turned out to be a minor's: ends
-/// what unknown adults began with them (`age_limits.rs`).
+/// The job behind an account whose age turned out to be on the other side of
+/// 18: ends what may not stand any more ([`crate::age_limits`]).
 pub(crate) struct BeginLimits;
 
 impl Kind for BeginLimits {
@@ -177,7 +178,11 @@ impl Kind for BeginLimits {
     const KIND: JobKind = JobKind::worker("social.begin_limits");
 
     fn key(job: &BeginLimitsJob) -> Option<String> {
-        Some(job.user_id.to_string())
+        // One each way: neither stands for the other.
+        Some(match job.begun_by {
+            BegunBy::Others => job.user_id.to_string(),
+            BegunBy::Account => format!("{}:account", job.user_id),
+        })
     }
 }
 
@@ -185,6 +190,8 @@ impl Kind for BeginLimits {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct BeginLimitsJob {
     pub user_id: Uuid,
+    #[serde(default)]
+    pub begun_by: BegunBy,
 }
 
 /// `social.follow.settings_changed`: `user_id` locked or unlocked their account.

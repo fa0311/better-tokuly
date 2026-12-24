@@ -205,6 +205,12 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
   narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
   (sharing the position, the place on a moment). A refused request brings no setting or follow back.
+- **What strangers began across 18 ends** (`identity.user.reach_narrowed`): what others began with an adult's account
+  that turns out to be a minor's, from the request on; and what an account began with minors when a moderator finds that
+  it was an adult's on a day it counted as a minor's (`age::passed_for_a_minor`, also when it has turned 18 by the wrong
+  date since). Which beginnings stay is one function's to say, `tokuly_social::age_limits`. Not for a birthday, a
+  correction the person makes alone, or a refused request. Bots go with their owner, and one that is handed to
+  somebody across 18 is looked at then. Migration 1609 sends the event once for accounts corrected before.
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
   note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
   (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry
@@ -337,8 +343,11 @@ Emitted:
   ([changing a birthdate](#changing-a-birthdate); `replaces` is the band whose limits applied until then, `minor` and
   `band` go by the stricter date), or, once, an account under 18 gave it before the minors'
   defaults existed. Apply what you would have at sign-up, by `minor` and `band`, unless the
-  person chose otherwise; with `replaces`, open nothing for an adult, and with `turned_minor()` (an adult until now) end
-  what unknown adults began and your domain stored. Emitted with `identity.user.privacy_changed`.
+  person chose otherwise; with `replaces`, open nothing for an adult. Emitted with `identity.user.privacy_changed`.
+- `identity.user.reach_narrowed` — what one side began with the other may not stand any more: `account_ids` (the
+  account and its bots) and `begun_by` (`others` or `account`), no age. Whoever stores what one person begins with
+  another (a follow, a request, a question) hands it to `tokuly_social::age_limits::retain_ended`, which reads the ages
+  of that moment, and ends what is left the way its owner would.
 - `identity.birthdate.asked` — the person asked for a change that a moderator decides; the moderation console opens
   the case. Carries the request's ID, no dates.
 - `identity.user.updated` — the account's public face changed (profile fields,

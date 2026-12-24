@@ -3,7 +3,7 @@
 //! moderation takes a message down. Every reaction is idempotent (events
 //! are delivered at least once).
 use tokuly_core::{events::Event, prelude::*};
-use tokuly_identity::maintenance::{BirthdateGiven, UserRef};
+use tokuly_identity::maintenance::{BirthdateGiven, REACH_NARROWED, ReachNarrowed, UserRef};
 use tokuly_media::assets;
 use tokuly_proto::{
     chat as pb,
@@ -39,10 +39,14 @@ impl Chat {
                 if given.minor {
                     self.apply_minor_bot_default(user_id).await?;
                 }
-                if given.turned_minor() {
-                    self.decline_unknown_adults(user_id).await?;
-                }
                 self.on_age_known(user_id).await
+            }
+            REACH_NARROWED => {
+                let narrowed: ReachNarrowed = event.data()?;
+                for account_id in narrowed.account_ids {
+                    self.decline_what_may_not_stand(account_id, narrowed.begun_by).await?;
+                }
+                Ok(())
             }
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED | USER_UNBLOCKED => {

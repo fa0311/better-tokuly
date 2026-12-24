@@ -16,8 +16,9 @@
 //!
 //! All of them write through `Identity::write_birthdate`, on the caller's
 //! transaction: the dates, the defaults of a minor for whoever starts as one,
-//! what answers given too young are worth, and `identity.user.birthdate_given`
-//! for every domain that keeps something decided by the age. What was
+//! what answers given too young are worth, `identity.user.birthdate_given`
+//! for every domain that keeps something decided by the age, and
+//! `identity.user.reach_narrowed` where what strangers began across 18 ends. What was
 //! changed or refused, by whom and why, is kept in `birthdate_changes`: for a
 //! case about the person ([`Identity::birthdate_record`]) and their own data
 //! export, nowhere else.
@@ -30,7 +31,7 @@ use crate::{
     Identity,
     age::{self, AgeBand},
     answers,
-    maintenance::{BirthdateGiven, UserRef},
+    maintenance::{BegunBy, BirthdateGiven, REACH_NARROWED, ReachNarrowed, UserRef},
     session_source::AccountChanged,
     settings,
 };
@@ -70,7 +71,9 @@ struct Account {
 enum Dates {
     /// The person's own first answer.
     First(NaiveDate),
-    /// Another one, and none is asked for (any more).
+    /// Corrected by the person alone: no limit turns.
+    Corrected(NaiveDate),
+    /// What a moderator found it to be, and none is asked for (any more).
     Settled(NaiveDate),
     /// `asked` waits for a moderator.
     Waiting { on_record: NaiveDate, asked: NaiveDate },
@@ -80,7 +83,7 @@ impl Dates {
     /// What the limits go by.
     fn strict(self) -> NaiveDate {
         match self {
-            Self::First(date) | Self::Settled(date) => date,
+            Self::First(date) | Self::Corrected(date) | Self::Settled(date) => date,
             Self::Waiting { on_record, asked } => on_record.max(asked),
         }
     }
@@ -302,7 +305,7 @@ impl Identity {
         let history = History::of(conn, user_id).await?;
         let days = [now.date_naive(), age::date_in(&account.time_zone, now)];
         if !history.corrected && age::corrects_alone(on_record, birthdate, &days, self.cfg.min_age) {
-            return Ok((Route::Correction, Dates::Settled(birthdate)));
+            return Ok((Route::Correction, Dates::Corrected(birthdate)));
         }
         ensure!(
             history.next_request_at(now).is_none(),
@@ -469,7 +472,7 @@ impl Identity {
         let (on_record, asked, void) = match dates {
             // The date on record is replaced: what was answered while too
             // young by it stays void.
-            Dates::Settled(date) if account.birthdate_shown != Some(date) => (
+            Dates::Corrected(date) | Dates::Settled(date) if account.birthdate_shown != Some(date) => (
                 None,
                 None,
                 answers::void_from(
@@ -480,7 +483,7 @@ impl Identity {
                     Utc::now(),
                 ),
             ),
-            Dates::First(_) | Dates::Settled(_) => (None, None, None),
+            Dates::First(_) | Dates::Corrected(_) | Dates::Settled(_) => (None, None, None),
             Dates::Waiting { on_record, asked } => (Some(on_record), Some(asked), None),
         };
         // (`GREATEST` passes over NULL: an earlier correction's stays.)
@@ -506,6 +509,32 @@ impl Identity {
             &BirthdateGiven { user_id, minor: band.is_minor(), band: Some(band), replaces },
         )
         .await?;
+        let begun_by = match dates {
+            _ if before == AgeBand::Adult && band.is_minor() => Some(BegunBy::Others),
+            // By the dates and not by `before`: by the wrong one they may
+            // have turned 18 since.
+            Dates::Settled(found) => account
+                .birthdate_shown
+                .is_some_and(|from| age::passed_for_a_minor(from, found, account.created_at.date_naive(), today))
+                .then_some(BegunBy::Account),
+            Dates::First(_) | Dates::Corrected(_) | Dates::Waiting { .. } => None,
+        };
+        if let Some(begun_by) = begun_by {
+            let mut account_ids: Vec<Uuid> =
+                sqlx::query_scalar("SELECT id FROM users WHERE bot_owner_id = $1 AND bot AND deleted_at IS NULL")
+                    .bind(user_id)
+                    .fetch_all(&mut *conn)
+                    .await?;
+            account_ids.push(user_id);
+            events::emit(
+                &mut *conn,
+                REACH_NARROWED,
+                Key::of("user", user_id),
+                Some(user_id),
+                &ReachNarrowed { account_ids, begun_by },
+            )
+            .await?;
+        }
         // What applies changed either way: a minor got the defaults, an
         // adult is out of the limits an account without a birthdate has.
         events::emit(
