@@ -12,7 +12,11 @@ import {
   otherChecklistKind,
   withMyChange,
 } from "@tokuly/core/plans";
-import { CHECKLIST_TEXT_MAX, checklistTextRule } from "@tokuly/core/plans/rules";
+import {
+  CHECKLIST_FIELD_OF_REASON,
+  CHECKLIST_TEXT_MAX,
+  checklistTextRule,
+} from "@tokuly/core/plans/rules";
 import {
   ArrowLeftRight,
   Check,
@@ -41,9 +45,6 @@ import { keys, planClient } from "../api";
 import { SectionTitle } from "../parts";
 
 type Kind = ChecklistKindKey;
-
-/** Which field a refusal of the server belongs under. */
-const TEXT_REFUSALS = { TEXT_REQUIRED: "text", TEXT_TOO_LONG: "text" } as const;
 
 /**
  * 持ち物 and やること: what to bring and what to do, who takes care of each
@@ -84,7 +85,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
         patch(item);
         formApi.reset();
       } catch (error) {
-        showRefusal(formApi, error, TEXT_REFUSALS, "plans");
+        showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -315,7 +316,7 @@ function EditItemDialog({
         onSaved(response.item);
         onClose();
       } catch (error) {
-        showRefusal(formApi, error, TEXT_REFUSALS, "plans");
+        showRefusal(formApi, error, CHECKLIST_FIELD_OF_REASON, "plans");
       }
     },
   });

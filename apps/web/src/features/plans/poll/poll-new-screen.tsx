@@ -1,9 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type common, fromDate } from "@tokuly/api";
-import { buildSlots, type TimeRange } from "@tokuly/core/plans";
+import type { common } from "@tokuly/api";
+import { pollFormSlots, type TimeRange, toCreatePollRequest } from "@tokuly/core/plans";
 import {
+  POLL_FIELD_OF_REASON,
   POLL_TITLE_MAX,
   pollDeadlineRule,
   pollDescriptionRule,
@@ -14,19 +15,14 @@ import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { reasonOf, useAppForm } from "#/components/ui/form";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { pollClient, rememberPoll } from "../api";
 import { formatDay, fromDateTimeInput, planTimeZone } from "../dates";
 import { FriendChips } from "../friend-chips";
 import { DatePicker } from "./date-picker";
-
-/** The candidates a poll form makes: the days, as whole days or at each of the times. */
-const slotsOf = (days: string[], timed: boolean, times: TimeRange[]) =>
-  buildSlots(days, timed ? times : null, planTimeZone());
 
 /** The deadline field as a moment (ms, on the account's clock), or none while it is empty. */
 const deadlineOf = (deadline: string) =>
@@ -49,18 +45,15 @@ export function PollNewScreen() {
       openToFriends: true,
       deadline: "",
     },
-    onSubmit: async ({ value }) => {
+    onSubmit: async ({ value, formApi }) => {
       const deadline = deadlineOf(value.deadline);
       try {
-        const { poll } = await pollClient().createPoll({
-          title: value.title.trim(),
-          description: value.description.trim(),
-          slots: slotsOf(value.days, value.timed, value.times),
-          inviteeIds: value.invitees.map((user) => user.id),
-          openToFriends: value.openToFriends,
-          deadline: deadline !== undefined ? fromDate(new Date(deadline)) : undefined,
-          timeZone: planTimeZone(),
-        });
+        const { poll } = await pollClient().createPoll(
+          toCreatePollRequest(
+            { ...value, deadline: deadline === undefined ? null : new Date(deadline) },
+            planTimeZone(),
+          ),
+        );
         rememberPoll(queryClient, poll);
         toast.success(t("poll.created"));
         if (poll)
@@ -70,7 +63,7 @@ export function PollNewScreen() {
             replace: true,
           });
       } catch (error) {
-        toast.error(errorMessage(error, { namespace: "plans" }));
+        showRefusal(formApi, error, POLL_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -79,7 +72,7 @@ export function PollNewScreen() {
     state.values.timed,
     state.values.times,
   ]);
-  const slots = slotsOf(days, timed, times);
+  const slots = pollFormSlots({ days, timed, times }, planTimeZone());
 
   return (
     <Page title={t("poll.newTitle")} back="/plans">
@@ -103,11 +96,7 @@ export function PollNewScreen() {
               onChange: ({ value, fieldApi }) =>
                 reasonOf(
                   pollSlotsRule,
-                  slotsOf(
-                    value,
-                    fieldApi.form.getFieldValue("timed"),
-                    fieldApi.form.getFieldValue("times"),
-                  ),
+                  pollFormSlots({ ...fieldApi.form.state.values, days: value }, planTimeZone()),
                 ),
             }}
           >

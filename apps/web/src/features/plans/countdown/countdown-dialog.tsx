@@ -1,8 +1,12 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, plans } from "@tokuly/api";
-import { COUNTDOWN_PRESETS } from "@tokuly/core/plans";
-import { COUNTDOWN_TITLE_MAX, countdownTitleRule } from "@tokuly/core/plans/rules";
+import { COUNTDOWN_PRESETS, countdownDayPast } from "@tokuly/core/plans";
+import {
+  COUNTDOWN_FIELD_OF_REASON,
+  COUNTDOWN_TITLE_MAX,
+  countdownTitleRule,
+} from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
 import { SmilePlus } from "lucide-react";
 import { toast } from "sonner";
@@ -16,14 +20,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { anniversaryClient, keys } from "../api";
 import { todayYmd } from "../dates";
 import { FriendChips } from "../friend-chips";
-
-/** Which field a refusal of the server belongs under. */
-const FIELD_OF_REASON = {
-  TITLE_REQUIRED: "title",
-  TITLE_TOO_LONG: "title",
-  DATE_INVALID: "date",
-  SHARED_WITH_REQUIRED: "sharedWith",
-} as const;
 
 /** Creates a countdown, or changes one: what, which day, every year or once, and who sees it. */
 export function CountdownDialog({
@@ -77,7 +73,7 @@ export function CountdownDialog({
         toast.success(countdown ? t("countdown.saved") : t("countdown.created"));
         if (saved) onSaved?.(saved);
       } catch (error) {
-        showRefusal(formApi, error, FIELD_OF_REASON, "plans");
+        showRefusal(formApi, error, COUNTDOWN_FIELD_OF_REASON, "plans");
       }
     },
   });
@@ -145,10 +141,9 @@ export function CountdownDialog({
           name="date"
           validators={{
             onChangeListenTo: ["yearly"],
-            // A one-off day must lie ahead; a yearly one may be any day.
             onChange: ({ value, fieldApi }) => {
               if (!value) return "DATE_INVALID";
-              return !fieldApi.form.state.values.yearly && value < todayYmd()
+              return countdownDayPast(value, fieldApi.form.state.values.yearly, todayYmd())
                 ? t("countdown.form.past")
                 : undefined;
             },

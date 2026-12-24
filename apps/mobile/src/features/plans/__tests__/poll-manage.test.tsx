@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, plans } from "@tokuly/api";
@@ -144,6 +145,23 @@ describe("making a date poll", () => {
       },
     ]);
     expect(router.replace).toHaveBeenCalledWith("/plans/polls/new");
+  });
+});
+
+describe("a poll the server refuses", () => {
+  it("says it under its field, and what was typed stays", async () => {
+    const { service } = server();
+    service.updatePoll = async () => {
+      throw new ConnectError("no", Code.InvalidArgument, { "x-tokuly-error": "TITLE_TOO_LONG" });
+    };
+    await show(<PollScreen pollId="abc" />);
+    await act(async () => fireEvent.press(await screen.findByTestId("poll-menu")));
+    await act(() => fireEvent.press(screen.getByText("編集する")));
+    await act(() => fireEvent.changeText(screen.getByTestId("poll-edit-title"), "打ち上げ！"));
+    await act(() => fireEvent.press(screen.getByTestId("poll-edit-save")));
+    expect(screen.getByRole("alert")).toBeOnTheScreen();
+    expect(screen.getByTestId("poll-edit-title").props.value).toBe("打ち上げ！");
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

@@ -6,6 +6,7 @@ import { anniversaryEmoji, anniversaryTitle, inDaysText, milestoneEmoji } from "
 import {
   ANNIVERSARY_TITLE_MAX,
   anniversaryTitleRule,
+  STARTED_DAY_FIELD_OF_REASON,
   startedDayRule,
 } from "@tokuly/core/plans/rules";
 import { profileKeys } from "@tokuly/core/profile";
@@ -422,7 +423,7 @@ function StartDateForm({
         await onSave(value.startDate);
         toast.success(t("anniv.saved"));
       } catch (error) {
-        showRefusal(formApi, error, { DATE_INVALID: "startDate" }, "plans");
+        showRefusal(formApi, error, STARTED_DAY_FIELD_OF_REASON, "plans");
       }
     },
   });

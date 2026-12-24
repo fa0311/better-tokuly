@@ -1,15 +1,20 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import { ANSWER_MARK, answerPoll, slotLabel, slotText } from "@tokuly/core/plans";
+import {
+  ANSWER_COMMENT_MAX,
+  answerCommentRule,
+  POLL_ANSWER_FIELD_OF_REASON,
+} from "@tokuly/core/plans/rules";
 import { Crown } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { TextField } from "#/components/text-field";
+import { showRefusal, useAppForm } from "#/components/form";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { asPollViewer, showPlanError } from "../actions";
+import { asPollViewer } from "../actions";
 
 /** ○ △ ×, each with its colour when picked. */
 export const CHOICES = [
@@ -42,16 +47,10 @@ export function AnswerPanel({
       .filter((slot) => slot.myAnswer !== plans.PollAnswer.UNSPECIFIED)
       .map((slot) => [slot.id, slot.myAnswer]),
   );
-  const [edited, setEdited] = useState<Record<string, plans.PollAnswer> | null>(null);
-  const [comment, setComment] = useState<string | null>(null);
-  const answers = edited ?? saved;
-  const text = comment ?? mine?.comment ?? "";
-  const changed = edited !== null || comment !== null;
-  const answeredAll = poll.slots.every((slot) => answers[slot.id]);
   const top = poll.finalSlotId || poll.bestSlotId;
 
   const send = useMutation({
-    mutationFn: () =>
+    mutationFn: ({ answers, comment }: { answers: typeof saved; comment: string }) =>
       asPollViewer((service) =>
         answerPoll(
           queryClient,
@@ -63,23 +62,31 @@ export function AnswerPanel({
               const answer = answers[slot.id];
               return answer ? [{ slotId: slot.id, answer }] : [];
             }),
-            comment: text.trim(),
+            comment: comment.trim(),
           }),
         ),
       ),
-    onSuccess: (response) => {
-      if (!response) return;
-      setEdited(null);
-      setComment(null);
-    },
-    onError: showPlanError,
   });
+  // Untouched, it follows what is stored.
+  const form = useAppForm({
+    defaultValues: { answers: saved, comment: mine?.comment ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        if (await send.mutateAsync(value)) formApi.reset(value, { keepDefaultValues: true });
+      } catch (error) {
+        showRefusal(formApi, error, POLL_ANSWER_FIELD_OF_REASON, "plans");
+      }
+    },
+  });
+  const answers = useStore(form.store, (state) => state.values.answers);
+  const changed = useStore(form.store, (state) => state.isTouched);
+  const answeredAll = poll.slots.every((slot) => answers[slot.id]);
 
   const pick = (slotId: string, answer: plans.PollAnswer) => {
     const next = { ...answers };
     if (next[slotId] === answer) delete next[slotId];
     else next[slotId] = answer;
-    setEdited(next);
+    form.setFieldValue("answers", next);
   };
 
   return (
@@ -92,7 +99,8 @@ export function AnswerPanel({
             variant="ghost"
             size="sm"
             onPress={() =>
-              setEdited(
+              form.setFieldValue(
+                "answers",
                 Object.fromEntries(poll.slots.map((slot) => [slot.id, plans.PollAnswer.YES])),
               )
             }
@@ -156,24 +164,27 @@ export function AnswerPanel({
       })}
       {open ? (
         <View className="gap-3 pt-1">
-          <TextField
-            testID="poll-comment"
-            label={t("poll.comment")}
-            placeholder={t("poll.commentPlaceholder")}
-            value={text}
-            maxLength={140}
-            onChangeText={setComment}
-          />
-          <Button
-            testID="poll-send"
-            size="lg"
-            block
-            loading={send.isPending}
-            disabled={!changed && poll.answeredByMe}
-            onPress={() => send.mutate()}
-          >
-            {poll.answeredByMe ? t("poll.updateAnswer") : t("poll.sendAnswer")}
-          </Button>
+          <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
+            {(field) => (
+              <field.TextField
+                namespace="plans"
+                testID="poll-comment"
+                label={t("poll.comment")}
+                placeholder={t("poll.commentPlaceholder")}
+                maxLength={ANSWER_COMMENT_MAX}
+              />
+            )}
+          </form.AppField>
+          <form.AppForm>
+            <form.SubmitButton
+              testID="poll-send"
+              size="lg"
+              block
+              disabled={!changed && poll.answeredByMe}
+            >
+              {poll.answeredByMe ? t("poll.updateAnswer") : t("poll.sendAnswer")}
+            </form.SubmitButton>
+          </form.AppForm>
           {!answeredAll && changed && (
             <Text className="px-1 text-xs font-bold text-ink-faint">{t("poll.partial")}</Text>
           )}

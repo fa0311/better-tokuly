@@ -1,7 +1,5 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
-import * as v from "valibot";
 import { combine, formatDay, formatTime, todayYmd, ymd } from "./dates";
-import { pollDeadlineRule, pollDescriptionRule, pollSlotsRule, pollTitleRule } from "./rules";
 
 /**
  * A date poll's candidates, as every app builds and reads them. Days and
@@ -127,20 +125,11 @@ export const EMPTY_POLL_FORM: PollFormValue = {
 };
 
 /** The candidates the form makes. */
-export function pollFormSlots(value: PollFormValue, zone: string) {
+export function pollFormSlots(
+  value: Pick<PollFormValue, "days" | "timed" | "times">,
+  zone: string,
+) {
   return buildSlots(value.days, value.timed ? value.times : null, zone);
-}
-
-/** The first thing the server would refuse in the form, as its reason (`TITLE_REQUIRED`…); `null` when it can be sent. */
-export function pollFormProblem(value: PollFormValue, zone: string, now: number): string | null {
-  const checks = [
-    v.safeParse(pollTitleRule, value.title),
-    v.safeParse(pollDescriptionRule, value.description),
-    v.safeParse(pollSlotsRule, pollFormSlots(value, zone)),
-    v.safeParse(pollDeadlineRule(now), value.deadline?.getTime()),
-  ];
-  for (const check of checks) if (!check.success) return check.issues[0].message;
-  return null;
 }
 
 /** The request that creates the poll the form describes. */

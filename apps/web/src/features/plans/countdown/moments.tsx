@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { inDaysText } from "@tokuly/core/plans";
-import { startedDayRule } from "@tokuly/core/plans/rules";
+import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -219,7 +219,7 @@ function StartCounterDialog({
             : t("anniv.started"),
         );
       } catch (error) {
-        showRefusal(formApi, error, { DATE_INVALID: "startDate" }, "plans");
+        showRefusal(formApi, error, STARTED_DAY_FIELD_OF_REASON, "plans");
       }
     },
   });
