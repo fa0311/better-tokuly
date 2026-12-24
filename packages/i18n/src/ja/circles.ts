@@ -6,6 +6,7 @@ export default {
   closeFriends: "親しいともだち",
   custom: "マイリスト",
   create: "つくる",
+  first: "リストをつくる",
   members: "{{count}}人",
   moveUp: "{{name}}を上へ",
   moveDown: "{{name}}を下へ",

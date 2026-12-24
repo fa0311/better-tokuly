@@ -6,12 +6,12 @@ import { ChevronRight, Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { LoadFailed, Page, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
@@ -126,20 +126,7 @@ export function CirclesScreen() {
           )}
           <Text className="px-1 pt-2 text-xs font-black text-ink-soft">{t("custom")}</Text>
           {custom.length === 0 ? (
-            <EmptyState
-              emoji="🫶"
-              title={t("empty.title")}
-              body={t("empty.body")}
-              action={
-                <Button
-                  testID="circles-first"
-                  icon={<Plus size={16} color={colors["on-brand"]} />}
-                  onPress={() => setCreating(true)}
-                >
-                  {t("create")}
-                </Button>
-              }
-            />
+            <Nothing of="circles" runs={{ circle: () => setCreating(true) }} />
           ) : (
             <Sortable<social.Circle>
               testID="circles-list"

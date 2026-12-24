@@ -25,6 +25,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { PostsPill } from "#/features/media/posts-pill";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -154,12 +155,10 @@ export function MyShortsScreen() {
               error={list.error}
               retry={() => void list.refetch()}
             />
+          ) : everything ? (
+            <Nothing of="ownShorts" />
           ) : (
-            <EmptyState
-              emoji="🎬"
-              title={t(everything ? "studio.empty" : "studio.emptyFilter")}
-              body={everything ? t("studio.emptyBody") : undefined}
-            />
+            <EmptyState emoji="🎬" title={t("studio.emptyFilter")} />
           )
         }
         ListFooterComponent={<LoadMore query={list} />}

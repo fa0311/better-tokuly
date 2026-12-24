@@ -9,10 +9,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { sticker, useTheme } from "#/lib/theme";
+import { useMakeHere } from "./community-actions";
 import { itemsOf, NS, useCommunity, useEvents } from "./data";
 import { EventCard } from "./event-card";
 import { useCommunitySubject } from "./subject";
+
+function NoEvents({ community: c }: { community: community.Community }) {
+  const { t } = useTranslation(NS);
+  const make = useMakeHere(c, "event");
+  if (make) return <Nothing of="communityEvents" {...make} />;
+  return <EmptyState emoji="🗓️" title={t("event.empty")} body={t("event.emptyBody")} />;
+}
 
 /**
  * `/g/<handle>/events`: a community's events, the coming ones or the ones
@@ -72,11 +81,11 @@ export function EventsScreen({ handle }: { handle: string }) {
         {notRead(events) ? (
           <NotRead query={events} />
         ) : list.length === 0 ? (
-          <EmptyState
-            emoji="🗓️"
-            title={past ? t("event.emptyPast") : t("event.empty")}
-            body={past ? undefined : t("event.emptyBody")}
-          />
+          past ? (
+            <EmptyState emoji="🗓️" title={t("event.emptyPast")} />
+          ) : (
+            <NoEvents community={c} />
+          )
         ) : (
           <>
             {list.map((event) => (

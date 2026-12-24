@@ -37,8 +37,9 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError, useSubjects, useTerm, useTerms } from "./api";
@@ -313,21 +314,7 @@ export function TimetableScreen({
   if (!term) {
     return (
       <SchoolPage section="timetable">
-        <EmptyState
-          emoji="🗓️"
-          title={t("timetable.empty")}
-          body={t("timetable.emptyBody")}
-          action={
-            <div className="flex flex-col items-center gap-2">
-              <Button icon={<Plus className="size-4" />} onClick={() => setDialog("new")}>
-                {t("terms.create")}
-              </Button>
-              <Link to="/school/friends" className="text-sm font-bold text-brand">
-                {t("timetable.copyFromFriend")}
-              </Link>
-            </div>
-          }
-        />
+        <Nothing of="timetable" runs={{ term: () => setDialog("new") }} />
         <TermDialog
           open={dialog === "new"}
           onOpenChange={(open) => setDialog(open ? "new" : undefined)}

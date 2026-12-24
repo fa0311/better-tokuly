@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media, moments } from "@tokuly/api";
+import { AFTER, momentThings } from "@tokuly/core/actions";
 import {
   CAPTION_MAX,
   cleanCaption,
@@ -14,6 +15,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { useNextStep } from "#/features/engagement/next-step";
 import {
   CameraPermission,
   type Facing,
@@ -206,6 +208,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
   };
 
   const cleaned = cleanCaption(caption);
+  const next = useNextStep(AFTER.momentPosted);
   const post = useMutation({
     mutationFn: async () => {
       if (!back || !front) throw new Error("two pictures");
@@ -227,7 +230,7 @@ function Composer({ settings }: { settings: moments.MomentSettings | undefined }
     },
     onSuccess: ({ moment }) => {
       if (moment) rememberPostedMoment(queryClient, moment);
-      toast.success(t("camera.posted"));
+      toast.success(t("camera.posted"), moment && next(momentThings(moment)));
       if (map.onMap && !moment?.where) toast(t("camera.locationFailed"));
       void navigate({ to: "/moments" });
     },

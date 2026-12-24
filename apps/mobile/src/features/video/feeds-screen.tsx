@@ -19,6 +19,7 @@ import { Button } from "#/components/button";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { alertError, feedClient, useFeed, videoClient } from "./data";
@@ -137,7 +138,11 @@ export function FeedsScreen({ inWatchTab = false }: { inWatchTab?: boolean }) {
           notRead(query) ? (
             <NotRead query={query} />
           ) : (
-            <FeedEmpty feed={feed} filtered={category !== VideoCategory.UNSPECIFIED} />
+            <FeedEmpty
+              feed={feed}
+              filtered={category !== VideoCategory.UNSPECIFIED}
+              onHome={() => setFeed("home")}
+            />
           )
         }
         renderItem={({ item }) =>
@@ -204,20 +209,22 @@ function CategoryChip({
   );
 }
 
-function FeedEmpty({ feed, filtered }: { feed: Feed; filtered: boolean }) {
+function FeedEmpty({
+  feed,
+  filtered,
+  onHome,
+}: {
+  feed: Feed;
+  filtered: boolean;
+  onHome: () => void;
+}) {
   const { t } = useTranslation("video");
   if (filtered)
     return (
       <EmptyState emoji="🔍" title={t("feeds.emptyCategory")} body={t("feeds.emptyCategoryBody")} />
     );
   if (feed === "subscriptions")
-    return (
-      <EmptyState
-        emoji="📺"
-        title={t("feeds.emptySubscriptions")}
-        body={t("feeds.emptySubscriptionsBody")}
-      />
-    );
+    return <Nothing of="subscribedVideos" runs={{ findVideos: onHome }} />;
   if (feed === "trending") return <EmptyState emoji="📈" title={t("feeds.emptyTrending")} />;
   return <HomeEmpty />;
 }
@@ -226,11 +233,12 @@ function FeedEmpty({ feed, filtered }: { feed: Feed; filtered: boolean }) {
 function HomeEmpty() {
   const { t } = useTranslation("video");
   const uploaded = useQuery(hasUploadsQuery(videoClient)).data ?? false;
+  if (!uploaded) return <Nothing of="videos" />;
   return (
     <EmptyState
       emoji="🎬"
-      title={uploaded ? t("feeds.emptyHomeOwn") : t("feeds.emptyHome")}
-      body={uploaded ? t("feeds.emptyHomeOwnBody") : t("feeds.emptyHomeBody")}
+      title={t("feeds.emptyHomeOwn")}
+      body={t("feeds.emptyHomeOwnBody")}
       action={
         <Button
           testID="video-home-studio"

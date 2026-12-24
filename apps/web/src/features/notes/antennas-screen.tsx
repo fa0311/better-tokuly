@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { AntennaEditor } from "./antennas-editor";
@@ -40,11 +41,6 @@ export function AntennasScreen() {
   const summary = useAntennaSummary();
   const [creating, setCreating] = useState(false);
   const full = (antennas.data?.length ?? 0) >= ANTENNAS_MAX;
-  const create = (
-    <Button icon={<Radio className="size-4" />} onClick={() => setCreating(true)}>
-      {t("antennas.create")}
-    </Button>
-  );
   return (
     <NotesPage
       title={t("common:nav.notes")}
@@ -76,12 +72,7 @@ export function AntennasScreen() {
           namespace={LISTS_NS.namespace}
         />
       ) : antennas.data.length === 0 ? (
-        <EmptyState
-          emoji="📡"
-          title={t("antennas.empty")}
-          body={t("antennas.emptyBody")}
-          action={create}
-        />
+        <Nothing of="antennas" runs={{ antenna: () => setCreating(true) }} />
       ) : (
         <div className="flex flex-col gap-2">
           {antennas.data.map((antenna) => {
@@ -163,13 +154,7 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
       <Timeline
         ref={timeline}
         source={{ kind: "antenna", antennaId }}
-        empty={
-          <EmptyState
-            emoji="📡"
-            title={t("antennas.emptyTimeline")}
-            body={t("antennas.emptyTimelineBody")}
-          />
-        }
+        empty={<Nothing of="antennaNotes" />}
       />
     </NotesPage>
   );

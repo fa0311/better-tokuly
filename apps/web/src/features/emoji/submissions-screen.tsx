@@ -11,6 +11,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -109,25 +110,13 @@ export function SubmissionsScreen() {
             body={errorMessage(list.error, { namespace: "emoji" })}
           />
         ) : items.length === 0 ? (
-          <EmptyState
-            emoji="🎨"
-            title={t(filter === "all" ? "submissions.empty" : "submissions.emptyFiltered")}
-            body={
-              filter !== "all"
-                ? undefined
-                : t(limited ? "submit.keptBody" : "submissions.emptyBody")
-            }
-            action={
-              filter === "all" && !limited ? (
-                <Link
-                  to="/emoji/new-emoji"
-                  className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
-                  {t("submit.action")}
-                </Link>
-              ) : undefined
-            }
-          />
+          filter !== "all" ? (
+            <EmptyState emoji="🎨" title={t("submissions.emptyFiltered")} />
+          ) : limited ? (
+            <EmptyState emoji="🎨" title={t("submissions.empty")} body={t("submit.keptBody")} />
+          ) : (
+            <Nothing of="emojiSubmissions" />
+          )
         ) : (
           items.map((item) => item.emoji && <SubmissionCard key={item.emoji.id} detail={item} />)
         )}

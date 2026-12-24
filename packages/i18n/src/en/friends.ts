@@ -10,6 +10,7 @@ export default {
   list: {
     empty: "No friends yet",
     emptyBody: "Look someone up by name, or use a QR code or an invite link!",
+    open: "See my friends",
     filter: "Search your friends",
     noMatch: "Not among your friends",
     noMatchBody: "Not friends yet? Look for them among everyone!",
@@ -18,6 +19,7 @@ export default {
   },
   find: {
     label: "Search by name",
+    friends: "Find friends",
     none: "Nothing found under this name",
     // Never "not here": whom one may find is the other person's setting and age.
     noneBody:

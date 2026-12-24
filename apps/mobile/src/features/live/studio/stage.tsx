@@ -1,6 +1,7 @@
 import { RTCView } from "@livekit/react-native-webrtc";
 import { useQueryClient } from "@tanstack/react-query";
-import { type common, errorReason, live } from "@tokuly/api";
+import { common, errorReason, live } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
   audienceMissing,
@@ -56,6 +57,8 @@ import { useLeaveGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { DarkStage } from "#/components/stage";
 import { toast } from "#/components/toast";
+import { useNextStep } from "#/features/engagement/next-step";
+import { useShareSheet } from "#/features/engagement/share-sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -362,6 +365,20 @@ export function Stage({
     wrong ||
     (view.note === "over" && endReason ? t(`endReason.${endReason}`) : t(`stage.note.${noteKey}`));
   const planned = plannedAt(stream);
+  const share = useShareSheet(
+    { type: common.SubjectType.LIVE_STREAM, id: streamId },
+    { title: summary?.title },
+  );
+  const onAirNext = useNextStep(AFTER.wentLive, { share: share.open });
+  const endedNext = useNextStep(AFTER.liveEnded);
+  const recording = stream?.archiveVideoId;
+  const nextStep = (
+    onAir
+      ? onAirNext({ post: { kind: "stream", id: summary?.shortId ?? "" } })
+      : ended && recording
+        ? endedNext({ post: { kind: "video", id: recording } })
+        : undefined
+  )?.action;
 
   const menu: SheetAction[] = !summary
     ? []
@@ -527,9 +544,23 @@ export function Stage({
             {note}
           </Text>
         </View>
-        {/* Said as the stream is made; its room stays afterwards. */}
-        <View className={stream ? "opacity-0" : ""} pointerEvents={stream ? "none" : "auto"}>
-          <OnTheMapSwitch place={map} dark idle={form.scheduled} disabled={stream !== undefined} />
+        {/* Said as the stream is made; its room is the next step's once it is on air or over. */}
+        <View>
+          <View className={stream ? "opacity-0" : ""} pointerEvents={stream ? "none" : "auto"}>
+            <OnTheMapSwitch
+              place={map}
+              dark
+              idle={form.scheduled}
+              disabled={stream !== undefined}
+            />
+          </View>
+          {nextStep && (
+            <View className="absolute inset-0 justify-center">
+              <Button testID="stage-next" block variant="secondary" onPress={nextStep.onClick}>
+                {nextStep.label}
+              </Button>
+            </View>
+          )}
         </View>
         <View className="flex-row items-center gap-2">
           <RoundControl
@@ -611,6 +642,7 @@ export function Stage({
         actions={menu}
         onClose={() => setOpen(null)}
       />
+      {share.sheet}
       {onAir && open === "raid" && <RaidSheet streamId={streamId} onClose={() => setOpen(null)} />}
     </DarkStage>
   );

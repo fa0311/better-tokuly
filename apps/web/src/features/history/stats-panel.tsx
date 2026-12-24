@@ -3,8 +3,9 @@ import { geo } from "@tokuly/api";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
-import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PlaceRow, placeClient } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { shiftDate, useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
@@ -75,7 +76,7 @@ export function StatsPanel() {
       {stats.isPending ? (
         <Skeleton className="mt-4 h-64" />
       ) : !data || nothing ? (
-        <EmptyState emoji="📊" title={t("stats.emptyTitle")} body={t("stats.emptyBody")} />
+        <Nothing of="historyStats" />
       ) : (
         <div className="mt-4 flex flex-col gap-5">
           <section

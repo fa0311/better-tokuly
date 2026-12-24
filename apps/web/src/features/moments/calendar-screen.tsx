@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Page } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
@@ -132,9 +133,7 @@ export function MomentCalendarScreen({ open }: { open?: string }) {
             );
           })}
         </div>
-        {calendar.data && calendar.data.days.length === 0 && (
-          <p className="mt-3 text-center text-sm font-bold text-ink-soft">{t("calendar.empty")}</p>
-        )}
+        {calendar.data && calendar.data.days.length === 0 && <Nothing of="momentsMonth" />}
       </section>
       <div className="mt-3 flex justify-center">
         <Link to="/moments/year" data-testid="moment-year-link">

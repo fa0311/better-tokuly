@@ -1,15 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { listKeys } from "@tokuly/core/notes";
 import { router } from "expo-router";
-import { ListPlus, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead } from "#/components/page";
+import { NotRead } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useFollowedLists, useLists, useListsContainingMe } from "./data";
@@ -81,27 +82,9 @@ export function ListsScreen() {
 }
 
 function MyLists({ onCreate }: { onCreate(): void }) {
-  const { t } = useTranslation("notelists");
-  const { colors } = useTheme();
   const lists = useLists();
   if (!lists.data) return <NotRead query={lists} {...NS} />;
-  if (lists.data.length === 0)
-    return (
-      <EmptyState
-        emoji="📋"
-        title={t("lists.empty.mine")}
-        body={t("lists.empty.mineBody")}
-        action={
-          <Button
-            testID="lists-create"
-            icon={<ListPlus size={18} color={colors["on-brand"]} />}
-            onPress={onCreate}
-          >
-            {t("lists.create")}
-          </Button>
-        }
-      />
-    );
+  if (lists.data.length === 0) return <Nothing of="noteLists" runs={{ noteList: onCreate }} />;
   return (
     <>
       {lists.data.map((list) => (
@@ -133,33 +116,9 @@ function PagedLists({
 }
 
 function FollowedLists() {
-  const { t } = useTranslation("notelists");
-  return (
-    <PagedLists
-      query={useFollowedLists()}
-      empty={
-        <EmptyState
-          emoji="🔭"
-          title={t("lists.empty.followed")}
-          body={t("lists.empty.followedBody")}
-        />
-      }
-    />
-  );
+  return <PagedLists query={useFollowedLists()} empty={<Nothing of="noteListsFollowed" />} />;
 }
 
 function ListsWithMe() {
-  const { t } = useTranslation("notelists");
-  return (
-    <PagedLists
-      query={useListsContainingMe()}
-      empty={
-        <EmptyState
-          emoji="🫶"
-          title={t("lists.empty.containing")}
-          body={t("lists.empty.containingBody")}
-        />
-      }
-    />
-  );
+  return <PagedLists query={useListsContainingMe()} empty={<Nothing of="noteListsWithMe" />} />;
 }

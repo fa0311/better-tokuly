@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { EmptyState, Page } from "#/components/ui/page";
+import { Page } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -149,16 +150,7 @@ export function CirclesScreen() {
           <section>
             <SectionTitle>{t("custom")}</SectionTitle>
             {custom.length === 0 ? (
-              <EmptyState
-                emoji="🫶"
-                title={t("empty.title")}
-                body={t("empty.body")}
-                action={
-                  <Button icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-                    {t("create")}
-                  </Button>
-                }
-              />
+              <Nothing of="circles" runs={{ circle: () => setCreating(true) }} />
             ) : (
               <ul className="flex flex-col gap-2">
                 {custom.map((circle, index) => (

@@ -11,6 +11,7 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
@@ -48,7 +49,7 @@ export function ExamsScreen() {
       ) : exams.isLoadingError ? (
         <LoadFailed error={exams.error} namespace={NS} retry={() => void exams.refetch()} />
       ) : list.length === 0 ? (
-        <EmptyState emoji="📝" title={t("exams.empty")} body={t("exams.emptyBody")} />
+        <Nothing of="exams" runs={{ exam: () => router.push("/school/exam-form") }} />
       ) : (
         list.map((exam) => {
           const finished = exam.status === school.ExamStatus.FINISHED;

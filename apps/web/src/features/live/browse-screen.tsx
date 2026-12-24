@@ -1,13 +1,13 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { Search, Video, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
@@ -172,21 +172,11 @@ function LiveNow() {
       <StreamResults
         query={query}
         empty={
-          <EmptyState
-            emoji="📡"
-            title={t(game ? "browse.emptyGameTitle" : "browse.emptyNowTitle", { game })}
-            body={t("browse.emptyNowBody")}
-            action={
-              <Link
-                to="/studio/live/$streamId"
-                params={{ streamId: "new" }}
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                <Video className="size-4" />
-                {t("browse.goLive")}
-              </Link>
-            }
-          />
+          game ? (
+            <EmptyState emoji="📡" title={t("browse.emptyGameTitle", { game })} />
+          ) : (
+            <Nothing of="liveNow" />
+          )
         }
       />
     </>
@@ -213,16 +203,7 @@ function Upcoming() {
       />
       <CategoryChips value={category} onChange={setCategory} />
       <div className="mt-4">
-        <StreamResults
-          query={query}
-          empty={
-            <EmptyState
-              emoji="🗓️"
-              title={t("browse.emptyUpcomingTitle")}
-              body={t("browse.emptyUpcomingBody")}
-            />
-          }
-        />
+        <StreamResults query={query} empty={<Nothing of="liveUpcoming" />} />
       </div>
     </>
   );

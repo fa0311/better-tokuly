@@ -14,6 +14,7 @@ import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
+import { useNewFriend } from "./new-friend";
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -33,6 +34,7 @@ export function InviteScreen({ code }: { code: string }) {
     // What the viewer is to the inviter is known once the session is.
     enabled: status !== "unknown",
   });
+  const next = useNewFriend();
   const add = useMutation({
     mutationFn: (userId: string) =>
       friendClient().sendFriendRequest({
@@ -43,11 +45,9 @@ export function InviteScreen({ code }: { code: string }) {
         inviteCode: code,
       }),
     onSuccess: (response) => {
-      toast.success(
-        response.relationship === identity.Relationship.FRIENDS
-          ? t("toast.accepted")
-          : t("toast.sent"),
-      );
+      if (response.relationship === identity.Relationship.FRIENDS)
+        toast.success(t("toast.accepted"), next(invite.data?.inviter));
+      else toast.success(t("toast.sent"));
       return queryClient.invalidateQueries({ queryKey: friendKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error)),

@@ -19,8 +19,9 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
-import { EmptyState, LoadFailed, Row, Section, Spinner } from "#/components/page";
+import { LoadFailed, Row, Section, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
 import { asAccount, NS, timetableClient, useSubjects, useTerm, useTerms } from "./data";
@@ -185,27 +186,7 @@ export function TimetableScreen() {
   if (!term)
     return (
       <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-        <EmptyState
-          emoji="🗓️"
-          title={t("timetable.empty")}
-          body={t("mobile:school.timetableEmptyBody")}
-          action={
-            <View className="items-center gap-3">
-              <Button testID="timetable-create-term" onPress={() => router.push("/school/term")}>
-                {t("terms.create")}
-              </Button>
-              <Pressable
-                testID="timetable-copy-from-friend"
-                accessibilityRole="link"
-                onPress={() => router.push("/school/friends")}
-              >
-                <Text className="text-sm font-bold text-brand">
-                  {t("timetable.copyFromFriend")}
-                </Text>
-              </Pressable>
-            </View>
-          }
-        />
+        <Nothing of="timetable" runs={{ term: () => router.push("/school/term") }} />
       </SafeAreaView>
     );
 

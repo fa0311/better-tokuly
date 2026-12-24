@@ -34,7 +34,7 @@ export function RequestActions({
         testID={`accept-${request.from?.handle}`}
         loading={busy && respond.variables?.accept === true}
         disabled={busy}
-        onPress={() => respond.mutate({ requestId: request.id, accept: true })}
+        onPress={() => respond.mutate({ request, accept: true })}
       >
         {t("requests.accept")}
       </Button>
@@ -44,7 +44,7 @@ export function RequestActions({
         testID={`decline-${request.from?.handle}`}
         loading={busy && respond.variables?.accept === false}
         disabled={busy}
-        onPress={() => respond.mutate({ requestId: request.id, accept: false })}
+        onPress={() => respond.mutate({ request, accept: false })}
       >
         {t("requests.decline")}
       </Button>

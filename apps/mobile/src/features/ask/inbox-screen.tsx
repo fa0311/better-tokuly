@@ -12,12 +12,13 @@ import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useInbox, useInboxCounts } from "./data";
 import { Age, Picture, QaCard, Sender } from "./parts";
 import { useQuestionActions } from "./question-actions";
-import { ShareBoxButton } from "./share";
+import { useShareBox } from "./share";
 
 const TABS = ["inbox", "answered", "archived", "filtered"] as const;
 type Tab = (typeof TABS)[number];
@@ -102,6 +103,7 @@ export function InboxScreen() {
 /** One folder of the inbox, scrolling by itself. */
 function Folder({ tab }: { tab: Tab }) {
   const { t } = useTranslation("ask");
+  const shareBox = useShareBox();
   const query = useInbox(FOLDERS[tab]);
   const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
   return (
@@ -112,12 +114,15 @@ function Folder({ tab }: { tab: Tab }) {
       {notRead(query) ? (
         <NotRead query={query} />
       ) : questions.length === 0 ? (
-        <EmptyState
-          emoji={EMPTY_EMOJI[tab]}
-          title={t(`inbox.empty.${tab}`)}
-          body={t(`inbox.empty.${tab}Body`)}
-          action={tab === "inbox" ? <ShareBoxButton /> : undefined}
-        />
+        tab === "inbox" ? (
+          <Nothing of="questions" runs={{ askBox: shareBox }} />
+        ) : (
+          <EmptyState
+            emoji={EMPTY_EMOJI[tab]}
+            title={t(`inbox.empty.${tab}`)}
+            body={t(`inbox.empty.${tab}Body`)}
+          />
+        )
       ) : (
         <>
           {questions.map((question) =>

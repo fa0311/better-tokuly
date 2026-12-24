@@ -1,12 +1,14 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { AFTER } from "@tokuly/core/actions";
 import { shortKeys } from "@tokuly/core/shorts";
 import { storyKeys } from "@tokuly/core/stories";
 import { videoKeys } from "@tokuly/core/video";
 import { addNetworkStateListener } from "expo-network";
 import { router } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
+import { useNextStep } from "#/features/engagement/next-step";
 import { accountsOnDevice, currentAccount } from "#/features/session/account";
 import i18n from "#/lib/i18n";
 import {
@@ -67,14 +69,28 @@ function announceRefused(post: Post): void {
   });
 }
 
+type NextStep = ReturnType<typeof useNextStep>;
+
+/** The next step of what is up (`AFTER`), where it has a page to see it on. */
+interface Next {
+  story: NextStep;
+  short: NextStep;
+}
+
 /** Says which posts of the account in use are up, and lets them go: once someone is looking. */
-function announceDone(): void {
+function announceDone(next: Next): void {
   if (AppState.currentState !== "active") return;
   const sessionId = currentAccount()?.sessionId;
   for (const post of usePosts.getState().posts) {
     if (post.status !== "done" || post.sessionId !== sessionId) continue;
     if (post.kind === "video") announceVideo(post);
-    else toast.success(i18n.t(DONE[post.kind], { ns: "mobile" }));
+    else
+      toast.success(
+        i18n.t(DONE[post.kind], { ns: "mobile" }),
+        post.kind === "videoFile" || !post.resultId
+          ? undefined
+          : next[post.kind]({ post: { kind: post.kind, id: post.resultId } }),
+      );
     dismissPost(post.id);
   }
 }
@@ -103,10 +119,15 @@ function refreshLists(queryClient: QueryClient, kind: Post["kind"]): void {
  */
 export default function PostsBackground() {
   const queryClient = useQueryClient();
+  const next = useRef<Next>(null!);
+  next.current = {
+    story: useNextStep(AFTER.storyPosted),
+    short: useNextStep(AFTER.shortPosted),
+  };
 
   useEffect(() => {
     const resume = () => {
-      announceDone();
+      announceDone(next.current);
       void accountsOnDevice()
         .then(resumePosts)
         .catch(() => {});
@@ -142,7 +163,7 @@ export default function PostsBackground() {
           refreshLists(queryClient, post.kind);
           finished = true;
         }
-        if (finished) announceDone();
+        if (finished) announceDone(next.current);
       }),
     [queryClient],
   );

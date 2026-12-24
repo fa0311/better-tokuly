@@ -62,6 +62,7 @@ export default {
   discover: {
     my: "My communities",
     find: "Discover",
+    findOne: "Find a community",
     search: "Search by name or keyword",
     clear: "Clear search",
     enterCode: "Join with an invite code",
@@ -84,6 +85,7 @@ export default {
   },
   create: {
     short: "Create",
+    first: "Start a community",
     title: "Start a community",
     lead: "A class, a club, a fandom: make a place for everyone to gather. You can change all of it later.",
     leadLimited: "A class, a club, a fandom: make a place for everyone to gather.",

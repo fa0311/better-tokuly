@@ -464,6 +464,7 @@ export default {
     title: "Countdown",
     listTitle: "Countdowns",
     add: "New",
+    first: "Start a countdown",
     newTitle: "New countdown",
     editTitle: "Edit the countdown",
     create: "Create!",

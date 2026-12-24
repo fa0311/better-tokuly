@@ -1,5 +1,6 @@
-import { EmptyState, Page } from "#/components/ui/page";
+import { Page } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { ShortList } from "./short-tile";
 
@@ -26,19 +27,9 @@ export function SavedScreen({
         ]}
       />
       {tab === "saved" ? (
-        <ShortList
-          key="saved"
-          context={{ kind: "saved" }}
-          empty={<EmptyState emoji="🔖" title={t("saved.empty")} body={t("saved.emptyBody")} />}
-        />
+        <ShortList key="saved" context={{ kind: "saved" }} empty={<Nothing of="savedShorts" />} />
       ) : (
-        <ShortList
-          key="liked"
-          context={{ kind: "liked" }}
-          empty={
-            <EmptyState emoji="💜" title={t("saved.emptyLiked")} body={t("saved.emptyLikedBody")} />
-          }
-        />
+        <ShortList key="liked" context={{ kind: "liked" }} empty={<Nothing of="likedShorts" />} />
       )}
     </Page>
   );

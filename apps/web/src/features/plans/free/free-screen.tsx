@@ -12,8 +12,9 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { ListRow, Page, Skeleton } from "#/components/ui/page";
 import { openDirectChat } from "#/features/chat";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -66,7 +67,7 @@ export function FreeScreen() {
             </div>
           ) : statuses.length === 0 ? (
             <Card className="p-0">
-              <EmptyState emoji="🦗" title={t("free.strip.empty")} body={t("free.emptyBody")} />
+              <Nothing of="freeFriends" />
             </Card>
           ) : (
             <>

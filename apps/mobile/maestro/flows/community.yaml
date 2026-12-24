@@ -19,7 +19,7 @@ env:
     visible: { id: "communities" }
     timeout: 15000
 - takeScreenshot: 30-communities-mine
-- tapOn: { id: "communities-tab-find" }
+- tapOn: { id: "communities-tab-discover" }
 - tapOn: { id: "community-search" }
 - inputText: ${output.suffix}
 - extendedWaitUntil:

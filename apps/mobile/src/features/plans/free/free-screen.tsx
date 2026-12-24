@@ -26,9 +26,10 @@ import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { LoadFailed, Page, Skeleton } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { FriendPicker } from "#/features/friends/friend-picker";
-import { messageFriend } from "#/features/friends/relation";
+import { messageFriend } from "#/features/friends/message";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -94,7 +95,7 @@ export function FreeScreen() {
         <Heading title={t("free.friendsTitle")} />
         {statuses.length === 0 ? (
           <Card>
-            <EmptyState emoji="🦗" title={t("free.strip.empty")} body={t("free.emptyBody")} />
+            <Nothing of="freeFriends" />
           </Card>
         ) : (
           <FriendList statuses={statuses} now={now} />

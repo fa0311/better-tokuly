@@ -11,6 +11,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, PageBody, PageHeader, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -59,11 +60,11 @@ export function CallHistoryScreen() {
             ))}
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            emoji={missedOnly ? "🙌" : "📞"}
-            title={missedOnly ? t("calls.emptyMissed") : t("calls.empty")}
-            body={missedOnly ? undefined : t("calls.emptyBody")}
-          />
+          missedOnly ? (
+            <EmptyState emoji="🙌" title={t("calls.emptyMissed")} />
+          ) : (
+            <Nothing of="calls" />
+          )
         ) : (
           <ul className="flex flex-col">
             {rows.map((call) => (

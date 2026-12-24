@@ -17,12 +17,13 @@ import { confirm } from "#/components/confirm";
 import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
-import { conversationClient } from "#/features/chat/data";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { forgetUser } from "#/seams/forget-user";
 import { followClient, friendClient } from "./data";
+import { messageFriend } from "./message";
+import { useNewFriend } from "./new-friend";
 
 /**
  * One write as the account that tapped (`asAccount`): `undefined` when another
@@ -38,12 +39,6 @@ async function write<T>(
     if (!answered?.(error)) toast.error(errorMessage(error, { namespace: "friends" }));
     return undefined;
   }
-}
-
-/** Opens the direct conversation with a friend. */
-export async function messageFriend(userId: string) {
-  const answer = await write(() => conversationClient().openDirect({ userId }));
-  if (answer?.conversation) router.push(`/chat/${answer.conversation.id}`);
 }
 
 /**
@@ -93,6 +88,7 @@ export function FriendButton({
     return reread();
   };
 
+  const next = useNewFriend();
   const ask = async () => {
     setBusy(true);
     const answer = await write(
@@ -106,9 +102,9 @@ export function FriendButton({
     );
     setBusy(false);
     if (!answer) return;
-    toast(
-      answer.relationship === identity.Relationship.FRIENDS ? t("toast.accepted") : t("toast.sent"),
-    );
+    if (answer.relationship === identity.Relationship.FRIENDS)
+      toast.success(t("toast.accepted"), next(user, reach));
+    else toast(t("toast.sent"));
     await settle(answer.relationship);
   };
 

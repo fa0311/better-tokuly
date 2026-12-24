@@ -13,7 +13,9 @@ import { PeopleSheet, StatsSheet, VisibilitySheet } from "../menu-sheets";
 import { MoreSheet } from "../note-actions";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), navigate: jest.fn(), back: jest.fn() },
+}));
 jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyText: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
@@ -112,7 +114,7 @@ describe("a note's menu", () => {
     serverOf({ batchGetEngagement: { engagements: [{ subject, whereId: "w1" }] } });
     await menu(note());
     await fireEvent.press(await screen.findByTestId("sheet-showOnMap"));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/map?post=note%3An1"));
+    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith("/map?post=note%3An1"));
   });
 
   it("copies the link the server counted the share for", async () => {

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ConnectError, media, moments } from "@tokuly/api";
+import { AFTER, momentThings } from "@tokuly/core/actions";
 import { beingChecked } from "@tokuly/core/media";
 import {
   CAPTION_MAX,
@@ -32,6 +33,7 @@ import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
 import { pickFromLibrary } from "#/features/media/pick";
 import type { LocalMedia } from "#/features/media/posts";
@@ -110,6 +112,7 @@ function MomentComposer() {
   const { t, i18n } = useTranslation(["moments", "media"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const next = useNextStep(AFTER.momentPosted);
   const accountAtCapture = currentAccount();
   const today = useMomentToday();
   const [photos, setPhotos] = useState<Photos>({});
@@ -280,8 +283,10 @@ function MomentComposer() {
       setPosted(true);
       forgetFiles(draftId);
       if (map.onMap && !response.moment?.where) toast(t("camera.locationFailed"));
-      if (response.moment) rememberPostedMoment(queryClient, response.moment);
-      else void queryClient.invalidateQueries({ queryKey: momentKeys.all });
+      if (response.moment) {
+        rememberPostedMoment(queryClient, response.moment);
+        toast.success(t("camera.posted"), next(momentThings(response.moment)));
+      } else void queryClient.invalidateQueries({ queryKey: momentKeys.all });
     } catch (error) {
       if (error instanceof AccountChanged || abort.signal.aborted) return;
       if (

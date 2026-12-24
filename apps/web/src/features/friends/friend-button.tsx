@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, identity, social } from "@tokuly/api";
-import { AFTER, messageTo } from "@tokuly/core/actions";
+import { messageTo } from "@tokuly/core/actions";
 import { friendKeys, friendRequestRefused } from "@tokuly/core/friends";
 import { friendState, profileKeys } from "@tokuly/core/profile";
 import { Ban, MessageCircle, UserMinus } from "lucide-react";
@@ -11,13 +11,13 @@ import { nameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
-import { useNextStep } from "#/features/engagement/next-step";
 import { requestAnswered } from "#/lib/announced";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useUntilReread } from "#/lib/until-reread";
 import { useTranslation } from "#/lib/use-translation";
 import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
+import { useNewFriend } from "./new-friend";
 
 const friendClient = () => api().service(social.FriendService);
 
@@ -75,14 +75,14 @@ export function FriendButton({
     ]);
   };
 
-  const next = useNextStep(AFTER.friendAccepted);
+  const next = useNewFriend();
   const ask = useMutation({
     mutationFn: () =>
       friendClient().sendFriendRequest({ target: { case: "userId", value: user.id }, source }),
     onSuccess: (response) => {
       requestAnswered("friend", user.id);
       if (response.relationship === identity.Relationship.FRIENDS)
-        toast.success(t("toast.accepted"), next({ friend: user }));
+        toast.success(t("toast.accepted"), next(user, reach));
       else toast.success(t("toast.sent"));
       return settle(response.relationship);
     },

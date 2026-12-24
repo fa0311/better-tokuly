@@ -5,6 +5,7 @@ export default {
   tabs: { featured: "Featured", followed: "Following", managed: "Managing" },
   search: "Search channels",
   create: "Create a channel",
+  find: "Find channels",
   empty: {
     featured: "No channels yet",
     featuredBody: "Be the first to create one!",

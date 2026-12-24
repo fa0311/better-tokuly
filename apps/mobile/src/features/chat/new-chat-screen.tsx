@@ -11,6 +11,7 @@ import { UserRow } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { Nothing } from "#/features/create/nothing";
 import { useFriends } from "#/features/friends/data";
 import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
@@ -118,13 +119,12 @@ export function NewChatScreen() {
               {friendUsers.length === 0 &&
                 others.length === 0 &&
                 !people.isFetching &&
-                (query || friendsFound.length === 0) && (
-                  <EmptyState
-                    emoji={query ? "🔍" : "🫶"}
-                    title={t(query ? "new.noMatch" : "new.noFriends")}
-                    body={t(query ? "new.noMatchBody" : "new.noFriendsBody")}
-                  />
-                )}
+                (query || friendsFound.length === 0) &&
+                (query ? (
+                  <EmptyState emoji="🔍" title={t("new.noMatch")} body={t("new.noMatchBody")} />
+                ) : (
+                  <Nothing of="chatPeople" />
+                ))}
             </>
           )}
         </ScrollView>

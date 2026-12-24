@@ -17,6 +17,7 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useFriends } from "#/features/friends/data";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
@@ -187,11 +188,11 @@ export function NewGroupScreen() {
           {notRead(friends) ? (
             <NotRead query={friends} namespace="friends" />
           ) : people.length === 0 ? (
-            <EmptyState
-              emoji={query ? "🔍" : "🫂"}
-              title={t(query ? "picker.noMatch" : "picker.noFriends")}
-              body={query ? undefined : t("picker.noFriendsBody")}
-            />
+            query ? (
+              <EmptyState emoji="🔍" title={t("picker.noMatch")} />
+            ) : (
+              <Nothing of="groupPeople" />
+            )
           ) : (
             <View className="px-2">
               {people.map((user) => {

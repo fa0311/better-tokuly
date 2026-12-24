@@ -10,6 +10,7 @@ import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useAnswers, useBox, usePromptsOf } from "./api";
@@ -167,11 +168,15 @@ export function BoxScreen({ handle }: { handle: string }) {
           {answers.isPending ? (
             <Skeleton className="h-40" />
           ) : questions.length === 0 ? (
-            <EmptyState
-              emoji="🫧"
-              title={t("box.answersEmpty")}
-              body={isSelf ? undefined : t("box.answersEmptyBody")}
-            />
+            isSelf ? (
+              <Nothing of="answers" />
+            ) : (
+              <EmptyState
+                emoji="🫧"
+                title={t("box.answersEmpty")}
+                body={t("box.answersEmptyBody")}
+              />
+            )
           ) : (
             <div className="flex flex-col gap-4">
               {questions.map((question) => (

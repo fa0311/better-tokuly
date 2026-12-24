@@ -8,10 +8,11 @@ import {
   sourceLanguages,
   tagChips,
 } from "@tokuly/core/news";
-import { Heart, Megaphone, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react";
+import { Heart, RotateCw, Rss, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -78,20 +79,7 @@ export function NewsScreen({ params }: { params: NewsParams }) {
             }
           />
         ) : (
-          <EmptyState
-            emoji="📰"
-            title={t("empty.title")}
-            body={t("empty.body")}
-            action={
-              <Link
-                to="/announcements"
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-              >
-                <Megaphone className="size-4" />
-                {t("header.announcements")}
-              </Link>
-            }
-          />
+          <Nothing of="news" />
         )
       ) : (
         <>

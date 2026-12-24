@@ -79,6 +79,7 @@ export default {
     gamePlaceholder: "ゲームのタイトルでさがす",
     gameClear: "ゲームの絞り込みをやめる",
     goLive: "配信する",
+    watch: "ライブを見る",
     emptyNowTitle: "いまはだれも配信していないみたい",
     emptyGameTitle: "「{{game}}」の配信はいまないみたい",
     emptyNowBody: "それなら、あなたが最初の配信者になっちゃおう！",

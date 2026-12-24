@@ -46,6 +46,8 @@ export interface Subjects {
   point: Point & { name?: string };
   /** The viewer, now: the create sheet, with what the page it was opened on is about. */
   me: MeNow;
+  /** What a person who has little yet can find or set up; the way out of an empty page (`EMPTY`). */
+  start: Record<never, never>;
   post: {
     kind: PostKind;
     id: string;
@@ -130,6 +132,7 @@ export interface Said {
     /** The hangouts the viewer owns (`ListHangouts`), and the most one may (`GetSpacesConfig`). */
     hangouts?: { owned: number; most: number };
   };
+  start: Record<never, never>;
   post: {
     /** `Moment.mine`; for the rest the author is the viewer. */
     mine: boolean;
@@ -228,7 +231,6 @@ export interface Action<K extends SubjectKind> {
 
 export type Waits = Partial<Record<Client, number>>;
 
-const both = (issue: number) => ({ web: issue, app: issue });
 const seg = encodeURIComponent;
 const when = (condition: boolean): Answer => (condition ? true : "never");
 
@@ -326,7 +328,6 @@ const FRIEND: readonly Action<"friend">[] = [
     id: "showOnMap",
     path: ({ id, sosId }) => address("/map", { friend: id, sos: sosId }),
     allowed: friendsOnly,
-    waits: { app: 2229 },
   },
   // `SafetyService/CreatePlaceAlert`
   { id: "alert", allowed: friendsOnly },
@@ -421,6 +422,57 @@ const ME: readonly Action<"me">[] = [
   { id: "video", path: () => "/studio/upload" },
 ];
 
+/**
+ * Where there is something to find, then what a page's own form sets up. The empty pages lead here
+ * (`EMPTY`); whoever has something already finds each on its page.
+ */
+const START: readonly Action<"start">[] = [
+  { id: "findFriends", path: () => "/friends?tab=find" },
+  { id: "findCommunities", path: () => "/communities?tab=discover" },
+  { id: "findPlaces", path: () => "/places?tab=search" },
+  { id: "findChannels", path: () => "/notes/channels" },
+  { id: "findVideos", path: () => "/watch" },
+  { id: "readNotes", path: () => "/notes?tab=global" },
+  { id: "watchShorts", path: () => "/shorts" },
+  { id: "watchLive", path: () => "/live" },
+  { id: "openMap", path: () => "/map" },
+  { id: "openChat", path: () => "/chat" },
+  { id: "openFriends", path: () => "/friends" },
+  { id: "openQuestions", path: () => "/ask/inbox" },
+  { id: "praise", path: () => "/ask/polls" },
+  { id: "missions", path: () => "/quest" },
+  { id: "stampStore", path: () => "/stamps" },
+  { id: "bonus", path: () => "/wallet" },
+  { id: "buyCoins", path: () => "/wallet/buy" },
+  { id: "announcements", path: () => "/announcements" },
+  // `ConversationService/OpenDirect`, with whom is chosen there.
+  { id: "newChat" },
+  { id: "community", path: () => "/communities/new" },
+  { id: "addPlace", path: () => "/places/new" },
+  { id: "datePoll", path: () => "/plans/polls/new" },
+  { id: "makeEmoji", path: () => "/emoji/new-emoji" },
+  // `CountdownService`
+  { id: "countdown" },
+  // `CircleService`, `ListService`, `AntennaService`, `ChannelService`
+  { id: "circle" },
+  { id: "noteList" },
+  { id: "antenna" },
+  { id: "noteChannel" },
+  // `QuestionService`, `PromptService`
+  { id: "askBox" },
+  { id: "prompt" },
+  // `SpaceService/CreateSpace`, now or for later
+  { id: "space" },
+  { id: "spaceLater" },
+  // `SchoolService`
+  { id: "term" },
+  { id: "assignment" },
+  { id: "exam" },
+  { id: "studyRoom" },
+  { id: "studyLog" },
+  { id: "makeStamp" },
+];
+
 const OWN_PIN: readonly Action<"ownPin">[] = [
   { id: "checkIn" },
   { id: "note" },
@@ -481,11 +533,7 @@ const POST: readonly Action<"post">[] = [
     id: "author",
     path: ({ author }) => author && `/${author.channel ? "c" : "u"}/${seg(author.handle)}`,
   },
-  {
-    id: "open",
-    path: ({ kind, id }) => `${POST_PAGE[kind]}/${seg(id)}`,
-    waits: ({ kind }) => (kind === "story" ? { app: 2229 } : {}),
-  },
+  { id: "open", path: ({ kind, id }) => `${POST_PAGE[kind]}/${seg(id)}` },
   // `WhereService/RemoveWhere`: the post stays
   { id: "takeOff", allowed: (said) => when(said.mine && Boolean(said.whereId)) },
   // Each kind's own service
@@ -520,11 +568,7 @@ const PLAN: readonly Action<"plan">[] = [
   { id: "wayThere", fits: ({ at }) => Boolean(at) },
   { id: "comments" },
   { id: "share" },
-  {
-    id: "showOnMap",
-    path: ({ at }) => at && address("/map", { at: latLng(at) }),
-    waits: both(2229),
-  },
+  { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
 ];
 
 const isMember = (viewer: CommunityViewer | undefined) =>
@@ -564,11 +608,7 @@ const EVENT: readonly Action<"event">[] = [
   { id: "wayThere", fits: ({ at }) => Boolean(at) },
   { id: "comments" },
   { id: "share", allowed: mayShare },
-  {
-    id: "showOnMap",
-    path: ({ at }) => at && address("/map", { at: latLng(at) }),
-    waits: both(2229),
-  },
+  { id: "showOnMap", path: ({ at }) => at && address("/map", { at: latLng(at) }) },
 ];
 
 // ── A community, a group ─────────────────────────────────────────────────────────────────────
@@ -673,6 +713,7 @@ export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[
   place: PLACE,
   point: POINT,
   me: ME,
+  start: START,
   post: POST,
   plan: PLAN,
   event: EVENT,

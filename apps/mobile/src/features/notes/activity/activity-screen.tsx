@@ -22,10 +22,11 @@ import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, ListSkeleton, LoadFailed, Skeleton, Spinner } from "#/components/page";
+import { ListSkeleton, LoadFailed, Skeleton, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement/reports-list";
 import { openPath } from "#/features/history/open";
 import { currentAccount } from "#/features/session/account";
@@ -210,11 +211,7 @@ function MyLog() {
         ) : query.isLoadingError ? (
           <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
-          <EmptyState
-            emoji="🐾"
-            title={t("activity.empty.mine")}
-            body={t("activity.empty.mineBody")}
-          />
+          <Nothing of="activity" />
         )
       }
       ListFooterComponent={<LoadMore query={query} showEnd />}
@@ -241,7 +238,6 @@ function MyLog() {
 }
 
 function FriendsLog() {
-  const { t } = useTranslation("notes");
   const query = useFriendsActivity("");
   return (
     <FlashList
@@ -257,11 +253,7 @@ function FriendsLog() {
         ) : query.isLoadingError ? (
           <LoadFailed error={query.error} namespace="notes" retry={() => void query.refetch()} />
         ) : (
-          <EmptyState
-            emoji="👀"
-            title={t("activity.empty.friends")}
-            body={t("activity.empty.friendsBody")}
-          />
+          <Nothing of="friendsActivity" />
         )
       }
       ListFooterComponent={<LoadMore query={query} showEnd />}

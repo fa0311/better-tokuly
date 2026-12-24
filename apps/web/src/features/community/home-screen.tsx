@@ -2,10 +2,12 @@ import { isMember } from "@tokuly/core/community";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { Facts, Rules } from "./about";
 import { NS, useAnnouncements } from "./api";
 import { Boards } from "./boards";
+import { useMakeHere } from "./community-actions";
 import { useCurrentCommunity } from "./context";
 import { EventsTab } from "./events";
 import { CommunityProfile } from "./header";
@@ -70,9 +72,14 @@ function AnnouncementsTab() {
   const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
   const announcements = useAnnouncements(c.id);
+  const make = useMakeHere(c, "thread");
   if (announcements.isPending) return <Skeleton className="h-28" />;
   if (announcements.items?.length === 0)
-    return <EmptyState emoji="📣" title={t("news.empty")} body={t("news.emptyBody")} />;
+    return make ? (
+      <Nothing of="communityNews" {...make} />
+    ) : (
+      <EmptyState emoji="📣" title={t("news.empty")} body={t("news.emptyBody")} />
+    );
   return (
     <div className="flex flex-col gap-2">
       {announcements.items?.map((thread) => (

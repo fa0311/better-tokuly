@@ -1,6 +1,7 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError, type common, media, type notes, toMillis } from "@tokuly/api";
+import { AFTER, noteThings } from "@tokuly/core/actions";
 import { withSharedLink } from "@tokuly/core/engagement";
 import {
   type Audience,
@@ -52,6 +53,7 @@ import {
 } from "#/features/chat/drafts";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
+import { useNextStep } from "#/features/engagement/next-step";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { sentState } from "#/features/media/upload-stage";
@@ -464,6 +466,7 @@ function Composer({
     }
   };
 
+  const next = useNextStep(AFTER.notePosted);
   const post = async () => {
     setBusy("post");
     try {
@@ -482,9 +485,7 @@ function Composer({
       if (channelId) void refreshChannel(queryClient, channelId);
       forgetUnsent();
       leave();
-      toast.success(t(replyTo ? "toast.replied" : "toast.posted"), {
-        action: { label: t("toast.view"), onClick: () => router.push(`/notes/${note.id}`) },
-      });
+      toast.success(t(replyTo ? "toast.replied" : "toast.posted"), next(noteThings(note)));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
     } finally {

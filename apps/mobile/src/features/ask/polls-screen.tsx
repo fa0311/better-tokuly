@@ -22,6 +22,7 @@ import { Card } from "#/components/card";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { EmptyState, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, complimentClient } from "./data";
@@ -64,19 +65,7 @@ export function PollsScreen() {
   };
 
   if (query.isPending) return <Spinner />;
-  if (reason === "NOT_ENOUGH_FRIENDS")
-    return (
-      <EmptyState
-        emoji="🫂"
-        title={t("polls.notEnough")}
-        body={t("polls.notEnoughBody")}
-        action={
-          <Button testID="polls-find-friends" onPress={() => router.push("/add-friend")}>
-            {t("polls.findFriends")}
-          </Button>
-        }
-      />
-    );
+  if (reason === "NOT_ENOUGH_FRIENDS") return <Nothing of="praisePolls" />;
   if (!round)
     return (
       <EmptyState

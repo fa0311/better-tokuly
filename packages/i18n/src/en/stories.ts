@@ -76,7 +76,6 @@ export default {
     highlighted: "Highlight",
     empty: "No stories yet",
     emptyBody: "Your stories stay here after their 24 hours. Come back and look!",
-    first: "Add your first story",
   },
   highlights: {
     title: "Highlights",

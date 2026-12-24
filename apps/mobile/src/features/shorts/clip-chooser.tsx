@@ -5,8 +5,9 @@ import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useClips } from "#/features/live/clips";
 import { pictureUrl } from "#/lib/picture";
@@ -49,15 +50,7 @@ export function ClipChooser({
             data={clips}
             keyExtractor={(clip) => clip.id}
             onEndReached={() => loadMore(query)}
-            ListEmptyComponent={
-              query.hasNextPage ? null : (
-                <EmptyState
-                  emoji="✂️"
-                  title={t("create.clips.empty")}
-                  body={t("create.clips.emptyBody")}
-                />
-              )
-            }
+            ListEmptyComponent={query.hasNextPage ? null : <Nothing of="clipsForShorts" />}
             // A page may hold only clips that are not ready: the button reads on where nothing scrolls.
             ListFooterComponent={<LoadMore button={clips.length === 0} query={query} />}
             renderItem={({ item }) => (

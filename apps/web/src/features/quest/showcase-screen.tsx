@@ -8,6 +8,7 @@ import { UserLink } from "#/components/identity";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -153,7 +154,7 @@ export function ShowcaseScreen() {
       <section aria-label={t("showcase.owned")} className="mt-7">
         <SectionTitle>{t("showcase.owned")}</SectionTitle>
         {data.badges.length === 0 ? (
-          <EmptyState emoji="🥚" title={t("showcase.noBadges")} body={t("showcase.noBadgesBody")} />
+          <Nothing of="badges" />
         ) : (
           <>
             {full && (

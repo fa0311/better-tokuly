@@ -9,6 +9,7 @@ import { TextField } from "#/components/ui/field";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -17,6 +18,12 @@ import { ChannelDot } from "./channels-chip";
 import { ChannelForm } from "./channels-form";
 
 /** The channel directory: featured, followed and managed channels, searchable by name. */
+const EMPTY = {
+  featured: "noteChannels",
+  followed: "noteChannelsFollowed",
+  managed: "noteChannelsManaged",
+} as const;
+
 export function ChannelsScreen({
   tab = "featured",
   query = "",
@@ -85,18 +92,17 @@ export function ChannelsScreen({
           Array.from({ length: 3 }, (_, index) => (
             <Skeleton key={index} className="h-24 rounded-card" />
           ))}
-        {!channels.isPending && rows.length === 0 && (
-          <EmptyState
-            emoji="📺"
-            title={query ? t("empty.search", { query }) : t(`empty.${shown}`)}
-            body={query ? undefined : t(`empty.${shown}Body`)}
-            action={
-              mayCreate && shown !== "followed" && !query ? (
-                <Button onClick={() => setCreating(true)}>{t("create")}</Button>
-              ) : undefined
-            }
-          />
-        )}
+        {!channels.isPending &&
+          rows.length === 0 &&
+          (query ? (
+            <EmptyState emoji="📺" title={t("empty.search", { query })} />
+          ) : (
+            <Nothing
+              of={EMPTY[shown]}
+              things={{ start: mayCreate || shown === "followed" ? {} : undefined }}
+              runs={{ noteChannel: () => setCreating(true) }}
+            />
+          ))}
         {rows.map((channel) => (
           <ChannelRow key={channel.id} channel={channel} />
         ))}

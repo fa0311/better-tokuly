@@ -223,7 +223,7 @@ describe("MapScreen", () => {
   it("invites to add friends when the list has nobody", async () => {
     await renderMap();
     await fireEvent.press(screen.getByTestId("map-friend-list"));
-    expect(screen.getByTestId("map-friend-list-empty")).toBeOnTheScreen();
+    expect(screen.getByTestId("nothing-mapFriends")).toBeOnTheScreen();
   });
 
   it("finds friends by handle and keeps the query on returning from their card", async () => {

@@ -10,6 +10,7 @@ export default {
   list: {
     empty: "まだともだちがいないよ",
     emptyBody: "なまえでさがすか、QRコードや招待リンクで追加しよう！",
+    open: "ともだちを見る",
     filter: "ともだちのなかからさがす",
     noMatch: "ともだちのなかにはいないよ",
     noMatchBody: "まだともだちじゃない人は、みんなのなかからさがしてね！",
@@ -18,6 +19,7 @@ export default {
   },
   find: {
     label: "なまえでさがす",
+    friends: "ともだちをさがす",
     none: "この名前では見つからなかったよ",
     // Never "not here": whom one may find is the other person's setting and age.
     noneBody:

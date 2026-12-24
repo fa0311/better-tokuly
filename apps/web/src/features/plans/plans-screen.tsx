@@ -6,6 +6,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { useCountdowns, usePlanList, usePolls } from "./api";
 import { Moments } from "./countdown/moments";
@@ -110,7 +111,7 @@ export function PlansScreen({
               </li>
             </ul>
           ) : (
-            <EmptyState emoji="🗳️" title={t("poll.empty")} body={t("poll.emptyBody")} />
+            <Nothing of="datePolls" />
           )}
         </div>
       )}
@@ -170,20 +171,10 @@ function PlansTabBody({ invitedCount }: { invitedCount: number }) {
             <LoadMore query={list.paging} showEnd={filter === "past" && list.data.length > 30} />
           </li>
         </ul>
+      ) : filter === "invited" ? (
+        <EmptyState emoji="💌" title={t("plan.empty.invited")} body={t("plan.emptyBody.invited")} />
       ) : (
-        <EmptyState
-          emoji={filter === "past" ? "📼" : filter === "invited" ? "💌" : "🎈"}
-          title={t(`plan.empty.${filter}`)}
-          body={t(`plan.emptyBody.${filter}`)}
-          action={
-            filter === "upcoming" && (
-              <Link to="/plans/new" className={`${linkButton} bg-brand text-on-brand`}>
-                <Plus className="size-4" />
-                {t("plan.new")}
-              </Link>
-            )
-          }
-        />
+        <Nothing of={filter === "past" ? "plansPast" : "plans"} />
       )}
     </div>
   );

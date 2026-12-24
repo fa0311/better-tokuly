@@ -1,5 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { common, engagement, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
+import { AFTER, noteThings } from "@tokuly/core/actions";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import {
   type Audience,
@@ -16,6 +17,7 @@ import {
 import { router } from "expo-router";
 import { toast } from "#/components/toast";
 import { engagementClient } from "#/features/engagement/data";
+import { useNextStep } from "#/features/engagement/next-step";
 import { copyText } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -348,22 +350,25 @@ export async function saveDraft(
 /** A draft goes out now (as a note) and leaves the drafts. */
 export function usePublishDraft(): (draft: notes.Draft) => Promise<boolean> {
   const queryClient = useQueryClient();
+  const next = useNextStep(AFTER.notePosted);
   return async (draft) => {
     const before = countsBefore(queryClient, {
       replyToId: draft.content?.replyToId,
       quoteOfId: draft.content?.quoteOfId,
     });
+    let note: notes.Note | undefined;
     try {
       const answer = await asAccount(() => draftClient().publishDraft({ draftId: draft.id }));
       if (!answer) return false;
-      if (answer.note) addPostedNote(queryClient, answer.note, before);
+      note = answer.note;
+      if (note) addPostedNote(queryClient, note, before);
     } catch (error) {
       fail(error);
       return false;
     } finally {
       void queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
     }
-    toast.success(i18n.t("notes:toast.posted"));
+    toast.success(i18n.t("notes:toast.posted"), note && next(noteThings(note)));
     return true;
   };
 }

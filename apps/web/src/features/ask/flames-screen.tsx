@@ -14,7 +14,8 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
@@ -152,19 +153,7 @@ export function FlamesScreen() {
               <Skeleton className="h-24" />
             </div>
           ) : list.length === 0 ? (
-            <EmptyState
-              emoji="🕯️"
-              title={t("flames.empty")}
-              body={t("flames.emptyBody")}
-              action={
-                <Link
-                  to="/ask/polls"
-                  className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-                >
-                  {t("flames.play")}
-                </Link>
-              }
-            />
+            <Nothing of="flames" />
           ) : (
             <div className="flex flex-col gap-3" data-testid="flame-list">
               {list.map((flame) => (

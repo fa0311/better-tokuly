@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, nextCursor, videoKeys } from "./api";
@@ -33,11 +34,7 @@ export function SubscriptionsScreen() {
           title={errorMessage(subscriptions.error, { namespace: "video" })}
         />
       ) : rows.length === 0 ? (
-        <EmptyState
-          emoji="📺"
-          title={t("subscriptions.empty")}
-          body={t("subscriptions.emptyBody")}
-        />
+        <Nothing of="subscriptions" />
       ) : (
         <div className="sticker rounded-card bg-surface p-2">
           {rows.map(

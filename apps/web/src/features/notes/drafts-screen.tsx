@@ -1,14 +1,15 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
+import { AFTER, noteThings } from "@tokuly/core/actions";
 import { notesKeys } from "@tokuly/core/notes";
 import { CalendarClock, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
+import { useNextStep } from "#/features/engagement/next-step";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { draftClient } from "./api";
@@ -20,7 +21,6 @@ export function DraftsScreen() {
   const { t, i18n } = useTranslation("notes");
   const [scheduledOnly, setScheduledOnly] = useState(false);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const query = useInfiniteQuery({
     queryKey: [...notesKeys.drafts, scheduledOnly],
     queryFn: ({ pageParam }) =>
@@ -30,18 +30,13 @@ export function DraftsScreen() {
   });
   const drafts = query.data?.pages.flatMap((page) => page.drafts) ?? [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: notesKeys.drafts });
+  const next = useNextStep(AFTER.notePosted);
   const publish = useMutation({
     mutationFn: (draft: notes.Draft) => draftClient().publishDraft({ draftId: draft.id }),
     onSuccess: (response) => {
       void refresh();
       void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
-      toast.success(t("toast.posted"), {
-        action: {
-          label: t("toast.view"),
-          onClick: () =>
-            void navigate({ to: "/notes/$noteId", params: { noteId: response.note!.id } }),
-        },
-      });
+      toast.success(t("toast.posted"), response.note && next(noteThings(response.note)));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -65,9 +60,7 @@ export function DraftsScreen() {
         onChange={(value) => setScheduledOnly(value === "scheduled")}
         className="mb-3"
       />
-      {!query.isPending && drafts.length === 0 && (
-        <EmptyState emoji="📝" title={t("drafts.empty")} body={t("drafts.emptyBody")} />
-      )}
+      {!query.isPending && drafts.length === 0 && <Nothing of="drafts" />}
       <ul className="flex flex-col gap-2.5" data-testid="drafts">
         {drafts.map((draft) => (
           <li

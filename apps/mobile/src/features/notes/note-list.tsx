@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import type { ReactElement } from "react";
-import { EmptyState, type FirstRead, ListSkeleton, NotRead, notRead } from "#/components/page";
+import { type FirstRead, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useDeletedNotes } from "./data";
 import { NoteCard } from "./note-card";
@@ -20,7 +20,8 @@ export function NoteList({
   notes: notes.Note[];
   /** What the notes come from: the list stands in for it until it is read. */
   query: FirstRead;
-  empty: { emoji: string; title: string; body?: string };
+  /** Drawn when the read came back empty. */
+  empty: ReactElement;
   header?: ReactElement;
   onEndReached(): void;
   onRefresh(): void;
@@ -35,7 +36,7 @@ export function NoteList({
       keyExtractor={(note) => note.id}
       renderItem={({ item }) => <NoteCard note={item} />}
       ListHeaderComponent={header}
-      ListEmptyComponent={<EmptyState {...empty} />}
+      ListEmptyComponent={empty}
       onEndReached={onEndReached}
       onRefresh={onRefresh}
       refreshing={refreshing}

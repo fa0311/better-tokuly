@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
@@ -194,7 +195,7 @@ function RecentActivity() {
         ) : entries.length > 0 ? (
           <LedgerList entries={entries} />
         ) : (
-          <EmptyState emoji="🪙" title={t("home.recentEmpty")} body={t("home.recentEmptyBody")} />
+          <Nothing of="coins" />
         )}
       </Card>
     </section>

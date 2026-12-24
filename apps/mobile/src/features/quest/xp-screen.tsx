@@ -7,8 +7,9 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Card } from "#/components/card";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Page, Skeleton } from "#/components/page";
+import { LoadFailed, Page, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
 import { questClient, useLocalized, useProgress } from "./data";
 import { SectionTitle } from "./parts";
@@ -182,8 +183,7 @@ function History() {
       </>
     );
   const days = query.data.pages.flatMap((page) => page.days);
-  if (days.length === 0)
-    return <EmptyState emoji="🌱" title={t("history.empty")} body={t("history.emptyBody")} />;
+  if (days.length === 0) return <Nothing of="xp" />;
   const sources = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.source]));
   const most = Math.max(1, ...days.map((day) => day.xp));
   const label = (date: string) =>

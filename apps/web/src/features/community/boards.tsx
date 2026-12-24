@@ -5,11 +5,13 @@ import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
+import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
 import { Notice, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
@@ -53,6 +55,7 @@ export function Boards({
   const canPost = channel
     ? channel.canPost
     : (channels.data?.some((each) => each.canPost) ?? false);
+  const make = useMakeHere(c, "thread");
   const byId = new Map(channels.data?.map((each) => [each.id, each]));
   const pinned = threads.pinned ?? [];
   const list = threads.threads ?? [];
@@ -144,11 +147,15 @@ export function Boards({
         {threads.isPending ? (
           Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-28" />)
         ) : pinned.length + list.length === 0 ? (
-          <EmptyState
-            emoji="🦗"
-            title={t("thread.empty")}
-            body={member ? (canPost ? t("thread.emptyBody") : undefined) : t("thread.emptyJoin")}
-          />
+          make && canPost ? (
+            <Nothing of="threads" {...make} />
+          ) : (
+            <EmptyState
+              emoji="🦗"
+              title={t("thread.empty")}
+              body={member ? undefined : t("thread.emptyJoin")}
+            />
+          )
         ) : (
           <>
             {pinned.map((thread) => (

@@ -22,10 +22,12 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
+import { useTabParam } from "#/lib/tab-param";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import {
   asAccount,
@@ -39,7 +41,8 @@ import {
 } from "./data";
 import { PlaceRow } from "./parts";
 
-type Tab = "mine" | "saved" | "search";
+const TABS = ["mine", "saved", "search"] as const;
+type Tab = (typeof TABS)[number];
 
 /** The editor of a new place, with what is known of it already. */
 const newPlace = (query = "") => router.push(`/places/new${query}` as never);
@@ -47,20 +50,16 @@ const newPlace = (query = "") => router.push(`/places/new${query}` as never);
 /** `/places`: the own places, the saved ones, and finding more. */
 export function PlacesScreen() {
   const { t } = useTranslation(NS);
-  const [tab, setTab] = useState<Tab>("mine");
+  const [tab, setTab] = useTabParam(TABS, "mine");
   return (
     <Page testID="places">
       <Tabs<Tab>
         testID="places-tab"
-        items={[
-          { value: "mine", label: t("tabs.mine") },
-          { value: "saved", label: t("tabs.saved") },
-          { value: "search", label: t("tabs.search") },
-        ]}
+        items={TABS.map((value) => ({ value, label: t(`tabs.${value}`) }))}
         value={tab}
         onChange={setTab}
       />
-      <TabSwipe values={["mine", "saved", "search"] as const} value={tab} onChange={setTab}>
+      <TabSwipe values={TABS} value={tab} onChange={setTab}>
         {tab === "mine" && <MyPlaces />}
         {tab === "saved" && <SavedPlaces />}
         {tab === "search" && <PlaceSearch />}
@@ -125,7 +124,7 @@ function MyPlaces() {
           </Button>
         </View>
         {custom.length === 0 ? (
-          <EmptyState emoji="📍" title={t("mine.emptyTitle")} body={t("mine.emptyBody")} />
+          <Nothing of="myPlaces" />
         ) : (
           custom.map((place) => <PlaceRow key={place.id} place={place} />)
         )}
@@ -241,14 +240,12 @@ function Suggestions() {
 }
 
 function SavedPlaces() {
-  const { t } = useTranslation(NS);
   const query = useSavedPlaces();
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />;
   const places = query.data.pages.flatMap((page) => page.places);
-  if (places.length === 0)
-    return <EmptyState emoji="🔖" title={t("saved.emptyTitle")} body={t("saved.emptyBody")} />;
+  if (places.length === 0) return <Nothing of="savedPlaces" />;
   return (
     <View className="gap-3">
       {places.map((place) => (
@@ -284,7 +281,7 @@ function PlaceSearch() {
         returnKeyType="search"
       />
       {query === "" ? (
-        <EmptyState emoji="🗺️" title={t("search.hintTitle")} body={t("search.hintBody")} />
+        <Nothing of="placesNearby" />
       ) : search.isPending ? (
         <Spinner />
       ) : search.isLoadingError ? (

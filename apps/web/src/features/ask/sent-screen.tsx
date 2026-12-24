@@ -10,7 +10,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useAskedQuestions } from "./api";
@@ -30,7 +31,7 @@ export function SentScreen() {
           <Skeleton className="h-24" />
         </div>
       ) : questions.length === 0 ? (
-        <EmptyState emoji="✉️" title={t("sent.empty")} body={t("sent.emptyBody")} />
+        <Nothing of="questionsSent" />
       ) : (
         <div className="flex flex-col gap-3">
           {questions.map((question) => (

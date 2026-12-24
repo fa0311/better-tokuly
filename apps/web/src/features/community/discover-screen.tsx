@@ -11,9 +11,10 @@ import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
-import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -87,10 +88,7 @@ export function DiscoverScreen({
       />
       <div className="mt-4">
         {tab === "my" ? (
-          <MyCommunities
-            onDiscover={() => onSearchChange({ tab: "discover" })}
-            onEnterCode={() => setEntering(true)}
-          />
+          <MyCommunities />
         ) : (
           <Directory search={search} onSearchChange={onSearchChange} />
         )}
@@ -148,7 +146,7 @@ function InviteCodeDialog({
   );
 }
 
-function MyCommunities({ onDiscover, onEnterCode }: { onDiscover(): void; onEnterCode(): void }) {
+function MyCommunities() {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const mine = useMyCommunities();
@@ -165,26 +163,7 @@ function MyCommunities({ onDiscover, onEnterCode }: { onDiscover(): void; onEnte
   if (mine.isPending) return <Skeleton className="h-48" />;
   const communities = mine.communities ?? [];
   const requested = mine.requested ?? [];
-  if (communities.length + requested.length === 0)
-    return (
-      <EmptyState
-        emoji="🏕️"
-        title={t("discover.myEmpty")}
-        body={t("discover.myEmptyBody")}
-        action={
-          <div className="flex flex-col items-center gap-2">
-            <Button onClick={onDiscover}>{t("discover.find")}</Button>
-            <Button
-              variant="secondary"
-              icon={<KeyRound className="size-4" />}
-              onClick={onEnterCode}
-            >
-              {t("discover.enterCode")}
-            </Button>
-          </div>
-        }
-      />
-    );
+  if (communities.length + requested.length === 0) return <Nothing of="communities" />;
   const unread = followed.items?.filter((thread) => thread.viewer?.unread) ?? [];
   return (
     <div className="grid gap-x-6 lg:grid-cols-2">
@@ -392,16 +371,7 @@ function Directory({
       ) : directory.error ? (
         <LoadFailed error={directory.error} retry={() => void directory.refetch()} namespace={NS} />
       ) : directory.items?.length === 0 ? (
-        <EmptyState
-          emoji="🔭"
-          title={t("discover.none")}
-          body={t("discover.noneBody")}
-          action={
-            <Link to="/communities/new">
-              <Button>{t("create.short")}</Button>
-            </Link>
-          }
-        />
+        <Nothing of="communitiesFound" />
       ) : (
         <>
           <div className={GRID}>

@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import { contextKey, dropRecent, refreshRecents, usageDays } from "@tokuly/core/stamps";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
-import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,6 +18,7 @@ import { SearchField } from "#/components/search-field";
 import { Sortable } from "#/components/sortable";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import {
@@ -89,15 +89,6 @@ export function LibraryScreen({ initialTab = "packs" }: { initialTab?: LibraryTa
   );
 }
 
-function ToStore() {
-  const { t } = useTranslation(NS);
-  return (
-    <Button size="sm" onPress={() => router.push("/stamps")}>
-      {t("library.toStore")}
-    </Button>
-  );
-}
-
 function SearchResults({ query, onOpen }: { query: string; onOpen: OpenStamp }) {
   const { t } = useTranslation(NS);
   const found = useLibrarySearch(query);
@@ -117,7 +108,6 @@ function SearchResults({ query, onOpen }: { query: string; onOpen: OpenStamp }) 
 }
 
 function InstalledPacks() {
-  const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const installed = useInstalled();
   const packs = installed.data?.pages.flatMap((page) => page.packs) ?? [];
@@ -134,12 +124,7 @@ function InstalledPacks() {
       {installed.isPending ? (
         <Spinner />
       ) : packs.length === 0 ? (
-        <EmptyState
-          emoji="🧸"
-          title={t("library.packsEmpty")}
-          body={t("library.packsEmptyBody")}
-          action={<ToStore />}
-        />
+        <Nothing of="stampPacks" />
       ) : (
         <Sortable
           testID="stamp-library-packs"
@@ -160,7 +145,6 @@ function InstalledPacks() {
 }
 
 function Favorites({ onOpen }: { onOpen: OpenStamp }) {
-  const { t } = useTranslation(NS);
   const favorites = useFavorites();
   // A stamp taken out stays in the list until it is read again: only those still marked show.
   const stamps = (favorites.data?.pages.flatMap((page) => page.stamps) ?? []).filter(
@@ -171,14 +155,7 @@ function Favorites({ onOpen }: { onOpen: OpenStamp }) {
     return (
       <LoadFailed error={favorites.error} retry={() => void favorites.refetch()} namespace={NS} />
     );
-  if (stamps.length === 0)
-    return (
-      <EmptyState
-        emoji="💗"
-        title={t("library.favoritesEmpty")}
-        body={t("library.favoritesEmptyBody")}
-      />
-    );
+  if (stamps.length === 0) return <Nothing of="stampFavorites" />;
   return (
     <StampGrid
       stamps={stamps}
@@ -289,24 +266,13 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
         ) : undefined
       }
       header={controls}
-      empty={
-        recents.isPending ? (
-          <GridSkeleton />
-        ) : (
-          <EmptyState
-            emoji="🕊️"
-            title={t("library.recentsEmpty")}
-            body={t("library.recentsEmptyBody")}
-          />
-        )
-      }
+      empty={recents.isPending ? <GridSkeleton /> : <Nothing of="stampRecents" />}
     />
   );
 }
 
 /** The packs bought with coins; one taken out of the picker goes back in without paying again. */
 function Purchased() {
-  const { t } = useTranslation(NS);
   const purchased = usePurchased();
   const packs = purchased.data?.pages.flatMap((page) => page.packs) ?? [];
   if (purchased.isPending) return <ListSkeleton />;
@@ -320,14 +286,7 @@ function Purchased() {
       data={packs}
       keyExtractor={(pack) => pack.id}
       onEndReached={() => loadMore(purchased)}
-      ListEmptyComponent={
-        <EmptyState
-          emoji="🪙"
-          title={t("library.purchasedEmpty")}
-          body={t("library.purchasedEmptyBody")}
-          action={<ToStore />}
-        />
-      }
+      ListEmptyComponent={<Nothing of="stampPurchases" />}
       ListFooterComponent={<LoadMore query={purchased} />}
       renderItem={({ item }) => (
         // The row's price tag says when the pack is in the picker.
@@ -397,9 +356,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
       keyExtractor={(row) => row.key}
       getItemType={(row) => row.kind}
       onEndReached={() => loadMore(log)}
-      ListEmptyComponent={
-        <EmptyState emoji="📮" title={t("library.logEmpty")} body={t("library.logEmptyBody")} />
-      }
+      ListEmptyComponent={<Nothing of="stampLog" />}
       ListFooterComponent={<LoadMore query={log} showEnd={rows.length > 0} />}
       renderItem={({ item: row }) =>
         row.kind === "day" ? (

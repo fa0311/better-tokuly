@@ -24,7 +24,7 @@ function TagTimeline({ tag }: { tag: string }) {
     <View className="flex-1 bg-bg" testID="tag-screen">
       <Timeline
         source={source}
-        empty={{ emoji: "🏷️", title: t("tag.empty", { tag }), body: t("tag.emptyBody") }}
+        empty={<EmptyState emoji="🏷️" title={t("tag.empty", { tag })} body={t("tag.emptyBody")} />}
         header={
           <View className="flex-row items-center gap-3 px-4 py-3">
             <View className="flex-1">

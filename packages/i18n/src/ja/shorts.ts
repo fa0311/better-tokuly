@@ -88,7 +88,7 @@ export default {
     goneBody: "削除されたか、公開範囲が変わったみたい。",
     toForYou: "おすすめを見る",
     retry: "もう一度ためす",
-    post: "ショートを投稿",
+    watch: "ショートを見る",
     caughtUp: "新しいショートは全部見たよ！ ✨",
     caughtUpBody: "また新しいのが出たらここにならぶよ。",
     showSeen: "見たショートももう一度",

@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { SelectField } from "#/components/form-rows";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useMyChannels } from "#/features/video/studio/data";
 import { useCoins, useSentGifts } from "./data";
 import { GiftList, ReceivedGifts } from "./gift-list";
@@ -54,20 +55,7 @@ function Balance() {
 }
 
 function SentGifts() {
-  const { t } = useTranslation("live");
-  return (
-    <GiftList
-      testID="gifts-sent"
-      query={useSentGifts()}
-      empty={
-        <EmptyState
-          emoji="🎁"
-          title={t("giftHistory.emptySentTitle")}
-          body={t("giftHistory.emptySentBody")}
-        />
-      }
-    />
-  );
+  return <GiftList testID="gifts-sent" query={useSentGifts()} empty={<Nothing of="giftsSent" />} />;
 }
 
 /** What one of the person's channels received, with what it adds up to. */

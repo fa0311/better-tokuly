@@ -14,6 +14,7 @@ import { nameOf, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useHold } from "#/lib/hold";
@@ -126,7 +127,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       ) : isError ? (
         <EmptyState emoji="🛰️" title={t("ranking.error")} />
       ) : rows.length === 0 ? (
-        <EmptyState emoji="🏝️" title={t("ranking.empty")} body={t("ranking.emptyBody")} />
+        <Nothing of="questRanking" />
       ) : (
         <ol aria-label={text(board.name)}>
           {rows.map((entry, index) => (

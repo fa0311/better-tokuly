@@ -101,7 +101,7 @@ const show = (client = testQueryClient()) =>
 
 test("an inbox with nothing in it offers to start a chat", async () => {
   await show();
-  await fireEvent.press(await screen.findByTestId("chat-start"));
+  await fireEvent.press(await screen.findByTestId("fill-newChat"));
   expect(router.push).toHaveBeenCalledWith("/new-chat");
 });
 
@@ -129,7 +129,7 @@ test("a search that finds nobody says so", async () => {
   await screen.findByTestId("chat-swipe-with-ren");
   await fireEvent.changeText(screen.getByTestId("chat-search"), "zzz");
   expect(await screen.findByText("見つからなかったよ")).toBeOnTheScreen();
-  expect(screen.queryByTestId("chat-start")).toBeNull();
+  expect(screen.queryByTestId("fill-newChat")).toBeNull();
 });
 
 test("a talk is marked as unread from its menu, and its row shows it", async () => {

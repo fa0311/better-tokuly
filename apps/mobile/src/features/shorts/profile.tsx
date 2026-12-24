@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { ProfileRows, useProfileEnd } from "#/components/profile";
+import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useShortList } from "./data";
@@ -25,7 +26,7 @@ function chunk<T>(list: readonly T[], size: number): T[][] {
  * swipe feed over the same list; "ぜんぶ見る" leads to the channel when they
  * all come from one.
  */
-function ProfileShorts({ user }: ProfileSectionProps) {
+function ProfileShorts({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("shorts");
   const { colors } = useTheme();
   const context: FeedContext = { kind: "user", key: user.id };
@@ -41,7 +42,12 @@ function ProfileShorts({ user }: ProfileSectionProps) {
   if (query.isPending) return <Spinner />;
   if (query.isLoadingError)
     return <LoadFailed error={query.error} namespace="shorts" retry={() => void query.refetch()} />;
-  if (list.length === 0) return <EmptyState emoji="🎬" title={t("profile.empty")} />;
+  if (list.length === 0)
+    return isSelf ? (
+      <Nothing of="ownShorts" />
+    ) : (
+      <EmptyState emoji="🎬" title={t("profile.empty")} />
+    );
   const handles = new Set(list.map((short) => short.channel?.handle ?? ""));
   const handle = handles.size === 1 ? ([...handles][0] ?? "") : "";
   return (

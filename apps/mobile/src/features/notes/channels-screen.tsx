@@ -23,6 +23,7 @@ import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { useCreateSubject } from "#/features/create/store";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -40,6 +41,12 @@ const NS = "channels";
  * managed channels, searchable by name — and making one. The queries are
  * `@tokuly/core/notes`'s, as on the web.
  */
+const EMPTY = {
+  featured: "noteChannels",
+  followed: "noteChannelsFollowed",
+  managed: "noteChannelsManaged",
+} as const;
+
 export function ChannelsScreen() {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
@@ -110,11 +117,17 @@ export function ChannelsScreen() {
         {list.isPending ? (
           <Spinner />
         ) : rows.length === 0 ? (
-          <EmptyState
-            emoji="📺"
-            title={query ? t("empty.search", { query }) : t(`empty.${tab}`)}
-            body={query ? undefined : t(`empty.${tab}Body`)}
-          />
+          query ? (
+            <EmptyState emoji="📺" title={t("empty.search", { query })} />
+          ) : (
+            <Nothing
+              of={EMPTY[tab]}
+              runs={{
+                noteChannel: () => router.push("/notes/new-channel"),
+                findChannels: () => setTab("featured"),
+              }}
+            />
+          )
         ) : (
           <>
             {rows.map((channel) => (
@@ -212,11 +225,13 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
       <NoteList
         notes={list}
         query={timeline}
-        empty={{
-          emoji: "🫧",
-          title: t("timelineEmpty"),
-          body: data.archived ? undefined : t("timelineEmptyBody"),
-        }}
+        empty={
+          <EmptyState
+            emoji="🫧"
+            title={t("timelineEmpty")}
+            body={data.archived ? undefined : t("timelineEmptyBody")}
+          />
+        }
         refreshing={pull.refreshing}
         onRefresh={pull.onRefresh}
         onEndReached={() => loadMore(timeline)}

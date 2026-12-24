@@ -130,7 +130,7 @@ channel and a community.
   spot the map looks at, the friend, the group, the community, the hashtag or the channel. A page says so with
   `useCreateSubject` (`features/create`) and draws no button of its own for a thing that is in the sheet, a plan
   on the plans page included; only an empty list still invites to make its
-  first thing.
+  first thing (`Nothing`, below).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - The lists are data in `@tokuly/core/navigation` (primary items, hub entries and sections, sub-pages, header
@@ -172,8 +172,18 @@ profile and their conversation alike, and never asks again who is meant.
 - **An action that is switched on and off** (saving a place) keeps its name and is filled while it is on (`Slot.on`).
 - **What a person has just been told leads on.** A finished action and a notification each have one next step,
   an action of the thing they are about (`AFTER` and `ABOUT` there), which is part of the message from the start.
-  The step after an action is the button of its toast (`useNextStep` of `features/engagement/next-step`); a form that
-  leads to the new thing's page leaves the toast to that page (`noteMade`, `useJustMade`).
+  The step after an action is the button of its toast (`useNextStep` of `features/engagement/next-step`), which then
+  stays twice as long; a form that
+  leads to the new thing's page leaves the toast to that page (`noteMade`, `useJustMade`). On the stage of a
+  broadcast, where no toast is said, it stands in the room the map's switch had before the start. A step that needs
+  something of the other person (the first message to a new friend) is one only by the server's answer
+  (`Step.reach`); without it the next of its kind is.
+- **An empty page leads on too.** A page or list that is empty because its reader has just started says in a
+  sentence what will be here and offers the one action that fills it: `EMPTY` of `@tokuly/core/actions/empty`,
+  drawn by `Nothing` of `features/create/nothing` in both apps, `NothingStrip` on one line over the map. The action
+  is one of the model's, with what the page is about filled in; what only the page's own form can do is handed over
+  in `runs`. A list that is empty for another reason (a search or a filter without a match, somebody else's page,
+  a queue with nothing left to do) says so with a plain `EmptyState`, and leads on where there is somewhere to go.
 
 The web draws a card's slots with `ActionTiles` of `features/engagement`, the app with its own `ActionTiles`
 in the same place; a bar, a row and a profile draw them with `ActionButtons` and `ActionMain` beside it. A plan
@@ -340,8 +350,8 @@ an icon, a description or a third choice.
 ## Messages
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
-  (what went wrong, in the server's words), on top of the screen, gone by itself or by a swipe. A toast
-  never asks anything; a question is a `ConfirmDialog`.
+  (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
+  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).

@@ -19,6 +19,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
 import { cn } from "#/lib/cn";
@@ -101,20 +102,7 @@ export function PollsScreen() {
           </div>
         </div>
       ) : reason === "NOT_ENOUGH_FRIENDS" ? (
-        <EmptyState
-          emoji="🫂"
-          title={t("polls.notEnough")}
-          body={t("polls.notEnoughBody")}
-          action={
-            <Link
-              to="/friends"
-              search={{ tab: "find" }}
-              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 font-bold text-on-brand"
-            >
-              {t("polls.findFriends")}
-            </Link>
-          }
-        />
+        <Nothing of="praisePolls" />
       ) : query.isError || !round ? (
         <EmptyState
           emoji="😴"

@@ -5,6 +5,7 @@ import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -161,8 +162,7 @@ function History() {
       </div>
     );
   const days = query.data?.pages.flatMap((page) => page.days) ?? [];
-  if (query.isError || days.length === 0)
-    return <EmptyState emoji="🌱" title={t("history.empty")} body={t("history.emptyBody")} />;
+  if (query.isError || days.length === 0) return <Nothing of="xp" />;
 
   const sources = new Map(progress?.sources.map((item) => [item.source?.key ?? "", item.source]));
   const most = Math.max(1, ...days.map((day) => day.xp));

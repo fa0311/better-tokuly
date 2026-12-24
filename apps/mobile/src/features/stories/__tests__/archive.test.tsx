@@ -98,7 +98,7 @@ describe("the stories archive", () => {
     serve([]);
     await show();
     expect(await screen.findByText("記憶はまだないよ")).toBeOnTheScreen();
-    await fireEvent.press(screen.getByTestId("story-archive-first"));
+    await fireEvent.press(screen.getByTestId("fill-story"));
     expect(router.push).toHaveBeenCalledWith("/stories/new");
   });
 

@@ -132,6 +132,7 @@ export default {
     makeOwn: "じぶんの質問箱をつくる",
   },
   inbox: {
+    open: "届いた質問を見る",
     title: "受信箱",
     tabs: { inbox: "新着", answered: "回答済み", archived: "アーカイブ", filtered: "フィルター" },
     empty: {
@@ -337,7 +338,6 @@ export default {
     notEnough: "ともだちがもうすこし必要みたい",
     notEnoughBody:
       "投票には、ほめ投票に参加しているともだちが4人以上必要だよ（それぞれにともだちが3人以上いること）",
-    findFriends: "ともだちをさがす",
     unavailable: "いまは投票をお休み中だよ",
     unavailableBody: "すこし時間をおいて、またきてね",
   },

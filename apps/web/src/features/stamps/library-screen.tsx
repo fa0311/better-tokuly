@@ -27,6 +27,7 @@ import { Menu } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -120,7 +121,7 @@ function RowsSkeleton() {
   );
 }
 
-function StoreLink() {
+function _StoreLink() {
   const { t } = useTranslation("stamps");
   return (
     <Link
@@ -203,15 +204,7 @@ function InstalledPacks() {
   };
 
   if (installed.isPending) return <RowsSkeleton />;
-  if (packs.length === 0)
-    return (
-      <EmptyState
-        emoji="🧺"
-        title={t("library.packsEmpty")}
-        body={t("library.packsEmptyBody")}
-        action={<StoreLink />}
-      />
-    );
+  if (packs.length === 0) return <Nothing of="stampPacks" />;
 
   return (
     <>
@@ -322,20 +315,7 @@ function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
       {personal.isPending ? (
         <GridSkeleton />
       ) : stamps.length === 0 ? (
-        <EmptyState
-          emoji="✂️"
-          title={t("library.personalEmpty")}
-          body={t("library.personalEmptyBody")}
-          action={
-            <Button
-              variant="lime"
-              icon={<Plus className="size-4" />}
-              onClick={() => setMaking(true)}
-            >
-              {t("library.makeFirst")}
-            </Button>
-          }
-        />
+        <Nothing of="ownStamps" runs={{ makeStamp: () => setMaking(true) }} />
       ) : (
         <Sortable
           items={stamps}
@@ -359,18 +339,10 @@ function PersonalStamps({ onOpen }: { onOpen: OpenStamp }) {
 // ───────────────────────────── Favourites ─────────────────────────────
 
 function Favorites({ onOpen }: { onOpen: OpenStamp }) {
-  const { t } = useTranslation("stamps");
   const favorites = useInfiniteQuery(stampQueries.favorites(libraryClient));
   const stamps = favorites.data?.pages.flatMap((page) => page.stamps) ?? [];
   if (favorites.isPending) return <GridSkeleton />;
-  if (stamps.length === 0)
-    return (
-      <EmptyState
-        emoji="💗"
-        title={t("library.favoritesEmpty")}
-        body={t("library.favoritesEmptyBody")}
-      />
-    );
+  if (stamps.length === 0) return <Nothing of="stampFavorites" />;
   return (
     <>
       <StampGrid>
@@ -455,11 +427,7 @@ function Recents({ onOpen }: { onOpen: OpenStamp }) {
       {recents.isPending ? (
         <GridSkeleton />
       ) : stamps.length === 0 ? (
-        <EmptyState
-          emoji="🕊️"
-          title={t("library.recentsEmpty")}
-          body={t("library.recentsEmptyBody")}
-        />
+        <Nothing of="stampRecents" />
       ) : (
         <StampGrid>
           {stamps.map((item) => (
@@ -505,15 +473,7 @@ function Purchased() {
   const purchased = useInfiniteQuery(stampQueries.purchased(libraryClient));
   const packs = purchased.data?.pages.flatMap((page) => page.packs) ?? [];
   if (purchased.isPending) return <RowsSkeleton />;
-  if (packs.length === 0)
-    return (
-      <EmptyState
-        emoji="🪙"
-        title={t("library.purchasedEmpty")}
-        body={t("library.purchasedEmptyBody")}
-        action={<StoreLink />}
-      />
-    );
+  if (packs.length === 0) return <Nothing of="stampPurchases" />;
   return (
     <>
       <div className="flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3">
@@ -552,8 +512,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
   const log = useInfiniteQuery(stampQueries.usageLog(libraryClient));
   const entries = log.data?.pages.flatMap((page) => page.entries) ?? [];
   if (log.isPending) return <RowsSkeleton />;
-  if (entries.length === 0)
-    return <EmptyState emoji="📮" title={t("library.logEmpty")} body={t("library.logEmptyBody")} />;
+  if (entries.length === 0) return <Nothing of="stampLog" />;
 
   const days = usageDays(entries, i18n.language, {
     today: t("library.today"),

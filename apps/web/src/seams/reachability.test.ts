@@ -15,6 +15,8 @@ import {
   SUB_PAGES,
 } from "@tokuly/core/navigation";
 import { describe, expect, it } from "vitest";
+import { parseDiscoverSearch } from "#/features/community/discover-search";
+import { parseNotesSearch } from "#/features/notes/notes-search";
 import { SETTINGS_SECTIONS } from "./settings";
 
 /**
@@ -171,6 +173,8 @@ describe("where the actions of @tokuly/core/actions lead", () => {
   const FILES = new Map(
     readdirSync(fileURLToPath(new URL("../routes/_app", import.meta.url)))
       .filter((name) => name.endsWith(".tsx"))
+      // An area's layout has the address of its index: the page is the index.
+      .sort((a, b) => Number(a.endsWith(".index.tsx")) - Number(b.endsWith(".index.tsx")))
       .map((name) => [
         `/${name.replace(/\.tsx$/, "").replaceAll(".", "/")}`
           .replace(/_(?=\/|$)/g, "")
@@ -188,6 +192,10 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     };
     return FILES.has(path) ? path : ROUTES.find(matches);
   };
+  const PARSERS: Record<string, (search: Record<string, unknown>) => object> = {
+    "/notes": parseNotesSearch,
+    "/communities": parseDiscoverSearch,
+  };
   /** Said for the app, or for a screen to come; the address works without them. */
   const HINTS = ["handle", "sos"];
 
@@ -203,6 +211,10 @@ describe("where the actions of @tokuly/core/actions lead", () => {
     // The map and the form of a new plan hand all they are given to `mapSubject` and `planStart`,
     // whose tests read the values.
     if (page.includes("mapSubject(search)")) return;
+    const said = Object.fromEntries(new URLSearchParams(query));
+    // A page that reads its whole address in one function: it knows the tab the address says.
+    const parse = PARSERS[route ?? ""];
+    if (parse) return expect(parse(said)).toMatchObject(said);
     const read = (key: string) =>
       page.includes("planStart(search)") ? `"${key}"` : `search.${key}`;
     for (const key of new URLSearchParams(query).keys())

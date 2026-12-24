@@ -5,7 +5,6 @@ import { isNotFound } from "@tokuly/api";
 import { listKeys } from "@tokuly/core/notes";
 import {
   Globe,
-  ListPlus,
   Lock,
   LogOut,
   MoreHorizontal,
@@ -29,6 +28,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -125,7 +125,6 @@ export function ListsScreen() {
 }
 
 function MyLists({ onCreate }: { onCreate(): void }) {
-  const { t } = useTranslation("notelists");
   const lists = useLists();
   if (lists.isPending) return <RowsSkeleton />;
   if (lists.isError)
@@ -136,19 +135,7 @@ function MyLists({ onCreate }: { onCreate(): void }) {
         namespace={LISTS_NS.namespace}
       />
     );
-  if (lists.data.length === 0)
-    return (
-      <EmptyState
-        emoji="📋"
-        title={t("lists.empty.mine")}
-        body={t("lists.empty.mineBody")}
-        action={
-          <Button icon={<ListPlus className="size-4" />} onClick={onCreate}>
-            {t("lists.create")}
-          </Button>
-        }
-      />
-    );
+  if (lists.data.length === 0) return <Nothing of="noteLists" runs={{ noteList: onCreate }} />;
   return (
     <div className="flex flex-col gap-2">
       {lists.data.map((list) => (
@@ -187,35 +174,11 @@ function PagedLists({
 }
 
 function FollowedLists() {
-  const { t } = useTranslation("notelists");
-  return (
-    <PagedLists
-      query={useFollowedLists()}
-      empty={
-        <EmptyState
-          emoji="🔭"
-          title={t("lists.empty.followed")}
-          body={t("lists.empty.followedBody")}
-        />
-      }
-    />
-  );
+  return <PagedLists query={useFollowedLists()} empty={<Nothing of="noteListsFollowed" />} />;
 }
 
 function ListsWithMe() {
-  const { t } = useTranslation("notelists");
-  return (
-    <PagedLists
-      query={useListsContainingMe()}
-      empty={
-        <EmptyState
-          emoji="🫶"
-          title={t("lists.empty.containing")}
-          body={t("lists.empty.containingBody")}
-        />
-      }
-    />
-  );
+  return <PagedLists query={useListsContainingMe()} empty={<Nothing of="noteListsWithMe" />} />;
 }
 
 type ListTab = "timeline" | "members";

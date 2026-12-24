@@ -8,9 +8,10 @@ import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { nameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
+import { CountBadge, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -146,7 +147,7 @@ function Discover() {
         {unread ? (
           <NotRead query={unread} />
         ) : friendRooms.length + publicRooms.length === 0 ? (
-          <EmptyState emoji="🎙️" title={t("discover.empty")} body={t("discover.emptyBody")} />
+          <Nothing of="spaces" runs={{ space: () => setCreating("now") }} />
         ) : null}
         <Shelf title={t("tabs.mine")} testID="spaces-mine">
           {myPlanned.map((space) => (
@@ -264,7 +265,7 @@ function Hangouts() {
       {notRead(board) ? (
         <NotRead query={board} />
       ) : hangouts.length + invitations.length === 0 ? (
-        <EmptyState emoji="🛋️" title={t("hangouts.empty")} body={t("hangouts.emptyBody")} />
+        <Nothing of="hangouts" />
       ) : null}
     </ScrollView>
   );

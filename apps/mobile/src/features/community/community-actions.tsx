@@ -1,5 +1,5 @@
 import { common, type community } from "@tokuly/api";
-import { offers } from "@tokuly/core/actions";
+import { type ActionId, offers } from "@tokuly/core/actions";
 import { isMember } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -7,6 +7,42 @@ import { ActionTiles } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useChannels } from "./data";
+
+function useCommunityOffers(c: community.Community) {
+  const channels = useChannels(c.id, isMember(c)).data;
+  return offers(
+    "community",
+    { handle: c.handle },
+    {
+      viewer: c.viewer,
+      visibility: c.visibility,
+      posts: channels ? channels.some((channel) => channel.canPost) : "unknown",
+      now: Date.now(),
+    },
+    { surface: "page", client: "app" },
+  );
+}
+
+const makes = (handle: string, channelId = "") => ({
+  thread: () => router.push(`/g/${handle}/new${channelId ? `?channel=${channelId}` : ""}`),
+  event: () => router.push(`/g/${handle}/new-event`),
+});
+
+/**
+ * What fills an empty tab of the community's page, for whoever may make it there right now;
+ * `undefined` for the rest, who are told what will be here.
+ */
+export function useMakeHere(
+  c: community.Community,
+  id: Extract<ActionId, "thread" | "event">,
+  channelId?: string,
+) {
+  const { front, more } = useCommunityOffers(c);
+  const may = [...front, ...more].some((slot) => slot.id === id && !slot.dimmed);
+  return may
+    ? { things: { community: { handle: c.handle } }, runs: makes(c.handle, channelId) }
+    : undefined;
+}
 
 /**
  * What the viewer can do in this community, on its page: asking it (a thread), an event, a plan
@@ -20,29 +56,16 @@ export function CommunityActions({
   community: community.Community;
   channelId?: string;
 }) {
-  const channels = useChannels(c.id, isMember(c)).data;
   const [reporting, setReporting] = useState(false);
   const subject = { type: common.SubjectType.COMMUNITY, id: c.id };
   const share = useShareSheet(subject, { title: c.name });
   return (
     <>
       <ActionTiles
-        offers={offers(
-          "community",
-          { handle: c.handle },
-          {
-            viewer: c.viewer,
-            visibility: c.visibility,
-            posts: channels ? channels.some((channel) => channel.canPost) : "unknown",
-            now: Date.now(),
-          },
-          { surface: "page", client: "app" },
-        )}
+        offers={useCommunityOffers(c)}
         about={c.name}
         runs={{
-          thread: () =>
-            router.push(`/g/${c.handle}/new${channelId ? `?channel=${channelId}` : ""}`),
-          event: () => router.push(`/g/${c.handle}/new-event`),
+          ...makes(c.handle, channelId),
           invite: () => router.push(`/g/${c.handle}/manage/invites`),
           share: share.open,
           report: () => setReporting(true),

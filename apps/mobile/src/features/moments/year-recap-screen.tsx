@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -141,9 +142,7 @@ export function MomentYearRecapScreen() {
         <SummaryStat label={t("recap.activeMonths")} value={activeMonths} />
       </View>
 
-      {monthsReady && posted === 0 && (
-        <EmptyState emoji="📷" title={t("recap.empty.title")} body={t("recap.empty.body")} />
-      )}
+      {monthsReady && posted === 0 && <Nothing of="momentsYear" />}
 
       <View className="flex-row flex-wrap justify-between gap-y-3">
         {Array.from({ length: 12 }, (_, index) => {

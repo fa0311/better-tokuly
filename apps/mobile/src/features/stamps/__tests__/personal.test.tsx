@@ -83,7 +83,7 @@ it("makes a stamp of a picture; a refused word keeps it, and the second try send
   });
   jest.mocked(uploadAndProcess).mockResolvedValue({ id: "a1" } as never);
   await show();
-  await fireEvent.press(await screen.findByTestId("stamp-make"));
+  await fireEvent.press(await screen.findByTestId("fill-makeStamp"));
   await fireEvent.press(await screen.findByText("ライブラリから選ぶ"));
   await fireEvent.press(await screen.findByTestId("fake-cut"));
   await fireEvent.changeText(await screen.findByTestId("stamp-name"), " ねこ ");

@@ -8,6 +8,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useNights, useVisits } from "./data";
 import { Faces, GazetteerCredit, VisitCard } from "./parts";
@@ -47,7 +48,7 @@ export function VisitsList() {
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : visits.length === 0 ? (
         period === "all" ? (
-          <EmptyState emoji="👣" title={t("visits.emptyTitle")} body={t("visits.emptyBody")} />
+          <Nothing of="visits" />
         ) : (
           <EmptyState emoji="🔍" title={t("visits.emptyFiltered")} />
         )
@@ -120,11 +121,11 @@ export function NightsList() {
       ) : query.isLoadingError ? (
         <LoadFailed error={query.error} namespace={NS} retry={() => void query.refetch()} />
       ) : nights.length === 0 ? (
-        <EmptyState
-          emoji="🌙"
-          title={awayOnly && all.length > 0 ? t("nights.emptyAway") : t("nights.emptyTitle")}
-          body={awayOnly && all.length > 0 ? undefined : t("nights.emptyBody")}
-        />
+        all.length > 0 ? (
+          <EmptyState emoji="🏠" title={t("nights.emptyAway")} />
+        ) : (
+          <Nothing of="nights" />
+        )
       ) : (
         <>
           {nights.map((night) => (

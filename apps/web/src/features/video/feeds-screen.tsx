@@ -15,13 +15,14 @@ import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName } from "#/components/identity";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import type { MenuAction } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { errorMessage } from "#/lib/errors";
 import { useHold } from "#/lib/hold";
@@ -296,31 +297,20 @@ function FeedEmpty({ feed, filtered }: { feed: Feed; filtered: boolean }) {
   if (feed === "subscriptions") {
     return (
       <>
-        <EmptyState
-          emoji="📺"
-          title={t("feeds.emptySubscriptions")}
-          body={t("feeds.emptySubscriptionsBody")}
-        />
+        <Nothing of="subscribedVideos" />
         <RecommendedChannels />
       </>
     );
   }
+  if (feed === "trending") return <EmptyState emoji="🎬" title={t("feeds.emptyTrending")} />;
+  if (!uploaded) return <Nothing of="videos" />;
   return (
     <EmptyState
       emoji="🎬"
-      title={
-        feed === "trending"
-          ? t("feeds.emptyTrending")
-          : uploaded
-            ? t("feeds.emptyHomeOwn")
-            : t("feeds.emptyHome")
-      }
-      body={uploaded ? t("feeds.emptyHomeOwnBody") : t("feeds.emptyHomeBody")}
+      title={t("feeds.emptyHomeOwn")}
+      body={t("feeds.emptyHomeOwnBody")}
       action={
-        <Link
-          to="/studio"
-          className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
-        >
+        <Link to="/studio" className={buttonLook({ variant: "primary" })}>
           <Clapperboard className="size-4" />
           {t("feeds.goStudio")}
         </Link>

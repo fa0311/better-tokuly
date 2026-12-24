@@ -5,7 +5,6 @@ export default {
   empty: {
     title: "Still all fog!",
     body: "Walk around with the map open and the fog lifts wherever you go. Start with a stroll around the block!",
-    action: "Open the map",
   },
   hero: {
     label: "Your exploring so far",

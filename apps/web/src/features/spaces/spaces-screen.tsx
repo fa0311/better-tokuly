@@ -2,13 +2,14 @@ import type { InfiniteData, UseInfiniteQueryResult } from "@tanstack/react-query
 import { useNavigate } from "@tanstack/react-router";
 import { spaces } from "@tokuly/api";
 import type { SpacePage } from "@tokuly/core/spaces";
-import { CalendarPlus, Mic, Plus } from "lucide-react";
+import { CalendarPlus, Mic } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useBadge } from "#/stores/badges";
@@ -158,16 +159,15 @@ function Discover({
         <SpaceList
           query={trending}
           empty={
-            <EmptyState
-              emoji="🎙️"
-              title={tag ? t("discover.emptyTag", { tag }) : t("discover.empty")}
-              body={t("discover.emptyBody")}
-              action={
-                <Button icon={<Mic className="size-4" />} onClick={onCreate}>
-                  {t("create")}
-                </Button>
-              }
-            />
+            tag ? (
+              <EmptyState
+                emoji="🎙️"
+                title={t("discover.emptyTag", { tag })}
+                body={t("discover.emptyBody")}
+              />
+            ) : (
+              <Nothing of="spaces" runs={{ space: onCreate }} />
+            )
           }
         />
       </Section>
@@ -219,18 +219,7 @@ function Mine({ onSchedule }: { onSchedule(): void }) {
       <SpaceList
         query={mine}
         action={(space) => <MySpaceActions space={space} />}
-        empty={
-          <EmptyState
-            emoji="🪑"
-            title={t("mine.empty")}
-            body={t("mine.emptyBody")}
-            action={
-              <Button icon={<Plus className="size-4" />} onClick={onSchedule}>
-                {t("mine.schedule")}
-              </Button>
-            }
-          />
-        }
+        empty={<Nothing of="mySpaces" runs={{ spaceLater: onSchedule }} />}
       />
     </div>
   );

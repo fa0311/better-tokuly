@@ -7,9 +7,10 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -102,9 +103,7 @@ export function DraftsScreen() {
         onEndReached={() => loadMore(drafts)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        ListEmptyComponent={
-          <EmptyState emoji="🗒️" title={t("drafts.empty")} body={t("drafts.emptyBody")} />
-        }
+        ListEmptyComponent={<Nothing of="drafts" />}
       />
       <ActionSheet
         visible={menuFor !== null}

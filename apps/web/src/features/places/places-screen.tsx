@@ -19,6 +19,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
+import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
@@ -144,7 +145,7 @@ function MyPlaces() {
       <section aria-label={t("mine.custom")}>
         <h2 className="text-lg font-black">{t("mine.custom")}</h2>
         {custom.length === 0 ? (
-          <EmptyState emoji="📍" title={t("mine.emptyTitle")} body={t("mine.emptyBody")} />
+          <Nothing of="myPlaces" />
         ) : (
           <ul className="mt-3 flex flex-col gap-3">
             {custom.map((place) => (
@@ -259,12 +260,10 @@ function Suggestions() {
 }
 
 function SavedPlaces() {
-  const { t } = useTranslation("places");
   const query = useInfiniteQuery(placeQueries.saved(placeClient));
   if (query.isPending) return <Skeleton className="h-20" />;
   const places = query.data?.pages.flatMap((page) => page.places) ?? [];
-  if (places.length === 0)
-    return <EmptyState emoji="🔖" title={t("saved.emptyTitle")} body={t("saved.emptyBody")} />;
+  if (places.length === 0) return <Nothing of="savedPlaces" />;
   return (
     <>
       <ul className="flex flex-col gap-3">
@@ -351,7 +350,7 @@ function PlaceSearch({
           query ? (
             <EmptyState emoji="🔍" title={t("search.emptyTitle")} body={t("search.emptyBody")} />
           ) : (
-            <EmptyState emoji="🗺️" title={t("search.hintTitle")} body={t("search.hintBody")} />
+            <Nothing of="placesNearby" />
           )
         ) : (
           <>

@@ -12,6 +12,7 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
@@ -178,12 +179,7 @@ export function HistoryCalendar() {
           </div>
         ) : active.length === 0 ? (
           isCurrent ? (
-            <EmptyState
-              emoji="📔"
-              title={t("empty.title")}
-              body={t("empty.body")}
-              action={<MapLink label={t("empty.action")} />}
-            />
+            <Nothing of="history" />
           ) : (
             <EmptyState emoji="🍃" title={t("calendar.emptyMonth")} />
           )
@@ -205,7 +201,7 @@ export function HistoryCalendar() {
   );
 }
 
-function MapLink({ label }: { label: string }) {
+function _MapLink({ label }: { label: string }) {
   return (
     <Link
       to="/map"
