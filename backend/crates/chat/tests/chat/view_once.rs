@@ -332,3 +332,28 @@ async fn a_report_keeps_the_photo_that_was_opened() {
     ctx.chat.sweep_view_once().await.unwrap();
     assert_eq!(ctx.holds(&photo).await, vec!["engagement:report:1"]);
 }
+
+#[tokio::test]
+async fn a_screenshot_of_what_was_opened_is_told_once() {
+    let ctx = start().await;
+    let (taro, hanako) = ctx.friends("taro", "hanako").await;
+    let direct = ctx.direct(&taro, &hanako).await;
+    let sent = ctx.send_once(&taro, &direct.id, &ctx.photo(&taro).await).await;
+    let shot = ReportScreenshotRequest { message_id: sent.id.clone(), ..Default::default() };
+    // Nobody can say so of what they did not open, whoever sent it included.
+    assert_eq!(ctx.reason("Message", "ReportScreenshot", &hanako, &shot).await, "VIEW_ONCE_OVER");
+    assert_eq!(ctx.reason("Message", "ReportScreenshot", &taro, &shot).await, "VIEW_ONCE_OVER");
+    let stranger = ctx.app.user("stranger").await;
+    assert_eq!(ctx.reason("Message", "ReportScreenshot", &stranger, &shot).await, "MESSAGE_NOT_FOUND");
+
+    ctx.open(&hanako, &sent.id, "a").await;
+    let mut events = ctx.listen(&taro).await;
+    for _ in 0..2 {
+        let _: ReportScreenshotResponse = ctx.call("Message", "ReportScreenshot", &hanako, &shot).await.unwrap();
+    }
+    let told = created_messages(&ctx.events(&mut events).await);
+    let [line] = told.as_slice() else { panic!("one line, not {}", told.len()) };
+    assert_eq!(line.kind, MessageKind::MESSAGE_KIND_SYSTEM);
+    assert_eq!(line.system.r#type, SystemEventType::SYSTEM_EVENT_TYPE_SCREENSHOT_TAKEN);
+    assert_eq!((line.system.actor.id.as_str(), &line.system.message_id), (hanako.id.to_string().as_str(), &sent.id));
+}

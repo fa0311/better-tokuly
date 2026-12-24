@@ -10,6 +10,14 @@ import { onceViews } from "../once-views";
 import { useOnceViewer } from "../view-once";
 
 const mockOpen = jest.fn();
+const mockReport = jest.fn();
+const mockShots = new Set<() => void>();
+jest.mock("expo-screen-capture", () => ({
+  addScreenshotListener: (taken: () => void) => {
+    mockShots.add(taken);
+    return { remove: () => mockShots.delete(taken) };
+  },
+}));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockIds = 0;
 jest.mock("expo-crypto", () => ({
@@ -22,7 +30,7 @@ jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({
     sessionId: "main",
     userId: "me",
-    api: { service: () => ({ openViewOnce: mockOpen }) },
+    api: { service: () => ({ openViewOnce: mockOpen, reportScreenshot: mockReport }) },
   }),
 }));
 
@@ -88,6 +96,7 @@ const loads = (...answers: boolean[]) => {
 
 beforeEach(() => {
   mockOpen.mockReset();
+  mockReport.mockReset();
   onceViews.clear();
 });
 
@@ -122,6 +131,22 @@ test("a photo that did not load can be opened again, as the same view", async ()
   const [first, second] = mockOpen.mock.calls.map(([request]) => request.viewId);
   expect(first).toBeTruthy();
   expect(second).toBe(first);
+});
+
+test("a screenshot is reported while the photo is on the screen, and not before or after", async () => {
+  mockOpen.mockResolvedValue({ attachment: photo });
+  mockReport.mockResolvedValue({});
+  loads(true);
+  await show(message());
+  expect(mockShots.size).toBe(0);
+  await fireEvent.press(card());
+  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  await act(async () => {
+    for (const taken of mockShots) taken();
+  });
+  expect(mockReport).toHaveBeenCalledWith({ messageId: "m1" });
+  await fireEvent.press(screen.getByTestId("viewer-close"));
+  expect(mockShots.size).toBe(0);
 });
 
 test("one the server says was opened is not offered again", async () => {

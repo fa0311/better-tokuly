@@ -197,7 +197,7 @@ export default {
     toggle: "Show only once",
     lead: "Each person can open it once. When they close it, they can't open it again. After you send it, you can't look at it either. Any text goes as an ordinary message.",
     caution:
-      "Screenshots, or a photo taken with another camera, can't be prevented. Soon after everyone has seen it, it's gone from the server too. If it's reported, it's kept so moderators can check it.",
+      "Screenshots, or a photo taken with another camera, can't be prevented. If the app notices a screenshot, the chat is told, but it can't notice them all. Soon after everyone has seen it, it's gone from the server too. If it's reported, it's kept so moderators can check it.",
     photo: "One-time photo",
     video: "One-time video",
     ready: "Tap to open",
@@ -345,6 +345,7 @@ export default {
     memberJoined: "{{actor}} joined by invite link",
     disappearingOn: "{{actor}} set new messages to disappear after {{time}}",
     disappearingOff: "{{actor}} turned off disappearing messages",
+    screenshot: "{{actor}} took a screenshot of a one-time photo or video",
     disappearingEnded: "Disappearing messages were turned off",
   },
   message: {

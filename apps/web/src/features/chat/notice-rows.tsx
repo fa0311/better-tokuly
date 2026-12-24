@@ -13,20 +13,19 @@ import { clock } from "./text";
 
 /** Rows that are not anybody's bubble: what happened to the conversation, and its calls. */
 
-/** "Aoi added Ren", centred between the bubbles. A pin notice leads to the pinned message. */
+/** "Aoi added Ren", centred between the bubbles. A notice about a message (pinned, a screenshot of it) leads to it. */
 export function SystemLine({ message }: { message: chat.Message }) {
   const { me, jumpTo } = useConversationContext();
   // A secret talk's own notices (a device came or went) are made on this device, in words already.
   const text = message.system ? systemText(message.system, me.id) : message.text;
-  const pinned =
-    message.system?.type === chat.SystemEventType.MESSAGE_PINNED ? message.system.messageId : "";
+  const about = message.system?.messageId;
   const pill =
     "mx-auto block max-w-[85%] rounded-full bg-surface-2 px-3 py-1 text-center text-xs font-bold text-ink-soft";
   if (!text) return null;
-  return pinned ? (
+  return about ? (
     <button
       type="button"
-      onClick={() => jumpTo(pinned)}
+      onClick={() => jumpTo(about)}
       className={cn(pill, "hover:text-ink")}
       data-testid="system-message"
     >

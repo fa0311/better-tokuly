@@ -110,6 +110,8 @@ describe("system notices", () => {
         ME,
       ),
     ).toBe("あおいがれん、あなたを追加したよ");
+    const shot = event(chat.SystemEventType.SCREENSHOT_TAKEN, { actor: user("ren", "れん") });
+    expect(systemText(shot, ME)).toBe("れんが1回だけの写真・動画をスクリーンショットしたよ");
     expect(systemText(event(chat.SystemEventType.MEMBER_LEFT, { actor: user(ME) }), ME)).toBe(
       "あなたが退出したよ",
     );

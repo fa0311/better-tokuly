@@ -117,7 +117,10 @@ writing assistant and Tokuly Bot.
   - Once nobody is left who may open it and the last view is over, the job `chat.view_once` withdraws the upload, and ten
     minutes later lets go of the file; until then a report still takes the picture with it, later it has none. One that
     somebody never opens stays until they do, it is unsent, or its message disappears.
-  - A screenshot or another camera cannot be prevented, and the composer says so where it is turned on.
+  - A screenshot or another camera cannot be prevented, and the composer says so where it is turned on. The app listens
+    for screenshots while it shows one (iOS, and Android from 14 on; earlier ones only tell an app that may read all
+    photos, and a browser tells nobody) and `ReportScreenshot` posts a line that names who, once for each person and
+    message.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
   one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
   own: the read position does not move back, receipts already sent stay, and nobody else is told.

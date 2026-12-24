@@ -28,7 +28,7 @@ use crate::{
     access::{self, Access, message_not_found},
     content,
     disappearing::REPORT_GRACE_MINUTES,
-    model::{MessageRow, msg, request},
+    model::{MessageRow, SystemPayload, msg, request},
     send::{Draft, message_holder},
 };
 
@@ -280,6 +280,41 @@ impl Chat {
         let mut attachment = asset.to_attachment();
         assets::refresh_attachments_until(&self.core, vec![(&mut attachment, Some(ends_at))]).await?;
         Ok((access, row, OpenView { attachment, ends_at }))
+    }
+
+    /// `user_id` took a screenshot of what they opened: the first time, a line
+    /// tells everyone.
+    pub(crate) async fn report_screenshot(&self, user_id: Uuid, message_id: Uuid) -> AppResult<()> {
+        let (access, row) = self.message_access(user_id, message_id).await?;
+        if row.is_deleted() {
+            return Err(message_not_found());
+        }
+        let mut tx = self.core.db.begin().await?;
+        let mut conv = access::lock_conversation(&mut tx, access.conv.id).await?;
+        let first: Option<bool> = sqlx::query_scalar(
+            "SELECT screenshot_at IS NULL FROM chat_view_once_recipients
+             WHERE message_id = $1 AND user_id = $2 AND opened_at IS NOT NULL",
+        )
+        .bind(message_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if !first.ok_or_else(over)? {
+            return Ok(());
+        }
+        sqlx::query(
+            "UPDATE chat_view_once_recipients SET screenshot_at = now() WHERE message_id = $1 AND user_id = $2",
+        )
+        .bind(message_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+        let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_SCREENSHOT_TAKEN, Some(user_id))
+            .message(message_id);
+        let posted = self.post(&mut tx, &mut conv, Draft::system(payload)).await?;
+        tx.commit().await?;
+        self.announce(&posted).await;
+        Ok(())
     }
 
     /// Takes away the uploads of those nobody is left to open, and lets go of

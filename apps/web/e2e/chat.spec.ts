@@ -544,6 +544,14 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   await expect(
     rpc(request, `${MESSAGES}/OpenViewOnce`, { messageId: sent?.id, viewId: "again" }, friend),
   ).rejects.toThrow(/VIEW_ONCE_OPENED/);
+
+  // Their app noticed a screenshot: everyone is told, and the line leads to the card.
+  await rpc(request, `${MESSAGES}/ReportScreenshot`, { messageId: sent?.id }, friend);
+  const notice = page.getByRole("button", {
+    name: "aoiが1回だけの写真・動画をスクリーンショットしたよ",
+  });
+  await expect(notice).toBeVisible();
+  await expect(theirs.getByTestId("system-message").last()).toContainText("あなたが");
   await theirs.context().close();
 });
 
