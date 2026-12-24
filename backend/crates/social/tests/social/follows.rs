@@ -262,6 +262,46 @@ async fn an_account_locked_again_before_the_job_ran_keeps_its_requests_waiting()
     assert_eq!(waiting(&ctx, lock.id).await, 1);
 }
 
+/// Migration 0202: requests stored as declined the moment they were made wait for their owner, but for those the
+/// owner's setting leaves out. What the owner declined stays declined.
+#[tokio::test]
+async fn requests_nobody_had_answered_wait_again() {
+    let ctx = start().await;
+    let db = &ctx.app.core.db;
+    let (open, picky) = (ctx.app.user("open").await, ctx.app.user("picky").await);
+    let (stranger, friend, declined) =
+        (ctx.app.user("stranger").await, ctx.app.user("friend").await, ctx.app.user("declined").await);
+    ctx.befriend(&picky, &friend).await;
+    ctx.set_privacy(&picky, |p| p.follows_from = Some(Audience::AUDIENCE_FRIENDS.into())).await;
+    for owner in [&open, &picky] {
+        ctx.set_locked(owner, true).await;
+        store_requests(&ctx, &[stranger.id, friend.id], owner.id).await;
+        sqlx::query("UPDATE follow_requests SET declined_at = created_at WHERE followee_id = $1")
+            .bind(owner.id)
+            .execute(db)
+            .await
+            .unwrap();
+        store_requests(&ctx, &[declined.id], owner.id).await;
+        sqlx::query(
+            "UPDATE follow_requests SET declined_at = created_at + interval '1 minute'
+             WHERE followee_id = $1 AND follower_id = $2",
+        )
+        .bind(owner.id)
+        .bind(declined.id)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    sqlx::raw_sql(include_str!("../../../../migrations/0202_social_waiting_follow_requests.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    assert_eq!((waiting(&ctx, open.id).await, waiting(&ctx, picky.id).await), (2, 1));
+    let listed = requests(&ctx, &picky, FollowRequestDirection::FOLLOW_REQUEST_DIRECTION_INCOMING).await;
+    assert_eq!(listed.requests.len(), 1);
+    assert_eq!(listed.requests[0].from.id, friend.id.to_string());
+}
+
 /// `actors_who_may` is `may` for many actors: the same answer for every tie,
 /// block and account state.
 #[tokio::test]

@@ -7,11 +7,9 @@
 //!   `identity.birthdate.asked` opens a case in the admin domain, which decides.
 //! - A moderator corrects it of their own accord ([`Identity::correct_birthdate_on`]).
 //!
-//! While a change waits, `users.birthdate` is the later of the two dates and
-//! `users.birthdate_oldest` the earlier: every limit is as strict as either
-//! asks for, and the person is a fellow minor to nobody unless they are a
-//! minor by both ([`AgeBand::between`]). What is shown as their birthday stays
-//! the date on record (`users.birthdate_shown`).
+//! While a change waits, `users.birthdate` is the later of the two dates, so
+//! every limit is as strict as either asks for. What is shown as their
+//! birthday stays the date on record (`users.birthdate_shown`).
 //!
 //! All of them write through `Identity::write_birthdate`, on the caller's
 //! transaction: the dates, the defaults of a minor for whoever starts as one,

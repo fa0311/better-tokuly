@@ -594,7 +594,6 @@ mod tests {
         assert!(!may_post_publicly_as(AgeBand::Child13To15));
         assert!(!may_post_publicly_as(AgeBand::Unknown));
         assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
-        assert!(may_post_publicly_as(AgeBand::TeenOrAdult), "by either date");
     }
 
     #[test]
@@ -646,15 +645,8 @@ mod tests {
     /// add it below with the reason.
     #[test]
     fn nobody_else_decides_by_age() {
-        const ASKS: [&str; 7] = [
-            "age::is_minor(",
-            "age::minors_among(",
-            "age::age_groups_among(",
-            "age::age_group(",
-            "age::bands_among(",
-            "age::band(",
-            "age::minor_on(",
-        ];
+        const ASKS: [&str; 5] =
+            ["age::is_minor(", "age::minors_among(", "age::bands_among(", "age::band(", "age::minor_on("];
         // (file under backend/crates, why it may read the age itself)
         const SELF_REGARDING: [(&str, &str); 10] = [
             ("video/src/access.rs", "a minor's own viewing of age-restricted videos"),

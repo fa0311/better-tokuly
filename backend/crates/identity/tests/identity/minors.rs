@@ -516,26 +516,6 @@ async fn sign_up_under_the_minimum_age_stores_nothing() {
     assert_eq!((err.code.as_str(), err.reason.as_str()), ("permission_denied", "AGE_RESTRICTED"));
 }
 
-/// Strangers meet within their age group; an account without a birthdate is
-/// in neither.
-#[tokio::test]
-async fn an_account_without_a_birthdate_is_in_no_age_group() {
-    use tokuly_identity::age::{AgeGroup, age_groups_among};
-    let app = app().await;
-    let teen = sign_up(&app, born(15)).await;
-    let adult = sign_up(&app, born(30)).await;
-    let old = without_birthdate(&app).await;
-    let mut tx = app.core.db.begin().await.unwrap();
-    let bot = tokuly_identity::bots::create_bot_account(&mut tx, teen.id, &unique("bot"), "ボット", "").await.unwrap();
-    tx.commit().await.unwrap();
-    let groups = age_groups_among(&app.core, &[teen.id, adult.id, old.id, bot]).await.unwrap();
-    assert_eq!(
-        groups,
-        [(teen.id, AgeGroup::Minors), (adult.id, AgeGroup::Adults), (bot, AgeGroup::Minors)].into_iter().collect()
-    );
-    assert!(tokuly_identity::age::is_minor(&app.core, old.id).await.unwrap(), "while the limits still apply");
-}
-
 #[tokio::test]
 async fn two_answers_at_once_store_one_birthdate() {
     let app = app().await;

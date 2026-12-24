@@ -13,14 +13,10 @@
 //!   [`is_minor`], [`minors_among`]. An account that has not given its
 //!   birthdate yet counts as a minor until it does; a bot goes by its owner.
 //!
-//! Where strangers are put in touch by position or school (nearby discovery,
-//! bumps, schoolmates) they meet within their own [`AgeGroup`] only, and an
-//! account without a birthdate is in neither ([`age_groups_among`]).
-//!
-//! The [`AgeBand`] today (13–15, 16–17, 18 and over, or unknown) is what the
-//! reach policy (`tokuly_social::reach`) decides person-to-person questions
-//! by: [`bands_among`]. Other domains do not compare ages themselves for
-//! those; they ask the policy.
+//! Neither says who reaches whom: that is everybody's same rule, whatever the
+//! two ages (`tokuly_social::reach`). The [`AgeBand`] today (13–15, 16–17, 18
+//! and over, or unknown) is what one account's own limits turn by
+//! ([`bands_among`]).
 //!
 //! An account under the minimum age ([`too_young_on`]) cannot use the app
 //! until that birthday, from midnight in the account's time zone: its
@@ -49,22 +45,18 @@ pub enum AgeBand {
     /// Under 16.
     Child13To15,
     /// 16 or 17.
+    // `teen_or_adult`: a band that is gone, still named by events not yet handled.
+    #[serde(alias = "teen_or_adult")]
     Teen16To17,
     /// 18 and over.
     Adult,
-    /// No birthdate (yet), or a change between under 16 and 18 or over waits
-    /// for a moderator: protected like the youngest band, and never a
-    /// minor others may reach as one.
+    /// No birthdate (yet): protected like the youngest band.
     Unknown,
-    /// 16 or 17 by one date and 18 or over by the other, while a change of
-    /// the birthdate waits for a moderator: protected like a minor, and never
-    /// a minor others may reach as one.
-    TeenOrAdult,
 }
 
 impl AgeBand {
     /// Every band, in order.
-    pub const ALL: [AgeBand; 5] = [Self::Child13To15, Self::Teen16To17, Self::Adult, Self::Unknown, Self::TeenOrAdult];
+    pub const ALL: [AgeBand; 4] = [Self::Child13To15, Self::Teen16To17, Self::Adult, Self::Unknown];
 
     /// The band of someone born on `birthdate`, on `today`.
     pub fn on(birthdate: Option<NaiveDate>, today: NaiveDate) -> Self {
@@ -76,26 +68,9 @@ impl AgeBand {
         }
     }
 
-    /// The band of an account in both of whose dates somebody may have been
-    /// born (`users.birthdate`, the later one, and `users.birthdate_oldest`),
-    /// on `today`: as strict as either, towards adults and towards minors.
-    /// The two are the same unless a change waits for a moderator.
-    pub fn between(youngest: Option<NaiveDate>, oldest: Option<NaiveDate>, today: NaiveDate) -> Self {
-        match (Self::on(youngest, today), Self::on(oldest, today)) {
-            (Self::Child13To15, Self::Adult) => Self::Unknown,
-            (Self::Teen16To17, Self::Adult) => Self::TeenOrAdult,
-            (youngest, _) => youngest,
-        }
-    }
-
     /// The limits for minors apply (unknown included, as [`is_minor`]).
     pub fn is_minor(self) -> bool {
         self != Self::Adult
-    }
-
-    /// A minor by a birthdate given: someone other minors may meet as one.
-    pub fn is_known_minor(self) -> bool {
-        matches!(self, Self::Child13To15 | Self::Teen16To17)
     }
 
     /// May post content for everyone (`tokuly_social::reach::may_post_publicly`
@@ -103,7 +78,7 @@ impl AgeBand {
     /// over. 13–15, and an account without a birthdate, post for followers
     /// at most.
     pub const fn may_post_publicly(self) -> bool {
-        matches!(self, Self::Teen16To17 | Self::Adult | Self::TeenOrAdult)
+        matches!(self, Self::Teen16To17 | Self::Adult)
     }
 
     /// The name used in docs and the console.
@@ -113,7 +88,6 @@ impl AgeBand {
             Self::Teen16To17 => "16–17",
             Self::Adult => "18+",
             Self::Unknown => "unknown",
-            Self::TeenOrAdult => "16–17 or 18+",
         }
     }
 }
@@ -222,9 +196,8 @@ async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppR
     if user_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = sqlx::query_as(
-        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END,
-                CASE WHEN u.bot THEN owner.birthdate_oldest ELSE u.birthdate_oldest END
+    let rows: Vec<(Uuid, Option<NaiveDate>)> = sqlx::query_as(
+        "SELECT u.id, CASE WHEN u.bot THEN owner.birthdate ELSE u.birthdate END
          FROM users u LEFT JOIN users owner ON owner.id = u.bot_owner_id
          WHERE u.id = ANY($1)",
     )
@@ -233,8 +206,8 @@ async fn bands_on<'e, E: PgExecutor<'e>>(executor: E, user_ids: &[Uuid]) -> AppR
     .await?;
     let today = Utc::now().date_naive();
     let mut bands: HashMap<Uuid, AgeBand> = user_ids.iter().map(|id| (*id, AgeBand::Unknown)).collect();
-    for (id, youngest, oldest) in rows {
-        bands.insert(id, AgeBand::between(youngest, oldest, today));
+    for (id, birthdate) in rows {
+        bands.insert(id, AgeBand::on(birthdate, today));
     }
     Ok(bands)
 }
@@ -314,36 +287,9 @@ impl crate::Identity {
     }
 }
 
-/// The two age groups strangers meet within.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AgeGroup {
-    Minors,
-    Adults,
-}
-
 /// Born on this day or before: of age ([`ADULT_AGE`]) on `today`.
 pub fn adult_if_born_by(today: NaiveDate) -> NaiveDate {
     today.checked_sub_months(Months::new(12 * ADULT_AGE)).unwrap_or(NaiveDate::MIN)
-}
-
-/// The age group of each of `user_ids` today, by the birthdate (a bot by its
-/// owner's). Accounts without a birthdate, those a change waits for that would
-/// take them from one to the other, and unknown IDs, are in neither and left
-/// out.
-pub async fn age_groups_among(core: &Core, user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, AgeGroup>> {
-    let bands = bands_among(core, user_ids).await?;
-    Ok(bands
-        .into_iter()
-        .filter_map(|(id, band)| match band {
-            AgeBand::Adult => Some((id, AgeGroup::Adults)),
-            _ => band.is_known_minor().then_some((id, AgeGroup::Minors)),
-        })
-        .collect())
-}
-
-/// The age group of `user_id` today; `None` for one in neither.
-pub async fn age_group(core: &Core, user_id: Uuid) -> AppResult<Option<AgeGroup>> {
-    Ok(age_groups_among(core, &[user_id]).await?.remove(&user_id))
 }
 
 /// Whether the limits for minors apply to `user_id` today. An unknown
@@ -411,24 +357,6 @@ mod tests {
         for band in AgeBand::ALL {
             assert_eq!(band.is_minor(), band != AgeBand::Adult);
         }
-        assert!(!AgeBand::Unknown.is_known_minor() && AgeBand::Teen16To17.is_known_minor());
-    }
-
-    #[test]
-    fn between_two_dates_the_stricter_rule_holds_both_ways() {
-        let today = day(2026, 6, 1);
-        let (child, teen, adult) = (Some(day(2012, 1, 1)), Some(day(2009, 1, 1)), Some(day(2000, 1, 1)));
-        let between = |youngest, oldest| AgeBand::between(youngest, oldest, today);
-        for same in [child, teen, adult, None] {
-            assert_eq!(between(same, same), AgeBand::on(same, today));
-        }
-        assert_eq!(between(child, teen), AgeBand::Child13To15);
-        assert_eq!(between(child, adult), AgeBand::Unknown);
-        assert_eq!(between(teen, adult), AgeBand::TeenOrAdult);
-        for waits in [between(child, adult), between(teen, adult)] {
-            assert!(waits.is_minor() && !waits.is_known_minor(), "a minor to adults, nobody's fellow minor");
-        }
-        assert!(!between(child, adult).may_post_publicly() && between(teen, adult).may_post_publicly());
     }
 
     #[test]
