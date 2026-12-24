@@ -36,7 +36,7 @@ env:
     timeout: 15000
 - tapOn: { id: "story-title" }
 - inputText: "maestro day"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "story-post" }
 # It goes up in the background; the notes tab shows how it is doing.
 - extendedWaitUntil:

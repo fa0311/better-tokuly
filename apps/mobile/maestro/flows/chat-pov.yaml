@@ -64,7 +64,7 @@ env:
     timeout: 20000
 - tapOn: { id: "pov-caption" }
 - inputText: "the roof"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 75-pov-answer
 - tapOn: { id: "pov-send" }
 - extendedWaitUntil:

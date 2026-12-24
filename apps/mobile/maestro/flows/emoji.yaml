@@ -39,7 +39,7 @@ env:
     visible: { id: "emoji-picker" }
     timeout: 10000
 - tapOn: { id: "emoji-picker-done" }
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - runFlow: ../subflows/back.yaml
 
 # The emoji catalogue and the deck, from the hub.

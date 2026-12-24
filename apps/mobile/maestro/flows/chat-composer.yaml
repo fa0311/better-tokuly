@@ -32,8 +32,8 @@ env:
 - takeScreenshot: 70-chat-mention-picked
 
 # Not sent: leaving the conversation keeps it, in the field when it opens again.
-- hideKeyboard
-- back
+- runFlow: ../subflows/done-writing.yaml
+- runFlow: ../subflows/back.yaml
 - extendedWaitUntil:
     visible: { id: "conversation-houkago" }
     timeout: 15000

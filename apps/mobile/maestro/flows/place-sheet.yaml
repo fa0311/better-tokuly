@@ -38,7 +38,7 @@ env:
     timeout: 15000
 - tapOn: { id: "check-in-message" }
 - inputText: "e2e check-in"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "check-in-submit" }
 # Back on the map, in the sheet that is still open.
 - extendedWaitUntil:
@@ -58,7 +58,7 @@ env:
     visible: { id: "note-place" }
     timeout: 15000
 - takeScreenshot: place-sheet-03-note
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - runFlow: ../subflows/back.yaml
 
 # A point: the same sheet, and closing it leaves the map.

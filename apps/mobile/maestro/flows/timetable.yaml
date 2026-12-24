@@ -43,7 +43,7 @@ env:
     timeout: 15000
 - tapOn: { id: "subject-name" }
 - inputText: "Math"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - tapOn: { id: "subject-save" }
 - extendedWaitUntil:
     visible: { id: "timetable-brush-Math" }
@@ -63,7 +63,7 @@ env:
     timeout: 15000
 - tapOn: { id: "entry-room" }
 - inputText: "3-A"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - takeScreenshot: 45-school-timetable-class
 - tapOn: { id: "entry-save" }
 - extendedWaitUntil:

@@ -41,7 +41,7 @@ env:
     visible: { id: "${'person-' + output.me}" }
     timeout: 10000
 - takeScreenshot: 62-who-reacted
-- back
+- runFlow: ../subflows/close-sheet.yaml
 
 # A friend's message is reported with a category: theirs, above one's own forwarded copy of it.
 - longPressOn:

@@ -43,7 +43,7 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: history-memo }
 - inputText: "e2e memo"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: history-memo-save }

@@ -6,6 +6,12 @@
 # always becomes the command, so in a script the PID the caller sees ($!) is the service's. Without a
 # user systemd (a container, macOS) the session is all there is to leave.
 set -u
+# Only the three standard files go along. A lock its starter holds (the emulator's) is an open file
+# too, and would be held for as long as the service runs. 255 is this script itself, closed anyway.
+for fd in /dev/fd/*; do
+  fd=${fd##*/}
+  case $fd in 0 | 1 | 2 | 255 | *[!0-9]*) ;; *) eval "exec $fd>&-" ;; esac
+done
 session=()
 if command -v setsid >/dev/null; then session=(setsid)
 else session=(perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die "$ARGV[0]: $!\n"' --); fi # macOS: the same call from perl

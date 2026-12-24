@@ -1,0 +1,14 @@
+appId: app.tokuly.mobile
+name: Put the keyboard away after typing in a field of one line
+---
+# iOS has no key that hides the keyboard, and Maestro's hideKeyboard only drags the screen
+# and hopes: "Couldn't hide the keyboard". There the return key ends the typing, as a person
+# would do. Not for a field of several lines, where it starts a new line.
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - pressKey: Enter
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard

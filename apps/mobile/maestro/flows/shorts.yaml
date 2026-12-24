@@ -33,7 +33,7 @@ env:
 - takeScreenshot: 06-short-form
 - tapOn: { id: "short-caption-input" }
 - inputText: ${output.caption}
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: short-visibility }

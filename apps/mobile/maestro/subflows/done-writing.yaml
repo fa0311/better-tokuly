@@ -1,0 +1,9 @@
+appId: app.tokuly.mobile
+name: Go on after typing in a field of several lines
+---
+# On Android the keyboard is put away. On iOS it stays, as it does for a person: the return key
+# starts a new line there, and what comes next is above the keyboard or scrolled to.
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard

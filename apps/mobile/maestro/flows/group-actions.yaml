@@ -37,7 +37,7 @@ env:
 - takeScreenshot: group-actions-03-from-group
 - tapOn: { id: "plan-form-title" }
 - inputText: "Tako party"
-- hideKeyboard
+- runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: plan-to-group }

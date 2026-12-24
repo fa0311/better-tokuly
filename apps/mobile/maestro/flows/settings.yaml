@@ -32,12 +32,12 @@ env:
     file: ../subflows/tap-in-view.yaml
     env: { ID: profile-bio }
 - inputText: "ramen and maps"
-- hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 # The save button is below the form.
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: profile-save }
-- back
+- runFlow: ../subflows/back.yaml
 - tapOn: { id: "settings-profile" }
 - assertVisible: "ramen and maps"
 
@@ -55,7 +55,7 @@ env:
     # The picture is set once the screen offers to remove it (the toast goes by itself).
     visible: "(Remove picture|アイコンを削除)"
     timeout: 30000
-- back
+- runFlow: ../subflows/back.yaml
 
 # Privacy: a choice and a switch save at once, and are still there when the screen opens again.
 - tapOn: { id: "settings-privacy" }
@@ -69,13 +69,13 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: privacy-shareBattery }
-- back
+- runFlow: ../subflows/back.yaml
 - tapOn: { id: "settings-privacy" }
 - extendedWaitUntil:
     visible: { id: "privacy-screen" }
     timeout: 15000
 - assertVisible: "だれにも|Nobody"
-- back
+- runFlow: ../subflows/back.yaml
 
 # Notifications: what a push shows on the lock screen, and a pause that can be ended at once.
 - tapOn: { id: "settings-notifications" }
@@ -90,7 +90,7 @@ env:
     env: { ID: push-pause-1h }
 - assertVisible: { id: "push-resume" }
 - tapOn: { id: "push-resume" }
-- back
+- runFlow: ../subflows/back.yaml
 
 # Security: this phone among the signed-in devices; two-step verification starts with a key
 # (no screenshot: that screen is hidden from capture).
@@ -104,5 +104,5 @@ env:
 - extendedWaitUntil:
     visible: { id: "totp-secret" }
     timeout: 15000
-- back
-- back
+- runFlow: ../subflows/back.yaml
+- runFlow: ../subflows/back.yaml
