@@ -281,7 +281,7 @@ impl DataExporter for DevExporter {
                  FROM dev_oauth_consents a JOIN dev_apps p ON p.id::text = a.client_id WHERE a.subject = $1::uuid::text ORDER BY a.listed_id"
             ).await?,
             "mini_apps": section(
-                "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'description', m.description, 'launch_url', m.launch_url, 'scopes', m.scopes, 'review_state', m.review_state,
+                "SELECT jsonb_build_object('app_id', m.app_id, 'name', m.name, 'description', m.description, 'launch_url', m.launch_url, 'scopes', m.scopes, 'adults_only', m.adults_only OR m.marked_adults_only, 'review_state', m.review_state,
                         'live_launch_url', m.live_launch_url, 'approved_at', m.approved_at)
                  FROM dev_mini_apps m JOIN dev_apps p ON p.id = m.app_id WHERE p.owner_id = $1 ORDER BY m.app_id"
             ).await?,

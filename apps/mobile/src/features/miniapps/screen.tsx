@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common } from "@tokuly/api";
+import { common, errorReason } from "@tokuly/api";
 import {
   admit,
   cardMessage,
@@ -140,8 +140,16 @@ export function MiniAppScreen({
       >
         <ScreenHeader backTestID="mini-app-back">{null}</ScreenHeader>
         <View className="flex-1 items-center justify-center gap-3 px-6">
-          <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
-          <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
+          {errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
+            <Text className="text-center text-lg font-black text-ink">
+              {errorMessage(query.error)}
+            </Text>
+          ) : (
+            <>
+              <Text className="text-lg font-black text-ink">{t("miniApps.unavailable")}</Text>
+              <Text className="text-center text-sm text-ink-soft">{errorMessage(query.error)}</Text>
+            </>
+          )}
           <Button variant="secondary" onPress={() => goBack()}>
             {t("miniApps.back")}
           </Button>

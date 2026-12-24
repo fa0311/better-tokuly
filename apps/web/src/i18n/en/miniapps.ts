@@ -75,6 +75,10 @@ export default {
     noScopes: "None",
     description: "Description",
     own: "This is your own app: another moderator reviews it.",
+    adultsOnly: "Adults only",
+    adultsOnlyHint:
+      "Takes effect at once: people under 18 no longer see it, and the developer is told",
+    adultsOnlyByDeveloper: "The developer marked it as adults only",
     note: "Note (sent to the developer)",
     noteHint: "Say why when you do not approve it",
     approve: "Approve",

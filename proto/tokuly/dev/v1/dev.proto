@@ -1170,12 +1170,14 @@ service MiniAppService {
   // A mini app as it is opened, and what the caller granted that copy of
   // it: the approved copy, or with `draft` the caller's own draft. Errors:
   // MINI_APP_NOT_FOUND (never approved, deleted, its application is
-  // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF.
+  // unavailable, or somebody else's draft), DEVELOPER_MODE_OFF,
+  // MINI_APP_ADULTS_ONLY (it is for adults only, and the caller is under 18
+  // or has no birthdate; every call that opens one says so).
   rpc GetMiniApp(GetMiniAppRequest) returns (GetMiniAppResponse);
   // The approved mini apps people can open, most recently approved first:
   // the store and the chat's picker. `query` keeps those whose name contains
   // it, ignoring case. A page may hold fewer than asked for (an application
-  // taken down meanwhile is left out). Errors: QUERY_TOO_LONG (over 50
+  // taken down meanwhile, or one for adults only, is left out). Errors: QUERY_TOO_LONG (over 50
   // characters).
   rpc ListMiniApps(ListMiniAppsRequest) returns (ListMiniAppsResponse);
   // Notes that the caller opened an approved mini app: it is among their own
@@ -1226,6 +1228,10 @@ service MiniAppReviewService {
   // REVIEW_OUTDATED (changed or withdrawn since, or already decided),
   // REVIEW_NOTE_REQUIRED (rejecting needs a reason), REVIEW_NOTE_TOO_LONG.
   rpc ReviewMiniApp(ReviewMiniAppRequest) returns (ReviewMiniAppResponse);
+  // Puts staff's adults-only mark on a mini app or takes it off, at once and
+  // whatever its manifest says. The owner is notified when it changes.
+  // Errors: MINI_APP_NOT_FOUND, OWN_APP.
+  rpc MarkMiniApp(MarkMiniAppRequest) returns (MarkMiniAppResponse);
 }
 
 enum MiniAppReviewState {
@@ -1253,6 +1259,8 @@ message MiniAppManifest {
   repeated string scopes = 4;
   // What it is for, on its page in the store: at most 200 characters.
   string description = 5;
+  // For adults only: not shown to people under 18, or without a birthdate.
+  bool adults_only = 6;
 }
 
 // What a person can hand to a mini app; not an API scope.
@@ -1279,6 +1287,8 @@ message MiniAppReview {
   // The copy people open; unset until the first approval.
   MiniAppManifest live = 9;
   google.protobuf.Timestamp approved_at = 10;
+  // Staff marked it adults only, whatever the manifest says.
+  bool marked_adults_only = 11;
 }
 
 // A mini app as it is opened: its approved copy, or its owner's draft.
@@ -1294,6 +1304,8 @@ message MiniApp {
   tokuly.common.v1.UserSummary developer = 7;
   // What it is for, in its developer's words.
   string description = 8;
+  // For adults only, by its developer or by staff.
+  bool adults_only = 9;
 }
 
 message GetDeveloperModeRequest {}
@@ -1333,6 +1345,8 @@ message SetMiniAppManifestRequest {
   repeated string scopes = 5;
   // Unset keeps the description.
   optional string description = 6;
+  // Unset keeps the mark.
+  optional bool adults_only = 7;
 }
 
 message SetMiniAppManifestResponse {
@@ -1481,5 +1495,14 @@ message ReviewMiniAppRequest {
 }
 
 message ReviewMiniAppResponse {
+  MiniAppReview review = 1;
+}
+
+message MarkMiniAppRequest {
+  string app_id = 1;
+  bool adults_only = 2;
+}
+
+message MarkMiniAppResponse {
   MiniAppReview review = 1;
 }

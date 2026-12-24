@@ -6,7 +6,7 @@ through a message bridge.
 
 | Part | Where |
 | --- | --- |
-| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
+| Manifest, review, grants | crate `tokuly-dev` (`mini_apps.rs`), migrations `2401_dev_mini_apps.sql`, `2408_dev_developer_mode.sql`, `2409_dev_mini_app_store.sql`, `2410_dev_mini_app_adults_only.sql`, `MiniAppService` and `MiniAppReviewService` in `tokuly.dev.v1` ([`docs/domains/dev.md`](../domains/dev.md)) |
 | Bridge messages and SDK | `@tokuly/miniapp` (`/protocol` for the messages) |
 | Host logic shared by the apps | `@tokuly/core/miniapps` |
 | Web host | `apps/web/src/features/miniapps` (`/miniapps`, `/miniapps/<id>`, `/miniapps/<id>/about`, `/admin/mini-apps`); the manifest form is on `/developers/apps/<id>` |
@@ -86,6 +86,20 @@ From there it is opened, sent to a chat or removed.
   it is opened again. Cards already in conversations stay.
 - What a person opened is theirs alone: it is in their data export and goes with their account. The
   developer is not told.
+
+## Adults only
+
+A mini app is for adults only when its developer says so in the manifest (`adults_only`, reviewed
+with the rest) or when a moderator marks it (`MarkMiniApp`), which holds at once, whatever the
+manifest says, until a moderator takes it off; the developer is told (`dev.mini_app_marked`).
+
+- Whether somebody is an adult is `tokuly_identity::age`'s answer alone: under 18 and without a
+  birthdate are the same.
+- For them it is not in the store, the picker or their own list. Its address, its card and every
+  call that opens it (a grant, handing over people, a sign-in) answer `MINI_APP_ADULTS_ONLY`; the
+  screens say it in one line, without the name.
+- Its owner always has it. A sign-in given out before stays as it is: the mini app's server is
+  told nothing about the person's age.
 
 ## Security model
 

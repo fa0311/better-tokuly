@@ -441,6 +441,7 @@ export default {
   DEVELOPER_MODE_OFF: "Turn on developer mode to open a draft",
   INSUFFICIENT_SCOPE: "This token does not have the scope it needs",
   METHOD_NOT_FOUND: "This method does not exist",
+  MINI_APP_ADULTS_ONLY: "This mini app is for people who are 18 or older",
   MINI_APP_DESCRIPTION_TOO_LONG: "The mini app's description can be at most 200 characters",
   MINI_APP_NAME_INVALID: "The mini app's name must be 1-30 characters",
   MINI_APP_NOT_FOUND: "This mini app does not exist or cannot be used right now",

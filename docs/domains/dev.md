@@ -1,8 +1,8 @@
 # dev — 開発者プラットフォーム
 
-Crate `tokuly-dev`, migrations `2400`–`2409` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
+Crate `tokuly-dev`, migrations `2400`–`2410` (`2400_dev.sql`, `2401_dev_mini_apps.sql`, OAuth store and consent
 tables, `2406` the bot's owner moved onto its account, `2407` webhook attempts as jobs, `2408` developer mode,
-`2409` the mini app store), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
+`2409` the mini app store, `2410` adults-only mini apps), API `tokuly.dev.v1` (`TokenService`, `AppService`, `AuthorizationService`, `BotService`, `WebhookService`,
 `ReferenceService`, `UsageService`, `MiniAppService`, `MiniAppReviewService`). Depends on `identity`.
 
 The whole API is open to the people who use it: personal access tokens, OAuth 2.1 applications (authorization code
@@ -212,6 +212,7 @@ System notices (no actor, inbox + push):
 | `dev.app_disabled` | the application's owner | Moderation disabled the application. |
 | `dev.webhook_disabled` | the webhook's owner (a bot's owner) | Deliveries kept failing and the webhook was disabled. |
 | `dev.mini_app_reviewed` | the application's owner | Staff approved or rejected their mini app (the note says why). |
+| `dev.mini_app_marked` | the application's owner | Staff marked their mini app adults only, or took that mark off. |
 | `dev.bot_transfer_offered` | the person a bot is offered to | Somebody offers them a bot; actor: the owner. |
 
 ## Background work

@@ -13,7 +13,14 @@ export async function approvedMiniApp(
     scopes,
     name = "割り勘",
     description,
-  }: { path: string; scopes: string[]; name?: string; description?: string },
+    adultsOnly,
+  }: {
+    path: string;
+    scopes: string[];
+    name?: string;
+    description?: string;
+    adultsOnly?: boolean;
+  },
 ): Promise<string> {
   const developer = await createAccount(request, "dev");
   const { app } = await rpc<{ app: { id: string } }>(
@@ -32,7 +39,7 @@ export async function approvedMiniApp(
     const { review } = await rpc<{ review: { revision: number } }>(
       request,
       `${MINI_APPS}/SetMiniAppManifest`,
-      { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description },
+      { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description, adultsOnly },
       developer,
     );
     revision = review.revision;

@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create } from "@tokuly/api";
@@ -102,6 +103,21 @@ describe("the page about a mini app", () => {
     await waitFor(() => expect(screen.queryByText("許可ずみ")).toBeNull());
     expect(state.removed).toEqual([WARIKAN.appId]);
     expect(screen.getByTestId("mini-app-remove")).toBeDisabled();
+  });
+
+  it("says in one line that it is for adults only, and nothing else of it", async () => {
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        getMiniApp: async () => {
+          throw new ConnectError("adults only", Code.FailedPrecondition, {
+            "x-tokuly-error": "MINI_APP_ADULTS_ONLY",
+          });
+        },
+      }),
+    } as never);
+    await show(<AboutScreen appId={WARIKAN.appId} />);
+    await waitFor(() => expect(screen.getByText("18歳以上向けのミニアプリだよ")).toBeTruthy());
+    expect(screen.queryByTestId("mini-app-open")).toBeNull();
   });
 
   it("opens the mini app, and offers to send it to a chat", async () => {

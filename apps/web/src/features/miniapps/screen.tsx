@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common } from "@tokuly/api";
+import { common, errorReason } from "@tokuly/api";
 import {
   admit,
   cardMessage,
@@ -93,14 +93,13 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
       </Problem>
     );
   const miniApp = query.data?.miniApp;
-  if (!miniApp)
-    return (
-      <Problem
-        title={t("unavailable.title")}
-        body={errorMessage(query.error, { namespace: NS })}
-        back={search.c || search.draft ? wayBack(appId, search) : "/miniapps"}
-      />
-    );
+  if (!miniApp) {
+    const why = errorMessage(query.error, { namespace: NS });
+    const back = search.c || search.draft ? wayBack(appId, search) : "/miniapps";
+    if (errorReason(query.error) === "MINI_APP_ADULTS_ONLY")
+      return <Problem title={why} back={back} />;
+    return <Problem title={t("unavailable.title")} body={why} back={back} />;
+  }
   return (
     <Frame
       miniApp={miniApp}
@@ -481,7 +480,7 @@ function Problem({
   children,
 }: {
   title: string;
-  body: string;
+  body?: string;
   back?: string;
   children?: ReactNode;
 }) {
@@ -491,7 +490,7 @@ function Problem({
       <div className="flex max-w-sm flex-col items-center gap-3 text-center">
         <LogoMark className="size-16" />
         <h1 className="text-xl font-black">{title}</h1>
-        <p className="text-sm leading-relaxed text-ink-soft">{body}</p>
+        {body && <p className="text-sm leading-relaxed text-ink-soft">{body}</p>}
         {children ?? (
           <a
             href={back}

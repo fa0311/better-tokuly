@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, isNotFound } from "@tokuly/api";
+import { common, errorReason, isNotFound } from "@tokuly/api";
 import { miniAppHref, miniAppKeys } from "@tokuly/core/miniapps";
 import { Flag, MoreHorizontal, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +18,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, miniAppClient, NS, useMiniApp } from "./api";
-import { AppIcon } from "./parts";
+import { AdultsOnly, AppIcon } from "./parts";
 
 /** `/miniapps/<id>/about`: what a mini app is for and may be given, opening and removing it. */
 export function AboutScreen({ appId }: { appId: string }) {
@@ -61,6 +61,8 @@ export function AboutScreen({ appId }: { appId: string }) {
           granted={query.data?.grantedScopes ?? []}
           mine={query.data?.mine ?? false}
         />
+      ) : errorReason(query.error) === "MINI_APP_ADULTS_ONLY" ? (
+        <EmptyState emoji="🔞" title={errorMessage(query.error, { namespace: NS })} />
       ) : isNotFound(query.error) ? (
         <EmptyState
           emoji="✨"
@@ -112,6 +114,7 @@ function About({
           <h2 className="text-2xl font-black break-words">
             <EmojiText text={name} />
           </h2>
+          {miniApp.adultsOnly && <AdultsOnly className="my-1" />}
           {miniApp.description && (
             <p className="text-sm break-words text-ink-soft">
               <EmojiText text={miniApp.description} />

@@ -1,7 +1,16 @@
 import { PROTOCOL } from "@tokuly/miniapp/protocol";
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
 import { approvedMiniApp, directWith, frameOf, frameTakesInput, MINI_APPS } from "./mini-apps";
-import { befriend, createAccount, expect, rpc, takePolicyViolations, test } from "./support";
+import {
+  adminAccount,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  signInAs,
+  takePolicyViolations,
+  test,
+} from "./support";
 
 const MESSAGES = "tokuly.chat.v1.MessageService";
 
@@ -444,5 +453,85 @@ test.describe("mini apps", () => {
     await page.goto("/miniapps");
     await expect(page.getByTestId("mini-app-store")).toBeVisible();
     await expect(page.getByTestId("my-mini-apps")).toHaveCount(0);
+  });
+
+  test("one for adults only is marked in the store, and is not there under 18", async ({
+    page,
+    request,
+    me: _me,
+  }, testInfo) => {
+    const name = `おとなのゲーム ${crypto.randomUUID().slice(0, 6)}`;
+    const appId = await approvedMiniApp(request, sample, {
+      path: "/",
+      scopes: ["profile"],
+      name,
+      adultsOnly: true,
+    });
+    const row = page.getByTestId("mini-app-store-item");
+    await page.goto(`/miniapps?q=${encodeURIComponent(name)}`);
+    await expect(row).toContainText("18+");
+    await page.screenshot({ path: testInfo.outputPath("store.png") });
+    await row.click();
+    await expect(page.getByTestId("mini-app-about")).toContainText("18+");
+    await page.screenshot({ path: testInfo.outputPath("about.png") });
+
+    const teen = await createAccount(request, "teen", {
+      birthdate: `${new Date().getFullYear() - 16}-01-01`,
+    });
+    await signInAs(page, teen);
+    await page.goto(`/miniapps?q=${encodeURIComponent(name)}`);
+    await expect(page.getByText("見つからなかったよ")).toBeVisible();
+    await expect(row).toHaveCount(0);
+    for (const address of [`/miniapps/${appId}/about`, `/miniapps/${appId}`]) {
+      await page.goto(address);
+      await expect(page.getByText("18歳以上向けのミニアプリだよ")).toBeVisible();
+      await expect(page.getByText(name)).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath(`${address.split("/").length}.png`) });
+    }
+  });
+
+  test("staff mark one adults only while they review it, and its developer cannot take that off", async ({
+    page,
+    request,
+    me,
+  }, testInfo) => {
+    const name = `審査 ${crypto.randomUUID().slice(0, 6)}`;
+    const { app } = await rpc<{ app: { id: string } }>(
+      request,
+      "tokuly.dev.v1.AppService/CreateApp",
+      {
+        name,
+        redirectUris: ["https://example.com/callback"],
+        scopes: ["notes:read"],
+        clientType: "APP_CLIENT_TYPE_PUBLIC",
+      },
+      me,
+    );
+    await rpc(
+      request,
+      `${MINI_APPS}/SetMiniAppManifest`,
+      { appId: app.id, name, launchUrl: `${sample.origin}/`, scopes: ["profile"] },
+      me,
+    );
+    await rpc(request, `${MINI_APPS}/SubmitMiniApp`, { appId: app.id }, me);
+    const mark = page.getByRole("switch", { name: /18歳以上向けにする/ });
+
+    await signInAs(page, await adminAccount(request));
+    await page.goto("/admin/mini-apps");
+    const card = page.getByTestId("mini-app-review").filter({ hasText: name });
+    const switched = card.getByRole("switch", { name: /18歳以上向けにする/ });
+    await switched.click();
+    await expect(switched).toBeChecked();
+    await expect(switched).toBeEnabled();
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("review.png") });
+
+    await signInAs(page, me);
+    await page.goto(`/developers/apps/${app.id}`);
+    await expect(mark).toBeChecked();
+    await expect(mark).toBeDisabled();
+    await expect(page.getByText("運営が18歳以上向けにしたよ")).toBeVisible();
+    await mark.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath("developer.png") });
   });
 });
