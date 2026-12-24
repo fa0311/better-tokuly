@@ -167,8 +167,7 @@ async fn a_change_across_an_age_line_is_a_moderators_to_decide() {
     }
 }
 
-/// An adult who says they are fifteen counts as fifteen to adults at once, and as nobody's fellow minor until
-/// somebody looked.
+/// An adult who says they are fifteen has the limits of fifteen at once.
 #[tokio::test]
 async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     let app = app().await;
@@ -180,8 +179,7 @@ async fn while_an_adult_asks_to_be_a_minor_the_minors_limits_apply() {
     let now = me(&app, &user).await;
     assert!(now.minor && now.public_posting_limited);
     assert_eq!(now.birthdate, aged(30).to_string(), "what is on record is what is shown");
-    assert_eq!(band(&app, &user).await, AgeBand::Unknown);
-    assert!(age::age_groups_among(&app.core, &[user.id]).await.unwrap().is_empty(), "in neither group");
+    assert_eq!(band(&app, &user).await, AgeBand::Child13To15);
     let settings = privacy(&app, &user).await;
     assert!(!settings.nearby_discoverable && !settings.share_posts_on_map);
     assert_eq!(settings.default_note_visibility, Visibility::VISIBILITY_FOLLOWERS);
@@ -230,8 +228,7 @@ async fn becoming_an_adult_opens_nothing_by_itself() {
 
     change(&app, &user, aged(19), "登録のときにまちがえた").await.unwrap();
     assert!(me(&app, &user).await.minor);
-    assert_eq!(band(&app, &user).await, AgeBand::TeenOrAdult);
-    assert!(age::age_groups_among(&app.core, &[user.id]).await.unwrap().is_empty(), "nobody's fellow minor");
+    assert_eq!(band(&app, &user).await, AgeBand::Teen16To17);
 
     decide(&app, &user, true).await;
     let now = me(&app, &user).await;
@@ -408,12 +405,11 @@ async fn the_record_is_in_the_persons_own_data_and_erased_with_the_account() {
         .unwrap();
     app.identity.purge_deleted_accounts().await.unwrap();
     assert!(app.identity.birthdate_record(user.id).await.unwrap().is_empty());
-    let left: bool = sqlx::query_scalar(
-        "SELECT birthdate IS NULL AND birthdate_oldest IS NULL AND birthdate_shown IS NULL FROM users WHERE id = $1",
-    )
-    .bind(user.id)
-    .fetch_one(&app.core.db)
-    .await
-    .unwrap();
+    let left: bool =
+        sqlx::query_scalar("SELECT birthdate IS NULL AND birthdate_shown IS NULL FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_one(&app.core.db)
+            .await
+            .unwrap();
     assert!(left);
 }

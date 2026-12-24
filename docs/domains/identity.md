@@ -201,8 +201,7 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   `Identity::correct_birthdate_on`; not while a request waits, which is to be decided instead).
 - **While a request waits** `users.birthdate`, which every limit reads, holds the later (younger) of the two dates, so
   a query that knows nothing of requests is as strict as either asks for. `birthdate_on_record` and `birthdate_asked`
-  hold the two. Being younger is no way in either: what minors may do because the other is a minor too goes by
-  `birthdate_oldest`. The birthday others see is `birthdate_shown`, the one on record.
+  hold the two. The birthday others see is `birthdate_shown`, the one on record.
 - **What follows**: the limits of the new age at once, too young under the minimum age. Who counted as an adult, or
   moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
   narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
@@ -224,15 +223,11 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   events below say which group), limits by the age today: `is_minor(core, id)`,
   `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
   `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
-  `band`, `AgeBand::on`; `TeenOrAdult` is somebody a change waits for that would
-  take them across 18: limited as a minor, and no minor to other minors.
-  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a bot goes by its
-  owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Person-to-person decisions do not
-  read these: they ask `tokuly_social::reach`. Strangers put in
-  touch by position or school meet within their `AgeGroup` only:
-  `age_group`, `age_groups_among` (accounts without a birthdate, or with a change waiting across 18, left out),
-  `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`, "is a minor like them" with
-  `users.birthdate_oldest`, and what is shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
+  `band`, `AgeBand::on`.
+  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a
+  bot goes by its owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Who reaches whom goes by none of these: ask
+  `tokuly_social::reach`. `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`; what is
+  shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
   an account without a session; its sessions reach
   `tokuly_core::auth::reachable_while_too_young` only. An unconfirmed address:
