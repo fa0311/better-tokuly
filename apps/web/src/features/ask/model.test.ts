@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parsePendingAsk } from "./guest-return";
 import { localized, parseMutedWords, wrapText } from "./model";
-import { noteServerTime, serverNow } from "./server-clock";
 
 describe("localized", () => {
   const text = { ja: "一番おしゃれな人は？", en: "Who has the best style?" } as never;
@@ -78,22 +77,5 @@ describe("parsePendingAsk", () => {
     expect(parsePendingAsk(stored({ handle: 42, text: "x", at: now }), now)).toBeNull();
     expect(parsePendingAsk("not json", now)).toBeNull();
     expect(parsePendingAsk(null, now)).toBeNull();
-  });
-});
-
-describe("the server clock", () => {
-  it("is the device clock until the server said what time it is", () => {
-    expect(serverNow(5000)).toBe(5000);
-  });
-  it("follows the server when the device is ahead or behind", () => {
-    noteServerTime(1_000_000, 1_600_000); // the device is ten minutes ahead
-    expect(serverNow(1_660_000)).toBe(1_060_000);
-    noteServerTime(2_000_000, 1_000_000); // the device is behind
-    expect(serverNow(1_000_500)).toBe(2_000_500);
-  });
-  it("ignores a frame without a time", () => {
-    noteServerTime(3000, 3000);
-    noteServerTime(0, 9000);
-    expect(serverNow(4000)).toBe(4000);
   });
 });

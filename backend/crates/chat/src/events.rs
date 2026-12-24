@@ -48,7 +48,8 @@ pub struct MemberLeft {
 }
 
 /// `chat.message.deleted`: a message was deleted for everyone, by its sender,
-/// a group admin (`deleted_by`) or moderation (`moderated`).
+/// a group admin (`deleted_by`) or moderation (`moderated`), or it disappeared
+/// because its time was over (neither).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MessageDeleted {
     pub message_id: Uuid,

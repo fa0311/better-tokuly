@@ -828,6 +828,51 @@ test("a group's name and members are checked before it is made or renamed", asyn
   await expect(page.getByTestId("conversation-title")).toHaveText("図書委員");
 });
 
+test("messages are set to disappear, both see it, and a sent one leaves the screen when its time is over", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  await sendText(request, friend, conversationId, "のこるメッセージ");
+  // The browser's clock goes on by an hour below; the server's does not.
+  await page.clock.install();
+  await openConversation(page, conversationId);
+  const mark = page.getByTestId("disappearing-mark");
+  await expect(mark).toHaveCount(0);
+  const title = await page.getByTestId("conversation-title").boundingBox();
+
+  await page.getByRole("button", { name: "aoiのトーク情報" }).click();
+  await page.getByRole("combobox", { name: "消えるメッセージ" }).click();
+  await page.getByRole("option", { name: "1時間", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "消えるメッセージ" })).toContainText("1時間");
+  await expect(page.getByText(/スクリーンショットをされることはある/)).toBeVisible();
+  await expect(page.getByTestId("system-message").last()).toContainText("1時間で消えるようにした");
+  await page.keyboard.press("Escape");
+  // The mark takes its place beside the name, which stays where it was.
+  await expect(mark).toBeVisible();
+  expect((await page.getByTestId("conversation-title").boundingBox())?.y).toBe(title?.y);
+  const theirs = await rpc<{ conversation: { disappearAfterSeconds?: number } }>(
+    request,
+    `${CONVERSATIONS}/GetConversation`,
+    { conversationId },
+    friend,
+  );
+  expect(theirs.conversation.disappearAfterSeconds).toBe(3600);
+
+  await send(page, "きえるメッセージ");
+  await expectMessage(
+    request,
+    friend,
+    conversationId,
+    (message) => message.text === "きえるメッセージ",
+  );
+  await expect(bubble(page, "きえるメッセージ")).toBeVisible();
+  await page.clock.fastForward("01:00:05");
+  await expect(bubble(page, "きえるメッセージ")).toHaveCount(0);
+  await expect(bubble(page, "のこるメッセージ")).toBeVisible();
+});
+
 test("a message from someone who is not a friend waits as a request until it is accepted", async ({
   page,
   request,

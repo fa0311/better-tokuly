@@ -261,7 +261,11 @@ impl Media {
     async fn pictures(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
         match row.asset_kind() {
             AssetKind::ASSET_KIND_FILE => {
-                let bytes = self.core.storage.get(Bucket::Private, &row.original_key).await?;
+                let bytes = self
+                    .core
+                    .storage
+                    .get(Bucket::Private, &placement::place_of(row, Bucket::Private, &row.original_key).1)
+                    .await?;
                 match read(move || Ok(decode(&bytes))).await {
                     Ok(picture) => Ok(picture.into_iter().collect()),
                     Err(error) if error.reason == UNREADABLE => Ok(Vec::new()),
@@ -269,7 +273,7 @@ impl Media {
                 }
             }
             AssetKind::ASSET_KIND_ANIMATION => {
-                let bytes = self.rendition(&row.url).await?;
+                let bytes = self.rendition(row, &row.url).await?;
                 read(move || animation_frames(&bytes)).await
             }
             AssetKind::ASSET_KIND_VIDEO => {
@@ -281,9 +285,10 @@ impl Media {
         }
     }
 
-    async fn rendition(&self, url: &str) -> AppResult<Bytes> {
+    async fn rendition(&self, row: &AssetRow, url: &str) -> AppResult<Bytes> {
         let key = self.core.storage.media_key(url).ok_or_else(|| unreadable("not a rendition of ours"))?;
-        self.core.storage.get(Bucket::Media, key).await
+        let (bucket, key) = placement::place_of(row, Bucket::Media, key);
+        self.core.storage.get(bucket, &key).await
     }
 
     /// The picture itself, or the poster of a video.
@@ -291,7 +296,7 @@ impl Media {
         let image = row.image().ok_or_else(|| unreadable("no picture was stored"))?;
         // Largest first: the last one that is enough.
         let variant = image.variants.iter().rev().find(|v| v.size >= ENOUGH_EDGE).or(image.variants.first());
-        let bytes = self.rendition(variant.map_or(&image.url, |v| &v.url)).await?;
+        let bytes = self.rendition(row, variant.map_or(&image.url, |v| &v.url)).await?;
         let picture = read(move || Ok(decode(&bytes))).await?;
         Ok(vec![picture.ok_or_else(|| unreadable("a rendition of ours does not decode"))?])
     }
@@ -300,7 +305,8 @@ impl Media {
     async fn video_frames(&self, row: &AssetRow) -> AppResult<Vec<RgbImage>> {
         let duration = row.video().map_or(0.0, |video| video.duration_seconds);
         let prefix = format!("{}storyboard/sprite_", store::video_prefix(row.id));
-        let mut sheets = self.core.storage.list_prefix(Bucket::Media, &prefix).await?;
+        let (bucket, prefix) = placement::place_of(row, Bucket::Media, &prefix);
+        let mut sheets = self.core.storage.list_prefix(bucket, &prefix).await?;
         sheets.sort_unstable();
         if sheets.is_empty() {
             return Err(unreadable("the video has no storyboard"));
@@ -316,7 +322,7 @@ impl Media {
             if cells.is_empty() {
                 continue;
             }
-            let bytes = self.core.storage.get(Bucket::Media, key).await?;
+            let bytes = self.core.storage.get(bucket, key).await?;
             let cut = read(move || {
                 // Not `decode`: a sheet is not scaled down before it is cut.
                 let sheet = image::load_from_memory(&bytes)?.to_rgb8();
@@ -343,7 +349,7 @@ impl Media {
         }
         let rows: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {STORED_COLUMNS} FROM media_assets
-             WHERE status = ANY($1) AND deleted_at IS NULL AND held_at IS NULL AND screening_since IS NULL
+             WHERE status = ANY($1) AND deleted_at IS NULL AND held_at IS NULL AND withdrawn_at IS NULL AND screening_since IS NULL
                AND kind = ANY($2) AND ($3::uuid IS NULL OR id < $3)
                AND ($4 OR NOT EXISTS (SELECT 1 FROM media_screenings s WHERE s.asset_id = media_assets.id))
              ORDER BY id DESC LIMIT $5"

@@ -190,6 +190,17 @@ nothing is pushed when a setting changes, a frame that goes to several people le
 | follower | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
 | stranger | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `group_joins_from`; actor 18+, unknown: deny | actor 13–15, 16–17, unknown: deny; actor 18+: `group_joins_from` | deny |
 
+**Turn on disappearing messages (the target is in the conversation)**
+
+| relationship | target 13–15 | target 16–17 | target 18+ | target unknown |
+|---|---|---|---|---|
+| self | allow | allow | allow | allow |
+| friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+| met in person | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+| friend of a friend | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+| follower | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+| stranger | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny | `disappearing_messages_from` | actor 13–15, 16–17: `disappearing_messages_from`; actor 18+, unknown: deny |
+
 <!-- reach-table:end -->
 
 ## Opening something to everyone

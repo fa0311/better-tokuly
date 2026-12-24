@@ -78,7 +78,7 @@ impl Chat {
         .execute(&core.db)
         .await?;
         let pending: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM chat_messages
+            "SELECT id FROM chat_live_messages
              WHERE link_url IS NOT NULL AND link_checked_at IS NULL AND deleted_at IS NULL AND created_at <= now() - interval '2 minutes'
              ORDER BY created_at LIMIT 200",
         )

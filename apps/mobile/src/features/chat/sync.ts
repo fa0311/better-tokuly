@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common } from "@tokuly/api";
 import { applyChatEvent, participantState, resynchronize } from "@tokuly/core/chat";
+import { watchDisappearing } from "@tokuly/core/chat/disappeared";
 import { useEffect } from "react";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
@@ -85,8 +86,10 @@ export function useChatSync(): void {
       }
     });
     client.start();
+    const unwatch = watchDisappearing(queryClient, chatSync);
     return () => {
       off();
+      unwatch();
       clearOutbox();
       useLive.getState().reset();
     };

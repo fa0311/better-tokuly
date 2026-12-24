@@ -62,9 +62,8 @@ pub const STALLED_AFTER_SECONDS: i64 = 180;
 
 /// What a worker can do something for: an upload without results, or a
 /// PLAYABLE one without its second step, unless it is held (then the step
-/// comes after the release).
-const AWAITS_WORK: &str =
-    "deleted_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL))";
+/// comes after the release) or withdrawn (then there is none).
+const AWAITS_WORK: &str = "deleted_at IS NULL AND ((status = 2 AND processed_at IS NULL) OR (status = 5 AND held_at IS NULL)) AND withdrawn_at IS NULL";
 
 /// How long a second step lets the first steps of others go before it. Then it
 /// is their equal, so a busy server still finishes what it began.
@@ -117,7 +116,9 @@ pub(crate) async fn enqueue(core: &Core, row: &AssetRow) -> AppResult<()> {
 pub(crate) async fn enqueue_rest(core: &Core, asset_id: Uuid) {
     let queued = async {
         match crate::assets::load(core, asset_id).await? {
-            Some(row) if row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.held => enqueue(core, &row).await,
+            Some(row) if row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.is_put_away() => {
+                enqueue(core, &row).await
+            }
             _ => Ok(()),
         }
     };
@@ -356,14 +357,17 @@ pub(crate) async fn worked_on_within(core: &Core, asset_id: Uuid, seconds: i64) 
     .await?)
 }
 
-/// Gives an asset back after a failed attempt so the retry can claim it. A held
-/// one keeps the claim, which lapses: by it the janitor finds what the attempt
+/// Gives an asset back after a failed attempt so the retry can claim it. One
+/// that was put away keeps the claim, which lapses: by it the janitor finds what the attempt
 /// may have left in the public bucket (`screening::placement::left_behind`).
 pub(crate) async fn release(core: &Core, asset_id: Uuid) -> AppResult<()> {
-    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5) AND held_at IS NULL")
-        .bind(asset_id)
-        .execute(&core.db)
-        .await?;
+    sqlx::query(
+        "UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND status IN (2, 5)
+           AND held_at IS NULL AND withdrawn_at IS NULL",
+    )
+    .bind(asset_id)
+    .execute(&core.db)
+    .await?;
     Ok(())
 }
 
@@ -434,7 +438,7 @@ pub(crate) async fn finish(
         "UPDATE media_assets SET kind = COALESCE($2, kind), content_type = COALESCE($3, content_type),
                 url = $4, image = $5, video = $6, waveform = $7, progress = 99, error = '', processed_at = now(),
                 rest_pending = $9, attempts = CASE WHEN $9 THEN 0 ELSE attempts END, heartbeat_at = NULL
-         WHERE id = $1 AND status = $8 AND deleted_at IS NULL AND processed_at IS NULL",
+         WHERE id = $1 AND status = $8 AND deleted_at IS NULL AND withdrawn_at IS NULL AND processed_at IS NULL",
     ))
     .bind(asset_id)
     .bind(processed.kind.map(|k| k as i32))
@@ -489,7 +493,7 @@ async fn end_rest(core: &Core, asset_id: Uuid, processed: Option<Processed>) -> 
     let row: Option<AssetRow> = sqlx::query_as(returning(
         "UPDATE media_assets SET status = $2, url = CASE WHEN $3 THEN $4 ELSE url END, video = COALESCE($5, video),
                 rest_pending = NOT $3, heartbeat_at = NULL
-         WHERE id = $1 AND status = $6 AND deleted_at IS NULL AND held_at IS NULL",
+         WHERE id = $1 AND status = $6 AND deleted_at IS NULL AND held_at IS NULL AND withdrawn_at IS NULL",
     ))
     .bind(asset_id)
     .bind(AssetStatus::ASSET_STATUS_READY as i32)
@@ -595,14 +599,14 @@ async fn remove(core: &Core, asset_id: Uuid, owner_id: Option<Uuid>, held: Held)
         .await?;
         return Ok(if exists { Removal::InUse } else { Removal::NotFound });
     };
-    // What is on the list of known hashes stays with its case as evidence,
-    // withheld as it is, for as long as the case keeps it. Everything else a
+    // What is on the list of known hashes stays with its case (or the report on
+    // its way to one) as evidence, withheld as it is, for as long as the case keeps it. Everything else a
     // takedown removes at once.
     let mut kept = 0;
     if row.is_attached() {
         sqlx::query(
             "DELETE FROM media_asset_holders WHERE asset_id = $1
-               AND NOT (holder LIKE 'admin:case:%'
+               AND NOT ((holder LIKE 'admin:case:%' OR holder LIKE 'engagement:report:%')
                         AND EXISTS (SELECT 1 FROM media_screenings WHERE asset_id = $1 AND matched))",
         )
         .bind(row.id)
@@ -660,6 +664,19 @@ pub(crate) async fn unattached(core: &Core, ttl_seconds: f64, limit: i64) -> App
     .fetch_all(&core.db)
     .await?;
     Ok(rows)
+}
+
+/// Withdrawn assets nothing keeps any more. One that still waits for its
+/// screening gets it first ([`unattached`] takes it in the end).
+pub(crate) async fn withdrawn(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM media_assets
+         WHERE withdrawn_at IS NOT NULL AND holder_count = 0 AND deleted_at IS NULL AND screening_since IS NULL
+         ORDER BY withdrawn_at LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(&core.db)
+    .await?)
 }
 
 /// Removes everything a deleted asset stored, what screening found in it

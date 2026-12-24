@@ -228,6 +228,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("GetConversation", Read, SignedIn),
         ("ListConversations", Read, SignedIn),
         ("UpdateGroup", Write, SignedIn),
+        ("SetDisappearing", Write, SignedIn),
         ("ListMembers", Read, SignedIn),
         ("AddMembers", Write, SignedIn),
         ("RemoveMember", Write, SignedIn),

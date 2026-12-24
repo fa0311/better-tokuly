@@ -432,6 +432,14 @@ export default {
         NOBODY: "Nobody joins by a link",
       },
     },
+    disappearingMessagesFrom: {
+      label: "Who can turn on disappearing messages in chats with you",
+      hint: "Once on, messages sent after that disappear by themselves. Someone who is refused is not told why",
+      options: {
+        EVERYONE: "People you chat with",
+        NOBODY: "Nobody but you",
+      },
+    },
     discoverableTo: {
       label: "Who can find you",
       hint: "In “People you may know”, user search and contact search",

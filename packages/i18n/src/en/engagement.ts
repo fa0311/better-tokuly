@@ -164,6 +164,7 @@ export default {
     unavailable: "No longer available",
   },
   errors: {
+    SUBJECT_NOT_FOUND: "It's already gone, or you can't see it any more",
     EMOJI_INVALID: "Pick exactly one emoji",
     SHARE_TARGET_INVALID: "Couldn't share… try again",
     NOT_SUBJECT_OWNER: "Only the author can see this",

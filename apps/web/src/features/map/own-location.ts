@@ -17,6 +17,7 @@ import {
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { create as createStore } from "zustand";
@@ -33,7 +34,7 @@ import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
-import { serverNow, useNow } from "./clock";
+import { useNow } from "./clock";
 import { locationClient } from "./data";
 
 /** Other tabs hear about a stop through a storage event; give them this long before the server is told. */

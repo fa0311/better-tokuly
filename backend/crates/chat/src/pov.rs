@@ -76,7 +76,8 @@ impl Chat {
     /// The request of a conversation that is waiting for an answer, if any.
     pub(crate) async fn open_pov(&self, conversation_id: Uuid) -> AppResult<Option<PovRow>> {
         Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {POV} FROM chat_pov_requests p WHERE p.conversation_id = $1 AND p.state = $2 AND p.expires_at > now()"
+            "SELECT {POV} FROM chat_pov_requests p WHERE p.conversation_id = $1 AND p.state = $2 AND p.expires_at > now()
+               AND EXISTS (SELECT 1 FROM chat_live_messages x WHERE x.id = p.request_message_id)"
         )))
         .bind(conversation_id)
         .bind(pov::OPEN)
@@ -123,11 +124,7 @@ impl Chat {
                 Some(summary) => summary,
                 None => summary.insert(access::summary_in_tx(tx, actor).await?),
             };
-            outbound::notify(
-                &mut **tx,
-                &notices::pov(recipient, notice, summary, actor, request.conversation_id, request.id),
-            )
-            .await?;
+            outbound::notify(&mut **tx, &notices::pov(recipient, notice, summary, actor, request)).await?;
         }
         Ok(())
     }
@@ -220,11 +217,15 @@ impl Chat {
         .await?;
         let draft = Draft { pov_request_id: Some(request_id), ..Draft::from_user(msg::POV_REQUEST, user_id) };
         let posted = self.post(&mut tx, &mut conv, draft).await?;
+        // Nobody answers what they can no longer see: it waits no longer than
+        // its message stays (`LEAST` passes over a message that stays for good).
         let request: PovRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE chat_pov_requests p SET request_message_id = $2 WHERE p.id = $1 RETURNING {POV}"
+            "UPDATE chat_pov_requests p SET request_message_id = $2, expires_at = LEAST(p.expires_at, $3)
+             WHERE p.id = $1 RETURNING {POV}"
         )))
         .bind(request_id)
         .bind(posted.row.id)
+        .bind(posted.row.expires_at)
         .fetch_one(&mut *tx)
         .await?;
         let recipients: Vec<Uuid> = if group {

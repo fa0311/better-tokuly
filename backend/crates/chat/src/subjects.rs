@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
@@ -15,8 +16,8 @@ use tokuly_proto::common::SubjectType;
 use crate::{
     Chat, access,
     assist::consent::message_use_answers,
-    invites,
-    model::{MessageRow, msg, removed, request},
+    disappearing, invites,
+    model::{MessageRow, removed, request},
     notices, render,
 };
 
@@ -29,11 +30,13 @@ const NO_OWNER: Uuid = Uuid::nil();
 /// (`tokuly_admin::ReportEvidence`). Returns how many were held. A message
 /// that shows none, is gone already, or whose uploads were taken down holds
 /// nothing.
-pub async fn hold_message_media(conn: &mut sqlx::PgConnection, message_id: Uuid, holder: &str) -> AppResult<usize> {
-    let assets: Vec<Uuid> = sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1")
-        .bind(message_id)
-        .fetch_all(&mut *conn)
-        .await?;
+pub async fn hold_message_media(conn: &mut PgConnection, message_id: Uuid, holder: &str) -> AppResult<usize> {
+    // In ID order, like everything that locks several uploads.
+    let assets: Vec<Uuid> =
+        sqlx::query_scalar("SELECT asset_id FROM chat_message_assets WHERE message_id = $1 ORDER BY asset_id")
+            .bind(message_id)
+            .fetch_all(&mut *conn)
+            .await?;
     let mut held = 0;
     for asset_id in assets {
         match tokuly_media::assets::keep(&mut *conn, asset_id, holder).await {
@@ -114,27 +117,25 @@ pub(crate) const REMOVED_TEXT_RETENTION_DAYS: i32 = 30;
 /// always known).
 pub(crate) const MAX_EDITED_TEXTS: i64 = 20;
 
-/// Characters of each version in a subject's title.
+/// Characters of a message in a subject's title. A report has all of it: once
+/// the message disappeared nothing else does.
 const TITLE_CHARS: usize = 80;
 
-/// What a message says, as a report is filed with it: its text, or the line
-/// notifications describe it with.
+/// What a message says, as a report is filed with it: its text in full, with
+/// the words notifications describe the rest of it with.
 pub(crate) fn reported_text(row: &MessageRow) -> String {
-    match row.kind {
-        msg::TEXT => row.text.clone(),
-        _ => notices::teaser(row).ja,
-    }
+    notices::described(row, row.text.trim().to_owned()).ja
 }
 
 /// The title of a report about a message that had several versions, oldest
-/// first: each distinct version, shortened, joined by arrows. `truncated`
+/// first: each distinct version in full, joined by arrows. `truncated`
 /// says that edits after the kept ones were not recorded.
 pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
     let mut distinct: Vec<String> = Vec::with_capacity(versions.len());
     for version in versions {
-        let version = excerpt(version, TITLE_CHARS);
-        if distinct.last() != Some(&version) {
-            distinct.push(version);
+        let version = version.trim();
+        if distinct.last().is_none_or(|last| last != version) {
+            distinct.push(version.to_owned());
         }
     }
     let count = distinct.len();
@@ -147,7 +148,14 @@ pub(crate) fn report_title(versions: &[String], truncated: bool) -> String {
 impl MessageSubjects {
     async fn lookup(&self, id: &str, viewer: Option<Uuid>, for_report: bool) -> AppResult<Option<SubjectInfo>> {
         let (Ok(message_id), Some(viewer)) = (Uuid::parse_str(id), viewer) else { return Ok(None) };
-        let Some(row) = access::find_message(&self.core, message_id).await? else { return Ok(None) };
+        // A message that disappeared a moment ago can still be reported: whoever
+        // is writing the report had it on the screen.
+        let row = if for_report {
+            disappearing::find_for_report(&self.core, message_id).await?
+        } else {
+            access::find_message(&self.core, message_id).await?
+        };
+        let Some(row) = row else { return Ok(None) };
         // A notice another domain posted is the server's own wording: there
         // is nobody behind it to report.
         if row.system().is_some_and(|system| system.is_notice()) {
@@ -219,6 +227,20 @@ impl SubjectResolver for MessageSubjects {
     async fn resolve_for_report(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.lookup(id, viewer, true).await
     }
+
+    /// The job that erases what disappeared and whoever unsends the message
+    /// lock its row for themselves, so they wait for the report or are done.
+    /// Unsent, a message is still there and can be reported, without uploads.
+    async fn hold_for_report(&self, conn: &mut PgConnection, id: Uuid, holder: &str) -> AppResult<bool> {
+        let there: Option<Uuid> = sqlx::query_scalar("SELECT id FROM chat_messages WHERE id = $1 FOR SHARE")
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        if there.is_some() {
+            hold_message_media(conn, id, holder).await?;
+        }
+        Ok(there.is_some())
+    }
 }
 
 impl Chat {
@@ -264,19 +286,20 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'kind', kind, 'text', text, 'stamp_id', stamp_id,
                         'attachments', attachments, 'location', location, 'link_url', link_url, 'forwarded', forwarded,
                         'sent_at', created_at, 'edited_at', edited_at)
-                 FROM chat_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
+                 FROM chat_live_messages WHERE sender_id = $1 AND deleted_at IS NULL ORDER BY id"
             ).await?,
             // What the user's messages said before they edited or unsent
             // them, while it is kept for reports.
             "removed_texts": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'text', r.text,
                         'reason', CASE r.reason WHEN 1 THEN 'edited' ELSE 'deleted' END, 'removed_at', r.removed_at)
-                 FROM chat_removed_texts r JOIN chat_messages x ON x.id = r.message_id
+                 FROM chat_removed_texts r JOIN chat_live_messages x ON x.id = r.message_id
                  WHERE x.sender_id = $1 ORDER BY r.removed_at, r.id"
             ).await?,
             "reactions": section(
-                "SELECT jsonb_build_object('message_id', message_id, 'emoji', emoji, 'reacted_at', created_at)
-                 FROM chat_reactions WHERE user_id = $1 ORDER BY created_at, message_id"
+                "SELECT jsonb_build_object('message_id', r.message_id, 'emoji', r.emoji, 'reacted_at', r.created_at)
+                 FROM chat_reactions r JOIN chat_live_messages x ON x.id = r.message_id
+                 WHERE r.user_id = $1 ORDER BY r.created_at, r.message_id"
             ).await?,
             "calls": section(
                 "SELECT jsonb_build_object('call_id', k.id, 'conversation_id', k.conversation_id, 'video', k.video, 'started_by_me', k.started_by = $1,
@@ -284,7 +307,8 @@ impl DataExporter for ChatExporter {
                  FROM chat_call_participants p JOIN chat_calls k ON k.id = p.call_id WHERE p.user_id = $1 ORDER BY k.id"
             ).await?,
             "pov_requests": section(
-                "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'requested_by_me', requester_id = $1, 'note', note,
+                "SELECT jsonb_build_object('id', id, 'conversation_id', conversation_id, 'requested_by_me', requester_id = $1,
+                        'note', CASE WHEN EXISTS (SELECT 1 FROM chat_live_messages x WHERE x.id = request_message_id) THEN note ELSE '' END,
                         'state', state, 'requested_at', created_at, 'answered_at', answered_at, 'saved', saved_at IS NOT NULL)
                  FROM chat_pov_requests WHERE requester_id = $1 OR target_id = $1 ORDER BY id"
             ).await?,
@@ -327,7 +351,7 @@ impl DataExporter for ChatExporter {
             // Which of the user's messages Tokuly Bot took up, and its answer.
             "bot_replies": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at)
-                 FROM chat_bot_replies r JOIN chat_messages x ON x.id = r.message_id WHERE x.sender_id = $1 ORDER BY r.message_id"
+                 FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id WHERE x.sender_id = $1 ORDER BY r.message_id"
             ).await?,
             "ai_own_keys": section(
                 "SELECT jsonb_build_object('provider', provider, 'last4', last4, 'set_at', created_at)
@@ -354,7 +378,7 @@ mod tests {
         );
         assert_eq!(report_title(&versions(&["同じ", "同じ"]), false), "同じ");
         let long = "あ".repeat(200);
-        assert!(report_title(&versions(&[&long, "短い"]), false).chars().count() < 100);
+        assert!(report_title(&versions(&[&long, "短い"]), false).contains(&long), "a report has all of it");
         assert!(report_title(&versions(&["一", "二", "最後"]), true).contains("記録なし"));
     }
 }

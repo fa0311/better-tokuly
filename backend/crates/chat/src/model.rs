@@ -83,7 +83,7 @@ pub(crate) mod removed {
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
      c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
-     c.created_at";
+     c.disappear_after_seconds, c.disappear_set_by, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -103,6 +103,10 @@ pub(crate) struct ConversationRow {
     pub join_approval: bool,
     /// Groups: every member may make invites, not only the managers.
     pub members_can_invite: bool,
+    /// How long what is sent now stays, in seconds; 0 = for good.
+    pub disappear_after_seconds: i32,
+    /// Who turned that on; `None` also when their account is gone.
+    pub disappear_set_by: Option<Uuid>,
     pub created_at: Time,
 }
 
@@ -144,8 +148,19 @@ impl ConversationRow {
     }
 }
 
+/// `m.unread_count` and `m.unread_mention_count` without the messages that
+/// have disappeared since they were stored (`chat_unread_now`, 0618). Whoever
+/// reads the counts reads them through these.
+macro_rules! unread_now {
+    () => {
+        "chat_unread_now(m.conversation_id, m.user_id, GREATEST(m.read_seq, m.history_from_seq), m.unread_count, false) AS unread_count, \
+         chat_unread_now(m.conversation_id, m.user_id, GREATEST(m.read_seq, m.history_from_seq), m.unread_mention_count, true) AS unread_mention_count"
+    };
+}
+pub(crate) use unread_now;
+
 pub(crate) const MEMBER: &str = "m.conversation_id, m.user_id, m.role, m.request_state, m.request_messages, m.read_seq, \
-     m.read_at, m.unread_count, m.unread_mention_count, m.history_from_seq, m.pinned_at, m.muted, m.muted_until, \
+     m.read_at, m.history_from_seq, m.pinned_at, m.muted, m.muted_until, \
      m.archived_at, m.hidden_at, m.marked_unread, m.state_version, m.added_by, m.joined_at, m.ai_left_out_at, m.ai_question_put_off_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -157,8 +172,6 @@ pub(crate) struct MemberRow {
     pub request_messages: i32,
     pub read_seq: i64,
     pub read_at: Option<Time>,
-    pub unread_count: i32,
-    pub unread_mention_count: i32,
     pub history_from_seq: i64,
     pub pinned_at: Option<Time>,
     pub muted: bool,
@@ -201,7 +214,7 @@ pub(crate) fn muted_now(muted: bool, muted_until: Option<Time>) -> bool {
 pub(crate) const MSG: &str = "x.id, x.conversation_id, x.seq, x.sender_id, x.kind, x.client_id, x.text, x.mentions, \
      x.mention_all, x.stamp_id, x.attachments, x.location, x.link_url, x.link_preview, x.link_checked_at, x.reply_to_id, \
      x.forwarded, x.forwarded_sender_id, x.system, x.call_id, x.pov_request_id, x.edited_at, x.deleted_at, x.created_at, \
-     x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control";
+     x.mls_epoch, x.mls_device_id, x.mls_ciphertext, x.mls_control, x.expires_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct MessageRow {
@@ -236,6 +249,8 @@ pub(crate) struct MessageRow {
     pub mls_ciphertext: Option<Vec<u8>>,
     /// ENCRYPTED messages that change another message (an edit, a reaction).
     pub mls_control: bool,
+    /// When it disappears; fixed when it was sent.
+    pub expires_at: Option<Time>,
 }
 
 impl MessageRow {
@@ -243,9 +258,19 @@ impl MessageRow {
         self.deleted_at.is_some()
     }
 
+    /// Its time is over: nobody reads it any more, whether or not the row is
+    /// still there ([`crate::disappearing`]).
+    pub fn is_expired(&self) -> bool {
+        self.expires_at.is_some_and(|at| at <= now())
+    }
+
     /// Whether the message counts towards other members' unread totals.
     pub fn counts_as_unread(&self) -> bool {
-        self.sender_id.is_some() && self.kind != msg::SYSTEM && !self.is_deleted() && !self.mls_control
+        !self.is_expired()
+            && self.sender_id.is_some()
+            && self.kind != msg::SYSTEM
+            && !self.is_deleted()
+            && !self.mls_control
     }
 
     /// The media message that answers a POV request.
@@ -302,6 +327,9 @@ pub(crate) struct SystemPayload {
     /// `SYSTEM_EVENT_TYPE_NOTICE`: what the notice says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notice: Option<Localized>,
+    /// `SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED`: the new time; 0 = off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disappear_after_seconds: Option<i32>,
 }
 
 impl SystemPayload {
@@ -326,6 +354,11 @@ impl SystemPayload {
 
     pub fn notice(mut self, notice: Localized) -> Self {
         self.notice = Some(notice);
+        self
+    }
+
+    pub fn disappearing(mut self, after_seconds: i32) -> Self {
+        self.disappear_after_seconds = Some(after_seconds);
         self
     }
 

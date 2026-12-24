@@ -50,8 +50,9 @@ pub use job::{Backfill, JOB_BACKFILL, JOB_SCREEN, ScreenJob};
 /// deleted by its owner until the case is decided.
 const REVIEW_HOLDER: &str = "media:review";
 
-/// What the holders of moderation cases start with (`tokuly_admin::evidence`).
-const CASE_HOLDERS: &str = "admin:case:%";
+/// What the holders of moderation cases (`tokuly_admin::evidence`), and of
+/// reports on their way to one (`tokuly_engagement`), start with.
+const EVIDENCE_HOLDERS: [&str; 2] = ["admin:case:%", "engagement:report:%"];
 
 /// An upload that waits longer than this is not just in the queue (the
 /// `ScreeningStalled` alert counts the same).
@@ -198,13 +199,11 @@ pub(crate) async fn settle(
     let Some(state) = state else { return Ok(()) };
     // Holds from before screening do not say who they show it to: not open.
     let (used, open, unnamed): (bool, bool, bool) = sqlx::query_as(
-        "SELECT COALESCE(bool_or(holder <> $2 AND holder NOT LIKE $3), false), COALESCE(bool_or(open), false),
+        "SELECT COALESCE(bool_or(NOT keeps), false), COALESCE(bool_or(open), false),
                 COALESCE(bool_or(unnamed), false)
          FROM media_asset_holders WHERE asset_id = $1",
     )
     .bind(asset_id)
-    .bind(REVIEW_HOLDER)
-    .bind(CASE_HOLDERS)
     .fetch_one(&mut *conn)
     .await?;
     let unnamed = unnamed || stopped.is_some_and(|(meant, _)| meant.unnamed);
@@ -221,7 +220,7 @@ pub(crate) async fn settle(
             .await?;
         sqlx::query(
             "WITH kept AS (
-                 INSERT INTO media_asset_holders (asset_id, holder, open) VALUES ($1, $2, false)
+                 INSERT INTO media_asset_holders (asset_id, holder, open, keeps) VALUES ($1, $2, false, true)
                  ON CONFLICT DO NOTHING RETURNING asset_id
              )
              UPDATE media_assets SET holder_count = holder_count + 1, detached_at = NULL
@@ -286,6 +285,11 @@ async fn set_held(conn: &mut PgConnection, asset_id: Uuid, held: bool) -> AppRes
         .bind(held)
         .execute(&mut *conn)
         .await?;
+    hold_changed(conn, asset_id).await
+}
+
+/// Has the objects follow what was just decided about the asset.
+pub(crate) async fn hold_changed(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
     events::emit(&mut *conn, ASSET_HOLD_CHANGED, Key::of("asset", asset_id), None, &AssetRef { asset_id }).await
 }
 
@@ -296,7 +300,7 @@ pub(crate) async fn publish(conn: &mut PgConnection, asset_id: Uuid) -> AppResul
     let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE media_assets SET status = CASE WHEN rest_pending THEN $4 ELSE $2 END, ready_at = now(), progress = 100
          WHERE id = $1 AND status = $3 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-           AND held_at IS NULL
+           AND held_at IS NULL AND withdrawn_at IS NULL
          RETURNING {ASSET_COLUMNS}"
     )))
     .bind(asset_id)
@@ -327,7 +331,7 @@ async fn publish_now(core: &Core, asset_id: Uuid, back: bool) -> AppResult<()> {
     tx.commit().await?;
     let row = match row {
         Some(row) => Some(row),
-        None => crate::assets::load(core, asset_id).await?.filter(|row| row.held || back),
+        None => crate::assets::load(core, asset_id).await?.filter(|row| !row.withdrawn && (row.held || back)),
     };
     if let Some(row) = row {
         let row = placement::viewable(core, row).await?;
@@ -343,7 +347,7 @@ pub(crate) async fn unpublished(core: &Core, limit: i64) -> AppResult<Vec<Uuid>>
     Ok(sqlx::query_scalar(
         "SELECT id FROM media_assets
          WHERE status = $1 AND deleted_at IS NULL AND processed_at IS NOT NULL AND screening_since IS NULL
-           AND held_at IS NULL AND NOT objects_held
+           AND held_at IS NULL AND withdrawn_at IS NULL AND NOT objects_held
          LIMIT $2",
     )
     .bind(AssetStatus::ASSET_STATUS_PROCESSING as i32)
@@ -563,11 +567,11 @@ pub async fn view(core: &Core, holders: &[String], asset_id: Uuid) -> AppResult<
 pub async fn holders_of(core: &Core, asset_id: Uuid) -> AppResult<Vec<String>> {
     Ok(sqlx::query_scalar(
         "SELECT holder FROM media_asset_holders
-         WHERE asset_id = $1 AND holder <> $2 AND holder NOT LIKE $3 ORDER BY holder LIMIT 50",
+         WHERE asset_id = $1 AND holder <> $2 AND holder NOT LIKE ALL($3) ORDER BY holder LIMIT 50",
     )
     .bind(asset_id)
     .bind(REVIEW_HOLDER)
-    .bind(CASE_HOLDERS)
+    .bind(EVIDENCE_HOLDERS)
     .fetch_all(&core.db)
     .await?)
 }

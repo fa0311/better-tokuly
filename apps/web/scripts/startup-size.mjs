@@ -99,6 +99,10 @@
  * it is about, 1.0 kB of a signed-in page (209.5 kB). Its sheet and the forms it opens load with the first
  * press; what the sheet shares with the map's cards is in a file of its own now, which packs less
  * well. The map is at 1088.9 kB (1087.8 before), within its budget.
+ * Disappearing messages (#1250) add 0.7 kB to a signed-in page, all of it meant: reading the kept copy
+ * without what is over since (0.4 kB, before anything of it is drawn), the event and the fields in chat's
+ * API (0.25 kB) and the server's clock, which the map and the questions had for themselves. What keeps
+ * the cache clean afterwards loads once the page is up. 210.2 kB (209.5 before); the budget is 213 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

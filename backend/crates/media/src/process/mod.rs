@@ -327,7 +327,7 @@ impl Media {
     async fn leave_rest(&self, asset: &AssetRow) -> AppResult<()> {
         self.discard_output(asset).await;
         let now = crate::assets::load(&self.core, asset.id).await?;
-        if now.is_some_and(|row| row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.held) {
+        if now.is_some_and(|row| row.has_status(AssetStatus::ASSET_STATUS_PLAYABLE) && !row.is_put_away()) {
             lifecycle::release(&self.core, asset.id).await?;
             lifecycle::enqueue_rest(&self.core, asset.id).await;
         }
@@ -344,10 +344,10 @@ impl Media {
                 }
             }
             // Still there: finished or being retried by another worker, which owns the output.
-            // What is held must not lie in the public bucket again, though.
-            Ok(Some(row)) if row.held => {
+            // What is held or withdrawn must not lie in the public bucket again, though.
+            Ok(Some(row)) if row.is_put_away() => {
                 if let Err(e) = crate::screening::placement::place_again(&self.core, row.id).await {
-                    tracing::warn!(asset_id = %row.id, error = %e, "the janitor moves what a late job wrote for a held upload");
+                    tracing::warn!(asset_id = %row.id, error = %e, "the janitor moves what a late job wrote for an upload that was put away");
                 }
             }
             Ok(Some(_)) => {}

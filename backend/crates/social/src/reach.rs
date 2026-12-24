@@ -74,10 +74,15 @@ pub enum Action {
     /// is there for everyone: without it a link that refuses one more adult
     /// could only mean a minor among the members.
     JoinGroup,
+    /// Turning on disappearing messages in a conversation the target is in.
+    /// What an adult wrote to a minor stays, whoever they are to each other,
+    /// unless the minor turns it on. The setting is there for everyone:
+    /// without it a refusal could only mean a minor.
+    Disappearing,
 }
 
 impl Action {
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 14] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -91,6 +96,7 @@ impl Action {
         Self::Mention,
         Self::Follow,
         Self::JoinGroup,
+        Self::Disappearing,
     ];
 
     pub fn name(self) -> &'static str {
@@ -108,6 +114,7 @@ impl Action {
             Self::Mention => "Mention",
             Self::Follow => "Follow, follow request",
             Self::JoinGroup => "Join a group by invite (the target is a member)",
+            Self::Disappearing => "Turn on disappearing messages (the target is in the conversation)",
         }
     }
 }
@@ -154,6 +161,7 @@ pub enum Setting {
     NearbyDiscovery,
     Follows,
     GroupJoins,
+    DisappearingMessages,
 }
 
 impl Setting {
@@ -167,6 +175,7 @@ impl Setting {
             Self::NearbyDiscovery => "nearby_discoverable",
             Self::Follows => "follows_from",
             Self::GroupJoins => "group_joins_from",
+            Self::DisappearingMessages => "disappearing_messages_from",
         }
     }
 }
@@ -325,6 +334,16 @@ pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: 
             }
         }
 
+        // Messages that go by themselves take with them what a minor could
+        // show somebody: a friend who is an adult does not decide that either.
+        (Disappearing, _) => {
+            if adult_toward_minor {
+                Deny
+            } else {
+                S(DisappearingMessages)
+            }
+        }
+
         // Where a minor has been reaches their friends only.
         (SeeFootprints, Friend) => S(Footprints),
         (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
@@ -353,6 +372,7 @@ fn audience_of(privacy: &PrivacySettings, setting: Setting) -> Audience {
         Setting::Footprints => privacy.footprints_visible_to,
         Setting::Follows => privacy.follows_from,
         Setting::GroupJoins => privacy.group_joins_from,
+        Setting::DisappearingMessages => privacy.disappearing_messages_from,
         Setting::NearbyDiscovery => {
             return if privacy.nearby_discoverable { Audience::AUDIENCE_EVERYONE } else { Audience::AUDIENCE_NOBODY };
         }
@@ -518,11 +538,12 @@ impl Facts {
     }
 }
 
-/// Whether the policy keeps `actor` from one of `members` of a group they
-/// would join by an invite ([`Action::JoinGroup`]). Not [`may_many`]: a
-/// suspended member is still a member, and a group is not touched by a block
-/// between two of its members, so account state and blocks are the caller's.
-pub async fn kept_from_group(core: &Core, actor: Uuid, members: &[Uuid]) -> AppResult<bool> {
+/// Whether the policy keeps `actor` from doing `action` ([`Action::JoinGroup`],
+/// [`Action::Disappearing`]) because of one of `members` of a conversation. Not
+/// [`may_many`]: a suspended member is still a member, and a group is not
+/// touched by a block between two of its members, so account state and blocks
+/// are the caller's.
+pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members: &[Uuid]) -> AppResult<bool> {
     let targets: Vec<Uuid> = members.iter().copied().filter(|id| *id != actor).collect();
     if targets.is_empty() {
         return Ok(false);
@@ -536,7 +557,7 @@ pub async fn kept_from_group(core: &Core, actor: Uuid, members: &[Uuid]) -> AppR
     let privacy = settings::privacy_of_many(core, &targets).await?;
     Ok(targets.iter().any(|id| {
         let rel = tie(&ties, actor, *id).relationship(false);
-        let cell = verdict(Action::JoinGroup, rel, actor_band, band_of(id));
+        let cell = verdict(action, rel, actor_band, band_of(id));
         !privacy.get(id).is_some_and(|privacy| admits(cell, rel, privacy))
     }))
 }
@@ -872,6 +893,28 @@ mod tests {
             let adults = verdict(Action::JoinGroup, rel, AgeBand::Adult, AgeBand::Adult);
             assert!(admits(adults, rel, &closed));
             closed.group_joins_from = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into();
+            assert!(!admits(adults, rel, &closed));
+        }
+    }
+
+    #[test]
+    fn an_adult_never_turns_on_disappearing_messages_with_a_minor() {
+        for rel in Relationship::ALL.into_iter().filter(|rel| *rel != Relationship::Myself) {
+            for minor in PROTECTED {
+                for adult in NOT_KNOWN_MINORS {
+                    assert!(!allowed(Action::Disappearing, rel, adult, minor), "{rel:?} {adult:?} -> {minor:?}");
+                }
+            }
+            for minor in MINORS {
+                assert!(allowed(Action::Disappearing, rel, minor, AgeBand::Adult), "the minor may");
+                assert!(allowed(Action::Disappearing, rel, minor, AgeBand::Teen16To17));
+            }
+            // An adult can choose what holds for a minor, so a refusal does
+            // not mean there is one.
+            let mut closed = settings::default_privacy();
+            let adults = verdict(Action::Disappearing, rel, AgeBand::Adult, AgeBand::Adult);
+            assert!(admits(adults, rel, &closed));
+            closed.disappearing_messages_from = Audience::AUDIENCE_NOBODY.into();
             assert!(!admits(adults, rel, &closed));
         }
     }

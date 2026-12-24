@@ -34,6 +34,16 @@ export function chatSentences(i18n: I18n) {
     return (i18n.language.startsWith("ja") ? text.ja : text.en) || text.ja || text.en;
   }
 
+  /** How long messages stay, in a word ("24時間", "7日"; "オフ" for 0). */
+  function disappearingTimeText(seconds: number): string {
+    if (seconds <= 0) return t("disappearing.off");
+    // Up to a day in hours, then in days.
+    const hours = Math.round(seconds / 3600);
+    return hours <= 24
+      ? t("disappearing.hours", { count: hours })
+      : t("disappearing.days", { count: Math.round(hours / 24) });
+  }
+
   /** The sentence of a system message ("Aoi added Ren"). */
   function systemText(event: chat.SystemEvent | undefined, myId: string): string {
     if (!event) return "";
@@ -64,6 +74,14 @@ export function chatSentences(i18n: I18n) {
         return t("system.adminRemoved", { actor, targets });
       case chat.SystemEventType.MESSAGE_PINNED:
         return t("system.pinned", { actor });
+      case chat.SystemEventType.DISAPPEARING_CHANGED: {
+        if (event.disappearAfterSeconds > 0)
+          return t("system.disappearingOn", {
+            actor,
+            time: disappearingTimeText(event.disappearAfterSeconds),
+          });
+        return event.actor ? t("system.disappearingOff", { actor }) : t("system.disappearingEnded");
+      }
       case chat.SystemEventType.NOTICE:
         return noticeText(event.notice);
       default:
@@ -215,6 +233,7 @@ export function chatSentences(i18n: I18n) {
 
   return {
     nameOf,
+    disappearingTimeText,
     miniAppLink,
     systemText,
     callText,

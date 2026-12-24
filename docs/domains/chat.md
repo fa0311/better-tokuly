@@ -1,6 +1,6 @@
 # chat — DM, groups, calls
 
-Crate `tokuly-chat`, migrations `0600`–`0617`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
+Crate `tokuly-chat`, migrations `0600`–`0620`, API `tokuly.chat.v1` (`ConversationService`, `MessageService`,
 `GroupInviteService`, `PovService`, `CallService`, `AssistService`, `AssistAdminService`, `SecretTalkService`;
 realtime `ChatEvent`). Depends on `identity`, `social`, `stamp` and `media`.
 
@@ -62,6 +62,43 @@ writing assistant and Tokuly Bot.
     seconds is ended (`SEARCH_TIMED_OUT`).
   - Searching every conversation takes two characters, or one that is a word by itself (an ideograph, an emoji);
     a single letter or kana is refused (`QUERY_TOO_SHORT`). In one conversation it is read through instead.
+- **Disappearing messages** (`disappearing.rs`): a conversation has a time (`disappear_after_seconds`: 24 hours, 7
+  or 90 days, between two people also 1 hour; 0 is off), and what people and Tokuly Bot send while it is on goes for
+  everyone when that time is over. A POV request can be answered no longer than its message stays.
+  - Each message carries its own end (`expires_at`), fixed as it is stored: changing the time or turning it off
+    touches no message that is there. An edit moves nothing, and a forwarded copy takes the time of the conversation
+    it goes to. System lines and calls stay. A secret talk has no time.
+  - Either of two people sets it once both have accepted, in a group its managers; a line tells everyone. Turning it
+    on asks the reach policy about every other member (`Action::Disappearing`): an adult cannot with someone under 18
+    or of unknown age, whatever their relationship, and nobody with a person who chose that only they themselves may
+    (`disappearing_messages_from`). Both are the one answer `DISAPPEARING_NOT_ALLOWED`. Someone under 18 may turn it
+    on, and turning it off is always allowed to whoever may set it. When somebody joins with whom the person who
+    turned it on could not have, or a birthdate given or corrected later says so of somebody in it, it goes off by
+    itself, with a line that names nobody and no reason. What was sent with an end keeps it.
+  - **At its end nobody can read it.** Every query reads the view `chat_live_messages`, which leaves it out by the
+    clock, so it does not matter when the job runs: messages, search, pins, shared media, the list's preview, quotes
+    ("not available"), what an AI is sent, exports. A source test fails on a query of `chat_messages` without a reason.
+    Unread counts leave it out by `chat_unread_now`. The conversation keeps its place in the list. What was taken
+    away does not come back when the server's clock is set back.
+  - The job `chat.disappear` then **settles** it within about ten seconds (stored counts, reactions, pin, the POV
+    request it was; `chat.message.deleted` withdraws its notifications and a push still waiting) and ten minutes later
+    **erases** it: the row with its earlier versions, and the hold on its uploads, which media then deletes within
+    minutes.
+  - **Its uploads.** Pictures, videos and voice messages have addresses that anyone who has one can fetch, and files
+    get one for an hour. Settling the message [withdraws](media.md#withdrawn-assets) them: these addresses answer
+    nothing from some seconds after the end, unless another message (a forward) still shows the same upload. A copy in
+    a browser's own cache lasts up to five minutes more.
+  - The ten minutes are for reports: whoever had it on the screen when it went can still report it. The report carries
+    its text in full and takes hold of the uploads in the transaction it is stored in, under a lock on the message's row
+    that the erasing waits for (`SubjectResolver::hold_for_report`): so either the report has everything, however late a
+    case is opened, or the reporter is told that the message is gone. Nobody reads it in that time, staff included. What
+    staff see: [admin](admin.md#behaviour).
+  - Clients take it out of what they hold by themselves, also offline and from the copy on the device
+    (`packages/core/src/chat/expiry.ts`, `disappeared.ts`): each message, quote and shared upload says when it goes.
+    They go by the server's clock (`@tokuly/core/server/clock`, set by every welcome and pong). A device whose clock is
+    wrong and that has not reached the server since it started is wrong by as much; the first welcome puts both right:
+    what is over goes, what went too early is read again. A notification
+    already on a phone's lock screen, a picture somebody saved and a screenshot are out of reach, and the setting says so.
 - A member can mark a conversation as unread. The mark (`chat_members.marked_unread`, beside `read_seq`) counts as
   one message where the conversation counts, until the conversation is opened, read or answered. It is the member's
   own: the read position does not move back, receipts already sent stay, and nobody else is told.
@@ -236,7 +273,7 @@ Emitted:
   (no `added_by`).
 - `chat.member.left` — a user left, was removed, or lost the membership with their account.
 - `chat.message.deleted` — deleted for everyone: by its sender, a manager above them, moderation (`moderated`), or
-  because its last upload was taken down (no `deleted_by`).
+  because its last upload was taken down (no `deleted_by`); also when it disappeared (no `deleted_by`).
 - `chat.call.started` / `chat.call.ended` — ringing began / the call ended with its end reason, duration and
   everyone who was ever connected.
 - `chat.assist.provider_updated` / `chat.assist.default_changed` — an admin saved an AI provider's operator settings
@@ -254,9 +291,11 @@ Consumed by durable consumer `chat`, every handler idempotent:
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
 - `identity.user.created` — stores the Tokuly Bot default by age (off for minors; see Behaviour).
-- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose.
+- `identity.user.birthdate_given` — for a minor, turns Tokuly Bot off unless the owner chose; turns disappearing
+  messages off where they could not be turned on any more.
 - `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
+- `chat.member.joined` — turns disappearing messages off where the new member does not allow them (see Behaviour).
 - `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
 - `media.asset.deleted` — a takedown: the upload leaves every message; a media message left with nothing becomes a
@@ -273,6 +312,7 @@ who declined a conversation receive nothing from it. Contract and ordering:
 - `message_created` — any new message (user, system, call, POV) to members who can see it.
 - `message_updated` — edited, deleted (tombstone), link preview, attachment finished/failed/removed, pinned, call or
   POV state changed.
+- `messages_expired` — messages disappeared: their IDs, once the job settled them.
 - `reaction_changed` — a reaction was added or removed, with the new count of that emoji.
 - `read_receipt` — another member's read cursor moved forward, to the accepted members but the reader; reading a
   message request tells nobody.
@@ -323,6 +363,9 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
   with LiveKit (a joined participant who never connected, or has stopped being a member, is put out; a call is skipped
   while LiveKit does not answer; LiveKit webhooks are not used).
 - Job `chat.povs` (every minute) — POV expiry.
+- Job `chat.disappear` (every 10 seconds) — settles messages whose time is over and erases those settled ten minutes
+  ago. One transaction per conversation and 500 messages; a conversation that fails is logged and tried at the next
+  run, the others go on.
 - Job `chat.housekeeping` (every hour) — removed texts past their retention, devices of ended sessions.
 - At every worker start, once: direct conversations of two erased accounts that earlier erasures left behind.
 
@@ -330,12 +373,14 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 
 - Subject `SUBJECT_TYPE_CHAT_MESSAGE` (reports only): resolves for members who can see the message (not from before
   they joined or cleared history, not declined) and for reports also a deleted message while its kept text lives; an
-  edited or deleted message reports as its version history. Owner is the sender; notices resolve nowhere.
+  edited or deleted message reports as its version history. A report holds its uploads from its own transaction on
+  (`hold_for_report`). Owner is the sender; notices resolve nowhere.
 - Subject `SUBJECT_TYPE_GROUP_INVITE`, named by its code: the card of a link to it, with the group's name and picture, to
   whoever the invite's page would let in. No comments, reactions or reports.
 - Exporter `chat`: conversations (with role and preferences), invites made, waiting join requests, groups joined by an
   invite, sent messages, reactions, calls, POV requests, AI
-  settings and which own API keys exist (provider and last four characters, never the key).
+  settings and which own API keys exist (provider and last four characters, never the key). Messages that disappeared
+  are not in it.
 - Asset holders `chat:message:<id>` (every upload a message shows, released when the message is deleted for everyone,
   a POV answer expires or the group goes) and `chat:icon:<id>`.
 - LiveKit room `tokuly-call-<call id>`: created when the call starts, deleted when it ends; join tokens grant that
@@ -345,7 +390,8 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 
 Groups: LiveKit (`TOKULY_LIVEKIT_*`: all four or none, a partial set is a startup error), call ringing time,
 AI providers and limits, group size, edit window, message-request allowance, POV windows, message rate, and secret
-talks (on/off, devices per account). Values
+talks (on/off, devices per account). `disappear_test_seconds` makes every time that short to try disappearing messages
+out; a production server refuses to start with it. Values
 and defaults are in `tokuly.example.toml`. AI provider settings are initial values: once a provider is saved in the
 staff console (`AssistAdminService`) the saved values win; operator keys are sealed and shown only as set plus last
 four characters.

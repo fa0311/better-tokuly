@@ -406,7 +406,7 @@ impl Chat {
         crate::access::ensure_not_secret(&access.conv)?;
         let assistant = self.assistant_for(user_id, agreed).await?;
         let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x
+            "SELECT {MSG} FROM chat_live_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
                AND x.kind = ANY($3) AND x.text <> '' AND x.pov_request_id IS NULL
              ORDER BY x.seq DESC LIMIT $4"

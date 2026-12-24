@@ -41,6 +41,7 @@ import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { putAnswer } from "./conversations";
+import { DisappearingField } from "./disappearing";
 import { errorMessage } from "./errors";
 import { useGroupActions } from "./group-actions";
 import { GroupIconPicker } from "./group-icon";
@@ -126,6 +127,8 @@ export function InfoPanel({
           />
         </section>
       )}
+
+      <DisappearingField conversation={conversation} />
 
       {group && <GroupDoor />}
       {group && <Members />}

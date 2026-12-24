@@ -262,6 +262,8 @@ export default {
   NOT_A_GROUP: "This only works in groups",
   JOIN_REQUEST_NOT_FOUND: "This request to join is gone",
   REMOVED_BY_MANAGER: "Someone here was removed before. Ask the owner or an admin to add them",
+  DISAPPEARING_NOT_ALLOWED: "Disappearing messages can't be turned on in this chat",
+  DISAPPEARING_TIME_INVALID: "That time can't be chosen here",
   GROUP_BUSY: "The group's members are changing right now. Try again",
   NOT_FRIENDS: "This only works with friends",
   NO_ATTACHMENTS: "Pick a photo or a video",

@@ -36,6 +36,10 @@ impl ReportEvidence for Evidence {
         Ok(())
     }
 
+    async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()> {
+        tokuly_media::assets::hand_over(conn, &format!("engagement:report:{report_id}"), holder).await
+    }
+
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
         tokuly_media::assets::detach_holder(conn, holder).await?;
         Ok(())

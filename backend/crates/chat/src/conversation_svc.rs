@@ -145,6 +145,23 @@ impl ConversationService for Chat {
         .await
     }
 
+    async fn set_disappearing(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, SetDisappearingRequest>,
+    ) -> ServiceResult<SetDisappearingResponse> {
+        handle(async {
+            let access = self
+                .set_disappearing(ctx.user_id()?, parse_id(request.conversation_id)?, request.after_seconds)
+                .await?;
+            ok(SetDisappearingResponse {
+                conversation: self.conversation_for(&access).await?.into(),
+                ..Default::default()
+            })
+        })
+        .await
+    }
+
     async fn list_members(
         &self,
         ctx: RequestContext,

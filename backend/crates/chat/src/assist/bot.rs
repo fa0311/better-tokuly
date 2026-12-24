@@ -372,7 +372,7 @@ impl Chat {
     /// the question.
     async fn bot_prompt(&self, bot: Uuid, asker: Uuid, question: &MessageRow, from_seq: i64) -> AppResult<BotPrompt> {
         let recent: Vec<MessageRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {MSG} FROM chat_messages x
+            "SELECT {MSG} FROM chat_live_messages x
              WHERE x.conversation_id = $1 AND x.seq > $2 AND x.seq < $3 AND x.deleted_at IS NULL AND x.sender_id IS NOT NULL
                AND x.kind = ANY($4) AND x.text <> '' AND x.pov_request_id IS NULL
              ORDER BY x.seq DESC LIMIT $5"
@@ -530,6 +530,7 @@ mod tests {
             mls_device_id: None,
             mls_ciphertext: None,
             mls_control: false,
+            expires_at: None,
         }
     }
 

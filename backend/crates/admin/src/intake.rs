@@ -9,7 +9,9 @@ use crate::{Admin, cases::normalize_category, events::ReportCreated};
 const REPORT_TEXT_MAX_CHARS: usize = 2000;
 const SUBJECT_TITLE_MAX_CHARS: usize = 300;
 const SUBJECT_PATH_MAX_CHARS: usize = 500;
-const REPORTED_CONTENT_MAX_CHARS: usize = 4000;
+/// All of the longest message with all its kept versions (`tokuly_chat::subjects`): once the message is gone, this is
+/// the only place where its text is.
+const REPORTED_CONTENT_MAX_CHARS: usize = 100_000;
 
 impl Admin {
     /// Files a report into the open case of its subject, opening one when
@@ -88,6 +90,8 @@ impl Admin {
             return Ok(());
         }
         // From now on an unsend or an edit does not take the uploads with it.
+        // One that was faster than this handler did not either: the report held them.
+        self.take_over_evidence(&mut tx, case_id, report.report_id).await?;
         self.hold_evidence(&mut tx, case_id, report.subject_type, report.subject_id).await?;
         tx.commit().await?;
         Ok(())

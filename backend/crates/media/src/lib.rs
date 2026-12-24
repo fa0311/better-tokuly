@@ -289,7 +289,7 @@ impl Media {
         });
     }
 
-    /// Handles what moves a held upload: the hold itself, and a moderator's
+    /// Handles what moves an upload: that it was held or withdrawn, and a moderator's
     /// decision about it. Public so tests can feed events directly.
     pub async fn on_hold_event(&self, event: core_events::Event) -> AppResult<()> {
         if event.topic == events::ASSET_HOLD_CHANGED {
@@ -405,7 +405,7 @@ impl DataExporter for MediaExport {
         let rows: Vec<(Uuid, i32, i32, i32, String, i64, String, String, chrono::DateTime<chrono::Utc>)> =
             sqlx::query_as(
                 "SELECT id, purpose, kind, status, content_type, size_bytes, file_name, url, created_at
-             FROM media_assets WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY id",
+             FROM media_assets WHERE owner_id = $1 AND deleted_at IS NULL AND withdrawn_at IS NULL ORDER BY id",
             )
             .bind(user_id)
             .fetch_all(&self.core.db)

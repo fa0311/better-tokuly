@@ -1,4 +1,5 @@
 import { chat, create, toMillis } from "@tokuly/api";
+import { reachedSeq } from "./model";
 
 /**
  * The messages of one conversation the client holds: one unbroken stretch,
@@ -12,13 +13,19 @@ export interface Timeline {
   hasOlder: boolean;
   newerCursor: string;
   hasNewer: boolean;
+  /**
+   * How far the window is known to reach (`reachedSeq`), when that is past its newest message: the
+   * ones after it disappeared. A copy kept by an earlier version has none.
+   */
+  reachedSeq?: bigint;
 }
 
 /** One page of `ListMessages`, reduced to what a timeline keeps. */
 export type MessagePage = Pick<
   chat.ListMessagesResponse,
   "messages" | "olderCursor" | "hasOlder" | "newerCursor" | "hasNewer"
->;
+> &
+  Partial<Pick<chat.ListMessagesResponse, "reachedSeq">>;
 
 export function timelineOf(page: MessagePage): Timeline {
   return {
@@ -27,6 +34,7 @@ export function timelineOf(page: MessagePage): Timeline {
     hasOlder: page.hasOlder,
     newerCursor: page.newerCursor,
     hasNewer: page.hasNewer,
+    reachedSeq: page.reachedSeq,
   };
 }
 
@@ -62,13 +70,14 @@ export function withNewer(timeline: Timeline, page: MessagePage): Timeline {
     messages: union(timeline.messages, page.messages),
     newerCursor: page.newerCursor,
     hasNewer: page.hasNewer,
+    reachedSeq: reachedSeq({ messages: page.messages, reachedSeq: page.reachedSeq }),
   };
 }
 
-/** Whether a message that just arrived would leave a hole behind the newest one held. */
+/** Whether a message that just arrived would leave a hole behind the end of the window. */
 export function leavesGap(timeline: Timeline, message: chat.Message): boolean {
-  const newest = timeline.messages.at(-1);
-  return Boolean(newest) && message.seq > newest!.seq + 1n;
+  const reached = reachedSeq(timeline);
+  return reached > 0n && message.seq > reached + 1n;
 }
 
 /**

@@ -8,12 +8,12 @@ import {
   pinnedReader,
 } from "@tokuly/core/happenings";
 import { sosUserIds } from "@tokuly/core/map";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { nameOf } from "#/components/identity";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { serverNow } from "../clock";
 import { useActiveSos, useFriendsById, useNow } from "../data";
 import { useMotion } from "../effects";
 import { useHappenings } from "../happenings-store";

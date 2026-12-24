@@ -50,6 +50,7 @@ function server() {
 const sync = (pager: MessagePager): ChatSync => ({
   pager,
   fetchConversation: () => Promise.resolve(),
+  messagesExpired: () => {},
 });
 const context = { myId: "me" };
 const updated = (item: chat.Message, reason: chat.MessageUpdateReason) =>

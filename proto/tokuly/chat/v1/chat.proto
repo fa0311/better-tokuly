@@ -80,6 +80,18 @@ service ConversationService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
   // GROUP_NAME_INVALID, ASSET_* (the icon).
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
+  // Turns disappearing messages on, to another time, or off
+  // (`Conversation.disappear_after_seconds`). Either person of a direct
+  // conversation, the owner and admins of a group. Adds a line all members
+  // see (DISAPPEARING_CHANGED) and holds for what is sent from then on: a
+  // message keeps the time it was sent with. Turning it on needs everyone
+  // else here to allow it (`PrivacySettings.disappearing_messages_from`, and
+  // the rules for minors); the refusal does not say who does not. Turning it
+  // off is always possible.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_IN_SECRET_TALK, REQUEST_PENDING,
+  // CONVERSATION_READ_ONLY, NOT_ALLOWED, DISAPPEARING_TIME_INVALID,
+  // DISAPPEARING_NOT_ALLOWED.
+  rpc SetDisappearing(SetDisappearingRequest) returns (SetDisappearingResponse);
   // Members of a conversation: owner first, then admins, then by join time.
   // Errors: CONVERSATION_NOT_FOUND.
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
@@ -206,6 +218,9 @@ message Conversation {
   // The viewer's private state. Set in RPC responses and in events built for
   // one user (see `ConversationUpdated`).
   ViewerState viewer = 15;
+  // Messages sent now disappear for everyone this many seconds later; 0 =
+  // they stay (SetDisappearing).
+  int32 disappear_after_seconds = 16;
 }
 
 // What only the viewing member knows about a conversation.
@@ -405,6 +420,28 @@ message UpdateGroupRequest {
 }
 
 message UpdateGroupResponse {
+  Conversation conversation = 1;
+}
+
+message SetDisappearingRequest {
+  string conversation_id = 1;
+  // 0 (off), 86400 (24 hours), 604800 (7 days), 7776000 (90 days); in a
+  // direct conversation also 3600 (1 hour).
+  int32 after_seconds = 2 [
+    (buf.validate.field).int32 = {
+      in: [
+        0,
+        3600,
+        86400,
+        604800,
+        7776000
+      ]
+    },
+    (tokuly.common.v1.reason) = "DISAPPEARING_TIME_INVALID"
+  ];
+}
+
+message SetDisappearingResponse {
   Conversation conversation = 1;
 }
 
@@ -718,6 +755,10 @@ message Message {
   // left out of what the AI was shown, because it may not read them (never
   // whose). Set for whoever asked only, in events too.
   bool ai_messages_left_out = 28;
+  // When the message disappears for everyone, fixed when it was sent; unset =
+  // never. From then on no answer holds it, and a client drops the copies it
+  // keeps by its own clock, without waiting to be told (MessagesExpired).
+  google.protobuf.Timestamp expires_at = 29;
 }
 
 // An MLS (RFC 9420) PrivateMessage of a secret talk's group. What it holds
@@ -760,8 +801,10 @@ message ReplyReference {
   string text = 5;
   // First image, video poster or stamp picture of the answered message.
   string thumbnail_url = 6;
-  // The answered message was deleted or is not visible to the viewer.
+  // The answered message was deleted, disappeared or is not visible to the viewer.
   bool unavailable = 7;
+  // When the answered message disappears, and this quote of it with it.
+  google.protobuf.Timestamp expires_at = 8;
 }
 
 enum SystemEventType {
@@ -794,6 +837,10 @@ enum SystemEventType {
   SYSTEM_EVENT_TYPE_NOTICE = 11;
   // `actor` joined by an invite.
   SYSTEM_EVENT_TYPE_MEMBER_JOINED = 12;
+  // `actor` set messages to disappear after `disappear_after_seconds` (0 =
+  // turned it off). Without an actor it went off by itself, because somebody
+  // joined with whom it could not have been turned on.
+  SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED = 13;
 }
 
 // Content of a system message. Clients build the sentence from the type.
@@ -805,6 +852,8 @@ message SystemEvent {
   string message_id = 5;
   // NOTICE: the sentence to show, in the viewer's language.
   tokuly.common.v1.LocalizedText notice = 6;
+  // DISAPPEARING_CHANGED: the new time; 0 = off.
+  int32 disappear_after_seconds = 7;
 }
 
 message ReactionCount {
@@ -916,6 +965,10 @@ message ListMessagesResponse {
   // Read cursors of the members who accepted the conversation, for "read"
   // marks under the viewer's own messages.
   repeated ReadCursor read_cursors = 6;
+  // Without `has_newer`: the conversation's newest `seq` when this was read.
+  // The last message here may have a lower one, since the ones after it may
+  // have disappeared: nothing is missing up to this.
+  int64 reached_seq = 7;
 }
 
 message SearchMessagesRequest {
@@ -1108,6 +1161,8 @@ message SharedMedia {
   string sender_id = 3;
   tokuly.media.v1.Attachment attachment = 4;
   google.protobuf.Timestamp created_at = 5;
+  // When the message disappears, and this with it.
+  google.protobuf.Timestamp expires_at = 6;
 }
 
 message ListSharedMediaResponse {
@@ -2346,6 +2401,7 @@ message ChatEvent {
     CallChanged call = 9;
     SecretTalkChanged secret_talk = 10;
     ReadStateChanged read_state = 11;
+    MessagesExpired messages_expired = 12;
   }
 }
 
@@ -2353,6 +2409,14 @@ message ChatEvent {
 // one, or one it had hidden), it fetches it with GetConversation.
 message MessageCreated {
   Message message = 1;
+}
+
+// The time of these messages is over: they are gone for everyone, without a
+// tombstone. Comes a few seconds after `Message.expires_at`. What was unread
+// among them comes in its own event (ReadStateChanged).
+message MessagesExpired {
+  string conversation_id = 1;
+  repeated string message_ids = 2;
 }
 
 enum MessageUpdateReason {

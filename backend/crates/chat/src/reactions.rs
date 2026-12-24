@@ -97,7 +97,7 @@ impl Chat {
         // the limit by one or two; it only exists to keep messages tidy.)
         let outcome: Option<(bool, bool)> = sqlx::query_as(
             "WITH target AS (
-                 SELECT id FROM chat_messages WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+                 SELECT id FROM chat_live_messages WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
              ), kinds AS (
                  SELECT count(DISTINCT emoji) AS total, COALESCE(bool_or(emoji = $3), false) AS known
                  FROM chat_reactions WHERE message_id = $1
@@ -262,7 +262,7 @@ impl Chat {
         // The message may have been deleted since it was loaded.
         let stored = sqlx::query(
             "INSERT INTO chat_pins (message_id, conversation_id, pinned_by)
-             SELECT id, conversation_id, $2 FROM chat_messages WHERE id = $1 AND deleted_at IS NULL",
+             SELECT id, conversation_id, $2 FROM chat_live_messages WHERE id = $1 AND deleted_at IS NULL",
         )
         .bind(message_id)
         .bind(user_id)
@@ -308,7 +308,7 @@ impl Chat {
         };
         let mut rows: Vec<Pinned> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT p.created_at AS pinned_at, {MSG}
-             FROM chat_pins p JOIN chat_messages x ON x.id = p.message_id
+             FROM chat_pins p JOIN chat_live_messages x ON x.id = p.message_id
              WHERE p.conversation_id = $1 AND x.seq > $2
                AND ($3::timestamptz IS NULL OR (p.created_at, p.message_id) < ($3, $4))
              ORDER BY p.created_at DESC, p.message_id DESC

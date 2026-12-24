@@ -461,6 +461,10 @@ impl ReportEvidence for EvidenceOfReports {
         Ok(())
     }
 
+    async fn take_over(&self, conn: &mut PgConnection, report_id: Uuid, holder: &str) -> AppResult<()> {
+        assets::hand_over(conn, &tokuly_engagement::reports::report_holder(report_id), holder).await
+    }
+
     async fn release(&self, conn: &mut PgConnection, holder: &str) -> AppResult<()> {
         assets::detach_holder(conn, holder).await?;
         Ok(())

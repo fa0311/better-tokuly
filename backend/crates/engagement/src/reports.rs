@@ -66,6 +66,12 @@ impl ReportRow {
     }
 }
 
+/// The holder of the uploads a report is about, from its transaction until
+/// the case it files into has them (`tokuly_admin::ReportEvidence::take_over`).
+pub fn report_holder(report_id: Uuid) -> String {
+    format!("engagement:report:{report_id}")
+}
+
 /// The category of a request; `REPORT_CATEGORY_INVALID` when unset or unknown.
 pub(crate) fn requested_category(value: buffa::EnumValue<ReportCategory>) -> AppResult<ReportCategory> {
     match value.as_known() {
@@ -156,6 +162,9 @@ impl Engagement {
         let report = report.ok_or_else(|| {
             AppError::already_exists("ALREADY_REPORTED", "you already reported this; the team is looking into it")
         })?;
+        // From here on nothing takes the uploads away, however late the case is opened.
+        let holder = report_holder(report.id);
+        self.core.subjects.hold_for_report(&mut tx, key.subject_type(), key.id, &holder).await?;
         let event = ReportCreated {
             report_id: report.id,
             reporter_id,
@@ -236,6 +245,22 @@ pub(crate) async fn resolve_for_subject(conn: &mut sqlx::PgConnection, key: Subj
     .execute(conn)
     .await?;
     Ok(resolved.rows_affected())
+}
+
+/// The message is over for its readers: a reporter's own copy keeps none of its
+/// text either. (What names other content is no more than its title.)
+pub(crate) async fn withhold_message(conn: &mut sqlx::PgConnection, key: SubjectKey) -> AppResult<()> {
+    let kind = SubjectType::SUBJECT_TYPE_CHAT_MESSAGE;
+    if key.kind != kind as i32 {
+        return Ok(());
+    }
+    sqlx::query("UPDATE reports SET subject_title = $3 WHERE subject_type = $1 AND subject_id = $2")
+        .bind(key.kind)
+        .bind(key.id)
+        .bind(withheld_title(kind))
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 /// Reporters asked in turn by [`Engagement::resolve_reported_subject`].

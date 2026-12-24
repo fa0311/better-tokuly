@@ -10,8 +10,18 @@ import { settle } from "./outbox";
 
 export type { EventContext } from "@tokuly/core/chat";
 
+/** Loaded after the page is up: the first screen needs nothing of it. Returns what gives it up. */
+const withDisappeared = (
+  use: (disappeared: typeof import("@tokuly/core/chat/disappeared")) => void,
+) => loadModule(() => import("@tokuly/core/chat/disappeared"), use);
+
 /** What the cache edits of `@tokuly/core/chat` need from the web app. */
-const chatSync: sync.ChatSync = { pager, fetchConversation };
+const chatSync: sync.ChatSync = {
+  pager,
+  fetchConversation,
+  messagesExpired: (queryClient, event) =>
+    withDisappeared((disappeared) => disappeared.messagesExpired(queryClient, event, chatSync)),
+};
 
 /** What an event says that is not cached: the live store, the outbox, the call in progress. */
 function noteLive(event: chat.ChatEvent["event"], context: sync.EventContext): void {
@@ -85,6 +95,14 @@ export function applyChatEvent(
   sync.applyChatEvent(queryClient, event, context, chatSync);
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
     callEnded(event.value.call.id);
+}
+
+/** Takes messages that disappear out of the cache when their time is over; returns what ends it. */
+export function watchDisappearing(queryClient: QueryClient): () => void {
+  let stop = withDisappeared((disappeared) => {
+    stop = disappeared.watchDisappearing(queryClient, chatSync);
+  });
+  return () => stop();
 }
 
 /** After the realtime connection (re)opened: everything that may have been missed is read again. */

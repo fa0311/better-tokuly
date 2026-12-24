@@ -20,7 +20,7 @@ use crate::{
     conversations::delete_conversation,
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, AssetRef, BIRTHDATE_GIVEN, CONTENT_REMOVED,
-        ContentRemoved, FRIEND_ACCEPTED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
+        ContentRemoved, FRIEND_ACCEPTED, MEMBER_JOINED, USER_BLOCKED, USER_CREATED, USER_DELETED, USER_UNBLOCKED,
     },
     model::{MSG, MessageRow, kind, msg},
 };
@@ -33,10 +33,13 @@ impl Chat {
             // Tokuly Bot's default by age is fixed when the account is created.
             USER_CREATED => self.store_bot_default(event.data::<UserRef>()?.user_id).await.map(drop),
             // ...or when a minor gives the birthdate later.
-            BIRTHDATE_GIVEN => match event.data::<BirthdateGiven>()? {
-                BirthdateGiven { user_id, minor: true, .. } => self.apply_minor_bot_default(user_id).await,
-                BirthdateGiven { minor: false, .. } => Ok(()),
-            },
+            BIRTHDATE_GIVEN => {
+                let BirthdateGiven { user_id, minor, .. } = event.data()?;
+                if minor {
+                    self.apply_minor_bot_default(user_id).await?;
+                }
+                self.on_age_known(user_id).await
+            }
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED | USER_UNBLOCKED => {
                 let change: BlockChanged = event.data()?;
@@ -50,6 +53,7 @@ impl Chat {
                 self.on_asset_processed(event.data::<AssetRef>()?.asset_id).await
             }
             ASSET_DELETED => self.on_asset_deleted(event.data::<AssetRef>()?.asset_id).await,
+            MEMBER_JOINED => self.on_member_joined(event.data()?).await,
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
             _ => Ok(()),
         }

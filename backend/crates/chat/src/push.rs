@@ -69,7 +69,7 @@ impl Chat {
         .await?;
         let answered_seq: Option<i64> = match row.reply_to_id.filter(|_| !row.is_deleted()) {
             Some(answered) => {
-                sqlx::query_scalar("SELECT seq FROM chat_messages WHERE id = $1")
+                sqlx::query_scalar("SELECT seq FROM chat_live_messages WHERE id = $1")
                     .bind(answered)
                     .fetch_optional(&self.core.db)
                     .await?

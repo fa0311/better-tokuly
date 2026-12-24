@@ -1,4 +1,5 @@
-//! Where the objects of a held asset are: under `held/` and their former key
+//! Where the objects of an asset that is put away are (held by screening, or
+//! withdrawn: [`AssetRow::is_put_away`]): under `held/` and their former key
 //! in the private bucket, whatever stored their public URLs. Nothing else
 //! writes there, and nothing serves it but presigned URLs for the owner and
 //! for moderators.
@@ -32,6 +33,12 @@ fn shown_prefixes(row: &AssetRow) -> Vec<(Bucket, String)> {
     prefixes
 }
 
+/// Where the object of `key` (or what is under that prefix) is now. A move that
+/// is not finished yet makes the reader miss it; it tries again.
+pub(crate) fn place_of(row: &AssetRow, bucket: Bucket, key: &str) -> (Bucket, String) {
+    if row.is_put_away() { (Bucket::Private, held_key(key)) } else { (bucket, key.to_owned()) }
+}
+
 /// Waits until nobody moves the objects of the asset, and lets nobody start
 /// before the transaction ends.
 pub(crate) async fn lock(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
@@ -42,16 +49,16 @@ pub(crate) async fn lock(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<(
     Ok(())
 }
 
-/// Moves what a job wrote for a held asset after its objects had been moved,
-/// and ends the job's claim: a video that is held while its second step is
+/// Moves what a job wrote for an asset that was put away after its objects had been moved,
+/// and ends the job's claim: a video that is put away while its second step is
 /// running, a recipe that ran twice. Does nothing for an asset that is not
-/// held (any more).
+/// put away (any more).
 pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     let mut tx = core.db.begin().await?;
     lock(&mut tx, asset_id).await?;
     let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {STORED_COLUMNS} FROM media_assets
-         WHERE id = $1 AND purged_at IS NULL AND held_at IS NOT NULL AND objects_held"
+         WHERE id = $1 AND purged_at IS NULL AND (held_at IS NOT NULL OR withdrawn_at IS NOT NULL) AND objects_held"
     )))
     .bind(asset_id)
     .fetch_optional(&mut *tx)
@@ -61,7 +68,7 @@ pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     if let Some(row) = &row {
         move_objects(core, row).await?;
     }
-    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND held_at IS NOT NULL")
+    sqlx::query("UPDATE media_assets SET heartbeat_at = NULL WHERE id = $1 AND (held_at IS NOT NULL OR withdrawn_at IS NOT NULL)")
         .bind(asset_id)
         .execute(&mut *tx)
         .await?;
@@ -69,12 +76,12 @@ pub(crate) async fn place_again(core: &Core, asset_id: Uuid) -> AppResult<()> {
     if row.is_none() { place(core, asset_id).await } else { Ok(()) }
 }
 
-/// Held assets a job was still writing for when it stopped without a word, or
-/// could not move what it wrote.
+/// Assets that were put away while a job was writing for them, which stopped
+/// without a word or could not move what it wrote.
 pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
         "SELECT id FROM media_assets
-         WHERE status IN (2, 5) AND deleted_at IS NULL AND held_at IS NOT NULL
+         WHERE status IN (2, 5) AND deleted_at IS NULL AND (held_at IS NOT NULL OR withdrawn_at IS NOT NULL)
            AND heartbeat_at < now() - make_interval(secs => $1)
          ORDER BY id LIMIT $2",
     )
@@ -88,7 +95,7 @@ pub(crate) async fn left_behind(core: &Core, limit: i64) -> AppResult<Vec<Uuid>>
 /// has the [`lock`].
 async fn move_objects(core: &Core, row: &AssetRow) -> AppResult<()> {
     for (bucket, prefix) in shown_prefixes(row) {
-        if row.held {
+        if row.is_put_away() {
             for key in core.storage.list_prefix(bucket, &prefix).await? {
                 core.storage.copy((bucket, &key), (Bucket::Private, &held_key(&key)), None).await?;
                 core.storage.delete(bucket, &key).await?;
@@ -121,7 +128,7 @@ pub(crate) async fn place(core: &Core, asset_id: Uuid) -> AppResult<()> {
         }
         let row: Option<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {STORED_COLUMNS} FROM media_assets
-             WHERE id = $1 AND purged_at IS NULL AND objects_held <> (held_at IS NOT NULL)"
+             WHERE id = $1 AND purged_at IS NULL AND objects_held <> (held_at IS NOT NULL OR withdrawn_at IS NOT NULL)"
         )))
         .bind(asset_id)
         .fetch_optional(&mut *tx)
@@ -131,7 +138,7 @@ pub(crate) async fn place(core: &Core, asset_id: Uuid) -> AppResult<()> {
         // Not purged meanwhile: that waits for the lock.
         sqlx::query("UPDATE media_assets SET objects_held = $2 WHERE id = $1 AND purged_at IS NULL")
             .bind(asset_id)
-            .bind(row.held)
+            .bind(row.is_put_away())
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
@@ -142,19 +149,20 @@ pub(crate) async fn place(core: &Core, asset_id: Uuid) -> AppResult<()> {
 /// Assets whose objects are not where they belong (an interrupted move).
 pub(crate) async fn misplaced(core: &Core, limit: i64) -> AppResult<Vec<Uuid>> {
     Ok(sqlx::query_scalar(
-        "SELECT id FROM media_assets WHERE objects_held <> (held_at IS NOT NULL) AND purged_at IS NULL ORDER BY id LIMIT $1",
+        "SELECT id FROM media_assets
+         WHERE objects_held <> (held_at IS NOT NULL OR withdrawn_at IS NOT NULL) AND purged_at IS NULL ORDER BY id LIMIT $1",
     )
     .bind(limit)
     .fetch_all(&core.db)
     .await?)
 }
 
-/// `row` with URLs that work for whoever is given them, held or not: for its
+/// `row` with URLs that work for whoever is given them, put away or not: for its
 /// owner and for moderators, never for anyone else. A held video keeps only
 /// what plays from one URL (its MP4 and pictures, not the HLS playlists); a
 /// long one, which has no MP4, plays from the file that was uploaded.
 pub(crate) async fn viewable(core: &Core, mut row: AssetRow) -> AppResult<AssetRow> {
-    if !row.held {
+    if !row.is_put_away() {
         row.sign_private_url(core).await?;
         return Ok(row);
     }

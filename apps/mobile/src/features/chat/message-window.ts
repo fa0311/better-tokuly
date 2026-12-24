@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { buildRows, type Row } from "@tokuly/core/chat";
+import { buildRows, type Row, reachedSeq } from "@tokuly/core/chat";
 import { useEffect, useMemo, useState } from "react";
 import { notRead } from "#/components/page";
 import { pager, useTimeline, useUnreadOf } from "./data";
@@ -41,10 +41,9 @@ export function useMessageWindow(
   );
 
   // A message that arrived while the first page was loading had nowhere to go: fetch it now.
-  const newestSeq = loaded?.messages.at(-1)?.seq ?? 0n;
   const lastSeq = conversation?.lastSeq ?? 0n;
   const missingUpTo =
-    loaded !== undefined && !loaded.hasNewer && newestSeq < lastSeq ? lastSeq : null;
+    loaded !== undefined && !loaded.hasNewer && reachedSeq(loaded) < lastSeq ? lastSeq : null;
   useEffect(() => {
     if (missingUpTo !== null) void pager.catchUp(queryClient, conversationId).catch(() => {});
   }, [missingUpTo, conversationId, queryClient]);

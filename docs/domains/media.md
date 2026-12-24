@@ -140,6 +140,8 @@ tokuly_media::assets::set_shown(&mut tx, "notes:note:<id>", shown)          // i
 tokuly_media::assets::detach(&mut *tx, asset_id, "identity:avatar:<user_id>")
 tokuly_media::assets::detach_holder(&mut *tx, "notes:note:<id>")           // everything that holder held
 tokuly_media::assets::keep(&mut *tx, asset_id, "admin:case:<id>")           // kept for the record, shown to nobody
+tokuly_media::assets::withdraw(&mut tx, &["chat:message:<id>".into()])      // its content is over for good, its files are not yet
+tokuly_media::assets::hand_over(&mut tx, "engagement:report:<id>", "admin:case:<id>")
 tokuly_media::assets::is_attached(core, asset_id)
 ```
 
@@ -172,6 +174,21 @@ A holder is a free-form string, by convention `<domain>:<entity>:<id>`.
   it cannot be posted, sent, forwarded or set anywhere until it is decided. Every use of an upload goes through
   `attach`, so no domain asks for itself. What held it before keeps it. `keep` is for what shows it to nobody
   (evidence, a file that was replaced) and takes withheld ones too.
+
+### Withdrawn assets
+
+What a public URL serves is served to whoever has it. Content that is over for good while its files are still kept (a
+message that [disappeared](chat.md#behaviour) and can still be reported, or was) calls `withdraw` with its holder: that
+holder only *keeps* the files from then on (`media_asset_holders.keeps`, as evidence does), and once no other holder
+shows the asset it is withdrawn (`media_assets.withdrawn_at`).
+
+- Its objects are put away under `held/` like those of a [held](#screening) asset, so every URL stops answering; the
+  worker does it within seconds, the job `media.screening` within a minute if that failed.
+- It is not there for anyone, its owner and their export included (`ASSET_NOT_FOUND`), nothing can `attach` it, and it
+  never comes back. Processing that was under way stops and leaves nothing public.
+- Evidence can still `keep` it, and the moderators of its case open it as they open a held one.
+- When its last holder lets go the janitor deletes it at its next sweep, without the lifetime of an unused upload; one
+  that waits for its screening gets that first.
 
 ### Screening
 
@@ -387,14 +404,14 @@ None. The domains that own the content notify about it.
   the wrong bucket. Every worker also exports the age of the oldest waiting upload once a minute
   (`tokuly.media.screening.waiting_age`).
 - `media.janitor` (every five minutes, worker) — aborts stale uploads, removes
-  unheld failed assets, deletes unheld ready assets, purges objects of deleted
+  unheld failed assets, deletes unheld ready assets (withdrawn ones at once), purges objects of deleted
   assets, re-queues assets whose process died and drops expired budget rows,
   link-preview cache rows and cached preview pictures.
 
 ## Registrations
 
 - Object layout. Private bucket (presigned access only):
-  `originals/{asset_id}/…`, and `held/` with the renditions of held assets. Public media bucket: `img/`, `anim/`, `video/`
+  `originals/{asset_id}/…`, and `held/` with the renditions of held and withdrawn assets. Public media bucket: `img/`, `anim/`, `video/`
   (HLS ladder, storyboard, preview, clip), `audio/`, `file/` under
   `{asset_id}/`; other domains write a few objects of their own (subtitles
   under `subtitles/<video_id>/`, official stamp art under `stamps/official/`)

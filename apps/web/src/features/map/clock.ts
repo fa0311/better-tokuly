@@ -1,21 +1,5 @@
+import { serverNow } from "@tokuly/core/server/clock";
 import { useSyncExternalStore } from "react";
-
-/**
- * The server's clock, as far as this device can tell. Timers the server
- * runs (a ghost rule that ends at 18:00) must not end early or late because
- * a phone's clock is a few minutes off: every time the server says what time
- * it is, the difference is remembered and applied.
- */
-let offsetMs = 0;
-
-export function setServerTime(serverMs: number): void {
-  if (serverMs > 0) offsetMs = serverMs - Date.now();
-}
-
-/** Now, by the server's clock. */
-export function serverNow(): number {
-  return Date.now() + offsetMs;
-}
 
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;

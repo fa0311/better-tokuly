@@ -260,9 +260,9 @@ impl Chat {
             "INSERT INTO chat_messages AS x
                  (id, conversation_id, seq, sender_id, kind, client_id, text, mentions, mention_all, stamp_id, attachments,
                   location, link_url, link_preview, link_checked_at, reply_to_id, forwarded, forwarded_sender_id, system, call_id, pov_request_id,
-                  mls_epoch, mls_device_id, mls_ciphertext, mls_control)
+                  mls_epoch, mls_device_id, mls_ciphertext, mls_control, expires_at)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::jsonb IS NULL THEN NULL ELSE now() END,
-                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+                     $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, now() + make_interval(secs => $25))
              RETURNING {MSG}"
         )))
         .bind(message_id)
@@ -289,6 +289,7 @@ impl Chat {
         .bind(draft.mls.as_ref().map(|mls| mls.device_id))
         .bind(draft.mls.as_ref().map(|mls| mls.ciphertext.as_slice()))
         .bind(draft.mls.as_ref().is_some_and(|mls| mls.control))
+        .bind(self.life_of(conv, &draft))
         .fetch_one(&mut **tx)
         .await?;
 

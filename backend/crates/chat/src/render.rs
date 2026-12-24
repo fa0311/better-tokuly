@@ -132,7 +132,7 @@ impl Chat {
             HashMap::new()
         } else {
             sqlx::query_as::<_, MessageRow>(sqlx::AssertSqlSafe(format!(
-                "SELECT {MSG} FROM chat_messages x WHERE x.id = ANY($1)"
+                "SELECT {MSG} FROM chat_live_messages x WHERE x.id = ANY($1)"
             )))
             .bind(&reply_ids)
             .fetch_all(&core.db)
@@ -255,9 +255,11 @@ impl Chat {
                 sender: sender.into(),
                 kind: i32::from(row.kind).into(),
                 created_at: ts(row.created_at),
+                expires_at: opt_ts(row.expires_at),
                 ..Default::default()
             };
-            if row.is_deleted() {
+            // One that disappeared since it was read says nothing either.
+            if row.is_deleted() || row.is_expired() {
                 message.deleted = true;
                 messages.push(message);
                 continue;
@@ -306,6 +308,7 @@ impl Chat {
                         .notice
                         .map(|notice| LocalizedText { ja: notice.ja, en: notice.en, ..Default::default() })
                         .into(),
+                    disappear_after_seconds: system.disappear_after_seconds.unwrap_or_default(),
                     ..Default::default()
                 })
                 .into();
@@ -356,7 +359,7 @@ impl Chat {
         }
         // By the question, not `reply_message_id`: that is only stored once the answer is out.
         let askers: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT r.message_id, x.sender_id FROM chat_bot_replies r JOIN chat_messages x ON x.id = r.message_id
+            "SELECT r.message_id, x.sender_id FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id
              WHERE r.message_id = ANY($1) AND r.left_out AND x.sender_id IS NOT NULL",
         )
         .bind(answered.keys().copied().collect::<Vec<_>>())
@@ -378,7 +381,7 @@ fn reply_reference(
     let unavailable =
         pb::ReplyReference { message_id: message_id.to_string(), unavailable: true, ..Default::default() };
     let Some(answered) = answered else { return unavailable };
-    if answered.is_deleted() || !view.sees(answered.conversation_id, answered.seq) {
+    if answered.is_deleted() || answered.is_expired() || !view.sees(answered.conversation_id, answered.seq) {
         return pb::ReplyReference { seq: answered.seq, ..unavailable };
     }
     pb::ReplyReference {
@@ -388,6 +391,7 @@ fn reply_reference(
         kind: i32::from(answered.kind).into(),
         text: excerpt(&answered.text, content::REPLY_SNIPPET_CHARS),
         thumbnail_url: thumbnail_of(answered, stamps).unwrap_or_default(),
+        expires_at: opt_ts(answered.expires_at),
         ..Default::default()
     }
 }

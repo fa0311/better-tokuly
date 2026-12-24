@@ -164,7 +164,7 @@ pub(crate) async fn summary_in_tx(tx: &mut Transaction<'_, Postgres>, user_id: U
 }
 
 pub(crate) async fn find_message(core: &Core, message_id: Uuid) -> AppResult<Option<MessageRow>> {
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {MSG} FROM chat_messages x WHERE x.id = $1")))
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {MSG} FROM chat_live_messages x WHERE x.id = $1")))
         .bind(message_id)
         .fetch_optional(&core.db)
         .await?)

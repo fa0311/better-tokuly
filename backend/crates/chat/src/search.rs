@@ -98,7 +98,7 @@ struct Near {
     id: Option<Uuid>,
     seq: Option<i64>,
     created_at: Option<Time>,
-    /// When the newest message before them was sent.
+    /// When the message before them was sent; unknown when there is none, or it disappeared.
     rest_at: Option<Time>,
 }
 
@@ -141,7 +141,7 @@ impl Chat {
             "SELECT s.conversation_id, hit.id, hit.seq, hit.created_at, rest.created_at AS rest_at
              FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS s (conversation_id, after, before)
              LEFT JOIN LATERAL (
-                 SELECT x.id, x.seq, x.created_at FROM chat_messages x
+                 SELECT x.id, x.seq, x.created_at FROM chat_live_messages x
                  WHERE x.conversation_id = s.conversation_id
                    AND x.seq > s.after AND x.seq >= s.before - $6 AND x.seq < s.before
                    AND x.deleted_at IS NULL AND x.text <> '' AND x.text ILIKE $4
@@ -188,7 +188,7 @@ impl Chat {
              FROM unnest($1::uuid[], $2::bigint[], $3::bigint[]) AS s (conversation_id, after, before)
              CROSS JOIN LATERAL (
                  WITH near AS MATERIALIZED (
-                     SELECT x.id, x.seq, x.created_at FROM chat_messages x
+                     SELECT x.id, x.seq, x.created_at FROM chat_live_messages x
                      WHERE x.conversation_id = s.conversation_id
                        AND x.seq > s.after AND x.seq >= s.before - $7 AND x.seq < s.before
                        AND x.deleted_at IS NULL AND x.text <> '' AND x.text ILIKE $4
@@ -196,7 +196,7 @@ impl Chat {
                      ORDER BY x.seq DESC LIMIT $6
                  ), far AS (
                      SELECT k.id, k.seq, k.created_at FROM (
-                         SELECT x.id, x.seq, x.text, x.created_at FROM chat_messages x
+                         SELECT x.id, x.seq, x.text, x.created_at FROM chat_live_messages x
                          WHERE x.deleted_at IS NULL AND x.text <> '' AND x.conversation_id = s.conversation_id
                            AND chat_search_pairs(x.text, true) @> chat_search_pairs($8, char_length($8) = 1)
                            AND s.before - $7 - 1 > s.after AND (SELECT count(*) FROM near) < $6
@@ -263,7 +263,7 @@ impl Chat {
     async fn messages_of<'a>(&self, hits: impl Iterator<Item = &'a Hit>) -> AppResult<Vec<MessageRow>> {
         let ids: Vec<Uuid> = hits.map(|hit| hit.id).collect();
         let rows: Vec<MessageRow> =
-            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {MSG} FROM chat_messages x WHERE x.id = ANY($1)")))
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {MSG} FROM chat_live_messages x WHERE x.id = ANY($1)")))
                 .bind(&ids)
                 .fetch_all(&self.core.db)
                 .await?;
