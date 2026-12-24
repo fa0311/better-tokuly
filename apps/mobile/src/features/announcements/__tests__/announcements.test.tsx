@@ -4,8 +4,10 @@ import { admin, Code, ConnectError, create } from "@tokuly/api";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import { Room } from "#/lib/layout";
 import { screenFor } from "#/seams/links";
 import { testQueryClient } from "#/testing/query";
 import { AnnouncementScreen } from "../announcement-screen";
@@ -131,6 +133,30 @@ describe("the update log", () => {
       pathname: "/announcements/[announcementId]",
       params: { announcementId: "a2" },
     });
+  });
+
+  it("puts two beside each other where there is room, the last one alone over both", async () => {
+    const third = create(admin.AnnouncementSchema, { id: "a3", title: "三つめ" });
+    const fourth = create(admin.AnnouncementSchema, { id: "a4", title: "四つめ" });
+    // The gap a card leaves to the one beside it says on which side it stands.
+    const side = (id: string) => {
+      const cell = StyleSheet.flatten(screen.getByTestId(`announcement-${id}`).parent?.props.style);
+      return cell?.paddingRight ? "left" : cell?.paddingLeft ? "right" : "whole";
+    };
+    const sides = async (width: number) => {
+      serviceOf({ announcements: [pinned, update, third, fourth] });
+      await show(
+        <Room width={width}>
+          <AnnouncementsScreen />
+        </Room>,
+      );
+      await screen.findByText("四つめ");
+      const seen = ["a1", "a2", "a3", "a4"].map(side);
+      await screen.unmount();
+      return seen;
+    };
+    expect(await sides(639)).toEqual(["whole", "whole", "whole", "whole"]);
+    expect(await sides(673)).toEqual(["whole", "left", "right", "whole"]);
   });
 
   it("asks for the category of the route, and says when it has nothing", async () => {
