@@ -6,6 +6,7 @@ import {
   SafeAreaInsetsContext,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { Room } from "#/lib/layout";
 import { ModalSheetHost } from "./sheet";
 import { WindowToaster } from "./toast";
 
@@ -47,7 +48,10 @@ export function FullScreenModal({
         // A modal is a window of its own: its gestures need their own root.
         <GestureHandlerRootView style={{ flex: 1 }}>
           <SafeAreaInsetsContext.Provider value={insets}>
-            <ModalSheetHost>{children}</ModalSheetHost>
+            {/* It has the whole window, whatever column what opened it stands in. */}
+            <Room width={null}>
+              <ModalSheetHost>{children}</ModalSheetHost>
+            </Room>
           </SafeAreaInsetsContext.Provider>
           <WindowToaster shown={visible} inSheet={false} />
         </GestureHandlerRootView>

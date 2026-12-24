@@ -17,6 +17,7 @@ import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { WindowToaster } from "#/components/toast";
 import i18n from "#/lib/i18n";
+import { sheetHeight, useLayout } from "#/lib/layout";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
 import { useAttention } from "#/lib/use-attention";
@@ -143,6 +144,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
   ) {
     const theme = useTheme();
     const { height } = useWindowDimensions();
+    const { fold } = useLayout();
     const keyboard = useKeyboardHeight();
     const [typed] = useState<TypedTexts>(() => new Map());
     /** Closed over words not sent: the question is on screen instead. */
@@ -213,7 +215,7 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
         <View
           testID={testID}
           className="bg-surface px-2 pb-3"
-          style={[theme.variables, { maxHeight: (height - keyboard) * 0.85 }]}
+          style={[theme.variables, { maxHeight: sheetHeight(height, keyboard, fold) }]}
         >
           <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
           <WindowToaster shown={shown} />

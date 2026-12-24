@@ -9,6 +9,7 @@ import { testQueryClient } from "#/testing/query";
 import { ChatListScreen } from "../chat-list-screen";
 import { showMessage } from "../data";
 import { useJump } from "../jump";
+import { forgetListView } from "../list-view";
 
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
@@ -59,6 +60,7 @@ beforeEach(() => {
   conversations = [];
   found = create(chat.SearchAllMessagesResponseSchema);
   useJump.getState().done();
+  forgetListView();
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listConversations: async ({ filter }: { filter: chat.ConversationFilter }) =>

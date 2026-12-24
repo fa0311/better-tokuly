@@ -25,7 +25,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -35,7 +35,7 @@ import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
-import { pictureUrl } from "#/lib/picture";
+import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
 import { CaptionsButton, useCaptions, useStreams } from "../captions";
@@ -273,17 +273,17 @@ function PartyPlayer({
   onPickNext(): void;
 }) {
   const { t } = useTranslation("video");
-  const { width } = useWindowDimensions();
   const summary = item.summary;
   const duration = summary?.durationSeconds ?? 0;
   const uri = useStreams(item);
-  const poster = pictureUrl(item.playback?.poster ?? summary?.thumbnail, width);
+  // Always the same address: a player given another starts over, for the whole party.
+  const artwork = pictureUrl(item.playback?.poster ?? summary?.thumbnail, ARTWORK);
   const player = useVideoPlayer(
     uri
       ? {
           uri,
           ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
-          metadata: { title: summary?.title, artist: summary?.channel?.name, artwork: poster },
+          metadata: { title: summary?.title, artist: summary?.channel?.name, artwork },
         }
       : null,
     (created) => {

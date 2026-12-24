@@ -13,6 +13,7 @@ import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
+import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useOwnPicture } from "#/lib/withheld";
@@ -144,7 +145,6 @@ export function PhotoViewer({
 }) {
   const { t } = useTranslation("notes");
   const insets = useScreenInsets();
-  const window = useWindowDimensions();
   const [at, setAt] = useState(index ?? 0);
   const [shownFor, setShownFor] = useState(index);
   if (index !== shownFor) {
@@ -172,12 +172,7 @@ export function PhotoViewer({
             if (released && translateY > PULL_TO_CLOSE) scheduleOnRN(onClose);
           }}
           renderItem={(attachment) => (
-            <ViewerPhoto
-              attachment={attachment}
-              mine={mine}
-              memoryOnly={memoryOnly}
-              window={window}
-            />
+            <ViewerPhoto attachment={attachment} mine={mine} memoryOnly={memoryOnly} />
           )}
         />
         <ViewerControls shown={attachments[at]} said={said(at)} note={note} onClose={onClose} />
@@ -210,13 +205,13 @@ function ViewerPhoto({
   attachment,
   mine,
   memoryOnly,
-  window,
 }: {
   attachment: media.Attachment;
   mine: boolean;
   memoryOnly: boolean;
-  window: { width: number; height: number };
 }) {
+  const { height } = useWindowDimensions();
+  const window = { width: useLayout().width, height };
   const stored = attachment.image;
   const [ratio, setRatio] = useState(
     stored && stored.width > 0 && stored.height > 0 ? stored.width / stored.height : undefined,

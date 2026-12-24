@@ -3,6 +3,10 @@
 delete (Intl as { Segmenter?: unknown }).Segmenter;
 require("#/lib/intl");
 
+// Screens are drawn on a phone, unless a test makes the window another; the preset's is a tablet's.
+const phone = { width: 411, height: 914, scale: 2.625, fontScale: 1 };
+require("react-native").Dimensions.set({ window: phone, screen: phone });
+
 // The refs of views are nodes with the DOM's own order and boxes; the preset's stand-ins have
 // neither. Their order is the one they are drawn in; nothing is laid out, so every box is empty.
 interface Drawn {

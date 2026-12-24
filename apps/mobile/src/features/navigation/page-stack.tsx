@@ -9,8 +9,9 @@ import { AboveTabBar } from "#/components/tab-bar";
 import { navLabelOf } from "#/features/navigation/destinations";
 import { SectionFrame } from "#/features/navigation/section-switcher";
 import { usePagesOnTheirOwn } from "#/features/navigation/tabs-under";
+import { Column, usePanes } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
-import { coversTabBar, SCREENS } from "#/seams/screens";
+import { coversTabBar, SCREENS, widthOf } from "#/seams/screens";
 
 /**
  * One of the two stacks of the signed-in app, over the route `first`: the screens that cover the
@@ -25,6 +26,7 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
   const { t } = useTranslation();
   const { colors } = useTheme();
   const ownStack = usePagesOnTheirOwn();
+  const panes = usePanes();
   return (
     <Stack
       screenOptions={({ route }) => ({
@@ -40,9 +42,18 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
       })}
       screenLayout={({ route, options, children }) => {
         if (route.name === first) return children;
+        const width = widthOf(SCREENS.find((screen) => screen.name === route.name));
         if (options.presentation && options.presentation !== "card")
-          return <ModalScreen>{children}</ModalScreen>;
-        const page = <SectionFrame route={route.name}>{children}</SectionFrame>;
+          return (
+            <ModalScreen>
+              <Column width={width}>{children}</Column>
+            </ModalScreen>
+          );
+        const page = (
+          <Column width={width}>
+            <SectionFrame route={route.name}>{children}</SectionFrame>
+          </Column>
+        );
         if (covering) return page;
         return <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>;
       }}
@@ -52,7 +63,11 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
         // A destination of the navigation is titled by the navigation: the word its hub
         // entry and its section's pill show, the same as on the web.
         const label = navLabelOf(screen.name);
-        const options = { ...screen.options?.(), ...(label ? { title: t(label) } : {}) };
+        const options = {
+          ...screen.options?.(),
+          ...(label ? { title: t(label) } : {}),
+          ...(screen.beside && panes ? { animation: "none" as const } : {}),
+        };
         return <Stack.Screen key={screen.name} name={screen.name} options={options} />;
       })}
     </Stack>

@@ -25,6 +25,7 @@ import { messageClient } from "./data";
 import { Heading } from "./heading";
 import { useOpenAtMessage } from "./jump";
 import { MessageResult } from "./message-result";
+import { useGoToChat } from "./open-beside";
 import { useOpenDirect } from "./open-direct";
 import { titleOf } from "./text";
 
@@ -101,7 +102,7 @@ export function SearchItemRow({
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const open = useOpenAtMessage();
-  const direct = useOpenDirect((id) => router.push({ pathname: "/chat/[id]", params: { id } }));
+  const direct = useOpenDirect(useGoToChat());
   switch (item.type) {
     case "heading":
       return <Heading>{t(`list.${item.of}`)}</Heading>;

@@ -46,6 +46,7 @@ import { PlaceBubble } from "#/features/places/parts";
 import { nearParam } from "#/features/search/data";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
+import { sideOf, useLayout } from "#/lib/layout";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
 import { SafetyPanel } from "./alerts";
@@ -96,6 +97,8 @@ const HUD_TOP = 12;
 const SHEET_GAP = 8;
 /** Around a pin beside a sheet: the red of an SOS reaches out over the face. */
 const PIN_GAP = 8;
+/** The card on a window wider than a phone: beside the map's middle, not over it, as on the web. */
+const SIDE_SHEET = 400;
 /** A sheet keeps this much where a small screen has no room for both it and the pin. */
 const MIN_SHEET = 240;
 
@@ -277,23 +280,38 @@ export function MapScreen() {
     top: insets.top + HUD_TOP + titleTop + sosLineEnd + PIN_GAP + pinHeight,
     bottom: overlayBottom + SHEET_GAP + PIN_GAP,
   };
-  const sheetMax = Math.min(480, mapSize.height * 0.52 || 400);
-  const pinSheetMax = Math.min(
-    sheetMax,
-    Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom),
+  // On a wide window the card stands at the left, up to the title: what it is about is beside it.
+  const { widthClass, width, fold } = useLayout();
+  const side = sideOf(width, fold);
+  const aside = widthClass !== "compact";
+  const asideWidth = Math.min(SIDE_SHEET, side.width - 16);
+  const asideMax = Math.min(
+    640,
+    Math.max(MIN_SHEET, mapSize.height - pinRoom.top + pinHeight - pinRoom.bottom),
   );
+  // With the phone half open like a laptop a card stays on the half that lies down.
+  const underFold =
+    fold?.runs === "across"
+      ? Math.max(0, mapSize.height - fold.end - pinRoom.bottom)
+      : Number.POSITIVE_INFINITY;
+  const sheetMax = Math.min(
+    aside ? asideMax : Math.min(480, mapSize.height * 0.52 || 400),
+    underFold,
+  );
+  const pinSheetMax = aside
+    ? sheetMax
+    : Math.min(sheetMax, Math.max(MIN_SHEET, mapSize.height - pinRoom.top - pinRoom.bottom));
+  /** What a card about a pin takes from the map around it. */
+  const cardRoom = aside
+    ? { top: 0, right: 0, bottom: 0, left: side.left + insets.left + 8 + asideWidth }
+    : { top: pinRoom.top, right: 0, bottom: pinRoom.bottom + pinSheetMax, left: 0 };
   const focus = (lng: number, lat: number, withSheet = false) => {
     if (!mapLoaded.current) sentTo.current = [lng, lat, withSheet];
     camera.current?.easeTo({
       center: [lng, lat],
       zoom: 15,
       duration: 600,
-      padding: {
-        top: withSheet ? pinRoom.top : 0,
-        right: 0,
-        bottom: withSheet ? pinRoom.bottom + pinSheetMax : 0,
-        left: 0,
-      },
+      padding: withSheet ? cardRoom : { top: 0, right: 0, bottom: 0, left: 0 },
     });
   };
   const openFriend = (
@@ -354,8 +372,8 @@ export function MapScreen() {
       padding: {
         top: pinRoom.top,
         right: insets.right + 80,
-        bottom: pinRoom.bottom + pinSheetMax,
-        left: 48,
+        bottom: aside ? pinRoom.bottom : cardRoom.bottom,
+        left: cardRoom.left + 48,
       },
       duration: 600,
     });
@@ -643,7 +661,12 @@ export function MapScreen() {
       <View
         pointerEvents="box-none"
         className="absolute items-stretch gap-2"
-        style={{ top: insets.top + HUD_TOP, left: insets.left, right: insets.right + 64 }}
+        style={{
+          top: insets.top + HUD_TOP,
+          left: insets.left,
+          // The buttons are on the other side of an upright fold: this column ends before it.
+          right: fold?.runs === "down" ? width - fold.start + 8 : insets.right + 64,
+        }}
       >
         {/* The app's one search field, in the web's place: it also finds the places around here. */}
         <Pressable
@@ -674,9 +697,10 @@ export function MapScreen() {
             onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, theirs)}
             onLayout={({ nativeEvent: { layout } }) => setSosLineEnd(layout.y + layout.height)}
           />
-          {/* With a card about a pin open, what is under the SOS line gives the pin its place. */}
-          {!(panel && WITH_PIN.has(panel.kind)) && (
-            <>
+          {/* With a card about a pin open, what is under the SOS line gives the pin its place; with
+              any card beside the map, the card its own. */}
+          {!(panel && (aside || WITH_PIN.has(panel.kind))) && (
+            <View pointerEvents="box-none" className="max-w-[420px] gap-2">
               {ghostChip && (
                 <StatusPill
                   testID="ghost-status"
@@ -697,7 +721,7 @@ export function MapScreen() {
                 />
               )}
               <SharingStatus undelivered onPress={() => setPanel({ kind: "sharing" })} />
-            </>
+            </View>
           )}
         </View>
       </View>
@@ -785,8 +809,8 @@ export function MapScreen() {
             className="shrink"
             style={{
               paddingBottom: SHEET_GAP,
-              marginLeft: insets.left + 8,
-              marginRight: insets.right + 8,
+              marginLeft: (aside ? side.left : 0) + insets.left + 8,
+              ...(aside ? { width: asideWidth } : { marginRight: insets.right + 8 }),
             }}
           >
             <Sheet

@@ -17,14 +17,7 @@ import { router } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
@@ -40,7 +33,8 @@ import {
 } from "#/features/engagement/content-actions";
 import { webScreenHref } from "#/features/web/handoff";
 import { webLink } from "#/lib/config";
-import { pictureUrl } from "#/lib/picture";
+import { useLayout } from "#/lib/layout";
+import { ARTWORK, pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
@@ -105,7 +99,7 @@ function Watch({
 }) {
   const { t } = useTranslation("video");
   const queryClient = useQueryClient();
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
   const summary = item.summary as video.VideoSummary;
   const channel = summary.channel;
   const isOwner = item.viewer?.isOwner ?? false;
@@ -131,13 +125,15 @@ function Watch({
   const playable = Boolean(item.playback) && !checking;
   const streams = useStreams(item);
   const uri = playable ? streams : undefined;
-  const poster = pictureUrl(item.playback?.poster ?? summary.thumbnail, width);
+  const picture = item.playback?.poster ?? summary.thumbnail;
+  const poster = pictureUrl(picture, width);
+  const artwork = pictureUrl(picture, ARTWORK);
   const player = useVideoPlayer(
     uri
       ? {
           uri,
           ...(item.playback?.hlsUrl ? { contentType: "hls" as const } : {}),
-          metadata: { title: summary.title, artist: channel?.name, artwork: poster },
+          metadata: { title: summary.title, artist: channel?.name, artwork },
         }
       : null,
     (created) => {
@@ -153,7 +149,7 @@ function Watch({
     },
   );
   useRenditionLimit(player, item.playback);
-  const picture = usePlaybackReport({
+  const report = usePlaybackReport({
     videoId: playable ? summary.id : undefined,
     player,
     source,
@@ -207,7 +203,7 @@ function Watch({
             fullscreenOptions={{ enable: true }}
             allowsPictureInPicture
             startsPictureInPictureAutomatically
-            {...picture}
+            {...report}
           />
         ) : (
           <Blocked item={item} poster={poster} checking={checking} />

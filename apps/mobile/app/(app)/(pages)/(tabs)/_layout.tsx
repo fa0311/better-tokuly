@@ -2,6 +2,7 @@ import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { HeaderTitle } from "#/components/offline-note";
 import { AboveTabBar } from "#/components/tab-bar";
+import { Column } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { tabLogListeners } from "#/lib/touch-log";
 import { TABS } from "#/seams/tabs";
@@ -29,14 +30,16 @@ export default function TabsLayout() {
         headerTitle: ({ children }) => <HeaderTitle>{children}</HeaderTitle>,
         sceneStyle: { backgroundColor: colors.bg },
       }}
-      screenLayout={({ route, options, children }) =>
+      screenLayout={({ route, options, children }) => {
+        const width = TABS.find((tab) => tab.name === route.name)?.width ?? "narrow";
+        const page = <Column width={width}>{children}</Column>;
         // The map fills the screen, and the bar floats over it.
-        route.name === "map" ? (
-          children
+        return route.name === "map" ? (
+          page
         ) : (
-          <AboveTabBar underHeader={options.headerShown !== false}>{children}</AboveTabBar>
-        )
-      }
+          <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
+        );
+      }}
     >
       {TABS.map((tab) => (
         <Tabs.Screen

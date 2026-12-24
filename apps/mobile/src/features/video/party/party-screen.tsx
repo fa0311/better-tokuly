@@ -5,11 +5,12 @@ import { router, Stack } from "expo-router";
 import { PartyPopper, Play, Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { notThere } from "#/lib/errors";
+import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { alertError } from "../data";
 import { Thumbnail } from "../video-card";
@@ -139,7 +140,7 @@ function PartyPreviewCard({
 }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
   const party = preview.party;
   const inner = Math.min(width - 32, 448) - 40;
   return (

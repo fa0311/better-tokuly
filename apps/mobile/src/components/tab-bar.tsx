@@ -12,6 +12,7 @@ import { CreateButton } from "#/features/create/create-button";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { openTab, useMarkedTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
+import { sideOf, useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { logTab } from "#/lib/touch-log";
 import { useBadges } from "#/seams/badges";
@@ -29,7 +30,9 @@ const badgeText = (count = 0) => (count > 0 ? (count > 99 ? "99+" : String(count
  * pages (`app/(app)/(pages)/_layout.tsx`), so it stays where it is while pages come and go under
  * it, and the keyboard covers it like the rest of the page's foot. The item one came from is
  * marked. The map shows around it; every other page ends above it (`AboveTabBar`). The
- * create button stands beside the pill, in one spot on every page.
+ * create button stands beside the pill, in one spot on every page. It is the same bar on a wide
+ * window: the navigator's own rail belongs to the tabs alone, and would go with every page opened
+ * from them.
  */
 export function TabBar() {
   const { t } = useTranslation();
@@ -39,14 +42,17 @@ export function TabBar() {
   const badges = useBadges();
   const marked = useMarkedTab();
   const [pressed, setPressed] = useState<string>();
+  const { width, fold } = useLayout();
+  const side = sideOf(width, fold);
   return (
     <View
       testID="tab-bar"
       pointerEvents="box-none"
       style={{
         position: "absolute",
-        left: 0,
-        right: 0,
+        // In the middle of the window; of one side of it while a fold would run through the pill.
+        left: side.left,
+        right: width - side.left - side.width,
         bottom: 0,
         flexDirection: "row",
         alignItems: "center",

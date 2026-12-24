@@ -21,13 +21,15 @@ import {
 } from "react-native";
 import { EmptyState, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
+import { tilesAcross, useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { useCatalog } from "./catalog";
 import { NS, recordEmojiUse, useDeck, useRecentEmoji } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { useUnicodeTable } from "./unicode";
 
-const COLUMNS = 7;
+/** Seven in a row on a phone. */
+const TILES = { phone: 7, tile: 60 };
 /** The rail's first tab: the deck and the ones used last. */
 const HOME = "home";
 /** Recently used ones shown under the deck, as on the web. */
@@ -99,17 +101,17 @@ interface Section {
   emojis: EmojiChoice[];
 }
 
-const rows = (section: string, emojis: EmojiChoice[]): Line[] =>
-  Array.from({ length: Math.ceil(emojis.length / COLUMNS) }, (_, index) => ({
+const rows = (section: string, emojis: EmojiChoice[], columns: number): Line[] =>
+  Array.from({ length: Math.ceil(emojis.length / columns) }, (_, index) => ({
     key: `${section}:${index}`,
     section,
-    emojis: emojis.slice(index * COLUMNS, index * COLUMNS + COLUMNS),
+    emojis: emojis.slice(index * columns, index * columns + columns),
   }));
 
-const linesOf = (sections: Section[]): Line[] =>
+const linesOf = (sections: Section[], columns: number): Line[] =>
   sections.flatMap((section) => [
     { key: `${section.key}:title`, title: section.title, section: section.key },
-    ...rows(section.key, section.emojis),
+    ...rows(section.key, section.emojis, columns),
   ]);
 
 /**
@@ -137,8 +139,9 @@ export function EmojiPanel({
   const [query, setQuery] = useState("");
   const [held, setHeld] = useState<EmojiChoice | null>(null);
   const [tab, setTab] = useState(HOME);
-  const { width } = useWindowDimensions();
-  const cell = Math.floor((width - 24) / COLUMNS);
+  const { width } = useLayout();
+  const columns = tilesAcross(width - 24, TILES);
+  const cell = Math.floor((width - 24) / columns);
   const { custom, hideSensitive, only } = offer;
   const withUnicode = offer.unicode !== false;
 
@@ -227,8 +230,12 @@ export function EmojiPanel({
   const searching = query.trim() !== "" || only !== undefined;
   const shownTab = rail.some((section) => section.tab === tab) ? tab : (rail[0]?.tab ?? "");
   const lines = useMemo(
-    () => linesOf(searching ? sections : sections.filter((section) => section.tab === shownTab)),
-    [sections, searching, shownTab],
+    () =>
+      linesOf(
+        searching ? sections : sections.filter((section) => section.tab === shownTab),
+        columns,
+      ),
+    [sections, searching, shownTab, columns],
   );
   const lit = useMemo(() => new Set(selected), [selected]);
   const loading =

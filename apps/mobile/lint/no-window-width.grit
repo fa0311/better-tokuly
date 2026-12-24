@@ -1,0 +1,13 @@
+// How wide the window is, and how much of it a component has, is `useLayout` of `#/lib/layout`: the
+// width classes, the column, pane or sheet one is in, the fold (docs/develop/ui.md, "Wide windows").
+// A window's width read in a screen is wrong as soon as the screen stands in a column, beside a list
+// or in a sheet, and a number compared with it is a layout rule of its own.
+language js
+
+or {
+  `Dimensions.get($_)`,
+  `useWindowDimensions().width`,
+  `const $names = useWindowDimensions()` where { $names <: r"\{[^}]*width[^}]*\}" }
+} as $read where {
+  register_diagnostic(span=$read, message="Read the width from `useLayout()` of `#/lib/layout`: it is the column's, pane's or sheet's the component is in, and names the window's width class.", severity="error")
+}

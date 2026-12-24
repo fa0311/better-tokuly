@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { routeFor, SIGNED_OUT_HOME, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
+import { Column } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 
 export const unstable_settings = { anchor: SIGNED_OUT_HOME.slice(1) };
@@ -31,6 +32,7 @@ function AuthStack() {
   const { colors } = useTheme();
   return (
     <Stack
+      screenLayout={({ children }) => <Column width="narrow">{children}</Column>}
       screenOptions={{
         headerTintColor: colors.ink,
         headerStyle: { backgroundColor: colors.bg },

@@ -16,7 +16,7 @@ import { router, Stack } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Linking, Pressable, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { UserName } from "#/components/identity";
@@ -29,7 +29,8 @@ import { ClipStrip } from "#/features/live/clips";
 import { useChannelStreams } from "#/features/live/data";
 import { StreamCard } from "#/features/live/parts";
 import { listQuery } from "#/features/shorts/data";
-import { ShortTile, watch } from "#/features/shorts/grid";
+import { ShortTile, useShortTiles, watch } from "#/features/shorts/grid";
+import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
@@ -55,9 +56,6 @@ const SHORT_SORTS = [
   { sort: ChannelShortSort.POPULAR, key: "popular" },
 ] as const;
 
-/** Shorts are tiles, three to a row. */
-const SHORTS_PER_ROW = 3;
-
 type Row =
   | { kind: "video"; video: video.VideoSummary }
   | { kind: "shorts"; shorts: shorts.Short[] }
@@ -75,7 +73,8 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
   const { t, i18n } = useTranslation("video");
   const { t: tLive } = useTranslation("live");
   const { t: tShorts } = useTranslation("shorts");
-  const { width } = useWindowDimensions();
+  const { width } = useLayout();
+  const { columns } = useShortTiles();
   const page = useChannelPage(handle);
   const channel = page.data?.channel;
   const summary = channel?.summary;
@@ -122,6 +121,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
       : tab === "shorts"
         ? chunk(
             channelShorts.data?.pages.flatMap((p) => p.entries.map((entry) => entry.short)) ?? [],
+            columns,
           ).map((row) => ({ kind: "shorts", shorts: row }))
         : tab === "live"
           ? channelStreamOrder(streams.data?.pages.flatMap((p) => p.streams) ?? []).map(
@@ -319,10 +319,9 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
 }
 
 /** The shorts in rows of tiles. */
-function chunk(list: shorts.Short[]): shorts.Short[][] {
+function chunk(list: shorts.Short[], size: number): shorts.Short[][] {
   const rows: shorts.Short[][] = [];
-  for (let at = 0; at < list.length; at += SHORTS_PER_ROW)
-    rows.push(list.slice(at, at + SHORTS_PER_ROW));
+  for (let at = 0; at < list.length; at += size) rows.push(list.slice(at, at + size));
   return rows;
 }
 
