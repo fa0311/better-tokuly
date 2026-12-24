@@ -116,17 +116,18 @@ impl Geo {
         });
 
         let geo = self.clone();
-        // Again after success: an SOS ends once. It ends before the people it
-        // alerted are told: of a run that dies in between they hear nothing,
-        // and see it over when they next open the map.
+        // Again after success: an SOS ends once, in the transaction that
+        // requests the notifications of the people it alerted. Open apps are
+        // told after it: a run that dies in between leaves them to the notification.
         self.core.jobs.every(Sos, Schedule::EverySeconds(15), move || {
             let geo = geo.clone();
             async move { geo.expire_sos().await.map(drop) }
         });
 
         let geo = self.clone();
-        // Again after success: what has ended is not due. Those who watch are
-        // told after it ended, as with an SOS.
+        // Again after success: what has ended is not due. Open apps are told
+        // after it ended: a run that dies in between leaves them as they were
+        // until they next ask.
         self.core.jobs.every(Sweep, Schedule::EverySeconds(15), move || {
             let geo = geo.clone();
             async move { geo.sweep().await }

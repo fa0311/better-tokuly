@@ -8,7 +8,7 @@
 //! | `chat.bot_reply` job (Tokuly Bot's answers) | — |
 //! | job `chat.ringing`: ends the ringing of a call nobody answered | when its ringing time is up |
 //! | job `chat.presence`: co-presence of members who went away silently | 10 s |
-//! | job `chat.calls`: reconciliation of live calls with LiveKit | 30 s |
+//! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
 //! | job `chat.links`: link previews whose job was lost | 5 min |
 //! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions | 1 h |
@@ -40,7 +40,8 @@ impl Kind for Presence {
     const KIND: JobKind = JobKind::worker("chat.presence");
 }
 
-/// Compares live calls with LiveKit ([`Chat::reconcile_calls`]), every 30 seconds.
+/// Ends ringing that no `chat.ringing` ended ([`Chat::expire_ringing_calls`]) and
+/// compares live calls with LiveKit ([`Chat::reconcile_calls`]), every 30 seconds.
 struct Calls;
 
 impl Kind for Calls {
@@ -124,7 +125,7 @@ impl Chat {
         // Again after success: nobody is being rung any more.
         self.core.jobs.serve(Ringing, ServeOptions::default(), move |job: RingingJob| {
             let chat = chat.clone();
-            async move { chat.end_ringing(job.call_id).await }
+            async move { chat.end_ringing(job.call_id).await.map(drop) }
         });
 
         let chat = self.clone();
@@ -137,10 +138,15 @@ impl Chat {
         });
 
         let chat = self.clone();
-        // Again after success: LiveKit and the rows agree.
+        // Again after success: nothing rings past its time, LiveKit and the rows agree.
         self.core.jobs.every(Calls, Schedule::EverySeconds(30), move || {
             let chat = chat.clone();
-            async move { chat.reconcile_calls().await.map(drop) }
+            async move {
+                // Neither waits for the other to work.
+                let rang = chat.expire_ringing_calls().await;
+                let reconciled = chat.reconcile_calls().await;
+                rang.and(reconciled).map(drop)
+            }
         });
 
         let chat = self.clone();

@@ -4,6 +4,7 @@ use crate::common;
 use chrono::Utc;
 use common::*;
 use tokuly_core::time::from_ts;
+use tokuly_geo::GeoConfig;
 use tokuly_proto::{
     common::Visibility,
     geo::{create_place_alert_request::Where, geo_event::Event as Push, *},
@@ -503,7 +504,8 @@ async fn sos_requests_are_validated_and_unresolved_ones_end_by_themselves() {
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    assert!(ctx.geo.expire_sos().await.unwrap() >= 1);
+    // (The job of a test beside this one may have ended it first.)
+    ctx.geo.expire_sos().await.unwrap();
     assert!(active_sos(&ctx, &aoi).await.mine.as_option().is_none() && active_sos(&ctx, &ren).await.friends.is_empty());
 
     // A former friend is taken off an active SOS.
@@ -522,4 +524,57 @@ async fn sos_requests_are_validated_and_unresolved_ones_end_by_themselves() {
         .await
         .unwrap_err();
     assert_eq!(anonymous.reason, "SIGN_IN_REQUIRED");
+}
+
+#[tokio::test]
+async fn an_overlong_sos_ends_only_together_with_its_notifications_and_holds_up_no_other() {
+    // Shorter than the default, so that no other test's pass ends these.
+    let ctx = start_with(GeoConfig { sos_max_hours: 2, ..GeoConfig::default() }).await;
+    let db = &ctx.app.core.db;
+    let (aoi, mio, ren) = (ctx.app.user("aoi").await, ctx.app.user("mio").await, ctx.app.user("ren").await);
+    let mut alarms = Vec::new();
+    // Aoi's is the older one, so it is ended first.
+    for (sender, hours) in [(&aoi, 5), (&mio, 3)] {
+        ctx.befriend(sender, &ren).await;
+        let response: TriggerSosResponse =
+            ctx.safety("TriggerSos", sender, &TriggerSosRequest::default()).await.unwrap();
+        let id = Uuid::parse_str(&response.sos.into_option().unwrap().id).unwrap();
+        sqlx::query("UPDATE geo_sos SET started_at = now() - make_interval(hours => $2) WHERE id = $1")
+            .bind(id)
+            .bind(hours)
+            .execute(db)
+            .await
+            .unwrap();
+        alarms.push(id);
+    }
+    let resolved = async |id: Uuid| {
+        sqlx::query_scalar::<_, bool>("SELECT resolved_at IS NOT NULL FROM geo_sos WHERE id = $1")
+            .bind(id)
+            .fetch_one(db)
+            .await
+            .unwrap()
+    };
+    let told = async |sender: &TestUser| {
+        let over = ctx.notifications_for(ren.id, "geo.sos_resolved").await;
+        over.iter().filter(|event| event.actor_id == Some(sender.id)).count()
+    };
+
+    // Nobody can be told about Aoi's.
+    let refuse = format!(
+        "CREATE FUNCTION refuse_aoi() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+         CREATE TRIGGER refuse_aoi BEFORE INSERT ON outbox FOR EACH ROW
+         WHEN (NEW.topic = 'notify.requested' AND NEW.actor_id = '{}') EXECUTE FUNCTION refuse_aoi()",
+        aoi.id
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(refuse)).execute(db).await.unwrap();
+    assert!(ctx.geo.expire_sos().await.is_err(), "the failure is seen");
+    assert_eq!((resolved(alarms[1]).await, told(&mio).await), (true, 1), "the other one ended");
+    assert_eq!((resolved(alarms[0]).await, told(&aoi).await), (false, 0), "not over while nobody can be told");
+
+    // The next pass ends it, and tells once.
+    sqlx::raw_sql("DROP TRIGGER refuse_aoi ON outbox; DROP FUNCTION refuse_aoi()").execute(db).await.unwrap();
+    ctx.geo.expire_sos().await.unwrap();
+    ctx.geo.expire_sos().await.unwrap();
+    assert_eq!((resolved(alarms[0]).await, told(&aoi).await), (true, 1));
+    assert_eq!(told(&mio).await, 1);
 }

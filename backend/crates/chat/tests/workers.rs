@@ -91,6 +91,25 @@ async fn the_workers_pick_up_signals_jobs_and_events() {
     let late = chrono::Utc::now().timestamp() - started.call.ring_expires_at.seconds;
     assert!(late <= 3, "{late} s late");
 
+    // A call the release before started has no such job: `chat.calls` ends it.
+    let started: StartCallResponse = ctx.call("Call", "StartCall", &taro, &request).await.unwrap();
+    sqlx::query("DELETE FROM graphile_worker._private_jobs WHERE key = 'chat.ringing:' || $1")
+        .bind(&started.call.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE chat_calls SET ring_expires_at = now() - interval '1 second' WHERE id = $1::uuid")
+        .bind(&started.call.id)
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    ctx.app.tick("chat.calls").await;
+    wait_for(&mut hanako_events, "end of the ringing without its job", |event| {
+        matches!(event, Push::Call(changed) if changed.call.id == started.call.id
+            && changed.call.end_reason == CallEndReason::CALL_END_REASON_MISSED)
+    })
+    .await;
+
     // An event of another domain, as the outbox relay publishes it.
     ctx.block(&hanako, &taro).await;
     let blocked = Event {

@@ -13,9 +13,9 @@
 //!   missed but may still join while the call lasts.
 //!
 //! Two jobs keep calls honest: [`Ringing`], queued with the call for when its
-//! ringing time is up ([`Chat::expire_ringing_calls`]), and every 30 seconds
-//! [`Chat::reconcile_calls`] (participants who vanished from LiveKit without
-//! hanging up).
+//! ringing time is up, and every 30 seconds `chat.calls`: calls that ring
+//! although their time is up ([`Chat::expire_ringing_calls`]) and participants
+//! who vanished from LiveKit without hanging up ([`Chat::reconcile_calls`]).
 use std::{collections::HashSet, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -874,8 +874,10 @@ impl Chat {
 
     /// Stops the ringing of calls whose ringing time is up: an unanswered
     /// direct call ends as missed; in a group the members who did not
-    /// answer are marked missed and the call goes on. Returns how many
-    /// calls were touched.
+    /// answer are marked missed and the call goes on. Each call has its own
+    /// job for that ([`Ringing`]); this finds those that have none (started by
+    /// the release before) or whose job was given up on. One that fails keeps
+    /// no other from ending. Returns how many calls were touched.
     pub async fn expire_ringing_calls(&self) -> AppResult<usize> {
         let due: Vec<Uuid> = sqlx::query_scalar(
             "SELECT k.id FROM chat_calls k
@@ -888,39 +890,40 @@ impl Chat {
         .fetch_all(&self.core.db)
         .await?;
         let mut touched = 0;
+        let mut failed = Ok(());
         for call_id in due {
-            let mut tx = self.core.db.begin().await?;
-            let call = lock_call(&mut tx, call_id).await?;
-            if !call.is_live() || call.ring_expires_at > now() {
-                continue;
+            match self.end_ringing(call_id).await {
+                Ok(ended) => touched += usize::from(ended),
+                Err(e) => {
+                    tracing::warn!(%call_id, error = %e, "ending the ringing of a call failed");
+                    failed = failed.and(Err(e));
+                }
             }
-            if self.mark_missed(&mut tx, &call).await? == 0 {
-                continue;
-            }
-            let change = self.settle_call(&mut tx, call).await?;
-            tx.commit().await?;
-            self.after_call_change(&change).await;
-            touched += 1;
         }
-        Ok(touched)
+        failed.map(|()| touched)
     }
 
-    /// The ringing time of a call is up: the handler of [`Ringing`].
-    pub(crate) async fn end_ringing(&self, call_id: Uuid) -> AppResult<()> {
-        self.expire_ringing_calls().await?;
-        let rings: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM chat_calls k JOIN chat_call_participants p ON p.call_id = k.id
-                            WHERE k.id = $1 AND k.state <> $2 AND p.state = $3)",
-        )
-        .bind(call_id)
-        .bind(call::ENDED)
-        .bind(party::RINGING)
-        .fetch_one(&self.core.db)
-        .await?;
-        // More calls were due than one pass takes, or this process's clock is
-        // behind the database's: in a moment.
-        ensure!(!rings, unavailable, "CALL_STILL_RINGS", "the ringing time of the call is not up yet");
-        Ok(())
+    /// Stops the ringing of one call whose ringing time is up. Returns whether
+    /// it still rang: one that was answered, declined or is over is left alone.
+    pub(crate) async fn end_ringing(&self, call_id: Uuid) -> AppResult<bool> {
+        let mut tx = self.core.db.begin().await?;
+        let call = match lock_call(&mut tx, call_id).await {
+            // Deleted with its conversation.
+            Err(e) if e.is_not_found() => return Ok(false),
+            call => call?,
+        };
+        if !call.is_live() {
+            return Ok(false);
+        }
+        // This process's clock is behind the database's: in a moment.
+        ensure!(call.ring_expires_at <= now(), unavailable, "CALL_STILL_RINGS", "the ringing time is not up yet");
+        if self.mark_missed(&mut tx, &call).await? == 0 {
+            return Ok(false);
+        }
+        let change = self.settle_call(&mut tx, call).await?;
+        tx.commit().await?;
+        self.after_call_change(&change).await;
+        Ok(true)
     }
 
     /// Compares live calls with LiveKit: a participant marked as joined who

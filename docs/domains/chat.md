@@ -315,11 +315,12 @@ Analytics events `chat.message.send` and `chat.call.end`. Messages and call minu
 - Job `chat.bot_reply` — Tokuly Bot's answer to a message that addresses it; claims the message first so a
   redelivery answers nothing twice, then posts the answer or a fixed text (limit reached, assistant off, AI failed).
 - Job `chat.notices` — posts `Chat::queue_notices` batches; conversations that are gone are skipped.
-- Job `chat.ringing` — queued with a call that rings, for when its ringing time is up; ends the ringing of every call
-  that is due by then.
+- Job `chat.ringing` — queued with a call that rings, for when its ringing time is up; does nothing for one that was
+  answered, declined or is over.
 - Job `chat.presence` (every 10 seconds) — announces members who left a conversation silently.
-- Job `chat.calls` (every 30 seconds) — compares live calls with LiveKit (a joined participant who never connected, or
-  has stopped being a member, is put out; a call is skipped while LiveKit does not answer; LiveKit webhooks are not used).
+- Job `chat.calls` (every 30 seconds) — ends ringing past its time that no `chat.ringing` ended, and compares live calls
+  with LiveKit (a joined participant who never connected, or has stopped being a member, is put out; a call is skipped
+  while LiveKit does not answer; LiveKit webhooks are not used).
 - Job `chat.povs` (every minute) — POV expiry.
 - Job `chat.housekeeping` (every hour) — removed texts past their retention, devices of ended sessions.
 - At every worker start, once: direct conversations of two erased accounts that earlier erasures left behind.

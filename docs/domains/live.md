@@ -290,8 +290,8 @@ is public).
   meanwhile is tried again as it is now. Resumable, FAILED keeps the recording for a retry.
 - Job `live.clip` (media role) — cuts a clip (a stream copy from a keyframe, or `Ffmpeg::encode_cut` of the media domain) and stores it as an asset.
 - Job `live.reconcile` (`TOKULY_LIVE_RECONCILE_INTERVAL_SECONDS`) — the reconciler: follows MediaMTX, ends abandoned and
-  over-long streams, samples viewers. A lock in Valkey keeps a worker that was taken for dead, and wakes up, from
-  applying what it saw beside the one that took over.
+  over-long streams, samples viewers. A lock in Valkey (10 seconds at most) keeps a worker that was taken for dead, and
+  wakes up, from applying what it saw beside the one that took over.
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted

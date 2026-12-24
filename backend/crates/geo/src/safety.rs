@@ -293,7 +293,10 @@ impl Geo {
         .await?;
         for row in &rows {
             self.invalidate_ctx(&[row.subject_id]).await;
-            self.push_alert(row).await?;
+            // They have lapsed, and no later run finds them: one that cannot be shown keeps no other from it.
+            if let Err(e) = self.push_alert(row).await {
+                tracing::warn!(alert_id = %row.id, error = %e, "could not show that a place alert lapsed");
+            }
         }
         Ok(rows.len() as u64)
     }
@@ -359,10 +362,20 @@ impl Geo {
         self.refresh_viewers(row.user_id, &row.notify_user_ids).await
     }
 
-    /// Ends an SOS (by its sender, or by the job `geo.sos` after the maximum time).
-    async fn end_sos(&self, row: SosRow) -> AppResult<()> {
-        let name = self.display_name(row.user_id).await?;
+    /// Ends an SOS (by its sender, or by the job `geo.sos` after the maximum
+    /// time) and requests, in the same transaction, that the people it alerted
+    /// are told. Returns whether it was still active.
+    async fn end_sos(&self, sos_id: Uuid, user_id: Uuid) -> AppResult<bool> {
+        let name = self.display_name(user_id).await?;
         let mut tx = self.core.db.begin().await?;
+        let ended: Option<SosRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "UPDATE geo_sos SET resolved_at = now() WHERE id = $1 AND user_id = $2 AND resolved_at IS NULL RETURNING {SOS_COLUMNS}"
+        )))
+        .bind(sos_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(row) = ended else { return Ok(false) };
         for recipient in &row.notify_user_ids {
             let notification = NotificationRequest::new(
                 *recipient,
@@ -375,33 +388,39 @@ impl Geo {
             .collapse(format!("geo.sos:{}", row.id));
             outbound::notify(&mut *tx, &notification).await?;
         }
+        // Before the commit as well as after it: a process that dies in between
+        // must not leave a cached context that goes on showing the precise pin.
+        self.invalidate_ctx(&[user_id]).await;
         tx.commit().await?;
         // The people alerted go back under the sender's ghost rules, from what they last saw.
         self.settle_after_sos(row.user_id, &row.notify_user_ids).await?;
         self.broadcast_sos(&row).await?;
-        self.sight_changed(row.user_id).await
+        self.sight_changed(row.user_id).await?;
+        Ok(true)
     }
 
     /// Resolves SOS alerts nobody resolved within the configured time, so
-    /// that ghost mode cannot stay overridden forever.
+    /// that ghost mode cannot stay overridden forever. One that fails keeps no
+    /// other from ending; the first failure is returned.
     pub async fn expire_sos(&self) -> AppResult<u64> {
-        let rows: Vec<SosRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "UPDATE geo_sos SET resolved_at = now() WHERE resolved_at IS NULL AND started_at <= now() - make_interval(hours => $1) RETURNING {SOS_COLUMNS}"
-        )))
+        let due: Vec<(Uuid, Uuid)> = sqlx::query_as(
+            "SELECT id, user_id FROM geo_sos WHERE resolved_at IS NULL AND started_at <= now() - make_interval(hours => $1) ORDER BY started_at",
+        )
         .bind(self.cfg.sos_max_hours as i32)
         .fetch_all(&self.core.db)
         .await?;
-        let count = rows.len() as u64;
-        // They have ended, and no later run finds them: one that cannot be told of keeps no other from it.
-        let mut told = Ok(());
-        for row in rows {
-            let id = row.id;
-            if let Err(e) = self.end_sos(row).await {
-                tracing::error!(sos_id = %id, error = %e, "telling that an SOS ended failed");
-                told = told.and(Err(e));
+        let mut count = 0;
+        let mut failed = Ok(());
+        for (sos_id, user_id) in due {
+            match self.end_sos(sos_id, user_id).await {
+                Ok(ended) => count += u64::from(ended),
+                Err(e) => {
+                    tracing::error!(%sos_id, error = %e, "ending an overlong SOS failed");
+                    failed = failed.and(Err(e));
+                }
             }
         }
-        told.map(|()| count)
+        failed.map(|()| count)
     }
 
     /// Takes a user off the SOS alerts of someone they are no longer friends with.
@@ -748,24 +767,15 @@ impl SafetyService for Geo {
         handle(async {
             let user_id = ctx.user_id()?;
             let sos_id = parse_id(request.sos_id)?;
-            let resolved: Option<SosRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-                "UPDATE geo_sos SET resolved_at = now() WHERE id = $1 AND user_id = $2 AND resolved_at IS NULL RETURNING {SOS_COLUMNS}"
-            )))
-            .bind(sos_id)
-            .bind(user_id)
-            .fetch_optional(&self.core.db)
-            .await?;
-            match resolved {
-                Some(row) => self.end_sos(row).await?,
-                None => {
-                    // Resolving twice is fine.
-                    let known: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM geo_sos WHERE id = $1 AND user_id = $2)")
+            if !self.end_sos(sos_id, user_id).await? {
+                // Resolving twice is fine.
+                let known: bool =
+                    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM geo_sos WHERE id = $1 AND user_id = $2)")
                         .bind(sos_id)
                         .bind(user_id)
                         .fetch_one(&self.core.db)
                         .await?;
-                    ensure!(known, not_found, "SOS_NOT_FOUND", "SOS not found");
-                }
+                ensure!(known, not_found, "SOS_NOT_FOUND", "SOS not found");
             }
             ok(ResolveSosResponse::default())
         })

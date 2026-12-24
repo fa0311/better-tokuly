@@ -13,7 +13,8 @@
 //!
 //! The reconciler holds a short lock in Valkey: a process that stood still long
 //! enough to be taken for dead, and wakes up in the middle of its look at the
-//! media server, must not apply it beside the one that took over.
+//! media server, must not apply it beside the one that took over. Should the
+//! lock run out before, the next look, seconds later, puts right what an old one changed.
 use std::time::Duration;
 
 use tokuly_core::{
@@ -47,7 +48,9 @@ use crate::{
 };
 
 const RECONCILE_LOCK: &str = "live:reconcile";
-const RECONCILE_LOCK_TTL: Duration = Duration::from_secs(60);
+/// Little longer than it takes until another process has the job of one that
+/// died: abandoned streams wait for this lock then.
+const RECONCILE_LOCK_TTL: Duration = Duration::from_secs(10);
 
 /// Follows the media server and ends abandoned streams, every `reconcile_interval_seconds`.
 struct Reconcile;

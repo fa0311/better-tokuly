@@ -344,8 +344,8 @@ Search documents: kind `place` for places shown to everyone; for one whose owner
   takes up to a few hundred MB of memory.
 - History flusher — writes buffered raw points to ClickHouse every couple of seconds and at shutdown;
   `ReportLocations` also flushes before returning; a ClickHouse outage buffers rows and never fails location sharing.
-- Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum; a kind of its own, so that nothing
-  else that expires holds it up.
+- Job `geo.sos` (`Geo::expire_sos`, every 15 seconds) — ends an SOS past its maximum, and requests the notifications of
+  those it alerted in the same transaction; a kind of its own, so that nothing else that expires holds it up.
 - Job `geo.sweep` (`Geo::sweep`, every 15 seconds) — ends timed ghost rules (viewers get the live pin), expired live
   shares, place alerts that waited too long, abandoned or overlong trips, and gathering members silent too long.
 - Stuck-import sweep — fails imports queued or reading for hours (their job was dead-lettered) and deletes their
