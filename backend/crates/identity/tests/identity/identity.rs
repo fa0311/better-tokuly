@@ -2257,17 +2257,39 @@ async fn anonymous_questions_are_limited_per_address() {
         )
         .await
     };
-    // A made-up link is refused before the password is hashed: thirty of
-    // them together take less time than ten hashes would.
-    let started = std::time::Instant::now();
     for _ in 0..30 {
         assert_eq!(reset(unique("link")).await.unwrap_err().reason, "TOKEN_INVALID");
     }
-    let refusals = started.elapsed();
-    let started = std::time::Instant::now();
-    tokuly_identity::password::hash("a much better secret").await.unwrap();
-    assert!(refusals < started.elapsed() * 10, "made-up links cost no hashes: {refusals:?}");
     assert_eq!(reset(unique("link")).await.unwrap_err().reason, "RATE_LIMITED");
+}
+
+/// A made-up reset link is refused before the password is hashed, the most
+/// expensive thing an anonymous caller can ask for. Hashes run on the blocking
+/// threads: here there is one, and it is taken, so a hash would never finish.
+#[test]
+fn a_made_up_reset_link_costs_no_password_hash() {
+    let runtime = tokio::runtime::Builder::new_current_thread().max_blocking_threads(1).enable_all().build().unwrap();
+    runtime.block_on(async {
+        let app = app().await;
+        let (taken, is_taken) = tokio::sync::oneshot::channel();
+        // Dropped at the end, which gives the thread back.
+        let (_release, released) = std::sync::mpsc::channel::<()>();
+        tokio::task::spawn_blocking(move || {
+            let _ = taken.send(());
+            let _ = released.recv();
+        });
+        is_taken.await.unwrap();
+
+        let request = ResetPasswordRequest {
+            token: unique("link"),
+            new_password: "a much better secret".into(),
+            ..Default::default()
+        };
+        let reset =
+            app.call::<_, ResetPasswordResponse>("tokuly.identity.v1.AuthService/ResetPassword", None, &request);
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(30), reset).await;
+        assert_eq!(answer.expect("refused without a hash").unwrap_err().reason, "TOKEN_INVALID");
+    });
 }
 
 /// Choosing a new handle in settings is counted per account: someone behind
