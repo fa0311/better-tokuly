@@ -39,6 +39,15 @@ export function AppIcon({
   );
 }
 
+/** The mark of a mini app for adults only. */
+export function AdultsOnly() {
+  return (
+    <View className="h-6 justify-center self-start rounded-full bg-danger px-2.5">
+      <Text className="text-xs font-bold text-white">18+</Text>
+    </View>
+  );
+}
+
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */
 export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
   const { t } = useTranslation("mobile");
@@ -46,9 +55,12 @@ export function RowContent({ miniApp }: { miniApp: dev.MiniApp }) {
     <>
       <AppIcon icon={miniApp.icon} name={miniApp.name} />
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-base font-black text-ink">
-          {miniApp.name}
-        </Text>
+        <View className="flex-row items-center gap-1.5">
+          <Text numberOfLines={1} className="shrink text-base font-black text-ink">
+            {miniApp.name}
+          </Text>
+          {miniApp.adultsOnly && <AdultsOnly />}
+        </View>
         <Text numberOfLines={1} className="text-xs text-ink-soft">
           {miniApp.description || t("miniApps.byline", { handle: miniApp.developer?.handle ?? "" })}
         </Text>

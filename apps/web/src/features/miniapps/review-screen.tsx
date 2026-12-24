@@ -10,6 +10,7 @@ import { TextArea } from "#/components/ui/field";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SwitchRow } from "#/components/ui/switch";
 import { useStaffAccess } from "#/features/admin";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -89,6 +90,12 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
       void queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
     },
   });
+  const mark = useMutation({
+    mutationFn: (adultsOnly: boolean) =>
+      reviewClient().markMiniApp({ appId: review.appId, adultsOnly }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: miniAppKeys.queue }),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
+  });
   if (!draft) return null;
   return (
     <Card className="flex flex-col gap-3 p-4" data-testid="mini-app-review">
@@ -136,6 +143,15 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
           </div>
         )}
       </dl>
+      <div className="rounded-2xl border-2 border-line">
+        <SwitchRow
+          label={t("review.adultsOnly")}
+          hint={t(draft.adultsOnly ? "review.adultsOnlyByDeveloper" : "review.adultsOnlyHint")}
+          checked={draft.adultsOnly || (mark.isPending ? mark.variables : review.markedAdultsOnly)}
+          disabled={own || draft.adultsOnly || mark.isPending}
+          onChange={(on) => mark.mutate(on)}
+        />
+      </div>
       {own ? (
         <p className="rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold text-ink-soft">
           {t("review.own")}
