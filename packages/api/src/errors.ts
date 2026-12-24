@@ -61,4 +61,17 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
 }
 
+/**
+ * Whether a read failed because the thing is not there for this viewer: gone, or not theirs to
+ * see (the server does not always tell the two apart). Such a read shows the screen's "not
+ * found"; any other failure (no network, a server error) keeps what was read before, or offers
+ * to try again.
+ */
+export function notThere(error: unknown): boolean {
+  return (
+    error instanceof ConnectError &&
+    (error.code === Code.NotFound || error.code === Code.PermissionDenied)
+  );
+}
+
 export { Code, ConnectError };

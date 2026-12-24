@@ -466,6 +466,37 @@ describe("Session", () => {
       expect(await session.accessToken()).toMatch(/^at-alice-/);
     });
 
+    it("shows the remembered account long before that, and adopts the answer when it comes", async () => {
+      const { fake, transport } = server();
+      const answer = Promise.withResolvers<ReturnType<typeof tokens>>();
+      fake.answer = () => answer.promise;
+      const session = new Session(transport, memoryStore());
+      const me = tokens("alice").me as Me;
+      void session.restore(Promise.resolve({ me, sessionId: "s1" }));
+      await vi.advanceTimersByTimeAsync(2_900);
+      expect(fake.refreshes).toHaveLength(1);
+      expect(session.state.status).toBe("unknown");
+      await vi.advanceTimersByTimeAsync(200);
+      expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      expect(session.peekAccessToken()).toBeNull();
+      answer.resolve(tokens("alice"));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(session.peekAccessToken()).toMatch(/^at-alice-/);
+      expect(fake.refreshes).toHaveLength(1);
+    });
+
+    it("waits on when nothing is remembered", async () => {
+      const { fake, transport } = server();
+      fake.answer = never;
+      const session = new Session(transport, memoryStore());
+      const resumed = session.restore(Promise.resolve(undefined));
+      await vi.advanceTimersByTimeAsync(LIMIT - 1);
+      expect(session.state.status).toBe("unknown");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await resumed).toBe(false);
+      expect(session.state).toEqual({ status: "signedOut", resumable: true });
+    });
+
     it("in one tab does not keep another from refreshing with the cookie they share", async () => {
       // The server: a rotation whose answer the first tab never gets, repeated for the second.
       let cookie = "rt-1";

@@ -240,7 +240,8 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
         <EntriesSkeleton />
       </>
     );
-  if (inbox.isError) return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
+  if (inbox.isLoadingError)
+    return <LoadFailed error={inbox.error} retry={() => void inbox.refetch()} />;
   if (entries.length === 0) return <Empty tab={tab} categoryLabel={categoryLabel} />;
   return (
     <>

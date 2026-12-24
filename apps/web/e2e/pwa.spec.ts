@@ -293,9 +293,10 @@ test("the service worker takes over the app and keeps only public, static files"
   await expect(page.getByTestId("me-hub")).toBeVisible();
   await page.waitForLoadState("networkidle");
   const stored = await storedPaths(page);
+  // `/chat` is the app's document, the same for everybody: it is asked for without cookies.
   for (const path of stored)
-    expect(path, "only the offline page, built assets and map assets are stored").toMatch(
-      /^\/(offline\.html$|assets\/|map-assets\/)/,
+    expect(path, "only the offline page, the app, built assets and map assets are stored").toMatch(
+      /^\/(offline\.html$|chat$|assets\/|map-assets\/)/,
     );
 
   // A production build serves its scripts from /assets/ (the development server has none): those are kept.

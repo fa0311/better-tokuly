@@ -1,11 +1,13 @@
-import { announceAccountChange, rememberSession } from "#/stores/session";
+import { announceAccountChange, forgetKept, rememberSession } from "#/stores/session";
 
 /**
  * Opens the app as the account that just became active. Everything cached
- * belongs to the previous one, so the page starts over from the refresh
- * cookie (which now holds the new account), at `to`: a path of this app.
+ * belongs to the previous one, so what this browser kept of it goes and the
+ * page starts over from the refresh cookie (which now holds the new
+ * account), at `to`: a path of this app.
  */
-export function enterAccount(to = "/map"): void {
+export async function enterAccount(to = "/map"): Promise<void> {
+  await forgetKept();
   rememberSession();
   announceAccountChange();
   window.location.assign(to);

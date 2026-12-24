@@ -30,6 +30,9 @@ export const KEPT_GC_MS = 24 * 60 * 60 * 1000;
 /** Changes to what is kept, or to how it is written, change this: older copies are dropped. */
 export const KEPT_VERSION = "2";
 
+/** Restored, this list is not read again whole: it looks for what is new and refreshes what it shows (`lookForNewEntries`). */
+export const looksForNewItself = (key: QueryKey): boolean => startsWith(key, "notes", "timeline");
+
 const startsWith = (key: QueryKey, ...prefix: unknown[]) =>
   prefix.every((part, index) => key[index] === part);
 

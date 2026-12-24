@@ -7,7 +7,7 @@ import { useInstall } from "./install";
 import { InstallBanner } from "./install-banner";
 import { OfflineIndicator } from "./offline-indicator";
 import { useProtocolWatch } from "./protocol";
-import { startServiceWorker } from "./service-worker";
+import { keepAppForOffline, startServiceWorker, useWorker } from "./service-worker";
 import "./standalone.css";
 import { useThemeColor } from "./theme-color";
 import { useUpdateToast } from "./update-toast";
@@ -31,6 +31,9 @@ export default function PwaBackground() {
   if (guideOpen && !guideOpened) setGuideOpened(true);
 
   useEffect(startServiceWorker, []);
+  const running = useWorker((state) => state.status === "active");
+  const language = i18n.language;
+  useEffect(() => (running ? keepAppForOffline(language) : undefined), [running, language]);
   useAppBadge();
   useThemeColor();
   useUpdateToast();

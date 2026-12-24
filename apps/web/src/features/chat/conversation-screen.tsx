@@ -1,12 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { chat, common, errorReason } from "@tokuly/api";
+import { chat, common, errorReason, notThere } from "@tokuly/api";
 import {
   buildRows,
   canWrite,
   isGone,
   isGroup,
   isSecret,
+  OPENS_BEHIND_MS,
+  opensBehind,
   peerOf,
   reachedSeq,
 } from "@tokuly/core/chat";
@@ -114,7 +116,10 @@ export function ConversationScreen({
   const navigate = useNavigate();
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
-  const gone = conversation.isError || (conversation.isSuccess && !conversation.data);
+  // A read that failed for another reason (no network) says nothing: what was kept stays.
+  const gone = conversation.isError
+    ? notThere(conversation.error)
+    : conversation.isSuccess && !conversation.data;
 
   // The conversation is not (or no longer) the viewer's: left, removed, hidden or declined meanwhile.
   // The header keeps its place while the conversation is read, and when it is not there.
@@ -123,6 +128,21 @@ export function ConversationScreen({
       <ScreenFrame>
         <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
           <PaneSpinner />
+        </FillPage>
+      </ScreenFrame>
+    );
+  }
+  if (!gone && !conversation.data) {
+    return (
+      <ScreenFrame>
+        <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
+          <div className="grid min-h-0 flex-1 place-items-center">
+            <LoadFailed
+              error={conversation.error}
+              retry={() => void conversation.refetch()}
+              namespace="chat"
+            />
+          </div>
         </FillPage>
       </ScreenFrame>
     );
@@ -236,7 +256,17 @@ function OpenConversation({
       timeline.data !== undefined &&
       !timeline.data.messages.some((message) => message.id === opening.messageId),
   );
-  const loaded = finding ? undefined : timeline.data;
+  // More was said than the held window has, and it is on its way: the list opens once it is there.
+  const [late, setLate] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const behind =
+    !settled && !late && opensBehind(timeline.data, conversation.lastSeq, timeline.fetchStatus);
+  if (!settled && timeline.data && !behind) setSettled(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), OPENS_BEHIND_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const loaded = finding || behind ? undefined : timeline.data;
   const messages = loaded?.messages ?? [];
   const hasNewer = loaded?.hasNewer ?? false;
 
@@ -499,9 +529,9 @@ function OpenConversation({
           <ConversationBanners onPanel={setPanel} onJump={jumpTo} />
 
           <div className="relative min-h-0 flex-1">
-            {timeline.isPending || finding ? (
+            {timeline.isPending || finding || behind ? (
               <PaneSpinner />
-            ) : timeline.isError ? (
+            ) : timeline.isLoadingError ? (
               <div className="grid h-full place-items-center">
                 <LoadFailed error={timeline.error} retry={() => void timeline.refetch()} />
               </div>

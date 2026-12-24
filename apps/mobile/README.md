@@ -187,7 +187,8 @@ before the network answers, and at all without one:
   notification inbox, the own profile, the rules of notes and the usual audience the composer
   opens with),
   shortened and bounded in size and age, restored into the account's query cache before its
-  screens draw and read again as soon as they are shown;
+  screens draw and read again as soon as they are shown (`@tokuly/core/query/keep`, which the web
+  uses too);
 - per account, the chat messages still on their way that are text, a stamp or a place (a file
   may be gone by the next run): sent when the app runs again, with the same idempotency key;
   older than an hour they come back waiting for the person;

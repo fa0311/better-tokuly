@@ -16,6 +16,7 @@ import {
 } from "#/features/settings";
 import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
+import { useKeptQueries } from "#/stores/kept-queries";
 import { useSessionStatus } from "#/stores/session";
 
 // Few see it: someone without an account on a public page.
@@ -40,6 +41,7 @@ function AppLayout() {
   const status = useSessionStatus();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const restored = useKeptQueries();
 
   // Cached answers belong to the account that asked: none may outlive its session.
   useEffect(() => {
@@ -75,7 +77,8 @@ function AppLayout() {
       </Suspense>
     );
   }
-  if (status !== "signedIn") return <Splash />;
+  // The first thing the pages show is what was last seen here, not a spinner.
+  if (status !== "signedIn" || !restored) return <Splash />;
   // The page shows once the background features listen: nothing they handle is missed.
   return (
     <TooYoungGate>

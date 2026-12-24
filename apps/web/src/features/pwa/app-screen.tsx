@@ -307,7 +307,11 @@ function OfflineRow() {
       icon={<Signal />}
       tint="bg-sky"
       label={t("status.offline.label")}
-      hint={t(`status.offline.${state}Hint`)}
+      hint={t(
+        state === "ready" && offline.data?.app
+          ? "status.offline.appHint"
+          : `status.offline.${state}Hint`,
+      )}
       chip={
         <StateChip tone={state === "ready" ? "good" : "off"}>
           {t(`status.offline.${state}`)}

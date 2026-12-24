@@ -104,30 +104,37 @@ export function timelineQuery(clients: TimelineClients, source: TimelineSource) 
 }
 
 /**
- * Reads the newest page of a timeline and puts its new rows on top
- * (`withFreshEntries`) once `take` agrees: at once (`true`), not at all
- * (`false`), or when the promise it returns settles (the "new notes" pill).
- * `take` is called as soon as the page is read, with how many of its rows are
- * new (`countNewEntries`).
+ * Reads the newest page of a timeline. The rows on screen that it covers become what it says at
+ * once (`withHeldRefreshed`); its new rows go on top (`withFreshEntries`) once `take` agrees: at
+ * once (`true`), not at all (`false`), or when the promise it returns settles (the "new notes"
+ * pill). `take` is called as soon as the page is read, with how many of its rows are new
+ * (`countNewEntries`).
  *
  * A look is a read that writes the timeline (`pushAfter`): what was pushed
  * from its start until its rows go on top — a person forgotten, a note's
  * counters — is applied after them again, so a page read before a removal
  * brings nothing back.
  */
-export function lookForNewEntries(
+export async function lookForNewEntries(
   queryClient: QueryClient,
   source: TimelineSource,
   read: () => Promise<TimelinePage>,
   take: (count: number | undefined) => boolean | Promise<boolean>,
 ): Promise<void> {
   const key = notesKeys.timeline(source);
-  return pushAfter<TimelineData>(queryClient, key, async () => {
-    const page = await read();
-    const count = countNewEntries(queryClient.getQueryData<TimelineData>(key), page);
-    if (!(await take(count))) return undefined;
-    return (current) => withFreshEntries(current, page);
-  });
+  const reading = read();
+  await Promise.all([
+    pushAfter<TimelineData>(queryClient, key, async () => {
+      const page = await reading;
+      return (current) => withHeldRefreshed(current, page);
+    }),
+    pushAfter<TimelineData>(queryClient, key, async () => {
+      const page = await reading;
+      const count = countNewEntries(queryClient.getQueryData<TimelineData>(key), page);
+      if (!(await take(count))) return undefined;
+      return (current) => withFreshEntries(current, page);
+    }),
+  ]);
 }
 
 /** Identity of a timeline row: the note, plus the renote that put it there. */
@@ -138,17 +145,47 @@ export function entryKey(entry: notes.TimelineEntry): string {
 
 /**
  * How many rows of `fresh` (the newest page, just read) come before the
- * first row already on screen. `undefined` when that row is not in `fresh`
- * at all: more arrived than one page holds.
+ * first one already on screen. `undefined` when none of them is on screen:
+ * more arrived than one page holds.
  */
 export function countNewEntries(
   current: TimelineData | undefined,
   fresh: TimelinePage,
 ): number | undefined {
-  const top = current?.pages[0]?.entries[0];
-  if (!top) return fresh.entries.length;
-  const index = fresh.entries.findIndex((entry) => entryKey(entry) === entryKey(top));
+  const held = new Set(current?.pages.flatMap((page) => page.entries.map(entryKey)));
+  if (held.size === 0) return fresh.entries.length;
+  const index = fresh.entries.findIndex((entry) => held.has(entryKey(entry)));
   return index === -1 ? undefined : index;
+}
+
+/**
+ * The rows on screen as `fresh` has them, where it reaches: a row it holds is its copy, and one
+ * missing between those it holds is gone (deleted, or no longer the viewer's to see). A row that
+ * moved up stays in its old place until the new rows go on top. Nothing changes when `fresh` does
+ * not reach the rows on screen.
+ */
+function withHeldRefreshed(current: TimelineData, fresh: TimelinePage): TimelineData {
+  if (countNewEntries(current, fresh) === undefined) return current;
+  const copies = new Map(fresh.entries.map((entry) => [entryKey(entry), entry]));
+  const moved = new Set(fresh.entries.map((entry) => entry.note?.id));
+  const rows = current.pages.flatMap((page) => page.entries);
+  // Without a next page `fresh` is the whole timeline.
+  const reach = fresh.nextCursor
+    ? rows.reduce((last, row, index) => (copies.has(entryKey(row)) ? index : last), -1)
+    : rows.length;
+  let index = -1;
+  return {
+    ...current,
+    pages: current.pages.map((page) => ({
+      ...page,
+      entries: page.entries.flatMap((row) => {
+        index++;
+        const copy = copies.get(entryKey(row));
+        if (copy) return [copy];
+        return index > reach || moved.has(row.note?.id) ? [row] : [];
+      }),
+    })),
+  };
 }
 
 /**

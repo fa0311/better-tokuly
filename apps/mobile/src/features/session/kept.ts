@@ -1,23 +1,7 @@
-import {
-  type PersistedClient,
-  type Persister,
-  persistQueryClientRestore,
-  persistQueryClientSubscribe,
-} from "@tanstack/query-persist-client-core";
 import type { QueryClient } from "@tanstack/react-query";
 import type { RememberedAccount, SessionState } from "@tokuly/api";
-import {
-  decodeKept,
-  encodeKept,
-  fromKeptText,
-  KEPT_GC_MS,
-  KEPT_MAX_AGE_MS,
-  KEPT_VERSION,
-  type KeptClient,
-  keptPrefixes,
-  shouldKeep,
-  toKeptText,
-} from "@tokuly/core/query";
+import { fromKeptText, toKeptText } from "@tokuly/core/query";
+import { type Keeping, keepQueries as keepIn } from "@tokuly/core/query/keep";
 import { AppState } from "react-native";
 import { SERVER_URL, serverScope } from "#/lib/config";
 import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
@@ -54,9 +38,6 @@ const agreedName = (sessionId: string) => `${scope()}.${sessionId}.agreed`;
 const freeName = (sessionId: string) => `${scope()}.${sessionId}.free`;
 /** The endings of an account's own files. */
 const ACCOUNT_FILES = [".cache", ".outbox", ".drafts", ".free", ".agreed"];
-
-/** The cache is written at most this often, and when the app leaves the screen. */
-const WRITE_EVERY_MS = 3_000;
 
 /** The session whose files may be written: the one signed in on this device now. */
 let active: string | null = null;
@@ -161,83 +142,31 @@ export function sweepKept(sessionIds: ReadonlySet<string>): void {
   });
 }
 
-export interface Keeping {
-  /** Settles once what was kept is in the cache (or there was nothing). */
-  restored: Promise<void>;
-  /** Ends the writing; what was not written yet is dropped. */
-  stop(): void;
-}
-
 /**
- * Keeps `queryClient` (the account's own) on the device: what was kept is put back first, then
- * every change is written, a little later. Only while the account is the one signed in: after
- * it signed out nothing is written again, whatever is still on its way.
+ * Keeps `queryClient` (the account's own) on the device (`@tokuly/core/query/keep`). Only while the
+ * account is the one signed in: after it signed out nothing is written again, whatever is still on
+ * its way.
  */
 export function keepQueries(
   queryClient: QueryClient,
   account: { sessionId: string; handle: string },
 ): Keeping {
   const name = cacheName(account.sessionId);
-  let pending: PersistedClient | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-
-  const write = () => {
-    if (timer) clearTimeout(timer);
-    timer = undefined;
-    const client = pending;
-    pending = undefined;
-    if (!client || stopped || active !== account.sessionId) return;
-    const text = encodeKept(client as KeptClient);
-    if (text) writeKept(name, text);
-    else removeKept(name);
-  };
-
-  const persister: Persister = {
-    persistClient(client) {
-      pending = client;
-      timer ??= setTimeout(write, WRITE_EVERY_MS);
-    },
-    async restoreClient() {
-      const text = await readKept(name);
-      return text ? decodeKept(text) : undefined;
-    },
-    removeClient: () => removeKept(name),
-  };
-
-  for (const prefix of keptPrefixes(account))
-    queryClient.setQueryDefaults(prefix, { gcTime: KEPT_GC_MS });
-
-  const options = { queryClient, persister, buster: KEPT_VERSION, maxAge: KEPT_MAX_AGE_MS };
-  let unsubscribe = () => {};
-  const restored = persistQueryClientRestore(options)
-    .catch(() => {})
-    .then(() => {
-      if (stopped) return;
-      // What was kept is what was last seen, not what is true now: every list is read again
-      // when it is shown, the ones that otherwise trust realtime to keep them current too.
-      void queryClient.invalidateQueries({ refetchType: "none" });
-      unsubscribe = persistQueryClientSubscribe({
-        ...options,
-        dehydrateOptions: {
-          shouldDehydrateQuery: shouldKeep(account),
-          shouldDehydrateMutation: () => false,
-        },
-      });
-    });
+  const mine = () => active === account.sessionId;
+  const keeping = keepIn(queryClient, account, {
+    read: () => readKept(name),
+    write: (text) => mine() && writeKept(name, text),
+    remove: () => mine() && removeKept(name),
+  });
   // Leaving the screen, the app may not come back: what waits is written now.
   const appState = AppState.addEventListener("change", (state) => {
-    if (state !== "active") write();
+    if (state !== "active") keeping.flush();
   });
-
   return {
-    restored,
+    ...keeping,
     stop() {
-      stopped = true;
-      unsubscribe();
+      keeping.stop();
       appState.remove();
-      if (timer) clearTimeout(timer);
-      pending = undefined;
     },
   };
 }

@@ -1,5 +1,6 @@
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { loadEveryNamespace } from "./i18n";
 
 /** The Network Information API, where the browser has it (Chromium; `type` on Android only). */
 interface Connection {
@@ -40,10 +41,10 @@ function loadCode(router: AnyRouter, path: string): Promise<unknown> {
 }
 
 /**
- * Loads the code of the pages at `paths` while the browser is idle, one page
- * at a time, once per visit: a tap without a pointer resting on the link
+ * Loads the words of every page, then the code of the pages at `paths`, while the browser is idle,
+ * one page at a time, once per visit: a tap without a pointer resting on the link
  * first (a phone) has no "intent" to preload on, and would wait for it.
- * Only the code: the pages fetch their data when opened. Not on a connection
+ * Not the data: the pages fetch their data when opened. Not on a connection
  * that saves data or is slow. The pages in `heavy` (code a phone should not
  * fetch on mobile data for a page that may never be opened) only where data
  * is likely free (`unmetered`).
@@ -74,7 +75,10 @@ export function usePreloadWhenIdle(paths: readonly string[], heavy: readonly str
         );
       });
     };
-    next();
-    return () => cancel();
+    cancel = whenIdle(() => void loadEveryNamespace().then(next, next));
+    return () => {
+      cancel();
+      waiting.length = 0;
+    };
   }, [router, key, heavyKey]);
 }

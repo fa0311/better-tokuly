@@ -3,6 +3,7 @@ import type { chat } from "@tokuly/api";
 import {
   MessagePager,
   type Position,
+  readTimeline,
   markRead as sharedMarkRead,
   setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
@@ -30,9 +31,10 @@ async function fetchPage(
   conversationId: string,
   position: Position,
   signal?: AbortSignal,
+  limit = PAGE,
 ): Promise<chat.ListMessagesResponse> {
   const response = await messageClient().listMessages(
-    { conversationId, limit: PAGE, position },
+    { conversationId, limit, position },
     { signal },
   );
   useLive.getState().setCursors(conversationId, response.readCursors);
@@ -46,14 +48,15 @@ export const pager = new MessagePager(fetchPage);
  * The messages of a conversation. The first load opens on `around` when
  * given (a search hit, a notification), else on the first unread message,
  * else at the newest. After that the timeline is kept current by the realtime
- * events and grown by `loadOlder` / `loadNewer`; it is never refetched whole.
+ * events and grown by `loadOlder` / `loadNewer`; one kept on the device, or from
+ * before the connection dropped, is read again when it is shown.
  */
 export function timelineQuery(conversationId: string, around?: string) {
   return queryOptions({
     queryKey: chatKeys.timeline(conversationId),
-    queryFn: ({ signal }) => pager.first(conversationId, around, signal),
+    queryFn: ({ client, signal }) =>
+      pager.first(conversationId, around, signal, readTimeline(client, conversationId)),
     staleTime: Number.POSITIVE_INFINITY,
-    gcTime: 10 * 60_000,
     // An edit, an unsend or a new message pushed while the first page was on its way stays.
     persister: journal,
   });

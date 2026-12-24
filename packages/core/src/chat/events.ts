@@ -173,8 +173,11 @@ export function applyChatEvent(
 /**
  * On every Welcome of the realtime connection, the first one too: events may
  * have been missed, so the lists and counts are read again (a first load in
- * flight is replaced), the timelines on screen catch up and the others are
- * forgotten (they load fresh when opened).
+ * flight is replaced), the timelines on screen read their newest messages
+ * again (`MessagePager.refresh`) and the others are read again when opened
+ * (`MessagePager.first`): until then they are what was last seen, which the
+ * device keeps (`../query/persist`). One left in the middle of the history is
+ * forgotten.
  */
 export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
   void reread(queryClient, [chatKeys.lists, chatKeys.unread, chatKeys.conversations]);
@@ -182,8 +185,15 @@ export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
     const conversationId = query.queryKey[2] as string;
     const timeline = query.state.data as Timeline | undefined;
     if (query.getObserversCount() > 0 && timeline && !timeline.hasNewer)
-      void sync.pager.catchUp(queryClient, conversationId).catch(() => {});
-    else if (query.getObserversCount() === 0)
+      void sync.pager.refresh(queryClient, conversationId).catch(() => {});
+    else if (query.getObserversCount() > 0) continue;
+    else if (!timeline || timeline.hasNewer)
       queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+    else
+      void queryClient.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+        refetchType: "none",
+      });
   }
 }

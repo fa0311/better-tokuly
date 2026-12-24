@@ -3,7 +3,7 @@ import type { chat } from "@tokuly/api";
 import { journal, pushAfter } from "../query";
 import { chatKeys } from "./keys";
 import { readTimeline } from "./message-cache";
-import { type Timeline, timelineOf, withNewer, withOlder } from "./timeline";
+import { type Timeline, timelineOf, withNewer, withNewest, withOlder } from "./timeline";
 
 /** Where a page of messages starts (`ListMessagesRequest.position`). */
 export type Position = chat.ListMessagesRequest["position"];
@@ -11,13 +11,18 @@ export type Position = chat.ListMessagesRequest["position"];
 /**
  * Fetches one page of a conversation's messages. The app's own: it also
  * keeps what the answer says beside the messages (the read cursors).
- * `signal` ends the request when the read is given up.
+ * `signal` ends the request when the read is given up; `limit` is how many
+ * messages, where it is not the app's usual page.
  */
 export type FetchPage = (
   conversationId: string,
   position: Position,
   signal?: AbortSignal,
+  limit?: number,
 ) => Promise<chat.ListMessagesResponse>;
+
+/** The most messages the server gives at once (`ListMessagesRequest.limit`). */
+const LONGEST_PAGE = 100;
 
 /**
  * How a conversation's messages are paged into its timeline
@@ -40,9 +45,25 @@ export class MessagePager {
    * notification), else around the first unread message, else the newest.
    * A message to open on that is gone (deleted, from before the viewer
    * joined) opens the conversation normally.
+   *
+   * `held`: a window that may be out of date is on screen while this reads (kept on the device, or
+   * from before the connection dropped). The newest messages, as many as one page holds, are then
+   * joined to it (`withNewest`).
    */
-  async first(conversationId: string, around?: string, signal?: AbortSignal): Promise<Timeline> {
+  async first(
+    conversationId: string,
+    around?: string,
+    signal?: AbortSignal,
+    held?: Timeline,
+  ): Promise<Timeline> {
     const unread: Position = { case: "aroundUnread", value: true };
+    if (!around && held && !held.hasNewer) {
+      const joined = withNewest(
+        held,
+        await this.fetchPage(conversationId, { case: undefined }, signal, LONGEST_PAGE),
+      );
+      if (joined) return joined;
+    }
     if (!around) return timelineOf(await this.fetchPage(conversationId, unread, signal));
     try {
       return timelineOf(
@@ -60,9 +81,10 @@ export class MessagePager {
     conversationId: string,
     position: Position,
     change: (timeline: Timeline, page: chat.ListMessagesResponse) => Timeline,
+    limit?: number,
   ): Promise<void> {
     return pushAfter<Timeline>(queryClient, chatKeys.timeline(conversationId), async () => {
-      const page = await this.fetchPage(conversationId, position);
+      const page = await this.fetchPage(conversationId, position, undefined, limit);
       return (timeline) => change(timeline, page);
     });
   }
@@ -106,9 +128,26 @@ export class MessagePager {
   }
 
   /**
-   * Brings a timeline at the live end up to date after events may have been
-   * missed. When too much happened meanwhile, it starts over at the newest
-   * messages instead of paging through everything.
+   * Reads the newest messages again into a timeline at the live end, after a connection that was
+   * away: besides new messages, edits and unsends may have been missed (`withNewest`). When too
+   * much happened meanwhile, it starts over at the newest. Always asks: a read from before the
+   * connection came back does not know what this one is for.
+   */
+  refresh(queryClient: QueryClient, conversationId: string): Promise<void> {
+    return this.store(
+      queryClient,
+      conversationId,
+      { case: undefined },
+      (timeline, page) =>
+        timeline.hasNewer ? timeline : (withNewest(timeline, page) ?? timelineOf(page)),
+      LONGEST_PAGE,
+    );
+  }
+
+  /**
+   * Fetches what a timeline at the live end misses after its last message.
+   * When too much happened meanwhile, it starts over at the newest messages
+   * instead of paging through everything.
    */
   async catchUp(queryClient: QueryClient, conversationId: string): Promise<void> {
     const timeline = readTimeline(queryClient, conversationId);

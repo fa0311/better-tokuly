@@ -1,9 +1,12 @@
+import { QueryClient } from "@tanstack/query-core";
 import { create, type MessageInitShape, notes } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { bumpCounter, mapNotes, withConfirmed, withToggle } from "./cache";
+import { notesKeys } from "./keys";
 import {
   countNewEntries,
   entryKey,
+  lookForNewEntries,
   ownNoteOnTop,
   type TimelineData,
   type TimelinePage,
@@ -39,6 +42,10 @@ describe("new entries of a timeline", () => {
     expect(countNewEntries(data(page([])), page(["a"]))).toBe(1);
   });
 
+  it("counts from the first row still there when the ones above it were deleted", () => {
+    expect(countNewEntries(data(page(["c", "b", "a"])), page(["d", "b", "a"]))).toBe(1);
+  });
+
   it("puts new rows on top and keeps the pages below", () => {
     const merged = withFreshEntries(
       data(page(["c", "b"], "more"), page(["a"])),
@@ -72,6 +79,50 @@ describe("new entries of a timeline", () => {
       renote: { user: { id: "u1" }, renotedAt: { seconds: 10n, nanos: 0 } },
     });
     expect(entryKey(plain)).not.toBe(entryKey(renoted));
+  });
+});
+
+describe("looking at a timeline kept from before", () => {
+  const home = { kind: "home" } as const;
+  const kept = (...pages: TimelinePage[]) => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(notesKeys.timeline(home), data(...pages));
+    return queryClient;
+  };
+  const shown = (queryClient: QueryClient) =>
+    ids(queryClient.getQueryData<TimelineData>(notesKeys.timeline(home))!);
+
+  it("drops what is gone at once and leaves the new rows waiting", async () => {
+    const queryClient = kept(page(["d", "c", "b", "a"], "more"));
+    let tap: (yes: boolean) => void = () => {};
+    const look = lookForNewEntries(
+      queryClient,
+      home,
+      async () => page(["e", "d", "b"], "older"),
+      () => new Promise<boolean>((resolve) => (tap = resolve)),
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    // "c" was deleted; "a" is past what the page reaches.
+    expect(shown(queryClient)).toEqual([["d", "b", "a"]]);
+    tap(true);
+    await look;
+    expect(shown(queryClient)).toEqual([["e", "d", "b", "a"]]);
+  });
+
+  it("takes the server's copy of a row, and the end of a timeline that got shorter", async () => {
+    const queryClient = kept(page(["b", "a"]));
+    const edited = create(notes.TimelineEntrySchema, { note: note("b", { text: "edited" }) });
+    await lookForNewEntries(
+      queryClient,
+      home,
+      async () => ({ entries: [edited], nextCursor: "" }),
+      () => true,
+    );
+    expect(shown(queryClient)).toEqual([["b"]]);
+    expect(
+      queryClient.getQueryData<TimelineData>(notesKeys.timeline(home))?.pages[0]?.entries[0]?.note
+        ?.text,
+    ).toBe("edited");
   });
 });
 

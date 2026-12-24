@@ -10,7 +10,7 @@ import {
   putAnswer,
   readConversation,
 } from "./conversation-cache";
-import { applyChatEvent, type ChatSync } from "./events";
+import { applyChatEvent, type ChatSync, resynchronize } from "./events";
 import { chatKeys } from "./keys";
 import { MessagePager } from "./pager";
 import type { Timeline } from "./timeline";
@@ -430,5 +430,24 @@ describe("a read made before a change", () => {
       conversation("c1", { unreadCount: 2 }, { lastSeq: 4n, lastMessage: message(4, "aoi") }),
     ]);
     expect(unreadOf(queryClient)?.count).toBe(2);
+  });
+});
+
+describe("the connection opening again", () => {
+  it("keeps the conversations nobody looks at to show, and to read again when opened", () => {
+    const queryClient = new QueryClient();
+    const held = {
+      messages: [message(1, "aoi")],
+      olderCursor: "",
+      hasOlder: false,
+      newerCursor: "",
+    };
+    queryClient.setQueryData(chatKeys.timeline("c1"), { ...held, hasNewer: false });
+    queryClient.setQueryData(chatKeys.timeline("c2"), { ...held, hasNewer: true });
+    resynchronize(queryClient, sync);
+    expect(queryClient.getQueryData(chatKeys.timeline("c1"))).toBeDefined();
+    expect(queryClient.getQueryState(chatKeys.timeline("c1"))?.isInvalidated).toBe(true);
+    // Left in the middle of the history: it opens at the end again.
+    expect(queryClient.getQueryData(chatKeys.timeline("c2"))).toBeUndefined();
   });
 });

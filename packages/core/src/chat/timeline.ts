@@ -81,6 +81,49 @@ export function leavesGap(timeline: Timeline, message: chat.Message): boolean {
 }
 
 /**
+ * A window that may be out of date (kept on the device, or from before the connection dropped) after
+ * the newest messages were read: these are as the server says (what was edited or unsent since),
+ * what is held from before them stays where it is. `undefined` when messages between the two are in
+ * neither.
+ */
+export function withNewest(held: Timeline, page: MessagePage): Timeline | undefined {
+  const newest = timelineOf(page);
+  if (!newest.hasOlder) return newest;
+  const start = newest.messages[0]?.seq;
+  if (start === undefined || start > reachedSeq(held) + 1n) return undefined;
+  const before = held.messages.filter((message) => message.seq < start);
+  if (before.length === 0) return newest;
+  return {
+    ...newest,
+    messages: [...before, ...newest.messages],
+    olderCursor: held.olderCursor,
+    hasOlder: held.hasOlder,
+  };
+}
+
+/**
+ * How long an opening conversation waits for messages it knows are missing (`opensBehind`): on a
+ * connection that brings nothing, what is held shows after that.
+ */
+export const OPENS_BEHIND_MS = 1_500;
+
+/**
+ * Whether a conversation being opened holds a window that ends before its newest message (`lastSeq`)
+ * while the rest is being read: it then opens once that is there, at "unread from here", instead of
+ * opening on what is held and moving on. Without a connection nothing is being read, and it opens
+ * on what is held.
+ */
+export function opensBehind(
+  held: Timeline | undefined,
+  lastSeq: bigint,
+  fetchStatus: "fetching" | "paused" | "idle",
+): boolean {
+  return (
+    held !== undefined && !held.hasNewer && fetchStatus === "fetching" && reachedSeq(held) < lastSeq
+  );
+}
+
+/**
  * Adds a message that was just created. Nothing changes while the timeline
  * is not at the live end (the reader is somewhere in the history; the message
  * comes with the pages on the way back), nor when messages between the

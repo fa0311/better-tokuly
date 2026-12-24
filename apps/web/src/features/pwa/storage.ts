@@ -26,29 +26,35 @@ export async function storageUse(): Promise<StorageUse | null> {
 export interface OfflineData {
   /** The offline page is stored: a page load without a connection ends there instead of in the browser's error. */
   ready: boolean;
+  /** The app itself is stored: without a connection it opens with what was last seen. */
+  app: boolean;
   /** Files stored for next time (scripts, styles, fonts, map fonts). */
   files: number;
 }
 
 const OFFLINE_PAGE = "/offline.html";
+/** The worker's cache of the app's document, without its version (`sw/sw.ts`). */
+const APP_CACHE = "tokuly-app-";
 
 /** What the service worker has stored. */
 export async function offlineData(): Promise<OfflineData> {
-  if (typeof caches === "undefined") return { ready: false, files: 0 };
+  if (typeof caches === "undefined") return { ready: false, app: false, files: 0 };
   try {
     const names = (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX));
     let files = 0;
     let ready = false;
+    let app = false;
     for (const name of names) {
       const cache = await caches.open(name);
       const requests = await cache.keys();
       files += requests.length;
+      app ||= name.startsWith(APP_CACHE) && requests.length > 0;
       ready ||= requests.some((request) => new URL(request.url).pathname === OFFLINE_PAGE);
     }
-    return { ready, files };
+    return { ready, app, files };
   } catch {
     // Storage can be closed to the page (some private modes).
-    return { ready: false, files: 0 };
+    return { ready: false, app: false, files: 0 };
   }
 }
 
