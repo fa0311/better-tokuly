@@ -8,7 +8,8 @@
 //! A source that fails (network, HTTP status, oversized or malformed
 //! document, refused address) is not retried by the job queue: the failure is
 //! recorded on the source and its next fetch is pushed back exponentially,
-//! up to a day.
+//! up to a day. A job that finds its source being fetched is: that fetch may
+//! be of an address the source no longer has, or its process may have died.
 //!
 //! Articles are identified by their canonical URL: an article carried by two
 //! feeds, or twice by one, is stored once and belongs to the source that
@@ -55,8 +56,10 @@ pub(crate) async fn enqueue_fetches(tx: &mut Transaction<'_, Postgres>, source_i
 /// What one fetch of a source came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RefreshOutcome {
-    /// The source is gone, switched off, or being fetched by someone else.
+    /// The source is gone or switched off.
     Skipped,
+    /// Someone else is fetching it, or died doing so a moment ago.
+    Busy,
     /// The server answered "304 Not Modified".
     NotModified,
     /// A document was read: `new` articles stored, `updated` articles changed.
@@ -150,7 +153,7 @@ impl Feed {
         let lock = format!("feed:news:fetching:{source_id}");
         let lock_ttl = Duration::from_secs(self.cfg.news_fetch_timeout_seconds + 60);
         if !self.core.cache.set_nx(&lock, "1", lock_ttl).await? {
-            return Ok(RefreshOutcome::Skipped);
+            return Ok(RefreshOutcome::Busy);
         }
         let outcome = self.refresh_locked(&source).await;
         if let Err(error) = self.core.cache.del(&lock).await {

@@ -21,7 +21,7 @@ use crate::{
         NOTE_EDITED, NoteEdited, RECAP_DELETED, RecapDeleted, USER_BLOCKED, USER_CREATED, USER_DELETED,
         consumed_topics,
     },
-    news::ranking::AFFINITY_EPSILON,
+    news::{ranking::AFFINITY_EPSILON, refresh::RefreshOutcome},
     withdrawals,
 };
 
@@ -80,7 +80,14 @@ impl Feed {
         let time_limit = Duration::from_secs(feed.cfg.news_fetch_timeout_seconds + 60);
         self.core.jobs.serve(FetchSource, ServeOptions { concurrency: 4, time_limit }, move |job: FetchSourceJob| {
             let feed = feed.clone();
-            async move { feed.refresh_source(job.source_id).await.map(|_| ()) }
+            async move {
+                match feed.refresh_source(job.source_id).await? {
+                    RefreshOutcome::Busy => {
+                        bail!(unavailable, "NEWS_SOURCE_BUSY", "this news source is being fetched")
+                    }
+                    _ => Ok(()),
+                }
+            }
         });
 
         let feed = self.clone();

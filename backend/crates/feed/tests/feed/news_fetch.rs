@@ -900,7 +900,7 @@ async fn sources_are_seeded_from_configuration_and_fetched_on_schedule() {
             .await
             .unwrap()
     );
-    assert_eq!(ctx.feed.refresh_source(busy).await.unwrap(), RefreshOutcome::Skipped);
+    assert_eq!(ctx.feed.refresh_source(busy).await.unwrap(), RefreshOutcome::Busy);
     ctx.app.core.cache.del(&format!("feed:news:fetching:{busy}")).await.unwrap();
     assert!(matches!(
         ctx.feed.refresh_source(busy).await.unwrap(),
