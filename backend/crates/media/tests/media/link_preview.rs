@@ -35,6 +35,9 @@ const ARTICLE: &str = r#"<!doctype html><html><head>
 <link rel="icon" href="/favicon-32.png">
 </head><body><h1>hello</h1></body></html>"#;
 
+const OEMBED: &str = r#"{"type":"rich","version":"1.0","title":"題\u0000名","author_name":"だれか","provider_name":"Provider",
+"thumbnail_url":"/images/cover.jpg","thumbnail_width":"640","thumbnail_height":320,"html":"<script>alert('html')</script>"}"#;
+
 /// A tiny HTTP/1.1 server with a handful of canned pages. Counts requests
 /// so tests can tell a cache hit from a fetch.
 struct Site {
@@ -70,6 +73,11 @@ impl Site {
                     } else if path.starts_with("/brief") {
                         // A picture of an ordinary site.
                         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                    } else if path.starts_with("/late/") {
+                        // A page that takes most of a look's five seconds.
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                    } else if path.starts_with("/oembed/slow") {
+                        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
                     }
                     if path == "/tarpit" {
                         // Lets an unknown client wait for just over five seconds.
@@ -121,6 +129,7 @@ fn http(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
 
 fn respond(path: &str) -> Vec<u8> {
     const HTML: (&str, &str) = ("Content-Type", "text/html; charset=utf-8");
+    const JSON: (&str, &str) = ("Content-Type", "application/json");
     match path {
         "/article" => http("200 OK", &[HTML], ARTICLE.as_bytes()),
         "/moved" => http("301 Moved Permanently", &[("Location", "/hop")], b""),
@@ -132,6 +141,7 @@ fn respond(path: &str) -> Vec<u8> {
         "/to-metadata" => http("302 Found", &[("Location", "http://169.254.169.254/latest/meta-data/")], b""),
         "/to-private" => http("302 Found", &[("Location", "http://10.0.0.1/admin")], b""),
         "/to-file" => http("302 Found", &[("Location", "file:///etc/passwd")], b""),
+        "/nul" => http("200 OK", &[HTML], b"<title>N\0UL</title>"),
         "/empty" => http("200 OK", &[HTML], b"<html><body><p>nothing to see</p></body></html>"),
         "/missing" => http("404 Not Found", &[HTML], b"<title>Not found</title>"),
         "/sjis" => {
@@ -170,6 +180,46 @@ fn respond(path: &str) -> Vec<u8> {
 <meta property="og:image" content="http://localhost:8080/media/img/0195f0aa-0000-7000-8000-000000000001/1024-0123456789abcdef.webp">
 <link rel="icon" href="http://localhost:8080/api/tokuly.identity.v1.AccountService/GetMe">"#,
         ),
+        // Pages that name an oEmbed endpoint and lack a title or a picture.
+        path if path.starts_with("/offers/") || path.starts_with("/late/") => {
+            let what = path.rsplit('/').next().unwrap_or_default();
+            let link = |href: &str| {
+                format!(r#"<title>Offer</title><link rel="alternate" type="application/json+oembed" href="{href}">"#)
+            };
+            let body = match what {
+                "untitled" => link("/oembed/rich").replace("<title>Offer</title>", ""),
+                "untitled-slow" => link("/oembed/slow").replace("<title>Offer</title>", ""),
+                "untitled-gone" => link("/oembed/gone").replace("<title>Offer</title>", ""),
+                "header" => "<title>Offer</title>".to_owned(),
+                "complete" => link("/oembed/rich") + r#"<meta property="og:image" content="/photo.png">"#,
+                "itself" => link(path),
+                "private" => link("http://10.0.0.1/oembed"),
+                "ftp" => link("ftp://127.0.0.1/oembed"),
+                "own" => link("http://localhost:8080/oembed?url=x"),
+                name => link(&format!("/oembed/{name}")),
+            };
+            let header = r#"</feed>; rel=alternate; type="application/rss+xml", </oembed/rich>; rel="alternate"; type="application/json+oembed""#;
+            let headers = [HTML, ("Link", header)];
+            http("200 OK", if what == "header" { &headers } else { &headers[..1] }, body.as_bytes())
+        }
+        path if path.starts_with("/names/") => http(
+            "200 OK",
+            &[HTML, ("Link", &format!(r#"<{}/oembed/rich>; rel=alternate; type="application/json+oembed""#, &path[7..]))],
+            b"<title>Offer</title>",
+        ),
+        "/oembed/rich" => http("200 OK", &[JSON], OEMBED.as_bytes()),
+        "/oembed/moved" => http("302 Found", &[("Location", "/oembed/rich")], b""),
+        "/oembed/inward" => http("302 Found", &[("Location", "http://10.0.0.1/oembed")], b""),
+        "/oembed/metadata" => http("302 Found", &[("Location", "http://169.254.169.254/latest/meta-data/")], b""),
+        "/oembed/back" => http("302 Found", &[("Location", "/offers/back")], b""),
+        "/oembed/list" => http("200 OK", &[JSON], b"[1,2]"),
+        "/oembed/hologram" => http("200 OK", &[JSON], OEMBED.replace("rich", "hologram").as_bytes()),
+        "/oembed/huge" => {
+            // A whole document only after more than the megabyte that is read.
+            let filler = format!(r#"{{"filler":"{}","#, "x".repeat(2 * 1024 * 1024));
+            http("200 OK", &[JSON], OEMBED.replacen('{', &filler, 1).as_bytes())
+        }
+        path if path.starts_with("/oembed/slow") => http("200 OK", &[JSON], OEMBED.as_bytes()),
         "/to-private.png" => http("302 Found", &[("Location", "http://10.0.0.1/cat.png")], b""),
         "/data.json" => http("200 OK", &[("Content-Type", "application/json")], b"{\"title\":\"not html\"}"),
         _ => http("404 Not Found", &[HTML], b""),
@@ -328,6 +378,9 @@ async fn redirects_charsets_and_size_limits() {
     // Pages that are not UTF-8.
     assert_eq!(preview(&h, &alice, &site.url("/sjis")).await.expect("shift_jis page").title, "渋谷で集合中！");
 
+    // A NUL in the page, which the database does not take.
+    assert_eq!(preview(&h, &alice, &site.url("/nul")).await.expect("a page with a NUL").title, "NUL");
+
     // Only the first megabyte is read.
     let huge = preview(&h, &alice, &site.url("/huge")).await.expect("title within the cap");
     assert_eq!(huge.title, "Huge page");
@@ -398,6 +451,114 @@ async fn requests_that_lead_inward_are_refused() {
     }
     assert_eq!(site.hits(), before);
     assert_eq!(tokuly_media::link_preview(core, "ftp://example.com/x").await.unwrap_err().reason, "URL_INVALID");
+}
+
+#[tokio::test]
+async fn an_oembed_endpoint_fills_what_the_page_lacks() {
+    let h = loopback_harness().await;
+    let site = Site::start().await;
+    let alice = h.app.user("alice").await;
+    let cover = proxy_url(&h.app.core, Kind::Image, &site.url("/images/cover.jpg"));
+    let ask = async |path: &str| {
+        let before = site.hits();
+        let found = preview(&h, &alice, &site.url(path)).await.expect("a preview");
+        (found, site.hits() - before)
+    };
+
+    // No picture: the endpoint has one, and the page's title stays. The same
+    // from a `Link` header, and through a redirect of the endpoint.
+    for (path, requests) in [("/offers/rich", 2), ("/offers/header", 2), ("/offers/moved", 3)] {
+        let (found, asked) = ask(path).await;
+        assert_eq!(asked, requests, "{path}");
+        assert_eq!((found.title.as_str(), found.description.as_str()), ("Offer", "だれか"), "{path}");
+        assert_eq!(found.site_name, "Provider", "{path}");
+        assert_eq!((found.image_width, found.image_height), (640, 320), "{path}");
+        assert_eq!(found.image_url, cover, "{path}: the picture is served by us");
+        assert_eq!((found.embed_provider.as_str(), found.embed_id.as_str()), ("", ""), "{path}");
+        assert!(!format!("{found:?}").contains("alert"), "its html goes nowhere: {found:?}");
+    }
+    // Nothing of its own: one look is enough. A NUL in the title can be stored.
+    let (found, asked) = ask("/offers/untitled").await;
+    assert_eq!((found.title.as_str(), asked), ("題名", 2));
+    // Nothing missing: nobody is asked.
+    let (found, asked) = ask("/offers/complete").await;
+    assert_eq!((found.title.as_str(), found.description.as_str(), asked), ("Offer", "", 1));
+}
+
+#[tokio::test]
+async fn an_endpoint_that_cannot_be_asked_leaves_the_gap() {
+    let h = loopback_harness().await;
+    let site = Site::start().await;
+    let alice = h.app.user("alice").await;
+    for (name, requests) in [
+        // Not an address to ask, or not one that is not known already.
+        ("private", 1),
+        ("ftp", 1),
+        ("itself", 1),
+        ("own", 1),
+        // Asked, and sent inward or back to the page: no further.
+        ("inward", 2),
+        ("metadata", 2),
+        ("back", 3),
+        // Asked, and no use.
+        ("gone", 2),
+        ("list", 2),
+        ("hologram", 2),
+        ("huge", 2),
+    ] {
+        let before = site.hits();
+        let found = preview(&h, &alice, &site.url(&format!("/offers/{name}"))).await.expect("a preview");
+        assert_eq!(site.hits() - before, requests, "{name}");
+        assert_eq!((found.title.as_str(), found.image_url.as_str()), ("Offer", ""), "{name}");
+        assert_eq!((found.site_name.as_str(), found.description.as_str()), ("127.0.0.1", ""), "{name}");
+    }
+
+    // A page without anything is looked at twice, its endpoint asked once.
+    let before = site.hits();
+    let url = site.url("/offers/untitled-gone");
+    assert_eq!(preview(&h, &alice, &url).await, plain(&url, "127.0.0.1"));
+    assert_eq!(site.hits() - before, 3);
+
+    // What an endpoint answered stands; that it did not answer in time, or could not be asked this
+    // minute, is looked at again.
+    let previews =
+        Previews::new(tokuly_core::egress::Policy { allow_loopback: true }, h.app.core.cfg.public_url()).unwrap();
+    for (name, title, again) in [
+        ("gone", "Offer", false),
+        ("list", "Offer", false),
+        ("private", "Offer", false),
+        ("slow", "Offer", true),
+        ("untitled-gone", "", false),
+        ("untitled-slow", "", true),
+    ] {
+        let looked = previews.look(&h.app.core, &site.url(&format!("/offers/{name}"))).await.unwrap();
+        assert_eq!(looked.again(0).is_some(), again, "{name}");
+        assert_eq!(looked.preview.expect("a preview").title, title, "{name}");
+    }
+
+    // A slow endpoint gets what is left of the page's five seconds.
+    let started = std::time::Instant::now();
+    let found = preview(&h, &alice, &site.url("/late/slow")).await.expect("a preview");
+    assert_eq!((found.title.as_str(), found.image_url.as_str()), ("Offer", ""));
+    assert!(started.elapsed() < std::time::Duration::from_millis(6500), "{:?}", started.elapsed());
+}
+
+/// A page can name anyone's server as its endpoint: that server is asked no
+/// more often than one whose pages are linked.
+#[tokio::test]
+async fn endpoints_are_limited_per_server() {
+    let h = loopback_harness().await;
+    let (site, victim) = (Site::start().await, Site::start().await);
+    let core = &h.app.core;
+    let server = victim.origin.strip_prefix("http://").unwrap();
+    for _ in 0..30 {
+        let minute = std::time::Duration::from_secs(60);
+        core.cache.rate_limit(&format!("media:preview-host:{server}"), 30, minute).await.unwrap();
+    }
+    let alice = h.app.user("alice").await;
+    let found = preview(&h, &alice, &site.url(&format!("/names/{}", victim.origin))).await.expect("a preview");
+    assert_eq!((found.title.as_str(), found.image_url.as_str()), ("Offer", ""));
+    assert_eq!((site.hits(), victim.hits()), (1, 0));
 }
 
 #[tokio::test]

@@ -24,6 +24,8 @@ pub struct Page {
     pub url: Url,
     /// The `Content-Type` header, lowercased.
     pub content_type: String,
+    /// The values of its `Link` headers.
+    pub links: Vec<String>,
     /// At most the limit of the fetch ([`MAX_BODY_BYTES`] for pages);
     /// longer bodies are cut off.
     pub body: bytes::Bytes,
@@ -102,7 +104,8 @@ pub async fn fetch_limited(
     fetch_until(client, policy, url, accept, max_bytes, Instant::now() + TOTAL_TIMEOUT).await
 }
 
-/// [`fetch_limited`] that ends at `deadline`.
+/// [`fetch_limited`] that ends at `deadline`: for a second request within
+/// the time of the first.
 pub async fn fetch_until(
     client: &reqwest::Client,
     policy: Policy,
@@ -155,12 +158,14 @@ async fn fetch_unbounded(
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
             .to_ascii_lowercase();
+        let links = response.headers().get_all(header::LINK).iter();
+        let links = links.filter_map(|value| value.to_str().ok()).map(str::to_owned).collect();
         // One byte more than the limit tells a body of exactly the limit
         // from a longer one.
         let mut body = egress::read_capped(&mut response, max_bytes.saturating_add(1)).await.map_err(network_error)?;
         let truncated = body.len() > max_bytes;
         body.truncate(max_bytes);
-        return Ok(Page { url, content_type, body, truncated });
+        return Ok(Page { url, content_type, links, body, truncated });
     }
     Err(FetchError::TooManyRedirects)
 }

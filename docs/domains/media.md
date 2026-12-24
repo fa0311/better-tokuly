@@ -452,6 +452,26 @@ sent anywhere.
   first look is pushed to the clients; what a later one finds is only stored,
   and seen when the chat or the note is opened next, because a card that grows
   minutes later would move what is being read.
+- What is read of a page, in this order: its Open Graph tags, its Twitter card
+  tags, then `<title>`, `<meta name="description">` and `application-name`.
+  Only when that leaves no title or no picture, the page's own
+  [oEmbed](https://oembed.com/#section4) endpoint is asked: the first
+  `<link rel="alternate" type="application/json+oembed">` in the page, else
+  the `Link` header (RFC 8288) of that kind. Its `title`, `thumbnail_url` (with
+  its size), `author_name` (as the description) and `provider_name` (as the
+  site's name) fill what is missing; what the page said stays.
+  - The address is a stranger's to write. It is asked under the page's own
+    rules (the egress guard at every hop, the size limit, the server's
+    allowance per minute), in what is left of the page's time, once
+    per preview, and not when it is the page itself or this instance.
+  - An endpoint that cannot be asked or does not answer with an oEmbed
+    document leaves the gap. When the reason may pass, the preview is looked
+    at again as above; otherwise it stands without it.
+  - Never taken: `html` (which player is embedded is `embed::recognise`'s
+    list), any other field, the XML form, and the registry of endpoints
+    (`providers.json`).
+- A YouTube or Spotify link has its endpoint asked without the page being
+  fetched: the link alone says which one it is.
 - Pictures and site icons never point at the other site, so viewing a preview
   tells that site nothing: every preview points them at
   `{TOKULY_PUBLIC_URL}{TOKULY_API_PATH_PREFIX}/media/link-image/{image|icon}/…`,

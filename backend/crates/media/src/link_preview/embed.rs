@@ -17,8 +17,11 @@ impl Embed {
         Self { provider, id: id.into() }
     }
 
-    /// The oEmbed endpoint that describes this embed (title, thumbnail),
-    /// for providers whose pages are unreliable to scrape.
+    /// The oEmbed endpoint that describes this embed (title, thumbnail).
+    ///
+    /// Written out here although both providers' pages name it themselves
+    /// ([`super::oembed`]): the link alone says which one it is, so it is one
+    /// small request, where discovery would load the whole page first.
     pub fn oembed_url(&self, page: &Url) -> Option<Url> {
         let endpoint = match self.provider {
             "youtube" => "https://www.youtube.com/oembed",

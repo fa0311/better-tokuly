@@ -5879,6 +5879,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "parse-net"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46af72ca542875f3c639b2130d9b19436de7796b7e156155d8ef11cc7dea25bc"
+
+[[package]]
 name = "password-hash"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9564,6 +9570,7 @@ dependencies = [
  "opentelemetry",
  "ort",
  "parking_lot 0.13.0",
+ "parse-net",
  "pdqhash",
  "percent-encoding",
  "png 0.18.1",
