@@ -1,0 +1,191 @@
+diff --git a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerView.kt b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerView.kt
+index 3eacb2c05a7c42b6ad69013b82f5cd8854a67892..be8074516d27845d6b3a1ceebebc50ddc74efcd5 100644
+--- a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerView.kt
++++ b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerView.kt
+@@ -7,7 +7,9 @@ import android.view.View
+ import android.view.ViewGroup
+ import android.widget.FrameLayout
+ import com.facebook.react.bridge.ReactContext
++import com.facebook.react.uimanager.PointerEvents
+ import com.facebook.react.uimanager.UIManagerHelper
++import com.facebook.react.views.view.ReactViewGroup
+ import org.maplibre.android.geometry.LatLng
+ import org.maplibre.geojson.Point
+ import org.maplibre.reactnative.components.AbstractMapFeature
+@@ -117,7 +119,9 @@ class MLRNMarkerView(
+ 
+     fun updateZIndex(zIndex: Float) {
+         mLastZIndex = zIndex
++        if (mWrapperView?.translationZ == zIndex) return
+         mWrapperView?.translationZ = zIndex
++        mMarkerInfo?.let { mMarkerViewManager?.updateMarkerOrder(it) }
+     }
+ 
+     fun setId(id: String) {
+@@ -170,10 +174,9 @@ class MLRNMarkerView(
+                                 FrameLayout.LayoutParams.WRAP_CONTENT,
+                                 FrameLayout.LayoutParams.WRAP_CONTENT,
+                             )
++                        (mChildView as? ReactViewGroup)?.pointerEvents = PointerEvents.BOX_NONE
+                         addView(mChildView)
+                     }
+-                mWrapperView!!.setLayerType(LAYER_TYPE_HARDWARE, null)
+-
+                 mLastZIndex?.let { zIndex ->
+                     mWrapperView!!.translationZ = zIndex
+                 }
+diff --git a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerViewContent.kt b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerViewContent.kt
+index b0655a5e93bb7ab14b35eecef4e7d5997eb9f02a..b469cc617567b907a338cce69f34e437a03d8c26 100644
+--- a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerViewContent.kt
++++ b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MLRNMarkerViewContent.kt
+@@ -1,8 +1,13 @@
+ package org.maplibre.reactnative.components.annotations.markerview
+ 
+ import android.content.Context
++import android.view.MotionEvent
++import android.view.ViewConfiguration
+ import android.view.ViewGroup
++import com.facebook.react.uimanager.PointerEvents
++import com.facebook.react.uimanager.events.NativeGestureUtil
+ import com.facebook.react.views.view.ReactViewGroup
++import kotlin.math.hypot
+ 
+ /**
+  * Based on rnmapbox/maps implementation:
+@@ -11,8 +16,60 @@ import com.facebook.react.views.view.ReactViewGroup
+ class MLRNMarkerViewContent(
+     context: Context,
+ ) : ReactViewGroup(context) {
++    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
++
++    /** How the touch began, in the map's coordinates, until it is a gesture of the map or over. */
++    private var down: MotionEvent? = null
++    private var isMapGesture = false
++
+     init {
+         allowRenderingOutside()
++        // Where the content takes no touch, it goes to what lies under the marker.
++        pointerEvents = PointerEvents.BOX_NONE
++    }
++
++    /**
++     * A press is the content's. A drag or a pinch that starts on it is the map's, as anywhere else
++     * on the map: the map gets it from its beginning, and the content is told that it is over.
++     */
++    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
++        val map = parent as? ViewGroup ?: return super.dispatchTouchEvent(event)
++        val onMap = MotionEvent.obtain(event)
++        onMap.offsetLocation(this.x, this.y)
++
++        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
++            forget()
++            down = MotionEvent.obtain(onMap)
++        }
++        down?.let { start ->
++            val moved = hypot(onMap.x - start.x, onMap.y - start.y) > touchSlop
++            if (moved || event.pointerCount > 1) {
++                isMapGesture = true
++                NativeGestureUtil.notifyNativeGestureStarted(this, event)
++                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
++                super.dispatchTouchEvent(cancel)
++                cancel.recycle()
++                map.onTouchEvent(start)
++                start.recycle()
++                down = null
++            }
++        }
++
++        val handled = if (isMapGesture) map.onTouchEvent(onMap) else super.dispatchTouchEvent(event)
++        onMap.recycle()
++        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
++            if (isMapGesture) NativeGestureUtil.notifyNativeGestureEnded(this, event)
++            forget()
++        } else if (!handled && !isMapGesture) {
++            forget()
++        }
++        return handled
++    }
++
++    private fun forget() {
++        down?.recycle()
++        down = null
++        isMapGesture = false
+     }
+ 
+     override fun onAttachedToWindow() {
+@@ -38,6 +95,18 @@ class MLRNMarkerViewContent(
+         val h = if (child.height > 0) child.height else height
+         return Pair(w.toFloat(), h.toFloat())
+     }
++
++    /**
++     * Takes the bounds of the content. React Native lays out its own views only and passes no
++     * layout on to one added to the map later, so this one would stay 0x0: a touch on the content
++     * would miss it and go to the map, and accessibility would not see it.
++     */
++    fun layoutToContent() {
++        val (w, h) = getContentSize()
++        if (width != w.toInt() || height != h.toInt()) {
++            layout(left, top, left + w.toInt(), top + h.toInt())
++        }
++    }
+ }
+ 
+ private fun ViewGroup.allowRenderingOutside() {
+diff --git a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MarkerViewManager.kt b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MarkerViewManager.kt
+index f8281d124c209673a98f2cc1076da2a89e18fc15..39af742faa4cff12da2979a1e2482cc1f7128db0 100644
+--- a/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MarkerViewManager.kt
++++ b/android/src/main/java/org/maplibre/reactnative/components/annotations/markerview/MarkerViewManager.kt
+@@ -34,20 +34,41 @@ class MarkerViewManager(
+         offsetY: Float = 0f,
+     ): MarkerInfo {
+         val markerInfo = MarkerInfo(view, markerView, latLng, anchorX, anchorY, offsetX, offsetY)
+-        markers.add(markerInfo)
+-
+         if (view.parent == null) {
+             mapView.clipChildren = false
+             mapView.clipToPadding = false
+             mapView.clipToOutline = false
+-            mapView.addView(view)
+         }
++        insertInOrder(markerInfo)
+ 
+         updateMarkerPosition(markerInfo)
+ 
+         return markerInfo
+     }
+ 
++    /**
++     * Among the map's views the markers stand in the order they are drawn in. Android gives a touch
++     * to the view with the highest `translationZ`; React Native looks for its target by the order of
++     * the views alone, and would find a marker that lies under the one touched.
++     */
++    private fun insertInOrder(markerInfo: MarkerInfo) {
++        val above = markers.indexOfFirst { it.view.translationZ > markerInfo.view.translationZ }
++        if (above < 0) {
++            markers.add(markerInfo)
++            if (markerInfo.view.parent == null) mapView.addView(markerInfo.view)
++        } else {
++            val at = mapView.indexOfChild(markers[above].view)
++            markers.add(above, markerInfo)
++            if (markerInfo.view.parent == null) mapView.addView(markerInfo.view, at)
++        }
++    }
++
++    fun updateMarkerOrder(markerInfo: MarkerInfo) {
++        if (!markers.remove(markerInfo)) return
++        mapView.removeView(markerInfo.view)
++        insertInOrder(markerInfo)
++    }
++
+     fun removeMarker(markerInfo: MarkerInfo) {
+         markers.remove(markerInfo)
+         mapView.removeView(markerInfo.view)
+@@ -67,6 +88,7 @@ class MarkerViewManager(
+ 
+     private fun updateMarkerPosition(marker: MarkerInfo) {
+         val view = marker.view
++        view.layoutToContent()
+         val screenPos: PointF = map.projection.toScreenLocation(marker.latLng)
+         val (viewWidth, viewHeight) = view.getContentSize()
+         val anchorOffsetX = viewWidth * marker.anchorX

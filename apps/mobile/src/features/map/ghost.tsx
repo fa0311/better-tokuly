@@ -1,35 +1,35 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { geo, toMillis } from "@tokuly/api";
+import { geo } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
-import { ghostRuleFor, ghostSummary, mapKeys } from "@tokuly/core/map";
+import {
+  GHOST_MODES,
+  GHOST_SEARCH_FROM,
+  GHOST_TIMERS,
+  type GhostRow,
+  ghostForEveryone,
+  ghostModeKey,
+  ghostRows,
+  ghostSummary,
+  mapKeys,
+} from "@tokuly/core/map";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ChoiceChips } from "#/components/choice-chips";
+import { UserFace } from "#/components/identity";
+import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
-import { locationClient, useGhostSettings } from "./data";
-
-export const GHOST_MODES = [
-  { mode: geo.GhostMode.PRECISE, key: "precise", emoji: "📍" },
-  { mode: geo.GhostMode.BLURRED, key: "blurred", emoji: "🌫️" },
-  { mode: geo.GhostMode.FROZEN, key: "frozen", emoji: "🧊" },
-] as const;
-
-const TIMERS = [
-  { seconds: 0, key: "forever" },
-  { seconds: 60 * 60, key: "h1" },
-  { seconds: 4 * 60 * 60, key: "h4" },
-  { seconds: 8 * 60 * 60, key: "h8" },
-  { seconds: 24 * 60 * 60, key: "h24" },
-] as const;
-
-const MODE_KEY: Record<number, "precise" | "blurred" | "frozen"> = {
-  [geo.GhostMode.PRECISE]: "precise",
-  [geo.GhostMode.BLURRED]: "blurred",
-  [geo.GhostMode.FROZEN]: "frozen",
-};
+import {
+  friendName,
+  locationClient,
+  useFriendsById,
+  useFriendsKnown,
+  useGhostSettings,
+} from "./data";
+import { PanelSection } from "./panel-parts";
 
 /** Sets ghost mode for everyone (`userIds` empty) or for some friends. */
 export function useSetGhost() {
@@ -83,51 +83,127 @@ export function GhostPick({
   );
 }
 
-/** Ghost mode for everyone, with a timer. */
+/** Ghost mode: how precisely friends see me, everyone or one by one, with a timer. */
 export function GhostPanel({ now }: { now: number }) {
   const { t, i18n } = useTranslation("map");
   const { data: settings } = useGhostSettings();
+  const friends = Object.values(useFriendsById());
+  const friendsKnown = useFriendsKnown();
   const setGhost = useSetGhost();
   const [timer, setTimer] = useState(0);
-  const everyone = ghostRuleFor(
-    settings ? ({ ...settings, overrides: {} } as geo.GetGhostSettingsResponse) : undefined,
-    "",
-    now,
-  );
-  const until = toMillis(settings?.everyone?.until);
+  const [search, setSearch] = useState("");
+  const { mode: everyone, until } = ghostForEveryone(settings, now);
+  const rows = ghostRows(friends, settings, now, search, friendName);
   return (
-    <View className="gap-3" testID="ghost-panel">
-      <Text className="text-sm text-ink-soft">{t("ghost.subtitle")}</Text>
-      <GhostPick
-        current={everyone}
-        label={t("ghost.everyone")}
-        onPick={(mode) => setGhost.mutate({ userIds: [], mode, durationSeconds: timer })}
-      />
-      <Text className="rounded-control bg-surface-2 px-3 py-2 text-xs font-bold text-ink-soft">
-        {t(`ghost.explain.${MODE_KEY[everyone] ?? "precise"}`)}
-        {everyone !== geo.GhostMode.PRECISE && until > now
-          ? `\n${t("ghost.backIn", { time: compactDuration(i18n.language, until - now) })}`
-          : ""}
-      </Text>
-      <Text className="text-xs font-black text-ink-soft">{t("ghost.timer")}</Text>
-      <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-1.5">
-        {TIMERS.map((option) => (
-          <Pressable
-            key={option.key}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: timer === option.seconds }}
-            onPress={() => setTimer(option.seconds)}
-            className={`rounded-full px-3.5 py-2 ${timer === option.seconds ? "bg-brand" : "bg-surface-2"}`}
-          >
-            <Text
-              className={`text-xs font-black ${timer === option.seconds ? "text-on-brand" : "text-ink"}`}
-            >
-              {t(`ghost.timers.${option.key}`)}
-            </Text>
-          </Pressable>
+    <View className="gap-4" testID="ghost-panel">
+      <PanelSection title={t("ghost.everyone")}>
+        <GhostPick
+          current={everyone}
+          label={t("ghost.everyone")}
+          onPick={(mode) => setGhost.mutate({ userIds: [], mode, durationSeconds: timer })}
+        />
+        <Text className="rounded-control bg-surface-2 px-3 py-2 text-xs font-bold text-ink-soft">
+          {t(`ghost.explain.${ghostModeKey(everyone)}`)}
+          {everyone !== geo.GhostMode.PRECISE && until > now
+            ? `\n${t("ghost.backIn", { time: compactDuration(i18n.language, until - now) })}`
+            : ""}
+        </Text>
+      </PanelSection>
+      <PanelSection title={t("ghost.timer")}>
+        <ChoiceChips
+          testID="ghost-timer"
+          label={t("ghost.timer")}
+          value={timer}
+          onChange={setTimer}
+          options={GHOST_TIMERS.map((option) => ({
+            value: option.seconds,
+            label: t(`ghost.timers.${option.key}`),
+          }))}
+        />
+        <Text className="px-1 text-xs font-bold text-ink-soft">{t("ghost.timerHint")}</Text>
+      </PanelSection>
+      <PanelSection title={t("ghost.perFriend")}>
+        {friends.length >= GHOST_SEARCH_FROM && (
+          <TextField
+            testID="ghost-search"
+            label={t("list.search")}
+            value={search}
+            onChangeText={setSearch}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        )}
+        {friendsKnown && rows.length === 0 && (
+          <Text className="py-4 text-center text-sm text-ink-soft">
+            {t(friends.length ? "list.noMatch" : "ghost.noFriends")}
+          </Text>
+        )}
+        {rows.map((row) => (
+          <FriendRow
+            key={row.userId}
+            row={row}
+            now={now}
+            onPick={(mode) =>
+              setGhost.mutate({ userIds: [row.userId], mode, durationSeconds: timer })
+            }
+          />
         ))}
+      </PanelSection>
+    </View>
+  );
+}
+
+/** How one friend sees me, and the three ways to choose from. */
+function FriendRow({
+  row: { friend, name, mode, exception, until },
+  now,
+  onPick,
+}: {
+  row: GhostRow;
+  now: number;
+  onPick(mode: geo.GhostMode): void;
+}) {
+  const { t, i18n } = useTranslation("map");
+  const { colors } = useTheme();
+  const handle = friend.user?.handle;
+  return (
+    <View testID={`ghost-friend-${handle}`} className="min-h-14 flex-row items-center gap-2">
+      <UserFace link={false} user={friend.user} size="sm" />
+      <View className="min-w-0 flex-1">
+        <Text numberOfLines={1} className="text-sm font-bold text-ink">
+          {name}
+        </Text>
+        {exception && (
+          <Text numberOfLines={2} className="text-[11px] font-bold text-brand">
+            {t("ghost.exception")}
+            {until > now &&
+              ` · ${t("ghost.timeLeft", { time: compactDuration(i18n.language, until - now) })}`}
+          </Text>
+        )}
       </View>
-      <Text className="text-[11px] font-bold text-ink-faint">{t("ghost.timerHint")}</Text>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t("ghost.forThisFriend", { name })}
+        className="flex-row rounded-full bg-surface-2"
+      >
+        {GHOST_MODES.map((option) => {
+          const on = option.mode === mode;
+          return (
+            <Pressable
+              key={option.key}
+              testID={`ghost-friend-${handle}-${option.key}`}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={t(`ghost.mode.${option.key}`)}
+              onPress={() => !on && onPick(option.mode)}
+              className={`size-11 items-center justify-center rounded-full ${on ? "bg-brand" : ""}`}
+              style={on ? sticker(colors, "sm") : undefined}
+            >
+              <Text className="text-lg">{option.emoji}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -141,7 +217,7 @@ export function ghostChipText(
 ): string | null {
   const summary = ghostSummary(settings, now);
   if (!summary) return null;
-  const mode = MODE_KEY[summary.mode] ?? "blurred";
+  const mode = ghostModeKey(summary.mode);
   const scope =
     summary.scope === "everyone"
       ? t("ghost.scopeEveryone")

@@ -165,6 +165,36 @@ describe("MapScreen", () => {
     expect(screen.queryByTestId("sharing-needsConsent")).toBeNull();
   });
 
+  it("has my own pin, which opens my own sheet; back leads there from what it opened", async () => {
+    useSessionStore.setState({
+      state: {
+        status: "signedIn",
+        me: { user: { id: "me", handle: "me", displayName: "わたし" } },
+      },
+    } as never);
+    await renderMap();
+    expect(screen.queryByTestId("own-pin")).toBeNull();
+    await act(() =>
+      useLocations.getState().setOwn({
+        lng: 140,
+        lat: 34,
+        accuracyMeters: 10,
+        speedMps: null,
+        headingDegrees: null,
+        recordedAt: Date.now(),
+      } as never),
+    );
+    await fireEvent.press(screen.getByTestId("own-pin"));
+    expect(screen.getByTestId("me-panel")).toBeOnTheScreen();
+    for (const panel of ["ghost", "trips", "safety", "shares"]) {
+      await fireEvent.press(screen.getByTestId(`me-${panel}`));
+      expect(screen.getByTestId(`${panel}-panel`)).toBeOnTheScreen();
+      await fireEvent.press(screen.getByTestId("map-sheet-back"));
+      expect(screen.getByTestId("me-panel")).toBeOnTheScreen();
+    }
+    expect(screen.queryByTestId("map-sheet-back")).toBeNull();
+  });
+
   it("opens the panel its address names, once", async () => {
     jest.mocked(useLocalSearchParams).mockReturnValueOnce({ panel: "ghost" });
     await renderMap();

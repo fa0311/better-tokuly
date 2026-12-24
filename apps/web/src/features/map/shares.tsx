@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type geo, toMillis } from "@tokuly/api";
+import { createShare, revokeShare, runningShares, SHARE_DURATIONS } from "@tokuly/core/map";
 import { Copy, Eye, Link2, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -14,17 +15,10 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { locationClient, mapKeys, useLiveShares, useNow } from "./data";
+import { locationClient, useLiveShares, useNow } from "./data";
 import { useSharingState } from "./own-location";
 import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
-
-const DURATIONS = [
-  { seconds: 15 * 60, key: "m15" },
-  { seconds: 60 * 60, key: "h1" },
-  { seconds: 4 * 60 * 60, key: "h4" },
-  { seconds: 24 * 60 * 60, key: "h24" },
-] as const;
 
 /** The link as it works from where the app is open (the server names its own public address). */
 export function shareLink(share: geo.LiveShare): string {
@@ -43,36 +37,30 @@ export function SharesPanel() {
   const { data: shares, isPending } = useLiveShares();
   const sharing = useSharingState();
   const now = useNow(30_000);
-  const [duration, setDuration] = useState<number>(DURATIONS[1].seconds);
+  const [duration, setDuration] = useState<number>(SHARE_DURATIONS[1].seconds);
   const [label, setLabel] = useState("");
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
   const [sending, setSending] = useState<geo.LiveShare | null>(null);
 
   const create = useMutation({
-    mutationFn: () =>
-      locationClient().createLiveShare({ durationSeconds: duration, label: label.trim() }),
-    onSuccess: async (response) => {
+    mutationFn: () => createShare(queryClient, locationClient, { seconds: duration, label }),
+    onSuccess: async (share) => {
       setLabel("");
-      await queryClient.invalidateQueries({ queryKey: mapKeys.shares });
-      if (response.share && (await copyText(shareLink(response.share))))
-        toast.success(t("shares.createdCopied"));
+      if (share && (await copyText(shareLink(share)))) toast.success(t("shares.createdCopied"));
       else toast.success(t("shares.created"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
   const revoke = useMutation({
-    mutationFn: (share: geo.LiveShare) => locationClient().revokeLiveShare({ shareId: share.id }),
-    onSuccess: (_response, share) => {
-      queryClient.setQueryData<geo.LiveShare[]>(mapKeys.shares, (list) =>
-        (list ?? []).filter((entry) => entry.id !== share.id),
-      );
+    mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
+    onSuccess: () => {
       setRevoking(null);
       toast.success(t("shares.revoked"));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
 
-  const active = (shares ?? []).filter((share) => toMillis(share.expiresAt) > now);
+  const active = runningShares(shares, now);
   return (
     <MapSheet
       testId="shares-panel"
@@ -89,7 +77,7 @@ export function SharesPanel() {
             onChange={setDuration}
             className="grid grid-cols-4 gap-1.5"
           >
-            {DURATIONS.map((option) => (
+            {SHARE_DURATIONS.map((option) => (
               <Choice
                 key={option.key}
                 value={option.seconds}

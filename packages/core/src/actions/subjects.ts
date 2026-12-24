@@ -303,7 +303,7 @@ const FRIEND: readonly Action<"friend">[] = [
     waits: { app: 2229 },
   },
   // `SafetyService/CreatePlaceAlert`
-  { id: "alert", allowed: friendsOnly, waits: { app: 2141 } },
+  { id: "alert", allowed: friendsOnly },
   { id: "profile", path: ({ handle }) => `/u/${seg(handle)}` },
   { id: "share" },
   // `LocationService/SetGhostMode`
@@ -401,7 +401,7 @@ const OWN_PIN: readonly Action<"ownPin">[] = [
   { id: "plan", path: () => "/plans/new" },
   { id: "reel", waits: { app: 2212 } },
   // `LocationService/CreateLiveShare`
-  { id: "shareLocation", waits: { app: 2141 } },
+  { id: "shareLocation" },
   { id: "ghost" },
 ];
 

@@ -19,6 +19,18 @@ export {
   whereQuery,
 } from "./address";
 export {
+  type AlertSpot,
+  alertPlacesQuery,
+  alertRow,
+  alertSpots,
+  alertsAskingMe,
+  alertsChanged,
+  createAlert,
+  isLabelled,
+  PLACE_LABEL_KEYS,
+  placeAlertsQuery,
+} from "./alerts";
+export {
   askForBump,
   type ClaimProblem,
   claimProblem,
@@ -28,6 +40,16 @@ export { type GhostClient, liftSharingDefault } from "./consent";
 export { friendPinTold, mapFriendsQuery } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
 export type { GeoFeature, GeoFeatures, GeoGeometry, GeoRing } from "./geojson";
+export {
+  GHOST_MODES,
+  GHOST_SEARCH_FROM,
+  GHOST_TIMERS,
+  type GhostRow,
+  ghostForEveryone,
+  ghostModeKey,
+  ghostRows,
+  nextGhostEnd,
+} from "./ghost";
 export { hereOnMap } from "./here";
 export { mapKeys } from "./keys";
 export {
@@ -62,6 +84,13 @@ export {
   stayMillis,
 } from "./model";
 export {
+  alertPlaceName,
+  geoEventTold,
+  type MapNews,
+  type MapWords,
+  tripDestinationName,
+} from "./news";
+export {
   awaitsAnswer,
   type Delivery,
   type DeliveryState,
@@ -84,6 +113,13 @@ export {
   skippedSuffices,
   withReport,
 } from "./reporting";
+export {
+  createShare,
+  liveSharesQuery,
+  revokeShare,
+  runningShares,
+  SHARE_DURATIONS,
+} from "./shares";
 export {
   type ActiveSos,
   activeSosQuery,
@@ -108,3 +144,17 @@ export {
 export { buildMapStyle, type MapStyleId, type TileConfig } from "./style";
 export { type FoundSubject, findSubject, type SubjectClients } from "./subject";
 export { travelTime } from "./travel";
+export {
+  activeTripsQuery,
+  endTrip,
+  isTripTo,
+  startTrip,
+  TRAVEL_MODES,
+  type TripDestination,
+  type TripTarget,
+  tripArrival,
+  tripPlacesQuery,
+  tripsOf,
+  tripTo,
+  tripTold,
+} from "./trips";

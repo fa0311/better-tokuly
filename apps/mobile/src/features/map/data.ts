@@ -1,16 +1,21 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { geo, social } from "@tokuly/api";
+import { feed, geo, social } from "@tokuly/api";
 import {
   activeSosQuery,
+  activeTripsQuery,
   friendPinTold,
-  gatheringEnded,
   gatheringsQuery,
-  gatheringTold,
+  geoEventTold,
+  liveSharesQuery,
+  type MapNews,
+  type MapWords,
   mapFriendsQuery,
   mapKeys,
-  sosTold,
+  nextGhostEnd,
+  placeAlertsQuery,
 } from "@tokuly/core/map";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
+import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
 import { nameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
@@ -22,8 +27,17 @@ import { useLocations } from "./locations-store";
 
 export const locationClient = () => api().service(geo.LocationService);
 export const safetyClient = () => api().service(geo.SafetyService);
+export const tripClient = () => api().service(geo.TripService);
 export const placeClient = () => api().service(geo.PlaceService);
 export const friendClient = () => api().service(social.FriendService);
+export const mapStoryClient = () => api().service(feed.MapStoryService);
+const interactionClient = () => api().service(social.InteractionService);
+
+/** What core needs to put the map's things into words. */
+export const words: MapWords = {
+  t: (key, options) => i18n.t(key, { ns: "map", ...options }),
+  nameOf: (user) => nameOf({ user }),
+};
 
 const useAllFriends = () => useQuery(mapFriendsQuery(friendClient));
 
@@ -58,11 +72,44 @@ export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 export const useGatherings = (enabled: boolean) =>
   useQuery({ ...gatheringsQuery(locationClient), enabled });
 
-/** What everybody hears of a friend's SOS the moment it starts or ends, whatever screen is open. */
-function announceSos(sos: geo.Sos): void {
-  const name = nameOf({ user: sos.user });
-  if (sos.resolvedAt) toast(i18n.t("sos.friendResolved", { ns: "map", name }), { icon: "💚" });
-  else toast.error(i18n.t("sos.friendTriggered", { ns: "map", name }), { duration: 15_000 });
+/** The trips under way the account sees: its own and its friends'. */
+export const useActiveTrips = () => useQuery(activeTripsQuery(tripClient));
+
+export const usePlaceAlerts = () => useQuery(placeAlertsQuery(safetyClient));
+
+export const useLiveShares = () => useQuery(liveSharesQuery(locationClient));
+
+/** Who looked at the account's pin in the last day. */
+export const useMapViews = () =>
+  useQuery({
+    queryKey: mapKeys.mapViews,
+    queryFn: () => interactionClient().getMapViews({}),
+    staleTime: 60_000,
+  });
+
+/** What everybody hears the moment it happens (an SOS, an arrival), whatever screen is open. */
+function announce({ tone, text, icon }: MapNews): void {
+  if (tone === "alarm") toast.error(text, { duration: 15_000 });
+  else if (tone === "success") toast.success(text);
+  else toast(text, { icon });
+}
+
+/**
+ * Asks for the ghost settings again the moment a timed rule ends (by the server's clock), so that
+ * what is shown is never a rule that is over.
+ */
+function useGhostExpiryRefetch(): void {
+  const queryClient = useQueryClient();
+  const { data } = useGhostSettings();
+  const next = nextGhostEnd(data, serverNow());
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(
+      () => void queryClient.invalidateQueries({ queryKey: mapKeys.ghost }),
+      Math.min(Math.max(0, next - serverNow()) + 500, 2 ** 31 - 1),
+    );
+    return () => clearTimeout(timer);
+  }, [next, queryClient]);
 }
 
 /**
@@ -70,11 +117,13 @@ function announceSos(sos: geo.Sos): void {
  * a snapshot when the connection (re)establishes, then the pushed events.
  * Someone who stops being visible (unfriended, blocked, banned) leaves the
  * map at once (an ended friendship: `./forget-user.ts`); everything is
- * dropped when the account changes. A pushed SOS is kept and said here too.
+ * dropped when the account changes. What else is pushed about the map (trips, alerts, gatherings, an
+ * SOS) is kept and said here too.
  */
 export function useMapSync(): void {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
+  useGhostExpiryRefetch();
   useEffect(() => {
     const client = realtime();
     let cancelled = false;
@@ -110,6 +159,8 @@ export function useMapSync(): void {
       mapKeys.ghost,
       mapKeys.sos,
       mapKeys.gatherings,
+      mapKeys.trips,
+      mapKeys.alerts,
     ]);
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames belong to whoever subscribed.
@@ -123,13 +174,12 @@ export function useMapSync(): void {
           useLocations.getState().upsert(event.value, removalSequence);
           friendPinTold(queryClient, event.value.userId, removalSequence);
         } else if (event.case === "locationRemovedUserId") forget(event.value, removalSequence);
-        else if (event.case === "sosUpdated") {
-          sosTold(queryClient, event.value, myId);
-          if (event.value.user?.id !== myId) announceSos(event.value);
-        } else if (event.case === "gatheringUpdated") gatheringTold(queryClient, event.value);
-        else if (event.case === "gatheringEndedId") gatheringEnded(queryClient, event.value);
+        const news = geoEventTold(queryClient, body.value, myId, words);
+        if (news) announce(news);
       } else if (body.case === "social" && body.value.event.case === "friendRequestAccepted") {
         void queryClient.invalidateQueries({ queryKey: mapKeys.friends });
+      } else if (body.case === "social" && body.value.event.case === "mapView") {
+        void queryClient.invalidateQueries({ queryKey: mapKeys.mapViews });
       }
     });
     // A new friend (whichever side accepted, from whichever screen): their pin may be there to see.

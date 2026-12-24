@@ -41,7 +41,7 @@ export default function FriendDialog({
       return (
         <StartTripDialog
           {...dialog}
-          destination={{ kind: "friend", userId: user.id, name }}
+          destination={{ target: { case: "userId", value: user.id }, name }}
           initialMode={mode}
           onStarted={onTripStarted}
         />

@@ -1,0 +1,100 @@
+appId: app.tokuly.mobile
+name: One's own sheet on the map - trips, arrival alerts, a link to one's position, ghost mode per friend
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-panels.js
+- runFlow:
+    file: ../subflows/launch.yaml
+    env:
+      LOCATION: "${maestro.platform == 'ios' ? 'always' : 'allow'}"
+- setLocation:
+    latitude: 35.6580
+    longitude: 139.7016
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# A friend on the way to me: a chip over the friends, and the list of trips under it.
+- extendedWaitUntil:
+    visible: { id: "trip-chip" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-01-chip
+# A finger on a pin is the pin's, not the map's under it.
+- tapOn: { id: "${'friend-pin-' + output.friend}" }
+- assertVisible: { id: "friend-card" }
+- tapOn: { id: "map-sheet-close" }
+- tapOn: { id: "trip-chip" }
+- assertVisible: { id: "trips-panel" }
+- assertVisible: { id: "trip-card" }
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-02-trips
+- tapOn: { id: "map-sheet-close" }
+
+# One's own sheet leads to everything about one's own position, and back.
+- tapOn: { id: "map-more" }
+- tapOn: { id: "map-me" }
+- assertVisible: { id: "me-panel" }
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-03-me
+
+# What a friend asks to be told: allowed here. Then an alert of my own about them.
+- tapOn: { id: "me-safety" }
+- scrollUntilVisible:
+    element: { id: "alert-approve" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-04-safety
+- tapOn: { id: "alert-approve" }
+- extendedWaitUntil:
+    notVisible: { id: "alert-approve" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "alert-new" }
+    direction: UP
+- tapOn: { id: "alert-new" }
+- tapOn: { id: "${'alert-friend-' + output.friend}" }
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-05-new-alert
+- tapOn: { id: "alert-spot-theirSpot" }
+- tapOn: { id: "alert-create" }
+- extendedWaitUntil:
+    notVisible: { id: "alert-sheet" }
+    timeout: 15000
+- tapOn: { id: "map-sheet-back" }
+- assertVisible: { id: "me-panel" }
+
+# A link for someone who is not on Tokuly: made, and revoked.
+- scrollUntilVisible:
+    element: { id: "me-shares" }
+- tapOn: { id: "me-shares" }
+- scrollUntilVisible:
+    element: { id: "share-create" }
+- tapOn: { id: "share-create" }
+- scrollUntilVisible:
+    element: { id: "share-revoke" }
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-06-shares
+- tapOn: { id: "share-revoke" }
+- tapOn: { id: "share-revoke-confirm-ok" }
+- extendedWaitUntil:
+    notVisible: { id: "share-row" }
+    timeout: 15000
+- tapOn: { id: "map-sheet-back" }
+
+# How one friend sees me, apart from everyone.
+- tapOn: { id: "me-ghost" }
+- scrollUntilVisible:
+    element: { id: "${'ghost-friend-' + output.friend + '-frozen'}" }
+- tapOn: { id: "${'ghost-friend-' + output.friend + '-frozen'}" }
+- waitForAnimationToEnd
+- takeScreenshot: map-panels-07-ghost
+- tapOn: { id: "map-sheet-close" }
+- extendedWaitUntil:
+    visible: { id: "ghost-status" }
+    timeout: 10000

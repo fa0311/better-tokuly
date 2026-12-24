@@ -38,9 +38,14 @@ their ghost rule.
   stored for friends on creation and on every edit (`settled_place_visibility`, `reach::may_tag_place_publicly`),
   as a note's place tag is. Footprints are H3 cells (resolution 9 is the truth, parents at 7 and 5) with percent explored per country
   and prefecture.
+- On the app's map every pin is a MapLibre `Marker`. The library is patched on Android
+  (`patches/@maplibre__maplibre-react-native@11.5.1.patch`): without it a marker has no bounds, every tap on a pin goes
+  to the map, and a screen reader finds none. A press is the pin's, a drag or a pinch that starts on it the map's.
 - Gatherings: friends within a short distance for a short time ("N人が集合中!"). Trips: a destination, ETA and
   optional arrival notice, shared with chosen friends or all friends. Place alerts: a one-time or recurring alert
-  about a friend arriving at or leaving a place, needing the subject's approval when recurring. SOS: the people
+  about a friend arriving at or leaving a place, needing the subject's approval when recurring. Both apps read and
+  change trips, alerts and live links with the same code (`trips`, `alerts`, `shares`, `ghost` in `@tokuly/core/map`),
+  and `geoEventTold` brings every pushed `GeoEvent` into what they read and says what is worth a toast. SOS: the people
   alerted get the precise live pin whatever the rules say, until it is resolved or times out. Both apps read the running
   ones through `@tokuly/core/map` (`sosTold`: a pushed one shows from what was pushed, without a second request) and
   give an SOS the first place: its own line on the map, a pin that is never stacked and says nothing else. Its push

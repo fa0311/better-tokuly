@@ -15,6 +15,7 @@ import { useOpenDirect } from "#/features/chat/open-direct";
 import { ActionButtons, type ActionRuns, useSlotActions } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
+import { AlertSheet } from "#/features/map/alerts";
 import { useGhostSettings } from "#/features/map/data";
 import { GhostPick, useSetGhost } from "#/features/map/ghost";
 import { useLocations } from "#/features/map/locations-store";
@@ -40,7 +41,7 @@ export interface FriendAbout {
 }
 
 /** The actions that ask something first, in a sheet over the screen. */
-type Asked = "wayThere" | "hangout" | "react" | "ghost" | "report";
+type Asked = "wayThere" | "hangout" | "react" | "ghost" | "alert" | "report";
 
 /**
  * What can be done with a person (`@tokuly/core/actions`), for any surface of the app, as the
@@ -92,6 +93,7 @@ export function useFriendActions(
       knock: () => void knock({ user, name }),
       hangout: ask("hangout"),
       share: share.open,
+      alert: ask("alert"),
       ghost: ask("ghost"),
       report: ask("report"),
       ...own,
@@ -101,9 +103,9 @@ export function useFriendActions(
         <TripSheet
           visible={asked === "wayThere"}
           onClose={close}
-          to={{ case: "userId", value: user.id }}
-          name={name}
+          destination={{ target: { case: "userId", value: user.id }, name }}
         />
+        <AlertSheet visible={asked === "alert"} onClose={close} subject={{ id: user.id, name }} />
         <HangoutForm visible={asked === "hangout"} onClose={close} invited={[user]} />
         <TitledSheet visible={asked === "react"} onClose={close} title="reactions.title">
           <ReactionBar userId={user.id} />

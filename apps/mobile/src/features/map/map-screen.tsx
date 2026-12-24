@@ -36,7 +36,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { nameOf, UserFace } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useCreateSubject } from "#/features/create/store";
 import { NotificationsBell } from "#/features/navigation/notifications-bell";
@@ -47,11 +47,12 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { useMapStyle } from "#/lib/map-style";
 import { type Colors, sticker, useTheme } from "#/lib/theme";
+import { SafetyPanel } from "./alerts";
 import { boundsOf, type Crowd, crowdsAt } from "./crowds";
 import { friendName, useActiveSos, useFriendsById, useGatherings, useGhostSettings } from "./data";
 import { FriendCard } from "./friend-card";
 import { FriendList } from "./friend-list";
-import { CrowdPin, FriendPin, OwnDot } from "./friend-pin";
+import { CrowdPin, FriendPin, OwnPin } from "./friend-pin";
 import { GhostPanel, ghostChipText } from "./ghost";
 import {
   HappeningFlights,
@@ -69,12 +70,15 @@ import {
 import { GatheringPanel, LinkedPoint } from "./linked";
 import { useLocations } from "./locations-store";
 import { FriendCarousel, MapTitle } from "./map-hud";
+import { MePanel, type MyPanel } from "./me-panel";
+import { SharesPanel } from "./shares";
 import { useSharing, useSharingState, useUndeliveredBody } from "./sharing";
 import { SharingCard } from "./sharing-card";
 import { SosAnswer, SosLine, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
 import { useMapSubject } from "./subject";
+import { TripChips, TripLayer, TripsPanel } from "./trips";
 
 /** Tokyo, until this device or a friend says where to look. */
 const DEFAULT_CENTER: [number, number] = [139.7006, 35.6595];
@@ -89,29 +93,28 @@ const PIN_GAP = 8;
 /** A sheet keeps this much where a small screen has no room for both it and the pin. */
 const MIN_SHEET = 240;
 
-type ListPanel = { kind: "list"; memberIds?: string[] };
-
 type Panel =
   /** `sos`: the one that was running when the card was opened. */
-  | { kind: "friend"; userId: string; fromList?: ListPanel; sos?: geo.Sos }
+  | { kind: "friend"; userId: string; sos?: geo.Sos }
   /** What happens at one pin or place, or on the whole map. */
   | { kind: "happenings"; ids?: string[] }
   /** What one friend did today, played along the map. */
   | { kind: "reel"; userId: string }
-  | ListPanel
+  | { kind: "list"; memberIds?: string[] }
   /** What a link to the map led to. */
   | { kind: "gathering"; id: string }
   /** A place that was tapped, a point that was pressed, or what a link led to. */
   | { kind: "place"; place: geo.Place }
   | { kind: "point"; point: MapPoint }
-  | { kind: "ghost" }
+  /** My own sheet, and what it leads to. */
+  | { kind: "me" }
+  | { kind: MyPanel }
   | { kind: "sharing" }
   | { kind: "sos" }
-  | { kind: "more" }
-  | null;
+  | { kind: "more" };
 
 /** The sheets about something on the map: its pin has room beside them. */
-const WITH_PIN: ReadonlySet<NonNullable<Panel>["kind"]> = new Set([
+const WITH_PIN: ReadonlySet<Panel["kind"]> = new Set([
   "friend",
   "gathering",
   "place",
@@ -119,13 +122,26 @@ const WITH_PIN: ReadonlySet<NonNullable<Panel>["kind"]> = new Set([
   "reel",
 ]);
 
+/** Those whose content arrives late have their height from the start. */
+const TALL: ReadonlySet<Panel["kind"]> = new Set([
+  "place",
+  "point",
+  "me",
+  "trips",
+  "safety",
+  "shares",
+]);
+
+/** Those with a text field in them make room for the keyboard. */
+const TYPED_IN: ReadonlySet<Panel["kind"]> = new Set(["list", "ghost", "shares"]);
+
 /**
  * Pins are `Marker`s, real native views: Android draws a `ViewAnnotation`'s
  * children into a bitmap, which can neither be tapped nor read by a screen
  * reader (or a test).
  *
  * The live friend map: friends' faces where they are, a card for the one
- * tapped, this device's own dot, ghost mode and sharing one tap away. Pins
+ * tapped, my own pin with everything about my position behind it, ghost mode one tap away. Pins
  * move as the realtime connection reports them (`useMapSync`); those that
  * would cover each other at the current zoom are one stack (`crowdsAt`).
  */
@@ -143,7 +159,11 @@ export function MapScreen() {
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
   const { data: sos } = useActiveSos();
-  const [panel, setPanel] = useState<Panel>(null);
+  // What is open, and under it what it was opened from: back leads there.
+  const [stack, setStack] = useState<readonly Panel[]>([]);
+  const panel = stack.at(-1) ?? null;
+  const setPanel = (next: Panel) => setStack([next]);
+  const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
   const { data: gatherings } = useGatherings(panel?.kind === "gathering");
   const [friendSearch, setFriendSearch] = useState("");
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
@@ -166,7 +186,8 @@ export function MapScreen() {
 
   // What is made from the map is for what it is about right now: the friend whose card is open, the
   // place or the point whose sheet is open, else the spot in the middle of what can be seen.
-  const myId = useMe()?.user?.id;
+  const me = useMe()?.user;
+  const myId = me?.id;
   useCreateSubject(() => {
     if (panel?.kind === "friend" || panel?.kind === "reel")
       return { friend: friends[panel.userId]?.user };
@@ -185,11 +206,11 @@ export function MapScreen() {
 
   const closePanel = useCallback(() => {
     Keyboard.dismiss();
-    setPanel(null);
+    setStack([]);
   }, []);
   const backPanel = useCallback(() => {
     Keyboard.dismiss();
-    setPanel((current) => (current?.kind === "friend" ? (current.fromList ?? null) : null));
+    setStack((open) => open.slice(0, -1));
   }, []);
   useFocusEffect(
     useCallback(() => {
@@ -207,7 +228,7 @@ export function MapScreen() {
   useEffect(() => {
     const kind = mapPanel(asked);
     if (!kind) return;
-    setPanel({ kind });
+    setStack([{ kind }]);
     router.setParams({ panel: undefined });
   }, [asked]);
 
@@ -246,18 +267,18 @@ export function MapScreen() {
     });
   const openFriend = (
     userId: string,
-    fromList?: ListPanel,
     theirSos = sos?.friends.find(({ user }) => user?.id === userId),
+    open = setPanel,
   ) => {
     Keyboard.dismiss();
-    setPanel({ kind: "friend", userId, fromList, sos: theirSos });
+    open({ kind: "friend", userId, sos: theirSos });
     const position = locations[userId]?.position;
     if (position) focus(position.lng, position.lat, true);
   };
   const openFound = (found: FoundSubject) => {
     switch (found.kind) {
       case "friend":
-        return openFriend(found.userId, undefined, found.sos);
+        return openFriend(found.userId, found.sos);
       case "mySos":
         return setPanel({ kind: "sos" });
       case "gathering": {
@@ -299,10 +320,13 @@ export function MapScreen() {
   };
 
   const showEveryone = () => {
-    const points: { lng: number; lat: number }[] = pins.flatMap(({ position }) =>
-      position ? [position] : [],
-    );
+    const points: MapPoint[] = pins.flatMap(({ position }) => (position ? [position] : []));
     if (own) points.push(own);
+    showAll(points);
+  };
+
+  /** Brings all of these into view, clear of what floats over the map. */
+  const showAll = (points: readonly MapPoint[]) => {
     if (points.length === 0) return;
     const west = Math.min(...points.map(({ lng }) => lng));
     const east = Math.max(...points.map(({ lng }) => lng));
@@ -351,27 +375,55 @@ export function MapScreen() {
       panel?.kind === "reel" && friends[panel.userId]?.user
         ? friendName(friends[panel.userId])
         : t("stories.title"),
+    me: nameOf({ user: me }) || t("you"),
     ghost: t("ghost.title"),
+    trips: t("trips.title"),
+    safety: t("safety.title"),
+    shares: t("shares.title"),
     sharing: mobile("map.sharingTitle"),
     more: t("controls.more"),
   };
   const listMemberIds = panel?.kind === "list" ? panel.memberIds : undefined;
   const panelUser = panelFriend?.user;
-  const listSubtitle =
-    panel?.kind === "list" && !listMemberIds && Object.keys(friends).length > 0
-      ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
-      : panel?.kind === "reel"
-        ? t("stories.subtitle")
-        : gathering
-          ? [
-              gathering.placeName,
-              t("gathering.since", {
-                duration: compactDuration(i18n.language, now - toMillis(gathering.startedAt)),
-              }),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          : undefined;
+  const subtitles: Partial<Record<Panel["kind"], string>> = {
+    friend: panelUser && `@${panelUser.handle}`,
+    list:
+      !listMemberIds && Object.keys(friends).length > 0
+        ? t("list.count", { shown: pins.length, total: Object.keys(friends).length })
+        : undefined,
+    reel: t("stories.subtitle"),
+    gathering:
+      gathering &&
+      [
+        gathering.placeName,
+        t("gathering.since", {
+          duration: compactDuration(i18n.language, now - toMillis(gathering.startedAt)),
+        }),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    me: t("me.subtitle"),
+    ghost: t("ghost.subtitle"),
+    trips: t("trips.subtitle"),
+    safety: t("safety.subtitle"),
+    shares: t("shares.subtitle"),
+  };
+  const ownPin = own && me && (
+    <Marker
+      key="own"
+      id="own"
+      lngLat={[own.lng, own.lat]}
+      anchor="bottom"
+      style={{ zIndex: LAYERS.pin }}
+    >
+      <OwnPin
+        user={me}
+        sos={Boolean(sos?.mine)}
+        hidden={ghostChip !== null}
+        onPress={() => setPanel({ kind: "me" })}
+      />
+    </Marker>
+  );
 
   return (
     <View
@@ -431,11 +483,9 @@ export function MapScreen() {
             openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }), openReel)
           }
         />
-        {own && (
-          <Marker id="own" lngLat={[own.lng, own.lat]} style={{ zIndex: LAYERS.pin }}>
-            <OwnDot sos={Boolean(sos?.mine)} />
-          </Marker>
-        )}
+        <TripLayer />
+        {/* A friend in the same place is over me, unless it is me who needs help. */}
+        {!sos?.mine && ownPin}
         {crowds.map((crowd) => (
           <Marker
             key={crowd.key}
@@ -473,6 +523,7 @@ export function MapScreen() {
             />
           </Marker>
         ))}
+        {sos?.mine && ownPin}
         {panel?.kind === "place" ? (
           <LinkedPoint at={panel.place.center} place={panel.place} />
         ) : (
@@ -519,7 +570,7 @@ export function MapScreen() {
           <MapTitle center={mapView.center} zoom={mapView.zoom} />
           <SosLine
             now={now}
-            onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, undefined, theirs)}
+            onFriend={(theirs) => theirs.user && openFriend(theirs.user.id, theirs)}
             onLayout={({ nativeEvent: { layout } }) => setSosLineEnd(layout.y + layout.height)}
           />
           {/* With a card about a pin open, what is under the SOS line gives the pin its place. */}
@@ -609,20 +660,21 @@ export function MapScreen() {
           className="absolute inset-x-0"
           style={{ bottom: overlayBottom }}
         >
+          <TripChips now={now} onPress={() => setPanel({ kind: "trips" })} />
           <FriendCarousel
             friends={friends}
             pins={pins}
             online={online}
             ghost={ghost}
             now={now}
-            onPick={openFriend}
+            onPick={(userId) => openFriend(userId)}
           />
         </View>
       )}
 
       {panel && (
         <KeyboardAvoidingView
-          enabled={panel.kind === "list"}
+          enabled={TYPED_IN.has(panel.kind)}
           pointerEvents="box-none"
           className="absolute inset-x-0 top-0 justify-end"
           style={{ bottom: overlayBottom }}
@@ -639,12 +691,14 @@ export function MapScreen() {
             <Sheet
               key={panel.kind}
               title={panelTitle[panel.kind]}
-              subtitle={panelUser ? `@${panelUser.handle}` : listSubtitle}
+              subtitle={subtitles[panel.kind]}
               leading={
                 panel.kind === "place" ? (
                   <PlaceBubble place={panel.place} />
                 ) : panel.kind === "point" ? (
                   <PointBubble />
+                ) : panel.kind === "me" ? (
+                  <UserFace link={false} user={me} size="md" outlined />
                 ) : (
                   panelUser && (
                     <Pressable
@@ -671,8 +725,8 @@ export function MapScreen() {
                 )
               }
               maxHeight={WITH_PIN.has(panel.kind) ? pinSheetMax : sheetMax}
-              tall={panel.kind === "place" || panel.kind === "point"}
-              onBack={panel.kind === "friend" && panel.fromList ? backPanel : undefined}
+              tall={TALL.has(panel.kind)}
+              onBack={stack.length > 1 ? backPanel : undefined}
               onClose={closePanel}
             >
               {panel.kind === "happenings" ? (
@@ -711,7 +765,7 @@ export function MapScreen() {
                   includeUnlocated={!listMemberIds}
                   search={friendSearch}
                   onSearch={setFriendSearch}
-                  onPick={(userId) => openFriend(userId, panel)}
+                  onPick={(userId) => openFriend(userId, undefined, pushPanel)}
                 />
               ) : panel.kind === "gathering" ? (
                 <GatheringPanel
@@ -729,38 +783,51 @@ export function MapScreen() {
                 />
               ) : panel.kind === "ghost" ? (
                 <GhostPanel now={now} />
+              ) : panel.kind === "me" ? (
+                <MePanel
+                  now={now}
+                  onOpen={(kind) => pushPanel({ kind })}
+                  onReel={(userId) => pushPanel({ kind: "reel", userId })}
+                />
+              ) : panel.kind === "trips" ? (
+                <TripsPanel
+                  now={now}
+                  onShow={(points) => {
+                    closePanel();
+                    showAll(points);
+                  }}
+                />
+              ) : panel.kind === "safety" ? (
+                <SafetyPanel />
+              ) : panel.kind === "shares" ? (
+                <SharesPanel now={now} />
               ) : panel.kind === "sharing" ? (
                 <SharingCard />
               ) : panel.kind === "sos" ? (
                 <SosPanel />
               ) : (
                 <View className="gap-1">
-                  <Pressable
-                    testID="map-sos"
-                    className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
-                    accessibilityRole="button"
-                    onPress={() => setPanel({ kind: "sos" })}
-                  >
-                    <Text className="font-bold text-danger">{t("sos.title")}</Text>
-                    <ChevronRight size={18} color={theme.colors["ink-soft"]} />
-                  </Pressable>
-                  <Pressable
-                    className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
-                    accessibilityRole="button"
-                    onPress={() => setPanel({ kind: "sharing" })}
-                  >
-                    <Text className="font-bold text-ink">{mobile("map.sharingTitle")}</Text>
-                    <ChevronRight size={18} color={theme.colors["ink-soft"]} />
-                  </Pressable>
-                  <Pressable
-                    testID="map-moments"
-                    className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
-                    accessibilityRole="button"
-                    onPress={() => router.push("/moments/friends")}
-                  >
-                    <Text className="font-bold text-ink">{t("moments.feed")}</Text>
-                    <ChevronRight size={18} color={theme.colors["ink-soft"]} />
-                  </Pressable>
+                  <MoreRow testID="map-sos" danger onPress={() => setPanel({ kind: "sos" })}>
+                    {t("sos.title")}
+                  </MoreRow>
+                  <MoreRow testID="map-me" onPress={() => setPanel({ kind: "me" })}>
+                    {t("me.menu")}
+                  </MoreRow>
+                  <MoreRow testID="map-trips" onPress={() => setPanel({ kind: "trips" })}>
+                    {t("trips.title")}
+                  </MoreRow>
+                  <MoreRow testID="map-safety" onPress={() => setPanel({ kind: "safety" })}>
+                    {t("safety.title")}
+                  </MoreRow>
+                  <MoreRow testID="map-shares" onPress={() => setPanel({ kind: "shares" })}>
+                    {t("shares.title")}
+                  </MoreRow>
+                  <MoreRow testID="map-sharing" onPress={() => setPanel({ kind: "sharing" })}>
+                    {mobile("map.sharingTitle")}
+                  </MoreRow>
+                  <MoreRow testID="map-moments" onPress={() => router.push("/moments/friends")}>
+                    {t("moments.feed")}
+                  </MoreRow>
                 </View>
               )}
             </Sheet>
@@ -768,6 +835,32 @@ export function MapScreen() {
         </KeyboardAvoidingView>
       )}
     </View>
+  );
+}
+
+/** One entry of もっと. */
+function MoreRow({
+  children,
+  onPress,
+  danger = false,
+  testID,
+}: {
+  children: string;
+  onPress(): void;
+  danger?: boolean;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      testID={testID}
+      className="min-h-12 flex-row items-center justify-between rounded-control px-3 active:bg-surface-2"
+      accessibilityRole="button"
+      onPress={onPress}
+    >
+      <Text className={`font-bold ${danger ? "text-danger" : "text-ink"}`}>{children}</Text>
+      <ChevronRight size={18} color={colors["ink-soft"]} />
+    </Pressable>
   );
 }
 
