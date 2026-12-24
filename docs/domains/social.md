@@ -34,9 +34,9 @@ Three relationships, none of which implies another:
   request is approved only by the minor, not by unlocking. Those made while an account counted as something it is not
   are not: when one turns out to be a minor's, or an adult's that had counted as a minor's, the job
   `social.begin_limits` ends the follows of an unknown adult as if the minor had removed them and declines what they wait
-  for (follow requests, and friend requests except from who met them in person: QR, invite link, nearby, bump). Nobody
-  is told. `age_limits.rs` has the table of what stays, for this domain, chat and ask (`stands`, `retain_ended`); a
-  birthday ends nothing. Further: removable followers, a per-followee mute
+  for (follow requests, and friend requests except from who held the minor's QR code or invite link; nearby discovery
+  and bumps bring strangers of one age group together only, so those end). Nobody is told. `age_limits.rs` has the
+  table of what stays, for this domain, chat and ask (`stands`, `retain_ended`); a birthday ends nothing. Further: removable followers, a per-followee mute
   (optionally timed) and post notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
   are the owner's friends and followers only, and anyone whose tie ends
@@ -62,7 +62,8 @@ footprints of whom is decided by the reach policy, `reach`: one table and
 Meeting in person always lets a friend request through, whatever the target's
 request audience: `SendFriendRequest` with the target's current invite code
 (QR code, invite link), or with source NEARBY when nearby discovery showed the
-target to the sender in the last 15 minutes (a Valkey mark per pair).
+target to the sender in the last 15 minutes (a Valkey mark per pair). A request is stored as a meeting only with
+that proof (`Social::proven_source`): a client that merely claims one sends an ordinary request.
 
 Every "add friends" leads to one search, by name or handle (`findPeople` in `packages/core`:
 `/friends?tab=find` on the web, `add-friend` in the app), with the QR code and the invite beside it.

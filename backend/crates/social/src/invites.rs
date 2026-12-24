@@ -120,23 +120,30 @@ impl Social {
             .await?)
     }
 
-    /// Whether `user_id` asking `target` comes from meeting in person: they
+    /// How `user_id` came to ask `target`, and whether they met in person: they
     /// hold `target`'s current invite code (a QR code, an invite link), or
-    /// nearby discovery showed them `target` a moment ago.
-    pub(crate) async fn met_in_person(
+    /// nearby discovery showed them `target` a moment ago. `source` is the
+    /// client's word: without the proof it is not stored as a meeting, which
+    /// would tell the one who is asked something untrue and let the request
+    /// outlast what ends the others ([`crate::age_limits`]).
+    pub(crate) async fn proven_source(
         &self,
         user_id: Uuid,
         target: Uuid,
         source: FriendSource,
         invite_code: &str,
-    ) -> AppResult<bool> {
+    ) -> AppResult<(FriendSource, RequestVia)> {
+        use FriendSource::*;
         if !invite_code.trim().is_empty() && self.inviter_of(invite_code).await? == Some(target) {
-            return Ok(true);
+            let by = if source == FRIEND_SOURCE_QR { source } else { FRIEND_SOURCE_INVITE_LINK };
+            return Ok((by, RequestVia::InPerson));
         }
-        if source == FriendSource::FRIEND_SOURCE_NEARBY {
-            return self.was_shown_nearby(user_id, target).await;
+        if source == FRIEND_SOURCE_NEARBY && self.was_shown_nearby(user_id, target).await? {
+            return Ok((source, RequestVia::InPerson));
         }
-        Ok(false)
+        let claimed =
+            matches!(source, FRIEND_SOURCE_QR | FRIEND_SOURCE_INVITE_LINK | FRIEND_SOURCE_NEARBY | FRIEND_SOURCE_BUMP);
+        Ok((if claimed { FRIEND_SOURCE_UNSPECIFIED } else { source }, RequestVia::User))
     }
 
     /// Who an invite code belongs to, and what `viewer` (if signed in) is to them.

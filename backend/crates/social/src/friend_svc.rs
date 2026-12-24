@@ -8,12 +8,7 @@ use tokuly_proto::{
     social::{send_friend_request_request::Target, *},
 };
 
-use crate::{
-    Social,
-    friends::PrefsChange,
-    people,
-    requests::{RequestOutcome, RequestVia},
-};
+use crate::{Social, friends::PrefsChange, people, requests::RequestOutcome};
 
 #[protovalidate_buffa::connect_impl]
 impl FriendService for Social {
@@ -34,12 +29,8 @@ impl FriendService for Social {
                 Some(Target::Handle(handle)) => people::visible_by_handle(&self.core, user_id, handle).await?,
                 None => bail!(invalid, "MISSING_TARGET", "user_id or handle is required"),
             };
-            let source = req.source.as_known().unwrap_or(FriendSource::FRIEND_SOURCE_UNSPECIFIED);
-            let via = if self.met_in_person(user_id, target, source, &req.invite_code).await? {
-                RequestVia::InPerson
-            } else {
-                RequestVia::User
-            };
+            let said = req.source.as_known().unwrap_or(FriendSource::FRIEND_SOURCE_UNSPECIFIED);
+            let (source, via) = self.proven_source(user_id, target, said, &req.invite_code).await?;
             let response = match self.request_friendship(user_id, target, source, &req.message, via).await? {
                 RequestOutcome::Pending { request, .. } => SendFriendRequestResponse {
                     relationship: Relationship::RELATIONSHIP_REQUEST_SENT.into(),

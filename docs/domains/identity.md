@@ -210,7 +210,7 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   it was an adult's on a day it counted as a minor's (`age::passed_for_a_minor`, also when it has turned 18 by the wrong
   date since). Which beginnings stay is one function's to say, `tokuly_social::age_limits`. Not for a birthday, a
   correction the person makes alone, or a refused request. Bots go with their owner, and one that is handed to
-  somebody across 18 is looked at then. Migration 1609 sends the event once for accounts corrected before.
+  somebody across 18 is looked at then. Accounts corrected before the event existed are not looked at by themselves.
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
   note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
   (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry

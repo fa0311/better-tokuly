@@ -12,10 +12,14 @@
 //! | Begun by an adult with a minor, today | Friends, friends of friends | Everybody else |
 //! |---|---|---|
 //! | [`Begun::Follow`]: a follow, or a follow request that waits | stays | ends |
-//! | [`Begun::FriendRequest`] that waits | stays | ends |
-//! | [`Begun::FriendRequestInPerson`] that waits (QR code, invite link, nearby, bump) | stays | stays |
+//! | [`Begun::FriendRequest`] that waits, one after nearby discovery or a bump included | stays | ends |
+//! | [`Begun::FriendRequestByInvite`] that waits (the minor's QR code or invite link) | stays | stays |
 //! | [`Begun::MessageRequest`] that waits | stays | ends |
 //! | [`Begun::Question`] without an answer, or a response to a prompt that was not published | stays | ends |
+//!
+//! Nearby discovery and bumps bring strangers of one age group together only
+//! ([`Action::Nearby`]), so an adult and a minor who met that way did so by the
+//! wrong age. A code is handed out by its owner, to whomever they like.
 //!
 //! Everything a minor began, and everything between two adults or two minors,
 //! stays; so do friendships, conversations somebody accepted and answers,
@@ -41,33 +45,30 @@ use crate::{
 /// Beginnings asked about at a time.
 const BATCH: i64 = 500;
 
-/// How a friendship asked for in person came about ([`crate::requests::RequestVia`]).
-const IN_PERSON: [i32; 4] = [
-    FriendSource::FRIEND_SOURCE_QR as i32,
-    FriendSource::FRIEND_SOURCE_INVITE_LINK as i32,
-    FriendSource::FRIEND_SOURCE_NEARBY as i32,
-    FriendSource::FRIEND_SOURCE_BUMP as i32,
-];
+/// The stored source of a request whose sender held the code of the one they
+/// asked. A client's word alone is never stored as one of these
+/// ([`Social::proven_source`]).
+const BY_INVITE: [i32; 2] = [FriendSource::FRIEND_SOURCE_QR as i32, FriendSource::FRIEND_SOURCE_INVITE_LINK as i32];
 
 /// Something one person begins with another, and a server stores.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Begun {
     Follow,
     FriendRequest,
-    FriendRequestInPerson,
+    FriendRequestByInvite,
     MessageRequest,
     Question,
 }
 
 impl Begun {
     pub const ALL: [Begun; 5] =
-        [Self::Follow, Self::FriendRequest, Self::FriendRequestInPerson, Self::MessageRequest, Self::Question];
+        [Self::Follow, Self::FriendRequest, Self::FriendRequestByInvite, Self::MessageRequest, Self::Question];
 
     /// What the reach policy calls beginning it.
     const fn action(self) -> Action {
         match self {
             Self::Follow => Action::Follow,
-            Self::FriendRequest | Self::FriendRequestInPerson => Action::FriendRequest,
+            Self::FriendRequest | Self::FriendRequestByInvite => Action::FriendRequest,
             Self::MessageRequest => Action::DirectMessage,
             Self::Question => Action::AskQuestion,
         }
@@ -100,7 +101,7 @@ pub async fn retain_ended<R>(core: &Core, rows: &mut Vec<R>, link: impl Fn(&R) -
     let pairs = Pairs::load(core, &from, &to).await?;
     rows.retain(|row| {
         let Link { begun, from, to } = link(row);
-        let (rel, from, to) = pairs.of(from, to, begun == Begun::FriendRequestInPerson);
+        let (rel, from, to) = pairs.of(from, to, begun == Begun::FriendRequestByInvite);
         !stands(begun, rel, from, to)
     });
     Ok(())
@@ -145,17 +146,17 @@ impl Social {
         .fetch_all(db)
         .await?;
         retain_ended(&self.core, &mut asking, |(_, from, to, source)| {
-            let begun = if IN_PERSON.contains(source) { Begun::FriendRequestInPerson } else { Begun::FriendRequest };
+            let begun = if BY_INVITE.contains(source) { Begun::FriendRequestByInvite } else { Begun::FriendRequest };
             Link { begun, from: *from, to: *to }
         })
         .await?;
-        // (The two may have met in person since it was read.)
+        // (It may have come again by the code since it was read.)
         sqlx::query(
             "UPDATE friend_requests SET declined_at = now()
              WHERE id = ANY($1) AND declined_at IS NULL AND source <> ALL($2)",
         )
         .bind(asking.into_iter().map(|(id, ..)| id).collect::<Vec<_>>())
-        .bind(IN_PERSON.as_slice())
+        .bind(BY_INVITE.as_slice())
         .execute(db)
         .await?;
         Ok(())
@@ -205,7 +206,7 @@ mod tests {
                 for from in AgeBand::ALL {
                     for to in AgeBand::ALL {
                         let known = matches!(rel, Relationship::Friend | Relationship::FriendOfFriend);
-                        let in_person = begun == Begun::FriendRequestInPerson;
+                        let in_person = begun == Begun::FriendRequestByInvite;
                         if in_person && rel != Relationship::MetInPerson && rel != Relationship::Friend {
                             continue; // `retain_ended` never asks that.
                         }

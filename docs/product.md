@@ -97,11 +97,14 @@ Every feature, in every app and every domain, follows these.
   - *Found to be a minor*: the account has at once the limits and the defaults of one that gave the date that day.
     What unknown adults began with it ends like something anyone does every day: their follows, and what they
     still wait for an answer to (follow, friend and message requests, questions in the box).
-    Friends, friends of friends, requests made in person and conversations the person accepted stay.
+    Friends, friends of friends, friend requests by the person's own QR code or invite link and conversations the
+    person accepted stay.
   - *Found to be an adult*: nothing turns on by itself; the settings stay as they are and can now be changed. What the
     account began with minors while it counted as one of them, and an unknown adult could not begin today, ends the same
-    way: its follows, and what it still waits for an answer to. Friends, friends of friends, requests made in person and
-    conversations somebody accepted stay. This follows a moderator's finding only, not a birthday.
+    way: its follows, and what it still waits for an answer to. Friends, friends of friends, friend requests by the
+    minor's own QR code or invite link and conversations somebody accepted stay. A request after nearby discovery or a
+    bump ends in both cases: strangers meet that way only as minors among themselves, or adults.
+    This follows a moderator's finding only, not a birthday.
   - *Nobody else learns of it*, neither the change nor that one waits: the birthday friends see stays the one on
     record until it is decided. Which date was replaced by which is kept for a moderator with a case about that person
     and in the person's own data export, nowhere else.

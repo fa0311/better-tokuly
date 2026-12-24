@@ -225,8 +225,9 @@ async fn a_minor_found_to_be_an_adult_keeps_no_minor_they_do_not_know() {
     let ctx = start().await;
     let [user, stranger, friend, between, of_friend, locked, adult] =
         seven(&ctx, ["user", "stranger", "friend", "between", "of_friend", "locked", "adult"]).await;
-    let met = ctx.app.user("met").await;
-    for minor in [&user, &stranger, &friend, &between, &of_friend, &locked, &met] {
+    let [met, bumped, claimed] =
+        futures::future::join_all(["met", "bumped", "claimed"].map(|n| ctx.app.user(n))).await.try_into().ok().unwrap();
+    for minor in [&user, &stranger, &friend, &between, &of_friend, &locked, &met, &bumped, &claimed] {
         ctx.make_minor(minor).await;
     }
     ctx.set_locked(&locked, true).await;
@@ -236,12 +237,23 @@ async fn a_minor_found_to_be_an_adult_keeps_no_minor_they_do_not_know() {
     for followee in [&stranger, &friend, &of_friend, &locked, &adult] {
         ctx.follow(&user, followee).await;
     }
-    for asked in [&stranger, &of_friend, &met, &adult] {
+    for asked in [&stranger, &of_friend, &adult] {
         ctx.request(&user, asked).await;
     }
+    let invite: GetMyInviteResponse = ctx.friends("GetMyInvite", &met, &GetMyInviteRequest::default()).await.unwrap();
+    // One who showed their code, one who is only said to have, and one met by a bump, which brings minors together.
+    for (asked, invite_code) in [(&met, invite.invite.as_option().unwrap().code.clone()), (&claimed, String::new())] {
+        let request = SendFriendRequestRequest {
+            source: FriendSource::FRIEND_SOURCE_QR.into(),
+            invite_code,
+            ..request_to(asked.id)
+        };
+        let _: SendFriendRequestResponse = ctx.friends("SendFriendRequest", &user, &request).await.unwrap();
+    }
+    ctx.request(&user, &bumped).await;
     sqlx::query("UPDATE friend_requests SET source = $2 WHERE to_user_id = $1")
-        .bind(met.id)
-        .bind(FriendSource::FRIEND_SOURCE_QR as i32)
+        .bind(bumped.id)
+        .bind(FriendSource::FRIEND_SOURCE_BUMP as i32)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
