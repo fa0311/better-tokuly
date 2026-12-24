@@ -632,7 +632,7 @@ message ListNewsSourcesResponse {
 // Whether a reader's news clicks go into the data the recommender is trained
 // on (`tokuly news-training-export`): which articles they opened and when,
 // under a name that changes every export, nothing else about them. Off until
-// the reader turns it on; never for minors.
+// the reader turns it on.
 message NewsTrainingConsent {
   reserved 2;
   reserved "available";

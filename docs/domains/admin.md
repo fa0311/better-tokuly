@@ -141,9 +141,8 @@ that is how an account found to be too young is held until its 13th birthday). I
 in the audit entry `user.birthdate_changed` and, with both dates, in the record, so that a wrong correction can be put
 back; it counts against a moderator's hourly limit of sanctions. While a request waits it answers
 `BIRTHDATE_REQUEST_WAITING`: the case is to be decided. The person gets the notice `system.birthdate_corrected`,
-which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). A change to a minor's age, or
-one that waits, takes the account off other
-servers, and the followers it had there do not return with a later one: the dialog says so before saving.
+which does not say the date. A bot has none: it goes by its owner's (`BOT_HAS_NO_BIRTHDATE`). The
+dialog says before saving what the new age changes.
 
 **Access blocks (「登録のブロック」).** Moderators keep a banned person from signing up again by blocking an address, a
 range or a mail domain, for a time or until it is lifted; stopping sign-ins there too is a choice of its own, since it

@@ -12,9 +12,9 @@
 //! birthday stays the date on record (`users.birthdate_shown`).
 //!
 //! All of them write through `Identity::write_birthdate`, on the caller's
-//! transaction: the dates, the defaults of a minor for whoever starts as one,
-//! what answers given too young are worth, and `identity.user.birthdate_given`
-//! for every domain that keeps something decided by the age. What was
+//! transaction: the dates, what answers given too young are worth, and
+//! `identity.user.birthdate_given` for every domain that keeps something
+//! decided by the age. What was
 //! changed or refused, by whom and why, is kept in `birthdate_changes`: for a
 //! case about the person ([`Identity::birthdate_record`]) and their own data
 //! export, nowhere else.
@@ -23,13 +23,7 @@ use sqlx::PgConnection;
 use tokuly_core::{calendar::day_of, events, prelude::*};
 use tokuly_proto::identity::{BirthdateChangeRoute, BirthdateLimits, BirthdateState, WaitingBirthdate};
 
-use crate::{
-    Identity,
-    age::{self, AgeBand},
-    answers,
-    maintenance::BirthdateGiven,
-    session_source::AccountChanged,
-};
+use crate::{Identity, age, answers, maintenance::BirthdateGiven, session_source::AccountChanged};
 
 /// A person asked for another birthdate, which a moderator has to decide
 /// ([`BirthdateAsked`]).
@@ -150,10 +144,9 @@ impl History {
 fn limits_begun(identity: &Identity, account: &Account, strict: NaiveDate) -> BirthdateLimits {
     let today = Utc::now().date_naive();
     let young = |date| identity.too_young(date, &account.time_zone);
-    let (before, after) = (AgeBand::on(account.birthdate, today), AgeBand::on(Some(strict), today));
     if young(Some(strict)) && !young(account.birthdate) {
         BirthdateLimits::BIRTHDATE_LIMITS_TOO_YOUNG
-    } else if after.is_minor() && !before.is_minor() {
+    } else if age::minor_on(Some(strict), today) && !age::minor_on(account.birthdate, today) {
         BirthdateLimits::BIRTHDATE_LIMITS_UNDER_18
     } else {
         BirthdateLimits::BIRTHDATE_LIMITS_UNSPECIFIED
@@ -425,8 +418,8 @@ impl Identity {
             .collect())
     }
 
-    /// Stores `dates` for the locked `account` and tells every domain which
-    /// age group it is in from now on (`identity.user.birthdate_given`).
+    /// Stores `dates` for the locked `account` and tells every domain
+    /// whether it is a minor from now on (`identity.user.birthdate_given`).
     async fn write_birthdate(
         &self,
         conn: &mut PgConnection,
@@ -434,10 +427,7 @@ impl Identity {
         account: &Account,
         dates: Dates,
     ) -> AppResult<AccountChanged> {
-        let today = Utc::now().date_naive();
         let strict = dates.strict();
-        let band = AgeBand::on(Some(strict), today);
-        let before = AgeBand::on(account.birthdate, today);
         let (on_record, asked, void) = match dates {
             // The date on record is replaced: what was answered while too
             // young by it stays void.
@@ -468,13 +458,13 @@ impl Identity {
         .bind(void)
         .execute(&mut *conn)
         .await?;
-        let replaces = (!matches!(dates, Dates::First(_))).then_some(before);
+        let minor = age::minor_on(Some(strict), Utc::now().date_naive());
         events::emit(
             &mut *conn,
             "identity.user.birthdate_given",
             Key::of("user", user_id),
             Some(user_id),
-            &BirthdateGiven { user_id, minor: band.is_minor(), band: Some(band), replaces },
+            &BirthdateGiven { user_id, minor },
         )
         .await?;
         Ok(AccountChanged::of(user_id))

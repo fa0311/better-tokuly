@@ -181,8 +181,7 @@ async fn an_account_without_a_birthdate_counts_as_a_minor_until_it_gives_one() {
     let old = without_birthdate(&app).await;
     let before = me(&app, &old).await;
     assert!(before.birthdate.is_empty() && before.minor, "the client asks, and the limits apply meanwhile");
-    // The settings show what is stored; the reach policy protects the
-    // account like the youngest band meanwhile.
+    // The settings are what is stored.
     let p = privacy(&app, &old).await;
     assert_eq!(p.discoverable_to, Audience::AUDIENCE_EVERYONE);
     assert!(tokuly_identity::age::is_minor(&app.core, old.id).await.unwrap());
@@ -212,7 +211,6 @@ async fn giving_the_birthdate_changes_no_setting() {
     assert_eq!(given.len(), 1);
     let given: BirthdateGiven = given[0].data().unwrap();
     assert!(given.minor && given.user_id == old.id);
-    assert_eq!(given.band, Some(tokuly_identity::age::AgeBand::Child13To15));
     assert_eq!(
         app.events_by("identity.user.privacy_changed", old.id).await.len(),
         1,

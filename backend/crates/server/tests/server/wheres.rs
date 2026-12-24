@@ -609,7 +609,7 @@ async fn a_short_is_on_the_map_only_of_those_its_source_reaches() {
     near_is(30).await;
     assert!(on_nears_map().await, "an adult");
     near_is(15).await;
-    let corrected = json!({ "user_id": world.near.id, "minor": true, "replaces": "adult" });
+    let corrected = json!({ "user_id": world.near.id, "minor": true });
     let key = tokuly_core::events::Key::of("user", world.near.id);
     tokuly_core::events::emit(db, "identity.user.birthdate_given", key, Some(world.near.id), &corrected).await.unwrap();
     told("Near turns out to be 15", true, false).await;

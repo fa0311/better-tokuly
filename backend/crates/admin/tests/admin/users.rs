@@ -613,12 +613,12 @@ async fn a_moderator_corrects_a_birthdate_and_the_account_is_of_that_age_from_th
     };
 
     // An adult found to be fourteen: the staff view says so, every domain is
-    // told the age group, and the settings get the defaults of a minor.
+    // told, and no setting changes.
     let fourteen = born(14);
     assert_eq!(set(&user, fourteen.clone(), "学生証で確認").await.unwrap().user.birthdate, fourteen);
     let told = given().await;
     assert_eq!(told.len(), 1);
-    assert_eq!((&told[0].data["minor"], &told[0].data["replaces"]), (&true.into(), &"adult".into()));
+    assert_eq!(told[0].data, serde_json::json!({ "user_id": user.id, "minor": true }));
     let privacy = tokuly_identity::settings::privacy_of(&app.core, user.id).await.unwrap();
     assert!(!privacy.nearby_discoverable);
     assert_eq!(

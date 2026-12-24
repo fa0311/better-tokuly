@@ -2,8 +2,8 @@
 //! ActivityPub (Misskey, Mastodon and the other servers that speak it).
 //!
 //! The server takes part only when its operator turns it on
-//! (`TOKULY_FEDERATION_ENABLED`), and an account only when its owner does
-//! (never a minor). An account that federates is an actor others can find
+//! (`TOKULY_FEDERATION_ENABLED`), and an account only when its owner does.
+//! An account that federates is an actor others can find
 //! by WebFinger and follow; its notes that everyone may see go to its
 //! followers' servers as signed deliveries, and nothing else leaves the
 //! server. It can follow accounts on other servers too: their public posts

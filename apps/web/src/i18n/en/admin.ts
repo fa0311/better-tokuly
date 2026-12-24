@@ -501,7 +501,7 @@ export default {
       locale: "Language",
       birthdate: "Date of birth",
       birthdateAge: "{{date}} (age {{age}})",
-      birthdateMissing: "Not given (treated as 13–15)",
+      birthdateMissing: "Not given (treated as under 18)",
       sessionCount: "Signed in on {{count}}",
       deletionAt: "Deletion planned",
       deletedAt: "Deleted",
@@ -589,7 +589,7 @@ export default {
       noteMissing: "Say what the date is known from",
       effects: {
         tooYoung:
-          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself. They leave other servers, and their followers there do not come back if the age is corrected again.",
+          "They will be {{age}}. Until their 13th birthday the account can only read why and delete itself.",
         under18:
           "They will be {{age}}. Things for adults are hidden from them, and what they can spend in a month is limited. Their settings stay as they are.",
         adult:

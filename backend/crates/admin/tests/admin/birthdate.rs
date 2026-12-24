@@ -2,7 +2,7 @@
 use chrono::{Months, Utc};
 use tokuly_admin::Admin;
 use tokuly_core::events::Event;
-use tokuly_identity::age::{self, AgeBand};
+use tokuly_identity::age;
 use tokuly_proto::{admin::*, common::SubjectType, identity::*};
 use tokuly_testkit::{RpcError, TestApp, TestUser};
 use uuid::Uuid;
@@ -72,7 +72,7 @@ async fn a_request_becomes_one_case_and_accepting_it_puts_the_date_on_record() {
 
     let resolved = resolve(&app, &moderator, resolution(&case, CHANGE, "")).await.unwrap();
     assert_ne!(resolved.moderation_case.status, CaseStatus::CASE_STATUS_OPEN);
-    assert_eq!(age::band(&app.core, user.id).await.unwrap(), AgeBand::Child13To15);
+    assert!(age::is_minor(&app.core, user.id).await.unwrap());
     assert_eq!(notices(&app, &user, &[aged(15)]).await, ["system.birthdate_changed"]);
     let audit = audit_by(&app, &boss, moderator.id).await;
     let entry = audit.iter().find(|entry| entry.action == "user.birthdate_changed").unwrap();
@@ -101,7 +101,7 @@ async fn every_other_decision_leaves_the_date_and_lifts_what_applied_meanwhile()
     assert!(age::is_minor(&app.core, user.id).await.unwrap(), "nothing is decided by a refused call");
 
     resolve(&app, &moderator, resolution(&case, DISMISS, "確認できませんでした")).await.unwrap();
-    assert_eq!(age::band(&app.core, user.id).await.unwrap(), AgeBand::Adult);
+    assert!(!age::is_minor(&app.core, user.id).await.unwrap());
     assert_eq!(notices(&app, &user, &[aged(15), "2000-01-01".into()]).await, ["system.birthdate_kept"]);
     let told = notifications_for(&app, user.id).await;
     assert!(serde_json::to_string(&told[0]).unwrap().contains("確認できませんでした"), "why, in the moderator's words");
@@ -134,7 +134,7 @@ async fn nobody_decides_their_own_and_only_admins_that_of_staff() {
     }
     assert_eq!(record(&app, &colleague, &case.id).await.unwrap_err().reason, "CONFLICT_OF_INTEREST");
     resolve(&app, &boss, resolution(&case, CHANGE, "")).await.unwrap();
-    assert_eq!(age::band(&app.core, colleague.id).await.unwrap(), AgeBand::Teen16To17);
+    assert!(age::is_minor(&app.core, colleague.id).await.unwrap());
 }
 
 /// The dates are read for an open case about the person, and that they were read is on record.

@@ -1,6 +1,5 @@
 //! Joining a group by an invite: who an invite lets in and who it keeps out
-//! (blocks with the managers, the reach policy for minors, removed
-//! members, the member limit), approval, and what ends an invite.
+//! (blocks with the managers, removed members, the member limit), approval, and what ends an invite.
 use tokuly_proto::chat::*;
 use tokuly_testkit::TestUser;
 

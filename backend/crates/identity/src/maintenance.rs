@@ -32,32 +32,17 @@ pub struct UserCreated {
     pub invite_code: String,
 }
 
-/// An account made before sign-up asked for a birthdate has given one, or
-/// (once, migration `0101`) a minor gave it before the defaults for minors
-/// came, or it changed (`replaces`): corrected by the person or a moderator,
-/// asked for and waiting, or decided ([`crate::birthdate`]). A domain that starts new
-/// minors with defaults of its own applies them now, by `minor` (the age on
-/// that day), unless the person already chose otherwise. The defaults of an
-/// adult, where they are wider, are for the person's own answer only: a
-/// correction opens nothing the person did not open.
-///
-/// With `replaces`, nothing that other people have with the account ends
-/// (`docs/product.md`, a birthdate can be put right).
+/// An account made before sign-up asked for a birthdate has given one, or it
+/// changed: corrected by the person or a moderator, asked for and waiting, or
+/// decided ([`crate::birthdate`]). No setting follows it, and nothing that
+/// other people have with the account ends (`docs/product.md`, a birthdate can
+/// be put right).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BirthdateGiven {
     pub user_id: Uuid,
     /// By the date the limits go by: while a change waits, a minor by either
     /// date is one.
     pub minor: bool,
-    /// The age band on that day, by the same date; absent in events from before
-    /// the field (go by `minor`, as the youngest band).
-    #[serde(default)]
-    pub band: Option<crate::age::AgeBand>,
-    /// Set when it changed ([`crate::birthdate`]): the band whose limits
-    /// applied until then ([`crate::age::AgeBand::Unknown`] without a
-    /// birthdate). Absent for the account's own first answer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub replaces: Option<crate::age::AgeBand>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
