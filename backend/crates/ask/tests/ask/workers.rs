@@ -33,9 +33,9 @@ async fn post_prompt(ctx: &Ctx, owner: &TestUser, text: &str) -> Prompt {
 async fn respond(ctx: &Ctx, sender: &TestUser, prompt: &Prompt, text: &str, signed: bool) -> PromptResponse {
     let request =
         RespondToPromptRequest { prompt_id: prompt.id.clone(), text: text.to_owned(), signed, ..Default::default() };
-    let response: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await.unwrap();
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await.unwrap();
     ctx.deliver().await;
-    response.response.as_option().cloned().unwrap()
+    ctx.my_response(sender, &prompt.id).await
 }
 
 async fn cards(ctx: &Ctx, viewer: Option<&TestUser>, of: &TestUser) -> Vec<tokuly_proto::identity::ProfileCard> {
@@ -50,7 +50,6 @@ async fn a_deleted_account_takes_its_box_along_and_leaves_what_it_sent_anonymous
     let ctx = start().await;
     let (leaver, stayer) = (ctx.user(SENDER).await, ctx.user("Stayer").await);
     ctx.befriend(&leaver, &stayer).await;
-    ctx.crowd(&leaver).await;
     ctx.open_box(&leaver, true).await;
     ctx.open_box(&stayer, true).await;
 
@@ -228,7 +227,8 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
         image_asset_id: third.id.to_string(),
         ..Default::default()
     };
-    let pictured: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &asker, &pictured).await.unwrap();
+    let _: AskQuestionResponse = ctx.call(BOX, "AskQuestion", &asker, &pictured).await.unwrap();
+    let pictured = ctx.asked(&asker).await.remove(0);
     ctx.deliver().await;
 
     let deleted =
@@ -272,7 +272,7 @@ async fn a_deleted_upload_leaves_the_text_and_takes_an_image_only_answer_away() 
     assert_eq!(kept.text, "これ！");
     // And the question loses its picture.
     let inbox = ctx.inbox(&owner, QuestionFolder::QUESTION_FOLDER_INBOX).await;
-    let question = inbox.iter().find(|q| q.id == pictured.question.as_option().unwrap().id).unwrap();
+    let question = inbox.iter().find(|q| q.id == pictured.id).unwrap();
     assert!(question.image.is_unset());
     assert_eq!(question.text, "この写真どう？");
 }
@@ -282,7 +282,6 @@ async fn the_purge_counts_from_the_day_something_was_removed() {
     let ctx = start().await;
     let (owner, asker) = (ctx.user("Owner").await, ctx.user("Asker").await);
     ctx.befriend(&owner, &asker).await;
-    ctx.crowd(&owner).await;
     ctx.open_box(&owner, true).await;
     ctx.update_settings(&owner, UpdateSettingsRequest { allow_images: Some(true), ..Default::default() }).await;
     let db = &ctx.app.core.db;
@@ -310,8 +309,8 @@ async fn the_purge_counts_from_the_day_something_was_removed() {
         image_asset_id: picture.id.to_string(),
         ..Default::default()
     };
-    let response: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &asker, &request).await.unwrap();
-    let response = response.response.as_option().unwrap().clone();
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &asker, &request).await.unwrap();
+    let response = ctx.my_response(&asker, &prompt.id).await;
     ctx.deliver().await;
     for table in ["ask_questions", "ask_prompt_responses"] {
         sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -375,8 +374,8 @@ async fn the_purge_counts_from_the_day_something_was_removed() {
     };
     let other = ctx.user("Other").await;
     ctx.befriend(&owner, &other).await;
-    let kept: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &other, &kept).await.unwrap();
-    let kept = kept.response.as_option().unwrap().clone();
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &other, &kept).await.unwrap();
+    let kept = ctx.my_response(&other, &prompt.id).await;
     ctx.deliver().await;
     let _: DeletePromptResponse = ctx
         .call(
@@ -405,7 +404,6 @@ async fn the_export_gives_each_side_what_they_can_see_and_no_more() {
     ctx.open_box(&owner, true).await;
     let first = ctx.ask(&sender, &owner, "一つ目").await;
     ctx.block_sender_of_question(&owner, &first.id).await;
-    ctx.ask(&sender, &owner, "届かなかった二つ目").await;
 
     let exporter = ctx
         .app
@@ -416,7 +414,7 @@ async fn the_export_gives_each_side_what_they_can_see_and_no_more() {
         .find(|exporter| exporter.name() == "ask")
         .expect("the ask section is registered");
 
-    // The owner: what reached them, without its sender; not what was dropped.
+    // The owner: what reached them, without its sender.
     let mine = exporter.export(owner.id).await.unwrap();
     assert_no_trace_of(&sender, SENDER, &mine, "the owner's export");
     let received = mine["questions_received"].as_array().unwrap();
@@ -428,19 +426,11 @@ async fn the_export_gives_each_side_what_they_can_see_and_no_more() {
     assert_eq!(mine["sender_blocks"].as_array().unwrap().len(), 1);
     assert_eq!(mine["settings"][0]["box_open"], serde_json::json!(true));
 
-    // The sender: both questions, alike. Nothing tells the dropped one apart.
+    // The sender: what they asked.
     let theirs = exporter.export(sender.id).await.unwrap();
     let sent = theirs["questions_sent"].as_array().unwrap();
-    assert_eq!(sent.len(), 2);
-    let without_identity = |question: &serde_json::Value| {
-        let mut question = question.clone();
-        for key in ["id", "text", "sent_at"] {
-            question.as_object_mut().unwrap().remove(key);
-        }
-        question
-    };
-    assert_eq!(without_identity(&sent[0]), without_identity(&sent[1]));
-    assert_eq!(sent[1]["answered"], serde_json::json!(false));
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["answered"], serde_json::json!(false));
     assert!(theirs["questions_received"].as_array().unwrap().is_empty());
 }
 

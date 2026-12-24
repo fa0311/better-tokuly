@@ -362,17 +362,24 @@ async fn a_new_round_opens_when_the_cooldown_is_over() {
 }
 
 #[tokio::test]
-async fn a_voter_the_receiver_blocked_cannot_tell() {
+async fn a_friend_who_blocked_the_voter_is_no_longer_among_the_choices() {
     let ctx = start().await;
     let voter = ctx.user(VOTER).await;
-    let friends = ctx.friends_of(&voter, 4).await;
-    let (blocker, other) = (&friends[0], &friends[1]);
+    let friends = ctx.friends_of(&voter, 5).await;
     let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
 
-    // The first flame arrives; its receiver blocks whoever sent it.
+    // A flame arrives; its receiver blocks whoever sent it, without learning who that is.
     let round = ctx.round(&voter).await;
+    let blocker = friends.iter().find(|friend| choices(&round).contains(&friend.id.to_string())).unwrap();
+    let others: Vec<&TestUser> = friends.iter().filter(|friend| friend.id != blocker.id).collect();
     ctx.vote(&voter, &poll_id(&round), &blocker.id.to_string()).await;
     let flame = ctx.flames(blocker).await.remove(0);
+
+    // The next poll has the receiver in it before the block.
+    let mut round = ctx.round(&voter).await;
+    while !choices(&round).contains(&blocker.id.to_string()) {
+        round = skip(&ctx, &voter, &poll_id(&round)).await.unwrap();
+    }
     let request = BlockSenderRequest {
         target: Some(block_sender_request::Target::FlameId(flame.id.clone())),
         ..Default::default()
@@ -388,82 +395,34 @@ async fn a_voter_the_receiver_blocked_cannot_tell() {
     assert_no_trace_of(&voter, VOTER, block, "the block");
     assert_eq!(ctx.flames(blocker).await.len(), 1, "the flame that is there stays");
     assert_eq!(
-        ctx.call::<_, BlockSenderResponse>(BOX, "BlockSender", other, &request).await.unwrap_err().reason,
+        ctx.call::<_, BlockSenderResponse>(BOX, "BlockSender", others[0], &request).await.unwrap_err().reason,
         "BLOCK_TARGET_NOT_FOUND"
     );
 
-    // Two more votes: one for the friend who blocked the voter, one for another.
-    let mut pushes = ctx.app.listen_user(blocker.id).await;
-    ctx.new_events().await;
-    let round = ctx.round(&voter).await;
-    assert!(
-        choices(&round).contains(&blocker.id.to_string()),
-        "the friend who blocked the voter is still among the choices"
-    );
-    let vote = |round: &Round, user: &TestUser| VoteRequest {
-        poll_id: poll_id(round),
-        user_id: user.id.to_string(),
-        ..Default::default()
-    };
-    let dropped = ctx.json(POLLS, "Vote", &voter, &vote(&round, blocker)).await;
-    let dropped_events = ctx.new_events().await;
-    let round = ctx.round(&voter).await;
-    let arrived = ctx.json(POLLS, "Vote", &voter, &vote(&round, other)).await;
-    let arrived_events = ctx.new_events().await;
-    let keys =
-        |response: &serde_json::Value| response["round"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
-    assert_eq!(keys(&dropped), keys(&arrived), "the response has the same fields either way");
-    assert_eq!(
-        arrived["round"]["answeredCount"].as_i64().unwrap(),
-        dropped["round"]["answeredCount"].as_i64().unwrap() + 1,
-        "both votes moved the round on"
-    );
-    assert_eq!(shape(&dropped_events), shape(&arrived_events), "the vote writes the same events either way");
-    ctx.handle(&dropped_events).await;
-    ctx.handle(&arrived_events).await;
-
-    // One of the two arrived.
+    // A vote for them in the poll that was waiting is refused: no flame, no coin.
+    let coins = ctx.coins(&voter).await;
+    let vote = VoteRequest { poll_id: poll_id(&round), user_id: blocker.id.to_string(), ..Default::default() };
+    let refused = ctx.call::<_, VoteResponse>(POLLS, "Vote", &voter, &vote).await.unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("invalid_argument", "CHOICE_INVALID"));
+    ctx.deliver().await;
     assert_eq!(ctx.flames(blocker).await.len(), 1);
-    assert_eq!(ctx.notifications_for(blocker.id, "ask.flame").await.len(), 1);
-    assert!(stays_quiet(&mut pushes).await, "nothing is pushed for the dropped flame");
-    assert_eq!(ctx.flames(other).await.len(), 1);
+    assert_eq!(ctx.coins(&voter).await, coins);
 
-    // The ranking the voter sees counts their vote: a count that stood
-    // still would give the block away. The receiver's own count matches
-    // their inbox.
-    let for_voter = top_flames(&ctx, &voter).await;
-    let count_of = |ranking: &GetTopFlamesResponse, user: &TestUser| {
-        ranking
-            .entries
-            .iter()
-            .find(|entry| entry.user.as_option().unwrap().id == user.id.to_string())
-            .map(|entry| entry.count)
-    };
-    assert_eq!(count_of(&for_voter, blocker), Some(2));
-    assert_eq!(count_of(&for_voter, other), Some(1));
-    assert_eq!(top_flames(&ctx, blocker).await.my_count, 1);
-
-    // The dropped vote earns its coin like any other: twelve votes, twelve coins.
-    for _ in 0..9 {
-        let round = ctx.round(&voter).await;
-        ctx.vote(&voter, &poll_id(&round), &blocker.id.to_string()).await;
+    // The poll gets someone else in their seat, and later ones leave them out.
+    let mut round = ctx.round(&voter).await;
+    assert_eq!(poll_id(&round), vote.poll_id, "the same poll");
+    let shown: HashSet<String> = others.iter().map(|friend| friend.id.to_string()).collect();
+    for _ in 0..3 {
+        assert_eq!(choices(&round).into_iter().collect::<HashSet<_>>(), shown);
+        round = skip(&ctx, &voter, &poll_id(&round)).await.unwrap();
     }
-    assert_eq!(ctx.round(&voter).await.state, RoundState::ROUND_STATE_COOLDOWN);
-    assert_eq!(ctx.coins(&voter).await, 12);
-    assert_eq!(ctx.flames(blocker).await.len(), 1, "none of the later votes arrived either");
 
-    // Moderators see the dropped flame and who sent it.
-    let dropped_id: Uuid =
-        sqlx::query_scalar("SELECT id FROM ask_flames WHERE receiver_id = $1 AND dropped ORDER BY id LIMIT 1")
-            .bind(blocker.id)
-            .fetch_one(&ctx.app.core.db)
-            .await
-            .unwrap();
-    let request = InspectFlameRequest { flame_id: dropped_id.to_string(), ..Default::default() };
+    // Moderators see who sent a flame.
+    let request = InspectFlameRequest { flame_id: flame.id.clone(), ..Default::default() };
     let seen: InspectFlameResponse = ctx.call(MODERATION, "InspectFlame", &moderator, &request).await.unwrap();
     let record = seen.record.as_option().unwrap();
     assert_eq!(record.sender.as_option().unwrap().id, voter.id.to_string());
-    assert!(record.dropped && !record.signed);
+    assert!(!record.signed);
     assert_eq!(
         ctx.call::<_, InspectFlameResponse>(MODERATION, "InspectFlame", blocker, &request).await.unwrap_err().reason,
         "FORBIDDEN"
@@ -558,7 +517,7 @@ async fn the_second_hint_is_the_school_or_the_months_of_friendship() {
     let ctx = start_with(AskConfig { round_cooldown_seconds: 0, ..Default::default() }).await;
     let (schooled, old_friend) = (ctx.user("Schooled").await, ctx.user("Oldfriend").await);
     let receiver = ctx.user("Receiver").await;
-    ctx.lone_friends_of(&receiver, 1).await;
+    ctx.friends_of(&receiver, 1).await;
     for voter in [&schooled, &old_friend] {
         ctx.befriend(voter, &receiver).await;
         ctx.friends_of(voter, 3).await;
@@ -700,66 +659,6 @@ async fn a_purchase_interrupted_after_the_charge_is_completed_without_paying_aga
     let second = buy_hint(&ctx, receiver, &flame.id, "second-purchase").await.unwrap();
     assert_eq!(second.coins_spent, 60);
     assert_eq!(ctx.coins(receiver).await, 10);
-}
-
-#[tokio::test]
-async fn only_friends_with_three_friends_of_their_own_are_picked() {
-    let ctx = start().await;
-    let voter = ctx.user("Voter").await;
-    // Four friends who have nobody but the voter: a flame for one of them
-    // could only have come from the voter.
-    let lonely = ctx.lone_friends_of(&voter, 4).await;
-    let too_few =
-        ctx.call::<_, GetRoundResponse>(POLLS, "GetRound", &voter, &GetRoundRequest::default()).await.unwrap_err();
-    assert_eq!((too_few.code.as_str(), too_few.reason.as_str()), ("failed_precondition", "NOT_ENOUGH_FRIENDS"));
-
-    // With four friends who have a crowd of their own, a round starts, and
-    // the lonely ones never appear in it.
-    let friends = ctx.friends_of(&voter, 4).await;
-    let mut round = ctx.round(&voter).await;
-    for _ in 0..3 {
-        assert_eq!(choices(&round).into_iter().collect::<HashSet<_>>(), ids(&friends));
-        round = skip(&ctx, &voter, &poll_id(&round)).await.unwrap();
-    }
-    assert_eq!(shuffle(&ctx, &voter, &poll_id(&round)).await.unwrap_err().reason, "NOT_ENOUGH_FRIENDS");
-
-    // A lonely friend who gets two more friends joins in.
-    ctx.lone_friends_of(&lonely[0], 2).await;
-    let shuffled = choices(&shuffle(&ctx, &voter, &poll_id(&round)).await.unwrap());
-    assert!(shuffled.contains(&lonely[0].id.to_string()));
-
-    // Someone who lost their crowd while the poll was waiting cannot be
-    // voted for; the poll is repaired the next time it is looked at.
-    let picked = &friends[0];
-    let round = ctx.round(&voter).await;
-    let shown = choices(&round);
-    let target = if shown.contains(&picked.id.to_string()) { picked } else { &friends[1] };
-    let bystanders: Vec<Uuid> = tokuly_social::graph::friend_ids(&ctx.app.core, target.id)
-        .await
-        .unwrap()
-        .into_iter()
-        .filter(|id| *id != voter.id)
-        .collect();
-    for bystander in bystanders {
-        let _: tokuly_proto::social::RemoveFriendResponse = ctx
-            .call(
-                "tokuly.social.v1.FriendService",
-                "RemoveFriend",
-                target,
-                &tokuly_proto::social::RemoveFriendRequest { user_id: bystander.to_string(), ..Default::default() },
-            )
-            .await
-            .unwrap();
-    }
-    ctx.deliver().await;
-    let request = VoteRequest { poll_id: poll_id(&round), user_id: target.id.to_string(), ..Default::default() };
-    let refused = ctx.call::<_, VoteResponse>(POLLS, "Vote", &voter, &request).await.unwrap_err();
-    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("invalid_argument", "CHOICE_INVALID"));
-    assert!(ctx.flames(target).await.is_empty());
-    let repaired = ctx.round(&voter).await;
-    assert_eq!(poll_id(&repaired), poll_id(&round), "the same poll");
-    assert!(!choices(&repaired).contains(&target.id.to_string()), "with someone else in their seat");
-    assert_eq!(repaired.poll.as_option().unwrap().shuffles_left, round.poll.as_option().unwrap().shuffles_left);
 }
 
 #[tokio::test]

@@ -41,6 +41,7 @@ export default {
     audienceFriendsHint: "ともだちからの質問だけ届くよ",
     audienceSignedIn: "Tokulyのみんな",
     audienceSignedInHint: "ログインしている人ならだれでも送れるよ",
+    fewFriends: "ともだちがすくないと、匿名でもだれが送ったかわかりやすいよ",
     allowSigned: "名前つきの質問もOK",
     allowSignedHint: "送る人が名前を出すかえらべるよ",
     allowImages: "画像つきの質問もOK",
@@ -113,9 +114,6 @@ export default {
     anonymousNote: "🙈 だれが送ったかは相手に見えないよ。見えるのは書いた内容と送った時間だけ。",
     anonymousNote2: "通報されたときだけ、運営が送り主を確認することがあるよ。",
     signedNote: "🙋 {{name}}さんと、回答を読む人にあなたの名前が見えるよ。",
-    signedOnly:
-      "{{name}}さんのともだちが3人より少ないあいだは、匿名だとバレちゃうかもしれないから、名前つきでだけ送れるよ。",
-    unavailable: "{{name}}さんのともだちが3人以上になると、匿名で送れるようになるよ。",
     addImage: "画像をつける",
     removeImage: "画像をはずす",
     imageNote: "画像は相手に送られるよ。写っているものでだれかわからないか気をつけてね",
@@ -336,8 +334,7 @@ export default {
     start: "はじめる",
     seeFlames: "もらった🔥を見る",
     notEnough: "ともだちがもうすこし必要みたい",
-    notEnoughBody:
-      "投票には、ほめ投票に参加しているともだちが4人以上必要だよ（それぞれにともだちが3人以上いること）",
+    notEnoughBody: "投票には、ほめ投票に参加しているともだちが4人以上必要だよ",
     unavailable: "いまは投票をお休み中だよ",
     unavailableBody: "すこし時間をおいて、またきてね",
   },

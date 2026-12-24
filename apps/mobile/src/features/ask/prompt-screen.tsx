@@ -9,7 +9,6 @@ import {
   type ResponseTab,
   refreshPrompt,
   responseTabs,
-  signature,
 } from "@tokuly/core/ask";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
@@ -464,8 +463,8 @@ function FriendView({
 }
 
 /**
- * Responding to a friend's prompt: anonymous unless the responder signs (or
- * signing is the only way in), with a plain line about what the owner sees.
+ * Responding to a friend's prompt: anonymous unless the responder signs, with
+ * a plain line about what the owner sees.
  * Pictures are the web's for now.
  */
 function RespondForm({ prompt }: { prompt: ask.Prompt }) {
@@ -473,17 +472,7 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [text, setText] = useState("");
-  const [wantSigned, setWantSigned] = useState(false);
-  // A prompt that stops hiding its responders while one is writing (read
-  // again after its owner lost a friend) signs nothing by itself: the
-  // responder keeps the choice, and sending waits until they sign.
-  const [beganAnonymous] = useState(prompt.anonymousAvailable);
-  const { choice, signed, allowed } = signature({
-    allowSigned: true,
-    anonymousAvailable: prompt.anonymousAvailable,
-    beganAnonymous,
-    wantSigned,
-  });
+  const [signed, setSigned] = useState(false);
   const length = charCount(text.trim());
   const name = nameOf({ user: prompt.owner });
   const send = useMutation({
@@ -519,27 +508,20 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
       <View className="items-end">
         <Counter text={text.trim()} max={QUESTION_MAX} />
       </View>
-      {choice && (
-        <SwitchRow
-          testID="prompt-response-signed"
-          label={t("askForm.signed")}
-          value={wantSigned}
-          onChange={setWantSigned}
-        />
-      )}
-      {!prompt.anonymousAvailable && (
-        <Text className="text-xs font-bold text-ink-soft">{t("askForm.signedOnly", { name })}</Text>
-      )}
-      {(signed || allowed) && (
-        <Text className="text-xs text-ink-soft">
-          {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
-        </Text>
-      )}
+      <SwitchRow
+        testID="prompt-response-signed"
+        label={t("askForm.signed")}
+        value={signed}
+        onChange={setSigned}
+      />
+      <Text className="text-xs text-ink-soft">
+        {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}
+      </Text>
       <Button
         testID="prompt-response-send"
         block
         loading={send.isPending}
-        disabled={!allowed || length === 0 || length > QUESTION_MAX}
+        disabled={length === 0 || length > QUESTION_MAX}
         onPress={() => send.mutate()}
       >
         {t("prompts.page.respondSubmit")}

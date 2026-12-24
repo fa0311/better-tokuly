@@ -8,8 +8,7 @@
 //!   `in_box`, `response_in_box`, `in_inbox`), so that comparing the two
 //!   tells them nothing;
 //! - what they **sent** comes as "answered" or not, exactly as their list
-//!   shows it: an export that told a dropped question from an ignored one
-//!   would tell the sender they were blocked.
+//!   shows it.
 use async_trait::async_trait;
 use sqlx::PgPool;
 use tokuly_core::{export::DataExporter, prelude::*};
@@ -68,11 +67,11 @@ impl DataExporter for AskExporter {
             ).await?,
             "questions_sent": self.section(
                 "SELECT jsonb_build_object('id', q.id, 'to_user_id', q.owner_id, 'text', q.text, 'signed', q.signed, 'sent_at', q.created_at,
-                        'answered', (q.folder = 2 AND q.removed_at IS NULL AND NOT q.dropped),
-                        'answer', CASE WHEN q.folder = 2 AND q.removed_at IS NULL AND NOT q.dropped THEN q.answer_text END)
+                        'answered', (q.folder = 2 AND q.removed_at IS NULL),
+                        'answer', CASE WHEN q.folder = 2 AND q.removed_at IS NULL THEN q.answer_text END)
                  FROM ask_questions q
                  WHERE q.sender_id = $1 AND (q.removed_by IS NULL OR q.removed_by = 1)
-                   AND ((q.folder = 2 AND q.removed_at IS NULL AND NOT q.dropped) OR q.created_at > now() - make_interval(days => $2))
+                   AND ((q.folder = 2 AND q.removed_at IS NULL) OR q.created_at > now() - make_interval(days => $2))
                  ORDER BY q.id",
                 user_id,
             ).await?,

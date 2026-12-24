@@ -6,10 +6,9 @@
 //!   sent a question, a response or a vote.
 //! - **delivery** events (`ask.*.stored`): this domain's own queue. Sending
 //!   something only stores it and one of these; the worker then tells the
-//!   recipient, or does nothing when the item was dropped or held. That keeps
-//!   the request of a blocked sender identical to everyone else's. They are
+//!   recipient, or does nothing when the word filter held the item. They are
 //!   emitted without an actor and carry nothing but the ID. Other domains
-//!   must not consume them: they fire for dropped items too.
+//!   must not consume them: they fire for held items too.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

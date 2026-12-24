@@ -147,7 +147,7 @@ describe("the inbox", () => {
 });
 
 describe("asking", () => {
-  const box = (fields: { anonymousAvailable: boolean; allowSigned: boolean }) =>
+  const box = (fields: { allowSigned: boolean }) =>
     create(ask.QuestionBoxSchema, {
       owner: { id: "u1", handle: "alice", displayName: "アリス" },
       open: true,
@@ -157,7 +157,7 @@ describe("asking", () => {
 
   it("is anonymous unless the asker signs", async () => {
     const sent = server([]);
-    await show(<AskForm box={box({ anonymousAvailable: true, allowSigned: true })} />);
+    await show(<AskForm box={box({ allowSigned: true })} />);
     await fireEvent.changeText(screen.getByTestId("ask-input"), "  おすすめの本は？  ");
     await fireEvent.press(screen.getByTestId("ask-send"));
     expect(await screen.findByTestId("ask-sent")).toBeTruthy();
@@ -173,32 +173,13 @@ describe("asking", () => {
     expect(sent.askQuestion?.[1]).toMatchObject({ signed: true });
   });
 
-  it("says so when the box is too small to hide an asker in", async () => {
+  it("is anonymous where the box takes no signature", async () => {
     const sent = server([]);
-    await show(<AskForm box={box({ anonymousAvailable: false, allowSigned: true })} />);
+    await show(<AskForm box={box({ allowSigned: false })} />);
     expect(screen.queryByTestId("ask-anonymous")).toBeNull();
-    expect(screen.getByText(/名前つきでだけ送れるよ/)).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
-    await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: true }));
-  });
-
-  it("never signs for an asker who began anonymously, when the box stops hiding them", async () => {
-    const sent = server([]);
-    await show(<AskForm box={box({ anonymousAvailable: true, allowSigned: true })} />);
-    await fireEvent.changeText(screen.getByTestId("ask-input"), "すきな人いる？");
-    // The owner lost a friend and the box was read again while the asker was writing.
-    await screen.rerender(
-      framed(<AskForm box={box({ anonymousAvailable: false, allowSigned: true })} />),
-    );
-    expect(screen.getByText(/名前つきでだけ送れるよ/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("ask-send"));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(sent.askQuestion).toBeUndefined();
-
-    await fireEvent.press(screen.getByTestId("ask-signed"));
-    await fireEvent.press(screen.getByTestId("ask-send"));
-    await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: true }));
+    await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: false }));
   });
 });
 

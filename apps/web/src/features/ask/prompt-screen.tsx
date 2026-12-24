@@ -424,7 +424,6 @@ function FriendView({
           <SendForm
             recipientName={nameOf({ user: owner })}
             allowSigned
-            anonymousAvailable={prompt.anonymousAvailable}
             allowImages={box.data?.allowImages ?? false}
             placeholder={t("prompts.page.respondPlaceholder")}
             submitLabel={t("prompts.page.respondSubmit")}

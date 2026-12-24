@@ -165,7 +165,6 @@ export default {
   ANSWER_EMPTY: "文・画像・スタンプのどれかを入れてね",
   ANSWER_TEXT_INVALID: "回答は1000文字までだよ",
   AUDIENCE_INVALID: "その公開範囲はえらべないよ",
-  AUDIENCE_TOO_SMALL: "相手のともだちが少ないあいだは、名前つきでだけ送れるよ",
   BLOCK_NOT_FOUND: "このブロックはもう解除されているよ",
   BLOCK_TARGET_NOT_FOUND: "ブロックできなかった…もう見つからないみたい",
   BLOCK_TARGET_REQUIRED: "ブロックする相手をえらんでね",

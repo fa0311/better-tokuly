@@ -30,11 +30,11 @@ const TOP_QUESTIONS: i64 = 5;
 const TOP_FLAMES: usize = 20;
 
 /// SQL condition for "this flame is in its receiver's inbox": it was
-/// delivered and not dropped. Nothing about the sender's account belongs
+/// delivered. Nothing about the sender's account belongs
 /// here (see above).
 macro_rules! in_inbox {
     () => {
-        "f.delivered_at IS NOT NULL AND NOT f.dropped"
+        "f.delivered_at IS NOT NULL"
     };
 }
 pub(crate) use in_inbox;
@@ -215,17 +215,8 @@ impl Ask {
     }
 
     /// This week's flame counts among `viewer` and their friends.
-    ///
-    /// The two counts are not the same number on purpose:
-    /// - **friends** are counted with dropped flames included. A voter whom
-    ///   a friend blocked as an anonymous sender expects that friend's count
-    ///   to go up after voting for them; if it did not, the ranking would
-    ///   tell the voter about the block. Nor does a count follow the voters'
-    ///   accounts: one that fell when someone was suspended would say whom
-    ///   that person had picked.
-    /// - **the viewer's own** count leaves dropped flames out, like their
-    ///   inbox: flames they will never see would otherwise show up as a
-    ///   number they cannot explain.
+    /// A count does not follow the voters' accounts: one that fell when
+    /// someone was suspended would say whom that person had picked.
     pub(crate) async fn top_flames(&self, viewer: Uuid) -> AppResult<(Vec<TopFlameEntry>, DateTime<Utc>, i32)> {
         let since = week_start(Utc::now());
         let hidden = graph::blocked_ids_either(&self.core, viewer).await?;

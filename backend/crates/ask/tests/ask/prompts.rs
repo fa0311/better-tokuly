@@ -3,7 +3,6 @@ use crate::common;
 
 use buffa::EnumValue;
 use common::*;
-use tokuly_core::events::Event;
 use tokuly_proto::{
     ask::{ask_event::Event as Push, *},
     common::SubjectType,
@@ -37,9 +36,9 @@ async fn respond(
 ) -> Result<PromptResponse, RpcError> {
     let request =
         RespondToPromptRequest { prompt_id: prompt_id.to_owned(), text: text.to_owned(), signed, ..Default::default() };
-    let response: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await?;
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", sender, &request).await?;
     ctx.deliver().await;
-    Ok(response.response.as_option().cloned().expect("response"))
+    Ok(ctx.my_response(sender, prompt_id).await)
 }
 
 async fn page_of(ctx: &Ctx, viewer: &TestUser, prompt_id: &str) -> Result<GetPromptResponse, RpcError> {
@@ -53,15 +52,6 @@ async fn responses(ctx: &Ctx, owner: &TestUser, prompt_id: &str, filter: Respons
     let response: ListPromptResponsesResponse =
         ctx.call(PROMPTS, "ListPromptResponses", owner, &request).await.expect("list responses");
     response.responses
-}
-
-fn shape(events: &[Event]) -> Vec<(String, Option<Uuid>, Vec<String>)> {
-    events
-        .iter()
-        .map(|e| {
-            (e.topic.clone(), e.actor_id, e.data.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default())
-        })
-        .collect()
 }
 
 #[tokio::test]
@@ -160,7 +150,6 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
         (ctx.user("Owner").await, ctx.user(RESPONDER).await, ctx.user("Signer").await, ctx.user("Stranger").await);
     ctx.befriend(&owner, &anonymous).await;
     ctx.befriend(&owner, &signer).await;
-    ctx.crowd(&owner).await;
     let prompt = post(&ctx, &owner, "私の第一印象は？").await;
 
     // A prompt is for friends.
@@ -183,8 +172,8 @@ async fn friends_respond_once_and_an_anonymous_response_names_nobody() {
         RespondToPromptRequest {
             prompt_id: prompt.id.clone(), text: "やさしそう！".into(), ..Default::default()
         };
-    let sent: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &anonymous, &request).await.unwrap();
-    let sent = sent.response.as_option().unwrap().clone();
+    let _: RespondToPromptResponse = ctx.call(PROMPTS, "RespondToPrompt", &anonymous, &request).await.unwrap();
+    let sent = ctx.my_response(&anonymous, &prompt.id).await;
     assert!(sent.anonymous && sent.sent_by_me && sent.responder.is_unset() && !sent.published);
     for event in ctx.deliver().await {
         assert_ne!(event.actor_id, Some(anonymous.id), "{} names the responder as its actor", event.topic);
@@ -420,12 +409,11 @@ async fn the_owner_chooses_what_is_published() {
 }
 
 #[tokio::test]
-async fn a_blocked_responder_is_told_exactly_what_anyone_is_told() {
+async fn nothing_is_kept_of_what_a_blocked_responder_writes_and_nobody_is_told() {
     let ctx = start().await;
     let (owner, blocked, other) = (ctx.user("Owner").await, ctx.user(RESPONDER).await, ctx.user("Other").await);
     ctx.befriend(&owner, &blocked).await;
     ctx.befriend(&owner, &other).await;
-    ctx.crowd(&owner).await;
     let first = post(&ctx, &owner, "一つ目のお題").await;
     let unkind = respond(&ctx, &blocked, &first.id, "いやな回答", false).await.unwrap();
     let request = BlockSenderRequest {
@@ -450,58 +438,19 @@ async fn a_blocked_responder_is_told_exactly_what_anyone_is_told() {
     ctx.new_events().await;
     let respond_to_second =
         RespondToPromptRequest { prompt_id: second.id.clone(), text: "おなじ回答".into(), ..Default::default() };
-    let dropped = ctx.json(PROMPTS, "RespondToPrompt", &blocked, &respond_to_second).await;
-    let dropped_events = ctx.new_events().await;
+    let refused = ctx.json(PROMPTS, "RespondToPrompt", &blocked, &respond_to_second).await;
+    assert!(ctx.new_events().await.is_empty(), "a response that is not kept announces nothing");
     let arrived = ctx.json(PROMPTS, "RespondToPrompt", &other, &respond_to_second).await;
-    let arrived_events = ctx.new_events().await;
-    let told = |mut response: serde_json::Value| {
-        for key in ["id", "createdAt"] {
-            response.as_object_mut().unwrap().remove(key);
-        }
-        response
-    };
-    assert_eq!(
-        told(dropped["response"].clone()),
-        told(arrived["response"].clone()),
-        "the response does not depend on the block"
-    );
-    assert_eq!(shape(&dropped_events), shape(&arrived_events), "the request writes the same events either way");
-    assert_eq!((dropped_events[0].topic.as_str(), dropped_events[0].actor_id), ("ask.response.stored", None));
-    ctx.handle(&dropped_events).await;
-    ctx.handle(&arrived_events).await;
+    assert_eq!(refused, arrived, "the responder is not told about the block");
+    ctx.deliver().await;
 
-    // Each sees their own response as sent, and neither can respond again.
-    for who in [&blocked, &other] {
-        let page = page_of(&ctx, who, &second.id).await.unwrap();
-        assert!(
-            page.prompt.as_option().unwrap().responded
-                && page.my_response.as_option().is_some_and(|mine| mine.text == "おなじ回答"),
-            "{}",
-            who.handle
-        );
-        assert_eq!(
-            respond(&ctx, who, &second.id, "もう一回", false).await.unwrap_err().reason,
-            "ALREADY_RESPONDED",
-            "{}",
-            who.handle
-        );
-    }
-    // The owner got one of the two.
-    let received = responses(&ctx, &owner, &second.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await;
-    assert_eq!(received.len(), 1);
-    assert_eq!(received[0].id, arrived["response"]["id"].as_str().unwrap());
+    // The page shows each of them what is there.
+    assert!(page_of(&ctx, &blocked, &second.id).await.unwrap().my_response.is_unset());
+    assert_eq!(ctx.my_response(&other, &second.id).await.text, "おなじ回答");
+    assert_eq!(responses(&ctx, &owner, &second.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await.len(), 1);
     assert_eq!(page_of(&ctx, &owner, &second.id).await.unwrap().prompt.as_option().unwrap().response_count, 1);
     assert!(matches!(next_push(&mut pushes).await, Some(Push::PromptResponseReceived(_))));
-    assert!(stays_quiet(&mut pushes).await, "nothing is pushed for the dropped response");
-    let dropped_id = dropped["response"]["id"].as_str().unwrap().to_owned();
-    let publish = SetResponsePublishedRequest { response_id: dropped_id, published: true, ..Default::default() };
-    assert_eq!(
-        ctx.call::<_, SetResponsePublishedResponse>(PROMPTS, "SetResponsePublished", &owner, &publish)
-            .await
-            .unwrap_err()
-            .reason,
-        "RESPONSE_NOT_FOUND"
-    );
+    assert!(stays_quiet(&mut pushes).await, "one response arrived");
 }
 
 #[tokio::test]
@@ -570,7 +519,6 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
     let moderator = ctx.app.user_with_roles("Moderator", &["moderator"]).await;
     ctx.befriend(&owner, &responder).await;
     ctx.befriend(&owner, &friend).await;
-    ctx.crowd(&owner).await;
     let prompt = post(&ctx, &owner, "私の第一印象は？").await;
     let response = respond(&ctx, &responder, &prompt.id, "ひどいことを書いた回答", false).await.unwrap();
 
@@ -640,30 +588,11 @@ async fn moderators_see_who_wrote_a_response_and_reports_reach_them() {
 }
 
 #[tokio::test]
-async fn an_anonymous_response_needs_an_owner_with_three_friends() {
+async fn an_only_friend_can_respond_anonymously() {
     let ctx = start().await;
-    let (owner, first, second) = (ctx.user("Owner").await, ctx.user(RESPONDER).await, ctx.user("Second").await);
-    ctx.befriend(&owner, &first).await;
-    ctx.befriend(&owner, &second).await;
+    let (owner, friend) = (ctx.user("Owner").await, ctx.user(RESPONDER).await);
+    ctx.befriend(&owner, &friend).await;
     let prompt = post(&ctx, &owner, "私の第一印象は？").await;
-
-    // With two friends, "one of your friends wrote this" is nearly a name.
-    let page = page_of(&ctx, &first, &prompt.id).await.unwrap();
-    let shown = page.prompt.as_option().unwrap();
-    assert!(shown.can_respond && !shown.anonymous_available, "a friend can respond, but not anonymously");
-    let refused = respond(&ctx, &first, &prompt.id, "だれでしょう", false).await.unwrap_err();
-    assert_eq!((refused.code.as_str(), refused.reason.as_str()), ("failed_precondition", "AUDIENCE_TOO_SMALL"));
-    assert!(responses(&ctx, &owner, &prompt.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await.is_empty());
-    // Under their name it goes through.
-    let signed = respond(&ctx, &first, &prompt.id, "名前つきで", true).await.unwrap();
-    assert!(!signed.anonymous);
-
-    // A third friend makes the crowd.
-    ctx.lone_friends_of(&owner, 1).await;
-    let page = page_of(&ctx, &second, &prompt.id).await.unwrap();
-    assert!(page.prompt.as_option().unwrap().anonymous_available);
-    let anonymous = respond(&ctx, &second, &prompt.id, "やさしそう！", false).await.unwrap();
-    assert!(anonymous.anonymous);
-    // The owner is not asked about their own prompt.
-    assert!(!page_of(&ctx, &owner, &prompt.id).await.unwrap().prompt.as_option().unwrap().anonymous_available);
+    assert!(respond(&ctx, &friend, &prompt.id, "やさしそう！", false).await.unwrap().anonymous);
+    assert_eq!(responses(&ctx, &owner, &prompt.id, ResponseFilter::RESPONSE_FILTER_RECEIVED).await.len(), 1);
 }

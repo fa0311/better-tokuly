@@ -2,22 +2,18 @@
 //! them about it.
 //!
 //! Sending a question, a prompt response or a compliment vote only stores it
-//! and one `ask.*.stored` event; so does a request from a blocked sender.
-//! This worker picks the event up and deals with the item, once
-//! (`delivered_at`). Until then the recipient does not have it: their lists
-//! show only what was delivered.
+//! and one `ask.*.stored` event. This worker picks the event up and deals
+//! with the item, once (`delivered_at`). Until then the recipient does not
+//! have it: their lists show only what was delivered.
 //!
 //! That makes this the one place where the sender's account matters. An
-//! item whose sender is suspended when the worker gets to it is stopped
-//! (stored as dropped, like one from a blocked sender). Everything that
-//! was delivered stays with its recipient whatever becomes of the sender
-//! afterwards, so nothing the recipient already has can appear or disappear
-//! with someone's account.
+//! item whose sender is suspended when the worker gets to it is taken down
+//! instead of delivered. Everything that was delivered stays with its
+//! recipient whatever becomes of the sender afterwards, so nothing the
+//! recipient already has can appear or disappear with someone's account.
 //!
 //! Whether the recipient is told (a notification and a realtime push) is
-//! decided here too, after the sender's request is over, which is why the
-//! sender's request cannot depend on it: nothing for an item that was
-//! dropped or held by the word filter.
+//! decided here too: nothing for an item the word filter held.
 //!
 //! Notifications about anonymous items carry no actor and no name. Nothing
 //! about them may depend on who the sender is either: applying the
@@ -41,7 +37,7 @@ use crate::{
     events::{AnswerPublished, PromptOpened},
     polls::flames::{FlameRow, flame_columns, in_inbox},
     prompts::{Access, ResponseRow, prompt_path, response_columns, response_in_box},
-    questions::{QuestionRow, in_box, question_columns, question_path},
+    questions::{QuestionRow, REMOVED_BY_MODERATION, in_box, question_columns, question_path},
     senders::sender_suspended,
 };
 
@@ -89,18 +85,23 @@ impl Ask {
 
         let mut tx = self.core.db.begin().await?;
         let delivered = sqlx::query(concat!(
-            "UPDATE ask_questions q SET delivered_at = now(), dropped = q.dropped OR ",
+            "UPDATE ask_questions q SET delivered_at = now(),
+                    removed_at = CASE WHEN stopped THEN now() ELSE q.removed_at END,
+                    removed_by = CASE WHEN stopped THEN $2 ELSE q.removed_by END
+             FROM (SELECT q.removed_at IS NULL AND ",
             sender_suspended!("q"),
-            " WHERE q.id = $1 AND q.delivered_at IS NULL"
+            " AS stopped FROM ask_questions q WHERE q.id = $1) sender
+             WHERE q.id = $1 AND q.delivered_at IS NULL"
         ))
         .bind(question_id)
+        .bind(REMOVED_BY_MODERATION)
         .execute(&mut *tx)
         .await?;
         if delivered.rows_affected() == 0 {
             return Ok(());
         }
         // The owner is told about a question in the inbox folder of the box:
-        // not one that was filtered, dropped or withdrawn meanwhile.
+        // not one that was filtered or withdrawn meanwhile.
         let arrived: Option<QuestionRow> = sqlx::query_as(concat!(
             "SELECT ",
             question_columns!(),
@@ -166,11 +167,16 @@ impl Ask {
 
         let mut tx = self.core.db.begin().await?;
         let delivered = sqlx::query(concat!(
-            "UPDATE ask_prompt_responses r SET delivered_at = now(), dropped = r.dropped OR ",
+            "UPDATE ask_prompt_responses r SET delivered_at = now(),
+                    removed_at = CASE WHEN stopped THEN now() ELSE r.removed_at END,
+                    removed_by = CASE WHEN stopped THEN $2 ELSE r.removed_by END
+             FROM (SELECT r.removed_at IS NULL AND ",
             sender_suspended!("r"),
-            " WHERE r.id = $1 AND r.delivered_at IS NULL"
+            " AS stopped FROM ask_prompt_responses r WHERE r.id = $1) sender
+             WHERE r.id = $1 AND r.delivered_at IS NULL"
         ))
         .bind(response_id)
+        .bind(REMOVED_BY_MODERATION)
         .execute(&mut *tx)
         .await?;
         if delivered.rows_affected() == 0 {
@@ -232,14 +238,22 @@ impl Ask {
     /// if it reached them. Never says who picked them.
     pub(crate) async fn deliver_flame(&self, flame_id: Uuid) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
-        let delivered = sqlx::query(concat!(
-            "UPDATE ask_flames f SET delivered_at = now(), dropped = f.dropped OR ",
-            sender_suspended!("f"),
-            " WHERE f.id = $1 AND f.delivered_at IS NULL"
+        let stopped = sqlx::query(concat!(
+            "DELETE FROM ask_flames f WHERE f.id = $1 AND f.delivered_at IS NULL AND ",
+            sender_suspended!("f")
         ))
         .bind(flame_id)
         .execute(&mut *tx)
         .await?;
+        if stopped.rows_affected() == 1 {
+            tx.commit().await?;
+            return Ok(());
+        }
+        let delivered =
+            sqlx::query("UPDATE ask_flames SET delivered_at = now() WHERE id = $1 AND delivered_at IS NULL")
+                .bind(flame_id)
+                .execute(&mut *tx)
+                .await?;
         if delivered.rows_affected() == 0 {
             return Ok(());
         }

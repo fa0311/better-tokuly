@@ -7,7 +7,7 @@
 //!   the asker only if the asker signed;
 //! - the **sender**: their own question, and whether it is `WAITING` or
 //!   `ANSWERED`. Nothing else about its fate (read, archived, filtered,
-//!   deleted, dropped) reaches them;
+//!   deleted) reaches them;
 //! - a **reader** of the Q&A page: the question with its answer.
 //!
 //! The row type cannot leak an anonymous sender by accident: the queries
@@ -72,7 +72,7 @@ macro_rules! question_columns {
     () => {
         "q.id, q.owner_id, CASE WHEN q.signed THEN q.sender_id END AS asker_id, q.signed, q.text, \
          q.image, q.folder, q.read_at, q.created_at, \
-         (q.removed_at IS NULL AND NOT q.dropped) AS live, \
+         (q.removed_at IS NULL) AS live, \
          q.answer_text, q.answer_image, q.answer_image_asset_id, q.answer_stamp_id, q.answer_audience, q.answered_at, \
          q.answer_edited_at, \
          q.like_count, q.comment_count, COALESCE(q.sender_id = $1, false) AS sent_by_viewer"
@@ -81,13 +81,13 @@ macro_rules! question_columns {
 pub(crate) use question_columns;
 
 /// SQL condition for "this question is in its owner's box": delivered, not
-/// deleted, withdrawn or taken down, not dropped, and not a signed question
+/// deleted, withdrawn or taken down, and not a signed question
 /// of a suspended account. (An anonymous question stays whatever becomes of
 /// its sender's account: see `senders.rs`.)
 macro_rules! in_box {
     () => {
         concat!(
-            "q.delivered_at IS NOT NULL AND q.removed_at IS NULL AND NOT q.dropped AND NOT ",
+            "q.delivered_at IS NOT NULL AND q.removed_at IS NULL AND NOT ",
             $crate::senders::signed_by_suspended!("q")
         )
     };
@@ -101,7 +101,7 @@ pub(crate) use in_box;
 macro_rules! in_sent_list {
     () => {
         "(q.removed_by IS NULL OR q.removed_by = 1) \
-         AND ((q.folder = 2 AND q.removed_at IS NULL AND NOT q.dropped) OR q.created_at > now() - make_interval(days => $2))"
+         AND ((q.folder = 2 AND q.removed_at IS NULL) OR q.created_at > now() - make_interval(days => $2))"
     };
 }
 
@@ -117,7 +117,7 @@ pub(crate) struct QuestionRow {
     pub folder: i16,
     pub read_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
-    /// In the box: not removed and not dropped.
+    /// In the box: not removed.
     pub live: bool,
     pub answer_text: String,
     pub answer_image: Option<serde_json::Value>,
@@ -505,7 +505,7 @@ impl Ask {
         let withdrawn = sqlx::query(
             "UPDATE ask_questions q SET removed_at = now(), removed_by = $3
              WHERE q.id = $1 AND q.sender_id = $2 AND (q.removed_by IS NULL OR q.removed_by = 1)
-               AND NOT (q.folder = 2 AND q.removed_at IS NULL AND NOT q.dropped)",
+               AND NOT (q.folder = 2 AND q.removed_at IS NULL)",
         )
         .bind(question_id)
         .bind(sender)

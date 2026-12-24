@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
-import { askKeys, charCount, QUESTION_MAX, signature } from "@tokuly/core/ask";
+import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { Send } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -16,8 +16,6 @@ export interface SendFormProps {
   recipientName: string;
   /** Whether a signature is accepted (a box can turn it off). */
   allowSigned: boolean;
-  /** Whether an anonymous item would be accepted (the recipient needs a crowd to hide the sender in). */
-  anonymousAvailable: boolean;
   allowImages: boolean;
   placeholder: string;
   submitLabel: string;
@@ -35,7 +33,6 @@ export interface SendFormProps {
 export function SendForm({
   recipientName,
   allowSigned,
-  anonymousAvailable,
   allowImages,
   placeholder,
   submitLabel,
@@ -48,14 +45,7 @@ export function SendForm({
   const image = useImageAttachment();
   const { fire, burst } = useBurst(["💌", "✨", "💜"]);
 
-  const [beganAnonymous] = useState(anonymousAvailable);
-  const { choice, signed, allowed } = signature({
-    allowSigned,
-    anonymousAvailable,
-    beganAnonymous,
-    wantSigned,
-  });
-  const possible = anonymousAvailable || allowSigned;
+  const signed = allowSigned && wantSigned;
   const length = charCount(text.trim());
 
   const send = useMutation({
@@ -68,20 +58,13 @@ export function SendForm({
     onError: toastError,
   });
 
-  if (!possible)
-    return (
-      <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-        {t("askForm.unavailable", { name: recipientName })}
-      </p>
-    );
-
   return (
     <form
       method="post"
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (allowed && length > 0 && length <= QUESTION_MAX && !image.busy) send.mutate();
+        if (length > 0 && length <= QUESTION_MAX && !image.busy) send.mutate();
       }}
     >
       <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
@@ -111,7 +94,7 @@ export function SendForm({
         <p className="px-1 text-xs text-ink-soft">{t("askForm.imageNote")}</p>
       )}
 
-      {choice && (
+      {allowSigned && (
         <Segmented
           label={t("askForm.anonymous")}
           value={wantSigned ? "signed" : "anonymous"}
@@ -130,18 +113,13 @@ export function SendForm({
         className="rounded-2xl bg-surface-2 px-4 py-3 text-sm leading-relaxed"
         data-testid="privacy-note"
       >
-        {!anonymousAvailable && (
-          <p className="mb-1 font-bold">{t("askForm.signedOnly", { name: recipientName })}</p>
-        )}
         {signed ? (
           <p className="font-bold">{t("askForm.signedNote", { name: recipientName })}</p>
         ) : (
-          allowed && (
-            <>
-              <p className="font-bold">{t("askForm.anonymousNote")}</p>
-              <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
-            </>
-          )
+          <>
+            <p className="font-bold">{t("askForm.anonymousNote")}</p>
+            <p className="mt-1 text-xs text-ink-soft">{t("askForm.anonymousNote2")}</p>
+          </>
         )}
       </div>
 
@@ -152,7 +130,7 @@ export function SendForm({
           size="lg"
           icon={<Send className="size-5" />}
           loading={send.isPending}
-          disabled={!allowed || length === 0 || length > QUESTION_MAX || image.busy}
+          disabled={length === 0 || length > QUESTION_MAX || image.busy}
         >
           {image.busy ? t("askForm.uploading") : submitLabel}
         </Button>
@@ -196,7 +174,6 @@ export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialTex
     <SendForm
       recipientName={nameOf({ user: owner })}
       allowSigned={box.allowSigned}
-      anonymousAvailable={box.anonymousAvailable}
       allowImages={box.allowImages}
       placeholder={t("askForm.placeholder")}
       submitLabel={t("askForm.send")}

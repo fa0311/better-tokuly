@@ -21,22 +21,20 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
 - **Blocking a sender without learning them.** `BlockSender` copies the sender from the item into
   `ask_sender_blocks` in the database, one row per blocked item (a list of blocks never shows two items came from
   one person); the block survives the sender's account.
-- **A blocked sender cannot tell.** Their request runs the same statements, counts the same limits, writes the
-  same row and `ask.*.stored` event and returns the same response; the row carries `dropped = true`, which the
-  delivery worker and every recipient-side query skip. Dropped votes advance the round and earn the same coins.
-- **The sender learns nothing else.** Read, archived, filtered, deleted and dropped all look like "waiting"; an
+- **A blocked sender is not told.** What they send counts towards their limits and is not stored; `AskQuestion` and
+  `RespondToPrompt` answer everyone with the same empty response. The sender's list shows what is there, so a question
+  that was not kept is not in it. A friend who blocked the voter is not among the choices of a poll.
+- **The sender learns nothing else.** Read, archived, filtered and deleted all look like "waiting"; an
   unanswered question leaves the sender's list after the retention whatever became of it, so the purge shows
   nothing.
-- **Anonymity needs a crowd.** Where only friends can send (friends-only box, prompt, poll), the recipient needs
-  three friends before anything anonymous is accepted (`AUDIENCE_TOO_SMALL`; a signed item is accepted;
-  `anonymous_available` says so beforehand). Polls seat only friends who themselves have three friends. A box open
-  to everyone has a crowd.
+- **Few friends make a sender easy to guess.** Nothing is refused for that: the box's settings say so
+  (`settings.fewFriends`).
 - **Nothing that arrived disappears** when the recipient blocks a sender (here or in the social graph) or mutes a
   friend. A social block withdraws only *signed* waiting items, in both directions; the box is `BOX_NOT_FOUND` for
   both from then on.
 - **Nothing follows the sender's account.** An item is in nobody's list until the delivery worker handled it
   (`delivered_at`); that worker is the only place that looks at the sender's account (a suspended sender's item is
-  stored as dropped). What a flame sells as hints is fixed at vote time (`ask_flames.hints`), so the price list is
+  taken down). What a flame sells as hints is fixed at vote time (`ask_flames.hints`), so the price list is
   the same whatever the voter did since.
 
   | Sender's account | Anonymous items | Signed items |
@@ -51,8 +49,8 @@ Anonymity is the product here. Questions, prompt responses and flames are anonym
   (`IMAGE_ALREADY_USED`). Attaching it elsewhere afterwards cannot be prevented here.
 - **Reportable whatever became of it.** `BlockSender` and the subject resolver work on anything that was
   delivered, also after the recipient deleted it or the sender withdrew it. Removed, withdrawn and taken-down
-  items are kept for moderators until the retention passes (counted from removal; dropped ones from sending), then
-  the periodic purge erases them.
+  items are kept for moderators until the retention passes (counted from removal), then the periodic purge
+  erases them.
 - **Moderators see the sender** through `AskModerationService.Inspect*` (and the resolver for takedowns), except
   for items sent to or by themselves (`CONFLICT_OF_INTEREST`); each lookup is recorded in `ask_inspections`.
 - **Rounds.** Everything a user does to their rounds is serialized by an advisory lock; a request reads what it
@@ -83,7 +81,7 @@ Emitted:
 - `subject.deleted` — a question, prompt or prompt response was purged (`SUBJECT_TYPE_QUESTION`); only the periodic
   purge emits it.
 - Delivery queue `ask.question.stored`, `ask.response.stored`, `ask.flame.stored` — an ID only, no actor, fired
-  for dropped and held items too. Never consume them.
+  for held items too. Never consume them.
 
 Requests to the generic domains (see [cross-domain](../develop/backend/cross-domain.md)):
 
@@ -120,7 +118,7 @@ Consumed (durable consumer `ask`, `Ask::handle_event`, every handler safe to rep
 
 | Event | Sent to | When |
 |---|---|---|
-| `question_received` | box owner | A question reached the inbox (not held or dropped ones). |
+| `question_received` | box owner | A question reached the inbox (not a held one). |
 | `question_answered` | asker | Their question was answered. |
 | `flame_received` | the picked friend | A flame reached them. |
 | `prompt_response_received` | prompt owner | A response reached them. |
@@ -141,7 +139,7 @@ mute (it would reveal the sender).
 ## Background work
 
 `Ask::spawn_workers` starts the event consumer and the timer `ask.purge`, every 10 minutes
-(erases removed or dropped items past the retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
+(erases removed items past the retention, deleted prompts with what is left on them, rounds older than 30 days; releases their uploads) and a bank
 loader at start (copies the built-in poll questions from `crates/ask/data/poll_questions.tsv` into
 `ask_poll_questions`: new ones enabled, known ones keep the `enabled` staff set, removed ones switched off; also
 runs before the first poll of a process).
