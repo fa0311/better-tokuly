@@ -10,10 +10,13 @@ import {
   locationSample,
   mayFallBack,
   NOTHING_DELIVERED,
+  nextReport,
   nextSequence,
   type OwnPosition,
+  onConnectionBack,
   reportDecision,
   reportSample,
+  retryNow,
   skippedSuffices,
   withReport,
 } from "@tokuly/core/map";
@@ -567,7 +570,7 @@ export function useOwnLocationReporting(): void {
         lastReport.at = now;
         return;
       }
-      const sent: LastReport = { at: now, position };
+      const sent = nextReport(lastReport, position, now);
       lastReport = sent;
       void report(position, userId, stillSharing).then((arrived) => {
         sent.arrived = arrived === true;
@@ -620,6 +623,9 @@ export function useOwnLocationReporting(): void {
       );
     }, 1000);
 
+    // The heartbeat sends it, at its next beat.
+    const offBack = onConnectionBack(realtime(), () => lastReport && retryNow(lastReport));
+
     // A hidden tab does not watch the position; coming back starts again with a fresh fix.
     const onVisibility = () => (document.visibilityState === "visible" ? watch() : unwatch());
     document.addEventListener("visibilitychange", onVisibility);
@@ -629,6 +635,7 @@ export function useOwnLocationReporting(): void {
       live = false;
       unwatch();
       clearInterval(heartbeat);
+      offBack();
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [active, userId, attempt]);

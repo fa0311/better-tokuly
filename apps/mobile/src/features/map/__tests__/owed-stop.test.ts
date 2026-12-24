@@ -64,7 +64,7 @@ jest.mock("#/platform/location", () => ({
 
 // No realtime connection: fixes go over the plain RPC.
 jest.mock("#/lib/realtime", () => ({
-  realtime: () => ({ sendLocation: async () => "failed" }),
+  realtime: () => ({ sendLocation: async () => "failed", onStatus: () => () => {} }),
 }));
 
 const OWED_KEY = "tokuly.map.stopOwed.alice";

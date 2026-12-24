@@ -34,6 +34,7 @@ jest.mock("#/lib/realtime", () => ({
   realtime: () => ({
     // Every fix is due at once: only the unanswered one holds the next back.
     cadence: { movingSeconds: 0, stationarySeconds: 0 },
+    onStatus: () => () => {},
     sendLocation: (sample: geo.LocationSample) => {
       sent.push(sample.position?.lat ?? 0);
       return new Promise((resolve) => {
