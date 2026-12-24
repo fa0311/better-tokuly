@@ -260,7 +260,12 @@ service HappeningService {
   // mentioned. At most the 2000 newest candidates are looked at per page; a
   // listing that gets that far ends there (narrow the span or the viewport
   // to see more).
-  // Moments are not included: tokuly.moments.v1 has them, with their lock.
+  // Moments (`moment.posted`, SUBJECT_TYPE_MOMENT) are included under the rules
+  // of tokuly.moments.v1 as well: a friend's only on its day, for its audience
+  // and once the caller has posted theirs; before that nothing says it exists.
+  // An API token gets them, the caller's own too, only with moments:read as well.
+  // They are in no activity log, so `Activity.id` is the moment's own and
+  // ActivityService does not know it.
   // New items arrive as FeedEvent.happened; what the caller may not have any
   // more leaves as FeedEvent.gone_where_id or gone_user_id.
   // Errors: INVALID_BOUNDS, INVALID_RANGE (longer than 31 days, or empty),

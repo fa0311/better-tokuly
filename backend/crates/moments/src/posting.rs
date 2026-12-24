@@ -142,6 +142,19 @@ impl Moments {
         .await?)
     }
 
+    /// These moments, deleted ones too, in no order.
+    pub(crate) async fn find_moments(&self, moment_ids: &[Uuid]) -> AppResult<Vec<MomentRow>> {
+        if moment_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {MOMENT_COLUMNS} FROM moments m JOIN moment_days d ON d.id = m.day_id WHERE m.id = ANY($1)"
+        )))
+        .bind(moment_ids)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
     /// Who a moment shared with `audience` reaches: the owner's friends, or
     /// those of them among the owner's close friends; active accounts only,
     /// nobody on either side of a block with the owner.

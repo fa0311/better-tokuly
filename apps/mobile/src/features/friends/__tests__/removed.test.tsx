@@ -54,11 +54,16 @@ async function phone() {
     ],
     pageParams: [""],
   });
-  queryClient.setQueryData(momentKeys.map, {
-    moments: [
-      create(moments.MomentSchema, { id: "m1", author: { id: "aoi" } }),
-      create(moments.MomentSchema, { id: "m2", author: { id: "ren" } }),
+  queryClient.setQueryData(momentKeys.friends, {
+    pages: [
+      create(moments.ListFriendMomentsResponseSchema, {
+        moments: [
+          { id: "m1", author: { id: "aoi" } },
+          { id: "m2", author: { id: "ren" } },
+        ],
+      }),
     ],
+    pageParams: [""],
   });
   await render(
     <QueryClientProvider client={queryClient}>
@@ -68,6 +73,11 @@ async function phone() {
   return queryClient;
 }
 
+const momentIds = (queryClient: Awaited<ReturnType<typeof phone>>) =>
+  queryClient
+    .getQueryData<{ pages: moments.ListFriendMomentsResponse[] }>(momentKeys.friends)
+    ?.pages.flatMap((page) => page.moments.map((moment) => moment.id));
+
 afterEach(() => mockListeners.clear());
 
 describe("a friendship the other side ended", () => {
@@ -76,8 +86,7 @@ describe("a friendship the other side ended", () => {
     await friendRemoved("aoi");
     const left = queryClient.getQueryData<social.ListFriendsResponse>(friendKeys.list(""));
     expect(left?.friends.map((friend) => friend.user?.id)).toEqual(["ren"]);
-    const map = queryClient.getQueryData<moments.ListMapMomentsResponse>(momentKeys.map);
-    expect(map?.moments.map((moment) => moment.id)).toEqual(["m2"]);
+    expect(momentIds(queryClient)).toEqual(["m2"]);
   });
 
   it("stops the shorts feed from playing their friends-only shorts (#529)", async () => {
@@ -92,7 +101,6 @@ describe("a block the viewer made on another device", () => {
   it("takes the person out as an unfriend does, also when they were not friends", async () => {
     const queryClient = await phone();
     await push({ case: "blockedUserId", value: "aoi" });
-    const map = queryClient.getQueryData<moments.ListMapMomentsResponse>(momentKeys.map);
-    expect(map?.moments.map((moment) => moment.id)).toEqual(["m2"]);
+    expect(momentIds(queryClient)).toEqual(["m2"]);
   });
 });

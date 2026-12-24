@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { postMoment, promptReached } from "./moments";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
 /** The sheet of a place and of a point of the live map (`features/map/spot`). */
@@ -167,6 +168,36 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/map$/);
   expectSame(await rested(page), before);
+});
+
+test("a friend's moment of today is among what happened at a place, once mine is posted", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.slow();
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  const place = await createPlace(request, hina, "たまり場カフェ", "VISIBILITY_PUBLIC");
+  promptReached([me, hina]);
+  await report(request, hina, HERE);
+  const moment = await postMoment(request, hina, { onMap: true, caption: "放課後" });
+
+  await openMap(page, `/map?place=${place}`);
+  const happened = page.getByTestId("place-sheet").getByTestId("happened-here");
+  // Locked: not even that there is one.
+  await expect(happened).toContainText("まだ何も起きてないよ");
+
+  await postMoment(request, me, { color: [40, 160, 220] });
+  await page.reload();
+  const row = happened.getByTestId("happening-row");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Hina");
+  await expect(row).toContainText("放課後");
+
+  // It goes from the open sheet when she deletes it.
+  await rpc(request, "tokuly.moments.v1.MomentService/DeleteMoment", { momentId: moment }, hina);
+  await expect(happened).toContainText("まだ何も起きてないよ", { timeout: 20_000 });
 });
 
 test("pressing the map opens the point there, with a note, a plan and a place filled in", async ({

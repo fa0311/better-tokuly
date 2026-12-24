@@ -238,8 +238,9 @@ nothing: the list refuses all the same, and an app that was away reads before it
 - **Nothing is said** when something becomes visible, when `share_posts_on_map` is turned off (what is there stays),
   or when a pin grows stale or is frozen (nothing leaves the map then).
 
-Moments have events of their own ([moments](moments.md)), and map stories are read again when they are opened; the two events
-take entries out of a reel that is open.
+A moment also leaves for a friend when their own of the day is deleted (it is locked again) or they leave the owner's close
+friends. With the next prompt it is out of the list and nothing is said: clients read again when the prompt comes. Map
+stories are read again when they are opened; the two events take entries out of a reel that is open.
 
 ### Check-ins
 
@@ -279,8 +280,9 @@ The clients draw what friends do in every feature on the live map (`@tokuly/core
 web and the app; the apps only draw). **What was posted comes from `ListHappenings`**
 ([where things happened](#where-things-happened)): the newest anywhere, and up to 300 of the part of the map in view,
 read again when one looks closer; `FeedEvent.happened` adds the next one. A listing the server cut says nothing: the
-newest stay, and a closer look reads a smaller area. Moments, which have a lock of their own, calls, rooms, plans,
-gifts and bumps come from their own domains.
+newest stay, and a closer look reads a smaller area. A moment is among them while it is unlocked for the viewer, so the
+listings are read again when they post or delete theirs and when a prompt comes. Calls, rooms, plans, gifts and bumps
+come from their own domains.
 
 **Who may see where something happened is the server's word, both ways.** A thing it gives is drawn at once, and stays
 until the server takes it back, it is over, or the friendship ends. No pin is asked: a phone that fell silent and a

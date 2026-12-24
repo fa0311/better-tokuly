@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { community, feed, moments, notes, plans } from "@tokuly/api";
+import { community, feed, notes, plans } from "@tokuly/api";
 import { communityQueries } from "@tokuly/core/community";
 import {
   type Area,
@@ -13,12 +13,10 @@ import {
   happeningQueries,
   listedHappenings,
   merged,
-  momentHappenings,
   planHappenings,
   roomHappenings,
 } from "@tokuly/core/happenings";
 import { liveKeys } from "@tokuly/core/live";
-import { momentQueries } from "@tokuly/core/moments";
 import { planQueries } from "@tokuly/core/plans";
 import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
@@ -39,7 +37,6 @@ const happeningClient = () => api().service(feed.HappeningService);
 const storyClient = () => api().service(notes.StoryService);
 const planClient = () => api().service(plans.PlanService);
 const eventClient = () => api().service(community.CommunityEventService);
-const momentClient = () => api().service(moments.MomentService);
 
 interface Sources {
   /** `undefined` until every feature has answered once (or failed to). */
@@ -73,7 +70,7 @@ function useArea(): Area | undefined {
 /**
  * Everything the features know that belongs on the map: what the server says
  * happened, and what each feature keeps current anyway through its own query
- * (who is on air, which stories were watched, moments, calls, plans).
+ * (who is on air, which stories were watched, calls, plans).
  */
 export function useHappeningSources(viewerId: string): Sources {
   const queryClient = useQueryClient();
@@ -81,8 +78,6 @@ export function useHappeningSources(viewerId: string): Sources {
   const here = useQuery(happeningQueries.within(happeningClient, useArea()));
   const streams = useFriendStreams();
   const stories = useQuery(storyQueries.tray(storyClient));
-  // Read whenever a map opens, as the listings are.
-  const todays = useQuery({ ...momentQueries.map(momentClient), refetchOnMount: "always" });
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
   const events = useInfiniteQuery(communityQueries.myEvents(eventClient));
@@ -128,7 +123,7 @@ export function useHappeningSources(viewerId: string): Sources {
   const together = callHappenings(call, viewerId);
   const inRoom = roomHappenings(inRooms.data ?? [], venue);
   const answered =
-    [newest, streams, stories, todays, planned, events].every((query) => query.isFetched) &&
+    [newest, streams, stories, planned, events].every((query) => query.isFetched) &&
     // Of other ground than before, what was there stays until it is read.
     (here.data !== undefined || here.isError);
   const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
@@ -139,7 +134,6 @@ export function useHappeningSources(viewerId: string): Sources {
           inRoom,
           listedHappenings(newest.data ?? [], standing),
           listedHappenings(here.data ?? [], standing),
-          momentHappenings(todays.data?.moments ?? []),
           planHappenings(planned.data?.pages[0]?.plans ?? [], accountTimeZone()),
           eventHappenings(events.data?.pages[0]?.items ?? []),
         )

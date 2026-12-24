@@ -206,17 +206,24 @@ impl Moments {
                 ..Default::default()
             });
         }
-        if !delivered.is_empty() {
+        self.delivered(viewer, delivered).await?;
+        Ok(moments)
+    }
+
+    /// Remembers that these moments of others were shown to `viewer`
+    /// unlocked: they can report them from then on, also after they are gone.
+    pub(crate) async fn delivered(&self, viewer: Uuid, moment_ids: Vec<Uuid>) -> AppResult<()> {
+        if !moment_ids.is_empty() {
             sqlx::query(
                 "INSERT INTO moment_deliveries (moment_id, user_id)
                  SELECT unnest($1::uuid[]), $2 ON CONFLICT DO NOTHING",
             )
-            .bind(&delivered)
+            .bind(&moment_ids)
             .bind(viewer)
-            .execute(&core.db)
+            .execute(&self.core.db)
             .await?;
         }
-        Ok(moments)
+        Ok(())
     }
 
     /// Per moment: how many reactions the viewer may see, the newest few of
