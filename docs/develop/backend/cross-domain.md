@@ -272,13 +272,20 @@ are JSON.
   stream's history asks for `StartAt::All`. An existing consumer keeps its place.
 - Keep events small: the relay drops and logs an event too large for the bus. `visible_to` lists are
   bounded by `events::MAX_VISIBLE_TO` (`events::bounded_audience`).
-- A handler's error decides what happens to the event: "invalid argument" (`AppError::is_permanent`) buries it at
-  once, "not found" after a minute of retries (a row deleted between two steps of the handler is a race the next try
-  sees settled), everything else after about twenty minutes ([dead letters](#dead-letters)). An event there is
-  nothing to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
-- A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed. One that
-  hangs every time holds its partition for that long at each of the twelve tries, so the limit is no longer than the
-  work needs, and long work is a [job](jobs.md).
+- A handler's error decides how long the event is tried before it is buried ([dead letters](#dead-letters)), and so
+  how long the later events of its partition wait:
+
+  | Error | Tries | The partition waits |
+  |---|---|---|
+  | "invalid argument", an unreadable payload (`AppError::is_permanent`) | 1 | not at all |
+  | an outage (`AppError::is_outage`: the code "unavailable", a connection that failed) | 12 | about twenty minutes; the events behind it need the same thing |
+  | the handler's time limit | 2 | twice the limit |
+  | everything else: a bug, a deadlock, "not found" | 6 | about a minute |
+
+  A handler that reaches a service of its own says "unavailable" when that does not answer. An event there is nothing
+  to do about (the row is gone) is answered `Ok(())`; it does not belong among the dead letters.
+- A handler has a time limit (`ConsumeOptions::time_limit`, five minutes), after which the try has failed. The limit
+  is no longer than the work needs, and long work is a [job](jobs.md).
 
 ### Keys and order
 
@@ -288,34 +295,49 @@ across every instance of the consumer. The key is the entity whose row the emitt
 about nothing in particular, or whose transaction serializes on nothing. Events with different keys have no order
 with each other, also when one transaction emits them.
 
-The order is exactly as good as the lock: two transactions that do not wait for each other have none, whatever
-key they name. It also ends for an event that was buried and redriven, which arrives after everything that came
-later. A handler that must be right even then compares what the event says with what it knows (a version, the
-producer's clock, the row itself).
+The order is that of the commits, whatever the transactions locked. What the lock behind the key adds is that the
+events' contents fit it: a producer that reads a state, does not lock it and reports it may commit after another that
+changed it, and then the last event does not say how things are.
+
+`Event::committed_at()` is when the transaction committed, read from the event's ID, and says which of two events is
+the later one. `Event::occurred_at` is when the transaction *began*: it may have waited for a lock since, so it never
+decides between two events. It is right for "what the event reports was so at that time at the latest": a notification
+request is dropped when its content was hidden after it.
+
+The order ends for an event that was buried and redriven, which arrives after everything that came later. A handler
+that must be right even then has what it needs in the event: it keeps `committed_at()` (or the ID) of the last change
+it applied and leaves out an older one, or reads the row itself ([guards](#guards)).
 
 How it is kept (`tokuly_core::events`):
 
-- The outbox numbers its rows (`seq`), and one relay in the deployment moves them, in that order; the relays of
-  other workers stand by.
+- The outbox gives its rows their number (`seq`) and their ID while the transaction commits: a deferred trigger
+  (`outbox_order`) takes a lock of the database that the commit lets go. A number or time given at the insert follows
+  the inserts, and two transactions may commit the other way round. A lock per key taken at the insert would be held
+  while the domain goes on working, and two transactions with two keys would wait for each other. Relaying only what
+  is older than every open transaction loses no row, but does not say in which order two of them committed. The
+  commits of these transactions took turns before too: PostgreSQL lets only one that notifies commit at a time.
+- One relay in the deployment moves the rows, in that order; the relays of other workers stand by, and one takes over
+  as soon as its connection to the database ends.
 - The subject is `evt.<partition>.<topic>`, with one of 16 partitions by the key. A durable consumer is 16
   JetStream consumers (`<durable>-p<partition>`), each with one event in flight, so it handles at most 16 events
   at a time, however many workers run: 16 divided by the handler's time is all it can do in a second.
 - Events of one key go one at a time, so an event sent once per person (a notification) has the person as its key,
   never what it is about: one popular stream would hold up its partition for everyone else.
 - A failing event holds its partition, and with it a sixteenth of the consumer's other keys, until it succeeds or
-  is buried. `tokuly.consumer.blocked_age` and the staff console name it.
+  is buried: about a minute unless something the handler needs is down ([above](#events)).
+  `tokuly.consumer.blocked_age` and the staff console name it.
 
 An event written by SQL instead of `emit` (a statement that changes many rows, a migration) sets `outbox.key` itself.
 
 Every producer of a topic uses the same kind of key; `crates/server/tests/server/event_keys.rs` compares the calls
-with this table. The last column is what the emitting transaction locks, and so what the order rests on; "new"
-is an entity the transaction creates.
+with this table. The last column is what the emitting transaction locks, and so whether the contents of two events
+fit their order; "new" is an entity the transaction creates.
 
 <!-- event-keys:start -->
 
-| Topics | Key | Serialized by |
+| Topics | Key | Locked by the producer |
 |---|---|---|
-| `activity.recorded` | `subject` or `none` | what the entry is about; in order for a producer that locks it |
+| `activity.recorded` | `subject` or `none` | what the entry is about, by some producers |
 | `admin.content.released`, `admin.content.removed` | `subject` | nothing: the subject is another domain's row |
 | `admin.report.resolved` | `case` | the case |
 | `admin.server_setting.changed` | `none` | — |
@@ -360,7 +382,7 @@ is an entity the transaction creates.
 | `notes.note.created`, `notes.note.deleted`, `notes.note.edited`, `notes.note.viewed`, `notes.note.visibility_changed` | `note` | the note |
 | `notes.story.created`, `notes.story.deleted`, `notes.story.expired` | `story` | the story |
 | `notify.mute.changed` | `user` | the mute of that pair |
-| `notify.requested` | `user` | nothing in general: the key is the recipient; in order for a producer that locks what it tells them about |
+| `notify.requested` | `user` | nothing in general: the key is the recipient |
 | `plans.anniversary.started` | `anniversary` | the anniversary |
 | `plans.free.set` | `user` | a lock per user |
 | `plans.plan.attended`, `plans.plan.cancelled`, `plans.plan.created`, `plans.plan.rsvp_changed` | `plan` | the plan |
@@ -368,7 +390,7 @@ is an entity the transaction creates.
 | `school.room.closed`, `school.room.opened` | `study_room` | the room |
 | `school.study.goal_reached` | `user` | the session that reached it |
 | `school.study.session_ended` | `study_session` | the session |
-| `search.changed` | `subject` | what the document is about, for a producer that locks it; nothing in jobs that rewrite documents from what they read |
+| `search.changed` | `subject` | what the document is about; nothing in jobs that rewrite documents from what they read |
 | `search.reindex.requested` | `none` | — |
 | `shorts.short.created`, `shorts.short.deleted`, `shorts.short.published`, `shorts.short.visibility_changed` | `short` | the short |
 | `shorts.short.viewed` | `none` | — |
@@ -391,6 +413,27 @@ is an entity the transaction creates.
 
 Jobs, product analytics and location samples travel on streams of their own (`JOBS`, `ANALYTICS`, `LOCATIONS`)
 and have no keys and no order.
+
+### Guards
+
+What consumers keep to be right about an event that arrives after a later one. The order of a key makes none of them
+unnecessary by itself: a redriven event is late in every key. Before one is removed, sending an old event round again
+must do no harm without it.
+
+| Guard | Two events of one key, one of them redriven | Events of two keys | Something that is no event |
+|---|---|---|---|
+| notify, `notify_withdrawn` and `notify_audiences` (`withdraw.rs`) | two audience changes, by `changed_at` | a request (the recipient) and the withdrawal of its content | a push waiting in the queue |
+| notify, `notify_edits` (`edits.rs`) | two edits, by `edited_at` | a request (the recipient) and the edit of the comment | a push waiting in the queue |
+| notify, the locks (`locks.rs`) | — | a request and a withdrawal or block handled at the same time | a push, a device that registers |
+| notify, `notify_blocks` (`blocks.rs`) | block and unblock of a pair | — | — |
+| notify, `notify_mutes` | two changes of a friend's preference | — | the mute set in notify's own settings |
+| notify, the inbox entry of a collapse key (`inbox.rs`) | two requests to one person | — | — |
+| engagement, `engagement_mutes` (`mutes.rs`) | two changes of a mute | a mute (the user) and a friend's preference (the pair) | — |
+| feed, `feed_subject_changes` (`withdrawals.rs`) | two changes of a subject | — | an entry whose producer read the content before it went and committed after |
+| search, the version and tombstone of a document (`registry.rs`) | two changes of a document | a document (the subject) and the account or takedown that removes it | jobs that write documents from what they read |
+| shorts, the time of a like (`library.rs`) | like and unlike | — | — |
+| shorts, a clip and its media deleted (`shorts::delete_of_clip`): the event says whether it was a takedown | — | the clip and the asset | — |
+| handlers that look at the present state (a friendship, a ban, a lock in school, plans, notes, live, shorts, geo, engagement) | the state changed back | the account and what hangs on it | a request that came first |
 
 ## Jobs
 
@@ -420,11 +463,11 @@ stop the API or the worker (`tokuly_core::model_calls`).
 
 ## Dead letters
 
-A failing event is retried with a growing delay for about twenty minutes (a minute for "not found", not at all for an
-error no retry cures); then it is buried on the `DEAD` stream with its payload, the consumer it failed in and the
-last error, for `TOKULY_DEAD_LETTER_RETENTION_DAYS`. A [job](jobs.md) that used up its tries stays in its table for as
-long. Operators see one list of both, in which a job's ID starts with `job-` and its consumer is `job-<kind>`. Once the
-cause is fixed:
+A failing event is retried with a growing delay, for how long depends on its error ([above](#events)); then it is
+buried, which lets the later events of its partition through. It lies on the `DEAD` stream with its payload, the
+consumer it failed in and the last error, for `TOKULY_DEAD_LETTER_RETENTION_DAYS`. A [job](jobs.md) that used up its
+tries stays in its table for as long. Operators see one list of both, in which a job's ID starts with `job-` and its
+consumer is `job-<kind>`. Once the cause is fixed:
 
 ```sh
 tokuly dead-letters list             # what is buried, where it failed and why
@@ -432,10 +475,11 @@ tokuly dead-letters redrive          # try everything again
 tokuly dead-letters redrive notify   # only what failed in consumers whose name starts with notify
 ```
 
-The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it
-failed in (header `Tokuly-Redrive-For`), out of order with what came after it; a redriven job starts over with all its tries. When an account is erased, identity removes every letter that
-mentions it except `identity.user.deleted` itself, which holds only the ID: redriving it is how a consumer
-that failed still erases its part.
+The staff console shows the same to admins, without payloads. A redriven event reaches only the consumer it failed
+in (header `Tokuly-Redrive-For`), out of order with what came after it but with the ID and times it had, so that the
+consumer can tell it is old ([guards](#guards)); a redriven job starts over with all its tries. When an account is
+erased, identity removes every letter that mentions it except `identity.user.deleted` itself, which holds only the
+ID: redriving it is how a consumer that failed still erases its part.
 
 Each worker reports the backlog as OTLP metrics (`tokuly.outbox.oldest_age`, `tokuly.consumer.pending`,
 `tokuly.consumer.unacknowledged`, `tokuly.consumer.oldest_age`, `tokuly.consumer.blocked_age`,

@@ -50,8 +50,9 @@ request which items led to a change.
 9. **Retention and purge clocks.** A purge that counts from creation instead of removal deletes evidence the
    moment the owner removes something old, and a report filed just before cannot be acted on.
 10. **Events arrive at least once, and in order only per key.** Every consumer gives the same result when an
-    event arrives twice, or after its row is gone, and expects an order only between events of one key whose
-    producers lock the keyed entity ([keys](cross-domain.md#keys-and-order)). A redriven event is late.
+    event arrives twice, or after its row is gone, and expects an order only between events of one key
+    ([keys](cross-domain.md#keys-and-order)). A redriven event is late, and which of two is the later one is told by
+    `Event::committed_at()`, never by `occurred_at`.
 11. **Work that follows a commit.** No job is enqueued outside the transaction that causes it, and no interval
     loop does periodic domain work: both are [jobs](jobs.md).
 12. **A rule each service has to remember.** A rule that holds for every domain (who may open something to
