@@ -34,24 +34,66 @@ fn is_json_oembed(media_type: &str) -> bool {
     media_type.trim().eq_ignore_ascii_case("application/json+oembed")
 }
 
-/// The endpoint a `Link` header value (RFC 8288) names, as written there.
+/// The endpoint a `Link` header value names, as written there.
 ///
-/// A fault in the value costs what follows it, not the links before it, as in
-/// the RFC's own algorithm (appendix B.2): Pinterest names its endpoint
-/// rightly and forgets a `;` further on.
+/// Read by the algorithm of RFC 8288, appendix B.2, so a fault in the value
+/// costs what follows it and not the links before it, and a target may hold
+/// anything but `>`: Pinterest forgets a `;` behind its endpoint, and many a
+/// site names a font with a `|` in its address.
 fn in_header(value: &str) -> Option<String> {
-    let links = parse_net::parse_link(value.as_bytes())
-        .or_else(|fault| parse_net::parse_link(value.as_bytes().get(..fault.offset()).unwrap_or_default()))
-        .ok()?;
-    links
-        .iter()
-        // A link about another resource than the page (`anchor`) is not the page's.
-        .filter(|link| link.anchor().is_none())
-        .find(|link| {
-            let media_type = link.type_().and_then(|word| word.as_str()).unwrap_or_default();
-            link.has_rel("alternate") && is_json_oembed(media_type)
-        })
-        .and_then(|link| String::from_utf8(link.target().to_vec()).ok())
+    let mut rest = value;
+    loop {
+        let (target, parameters) = rest.trim_start_matches([' ', '\t', ',']).strip_prefix('<')?.split_once('>')?;
+        rest = parameters;
+        let (mut rel, mut media_type, mut anchored) = (None, None, false);
+        while let Some((name, value, after)) = parameter(rest) {
+            rest = after;
+            // Of a parameter written twice the first counts.
+            match name.to_ascii_lowercase().as_str() {
+                "rel" => _ = rel.get_or_insert(value),
+                "type" => _ = media_type.get_or_insert(value),
+                // A link about another resource than the page is not the page's.
+                "anchor" => anchored = true,
+                _ => {}
+            }
+        }
+        if !anchored && is_discovery(&rel.unwrap_or_default(), &media_type.unwrap_or_default()) {
+            return Some(target.to_owned());
+        }
+    }
+}
+
+/// The parameter (name and value) `input` begins with, and what follows it
+/// (RFC 8288, appendix B.3).
+fn parameter(input: &str) -> Option<(&str, String, &str)> {
+    const SPACE: [char; 2] = [' ', '\t'];
+    let split = |text: &str, ends: &[char]| text.find(ends).unwrap_or(text.len());
+    let input = input.trim_start_matches(SPACE).strip_prefix(';')?.trim_start_matches(SPACE);
+    let (name, rest) = input.split_at(split(input, &[' ', '\t', '=', ';', ',']));
+    let Some(value) = rest.trim_start_matches(SPACE).strip_prefix('=') else {
+        return Some((name, String::new(), rest));
+    };
+    let value = value.trim_start_matches(SPACE);
+    if let Some(quoted) = value.strip_prefix('"') {
+        let (value, rest) = unquote(quoted);
+        return Some((name, value, rest));
+    }
+    let (value, rest) = value.split_at(split(value, &[';', ',']));
+    Some((name, value.to_owned(), rest))
+}
+
+/// The quoted string `input` is in, and what follows it (appendix B.4).
+fn unquote(input: &str) -> (String, &str) {
+    let mut text = String::new();
+    let mut characters = input.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '"' => return (text, &input[at + 1..]),
+            '\\' => text.extend(characters.next().map(|(_, escaped)| escaped)),
+            _ => text.push(character),
+        }
+    }
+    (text, "")
 }
 
 /// The endpoint `page` names, when there is one to ask: an http(s) address
@@ -209,11 +251,36 @@ mod tests {
             "</oembed>; rel",
             r#"</oembed>; rel="alternate"#,
             r#"</oembed>; rel=alternate; type="application/json+oembed"; anchor="/other""#,
+            r#"</oembed>; rel=next; rel=alternate; type="application/json+oembed""#,
+            r#"</oembed>; title="; rel=alternate; type=application/json+oembed""#,
             // Of links, only what stands before the fault is read.
-            r#"<a b>, </oembed>; rel=alternate; type="application/json+oembed""#,
+            r#"a, </oembed>; rel=alternate; type="application/json+oembed""#,
         ] {
             assert_eq!(found(&page("https://example.com/a", &[broken], ""), ""), None, "{broken}");
         }
+
+        let named = r#"</oembed>; REL="nofollow Alternate" ; Type = "application/json+oembed""#;
+        for around in [
+            named.to_owned(),
+            r#"</oembed>; rel=alternate; type=application/json+oembed"#.to_owned(),
+            r#"</oembed>; title="a, <b>; \"c"; rel=alternate; type="application\/json+oembed""#.to_owned(),
+            format!("<https://fonts.example/css?family=A|B>; rel=preload; crossorigin, {named}"),
+            format!("{named}, <https://fonts.example/css?family=A|B>; rel=preload"),
+            format!("{named};, </x%zz>; title=\"never closed"),
+            format!("{named}, </never-closed"),
+            format!(",, ,{named} and more"),
+        ] {
+            let expected = Some("https://example.com/oembed".to_owned());
+            assert_eq!(found(&page("https://example.com/a", &[&around], ""), ""), expected, "{around}");
+        }
+        // Read once from front to back, however long and wrong it is.
+        let started = std::time::Instant::now();
+        for hostile in ["<", ",", ";", "</a>;", "</a>; rel=x, ", "; a=b", "</a>;t=\"\\", "あ<>\"\\"] {
+            let value = hostile.repeat(400_000 / hostile.len());
+            assert_eq!(in_header(&value), None, "{hostile}");
+            assert_eq!(in_header(&format!("</a>{value}")), None, "{hostile}");
+        }
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
     }
 
     #[test]
