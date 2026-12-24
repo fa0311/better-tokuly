@@ -221,22 +221,15 @@ impl Engagement {
             let fingerprint = text::fingerprint(&format!("{thread}|{stamp}|{}", draft.text));
             format!("engagement:comment:dup:{user_id}:{}:{}:{fingerprint:x}", subject.key.kind, subject.key.id)
         });
-        if let Some(key) = &duplicate_key {
-            ensure!(
-                cache.set_nx(key, "1", DUPLICATE_WINDOW).await?,
-                already_exists,
-                "DUPLICATE_COMMENT",
-                "you just posted the same comment here"
-            );
-        }
-        let stored = self.store_comment(&draft, &subject).await;
-        if stored.is_err()
-            && let Some(key) = &duplicate_key
-        {
-            // The comment was not posted after all; do not hold the retry against them.
-            let _ = cache.del(key).await;
-        }
-        let (row, effects) = stored?;
+        let (engagement, commented) = (self.clone(), subject.clone());
+        let store = async move { engagement.store_comment(&draft, &commented).await };
+        let (row, effects) = match duplicate_key {
+            // A comment that was not posted after all does not hold the retry against them.
+            Some(key) => cache.claimed(key, "1".to_owned(), DUPLICATE_WINDOW, store).await?.ok_or_else(|| {
+                AppError::already_exists("DUPLICATE_COMMENT", "you just posted the same comment here")
+            })?,
+            None => store.await?,
+        };
 
         if let Some(stamp_id) = stamp_id
             && let Err(error) = tokuly_stamp::record_send(&self.core, user_id, stamp_id, SendContext::Comment).await

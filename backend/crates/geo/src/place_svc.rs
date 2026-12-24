@@ -759,8 +759,10 @@ impl PlaceService for Geo {
 
             // At the spot of the ongoing stay the check-in belongs to that
             // visit; anywhere else it is a visit of its own.
+            let visit = (place.clone(), area.clone(), tagged.clone(), message.clone());
             let row: VisitRow = self
-                .with_state(user_id, async |state| {
+                .with_state(user_id, move |geo, state| Box::pin(async move {
+                    let (place, area, tagged, message) = visit;
                     let ongoing = state.visit_id.filter(|_| state.pin.stay_center.is_some_and(|stay| math::distance(stay, center) <= SAME_SPOT_M));
                     if let Some(visit_id) = ongoing {
                         let updated: Option<VisitRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -773,14 +775,14 @@ impl PlaceService for Geo {
                         .bind(&tagged)
                         .bind(place.as_ref().map(|p| p.id))
                         .bind(place.as_ref().map_or("", |p| p.name.as_str()))
-                        .fetch_optional(&self.core.db)
+                        .fetch_optional(&geo.core.db)
                         .await?;
                         if let Some(row) = updated {
                             state.visit_with.extend(tagged.iter().filter(|id| !state.visit_with.contains(id)).copied().collect::<Vec<_>>());
                             return Ok(row);
                         }
                     }
-                    let mut tx = self.core.db.begin().await?;
+                    let mut tx = geo.core.db.begin().await?;
                     let row: VisitRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                         "INSERT INTO geo_visits (user_id, place_id, place_name, lat, lng, arrived_at, departed_at, with_user_ids, check_in, message, locality, locality_ja, country_code)
                          VALUES ($1, $2, $3, $4, $5, now(), now(), $6, true, $7, $8, $9, $10) RETURNING {VISIT_COLUMNS}"
@@ -799,7 +801,7 @@ impl PlaceService for Geo {
                     .await?;
                     tx.commit().await?;
                     Ok(row)
-                })
+                }))
                 .await?;
 
             // What others are told: the place by name where the map would name

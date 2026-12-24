@@ -18,7 +18,7 @@
 use std::hash::{Hash as _, Hasher as _};
 
 use chrono::{DateTime, Duration, Utc};
-use tokuly_core::{geoindex, prelude::*, presence::LocationReport};
+use tokuly_core::{cache::Lock, geoindex, prelude::*, presence::LocationReport};
 use tokuly_proto::{
     Timestamp,
     geo::{Activity, FootprintProgress, LocationSample, geo_event::Event},
@@ -36,7 +36,7 @@ use crate::{
     history::PointRow,
     math::{self, Point},
     odometer::MAX_SPEED_MPS,
-    state::{LiveState, Pushed, UserLock},
+    state::{LiveState, Pushed},
     trail::{self, FINE_ACCURACY_M, Step},
     visibility,
 };
@@ -239,10 +239,7 @@ impl Geo {
         }
         valid.sort_by_key(|sample| sample.recorded_ms);
         Gazetteer::ready().await;
-        let lock = self.lock_user(user_id).await?;
-        let result = self.process(user_id, session, valid, &lock).await;
-        self.unlock_user(lock).await;
-        result
+        self.with_lock(user_id, move |geo, lock| async move { geo.process(user_id, session, valid, &lock).await }).await
     }
 
     async fn process(
@@ -250,7 +247,7 @@ impl Geo {
         user_id: Uuid,
         session: Option<Uuid>,
         samples: Vec<Sample>,
-        lock: &UserLock,
+        lock: &Lock,
     ) -> AppResult<usize> {
         let ctx = self.ctx_of(user_id).await?;
         if !ctx.active {
@@ -603,9 +600,13 @@ impl Geo {
             // Nobody leaves; people watching may still see fewer members now.
             return self.refresh_gathering_of(owner).await;
         }
-        let mut all = vec![self.with_state(owner, async |state| self.cut_links(owner, state, &cut).await).await?];
-        for other in &cut {
-            all.push(self.with_state(*other, async |state| self.cut_links(*other, state, &[owner]).await).await?);
+        let mut all = Vec::with_capacity(cut.len() + 1);
+        for (user, others) in
+            std::iter::once((owner, cut.clone())).chain(cut.into_iter().map(|other| (other, vec![owner])))
+        {
+            let changes = self
+                .with_state(user, move |geo, state| Box::pin(async move { geo.cut_links(user, state, &others).await }));
+            all.push(changes.await?);
         }
         for changes in all.into_iter().flatten() {
             self.publish_gathering_changes(changes).await?;
@@ -641,35 +642,38 @@ impl Geo {
     /// someone who pressed stop on their only device must disappear.
     pub(crate) async fn stop_sharing(&self, user_id: Uuid, session: Uuid, stop: Stop, sequence: u64) -> AppResult<()> {
         let ctx = self.ctx_of(user_id).await?;
+        let owner = ctx.clone();
         let paused = self
-            .with_state(user_id, async |state| {
-                state.stopped_ms = state.stopped_ms.max(stop.ms());
-                state.remember_stop(session, sequence);
-                // Never shared, or already paused: nothing else changes and nobody needs telling again.
-                if !state.located() || !state.pin.sharing {
-                    return Ok(Some((None, None)));
-                }
-                // Overtaken: another device went on sharing after this stop.
-                let from_another_device = state.pin_from.is_some_and(|reporter| reporter != session);
-                if from_another_device && matches!(stop, Stop::Device(at) if at < state.pin.recorded_ms) {
-                    return Ok(None);
-                }
-                let mut news = None;
-                if let Some(StayEvent::Ended { until_ms, .. }) = state.stay.stop() {
-                    news = Some(self.finish_stay(user_id, &ctx, state, until_ms).await?);
-                }
-                if let Some(bucket) = state.odometer.take() {
-                    self.store_hours(user_id, &bucket, &state.pin.area, &state.region).await?;
-                }
-                state.odometer.disconnect();
-                state.pin.sharing = false;
-                state.pin.speed = 0.0;
-                // The stay ended: the real fix is no longer "staying" either.
-                state.trust.left_stay();
-                state.near = Default::default();
-                state.gathering_with.clear();
-                state.pushed = None;
-                Ok(Some((Some(state.pin.clone()), news)))
+            .with_state(user_id, move |geo, state| {
+                Box::pin(async move {
+                    state.stopped_ms = state.stopped_ms.max(stop.ms());
+                    state.remember_stop(session, sequence);
+                    // Never shared, or already paused: nothing else changes and nobody needs telling again.
+                    if !state.located() || !state.pin.sharing {
+                        return Ok(Some((None, None)));
+                    }
+                    // Overtaken: another device went on sharing after this stop.
+                    let from_another_device = state.pin_from.is_some_and(|reporter| reporter != session);
+                    if from_another_device && matches!(stop, Stop::Device(at) if at < state.pin.recorded_ms) {
+                        return Ok(None);
+                    }
+                    let mut news = None;
+                    if let Some(StayEvent::Ended { until_ms, .. }) = state.stay.stop() {
+                        news = Some(geo.finish_stay(user_id, &owner, state, until_ms).await?);
+                    }
+                    if let Some(bucket) = state.odometer.take() {
+                        geo.store_hours(user_id, &bucket, &state.pin.area, &state.region).await?;
+                    }
+                    state.odometer.disconnect();
+                    state.pin.sharing = false;
+                    state.pin.speed = 0.0;
+                    // The stay ended: the real fix is no longer "staying" either.
+                    state.trust.left_stay();
+                    state.near = Default::default();
+                    state.gathering_with.clear();
+                    state.pushed = None;
+                    Ok(Some((Some(state.pin.clone()), news)))
+                })
             })
             .await?;
         // Overtaken: the account is still sharing, so the index and the gathering stay.

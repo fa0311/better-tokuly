@@ -55,7 +55,9 @@ pub(crate) struct PostImages {
 }
 
 /// The slow-mode slot a post took. Give it back with
-/// [`Community::release_slot`] when the post was not stored after all.
+/// [`Community::release_slot`] when the post was not stored after all, and
+/// run what does so with [`tokuly_core::to_end`]: a request that is dropped
+/// in between gives nothing back.
 #[derive(Debug, Default)]
 pub(crate) struct Slot(Option<String>);
 
