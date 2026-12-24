@@ -4,6 +4,7 @@ mod audiences;
 mod chat;
 mod common;
 mod features;
+mod gifts;
 mod lifecycle;
 mod mediamtx;
 mod reconciler;

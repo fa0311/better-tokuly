@@ -504,7 +504,7 @@ impl Live {
 
         sweep.failed_clips = self.fail_stuck_clips(CLIP_STUCK_MINUTES).await? as u32;
         sweep.erased_streams = streams::purge_deleted(core, cfg.deleted_retention_days).await? as u32;
-        sweep.settled_gifts = self.settle_pending_gifts(None).await as u32;
+        sweep.settled_gifts = self.settle_unfinished_gifts().await as u32;
         Ok(sweep)
     }
 }

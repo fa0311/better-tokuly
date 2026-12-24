@@ -33,16 +33,29 @@ impl LiveGiftService for Live {
         handle(async {
             let core = &self.core;
             let user_id = ctx.user_id()?;
-            let viewer = Viewer::load(core, Some(user_id)).await?;
-            let stream = streams::find_watchable(core, &viewer, request.stream_id).await?;
-            let (gift, line) =
-                self.give_gift(&stream, user_id, request.coins, request.message, request.idempotency_key).await?;
+            let key = gifts::validate_idempotency_key(request.idempotency_key)?;
+            // A repeated request first of all: it was paid, whatever became of the stream or the sender since.
+            let (stream, gift, line) = match self.given_before(user_id, key).await? {
+                Some((gift, line)) => {
+                    let stream = match gift.stream_id {
+                        Some(stream_id) => streams::find_by_id(core, stream_id).await?,
+                        None => None,
+                    };
+                    (stream, gift, line)
+                }
+                None => {
+                    let viewer = Viewer::load(core, Some(user_id)).await?;
+                    let stream = streams::find_watchable(core, &viewer, request.stream_id).await?;
+                    let (gift, line) = self.give_gift(&stream, user_id, request.coins, request.message, key).await?;
+                    (Some(stream), gift, line)
+                }
+            };
             let balance = tokuly_wallet::ledger::balance(core, user_id).await?;
             ok(SendGiftResponse {
                 gift: gifts::to_protos(core, std::slice::from_ref(&gift), false).await?.pop().into(),
-                message: match &line {
-                    Some(line) => Some(chat::to_proto_one(core, &stream, line).await?),
-                    None => None,
+                message: match (&stream, &line) {
+                    (Some(stream), Some(line)) => Some(chat::to_proto_one(core, stream, line).await?),
+                    _ => None,
                 }
                 .into(),
                 balance: balance.coins,
@@ -60,8 +73,6 @@ impl LiveGiftService for Live {
         handle(async {
             let core = &self.core;
             let user_id = ctx.user_id()?;
-            // A gift whose payment was interrupted is finished before the history is shown.
-            self.settle_pending_gifts(Some(user_id)).await;
             let page = Page::from_view(request.page.as_option(), 100);
             let before: Option<Uuid> = page.decode()?;
             let mut rows = gifts::list_sent(core, user_id, before, page.fetch()).await?;

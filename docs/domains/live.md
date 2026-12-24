@@ -125,23 +125,36 @@ by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which cos
 
 ### Gifts and money
 
-`SendGift` writes the gift down first (PENDING, with tier, message and highlight as decided then), has the wallet move
-the coins under ledger key `live.gift:<gift id>` (reason `live.gift`), and settles it in one transaction together with
-the chat line, the stream's counters, `live.gift.sent` and the notification. A PENDING gift left by an interrupted
-request is finished by the sender's next `SendGift` / `ListSentGifts` and by the sweep; one the wallet refuses is
-removed.
+A gift exists if and only if it was paid. `SendGift` does it in one transaction: it holds the stream and looks again
+whether it is on air and takes gifts, writes the gift, has the wallet move the coins under ledger key `live.gift:<gift id>`
+(reason `live.gift`, `ledger_tx::transfer`), and writes the chat line, the stream's counters, `live.gift.sent` and the
+notification. Any refusal or failure leaves nothing. Lock order: the stream, the gift, the wallet's rows, and last the
+stream's counters. The stream is held (`streams::hold`, a key-share lock): whoever ends or deletes it or changes its
+settings takes `streams::lock` and waits, while chat lines and viewer counts go on. Gifts to one streamer wait for each
+other at the streamer's wallet.
 
-A gift whose stream was deleted while PENDING is returned: the settling transaction locks the stream and the gift and
-decides once, SETTLED or RETURNING; a returning gift is refunded (`live.gift.returned`), the row is removed and the
-sender gets `GIFT_RETURNED` (show it as "the stream is gone, your coins are back", not as a failure to retry). Only when
-the refund is impossible does the gift stand, as bookkeeping without a chat line.
+One key per gift, made by the client and kept until the server answers with the gift. A repeated key is looked up before
+anything else and answered with the first gift, also when the stream has ended or is gone. Clients keep the key after
+every error, a refusal included (it left nothing, so the key is as good as new), and say that the gift may have arrived
+unless the server refused it: `INTERNAL` can follow the payment (`giftAttempt` and `giftRefused` in
+`packages/core/src/live/model.ts`).
 
-The transfer hides its recipient (`Wallet::transfer_with_fee_hiding_recipient`): a channel does not tell which account
+The chat line is pushed after the commit and stays in the chat for whoever loads it. The alert of the overlay and the
+progress of coin goals follow from `live.gift.sent`, so a process that stops after the commit does not lose them.
+
+Releases before this wrote the gift down first and paid in another transaction. What they left unfinished (status 1 or 3)
+is ended by the sweep, a repeated request or the deletion of an account (`Live::settle_gift`), and the ledger says whether
+it was paid. With its stream there it is given, or dropped if the wallet refuses. With its stream gone it is not charged;
+what was paid is refunded (`live.gift.returned`), the row is removed and the sender gets `GIFT_RETURNED` (show it as "the
+stream is gone, your coins are back", not as a failure to retry). Only when the refund is impossible does the gift stand,
+as bookkeeping without a chat line.
+
+The transfer hides its recipient (`hide_recipient`): a channel does not tell which account
 runs it, so the sender's wallet history and a later refund show the entry with `counterpart_hidden` and no counterpart;
 clients label it from `reason` and `memo_json`. The streamer sees the sender. Gifts are for streamers of 18 and over by
 their age today (a bot goes by its owner): a younger streamer's stream answers as one with gifts turned off
 (`GIFTS_DISABLED`) before anything is written or paid, with nothing that tells the two apart; the owner sees why in
-`StreamStudioInfo.gifts_age_restricted`. Only SETTLED gifts count anywhere. Gift messages obey chat rules (banned
+`StreamStudioInfo.gifts_age_restricted`. Only settled gifts (status 2) count anywhere. Gift messages obey chat rules (banned
 words, restrictions, link policy).
 
 ### Realtime topics
@@ -211,7 +224,8 @@ Emitted:
   heartbeats have no event, and a failed emit never fails the heartbeat.
 - `live.owner.suspended` — the owner's account was suspended and their streams are withheld from everyone else since
   this transaction, with what was made from them (as `video.owner.suspended`).
-- `live.gift.sent` — a gift settled (once per gift). Actor: the sender.
+- `live.gift.sent` — a gift was paid and given (once per gift). Actor: the sender. The domain consumes it itself: the
+  alert and coin goals of the overlays.
 - `live.clip.ready` / `live.clip.deleted` (carries `asset_id`, `owner_id`, whose upload it is, and `taken_down` when a
   moderator removed the clip, or the video, stream or channel it was cut from, media included: the short posted from
   the clip goes with it and releases the media).
@@ -226,6 +240,7 @@ Consumed by durable consumer `live`; every handler gives the same result when an
 what it names is gone:
 
 - `live.stream.started` (own) — queues the announcement; `live.stream.ended` (own) — queues the archive when wanted.
+  `live.gift.sent` (own) — plays the alert of the gift (once, while its stream is on air) and updates coin goals.
 - `media.asset.playable` / `.ready` / `.failed` — the clip cut into that asset becomes READY (`live.clip.ready`, search document) or
   FAILED. `media.asset.deleted` — a stream thumbnail is cleared; a clip with that upload is deleted; an archive whose
   upload vanished before its video existed is FAILED.
@@ -238,7 +253,7 @@ what it names is gone:
   force; `LIVE_CHAT_MESSAGE`: removed from the chat.
 - `identity.user.deleted` — their streams are erased, clips they cut or that were cut from their channels deleted, chat
   messages, votes, reminders, moderator seats, restrictions, overlays and banned words removed; gifts stay as
-  bookkeeping with the user's ID nulled, unpaid ones are dropped.
+  bookkeeping with the user's ID nulled, once those an earlier release left unfinished are settled or dropped.
 - `identity.user.banned` / `.unbanned` — only a signal to look: `live_streams.suspended` follows whether the account is
   banned now. A stream on air ends; streams leave or return to search.
 - `social.user.blocked` — moderator appointments and reminders between the two are removed and the blocked person's
@@ -297,7 +312,7 @@ is public).
 - Job `live.polls` (every second) — closes polls whose time is up and pushes held-back vote counts.
 - Job `live.sweep` (every five minutes) — recordings nobody needs (one a waiting clip is cut from is kept), trims the
   recording of an unarchived stream on air to the DVR window, requeues stuck archives, fails stuck clips, erases deleted
-  streams past retention, finishes interrupted gifts.
+  streams past retention, finishes the gifts an earlier release left unfinished.
 
 ## Registrations
 

@@ -379,6 +379,21 @@ pub(crate) async fn lock(tx: &mut Tx<'_>, stream_id: Uuid) -> AppResult<Option<S
     .await?)
 }
 
+/// The row inside a transaction, which cannot end, go away or change its
+/// settings until the transaction is over: whoever does that takes [`lock`]
+/// first, and waits. Others may hold it at the same time, and plain updates of
+/// its counters (chat lines, viewers) go on. `None` as for [`lock`].
+pub(crate) async fn hold(tx: &mut Tx<'_>, stream_id: Uuid) -> AppResult<Option<StreamRow>> {
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        stream_columns!(),
+        " FROM live_streams s WHERE s.id = $1 AND s.deleted_at IS NULL FOR KEY SHARE"
+    ))
+    .bind(stream_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
 /// The stream of a channel that is on air, or else the next one waiting
 /// with its encoder connected.
 pub async fn current_of_channel(core: &Core, channel_id: Uuid) -> AppResult<Option<StreamRow>> {

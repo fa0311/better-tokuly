@@ -4,21 +4,19 @@
 //! `wallet_postings`, applied in a single transaction with the account rows
 //! locked. Balances cannot go negative, and every operation is idempotent on
 //! its key: repeating a call with the same key returns the original entry
-//! without moving coins again. Other domains (live gifts, paid stamp packs)
-//! call [`spend`], [`transfer`] and [`refund`] directly.
+//! without moving coins again. Other domains (paid stamp packs) call
+//! [`spend`], [`transfer`] and [`refund`] directly.
 //!
 //! Each function here is a transaction of its own. The steps a movement is
-//! made of live in `postings.rs`; the wallet's own operations, which run on
-//! their caller's transaction, are in [`crate::ledger_tx`].
+//! made of live in `postings.rs`; the operations that run on their caller's
+//! transaction are in [`crate::ledger_tx`].
 use serde::{Deserialize, Serialize};
+use sqlx::PgExecutor;
 use tokuly_core::prelude::*;
 
 use crate::{
     ledger_tx,
-    postings::{
-        Account, NewEntry, announce, apply, check_amount, check_key, existing_entry, lock_account, post, system,
-    },
-    spending,
+    postings::{check_amount, check_key},
 };
 
 /// The reason of the error every movement to or from a bot's account ends
@@ -84,11 +82,15 @@ pub struct KeyedEntry {
 /// found, so "not paid" holds only once no such call can be running (see
 /// the time bound of [`transfer`]).
 pub async fn find_by_key(core: &Core, idempotency_key: &str) -> AppResult<Option<KeyedEntry>> {
+    keyed_entry(&core.db, idempotency_key).await
+}
+
+pub(crate) async fn keyed_entry(db: impl PgExecutor<'_>, idempotency_key: &str) -> AppResult<Option<KeyedEntry>> {
     Ok(sqlx::query_as(
         "SELECT id, amount, fee, refunded_at IS NOT NULL AS refunded FROM wallet_entries WHERE idempotency_key = $1",
     )
     .bind(idempotency_key)
-    .fetch_optional(&core.db)
+    .fetch_optional(db)
     .await?)
 }
 
@@ -151,21 +153,14 @@ pub async fn spend(
     check_amount(amount)?;
     check_key(idempotency_key)?;
     let mut tx = core.db.begin().await?;
-    // Bounded like a transfer (see `TRANSFER_TIME_BOUND`).
-    for limit in TRANSFER_TIME_BOUND {
-        sqlx::query(limit).execute(&mut *tx).await?;
-    }
+    // Bounded like a transfer (see [`ledger_tx::bound`]).
+    ledger_tx::bound(&mut tx).await?;
     let spent = ledger_tx::spend(&mut tx, user_id, amount, reason, idempotency_key, &memo).await?;
     if spent.applied {
         tx.commit().await?;
     }
     Ok((spent.entry_id, spent.applied))
 }
-
-/// Limits of one transfer's (and spend's) transaction: no lock waited for
-/// longer than 5 seconds, no statement longer than 10. With its dozen-odd
-/// statements a movement is over within about two minutes whatever happens.
-const TRANSFER_TIME_BOUND: [&str; 2] = ["SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '10s'"];
 
 /// Moves coins from a payer to a recipient's earnings, withholding
 /// `fee_percent` (0-100) for the platform. Fails with `INSUFFICIENT_COINS`
@@ -216,67 +211,28 @@ async fn transfer_inner(
     memo: serde_json::Value,
     hide_recipient: bool,
 ) -> AppResult<TransferReceipt> {
-    check_amount(amount)?;
-    check_key(idempotency_key)?;
-    ensure!(from_user != to_user, invalid, "SELF_TRANSFER", "you cannot send coins to yourself");
-    ensure!(fee_percent <= 100, invalid, "FEE_INVALID", "fee must be 0-100 percent");
-    let fee = amount * fee_percent as i64 / 100;
-    let net = amount - fee;
-    // Asked before the transaction: identity reads on the pool.
-    let ceiling = spending::ceiling_for(core, from_user).await?;
+    let transfer = ledger_tx::Transfer {
+        from: from_user,
+        to: to_user,
+        amount,
+        fee_percent,
+        reason,
+        key: idempotency_key,
+        memo: &memo,
+        hide_recipient,
+    };
+    transfer.check()?;
+    let ceiling = ledger_tx::spending_ceiling(core, from_user).await?;
     let mut tx = core.db.begin().await?;
     // A transfer gives up rather than wait long on a lock or a statement:
     // callers that hand the same payment to a retry (stamp purchases) rely
     // on a transfer having ended within a known time.
-    for limit in TRANSFER_TIME_BOUND {
-        sqlx::query(limit).execute(&mut *tx).await?;
+    ledger_tx::bound(&mut tx).await?;
+    let receipt = ledger_tx::transfer(&mut tx, transfer, ceiling).await?;
+    if receipt.applied {
+        tx.commit().await?;
     }
-    // Lock both accounts in a stable order so opposite transfers cannot deadlock.
-    let (first, second) = if from_user < to_user { (from_user, to_user) } else { (to_user, from_user) };
-    let first_balance = lock_account(&mut tx, first).await?;
-    let second_balance = lock_account(&mut tx, second).await?;
-    if let Some(existing) = existing_entry(&mut tx, idempotency_key).await? {
-        // What the original moved, even if the fee setting changed since.
-        let existing = existing.retry_of("transfer", Some(from_user), Some(to_user), amount)?;
-        return Ok(TransferReceipt {
-            entry_id: existing.entry_id,
-            fee: existing.fee,
-            net: existing.amount - existing.fee,
-            applied: false,
-        });
-    }
-    let payer = if first == from_user { first_balance } else { second_balance };
-    ensure!(payer.coins >= amount, precondition, "INSUFFICIENT_COINS", "not enough coins");
-    spending::check(&mut tx, from_user, ceiling, amount).await?;
-    let mut postings = vec![(Account::Coins.of(from_user), -amount), (Account::Earnings.of(to_user), net)];
-    if fee > 0 {
-        postings.push((system::FEES.to_owned(), fee));
-    }
-    let entry = NewEntry {
-        kind: "transfer",
-        reason,
-        key: idempotency_key,
-        from: Some(from_user),
-        to: Some(to_user),
-        amount,
-        fee,
-        refund_of: None,
-        memo: &memo,
-    };
-    let entry_id = post(&mut tx, entry, &postings).await?;
-    if hide_recipient {
-        sqlx::query("UPDATE wallet_entries SET hidden_user_id = $2 WHERE id = $1")
-            .bind(entry_id)
-            .bind(to_user)
-            .execute(&mut *tx)
-            .await?;
-    }
-    let payer_after = apply(&mut tx, from_user, -amount, 0).await?;
-    let recipient_after = apply(&mut tx, to_user, 0, net).await?;
-    announce(&mut tx, from_user, payer_after, entry_id, reason).await?;
-    announce(&mut tx, to_user, recipient_after, entry_id, reason).await?;
-    tx.commit().await?;
-    Ok(TransferReceipt { entry_id, fee, net, applied: true })
+    Ok(receipt)
 }
 
 /// Reverses a spend or transfer. Idempotent: refunding twice is a no-op.

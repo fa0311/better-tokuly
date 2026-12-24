@@ -25,26 +25,17 @@ export async function readPendingGift(
 ): Promise<GiftAttempt | null> {
   const pending = (await readAll())[userId];
   if (pending?.streamId !== streamId) return null;
-  return { key: pending.key, coins: BigInt(pending.coins), message: pending.message };
+  return { ...pending, coins: BigInt(pending.coins) };
 }
 
 /** Writes an attempt down; it is sent only after this. */
-export async function keepPendingGift(
-  userId: string,
-  streamId: string,
-  attempt: GiftAttempt,
-): Promise<void> {
+export async function keepPendingGift(userId: string, attempt: GiftAttempt): Promise<void> {
   const all = await readAll();
-  all[userId] = {
-    streamId,
-    key: attempt.key,
-    coins: String(attempt.coins),
-    message: attempt.message,
-  };
+  all[userId] = { ...attempt, coins: String(attempt.coins) };
   await writeJson(PENDING_GIFTS_KEY, all);
 }
 
-/** The server answered an attempt (the gift, or a refusal): there is nothing left to repeat. */
+/** The server answered an attempt (the gift, or a refusal): nothing is open any more. */
 export async function settlePendingGift(userId: string, attempt: GiftAttempt): Promise<void> {
   const all = await readAll();
   if (all[userId]?.key !== attempt.key) return;

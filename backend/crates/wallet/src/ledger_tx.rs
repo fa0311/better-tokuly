@@ -5,8 +5,9 @@
 //! must flip to "completed" in the same transaction that grants its coins, a
 //! payout request must exist if and only if its earnings are locked, and a
 //! manual adjustment must never exist without its audit row. Another domain's
-//! order may be charged if and only if it is delivered (a streak restore):
-//! it pays with [`spend`] and gives back with [`refund_by_key`]. The functions
+//! order may be charged if and only if it is delivered (a streak restore, a
+//! live gift): it pays with [`spend`] or [`transfer`] and gives back with
+//! [`refund_by_key`] or [`refund`]. The functions
 //! here post to the same tables under the same rules — account rows locked,
 //! postings that sum to zero, one idempotency key per movement, balances that
 //! cannot go negative — but on a transaction the caller owns and commits.
@@ -29,16 +30,32 @@
 //! The row-level steps (locking, posting, applying) are the ones the base
 //! ledger uses, from `postings.rs`.
 //!
-//! Other domains use [`spend`] and [`refund_by_key`] here, when what is paid for
-//! is a row of theirs that must change with the coins, and [`crate::ledger`] for
-//! everything else.
+//! Other domains use [`spend`], [`transfer`] and the refunds here, when what is
+//! paid for is a row of theirs that must change with the coins, and
+//! [`crate::ledger`] for everything else.
 use sqlx::{Postgres, Transaction};
 use tokuly_core::prelude::*;
 
 pub use crate::postings::Account;
-use crate::postings::{
-    NewEntry, announce, apply, check_amount, check_key, existing_entry, key_reused, lock_account, post, system,
+use crate::{
+    ledger::{self, KeyedEntry, TransferReceipt},
+    postings::{
+        NewEntry, announce, apply, check_amount, check_key, existing_entry, key_reused, lock_account, post, system,
+    },
+    spending,
 };
+
+/// Bounds the transaction of a [`transfer`] or [`spend`]: from here on it waits
+/// for no lock longer than 5 seconds, and no statement runs longer than 10.
+/// With its dozen-odd statements a movement is over within about two minutes
+/// whatever happens, and requests that queue up do not keep every connection.
+/// Call it right after the transaction began.
+pub async fn bound(tx: &mut Transaction<'_, Postgres>) -> AppResult<()> {
+    for limit in ["SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '10s'"] {
+        sqlx::query(limit).execute(&mut **tx).await?;
+    }
+    Ok(())
+}
 
 /// Outcome of a posting attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +187,102 @@ pub async fn spend(
     let after = apply(tx, user_id, -amount, 0).await?;
     announce(tx, user_id, after, entry_id, reason).await?;
     Ok(Posted { entry_id, applied: true })
+}
+
+/// Coins of one user that become the earnings of another, minus the platform
+/// fee: what [`transfer`] moves.
+#[derive(Debug, Clone, Copy)]
+pub struct Transfer<'a> {
+    pub from: Uuid,
+    pub to: Uuid,
+    pub amount: i64,
+    /// 0-100, of `amount`, rounded down.
+    pub fee_percent: u32,
+    pub reason: &'a str,
+    pub key: &'a str,
+    pub memo: &'a serde_json::Value,
+    /// The payer must not learn whose account is paid
+    /// ([`crate::ledger::transfer_to_hidden_recipient`]).
+    pub hide_recipient: bool,
+}
+
+impl Transfer<'_> {
+    /// Refuses what no balance could make possible, before anything is asked of the database.
+    pub(crate) fn check(&self) -> AppResult<()> {
+        check_amount(self.amount)?;
+        check_key(self.key)?;
+        ensure!(self.from != self.to, invalid, "SELF_TRANSFER", "you cannot send coins to yourself");
+        ensure!(self.fee_percent <= 100, invalid, "FEE_INVALID", "fee must be 0-100 percent");
+        Ok(())
+    }
+}
+
+/// The most a payer may spend this month because of their age, which
+/// [`transfer`] holds them to ([`spending_ceiling`]).
+#[derive(Debug, Clone, Copy)]
+pub struct SpendingCeiling(Option<i64>);
+
+/// The ceiling of `payer` today. It reads on the pool: ask before the
+/// transaction of the [`transfer`] opens.
+pub async fn spending_ceiling(core: &Core, payer: Uuid) -> AppResult<SpendingCeiling> {
+    Ok(SpendingCeiling(spending::ceiling_for(core, payer).await?))
+}
+
+/// Moves coins between users as part of the caller's transaction, with the
+/// failures of [`crate::ledger::transfer`], which is this same operation
+/// committed on its own. `ceiling` is the payer's.
+pub async fn transfer(
+    tx: &mut Transaction<'_, Postgres>,
+    transfer: Transfer<'_>,
+    ceiling: SpendingCeiling,
+) -> AppResult<TransferReceipt> {
+    transfer.check()?;
+    let Transfer { from, to, amount, fee_percent, reason, key, memo, hide_recipient } = transfer;
+    let fee = amount * i64::from(fee_percent) / 100;
+    let net = amount - fee;
+    // Lock both accounts in a stable order so opposite transfers cannot deadlock.
+    let (first, second) = if from < to { (from, to) } else { (to, from) };
+    let first_balance = lock_account(tx, first).await?;
+    let second_balance = lock_account(tx, second).await?;
+    if let Some(existing) = existing_entry(tx, key).await? {
+        // What the original moved, even if the fee setting changed since.
+        let existing = existing.retry_of("transfer", Some(from), Some(to), amount)?;
+        return Ok(TransferReceipt {
+            entry_id: existing.entry_id,
+            fee: existing.fee,
+            net: existing.amount - existing.fee,
+            applied: false,
+        });
+    }
+    let payer = if first == from { first_balance } else { second_balance };
+    ensure!(payer.coins >= amount, precondition, "INSUFFICIENT_COINS", "not enough coins");
+    spending::check(tx, from, ceiling.0, amount).await?;
+    let mut postings = vec![(Account::Coins.of(from), -amount), (Account::Earnings.of(to), net)];
+    if fee > 0 {
+        postings.push((system::FEES.to_owned(), fee));
+    }
+    let entry =
+        NewEntry { kind: "transfer", reason, key, from: Some(from), to: Some(to), amount, fee, refund_of: None, memo };
+    let entry_id = post(tx, entry, &postings).await?;
+    if hide_recipient {
+        sqlx::query("UPDATE wallet_entries SET hidden_user_id = $2 WHERE id = $1")
+            .bind(entry_id)
+            .bind(to)
+            .execute(&mut **tx)
+            .await?;
+    }
+    let payer_after = apply(tx, from, -amount, 0).await?;
+    let recipient_after = apply(tx, to, 0, net).await?;
+    announce(tx, from, payer_after, entry_id, reason).await?;
+    announce(tx, to, recipient_after, entry_id, reason).await?;
+    Ok(TransferReceipt { entry_id, fee, net, applied: true })
+}
+
+/// The movement made under `key`, if one was, for a caller that holds the row
+/// the key is made of: whoever moves coins under the key holds it too, so
+/// "none" stays true until the caller lets go.
+pub async fn find_by_key(tx: &mut Transaction<'_, Postgres>, key: &str) -> AppResult<Option<KeyedEntry>> {
+    ledger::keyed_entry(&mut **tx, key).await
 }
 
 /// Reverses the spend or transfer made under `key`, if there was one and it
