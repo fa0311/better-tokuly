@@ -108,11 +108,17 @@ async fn a_player_finds_the_tracks_in_the_playlist_as_they_are_now() {
     // fMP4 segments, not even of a playlist it wrote itself, so the text is read from the track's own.)
     let kinds = ffmpeg_tool(
         "ffprobe",
-        &["-show_entries", "stream=codec_type,codec_name:stream_tags=language", "-of", "csv=p=0", master.as_str()],
+        &["-show_entries", "stream=codec_type,codec_name", "-of", "json", master.as_str()],
     )
     .await;
-    assert_eq!(kinds.matches("webvtt,subtitle").count(), 2, "{kinds}");
-    assert!(kinds.contains("video") && kinds.contains("audio"), "{kinds}");
+    // Each stream once: some versions list them within their programme as well, which JSON keeps apart (`programs`).
+    let kinds: serde_json::Value = serde_json::from_str(&kinds).unwrap();
+    let count = |codec_type: &str| {
+        let streams = kinds["streams"].as_array().unwrap();
+        streams.iter().filter(|stream| stream["codec_type"] == codec_type).count()
+    };
+    assert_eq!(count("subtitle"), 2, "{kinds}");
+    assert!(count("video") > 0 && count("audio") > 0, "{kinds}");
     let shown = ffmpeg_tool("ffmpeg", &["-i", ja.as_str(), "-f", "webvtt", "-"]).await;
     assert!(shown.contains("00:00.200 --> 00:01.500\nこんにちは"), "{shown}");
 

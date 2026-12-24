@@ -559,7 +559,9 @@ impl Notes {
     /// [`Self::create_note`] with the note's ID chosen by the caller.
     pub(crate) async fn create_note_with_id(&self, author: Uuid, note_id: Uuid, input: NewNote) -> AppResult<NoteRow> {
         self.admit_post(author).await?;
-        self.store_note(author, note_id, input).await
+        // On the heap: it is some 40 KB, and each layer between here and the router would hold it by value. An
+        // unoptimised build copies it once more in each, which took most of a thread's 2 MiB stack.
+        Box::pin(self.store_note(author, note_id, input)).await
     }
 
     /// [`Self::create_note`] made safe to retry: a request repeating

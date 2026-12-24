@@ -188,8 +188,8 @@ pub struct DevConfig {
 
     /// Development and tests: let a mini app whose launch URL is `http://` on a
     /// loopback address be submitted and approved. Refused in production.
-    /// (A developer opens their own draft at such an address everywhere, in
-    /// developer mode.)
+    /// A developer opens their own draft at such an address everywhere, in
+    /// developer mode.
     #[arg(id = "dev_mini_app_allow_loopback", long = "dev-mini-app-allow-loopback", env = "TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK", default_value_t = false, action = clap::ArgAction::Set)]
     pub mini_app_allow_loopback: bool,
 
