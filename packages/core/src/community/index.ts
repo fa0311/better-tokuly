@@ -48,9 +48,18 @@ export {
 } from "./event-draft";
 export { communityKeys, type DirectoryOptions, type ThreadListOptions } from "./keys";
 export {
-  AUTO_HIDE_REPORTS,
   CHANNEL_DESCRIPTION_LENGTH,
   CHANNEL_NAME_LENGTH,
+  INVITE_NOTE_LENGTH,
+  MUTED_WORD_LENGTH,
+  REPLY_BODY_LENGTH,
+  STAFF_REASON_LENGTH,
+  THREAD_BODY_LENGTH,
+  THREAD_TAGS_MAX,
+  THREAD_TITLE_LENGTH,
+} from "./limits";
+export {
+  AUTO_HIDE_REPORTS,
   channelChanges,
   currentText,
   draftChanges,
@@ -59,18 +68,15 @@ export {
   durationParts,
   INVITE_EXPIRIES,
   INVITE_EXPIRY_DEFAULT,
-  INVITE_NOTE_LENGTH,
   INVITE_USES,
   keepTyped,
   LOG_ACTION_KEYS,
   LOG_ACTIONS,
   loggedContent,
-  MUTED_WORD_LENGTH,
   MUTED_WORDS_MAX,
   offeredWith,
   reviewedPost,
   SLOW_MODES,
-  STAFF_REASON_LENGTH,
 } from "./manage";
 export {
   appPathOf,
@@ -109,12 +115,8 @@ export {
   type MemberAction,
   memberActions,
   memberTimeoutMs,
-  REPLY_BODY_LENGTH,
   type ReplyAction,
   replyActions,
-  THREAD_BODY_LENGTH,
-  THREAD_TAGS_MAX,
-  THREAD_TITLE_LENGTH,
   type ThreadAction,
   type ThreadEdit,
   TIMEOUT_DEFAULT,

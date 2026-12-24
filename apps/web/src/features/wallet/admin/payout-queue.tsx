@@ -1,15 +1,21 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toDate, toMillis, wallet } from "@tokuly/api";
 import { payoutMethodKey, payoutStatusKey, uniqueById, walletKeys } from "@tokuly/core/wallet";
+import {
+  PAYMENT_REFERENCE_MAX,
+  paymentReferenceRule,
+  REVIEW_NOTE_MAX,
+  reviewNoteRule,
+} from "@tokuly/core/wallet/rules";
 import { BadgeCheck, Ban, Check, Copy, WalletCards } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { handleOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -31,9 +37,6 @@ const FILTERS = [
   wallet.PayoutStatus.REJECTED,
   wallet.PayoutStatus.CANCELLED,
 ];
-
-const REVIEW_NOTE_MAX = 500;
-const PAYMENT_REFERENCE_MAX = 200;
 
 /**
  * The payout review queue, oldest first, next to the request being reviewed
@@ -167,6 +170,13 @@ export function PayoutQueue({
 type ReviewAction = "approve" | "reject" | "paid";
 
 /** One payout request for the reviewer: who, how much, where to, and the decisions that are possible now. */
+/** Where the server's word about a decision goes. */
+const REVIEW_FIELDS = {
+  REVIEW_NOTE_REQUIRED: "note",
+  REVIEW_NOTE_TOO_LONG: "note",
+  PAYMENT_REFERENCE_TOO_LONG: "note",
+} as const;
+
 function PayoutReview({
   payoutId,
   onOpenUser,
@@ -179,8 +189,6 @@ function PayoutReview({
   // The decision being confirmed. It stays set while its dialog closes, so the dialog does not change face on the way out.
   const [action, setAction] = useState<ReviewAction>("approve");
   const [confirming, setConfirming] = useState(false);
-  const [text, setText] = useState("");
-  const [missing, setMissing] = useState(false);
   const {
     data: payout,
     isPending,
@@ -191,8 +199,7 @@ function PayoutReview({
   });
 
   const review = useMutation({
-    mutationFn: async (kind: ReviewAction) => {
-      const note = text.trim();
+    mutationFn: async ({ kind, note }: { kind: ReviewAction; note: string }) => {
       if (kind === "approve")
         return (await walletAdminClient().approvePayout({ payoutId, reviewNote: note })).payout;
       if (kind === "reject")
@@ -200,32 +207,32 @@ function PayoutReview({
       return (await walletAdminClient().markPayoutPaid({ payoutId, paymentReference: note }))
         .payout;
     },
-    onSuccess: (updated, kind) => {
+    onSuccess: (updated, { kind }) => {
       if (updated) queryClient.setQueryData(walletKeys.admin.payout(payoutId), updated);
       void queryClient.invalidateQueries({ queryKey: walletKeys.admin.queues });
       toast.success(t(`staff.payouts.toast.${kind}`));
       setConfirming(false);
     },
-    onError: (failure) => {
-      toast.error(errorMessage(failure, { namespace: "wallet" }));
+    onError: () => {
       // Someone else may have decided meanwhile: show what the request is now.
       void queryClient.invalidateQueries({ queryKey: walletKeys.admin.payout(payoutId) });
       void queryClient.invalidateQueries({ queryKey: walletKeys.admin.queues });
     },
   });
 
+  const form = useAppForm({
+    defaultValues: { note: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await review.mutateAsync({ kind: action, note: value.note.trim() });
+      } catch (error) {
+        showRefusal(formApi, error, REVIEW_FIELDS, "wallet");
+      }
+    },
+  });
   const start = (kind: ReviewAction) => {
-    setText("");
-    setMissing(false);
     setAction(kind);
     setConfirming(true);
-  };
-  const confirm = () => {
-    if (action === "reject" && !text.trim()) {
-      setMissing(true);
-      return;
-    }
-    review.mutate(action);
   };
 
   if (isPending) return <Skeleton className="h-72" />;
@@ -348,45 +355,51 @@ function PayoutReview({
         )}
       </div>
 
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t(`staff.payouts.confirm.${action}.title`)}
-        description={t(`staff.payouts.confirm.${action}.body`)}
-        confirmLabel={t(`staff.payouts.confirm.${action}.confirm`)}
-        danger={action === "reject"}
-        loading={review.isPending}
-        onConfirm={confirm}
-      >
-        {action === "paid" ? (
-          <TextField
-            label={t("staff.payouts.paymentReference")}
-            hint={t("staff.payouts.paymentReferenceHint")}
-            value={text}
-            maxLength={PAYMENT_REFERENCE_MAX}
-            onChange={(event) => setText(event.target.value)}
-            autoComplete="off"
-          />
-        ) : (
-          <TextArea
-            label={
-              action === "reject" ? t("staff.payouts.rejectReason") : t("staff.payouts.approveNote")
-            }
-            hint={
-              action === "reject"
-                ? t("staff.payouts.rejectReasonHint")
-                : t("staff.payouts.approveNoteHint")
-            }
-            error={missing ? t("staff.payouts.rejectReasonRequired") : undefined}
-            value={text}
-            maxLength={REVIEW_NOTE_MAX}
-            onChange={(event) => {
-              setText(event.target.value);
-              setMissing(false);
+      <form.AppForm>
+        <FormDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={t(`staff.payouts.confirm.${action}.title`)}
+          description={t(`staff.payouts.confirm.${action}.body`)}
+          submitLabel={t(`staff.payouts.confirm.${action}.confirm`)}
+          danger={action === "reject"}
+        >
+          <form.AppField
+            name="note"
+            validators={{
+              onChange:
+                action === "paid" ? paymentReferenceRule : reviewNoteRule(action === "reject"),
             }}
-          />
-        )}
-      </ConfirmDialog>
+          >
+            {(field) =>
+              action === "paid" ? (
+                <field.TextField
+                  namespace="wallet"
+                  label={t("staff.payouts.paymentReference")}
+                  hint={t("staff.payouts.paymentReferenceHint")}
+                  maxLength={PAYMENT_REFERENCE_MAX}
+                  autoComplete="off"
+                />
+              ) : (
+                <field.TextArea
+                  namespace="wallet"
+                  label={
+                    action === "reject"
+                      ? t("staff.payouts.rejectReason")
+                      : t("staff.payouts.approveNote")
+                  }
+                  hint={
+                    action === "reject"
+                      ? t("staff.payouts.rejectReasonHint")
+                      : t("staff.payouts.approveNoteHint")
+                  }
+                  maxLength={REVIEW_NOTE_MAX}
+                />
+              )
+            }
+          </form.AppField>
+        </FormDialog>
+      </form.AppForm>
     </div>
   );
 }

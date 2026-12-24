@@ -46,22 +46,29 @@ file or to the webview's storage, except a mark when signing out could not delet
 keychain was out of reach): the next start deletes it before reading anything, and so does not sign
 back in.
 
+## The chat's own window
+
+The chat can have a window of its own, which the shell keeps on top. It is not a second app: the main
+window opens it empty and draws into it (`src/lib/second-window.ts`), so there is one session, one
+realtime connection and one reader of the keychain. It goes when the main window goes.
+
 ## Layout
 
 ```
 src/features/server/      choosing the server
 src/features/session/     device login, the sign-in screen
 src/features/streams/     the channel's streams, creating and editing one, the stream key and ingest, publishing, raids, how the streams went
-src/features/chat/        the chat of a stream, its settings, the stamp picker, and the realtime room it lives in
+src/features/chat/        the chat of a stream, its settings, the stamp picker, and the realtime room it lives in, its own window
 src/features/moderation/  restrictions and the moderation view
 src/features/audience/    viewers and gifts
 src/features/polls/       a stream's polls
 src/features/clips/       cutting clips from a stream or its archive, the channel's clips
+src/features/notices/     the system's notifications while the window is behind others, and their switch
 src/features/overlays/    the OBS widgets: their URLs, options, test alerts, the widget's own page as preview
 src/components/           what the views share: buttons, dialogs, form fields
 src/lib/                  the signed-in account, api, realtime, i18n, the desktop (keychain, browser, clipboard), theme
 src/i18n/{ja,en}/         the studio's own strings; streaming words come from @tokuly/i18n `live`
-src-tauri/                the shell: window, keychain commands, capabilities
+src-tauri/                the shell: windows, keychain commands, notifications, capabilities
 ```
 
 Logic shared with the web and phone apps comes from `@tokuly/core` (live keys, the chat cache and

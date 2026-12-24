@@ -224,6 +224,11 @@ export default {
   AI_REFUSED: "この内容はAIが手伝えなかったよ",
   AI_TURNED_OFF: "AIアシストはオフになってるよ。設定でオンにしてね",
   BOT_BLOCKED: "Tokuly Bot をブロックしてるよ。話すにはブロックを解除してね",
+  BOT_INSTRUCTIONS_CHANGED: "ほかの人が先に変えたよ。開きなおして、いまの内容を見てね",
+  BOT_INSTRUCTIONS_NEED_CONSENT:
+    "グループでBotへの指示を書くには、先に「AI に自分のメッセージなどを使ってもいい」に「いいよ」って答えてね",
+  BOT_INSTRUCTIONS_TOO_LONG: "指示は1000文字までだよ",
+  BOT_NOT_IN_CONVERSATION: "Tokuly Bot はこのトークにいないよ",
   BOT_TURNED_OFF: "Tokuly Bot はオフになってるよ。AIアシストの設定でオンにしてね",
   BOT_TOOL_INVALID: "このツールは使えないよ",
   AI_UNAVAILABLE: "AIがいま答えられないよ。少ししてからためしてね",

@@ -220,6 +220,9 @@ message Conversation {
   // Messages sent now disappear for everyone this many seconds later; 0 =
   // they stay (SetDisappearing).
   int32 disappear_after_seconds = 16;
+  // Tokuly Bot is a member: it answers here (AssistService), and the members
+  // may give it instructions (GetBotInstructions).
+  bool bot_member = 17;
 }
 
 // What only the viewing member knows about a conversation.
@@ -885,6 +888,9 @@ enum SystemEventType {
   SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED = 13;
   // `actor` took a screenshot of the VIEW_ONCE message `message_id`.
   SYSTEM_EVENT_TYPE_SCREENSHOT_TAKEN = 14;
+  // `actor` changed what the members ask of Tokuly Bot here
+  // (AssistService.SetBotInstructions). The text is not repeated.
+  SYSTEM_EVENT_TYPE_BOT_INSTRUCTIONS_CHANGED = 15;
 }
 
 // Content of a system message. Clients build the sentence from the type.
@@ -1743,6 +1749,60 @@ service AssistService {
   // the answer would show it to everyone there.
   // Errors: BOT_TOOL_INVALID.
   rpc SetBotToolAllowed(SetBotToolAllowedRequest) returns (SetBotToolAllowedResponse);
+
+  // What the members of a conversation ask of Tokuly Bot there, whenever it
+  // answers: how to talk, what about. Every member who accepted the
+  // conversation sees it and may change it. The bot is given it as people's
+  // text: it changes neither what the bot may look at nor its rules, and goes
+  // to an AI service only when everyone who wrote it, the asker aside, said
+  // yes to that (SetAiMessageConsent).
+  // Errors: CONVERSATION_NOT_FOUND, REQUEST_PENDING, NOT_IN_SECRET_TALK,
+  // BOT_NOT_IN_CONVERSATION (Conversation.bot_member).
+  rpc GetBotInstructions(GetBotInstructionsRequest) returns (GetBotInstructionsResponse);
+  // Writes them anew over the ones of `revision`; an empty text takes them
+  // away. The members see a line about it (BOT_INSTRUCTIONS_CHANGED).
+  // Errors: as GetBotInstructions, CONVERSATION_READ_ONLY,
+  // BOT_INSTRUCTIONS_TOO_LONG (more than 1000 characters),
+  // BOT_INSTRUCTIONS_CHANGED (somebody wrote since; read them again),
+  // BOT_INSTRUCTIONS_NEED_CONSENT (in a group, a caller who did not say yes to
+  // SetAiMessageConsent: the bot could not use what they write when others
+  // ask), RATE_LIMITED.
+  rpc SetBotInstructions(SetBotInstructionsRequest) returns (SetBotInstructionsResponse);
+}
+
+message BotInstructions {
+  // Empty: none.
+  string text = 1;
+  // Grows with every change; 0: never written.
+  int64 revision = 2;
+  // Who changed them last; unset when nobody did or the account is gone.
+  tokuly.common.v1.UserSummary updated_by = 3;
+  google.protobuf.Timestamp updated_at = 4;
+}
+
+message GetBotInstructionsRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message GetBotInstructionsResponse {
+  BotInstructions instructions = 1;
+}
+
+message SetBotInstructionsRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string text = 2;
+  // The `revision` of the instructions the caller was shown.
+  int64 revision = 3;
+}
+
+message SetBotInstructionsResponse {
+  BotInstructions instructions = 1;
 }
 
 // What Tokuly Bot may look at for the person it answers, with their leave:

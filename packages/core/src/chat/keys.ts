@@ -26,6 +26,8 @@ export const chatKeys = {
   timelines: ["chat", "timeline"] as const,
   timeline: (id: string) => ["chat", "timeline", id] as const,
   members: (id: string) => ["chat", "members", id] as const,
+  /** What a conversation's members ask of Tokuly Bot there. */
+  botInstructions: (id: string) => ["chat", "botInstructions", id] as const,
   /** A group's invites, who joined by one, who waits to be let in, and who was removed. */
   invites: (id: string) => ["chat", "invites", id] as const,
   inviteUses: (inviteId: string) => ["chat", "inviteUses", inviteId] as const,

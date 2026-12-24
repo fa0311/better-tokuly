@@ -1,5 +1,6 @@
 import * as v from "valibot";
 import { graphemes } from "../format/graphemes";
+import { textRule } from "../text-rules";
 
 /**
  * The rules of the pack listing and stamp forms as they check them before
@@ -105,3 +106,12 @@ export const stampEmojiRule = v.pipe(
 
 /** A stamp's search words as typed: at most 10 words of at most 24 characters. */
 export const stampKeywordsRule = wordsRule("KEYWORDS_INVALID");
+
+export const PACK_REJECTION_MAX = 500;
+/** What the creator of a declined pack is told (`reason`). */
+export const packRejectionRule = textRule({
+  max: PACK_REJECTION_MAX,
+  reason: "REASON_REQUIRED",
+  required: true,
+  count: "graphemes",
+});

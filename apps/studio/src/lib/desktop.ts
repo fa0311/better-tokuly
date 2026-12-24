@@ -22,7 +22,7 @@ const nothingKept: RefreshTokenStore = {
 };
 
 /** A mark in the webview's storage (one per server, like the keychain's entries); `false` when it cannot be read. */
-function storedMark(name: string): Mark {
+export function storedMark(name: string): Mark {
   const key = `tokuly.studio.${name}:${SERVER_URL}`;
   return {
     read: () => {

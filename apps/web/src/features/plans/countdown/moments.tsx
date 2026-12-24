@@ -1,6 +1,8 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { inDaysText } from "@tokuly/core/plans";
+import { startedDayRule } from "@tokuly/core/plans/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
@@ -10,8 +12,8 @@ import { nameOf, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
@@ -196,103 +198,95 @@ function StartCounterDialog({
 }) {
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
-  const [kind, setKind] = useState<"friendship" | "couple">("friendship");
-  const [friend, setFriend] = useState<common.UserSummary>();
-  const [startDate, setStartDate] = useState("");
   const [picking, setPicking] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setKind("friendship");
-      setFriend(undefined);
-      setStartDate("");
-    }
-  }
-
-  const start = useMutation({
-    mutationFn: async () => {
-      if (kind === "couple")
-        await anniversaryClient().inviteCouple({ userId: friend?.id ?? "", startDate });
-      else
-        await anniversaryClient().startFriendshipCounter({ userId: friend?.id ?? "", startDate });
+  const form = useAppForm({
+    defaultValues: {
+      kind: "friendship" as "friendship" | "couple",
+      friend: undefined as common.UserSummary | undefined,
+      startDate: "",
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: keys.anniversaries });
-      void queryClient.invalidateQueries({ queryKey: keys.calendars });
-      onOpenChange(false);
-      toast.success(
-        kind === "couple"
-          ? t("anniv.invited", { name: nameOf({ user: friend }) })
-          : t("anniv.started"),
-      );
+    onSubmit: async ({ value, formApi }) => {
+      const request = { userId: value.friend?.id ?? "", startDate: value.startDate };
+      try {
+        if (value.kind === "couple") await anniversaryClient().inviteCouple(request);
+        else await anniversaryClient().startFriendshipCounter(request);
+        void queryClient.invalidateQueries({ queryKey: keys.anniversaries });
+        void queryClient.invalidateQueries({ queryKey: keys.calendars });
+        onOpenChange(false);
+        toast.success(
+          value.kind === "couple"
+            ? t("anniv.invited", { name: nameOf({ user: value.friend }) })
+            : t("anniv.started"),
+        );
+      } catch (error) {
+        showRefusal(formApi, error, { DATE_INVALID: "startDate" }, "plans");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
+  const { kind, friend } = useStore(form.store, (state) => state.values);
 
   return (
-    <>
-      <Dialog
+    <form.AppForm>
+      <FormDialog
         open={open}
         onOpenChange={onOpenChange}
         title={t("anniv.newTitle")}
         description={t("anniv.newLead")}
-        footer={
-          <Button loading={start.isPending} disabled={!friend} onClick={() => start.mutate()}>
-            {kind === "couple" ? t("anniv.sendInvite") : t("anniv.start")}
-          </Button>
-        }
+        cancelLabel={false}
+        submitLabel={kind === "couple" ? t("anniv.sendInvite") : t("anniv.start")}
+        submitProps={{ disabled: !friend }}
       >
-        <div className="flex flex-col gap-4">
-          <ChoiceChips<"friendship" | "couple">
-            label={t("anniv.kind")}
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: "friendship", label: `🤝 ${t("anniv.friendship")}` },
-              { value: "couple", label: `💞 ${t("anniv.couple")}` },
-            ]}
-          />
-          <p className="-mt-2 px-1 text-sm text-ink-soft">
-            {kind === "couple" ? t("anniv.coupleHint") : t("anniv.friendshipHint")}
-          </p>
-          <button
-            type="button"
-            onClick={() => setPicking(true)}
-            className="flex items-center gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 text-left hover:border-ink-faint"
-          >
-            {friend ? (
-              <Avatar user={friend} size="sm" />
-            ) : (
-              <span className="grid size-8 place-items-center rounded-[0.6rem] border-2 border-dashed border-ink-faint text-ink-faint">
-                ?
-              </span>
-            )}
-            <span className="min-w-0 flex-1 truncate font-bold">
-              {friend ? <UserName user={friend} link={false} /> : t("anniv.pickFriend")}
+        <ChoiceChips<"friendship" | "couple">
+          label={t("anniv.kind")}
+          value={kind}
+          onChange={(next) => form.setFieldValue("kind", next)}
+          options={[
+            { value: "friendship", label: `🤝 ${t("anniv.friendship")}` },
+            { value: "couple", label: `💞 ${t("anniv.couple")}` },
+          ]}
+        />
+        <p className="-mt-2 px-1 text-sm text-ink-soft">
+          {kind === "couple" ? t("anniv.coupleHint") : t("anniv.friendshipHint")}
+        </p>
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="flex items-center gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 text-left hover:border-ink-faint"
+        >
+          {friend ? (
+            <Avatar user={friend} size="sm" />
+          ) : (
+            <span className="grid size-8 place-items-center rounded-[0.6rem] border-2 border-dashed border-ink-faint text-ink-faint">
+              ?
             </span>
-            <ChevronRight className="size-4 text-ink-faint" />
-          </button>
-          <TextField
-            type="date"
-            label={t("anniv.startDate")}
-            hint={kind === "couple" ? t("anniv.startHintCouple") : t("anniv.startHintFriend")}
-            value={startDate}
-            max={todayYmd()}
-            onChange={(event) => setStartDate(event.target.value)}
-          />
-        </div>
-      </Dialog>
+          )}
+          <span className="min-w-0 flex-1 truncate font-bold">
+            {friend ? <UserName user={friend} link={false} /> : t("anniv.pickFriend")}
+          </span>
+          <ChevronRight className="size-4 text-ink-faint" />
+        </button>
+        <form.AppField name="startDate" validators={{ onChange: startedDayRule(todayYmd()) }}>
+          {(field) => (
+            <field.TextField
+              type="date"
+              namespace="plans"
+              label={t("anniv.startDate")}
+              hint={kind === "couple" ? t("anniv.startHintCouple") : t("anniv.startHintFriend")}
+              max={todayYmd()}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
       <FriendPicker
         open={picking}
         onOpenChange={setPicking}
         title={t("anniv.pickFriend")}
         single
         onConfirm={(users) => {
-          setFriend(users[0]);
+          form.setFieldValue("friend", users[0]);
           setPicking(false);
         }}
       />
-    </>
+    </form.AppForm>
   );
 }

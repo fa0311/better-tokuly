@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { TextField } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,37 +23,44 @@ export function DeviceScreen() {
   const { t } = useTranslation("dev");
   // Read from the address itself: the router would turn a code of digits into a number.
   const [userCode] = useState(() => new URLSearchParams(window.location.search).get("user_code"));
-  const [typed, setTyped] = useState(userCode ?? "");
   const [code, setCode] = useState<string>();
   const returnTo = userCode
     ? `/oauth/device?user_code=${encodeURIComponent(userCode)}`
     : "/oauth/device";
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (typed.trim()) setCode(typed.trim());
-  };
+  const form = useAppForm({
+    defaultValues: { code: userCode ?? "" },
+    onSubmit: ({ value }) => setCode(value.code.trim()),
+  });
   return (
     <OAuthPage title={t("oauth.device.title")} returnTo={returnTo}>
       {code ? (
         <DeviceRequest key={code} code={code} onOtherCode={() => setCode(undefined)} />
       ) : (
-        <form method="post" onSubmit={submit} className="flex flex-col gap-4">
-          <p className="text-sm leading-relaxed text-ink-soft">{t("oauth.device.lead")}</p>
-          <TextField
-            label={t("oauth.device.code")}
-            value={typed}
-            onChange={(event) => setTyped(event.target.value.toUpperCase())}
-            placeholder="ABCD-EFGH"
-            autoCapitalize="characters"
-            autoComplete="off"
-            spellCheck={false}
-            maxLength={16}
-            required
-          />
-          <Button type="submit" size="lg" block disabled={!typed.trim()}>
-            {t("oauth.device.check")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form className="flex flex-col gap-4">
+            <p className="text-sm leading-relaxed text-ink-soft">{t("oauth.device.lead")}</p>
+            <form.AppField name="code">
+              {(field) => (
+                <field.TextField
+                  input={(text) => text.toUpperCase()}
+                  label={t("oauth.device.code")}
+                  placeholder="ABCD-EFGH"
+                  autoCapitalize="characters"
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={16}
+                />
+              )}
+            </form.AppField>
+            <form.Subscribe selector={(state) => state.values.code.trim() === ""}>
+              {(empty) => (
+                <form.SubmitButton size="lg" block disabled={empty}>
+                  {t("oauth.device.check")}
+                </form.SubmitButton>
+              )}
+            </form.Subscribe>
+          </form.Form>
+        </form.AppForm>
       )}
     </OAuthPage>
   );

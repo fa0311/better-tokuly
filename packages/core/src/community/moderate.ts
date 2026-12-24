@@ -1,4 +1,5 @@
 import { community, toMillis } from "@tokuly/api";
+import { THREAD_TAGS_MAX } from "./limits";
 import { assignableRoles, can, isMember, parseTags } from "./model";
 
 /**
@@ -105,11 +106,6 @@ function readActions(
     ...(post.pseudonym && can(c, P.REVEAL_AUTHOR) ? (["reveal"] as const) : []),
   ];
 }
-
-export const THREAD_TITLE_LENGTH = 100;
-export const THREAD_BODY_LENGTH = 5000;
-export const THREAD_TAGS_MAX = 5;
-export const REPLY_BODY_LENGTH = 2000;
 
 /** A thread as its edit form holds it. */
 export interface ThreadEdit {

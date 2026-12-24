@@ -37,6 +37,7 @@ import { useConversationActions } from "./actions";
 import { AddMembersDialog } from "./add-members";
 import { chatKeys, conversationClient } from "./api";
 import { InviteBotButton } from "./bot";
+import { BotInstructionsRow } from "./bot-instructions";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
@@ -129,6 +130,7 @@ export function InfoPanel({
       )}
 
       <DisappearingField conversation={conversation} />
+      {accepted && <BotInstructionsRow conversation={conversation} />}
 
       {group && <GroupDoor />}
       {group && <Members />}

@@ -1,14 +1,13 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { charCount, listKeys } from "@tokuly/core/notes";
-import { useState } from "react";
+import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
-import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SwitchRow } from "#/components/ui/switch";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { LIST_LIMITS, listClient, resetListTimeline, storeList } from "./lists-api";
 
@@ -28,89 +27,81 @@ export function ListEditor({
   list?: notes.NoteList;
 }) {
   const { t } = useTranslation("notelists");
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={list ? t("editor.editTitle") : t("editor.createTitle")}
-    >
-      {open && <ListForm list={list} onDone={() => onOpenChange(false)} />}
-    </Dialog>
-  );
-}
-
-function ListForm({ list, onDone }: { list?: notes.NoteList; onDone(): void }) {
-  const { t } = useTranslation("notelists");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [name, setName] = useState(list?.name ?? "");
-  const [description, setDescription] = useState(list?.description ?? "");
-  const [isPublic, setPublic] = useState(list?.public ?? false);
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const input = { name, description, public: isPublic };
-      return list
-        ? (await listClient().updateList({ listId: list.id, ...input })).list
-        : (await listClient().createList(input)).list;
+  const form = useAppForm({
+    defaultValues: {
+      name: list?.name ?? "",
+      description: list?.description ?? "",
+      public: list?.public ?? false,
     },
-    onSuccess: async (saved) => {
-      storeList(queryClient, saved);
-      await queryClient.invalidateQueries({ queryKey: listKeys.all });
-      if (list) {
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { list: saved } = list
+          ? await listClient().updateList({ listId: list.id, ...value })
+          : await listClient().createList(value);
+        storeList(queryClient, saved);
+        await queryClient.invalidateQueries({ queryKey: listKeys.all });
         // Going public can drop members; the timeline follows.
-        if (list.public !== saved?.public) await resetListTimeline(queryClient, list.id);
-        toast.success(t("toast.listSaved"));
-        onDone();
-        return;
+        if (list && list.public !== saved?.public) await resetListTimeline(queryClient, list.id);
+        toast.success(t(list ? "toast.listSaved" : "toast.listCreated"));
+        onOpenChange(false);
+        if (!list && saved)
+          void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });
+      } catch (error) {
+        showRefusal(formApi, error, NAMED_FIELD_OF_REASON, LISTS_NS.namespace);
       }
-      toast.success(t("toast.listCreated"));
-      onDone();
-      if (saved) void navigate({ to: "/notes/lists/$listId", params: { listId: saved.id } });
     },
-    onError: (error) => toast.error(errorMessage(error, LISTS_NS)),
   });
-
-  const nameLength = charCount(name.trim());
-  const valid =
-    nameLength > 0 &&
-    nameLength <= LIST_LIMITS.name &&
-    charCount(description.trim()) <= LIST_LIMITS.description;
+  const { name, description } = useStore(form.store, (state) => state.values);
   return (
-    <form
-      method="post"
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (valid) save.mutate();
-      }}
-    >
-      <TextField
-        label={t("editor.name")}
-        placeholder={t("editor.namePlaceholder")}
-        value={name}
-        maxLength={LIST_LIMITS.name * 2}
-        hint={`${nameLength}/${LIST_LIMITS.name}`}
-        onChange={(event) => setName(event.target.value)}
-        autoFocus
-      />
-      <TextArea
-        label={t("editor.description")}
-        placeholder={t("editor.descriptionPlaceholder")}
-        value={description}
-        rows={3}
-        hint={`${charCount(description.trim())}/${LIST_LIMITS.description}`}
-        onChange={(event) => setDescription(event.target.value)}
-      />
-      <SwitchRow
-        label={t("editor.public")}
-        hint={t("editor.publicHint")}
-        checked={isPublic}
-        onChange={setPublic}
-      />
-      <Button type="submit" block disabled={!valid} loading={save.isPending}>
-        {list ? t("editor.save") : t("editor.create")}
-      </Button>
-    </form>
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={list ? t("editor.editTitle") : t("editor.createTitle")}
+        cancelLabel={false}
+        submitLabel={list ? t("editor.save") : t("editor.create")}
+        submitProps={{ block: true }}
+      >
+        <form.AppField name="name" validators={{ onChange: listNameRule }}>
+          {(field) => (
+            <field.TextField
+              namespace={LISTS_NS.namespace}
+              label={t("editor.name")}
+              placeholder={t("editor.namePlaceholder")}
+              maxLength={LIST_LIMITS.name * 2}
+              hint={`${charCount(name.trim())}/${LIST_LIMITS.name}`}
+              autoFocus
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: listDescriptionRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace={LISTS_NS.namespace}
+              label={t("editor.description")}
+              placeholder={t("editor.descriptionPlaceholder")}
+              rows={3}
+              hint={`${charCount(description.trim())}/${LIST_LIMITS.description}`}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="public">
+          {(field) => (
+            <field.Control>
+              {(checked: boolean, change) => (
+                <SwitchRow
+                  label={t("editor.public")}
+                  hint={t("editor.publicHint")}
+                  checked={checked}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

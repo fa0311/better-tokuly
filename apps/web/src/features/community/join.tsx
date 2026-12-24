@@ -1,13 +1,15 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { inviteCodeOf, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import * as v from "valibot";
 import type { RelationState } from "#/components/relation-button";
-import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
@@ -93,62 +95,71 @@ function JoinRequestDialog({
   onJoined(response: community.JoinCommunityResponse): void;
 }) {
   const { t } = useTranslation(NS);
-  const [answers, setAnswers] = useState<string[]>([]);
-  const [code, setCode] = useState("");
-  const inviteCode = inviteCodeOf(code);
-  const join = useMutation({
-    mutationFn: () =>
-      communityClient().joinCommunity({
-        communityId: c.id,
-        inviteCode,
-        answers: inviteCode ? [] : c.joinQuestions.map((_, index) => answers[index]?.trim() ?? ""),
-      }),
-    onSuccess: (response) => {
-      onOpenChange(false);
-      onJoined(response);
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
-  const complete =
-    Boolean(inviteCode) || c.joinQuestions.every((_, index) => answers[index]?.trim());
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("join.requestTitle", { name: c.name })}
-      description={t("join.requestBody")}
-      footer={
-        <Button loading={join.isPending} disabled={!complete} onClick={() => join.mutate()}>
-          {inviteCode ? t("join.withCode") : t("join.send")}
-        </Button>
+  const form = useAppForm({
+    defaultValues: { answers: c.joinQuestions.map(() => ""), code: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const inviteCode = inviteCodeOf(value.code);
+      try {
+        const response = await communityClient().joinCommunity({
+          communityId: c.id,
+          inviteCode,
+          answers: inviteCode ? [] : value.answers.map((answer) => answer.trim()),
+        });
+        onOpenChange(false);
+        onJoined(response);
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, inviteCode ? { INVITE_INVALID: "code" } : {}, NS);
       }
-    >
-      <div className="flex flex-col gap-4">
+    },
+  });
+  const withCode = useStore(form.store, (state) => inviteCodeOf(state.values.code) !== "");
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        keepTyped
+        title={t("join.requestTitle", { name: c.name })}
+        description={t("join.requestBody")}
+        submitLabel={withCode ? t("join.withCode") : t("join.send")}
+        cancelLabel={false}
+      >
         {c.joinQuestions.map((question, index) => (
-          <TextArea
+          <form.AppField
             key={question}
-            label={question}
-            maxLength={500}
-            value={answers[index] ?? ""}
-            disabled={Boolean(inviteCode)}
-            onChange={(event) =>
-              setAnswers((current) => {
-                const next = [...current];
-                next[index] = event.target.value;
-                return next;
-              })
-            }
-          />
+            name={`answers[${index}]`}
+            validators={{
+              onChangeListenTo: ["code"],
+              // A code lets one in without the answers.
+              onChange: ({ value, fieldApi }) =>
+                inviteCodeOf(fieldApi.form.state.values.code)
+                  ? undefined
+                  : reasonOf(joinAnswerRule, value),
+            }}
+          >
+            {(field) => (
+              <field.TextArea
+                namespace={NS}
+                label={question}
+                maxLength={JOIN_ANSWER_MAX}
+                disabled={withCode}
+              />
+            )}
+          </form.AppField>
         ))}
-        <TextField
-          label={t("join.codeLabel")}
-          hint={t("join.codeHint")}
-          value={code}
-          autoCapitalize="off"
-          autoComplete="off"
-          onChange={(event) => setCode(event.target.value)}
-        />
-      </div>
-    </Dialog>
+        <form.AppField name="code" validators={{ onChange: v.string() }}>
+          {(field) => (
+            <field.TextField
+              namespace={NS}
+              label={t("join.codeLabel")}
+              hint={t("join.codeHint")}
+              autoCapitalize="off"
+              autoComplete="off"
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

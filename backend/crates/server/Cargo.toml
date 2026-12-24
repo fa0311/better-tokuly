@@ -64,10 +64,13 @@ anyhow.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+schemars.workspace = true
 uuid.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+# The schema the bot is given for a tool (src/bot_lookups.rs).
+rig-core.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 tokuly-testkit.workspace = true

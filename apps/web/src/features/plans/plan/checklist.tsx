@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
 import {
@@ -11,6 +12,7 @@ import {
   otherChecklistKind,
   withMyChange,
 } from "@tokuly/core/plans";
+import { CHECKLIST_TEXT_MAX, checklistTextRule } from "@tokuly/core/plans/rules";
 import {
   ArrowLeftRight,
   Check,
@@ -26,8 +28,9 @@ import { toast } from "sonner";
 import { nameOf, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Tabs } from "#/components/ui/tabs";
 import { cn } from "#/lib/cn";
@@ -39,6 +42,9 @@ import { SectionTitle } from "../parts";
 
 type Kind = ChecklistKindKey;
 
+/** Which field a refusal of the server belongs under. */
+const TEXT_REFUSALS = { TEXT_REQUIRED: "text", TEXT_TOO_LONG: "text" } as const;
+
 /**
  * 持ち物 and やること: what to bring and what to do, who takes care of each
  * item, and what is done. Ticks and claims show at once.
@@ -48,8 +54,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<Kind>("bring");
-  const [text, setText] = useState("");
-  const [editing, setEditing] = useState<{ item: plans.ChecklistItem; text: string }>();
+  const [editing, setEditing] = useState<plans.ChecklistItem>();
   const allowed = canWork(plan);
   const myId = me?.user?.id ?? "";
   const people = new Map(
@@ -67,26 +72,29 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
     void queryClient.invalidateQueries({ queryKey: keys.plan(plan.id) });
   };
 
-  const add = useMutation({
-    mutationFn: () =>
-      planClient().addChecklistItem({
-        planId: plan.id,
-        kind: CHECKLIST_KINDS[kind],
-        text: text.trim(),
-      }),
-    onSuccess: (response) => {
-      patch(response.item);
-      setText("");
+  const form = useAppForm({
+    defaultValues: { text: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const { item } = await planClient().addChecklistItem({
+          planId: plan.id,
+          kind: CHECKLIST_KINDS[kind],
+          text: value.text.trim(),
+        });
+        patch(item);
+        formApi.reset();
+      } catch (error) {
+        showRefusal(formApi, error, TEXT_REFUSALS, "plans");
+      }
     },
-    onError,
   });
+  const typed = useStore(form.store, (state) => state.values.text.trim() !== "");
   const update = useMutation({
     mutationFn: ({
       item,
       ...change
     }: {
       item: plans.ChecklistItem;
-      text?: string;
       kind?: plans.ChecklistKind;
       claimed?: boolean;
       done?: boolean;
@@ -96,10 +104,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
       if (done !== undefined || claimed !== undefined)
         patch(withMyChange(item, { done, claimed }, myId));
     },
-    onSuccess: (response) => {
-      patch(response.item);
-      setEditing(undefined);
-    },
+    onSuccess: (response) => patch(response.item),
     onError,
   });
   const remove = useMutation({
@@ -125,7 +130,7 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
           return {
             label: t("checklist.edit"),
             icon: <Pencil />,
-            onSelect: () => setEditing({ item, text: item.text }),
+            onSelect: () => setEditing(item),
           };
         case "move":
           return {
@@ -248,33 +253,34 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
           </ul>
         )}
         {allowed ? (
-          <form
-            method="post"
-            className="mt-2 flex items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (text.trim()) add.mutate();
-            }}
-          >
-            <TextField
-              className="min-w-0 flex-1"
-              aria-label={kind === "bring" ? t("checklist.addBring") : t("checklist.addTodo")}
-              placeholder={kind === "bring" ? t("checklist.addBring") : t("checklist.addTodo")}
-              value={text}
-              maxLength={100}
-              onChange={(event) => setText(event.target.value)}
-            />
-            <Button
-              type="submit"
-              size="icon"
-              className="size-12 shrink-0"
-              aria-label={t("checklist.add")}
-              loading={add.isPending}
-              disabled={!text.trim()}
-            >
-              {!add.isPending && <Plus className="size-5" />}
-            </Button>
-          </form>
+          <form.AppForm>
+            <form.Form className="mt-2">
+              <FieldRow className="flex items-end gap-2">
+                <form.AppField name="text" validators={{ onChange: checklistTextRule }}>
+                  {(field) => (
+                    <field.TextField
+                      className="min-w-0 flex-1"
+                      namespace="plans"
+                      aria-label={
+                        kind === "bring" ? t("checklist.addBring") : t("checklist.addTodo")
+                      }
+                      placeholder={
+                        kind === "bring" ? t("checklist.addBring") : t("checklist.addTodo")
+                      }
+                      maxLength={CHECKLIST_TEXT_MAX}
+                    />
+                  )}
+                </form.AppField>
+                <form.SubmitButton
+                  size="icon"
+                  className="size-12 shrink-0"
+                  aria-label={t("checklist.add")}
+                  icon={<Plus className="size-5" />}
+                  disabled={!typed}
+                />
+              </FieldRow>
+            </form.Form>
+          </form.AppForm>
         ) : (
           plan.status === plans.PlanStatus.ACTIVE && (
             <p className="mt-2 px-2 text-xs font-bold text-ink-faint">{t("checklist.goingOnly")}</p>
@@ -282,29 +288,56 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
         )}
       </div>
 
-      <Dialog
-        open={Boolean(editing)}
-        onOpenChange={(open) => !open && setEditing(undefined)}
-        title={t("checklist.edit")}
-        footer={
-          <Button
-            loading={update.isPending}
-            disabled={!editing?.text.trim()}
-            onClick={() =>
-              editing && update.mutate({ item: editing.item, text: editing.text.trim() })
-            }
-          >
-            {t("checklist.save")}
-          </Button>
-        }
-      >
-        <TextField
-          aria-label={t("checklist.edit")}
-          value={editing?.text ?? ""}
-          maxLength={100}
-          onChange={(event) => editing && setEditing({ ...editing, text: event.target.value })}
-        />
-      </Dialog>
+      <EditItemDialog item={editing} onClose={() => setEditing(undefined)} onSaved={patch} />
     </section>
+  );
+}
+
+/** Changes what an item says; closed while `item` is unset. */
+function EditItemDialog({
+  item,
+  onClose,
+  onSaved,
+}: {
+  item: plans.ChecklistItem | undefined;
+  onClose(): void;
+  onSaved(item: plans.ChecklistItem | undefined): void;
+}) {
+  const { t } = useTranslation("plans");
+  const form = useAppForm({
+    defaultValues: { text: item?.text ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        const response = await planClient().updateChecklistItem({
+          itemId: item?.id,
+          text: value.text.trim(),
+        });
+        onSaved(response.item);
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, TEXT_REFUSALS, "plans");
+      }
+    },
+  });
+  return (
+    <form.AppForm>
+      <FormDialog
+        open={item !== undefined}
+        onOpenChange={(open) => !open && onClose()}
+        title={t("checklist.edit")}
+        cancelLabel={false}
+        submitLabel={t("checklist.save")}
+      >
+        <form.AppField name="text" validators={{ onChange: checklistTextRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              aria-label={t("checklist.edit")}
+              maxLength={CHECKLIST_TEXT_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

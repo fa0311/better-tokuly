@@ -6,8 +6,10 @@ use std::{collections::HashMap, sync::Arc};
 
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::{Value, json};
-use tokuly_chat::{BotLookup, Found, Thing};
+use tokuly_chat::{BotLookup, Found, NoArguments, Thing};
 use tokuly_core::prelude::*;
 use tokuly_geo::assistant::AssistantPlace;
 use tokuly_proto::{
@@ -29,11 +31,6 @@ pub(crate) fn connect(core: &Core, domains: &Domains) {
     chat.add_bot_lookup(Arc::new(Places { geo: domains.geo.clone() }));
 }
 
-/// A date the model wrote; anything else is none.
-fn date_in(arguments: &Value, name: &str) -> Option<NaiveDate> {
-    arguments[name].as_str()?.trim().parse().ok()
-}
-
 /// The names of `people` as the app shows them; whoever is gone is missing.
 async fn names_of(core: &Core, people: &[Uuid]) -> AppResult<HashMap<Uuid, String>> {
     let users = tokuly_identity::summaries(core, people).await?;
@@ -47,6 +44,8 @@ struct MyPlans {
 
 #[async_trait]
 impl BotLookup for MyPlans {
+    type Arguments = NoArguments;
+
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_PLANS
     }
@@ -61,7 +60,7 @@ impl BotLookup for MyPlans {
          asker asks about their plans: when or where to meet, what is coming up. `now` is the current time in UTC."
     }
 
-    async fn look_up(&self, asker: Uuid, _: &Value) -> AppResult<Found> {
+    async fn look_up(&self, asker: Uuid, _: NoArguments) -> AppResult<Found> {
         use tokuly_plans::PlanAnswer;
         let plans = self.plans.plans_for_assistant(asker).await?;
         let things = plans
@@ -88,6 +87,15 @@ impl BotLookup for MyPlans {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct TimetableDays {
+    /// The first date, YYYY-MM-DD. Today when left out.
+    #[schemars(with = "Option<String>")]
+    from: Option<NaiveDate>,
+    /// How many days from then on, 1 to 14. 7 when left out.
+    days: Option<i64>,
+}
+
 /// The asker's own timetable.
 struct MyTimetable {
     school: tokuly_school::School,
@@ -95,6 +103,8 @@ struct MyTimetable {
 
 #[async_trait]
 impl BotLookup for MyTimetable {
+    type Arguments = TimetableDays;
+
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_TIMETABLE
     }
@@ -111,19 +121,8 @@ impl BotLookup for MyTimetable {
          asks about their classes, rooms or free periods."
     }
 
-    fn parameters(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "from": { "type": "string", "description": "The first date, YYYY-MM-DD. Today when left out." },
-                "days": { "type": "integer", "description": "How many days from then on, 1 to 14. 7 when left out." },
-            },
-        })
-    }
-
-    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found> {
-        let days = arguments["days"].as_i64().unwrap_or(7);
-        let timetable = self.school.timetable_for_assistant(asker, date_in(arguments, "from"), days).await?;
+    async fn look_up(&self, asker: Uuid, TimetableDays { from, days }: TimetableDays) -> AppResult<Found> {
+        let timetable = self.school.timetable_for_assistant(asker, from, days.unwrap_or(7)).await?;
         let mut found = Found { list: "days", ..Found::default() };
         if let Some(AssistantTimetable { time_zone, today, days, .. }) = timetable {
             found.beside.insert("today".to_owned(), weekday(today).into());
@@ -142,6 +141,15 @@ impl BotLookup for MyTimetable {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct FriendDays {
+    /// The first date, YYYY-MM-DD. Today when left out.
+    #[schemars(with = "Option<String>")]
+    from: Option<NaiveDate>,
+    /// How many days from then on, 1 to 3. 1 when left out.
+    days: Option<i64>,
+}
+
 /// The timetables friends show the asker.
 struct FriendTimetables {
     core: Core,
@@ -150,6 +158,8 @@ struct FriendTimetables {
 
 #[async_trait]
 impl BotLookup for FriendTimetables {
+    type Arguments = FriendDays;
+
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_TIMETABLE
     }
@@ -165,19 +175,8 @@ impl BotLookup for FriendTimetables {
          is free when."
     }
 
-    fn parameters(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "from": { "type": "string", "description": "The first date, YYYY-MM-DD. Today when left out." },
-                "days": { "type": "integer", "description": "How many days from then on, 1 to 3. 1 when left out." },
-            },
-        })
-    }
-
-    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found> {
-        let days = arguments["days"].as_i64().unwrap_or(1);
-        let timetables = self.school.friend_timetables_for_assistant(asker, date_in(arguments, "from"), days).await?;
+    async fn look_up(&self, asker: Uuid, FriendDays { from, days }: FriendDays) -> AppResult<Found> {
+        let timetables = self.school.friend_timetables_for_assistant(asker, from, days.unwrap_or(1)).await?;
         let mut names = names_of(&self.core, &timetables.iter().map(|one| one.owner).collect::<Vec<_>>()).await?;
         let things = timetables
             .into_iter()
@@ -204,6 +203,8 @@ struct FriendsOnMap {
 
 #[async_trait]
 impl BotLookup for FriendsOnMap {
+    type Arguments = NoArguments;
+
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_MAP
     }
@@ -221,7 +222,7 @@ impl BotLookup for FriendsOnMap {
          let AI services see it; you cannot tell which. Use it when the asker asks where a friend is or who is nearby."
     }
 
-    async fn look_up(&self, asker: Uuid, _: &Value) -> AppResult<Found> {
+    async fn look_up(&self, asker: Uuid, _: NoArguments) -> AppResult<Found> {
         let friends = self.geo.friends_for_assistant(asker).await?;
         let mut names = names_of(&self.core, &friends.iter().map(|one| one.user_id).collect::<Vec<_>>()).await?;
         let things = friends
@@ -249,6 +250,12 @@ impl BotLookup for FriendsOnMap {
     }
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct PlaceQuery {
+    /// What to search for, at most 100 characters, such as 渋谷駅 or カフェ.
+    query: Option<String>,
+}
+
 /// Places: the asker's own, those they saved, and what the map's search finds.
 struct Places {
     geo: tokuly_geo::Geo,
@@ -256,6 +263,8 @@ struct Places {
 
 #[async_trait]
 impl BotLookup for Places {
+    type Arguments = PlaceQuery;
+
     fn leave(&self) -> BotTool {
         BotTool::BOT_TOOL_MAP
     }
@@ -271,17 +280,8 @@ impl BotLookup for Places {
          asker (`distance_meters`, rounded). There are no opening hours, prices or reviews: never make them up."
     }
 
-    fn parameters(&self) -> Value {
-        json!({
-            "type": "object",
-            "properties": {
-                "query": { "type": "string", "description": "What to search for, at most 100 characters, such as 渋谷駅 or カフェ." },
-            },
-        })
-    }
-
-    async fn look_up(&self, asker: Uuid, arguments: &Value) -> AppResult<Found> {
-        let query: String = arguments["query"].as_str().unwrap_or_default().trim().chars().take(100).collect();
+    async fn look_up(&self, asker: Uuid, PlaceQuery { query }: PlaceQuery) -> AppResult<Found> {
+        let query: String = query.unwrap_or_default().trim().chars().take(100).collect();
         let lists = if query.is_empty() {
             let places = self.geo.places_for_assistant(asker).await?;
             vec![("own", places.own), ("saved", places.saved)]
@@ -385,5 +385,31 @@ fn without_empty(value: Value) -> Value {
             Value::Object(fields.into_iter().filter(|(_, value)| value.as_str() != Some("")).collect())
         }
         value => value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// What the model is told it may ask with is what its call is read into.
+    #[test]
+    fn a_tool_is_asked_with_what_its_schema_says() {
+        let schema = rig_core::tool::args_schema::<TimetableDays>();
+        assert_eq!(
+            schema["properties"],
+            json!({
+                "from": { "type": "string", "description": "The first date, YYYY-MM-DD. Today when left out." },
+                "days": { "type": "integer", "description": "How many days from then on, 1 to 14. 7 when left out." },
+            })
+        );
+        assert!(schema.get("required").is_none(), "all of it can be left out: {schema}");
+        let asked: TimetableDays = serde_json::from_value(json!({ "from": "2026-04-06", "days": 3 })).unwrap();
+        assert_eq!((asked.from, asked.days), (NaiveDate::from_ymd_opt(2026, 4, 6), Some(3)));
+        let nothing: TimetableDays = serde_json::from_value(json!({})).unwrap();
+        assert_eq!((nothing.from, nothing.days), (None, None));
+        assert!(serde_json::from_value::<TimetableDays>(json!({ "from": "あした" })).is_err());
     }
 }

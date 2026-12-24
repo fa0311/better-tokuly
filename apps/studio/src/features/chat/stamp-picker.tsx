@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { LoadFailed } from "#/components/load-failed";
+import { usePopupRoot } from "#/components/second-window";
 import { stampLibraryClient, stampStoreClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { WEB_URL } from "#/lib/config";
@@ -34,6 +35,7 @@ export function StampPicker({
 }) {
   const { t } = useTranslation("live");
   const [open, setOpen] = useState(false);
+  const popupRoot = usePopupRoot();
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
@@ -44,7 +46,7 @@ export function StampPicker({
       >
         <Sticker className="size-5" />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={popupRoot}>
         <Popover.Positioner side="top" align="end" sideOffset={12} collisionPadding={8}>
           <Popover.Popup
             aria-label={t("stamps:picker.title")}

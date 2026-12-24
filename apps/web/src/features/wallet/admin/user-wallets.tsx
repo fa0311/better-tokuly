@@ -1,8 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { admin, type common, wallet } from "@tokuly/api";
 import { formatCoins, parseCoins, uniqueById, walletKeys } from "@tokuly/core/wallet";
+import { ADJUSTMENT_REASON_MAX, adjustmentReasonRule } from "@tokuly/core/wallet/rules";
 import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { handleOf, UserHandle, UserName } from "#/components/identity";
@@ -10,13 +12,12 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { LedgerList } from "../ledger";
@@ -29,7 +30,6 @@ const userAdminClient = () => api().service(admin.UserAdminService);
 
 /** Largest correction the API takes in one go, either way. */
 const ADJUSTMENT_MAX = 100_000_000n;
-const REASON_MAX = 500;
 
 /**
  * Support view of anyone's wallet: find the account (by name, handle, email
@@ -302,6 +302,10 @@ function UserWallet({ userId }: { userId: string }) {
   );
 }
 
+/** What a correction adds to the balance, as typed so far. */
+const deltaOf = ({ direction, amount }: { direction: "add" | "remove"; amount: string }) =>
+  (direction === "add" ? 1n : -1n) * (parseCoins(amount) ?? 0n);
+
 /**
  * A manual correction of a balance: what, how much and why, then a second
  * look at exactly what will happen before it is carried out. Mounted fresh
@@ -323,163 +327,196 @@ function AdjustDialog({
   const { t } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
-  const [account, setAccount] = useState<"coins" | "earnings">("coins");
-  const [direction, setDirection] = useState<"add" | "remove">("add");
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
   const [step, setStep] = useState<"form" | "review">("form");
-  const [submitted, setSubmitted] = useState(false);
-
-  const current = account === "coins" ? coins : earnings;
-  const parsed = parseCoins(amount);
-  const amountError =
-    parsed === undefined || parsed <= 0n
-      ? t("staff.adjust.amountInvalid")
-      : parsed > ADJUSTMENT_MAX
-        ? t("staff.adjust.amountTooLarge", { max: formatCoins(ADJUSTMENT_MAX) })
-        : direction === "remove" && parsed > current
-          ? t("staff.adjust.amountAboveBalance", { balance: formatCoins(current) })
-          : undefined;
-  const reasonError = reason.trim() ? undefined : t("staff.adjust.reasonRequired");
-  const delta = (direction === "add" ? 1n : -1n) * (parsed ?? 0n);
-
-  const adjust = useMutation({
-    mutationFn: () =>
-      walletAdminClient().adjustBalance({
-        userId: user.id,
-        account: account === "coins" ? wallet.LedgerAccount.COINS : wallet.LedgerAccount.EARNINGS,
-        delta,
-        reason: reason.trim(),
-        idempotencyKey,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: walletKeys.admin.userWallet(user.id) });
-      void queryClient.invalidateQueries({ queryKey: ["wallet", "admin", "userLedger", user.id] });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.admin.allAdjustments });
-      toast.success(t("staff.adjust.done"));
-      onOpenChange(false);
+  const formId = useId();
+  const form = useAppForm({
+    defaultValues: {
+      account: "coins" as "coins" | "earnings",
+      direction: "add" as "add" | "remove",
+      amount: "",
+      reason: "",
     },
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: "wallet" }));
-      setStep("form");
-      // The balance may have moved under us: show the current one.
-      void queryClient.invalidateQueries({ queryKey: walletKeys.admin.userWallet(user.id) });
+    onSubmit: async ({ value, formApi }) => {
+      if (step === "form") return setStep("review");
+      try {
+        await walletAdminClient().adjustBalance({
+          userId: user.id,
+          account:
+            value.account === "coins" ? wallet.LedgerAccount.COINS : wallet.LedgerAccount.EARNINGS,
+          delta: deltaOf(value),
+          reason: value.reason.trim(),
+          idempotencyKey,
+        });
+        void queryClient.invalidateQueries({ queryKey: walletKeys.admin.userWallet(user.id) });
+        void queryClient.invalidateQueries({
+          queryKey: ["wallet", "admin", "userLedger", user.id],
+        });
+        void queryClient.invalidateQueries({ queryKey: walletKeys.admin.allAdjustments });
+        toast.success(t("staff.adjust.done"));
+        onOpenChange(false);
+      } catch (error) {
+        showRefusal(formApi, error, {}, "wallet");
+        setStep("form");
+        // The balance may have moved under us: show the current one.
+        void queryClient.invalidateQueries({ queryKey: walletKeys.admin.userWallet(user.id) });
+      }
     },
   });
-
-  const toReview = () => {
-    setSubmitted(true);
-    if (!amountError && !reasonError) setStep("review");
+  const values = useStore(form.store, (state) => state.values);
+  const sending = useStore(form.store, (state) => state.isSubmitting);
+  const balanceOf = (account: "coins" | "earnings") => (account === "coins" ? coins : earnings);
+  const current = balanceOf(values.account);
+  const delta = deltaOf(values);
+  /** What is wrong with the amount, against the balance it is for. */
+  const amountProblem = (typed: typeof values): string | undefined => {
+    const parsed = parseCoins(typed.amount);
+    if (parsed === undefined || parsed <= 0n) return t("staff.adjust.amountInvalid");
+    if (parsed > ADJUSTMENT_MAX)
+      return t("staff.adjust.amountTooLarge", { max: formatCoins(ADJUSTMENT_MAX) });
+    const balance = balanceOf(typed.account);
+    if (typed.direction === "remove" && parsed > balance)
+      return t("staff.adjust.amountAboveBalance", { balance: formatCoins(balance) });
+    return undefined;
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={step === "form" ? t("staff.adjust.title") : t("staff.adjust.reviewTitle")}
-      description={
-        step === "form"
-          ? t("staff.adjust.lead", { handle: user.handle })
-          : t("staff.adjust.reviewLead")
-      }
-      footer={
-        step === "form" ? (
+    <form.AppForm>
+      <Dialog
+        open={open}
+        onOpenChange={onOpenChange}
+        dismissible={!sending}
+        title={step === "form" ? t("staff.adjust.title") : t("staff.adjust.reviewTitle")}
+        description={
+          step === "form"
+            ? t("staff.adjust.lead", { handle: user.handle })
+            : t("staff.adjust.reviewLead")
+        }
+        footer={
           <>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>
-              {t("common:actions.cancel")}
-            </Button>
-            <Button onClick={toReview}>{t("staff.adjust.toReview")}</Button>
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={() => setStep("form")} disabled={adjust.isPending}>
-              {t("common:actions.back")}
-            </Button>
             <Button
-              variant={direction === "remove" ? "danger" : "primary"}
-              loading={adjust.isPending}
-              onClick={() => adjust.mutate()}
+              variant="ghost"
+              onClick={() => (step === "form" ? onOpenChange(false) : setStep("form"))}
+              disabled={sending}
             >
-              {t("staff.adjust.confirm")}
+              {step === "form" ? t("common:actions.cancel") : t("common:actions.back")}
             </Button>
+            <form.SubmitButton
+              form={formId}
+              variant={step === "review" && values.direction === "remove" ? "danger" : "primary"}
+            >
+              {step === "form" ? t("staff.adjust.toReview") : t("staff.adjust.confirm")}
+            </form.SubmitButton>
           </>
-        )
-      }
-    >
-      {step === "form" ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span className="px-1 text-sm font-bold text-ink-soft">
-              {t("staff.adjust.account")}
-            </span>
-            <FilterChips<"coins" | "earnings">
-              label={t("staff.adjust.account")}
-              value={account}
-              onChange={setAccount}
-              options={[
-                {
-                  value: "coins",
-                  label: t("staff.adjust.accountCoins", { balance: formatCoins(coins) }),
-                },
-                {
-                  value: "earnings",
-                  label: t("staff.adjust.accountEarnings", { balance: formatCoins(earnings) }),
-                },
-              ]}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="px-1 text-sm font-bold text-ink-soft">
-              {t("staff.adjust.direction")}
-            </span>
-            <FilterChips<"add" | "remove">
-              label={t("staff.adjust.direction")}
-              value={direction}
-              onChange={setDirection}
-              options={[
-                { value: "add", label: t("staff.adjust.add") },
-                { value: "remove", label: t("staff.adjust.remove") },
-              ]}
-            />
-          </div>
-          <TextField
-            label={t("staff.adjust.amount")}
-            inputMode="numeric"
-            autoComplete="off"
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-            error={submitted ? amountError : undefined}
-          />
-          <TextArea
-            label={t("staff.adjust.reason")}
-            hint={t("staff.adjust.reasonHint")}
-            value={reason}
-            maxLength={REASON_MAX}
-            onChange={(event) => setReason(event.target.value)}
-            error={submitted ? reasonError : undefined}
-          />
-        </div>
-      ) : (
-        <dl className="divide-y-2 divide-line">
-          <Fact label={t("staff.adjust.user")}>
-            <UserName user={user} link={false} />{" "}
-            <UserHandle user={user} className="text-ink-soft" />
-          </Fact>
-          <Fact label={t("staff.adjust.account")}>
-            {t(account === "coins" ? "history.filters.coins" : "history.filters.earnings")}
-          </Fact>
-          <Fact label={t("staff.adjust.change")}>
-            <Coins amount={delta} signed className="text-xl" />
-          </Fact>
-          <Fact label={t("staff.adjust.result")}>
-            {formatCoins(current)} →{" "}
-            <span className="font-black">{formatCoins(current + delta)}</span>
-          </Fact>
-          <Fact label={t("staff.adjust.reason")}>
-            <span className="whitespace-pre-wrap">{reason.trim()}</span>
-          </Fact>
-        </dl>
-      )}
-    </Dialog>
+        }
+      >
+        <form.Form id={formId}>
+          {step === "form" ? (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="px-1 text-sm font-bold text-ink-soft">
+                  {t("staff.adjust.account")}
+                </span>
+                <form.AppField name="account">
+                  {(field) => (
+                    <field.Control>
+                      {(value: "coins" | "earnings", change) => (
+                        <FilterChips<"coins" | "earnings">
+                          label={t("staff.adjust.account")}
+                          value={value}
+                          onChange={change}
+                          options={[
+                            {
+                              value: "coins",
+                              label: t("staff.adjust.accountCoins", {
+                                balance: formatCoins(coins),
+                              }),
+                            },
+                            {
+                              value: "earnings",
+                              label: t("staff.adjust.accountEarnings", {
+                                balance: formatCoins(earnings),
+                              }),
+                            },
+                          ]}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="px-1 text-sm font-bold text-ink-soft">
+                  {t("staff.adjust.direction")}
+                </span>
+                <form.AppField name="direction">
+                  {(field) => (
+                    <field.Control>
+                      {(value: "add" | "remove", change) => (
+                        <FilterChips<"add" | "remove">
+                          label={t("staff.adjust.direction")}
+                          value={value}
+                          onChange={change}
+                          options={[
+                            { value: "add", label: t("staff.adjust.add") },
+                            { value: "remove", label: t("staff.adjust.remove") },
+                          ]}
+                        />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+              </div>
+              <form.AppField
+                name="amount"
+                validators={{
+                  onChangeListenTo: ["account", "direction"],
+                  onChange: ({ fieldApi }) => amountProblem(fieldApi.form.state.values),
+                }}
+              >
+                {(field) => (
+                  <field.TextField
+                    label={t("staff.adjust.amount")}
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="reason" validators={{ onChange: adjustmentReasonRule }}>
+                {(field) => (
+                  <field.TextArea
+                    namespace="wallet"
+                    label={t("staff.adjust.reason")}
+                    hint={t("staff.adjust.reasonHint")}
+                    maxLength={ADJUSTMENT_REASON_MAX}
+                  />
+                )}
+              </form.AppField>
+            </div>
+          ) : (
+            <dl className="divide-y-2 divide-line">
+              <Fact label={t("staff.adjust.user")}>
+                <UserName user={user} link={false} />{" "}
+                <UserHandle user={user} className="text-ink-soft" />
+              </Fact>
+              <Fact label={t("staff.adjust.account")}>
+                {t(
+                  values.account === "coins" ? "history.filters.coins" : "history.filters.earnings",
+                )}
+              </Fact>
+              <Fact label={t("staff.adjust.change")}>
+                <Coins amount={delta} signed className="text-xl" />
+              </Fact>
+              <Fact label={t("staff.adjust.result")}>
+                {formatCoins(current)} →{" "}
+                <span className="font-black">{formatCoins(current + delta)}</span>
+              </Fact>
+              <Fact label={t("staff.adjust.reason")}>
+                <span className="whitespace-pre-wrap">{values.reason.trim()}</span>
+              </Fact>
+            </dl>
+          )}
+        </form.Form>
+      </Dialog>
+    </form.AppForm>
   );
 }

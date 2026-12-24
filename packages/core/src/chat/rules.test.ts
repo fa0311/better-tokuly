@@ -1,6 +1,12 @@
 import * as v from "valibot";
 import { describe, expect, it } from "vitest";
-import { GROUP_NAME_MAX, groupMembersRule, groupNameRule } from "./rules";
+import {
+  BOT_INSTRUCTIONS_MAX,
+  botInstructionsRule,
+  GROUP_NAME_MAX,
+  groupMembersRule,
+  groupNameRule,
+} from "./rules";
 
 const reason = (rule: v.GenericSchema, value: unknown) =>
   v.safeParse(rule, value).issues?.[0]?.message;
@@ -30,4 +36,13 @@ describe("the group rules", () => {
     expect(reason(groupMembersRule(3), [1, 2, 3, 4])).toBe("TOO_MANY_MEMBERS");
     expect(reason(groupMembersRule(0), [1])).toBe("TOO_MANY_MEMBERS");
   });
+});
+
+it("takes instructions for Tokuly Bot of up to 1000 characters, on several lines, or none", () => {
+  expect(v.parse(botInstructionsRule, "  短めに\n敬語なしで \n")).toBe("短めに\n敬語なしで");
+  expect(v.parse(botInstructionsRule, "  ")).toBe("");
+  expect(reason(botInstructionsRule, "あ".repeat(BOT_INSTRUCTIONS_MAX))).toBeUndefined();
+  expect(reason(botInstructionsRule, "あ".repeat(BOT_INSTRUCTIONS_MAX + 1))).toBe(
+    "BOT_INSTRUCTIONS_TOO_LONG",
+  );
 });

@@ -11,18 +11,19 @@ import {
   walletKeys,
   walletQueries,
 } from "@tokuly/core/wallet";
+import { ownLimitRule } from "@tokuly/core/wallet/rules";
 import type { TFunction } from "i18next";
 import { ChevronRight, ShieldCheck } from "lucide-react";
-import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
-import { FieldRow, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { SectionTitle } from "./parts";
@@ -153,33 +154,46 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   );
 }
 
+const digitsOnly = (text: string) => text.replace(/\D/g, "");
+
 /** One-tap amounts, any amount typed in, and (from 18) no limit at all. */
 function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation(["wallet", "common"]);
   const queryClient = useQueryClient();
-  const [typed, setTyped] = useState("");
   const save = useMutation({
     mutationFn: (limitYen: bigint | null) =>
       walletClient().setSpendingLimit({ limitYen: limitYen ?? undefined }),
     onSuccess: (response, limitYen) => {
       if (response.limit) queryClient.setQueryData(walletKeys.spendingLimit, response.limit);
-      setTyped("");
       toast.success(
         limitYen === null
           ? t("limit.cleared")
           : t("limit.saved", { amount: yen(limitYen, i18n.language) }),
       );
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
+  });
+  /** A limit chosen with one press. */
+  const choose = (limitYen: bigint | null) =>
+    save.mutate(limitYen, {
+      onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
+    });
+  const form = useAppForm({
+    defaultValues: { amount: "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await save.mutateAsync(BigInt(value.amount));
+        formApi.reset();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { SPENDING_LIMIT_INVALID: "amount", SPENDING_LIMIT_RESTRICTED: "amount" },
+          "wallet",
+        );
+      }
+    },
   });
 
-  const typedYen = /^\d{1,9}$/.test(typed) ? BigInt(typed) : null;
-  const problem =
-    typed === ""
-      ? null
-      : typedYen === null
-        ? "SPENDING_LIMIT_INVALID"
-        : ownLimitProblem(limit, typedYen);
   const canClear = limit.ownLimitYen !== undefined && ownLimitProblem(limit, null) === null;
 
   return (
@@ -201,43 +215,44 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               variant={limit.ownLimitYen === preset ? "primary" : "secondary"}
               size="sm"
               disabled={save.isPending}
-              onClick={() => save.mutate(preset)}
+              onClick={() => choose(preset)}
             >
               {yen(preset, i18n.language)}
             </Button>
           ))}
         </div>
-        <form
-          method="post"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (typedYen !== null && problem === null) save.mutate(typedYen);
-          }}
-        >
-          <FieldRow>
-            <TextField
-              className="flex-1"
-              label={t("limit.custom")}
-              inputMode="numeric"
-              value={typed}
-              onChange={(event) => setTyped(event.target.value.replace(/[^\d]/g, ""))}
-              error={problem ? reasonText(problem, { namespace: "wallet" }) : undefined}
-            />
-            <Button
-              type="submit"
-              disabled={typedYen === null || problem !== null}
-              loading={save.isPending}
-            >
-              {t("limit.save")}
-            </Button>
-          </FieldRow>
-        </form>
+        <form.AppForm>
+          <form.Form>
+            <FieldRow>
+              <form.AppField name="amount" validators={{ onChange: ownLimitRule(limit) }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="wallet"
+                    label={t("limit.custom")}
+                    live
+                    className="flex-1"
+                    inputMode="numeric"
+                    input={digitsOnly}
+                  />
+                )}
+              </form.AppField>
+
+              <form.Subscribe selector={(state) => state.values.amount === ""}>
+                {(off) => (
+                  <form.SubmitButton disabled={off || save.isPending}>
+                    {t("limit.save")}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </FieldRow>
+          </form.Form>
+        </form.AppForm>
         {canClear && (
           <Button
             variant="ghost"
             className="self-start"
             disabled={save.isPending}
-            onClick={() => save.mutate(null)}
+            onClick={() => choose(null)}
           >
             {t("limit.clear")}
           </Button>

@@ -353,6 +353,11 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('tool', tool, 'allowed_at', created_at)
                  FROM chat_bot_tool_consents WHERE user_id = $1 ORDER BY tool"
             ).await?,
+            // What they and others in their conversations ask of the bot there, where they had a part in it.
+            "bot_instructions": section(
+                "SELECT jsonb_build_object('conversation_id', conversation_id, 'text', text, 'updated_at', updated_at)
+                 FROM chat_bot_instructions WHERE author_ids @> ARRAY[$1] ORDER BY conversation_id"
+            ).await?,
             // Which of the user's messages Tokuly Bot took up, and its answer.
             "bot_replies": section(
                 "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at)

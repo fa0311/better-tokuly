@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
+import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
 import { BellRing, CalendarPlus, MapPin, MessageCircle, Send } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -9,7 +10,8 @@ import { nameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
@@ -37,18 +39,13 @@ export function FreeFriendSheet({
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const now = useNow();
-  const answer = useAnswerFree();
   const alerts = useFreeAlerts();
-  const [message, setMessage] = useState("");
   const [serverDraft, setServerDraft] = useState<PlanDraft | undefined>();
   // Kept while the sheet slides away, so its content does not vanish first.
   const [last, setLast] = useState(status);
   if (status && status !== last) {
     setLast(status);
-    if (status.user?.id !== last?.user?.id) {
-      setMessage("");
-      setServerDraft(undefined);
-    }
+    if (status.user?.id !== last?.user?.id) setServerDraft(undefined);
   }
   const shown = status ?? last;
   const user = shown?.user;
@@ -57,16 +54,6 @@ export function FreeFriendSheet({
   const answered = shown.answeredByMe;
   const canMessage = messageTo(user, shown.reach, "web") !== undefined;
   const alertOn = alerts.users.some((other) => other.id === user.id);
-  const send = () =>
-    answer.mutate(
-      { status: shown, message },
-      {
-        onSuccess: (response) => {
-          setServerDraft(response.planDraft);
-          toast.success(t("free.sent", { name: nameOf({ user }) }));
-        },
-      },
-    );
   const startPlan = () => {
     setPlanDraft(serverDraft ?? draft ?? draftFromFreeStatus(shown, now));
     onOpenChange(false);
@@ -99,33 +86,7 @@ export function FreeFriendSheet({
           </p>
         )}
 
-        <form
-          method="post"
-          className="flex items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            send();
-          }}
-        >
-          <TextField
-            className="min-w-0 flex-1"
-            aria-label={t("free.friend.message")}
-            placeholder={t("free.friend.messagePlaceholder")}
-            value={message}
-            maxLength={100}
-            onChange={(event) => setMessage(event.target.value)}
-          />
-          <Button
-            type="submit"
-            variant="lime"
-            className="h-12 shrink-0"
-            loading={answer.isPending}
-            icon={<Send className="size-4" />}
-            labels={[t("free.friend.again"), t("free.asobo")]}
-          >
-            {answered ? t("free.friend.again") : t("free.asobo")}
-          </Button>
-        </form>
+        <AnswerForm key={user.id} status={shown} onSent={setServerDraft} />
         {answered && (
           <p className="-mt-2 px-1 text-sm font-bold text-success">✓ {t("free.friend.answered")}</p>
         )}
@@ -162,5 +123,57 @@ export function FreeFriendSheet({
         />
       </div>
     </Dialog>
+  );
+}
+
+/** 「あそぼ！」 with a few words. */
+function AnswerForm({
+  status,
+  onSent,
+}: {
+  status: plans.FreeStatus;
+  /** Gets the plan the server prepared for the two. */
+  onSent(draft: PlanDraft | undefined): void;
+}) {
+  const { t } = useTranslation("plans");
+  const answer = useAnswerFree();
+  const form = useAppForm({
+    defaultValues: { message: "" },
+    onSubmit: ({ value }) =>
+      answer.mutateAsync({ status, message: value.message }).then(
+        (response) => {
+          onSent(response.planDraft);
+          toast.success(t("free.sent", { name: nameOf({ user: status.user }) }));
+        },
+        // Said in a toast by the answer itself.
+        () => undefined,
+      ),
+  });
+  return (
+    <form.AppForm>
+      <form.Form>
+        <FieldRow className="flex items-end gap-2">
+          <form.AppField name="message" validators={{ onChange: freeAnswerRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="plans"
+                aria-label={t("free.friend.message")}
+                placeholder={t("free.friend.messagePlaceholder")}
+                maxLength={FREE_ANSWER_MAX}
+              />
+            )}
+          </form.AppField>
+          <form.SubmitButton
+            variant="lime"
+            className="h-12 shrink-0"
+            icon={<Send className="size-4" />}
+            labels={[t("free.friend.again"), t("free.asobo")]}
+          >
+            {status.answeredByMe ? t("free.friend.again") : t("free.asobo")}
+          </form.SubmitButton>
+        </FieldRow>
+      </form.Form>
+    </form.AppForm>
   );
 }

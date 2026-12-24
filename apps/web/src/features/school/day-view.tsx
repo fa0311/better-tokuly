@@ -1,7 +1,7 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school, toMillis } from "@tokuly/api";
 import {
-  type ChangeDraft,
   changeDraftValid,
   changeKindKey,
   changeKinds,
@@ -16,12 +16,20 @@ import {
   refreshSchool,
   takesPlace,
 } from "@tokuly/core/school";
+import {
+  SCHOOL_MEMO_MAX,
+  SCHOOL_NAME_MAX,
+  schoolDateRule,
+  schoolLineRule,
+  schoolMemoRule,
+} from "@tokuly/core/school/rules";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
-import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -208,20 +216,27 @@ function ChangeDialog({
   const { t, i18n } = useTranslation("school");
   const queryClient = useQueryClient();
   const changes = day.classes.filter((item) => item.period === period && item.changeId);
-  const [draft, setDraft] = useState(() => newChangeDraft(day, period));
-  const update = (patch: Partial<ChangeDraft>) => setDraft({ ...draft, ...patch });
-  const { kind, subjectId, teacher, room, memo, toDate } = draft;
-  const toPeriod = String(draft.toPeriod);
-
+  const form = useAppForm({
+    defaultValues: newChangeDraft(day, period),
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await timetableClient().createTimetableChange(changeRequest(day, period, value));
+        done();
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { MOVE_TARGET_REQUIRED: "toDate", DATE_OUTSIDE_TERM: "toDate" },
+          "school",
+        );
+      }
+    },
+  });
+  const { kind, subjectId } = useStore(form.store, (state) => state.values);
   const done = () => {
     refreshSchool(queryClient, "timetable");
     onClose();
   };
-  const create = useMutation({
-    mutationFn: () => timetableClient().createTimetableChange(changeRequest(day, period, draft)),
-    onSuccess: done,
-    onError: toastError,
-  });
   const undo = useMutation({
     mutationFn: (changeId: string) => timetableClient().deleteTimetableChange({ changeId }),
     onSuccess: done,
@@ -232,26 +247,17 @@ function ChangeDialog({
     value,
     label: t(`change.${changeKindKey(value)}`),
   }));
-  const valid = changeDraftValid(draft, day.date, period);
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("change.title", { date: dayLabel(day.date, i18n.language), period })}
-      description={t("change.lead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {t("common:actions.cancel")}
-          </Button>
-          <Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate()}>
-            {t("change.save")}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("change.title", { date: dayLabel(day.date, i18n.language), period })}
+        description={t("change.lead")}
+        submitLabel={t("change.save")}
+        submitProps={{ disabled: kind === school.ChangeKind.EXTRA && !subjectId }}
+      >
         {changes.map((item) => (
           <div
             key={item.changeId}
@@ -276,7 +282,7 @@ function ChangeDialog({
             label={t("change.kind")}
             className="w-full"
             value={kind}
-            onChange={(next: school.ChangeKind) => update({ kind: next })}
+            onChange={(next: school.ChangeKind) => form.setFieldValue("kind", next)}
             options={kinds}
           />
         )}
@@ -284,23 +290,44 @@ function ChangeDialog({
           <p className="px-1 text-sm text-ink-soft">{t("change.cancelledHint")}</p>
         )}
         {kind === school.ChangeKind.MOVED && (
-          <div className="grid grid-cols-2 gap-3">
-            <TextField
-              label={t("change.toDate")}
-              type="date"
-              value={toDate}
-              onChange={(event) => update({ toDate: event.target.value })}
-            />
-            <SelectField
-              label={t("change.toPeriod")}
-              value={toPeriod}
-              onChange={(value) => update({ toPeriod: Number(value) })}
-              options={day.periods.map((item) => ({
-                value: String(item.number),
-                label: t("day.period", { period: item.number }),
-              }))}
-            />
-          </div>
+          <FieldRow className="grid grid-cols-2 gap-3">
+            <form.AppField
+              name="toDate"
+              validators={{
+                onChangeListenTo: ["toPeriod"],
+                onChange: ({ value, fieldApi }) =>
+                  reasonOf(schoolDateRule(), value) ??
+                  (changeDraftValid(
+                    { ...fieldApi.form.state.values, toDate: value },
+                    day.date,
+                    period,
+                  )
+                    ? undefined
+                    : "MOVE_TARGET_REQUIRED"),
+              }}
+            >
+              {(field) => (
+                <field.TextField namespace="school" label={t("change.toDate")} type="date" />
+              )}
+            </form.AppField>
+            <form.AppField name="toPeriod">
+              {(field) => (
+                <field.Control>
+                  {(value: number, change) => (
+                    <SelectField
+                      label={t("change.toPeriod")}
+                      value={String(value)}
+                      onChange={(next) => change(Number(next))}
+                      options={day.periods.map((item) => ({
+                        value: String(item.number),
+                        label: t("day.period", { period: item.number }),
+                      }))}
+                    />
+                  )}
+                </field.Control>
+              )}
+            </form.AppField>
+          </FieldRow>
         )}
         {(kind === school.ChangeKind.REPLACED || kind === school.ChangeKind.EXTRA) && (
           <>
@@ -311,31 +338,40 @@ function ChangeDialog({
                   : t("subjects.one")
               }
               value={subjectId}
-              onChange={(value) => update({ subjectId: value })}
+              onChange={(value) => form.setFieldValue("subjectId", value)}
             />
-            <div className="grid grid-cols-2 gap-3">
-              <TextField
-                label={t("subjects.teacher")}
-                value={teacher}
-                maxLength={40}
-                onChange={(event) => update({ teacher: event.target.value })}
-              />
-              <TextField
-                label={t("subjects.room")}
-                value={room}
-                maxLength={40}
-                onChange={(event) => update({ room: event.target.value })}
-              />
-            </div>
+            <FieldRow className="grid grid-cols-2 gap-3">
+              <form.AppField name="teacher" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.teacher")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
+              <form.AppField name="room" validators={{ onChange: schoolLineRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="school"
+                    label={t("subjects.room")}
+                    maxLength={SCHOOL_NAME_MAX}
+                  />
+                )}
+              </form.AppField>
+            </FieldRow>
           </>
         )}
-        <TextField
-          label={t("timetable.memo")}
-          value={memo}
-          maxLength={200}
-          onChange={(event) => update({ memo: event.target.value })}
-        />
-      </div>
-    </Dialog>
+        <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="school"
+              label={t("timetable.memo")}
+              maxLength={SCHOOL_MEMO_MAX}
+            />
+          )}
+        </form.AppField>
+      </FormDialog>
+    </form.AppForm>
   );
 }

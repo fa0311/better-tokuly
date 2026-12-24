@@ -18,7 +18,7 @@ use uuid::Uuid;
 const ANSWER: &str = "やっほー！なんでも聞いてね✨";
 
 #[derive(Clone, Default)]
-struct Stub {
+pub(crate) struct Stub {
     prompts: Arc<Mutex<Vec<serde_json::Value>>>,
 }
 
@@ -37,16 +37,16 @@ impl Stub {
     }
 
     /// The first user turn of the last request: the conversation and the question.
-    fn last_prompt(&self) -> String {
+    pub(crate) fn last_prompt(&self) -> String {
         text_of(&self.last_body()["messages"][0]["content"])
     }
 
     /// The system prompt of the last request.
-    fn last_system(&self) -> String {
+    pub(crate) fn last_system(&self) -> String {
         text_of(&self.last_body()["system"])
     }
 
-    fn last_body(&self) -> serde_json::Value {
+    pub(crate) fn last_body(&self) -> serde_json::Value {
         self.prompts.lock().unwrap().last().cloned().expect("the stub received a request")
     }
 }
@@ -115,7 +115,7 @@ async fn declining_completions(
     }))
 }
 
-async fn start_with_stub(change: impl FnOnce(&mut ChatConfig)) -> (Ctx, Stub) {
+pub(crate) async fn start_with_stub(change: impl FnOnce(&mut ChatConfig)) -> (Ctx, Stub) {
     let stub = Stub::default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind stub");
     let address = listener.local_addr().unwrap();
@@ -142,7 +142,7 @@ async fn settings_of(ctx: &Ctx, user: &TestUser) -> AssistSettings {
 }
 
 /// Agrees, as the clients ask, to the bot sending what `user` asks it where it would go now.
-async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
+pub(crate) async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
     let request = SetBotEnabledRequest {
         enabled: true,
         agreed_recipient: settings_of(ctx, user).await.recipient,
@@ -156,7 +156,7 @@ async fn agree(ctx: &Ctx, user: &TestUser) -> AssistSettings {
 }
 
 /// The bot's conversation with `user`, who agreed to where it sends it.
-async fn open_bot(ctx: &Ctx, user: &TestUser) -> Conversation {
+pub(crate) async fn open_bot(ctx: &Ctx, user: &TestUser) -> Conversation {
     agree(ctx, user).await;
     open_bot_unasked(ctx, user).await
 }
@@ -175,7 +175,7 @@ async fn set_bot_enabled(ctx: &Ctx, user: &TestUser, enabled: bool) -> AssistSet
     response.settings.into_option().unwrap()
 }
 
-async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
+pub(crate) async fn consent(ctx: &Ctx, user: &TestUser, allow: bool) {
     let _: SetAiMessageConsentResponse = ctx
         .call(
             "Assist",
@@ -197,12 +197,12 @@ async fn make_minor(ctx: &Ctx, user: &TestUser) {
         .unwrap();
 }
 
-async fn bot_id(ctx: &Ctx, user: &TestUser) -> Uuid {
+pub(crate) async fn bot_id(ctx: &Ctx, user: &TestUser) -> Uuid {
     settings_of(ctx, user).await.bot.as_option().expect("the bot is available").id.parse().unwrap()
 }
 
 /// Sends a text and has the bot (maybe) answer it, as the job would.
-async fn ask(ctx: &Ctx, sender: &TestUser, conversation_id: &str, text: &str) -> Message {
+pub(crate) async fn ask(ctx: &Ctx, sender: &TestUser, conversation_id: &str, text: &str) -> Message {
     let message = ctx.text(sender, conversation_id, text).await;
     ctx.chat.answer_as_bot(message.id.parse().unwrap()).await.unwrap();
     message
@@ -218,7 +218,7 @@ async fn answers(ctx: &Ctx, viewer: &TestUser, conversation_id: &str, bot: Uuid)
         .collect()
 }
 
-async fn add_members(
+pub(crate) async fn add_members(
     ctx: &Ctx,
     user: &TestUser,
     conversation_id: &str,
@@ -719,13 +719,20 @@ async fn a_block_silences_the_bot() {
     assert_eq!(add_members(&ctx, &hanako, &group.id, &[bot]).await.unwrap_err(), "BOT_BLOCKED");
 }
 
+/// What the stand-in asks every tool with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, schemars::JsonSchema)]
+struct Days {
+    /// How many days.
+    days: u8,
+}
+
 /// A tool as the bridge gives it: the same things for whoever asks.
 struct FakeLookup {
     leave: BotTool,
     name: &'static str,
     list: &'static str,
     things: Vec<Thing>,
-    asked_with: Mutex<Vec<serde_json::Value>>,
+    asked_with: Mutex<Vec<Days>>,
 }
 
 impl FakeLookup {
@@ -736,6 +743,8 @@ impl FakeLookup {
 
 #[async_trait::async_trait]
 impl BotLookup for FakeLookup {
+    type Arguments = Days;
+
     fn leave(&self) -> BotTool {
         self.leave
     }
@@ -748,8 +757,8 @@ impl BotLookup for FakeLookup {
         "for a test"
     }
 
-    async fn look_up(&self, _: Uuid, arguments: &serde_json::Value) -> tokuly_core::prelude::AppResult<Found> {
-        self.asked_with.lock().unwrap().push(arguments.clone());
+    async fn look_up(&self, _: Uuid, arguments: Days) -> tokuly_core::prelude::AppResult<Found> {
+        self.asked_with.lock().unwrap().push(arguments);
         Ok(Found { list: self.list, things: self.things.clone(), ..Found::default() })
     }
 }
@@ -786,7 +795,7 @@ async fn set_tool(ctx: &Ctx, user: &TestUser, tool: BotTool, allowed: bool) -> A
 }
 
 /// Whether the last request offered the model a tool.
-fn offered_tools(stub: &Stub) -> bool {
+pub(crate) fn offered_tools(stub: &Stub) -> bool {
     stub.last_body()["tools"].as_array().is_some_and(|tools| !tools.is_empty())
 }
 
@@ -919,7 +928,9 @@ async fn what_a_friend_shows_the_asker_goes_to_the_ai_with_the_friends_yes_only(
 
     set_tool(&ctx, &taro, BotTool::BOT_TOOL_TIMETABLE, true).await;
     ask(&ctx, &taro, &direct.id, "LOOK friend_timetables 1限なに？").await;
-    assert_eq!(*friends.asked_with.lock().unwrap(), [serde_json::json!({ "days": 2 })]);
+    assert_eq!(*friends.asked_with.lock().unwrap(), [Days { days: 2 }]);
+    let schema = &stub.last_body()["tools"][0]["input_schema"];
+    assert_eq!(schema["properties"]["days"]["description"], "How many days.", "the model is told what it may ask with");
     let sent = stub.last_body().to_string();
     assert!(sent.contains("はな") && sent.contains("数学"));
     assert!(
@@ -989,7 +1000,7 @@ async fn a_refusal_in_a_chat_completion_is_never_posted_as_the_bots_answer() {
 }
 
 /// Whether `user` is asked, in this conversation, if an AI may read their messages.
-async fn is_asked(ctx: &Ctx, user: &TestUser, conversation_id: &str) -> bool {
+pub(crate) async fn is_asked(ctx: &Ctx, user: &TestUser, conversation_id: &str) -> bool {
     let request = GetConversationRequest { conversation_id: conversation_id.to_owned(), ..Default::default() };
     let response: GetConversationResponse = ctx.call("Conversation", "GetConversation", user, &request).await.unwrap();
     response.conversation.viewer.ask_ai_message_use

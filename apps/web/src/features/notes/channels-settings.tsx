@@ -1,5 +1,7 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { errorReason, type notes } from "@tokuly/api";
+import type { notes } from "@tokuly/api";
+import { requiredRule } from "@tokuly/core/text-rules";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -7,7 +9,8 @@ import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { profileClient } from "#/lib/api";
@@ -53,12 +56,16 @@ export function ChannelManageDialog({
   );
 }
 
+/** What the server says against the person typed, under the field. */
+const HANDLE_REFUSALS = {
+  USER_NOT_FOUND: "handle",
+} as const;
+
 function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft(): void }) {
   const { t } = useTranslation("channels");
   const me = useMe();
   const queryClient = useQueryClient();
   const moderators = useChannelModerators(channel.id);
-  const [handle, setHandle] = useState("");
   const [leaving, setLeaving] = useState(false);
   const reload = () =>
     Promise.all([
@@ -67,26 +74,25 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
       queryClient.invalidateQueries({ queryKey: channelKeys.lists }),
     ]);
 
-  const add = useMutation({
-    mutationFn: async () => {
-      const value = handle.trim().replace(/^@/, "");
-      const user = (await profileClient().getProfile({ by: { case: "handle", value } })).profile
-        ?.user;
-      if (!user) throw new Error(t("manage.userNotFound"));
-      await channelClient().addChannelModerator({ channelId: channel.id, userId: user.id });
+  const form = useAppForm({
+    defaultValues: { handle: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const by = { case: "handle", value: value.handle.trim().replace(/^@/, "") } as const;
+      try {
+        const { profile } = await profileClient().getProfile({ by });
+        await channelClient().addChannelModerator({
+          channelId: channel.id,
+          userId: profile!.user!.id,
+        });
+        formApi.reset();
+        toast.success(t("manage.added"));
+        void reload();
+      } catch (error) {
+        showRefusal(formApi, error, HANDLE_REFUSALS, "channels");
+      }
     },
-    onSuccess: () => {
-      setHandle("");
-      toast.success(t("manage.added"));
-      void reload();
-    },
-    onError: (error) =>
-      toast.error(
-        ["USER_NOT_FOUND", "PROFILE_NOT_FOUND"].includes(errorReason(error) ?? "")
-          ? t("manage.userNotFound")
-          : errorMessage(error, { namespace: "channels" }),
-      ),
   });
+  const typed = useStore(form.store, (state) => state.values.handle.trim() !== "");
   const remove = useMutation({
     mutationFn: (userId: string) =>
       channelClient().removeChannelModerator({ channelId: channel.id, userId }),
@@ -104,30 +110,28 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
     <div className="flex flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("manage.moderatorsLead")}</p>
       {channel.isOwner && (
-        <form
-          method="post"
-          className="flex items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (handle.trim()) add.mutate();
-          }}
-        >
-          <TextField
-            className="flex-1"
-            label={t("manage.addLabel")}
-            placeholder={t("manage.addPlaceholder")}
-            value={handle}
-            onChange={(event) => setHandle(event.target.value)}
-          />
-          <Button
-            type="submit"
-            icon={<UserPlus className="size-4" />}
-            loading={add.isPending}
-            disabled={!handle.trim()}
-          >
-            {t("manage.add")}
-          </Button>
-        </form>
+        <form.AppForm>
+          <form.Form>
+            <FieldRow className="flex items-end gap-2">
+              <form.AppField
+                name="handle"
+                validators={{ onChange: requiredRule("USER_NOT_FOUND") }}
+              >
+                {(field) => (
+                  <field.TextField
+                    className="flex-1"
+                    namespace="channels"
+                    label={t("manage.addLabel")}
+                    placeholder={t("manage.addPlaceholder")}
+                  />
+                )}
+              </form.AppField>
+              <form.SubmitButton icon={<UserPlus className="size-4" />} disabled={!typed}>
+                {t("manage.add")}
+              </form.SubmitButton>
+            </FieldRow>
+          </form.Form>
+        </form.AppForm>
       )}
       {moderators.isPending ? (
         <Skeleton className="h-14 rounded-2xl" />

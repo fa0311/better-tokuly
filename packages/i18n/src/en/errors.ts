@@ -226,6 +226,11 @@ export default {
   AI_REFUSED: "The AI couldn't help with this text",
   AI_TURNED_OFF: "AI assist is off. Turn it on in settings",
   BOT_BLOCKED: "You blocked Tokuly Bot. Unblock it to talk to it",
+  BOT_INSTRUCTIONS_CHANGED: "Somebody changed them first. Open them again to see what they say now",
+  BOT_INSTRUCTIONS_NEED_CONSENT:
+    'To write instructions for the bot in a group, first say yes to "AI may use my messages and more"',
+  BOT_INSTRUCTIONS_TOO_LONG: "Instructions can be up to 1000 characters",
+  BOT_NOT_IN_CONVERSATION: "Tokuly Bot isn't in this chat",
   BOT_TURNED_OFF: "Tokuly Bot is off. Turn it on in the AI assist settings",
   BOT_TOOL_INVALID: "That tool isn't available",
   AI_UNAVAILABLE: "The AI can't answer right now. Try again in a moment",

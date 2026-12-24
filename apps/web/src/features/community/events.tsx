@@ -1,14 +1,28 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useStore } from "@tanstack/react-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { community, media } from "@tokuly/api";
 import {
   communityKeys,
   type EventDraft,
-  eventDraftReady,
   eventFields,
   imageUrl,
   placesLeft,
+  THREAD_TITLE_LENGTH,
 } from "@tokuly/core/community";
+import {
+  communityTitleRule,
+  EVENT_ADDRESS_MAX,
+  EVENT_CAPACITY_MAX,
+  EVENT_DESCRIPTION_MAX,
+  EVENT_PLACE_MAX,
+  eventAddressRule,
+  eventCapacityRule,
+  eventDescriptionRule,
+  eventPlaceRule,
+  eventTimesProblem,
+  eventUrlRule,
+} from "@tokuly/core/community/rules";
 import { minuteClock } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { MapPin, Video } from "lucide-react";
@@ -18,8 +32,8 @@ import { onDemand } from "#/components/on-demand";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
@@ -30,7 +44,6 @@ import { noteMade } from "#/features/engagement/next-step";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
 import { useMakeHere } from "./community-actions";
@@ -201,6 +214,27 @@ export function EventsTab({ community: c }: { community: community.Community }) 
 
 const clock = (minute: number) => minuteClock(minute);
 
+interface EventForm extends EventDraft {
+  /** Where its pin is, while it has one (`pinning`). */
+  pin?: LatLng;
+  pinning: boolean;
+  /** `null`: taken off; not there: as it was. */
+  cover?: { assetId: string; preview: string } | null;
+}
+
+const pinOf = (place: community.EventPlace | undefined): LatLng | undefined =>
+  place?.location && { lat: place.location.lat, lng: place.location.lng };
+
+/** Where the server's word about an event goes. */
+const EVENT_FIELDS = {
+  TITLE_INVALID: "title",
+  TIME_INVALID: "date",
+  PLACE_INVALID: "placeName",
+  URL_INVALID: "onlineUrl",
+  CAPACITY_INVALID: "capacity",
+  DESCRIPTION_TOO_LONG: "description",
+} as const;
+
 /** Creating or editing an event. Dates and times are on the account's clock. */
 export function EventFormDialog({
   community: c,
@@ -224,207 +258,260 @@ export function EventFormDialog({
     ? zonedTime(Number(event.endsAt.seconds) * 1000, zone)
     : undefined;
 
-  const [title, setTitle] = useState(event?.title ?? "");
-  const [description, setDescription] = useState(event?.description ?? "");
-  const [date, setDate] = useState(initialStart.date);
-  const [time, setTime] = useState(clock(initialStart.minute));
-  const [endDate, setEndDate] = useState(initialEnd?.date ?? "");
-  const [endTime, setEndTime] = useState(initialEnd ? clock(initialEnd.minute) : "");
-  const [online, setOnline] = useState(event?.online ?? false);
-  const [onlineUrl, setOnlineUrl] = useState(event?.onlineUrl ?? "");
-  const [placeName, setPlaceName] = useState(event?.place?.name ?? "");
-  const [address, setAddress] = useState(event?.place?.address ?? "");
-  const [pin, setPin] = useState<LatLng | undefined>(
-    event?.place?.location
-      ? { lat: event.place.location.lat, lng: event.place.location.lng }
-      : undefined,
-  );
-  const [pinning, setPinning] = useState(Boolean(event?.place?.location));
-  const [picked, setPicked] = useState<EventDraft["picked"]>(event?.place);
+  const form = useAppForm({
+    defaultValues: {
+      title: event?.title ?? "",
+      description: event?.description ?? "",
+      date: initialStart.date,
+      time: clock(initialStart.minute),
+      endDate: initialEnd?.date ?? "",
+      endTime: initialEnd ? clock(initialEnd.minute) : "",
+      online: event?.online ?? false,
+      onlineUrl: event?.onlineUrl ?? "",
+      placeName: event?.place?.name ?? "",
+      address: event?.place?.address ?? "",
+      picked: event?.place && {
+        name: event.place.name,
+        placeId: event.place.placeId,
+        location: pinOf(event.place),
+      },
+      pin: pinOf(event?.place),
+      pinning: Boolean(event?.place?.location),
+      capacity: event?.capacity ? String(event.capacity) : "",
+    } as EventForm,
+    onSubmit: async ({ value, formApi }) => {
+      const { pin, pinning, cover, picked, ...typed } = value;
+      const fields = eventFields(
+        // The place is where its pin is: moved, or taken off, it is a spot of its own.
+        { ...typed, picked: picked && pinning && same(pin, picked.location) ? picked : undefined },
+        zone,
+      );
+      const shared = {
+        ...fields,
+        place: fields.place && { ...fields.place, location: pinning ? pin : undefined },
+      };
+      try {
+        const { event: saved } = event
+          ? await eventClient().updateEvent({
+              eventId: event.id,
+              ...shared,
+              online: value.online ? true : undefined,
+              coverAssetId: cover === undefined ? undefined : (cover?.assetId ?? ""),
+            })
+          : await eventClient().createEvent({
+              communityId: c.id,
+              ...shared,
+              online: value.online,
+              coverAssetId: cover?.assetId ?? "",
+            });
+        if (saved) queryClient.setQueryData(communityKeys.event(saved.id), saved);
+        void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
+        void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
+        onClose();
+        if (event) return void toast.success(t("saved"));
+        if (!saved) return;
+        noteMade(saved.id);
+        void navigate({
+          to: "/g/$handle/events/$eventId",
+          params: { handle: c.handle, eventId: saved.id },
+        });
+      } catch (error) {
+        showRefusal(formApi, error, EVENT_FIELDS, NS);
+      }
+    },
+  });
   const [picking, setPicking] = useState(false);
-  const [capacity, setCapacity] = useState(event?.capacity ? String(event.capacity) : "");
-  const [cover, setCover] = useState<{ assetId: string; preview: string } | null | undefined>();
+  const cover = useStore(form.store, (state) => state.values.cover);
   const picture = usePictureUpload({
     purpose: media.AssetPurpose.COMMUNITY_BANNER,
     namespace: NS,
   });
   const file = useAddMedia({ rules: COVER, onAdd: ([picked]) => void pickCover(picked) });
-
-  const draft: EventDraft = {
-    title,
-    description,
-    date,
-    time,
-    endDate,
-    endTime,
-    online,
-    onlineUrl,
-    placeName,
-    address,
-    // The place is where its pin is: moved, or taken off, it is a spot of its own.
-    picked: picked && pinning && same(pin, picked.location) ? picked : undefined,
-    capacity,
-  };
-  const ready = eventDraftReady(draft, zone) && !picture.busy;
-
   const pickCover = async (picked: File) => {
     const sent = await picture.send(picked);
-    if (sent) setCover({ assetId: sent.asset.id, preview: sent.url });
+    if (sent) form.setFieldValue("cover", { assetId: sent.asset.id, preview: sent.url });
   };
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const fields = eventFields(draft, zone);
-      const shared = {
-        ...fields,
-        place: fields.place && { ...fields.place, location: pinning ? pin : undefined },
-      };
-      if (event) {
-        const response = await eventClient().updateEvent({
-          eventId: event.id,
-          ...shared,
-          online: online ? true : undefined,
-          coverAssetId: cover === undefined ? undefined : (cover?.assetId ?? ""),
-        });
-        return response.event;
-      }
-      const response = await eventClient().createEvent({
-        communityId: c.id,
-        ...shared,
-        online,
-        coverAssetId: cover?.assetId ?? "",
-      });
-      return response.event;
-    },
-    onSuccess: (saved) => {
-      if (saved) queryClient.setQueryData(communityKeys.event(saved.id), saved);
-      void queryClient.invalidateQueries({ queryKey: communityKeys.eventLists(c.id) });
-      void queryClient.invalidateQueries({ queryKey: communityKeys.myEvents });
-      onClose();
-      if (event) return void toast.success(t("saved"));
-      if (!saved) return;
-      noteMade(saved.id);
-      void navigate({
-        to: "/g/$handle/events/$eventId",
-        params: { handle: c.handle, eventId: saved.id },
-      });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
-  });
 
   const coverUrl =
     picture.sending ??
     (cover === null ? undefined : (cover?.preview ?? imageUrl(event?.cover, 320)));
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => !next && onClose()}
-      title={event ? t("event.form.editTitle") : t("event.form.title")}
-      footer={
-        <Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate()}>
-          {event ? t("save") : t("event.create")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={t("event.form.name")}
-          value={title}
-          maxLength={100}
-          placeholder={t("event.form.namePlaceholder")}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        <div className="grid grid-cols-2 gap-3">
-          <TextField
-            label={t("event.form.date")}
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-          <TextField
-            label={t("event.form.time")}
-            type="time"
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-          />
-          <TextField
-            label={t("event.form.endDate")}
-            type="date"
-            value={endDate}
-            min={date}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-          <TextField
-            label={t("event.form.endTime")}
-            type="time"
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
-          />
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(next) => !next && onClose()}
+        title={event ? t("event.form.editTitle") : t("event.form.title")}
+        submitLabel={event ? t("save") : t("event.create")}
+        submitProps={{ disabled: picture.busy }}
+        cancelLabel={false}
+      >
+        <form.AppField name="title" validators={{ onChange: communityTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("event.form.name")}
+              maxLength={THREAD_TITLE_LENGTH}
+              placeholder={t("event.form.namePlaceholder")}
+            />
+          )}
+        </form.AppField>
+
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+          <form.AppField
+            name="date"
+            validators={{
+              onChangeListenTo: ["time"],
+              onChange: ({ fieldApi }) =>
+                eventTimesProblem(fieldApi.form.state.values, zone) === "start"
+                  ? "TIME_INVALID"
+                  : undefined,
+            }}
+          >
+            {(field) => <field.TextField namespace={NS} label={t("event.form.date")} type="date" />}
+          </form.AppField>
+          <form.AppField name="time">
+            {(field) => <field.TextField namespace={NS} label={t("event.form.time")} type="time" />}
+          </form.AppField>
+
+          <form.Subscribe selector={(state) => state.values.date}>
+            {(date) => (
+              <form.AppField
+                name="endDate"
+                validators={{
+                  onChangeListenTo: ["date", "time", "endTime"],
+                  onChange: ({ fieldApi }) =>
+                    eventTimesProblem(fieldApi.form.state.values, zone) === "end"
+                      ? "TIME_INVALID"
+                      : undefined,
+                }}
+              >
+                {(field) => (
+                  <field.TextField
+                    namespace={NS}
+                    label={t("event.form.endDate")}
+                    type="date"
+                    min={date}
+                  />
+                )}
+              </form.AppField>
+            )}
+          </form.Subscribe>
+          <form.AppField name="endTime">
+            {(field) => (
+              <field.TextField namespace={NS} label={t("event.form.endTime")} type="time" />
+            )}
+          </form.AppField>
         </div>
         <p className="-mt-2 px-1 text-xs text-ink-faint">{t("event.form.endHint")}</p>
-        <SwitchRow
-          label={t("event.form.online")}
-          hint={t("event.form.onlineHint")}
-          checked={online}
-          onChange={setOnline}
-        />
-        {online ? (
-          <TextField
-            label={t("event.form.url")}
-            type="url"
-            inputMode="url"
-            value={onlineUrl}
-            placeholder="https://"
-            onChange={(e) => setOnlineUrl(e.target.value)}
-          />
-        ) : (
-          <>
-            <TextField
-              label={t("event.form.place")}
-              value={placeName}
-              maxLength={100}
-              placeholder={t("event.form.placePlaceholder")}
-              onChange={(e) => setPlaceName(e.target.value)}
+        <form.AppField name="online">
+          {(field) => (
+            <field.Control>
+              {(value: boolean, change) => (
+                <SwitchRow
+                  label={t("event.form.online")}
+                  hint={t("event.form.onlineHint")}
+                  checked={value}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+
+        <form.Subscribe selector={(state) => [state.values.online, state.values.pinning]}>
+          {([online, pinning]) =>
+            online ? (
+              <form.AppField name="onlineUrl" validators={{ onChange: eventUrlRule }}>
+                {(field) => (
+                  <field.TextField
+                    namespace="community"
+                    label={t("event.form.url")}
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://"
+                  />
+                )}
+              </form.AppField>
+            ) : (
+              <>
+                <form.AppField name="placeName" validators={{ onChange: eventPlaceRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace="community"
+                      label={t("event.form.place")}
+                      maxLength={EVENT_PLACE_MAX}
+                      placeholder={t("event.form.placePlaceholder")}
+                    />
+                  )}
+                </form.AppField>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="-mt-2 self-start"
+                  icon={<MapPin className="size-4" />}
+                  onClick={() => setPicking(true)}
+                >
+                  {t("event.form.pickPlace")}
+                </Button>
+                <form.AppField name="address" validators={{ onChange: eventAddressRule }}>
+                  {(field) => (
+                    <field.TextField
+                      namespace="community"
+                      label={t("event.form.address")}
+                      maxLength={EVENT_ADDRESS_MAX}
+                    />
+                  )}
+                </form.AppField>
+                <form.AppField name="pinning">
+                  {(field) => (
+                    <field.Control>
+                      {(value: boolean, change) => (
+                        <SwitchRow label={t("event.form.pin")} checked={value} onChange={change} />
+                      )}
+                    </field.Control>
+                  )}
+                </form.AppField>
+
+                {pinning && (
+                  <Suspense fallback={<Skeleton className="h-56" />}>
+                    <form.AppField name="pin">
+                      {(field) => (
+                        <field.Control>
+                          {(value: LatLng | undefined, change) => (
+                            <PlacePicker value={value} onChange={change} />
+                          )}
+                        </field.Control>
+                      )}
+                    </form.AppField>
+                  </Suspense>
+                )}
+              </>
+            )
+          }
+        </form.Subscribe>
+        <form.AppField name="capacity" validators={{ onChange: eventCapacityRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="community"
+              label={t("event.form.capacity")}
+              hint={t("event.form.capacityHint")}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={EVENT_CAPACITY_MAX}
             />
-            <Button
-              variant="secondary"
-              size="sm"
-              className="-mt-2 self-start"
-              icon={<MapPin className="size-4" />}
-              onClick={() => setPicking(true)}
-            >
-              {t("event.form.pickPlace")}
-            </Button>
-            <TextField
-              label={t("event.form.address")}
-              value={address}
-              maxLength={200}
-              onChange={(e) => setAddress(e.target.value)}
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: eventDescriptionRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="community"
+              label={t("event.form.description")}
+              maxLength={EVENT_DESCRIPTION_MAX}
             />
-            <SwitchRow label={t("event.form.pin")} checked={pinning} onChange={setPinning} />
-            {pinning && (
-              <Suspense fallback={<Skeleton className="h-56" />}>
-                <PlacePicker value={pin} onChange={setPin} />
-              </Suspense>
-            )}
-          </>
-        )}
-        <TextField
-          label={t("event.form.capacity")}
-          hint={t("event.form.capacityHint")}
-          type="number"
-          inputMode="numeric"
-          min={0}
-          max={100000}
-          value={capacity}
-          onChange={(e) => setCapacity(e.target.value)}
-        />
-        <TextArea
-          label={t("event.form.description")}
-          value={description}
-          maxLength={3000}
-          onChange={(e) => setDescription(e.target.value)}
-        />
+          )}
+        </form.AppField>
         <div>
           <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("event.form.cover")}</p>
           {/* The box is there from the start: nothing moves when a cover is picked. */}
@@ -442,28 +529,28 @@ export function EventFormDialog({
               {coverUrl ? t("art.change") : t("art.choose")}
             </Button>
             {coverUrl && !picture.busy && (
-              <Button variant="ghost" size="sm" onClick={() => setCover(null)}>
+              <Button variant="ghost" size="sm" onClick={() => form.setFieldValue("cover", null)}>
                 {t("art.remove")}
               </Button>
             )}
           </div>
         </div>
-      </div>
+      </FormDialog>
       {picking && (
         <Suspense fallback={null}>
           <PickPlaceDialog
             onClose={() => setPicking(false)}
             onPick={(place) => {
-              setPlaceName(place.name);
-              setAddress(place.address);
-              setPicked(place);
-              setPin(place.location);
-              setPinning(Boolean(place.location));
+              form.setFieldValue("placeName", place.name);
+              form.setFieldValue("address", place.address);
+              form.setFieldValue("picked", place);
+              form.setFieldValue("pin", place.location);
+              form.setFieldValue("pinning", Boolean(place.location));
             }}
           />
         </Suspense>
       )}
-    </Dialog>
+    </form.AppForm>
   );
 }
 

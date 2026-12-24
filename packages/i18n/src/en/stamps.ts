@@ -318,7 +318,6 @@ export default {
     rejectBody: "The creator sees this reason as written",
     reason: "Reason",
     reasonPlaceholder: "e.g. Some stamps are too close to someone else's work",
-    reasonRequired: "Please give a reason",
     history: "Earlier decisions",
     decisions: {
       approved: "Approved",

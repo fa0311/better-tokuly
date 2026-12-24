@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
+import { HIGHLIGHT_TITLE_MAX, highlightTitleRule } from "@tokuly/core/notes/rules";
 import { Check, GripVertical, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Skeleton } from "#/components/ui/page";
@@ -21,7 +23,6 @@ import { useMe } from "#/stores/session";
 import { storyClient, storyCover, storyKeys, useArchivedStories, useHighlights } from "./api";
 import { openStoryViewer } from "./viewer-store";
 
-const TITLE_MAX = 30;
 /** A highlight holds at most this many stories. */
 const MAX_STORIES = 100;
 
@@ -173,7 +174,6 @@ export function HighlightEditor({
   const { t, i18n } = useTranslation("stories");
   const queryClient = useQueryClient();
   const archive = useArchivedStories("");
-  const [title, setTitle] = useState(highlight?.title ?? "");
   /** The stories of the highlight, in playing order. `undefined` until an existing highlight's stories arrived. */
   const [picked, setPicked] = useState<string[] | undefined>(
     highlight ? undefined : (initialStoryIds ?? []),
@@ -188,121 +188,126 @@ export function HighlightEditor({
   const selected = picked ?? [];
   const stories = archive.data?.pages.flatMap((page) => page.stories) ?? [];
 
-  const save = useMutation({
-    mutationFn: async () => {
-      const request = { title: title.trim(), storyIds: selected };
-      if (highlight) await storyClient().updateHighlight({ highlightId: highlight.id, ...request });
-      else await storyClient().createHighlight(request);
+  const form = useAppForm({
+    defaultValues: { title: highlight?.title ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      const request = { title: value.title.trim(), storyIds: selected };
+      try {
+        if (highlight)
+          await storyClient().updateHighlight({ highlightId: highlight.id, ...request });
+        else await storyClient().createHighlight(request);
+        await refreshHighlights(queryClient);
+        toast.success(highlight ? t("highlights.saved") : t("highlights.created"));
+        onSaved?.();
+        onClose();
+      } catch (error) {
+        showRefusal(formApi, error, { TITLE_INVALID: "title" }, "stories");
+      }
     },
-    onSuccess: async () => {
-      await refreshHighlights(queryClient);
-      toast.success(highlight ? t("highlights.saved") : t("highlights.created"));
-      onSaved?.();
-      onClose();
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "stories" })),
   });
 
   const toggle = (storyId: string) => {
     if (selected.includes(storyId)) setPicked(selected.filter((id) => id !== storyId));
     else if (selected.length < MAX_STORIES) setPicked([...selected, storyId]);
   };
-  const titleLength = charCount(title.trim());
-  const valid = titleLength >= 1 && titleLength <= TITLE_MAX && selected.length > 0;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && !save.isPending && onClose()}
-      title={highlight ? t("highlights.editTitle") : t("highlights.createTitle")}
-      description={t("highlights.lead")}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
-            {t("highlights.cancel")}
-          </Button>
-          <Button disabled={!valid} loading={save.isPending} onClick={() => save.mutate()}>
-            {highlight ? t("highlights.save") : t("highlights.create")}
-          </Button>
-        </>
-      }
-    >
-      <TextField
-        label={t("highlights.name")}
-        value={title}
-        maxLength={TITLE_MAX * 2}
-        placeholder={t("highlights.namePlaceholder")}
-        onChange={(event) => setTitle(event.target.value)}
-        error={
-          titleLength > TITLE_MAX ? t("highlights.nameTooLong", { count: TITLE_MAX }) : undefined
-        }
-      />
-      <p className="mt-4 mb-1.5 px-1 text-sm font-bold text-ink-soft">
-        {t("highlights.pick", { count: selected.length })}
-      </p>
-      {archive.isPending || (highlight && picked === undefined) ? (
-        <div className="grid grid-cols-3 gap-2">
-          <Skeleton className="aspect-[3/4]" />
-          <Skeleton className="aspect-[3/4]" />
-          <Skeleton className="aspect-[3/4]" />
-        </div>
-      ) : stories.length === 0 ? (
-        <Nothing of="highlightStories" />
-      ) : (
-        <>
-          <ul className="grid grid-cols-3 gap-2" data-testid="highlight-stories">
-            {stories.map((story) => {
-              const order = selected.indexOf(story.id);
-              return (
-                <li key={story.id}>
-                  {/* biome-ignore lint/a11y/useSemanticElements: a picture tile that is ticked as a whole and shows its place in the order, not a bare checkbox. */}
-                  <button
-                    type="button"
-                    role="checkbox"
-                    aria-checked={order >= 0}
-                    aria-label={
-                      story.title ||
-                      new Date(Number(story.createdAt?.seconds ?? 0n) * 1000).toLocaleDateString(
-                        i18n.language,
-                      )
-                    }
-                    onClick={() => toggle(story.id)}
-                    className={cn(
-                      "relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border-2 bg-surface-3",
-                      order >= 0 ? "border-ink shadow-pop-sm" : "border-line",
-                    )}
-                  >
-                    <img
-                      src={pictureUrl(storyCover(story), 160)}
-                      alt=""
-                      loading="lazy"
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={highlight ? t("highlights.editTitle") : t("highlights.createTitle")}
+        description={t("highlights.lead")}
+        cancelLabel={t("highlights.cancel")}
+        submitLabel={highlight ? t("highlights.save") : t("highlights.create")}
+        submitProps={{ disabled: selected.length === 0 }}
+        formClassName=""
+      >
+        <form.AppField
+          name="title"
+          validators={{
+            onChange: ({ value }) =>
+              charCount(value.trim()) > HIGHLIGHT_TITLE_MAX
+                ? t("highlights.nameTooLong", { count: HIGHLIGHT_TITLE_MAX })
+                : reasonOf(highlightTitleRule, value),
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              namespace="stories"
+              label={t("highlights.name")}
+              maxLength={HIGHLIGHT_TITLE_MAX * 2}
+              placeholder={t("highlights.namePlaceholder")}
+            />
+          )}
+        </form.AppField>
+        <p className="mt-4 mb-1.5 px-1 text-sm font-bold text-ink-soft">
+          {t("highlights.pick", { count: selected.length })}
+        </p>
+        {archive.isPending || (highlight && picked === undefined) ? (
+          <div className="grid grid-cols-3 gap-2">
+            <Skeleton className="aspect-[3/4]" />
+            <Skeleton className="aspect-[3/4]" />
+            <Skeleton className="aspect-[3/4]" />
+          </div>
+        ) : stories.length === 0 ? (
+          <Nothing of="highlightStories" />
+        ) : (
+          <>
+            <ul className="grid grid-cols-3 gap-2" data-testid="highlight-stories">
+              {stories.map((story) => {
+                const order = selected.indexOf(story.id);
+                return (
+                  <li key={story.id}>
+                    {/* biome-ignore lint/a11y/useSemanticElements: a picture tile that is ticked as a whole and shows its place in the order, not a bare checkbox. */}
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={order >= 0}
+                      aria-label={
+                        story.title ||
+                        new Date(Number(story.createdAt?.seconds ?? 0n) * 1000).toLocaleDateString(
+                          i18n.language,
+                        )
+                      }
+                      onClick={() => toggle(story.id)}
                       className={cn(
-                        "size-full object-cover transition-opacity",
-                        order < 0 && "opacity-70",
-                      )}
-                    />
-                    <span
-                      className={cn(
-                        "absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full border-2 border-ink text-xs font-black",
-                        order >= 0 ? "bg-lime text-[#17122b]" : "bg-surface/80",
+                        "relative block aspect-[3/4] w-full overflow-hidden rounded-2xl border-2 bg-surface-3",
+                        order >= 0 ? "border-ink shadow-pop-sm" : "border-line",
                       )}
                     >
-                      {order >= 0 ? order + 1 : ""}
-                    </span>
-                    {story.title && (
-                      <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-0.5 text-left text-[11px] font-bold text-white">
-                        {story.title}
+                      <img
+                        src={pictureUrl(storyCover(story), 160)}
+                        alt=""
+                        loading="lazy"
+                        className={cn(
+                          "size-full object-cover transition-opacity",
+                          order < 0 && "opacity-70",
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          "absolute top-1.5 right-1.5 grid size-6 place-items-center rounded-full border-2 border-ink text-xs font-black",
+                          order >= 0 ? "bg-lime text-[#17122b]" : "bg-surface/80",
+                        )}
+                      >
+                        {order >= 0 ? order + 1 : ""}
                       </span>
-                    )}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-          <LoadMore query={archive} />
-        </>
-      )}
-    </Dialog>
+                      {story.title && (
+                        <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-0.5 text-left text-[11px] font-bold text-white">
+                          {story.title}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <LoadMore query={archive} />
+          </>
+        )}
+      </FormDialog>
+    </form.AppForm>
   );
 }
 

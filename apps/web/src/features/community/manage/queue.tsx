@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { community, errorReason } from "@tokuly/api";
+import { community } from "@tokuly/api";
 import { can, communityKeys, reviewedPost } from "@tokuly/core/community";
 import { Eye, History } from "lucide-react";
 import { useState } from "react";
@@ -77,12 +77,6 @@ function QueueItem({
           : t("manage.queue.removed"),
       );
     },
-    onError: (error) =>
-      toast.error(
-        errorReason(error) === "CONFLICT_OF_INTEREST"
-          ? t("manage.queue.ownPost")
-          : errorMessage(error, { namespace: NS }),
-      ),
   });
   if (!post) return null;
   return (
@@ -148,7 +142,12 @@ function QueueItem({
           variant="lime"
           size="sm"
           disabled={review.isPending}
-          onClick={() => review.mutate({ decision: community.ReviewDecision.RESTORE, reason: "" })}
+          onClick={() =>
+            review.mutate(
+              { decision: community.ReviewDecision.RESTORE, reason: "" },
+              { onError: (error) => toast.error(errorMessage(error, { namespace: NS })) },
+            )
+          }
         >
           {t("manage.queue.restore")}
         </Button>
@@ -159,8 +158,9 @@ function QueueItem({
         title={t("manage.queue.removeTitle")}
         description={t("manage.queue.removeBody")}
         confirmLabel={t("manage.queue.remove")}
-        loading={review.isPending}
-        onConfirm={(reason) => review.mutate({ decision: community.ReviewDecision.REMOVE, reason })}
+        onConfirm={(reason) =>
+          review.mutateAsync({ decision: community.ReviewDecision.REMOVE, reason })
+        }
       />
       <RevealAuthorDialog post={revealing ? ref : undefined} onClose={() => setRevealing(false)} />
       <ContentHistoryDialog content={history ? ref : undefined} onClose={() => setHistory(false)} />

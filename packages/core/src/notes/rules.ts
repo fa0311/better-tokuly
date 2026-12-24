@@ -1,6 +1,10 @@
 import { type common, notes } from "@tokuly/api";
 import * as v from "valibot";
 import { protoMaxItems } from "../proto-rules";
+import { cleanLine, cleanText, textRule } from "../text-rules";
+import { CHANNEL_DESCRIPTION_MAX, CHANNEL_NAME_MAX } from "./channels";
+import { LIST_LIMITS } from "./lists";
+import { NOTE_MAX_CHARS } from "./text";
 
 /**
  * The antenna form: what it holds, and its rules as it checks them before saving: the
@@ -139,3 +143,80 @@ export const ANTENNA_FIELD_OF_REASON = {
   INVALID_USERS: "users",
   LIST_NOT_FOUND: "listId",
 } as const;
+
+// ── Channels, clips and lists (`channels.rs`, `clips.rs`, `lists.rs`): a name on one line, a description ──
+
+export const CLIP_NAME_MAX = 50;
+export const CLIP_DESCRIPTION_MAX = 500;
+
+const nameRule = (max: number) =>
+  textRule({ max, reason: "INVALID_NAME", required: true, stored: cleanLine, count: "fits" });
+const descriptionRule = (max: number) =>
+  textRule({ max, reason: "DESCRIPTION_TOO_LONG", stored: cleanText, count: "fits" });
+
+export const channelNameRule = nameRule(CHANNEL_NAME_MAX);
+export const channelDescriptionRule = descriptionRule(CHANNEL_DESCRIPTION_MAX);
+export const clipNameRule = nameRule(CLIP_NAME_MAX);
+export const clipDescriptionRule = descriptionRule(CLIP_DESCRIPTION_MAX);
+export const listNameRule = nameRule(LIST_LIMITS.name);
+export const listDescriptionRule = descriptionRule(LIST_LIMITS.description);
+
+/** Which field a refusal of the server belongs under, in the forms of these three. */
+export const NAMED_FIELD_OF_REASON = {
+  INVALID_NAME: "name",
+  DESCRIPTION_TOO_LONG: "description",
+} as const;
+
+// ── A note that is edited (`content.rs`) ──
+
+export const WARNING_MAX = 100;
+
+export const noteTextRule = textRule({
+  max: NOTE_MAX_CHARS,
+  reason: "NOTE_TOO_LONG",
+  stored: cleanText,
+  count: "fits",
+});
+export const warningTextRule = textRule({
+  max: WARNING_MAX,
+  reason: "CW_TOO_LONG",
+  stored: cleanLine,
+  count: "fits",
+});
+
+// ── Muted words (`mutes.rs`) ──
+
+export const MUTED_WORD_MAX = 100;
+
+/** A word to mute; whether a pattern can be read is for the server, whose expressions are its own. */
+export const mutedWordRule = textRule({
+  max: MUTED_WORD_MAX,
+  reason: "INVALID_MUTED_WORD",
+  required: true,
+  stored: cleanText,
+  count: "fits",
+});
+
+// ── Highlights of stories (`highlights.rs`) ──
+
+export const HIGHLIGHT_TITLE_MAX = 30;
+
+export const highlightTitleRule = textRule({
+  max: HIGHLIGHT_TITLE_MAX,
+  reason: "TITLE_INVALID",
+  required: true,
+  stored: cleanLine,
+  count: "fits",
+});
+
+// ── Stories (`stories.rs`) ──
+
+export const STORY_TITLE_MAX = 140;
+export const STORY_CAPTION_MAX = 200;
+
+export const storyTitleRule = textRule({
+  max: STORY_TITLE_MAX,
+  reason: "TITLE_TOO_LONG",
+  stored: cleanLine,
+  count: "fits",
+});

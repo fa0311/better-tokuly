@@ -51,7 +51,9 @@ async function post(
   account: Account,
   body: Record<string, unknown>,
 ): Promise<NoteJson> {
-  return (await rpc<{ note: NoteJson }>(request, `${NOTES}/CreateNote`, body, account)).note;
+  // Public unless the test says otherwise: a new account's notes go to its followers.
+  const note = { visibility: "VISIBILITY_PUBLIC", ...body };
+  return (await rpc<{ note: NoteJson }>(request, `${NOTES}/CreateNote`, note, account)).note;
 }
 
 /** A friend of `me` who has agreed to the rules. */

@@ -1,18 +1,25 @@
 //! Tokuly Studio: the web front end in `../src`, in a window of the system's
 //! webview. The shell adds what a page cannot do on its own: opening the
-//! browser (to approve the sign-in) and keeping the refresh token in the OS
-//! keychain.
+//! browser (to approve the sign-in), keeping the refresh token in the OS
+//! keychain, showing the system's notifications and giving the chat a window
+//! of its own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod keychain;
+mod windows;
 
 /// The shell's plugins and commands, on any runtime (the tests use the mock one).
 fn shell<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder.plugin(tauri_plugin_opener::init()).invoke_handler(tauri::generate_handler![
-        keychain::read_refresh_token,
-        keychain::keep_refresh_token,
-        keychain::forget_refresh_token
-    ])
+    builder
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .setup(|app| Ok(windows::open_main(app.handle())?))
+        .on_window_event(windows::on_event)
+        .invoke_handler(tauri::generate_handler![
+            keychain::read_refresh_token,
+            keychain::keep_refresh_token,
+            keychain::forget_refresh_token
+        ])
 }
 
 fn main() {
@@ -26,7 +33,8 @@ static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
-    use super::{SERIAL, shell};
+    use super::{SERIAL, shell, windows};
+    use tauri::Manager as _;
     use tauri::ipc::{CallbackFn, InvokeBody};
     use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
     use tauri::webview::InvokeRequest;
@@ -73,14 +81,35 @@ mod tests {
     fn only_the_main_window_reaches_the_keychain() {
         let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
-        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
-        let other = tauri::WebviewWindowBuilder::new(&app, "other", Default::default()).build().unwrap();
+        windows::open_main(app.handle()).unwrap();
+        let main = app.get_webview_window(windows::MAIN).unwrap();
+        let other = tauri::WebviewWindowBuilder::new(&app, windows::CHAT, Default::default()).build().unwrap();
         // Not an origin: the command itself refuses, before the keychain is asked.
         let args = serde_json::json!({ "server": "file:///etc/passwd" });
         assert_eq!(invoke(&main, "read_refresh_token", args.clone()), Err("not a server origin".into()));
         for cmd in ["read_refresh_token", "keep_refresh_token", "forget_refresh_token"] {
             let refused = invoke(&other, cmd, args.clone()).unwrap_err();
             assert!(refused.to_string().contains("not allowed"), "{cmd}: {refused}");
+        }
+    }
+
+    /// The main window may show notifications, and nothing else of what the plugin can do.
+    #[test]
+    fn only_the_main_window_notifies() {
+        let _serial = SERIAL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
+        windows::open_main(app.handle()).unwrap();
+        let main = app.get_webview_window(windows::MAIN).unwrap();
+        let other = tauri::WebviewWindowBuilder::new(&app, windows::CHAT, Default::default()).build().unwrap();
+        let ask = |window, cmd: &str| invoke(window, &format!("plugin:notification|{cmd}"), serde_json::json!({}));
+        for cmd in ["is_permission_granted", "request_permission"] {
+            assert_eq!(ask(&main, cmd), Ok(()), "{cmd}");
+        }
+        // Allowed, and refused only for having nothing to show.
+        assert!(!ask(&main, "notify").unwrap_err().to_string().contains("not allowed"));
+        assert!(ask(&main, "register_action_types").unwrap_err().to_string().contains("not allowed"));
+        for cmd in ["is_permission_granted", "request_permission", "notify"] {
+            assert!(ask(&other, cmd).unwrap_err().to_string().contains("not allowed"), "{cmd}");
         }
     }
 
@@ -101,7 +130,8 @@ mod tests {
         unsafe { std::env::set_var("PATH", &bin) };
 
         let app = shell(mock_builder()).build(tauri::generate_context!()).unwrap();
-        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        windows::open_main(app.handle()).unwrap();
+        let window = app.get_webview_window(windows::MAIN).unwrap();
 
         for url in ["https://tokuly.example/device?code=ABCD-2345", "http://localhost:3000/device?code=ABCD-2345"] {
             assert!(open_url(&window, url).is_ok(), "{url} should open");

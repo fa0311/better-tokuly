@@ -1,17 +1,16 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { miniAppKeys } from "@tokuly/core/miniapps";
-import { useState } from "react";
 import { toast } from "sonner";
 import { handleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
-import { TextArea } from "#/components/ui/field";
+import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useStaffAccess } from "#/features/admin";
+import { REVIEW_NOTE_MAX, reviewNoteRule } from "#/features/dev/rules";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -69,25 +68,30 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const me = useMe();
-  const [note, setNote] = useState("");
   const draft = review.draft;
   const owner = review.app?.owner;
   const own = owner?.id === me?.user?.id;
-  const decide = useMutation({
-    mutationFn: (approve: boolean) =>
-      reviewClient().reviewMiniApp({
-        appId: review.appId,
-        revision: review.revision,
-        approve,
-        note: note.trim(),
-      }),
-    onSuccess: (_, approve) => {
-      toast.success(approve ? t("review.approved") : t("review.rejected"));
-      void queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
-    },
-    onError: (error) => {
-      toast.error(errorMessage(error, { namespace: NS }));
-      void queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
+  const form = useAppForm({
+    defaultValues: { note: "", decision: "approve" as "approve" | "decline" },
+    onSubmit: async ({ value, formApi }) => {
+      const approve = value.decision === "approve";
+      try {
+        await reviewClient().reviewMiniApp({
+          appId: review.appId,
+          revision: review.revision,
+          approve,
+          note: value.note.trim(),
+        });
+        toast.success(t(approve ? "review.approved" : "review.rejected"));
+      } catch (error) {
+        showRefusal(
+          formApi,
+          error,
+          { REVIEW_NOTE_REQUIRED: "note", REVIEW_NOTE_TOO_LONG: "note" },
+          NS,
+        );
+      }
+      await queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
     },
   });
   const mark = useMutation({
@@ -157,32 +161,37 @@ function ReviewCard({ review }: { review: dev.MiniAppReview }) {
           {t("review.own")}
         </p>
       ) : (
-        <>
-          <TextArea
-            label={t("review.note")}
-            hint={t("review.noteHint")}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            maxLength={500}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              loading={decide.isPending && decide.variables === true}
-              disabled={decide.isPending}
-              onClick={() => decide.mutate(true)}
-            >
-              {t("review.approve")}
-            </Button>
-            <Button
-              variant="secondary"
-              loading={decide.isPending && decide.variables === false}
-              disabled={decide.isPending || note.trim().length === 0}
-              onClick={() => decide.mutate(false)}
-            >
-              {t("review.reject")}
-            </Button>
-          </div>
-        </>
+        <form.AppForm>
+          <form.Form className="flex flex-col gap-3">
+            <form.AppField name="note" validators={{ onChange: reviewNoteRule }}>
+              {(field) => (
+                <field.TextArea
+                  namespace={NS}
+                  label={t("review.note")}
+                  hint={t("review.noteHint")}
+                  maxLength={REVIEW_NOTE_MAX}
+                />
+              )}
+            </form.AppField>
+            <div className="flex flex-wrap gap-2">
+              <form.SubmitButton name="decision" value="approve">
+                {t("review.approve")}
+              </form.SubmitButton>
+              <form.Subscribe selector={(state) => state.values.note.trim() === ""}>
+                {(empty) => (
+                  <form.SubmitButton
+                    name="decision"
+                    value="decline"
+                    variant="secondary"
+                    disabled={empty}
+                  >
+                    {t("review.reject")}
+                  </form.SubmitButton>
+                )}
+              </form.Subscribe>
+            </div>
+          </form.Form>
+        </form.AppForm>
       )}
     </Card>
   );

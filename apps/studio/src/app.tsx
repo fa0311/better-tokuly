@@ -7,10 +7,14 @@ import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { ChatWindowProvider } from "#/features/chat/chat-window";
 import { followOwnStreams } from "#/features/chat/room";
+import { Rooms } from "#/features/chat/rooms";
 import { ClipDialog } from "#/features/clips/clip-dialog";
 import { ClipsView } from "#/features/clips/clips-view";
 import { ModerationView } from "#/features/moderation/moderation-view";
+import { followNotices } from "#/features/notices/notices";
+import { NoticesButton } from "#/features/notices/notices-button";
 import { OverlaysView } from "#/features/overlays/overlays-view";
 import { ServerScreen } from "#/features/server/server-screen";
 import { SignInScreen } from "#/features/session/sign-in-screen";
@@ -39,7 +43,11 @@ function OnServer() {
     ) : (
       <SignInScreen onChangeServer={() => setChangingServer(true)} />
     );
-  return <Studio name={session.me.user?.displayName ?? ""} />;
+  return (
+    <ChatWindowProvider>
+      <Studio name={session.me.user?.displayName ?? ""} />
+    </ChatWindowProvider>
+  );
 }
 
 function Studio({ name }: { name: string }) {
@@ -57,6 +65,7 @@ function Studio({ name }: { name: string }) {
 
   useEffect(() => {
     const offOwn = followOwnStreams(queryClient, setClipId);
+    const offNotices = followNotices();
     // Lists and stream pages read before the user's stream was in place may lack a push.
     const offWelcome = rereadOnWelcome(queryClient, realtime, [
       liveKeys.lists,
@@ -66,6 +75,7 @@ function Studio({ name }: { name: string }) {
     realtime.start();
     return () => {
       offOwn();
+      offNotices();
       offWelcome();
       realtime.stop();
     };
@@ -125,8 +135,10 @@ function Studio({ name }: { name: string }) {
           </select>
         )}
         <span className="min-w-0 flex-1 truncate text-right text-sm font-bold text-ink-soft">
-          {t("account.signedInAs", { name })}
+          {/* A narrow window has no room to say it in. */}
+          <span className="max-xl:hidden">{t("account.signedInAs", { name })}</span>
         </span>
+        <NoticesButton />
         <Button
           variant="ghost"
           size="sm"
@@ -137,7 +149,7 @@ function Studio({ name }: { name: string }) {
             window.location.reload();
           }}
         >
-          {t("account.signOut")}
+          <span className="max-xl:sr-only">{t("account.signOut")}</span>
         </Button>
       </header>
       {view === "moderation" ? (
@@ -196,6 +208,10 @@ function Studio({ name }: { name: string }) {
           />
         </div>
       )}
+      <Rooms
+        channelIds={list.flatMap((candidate) => candidate.summary?.id ?? [])}
+        streamId={streamId}
+      />
       <ClipDialog clipId={clipId} onClose={() => setClipId("")} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { fromDate, isNotFound, plans, toDate } from "@tokuly/api";
@@ -9,6 +10,17 @@ import {
   slotText,
   takesAnswers,
 } from "@tokuly/core/plans";
+import {
+  ANSWER_COMMENT_MAX,
+  answerCommentRule,
+  PLACE_NAME_MAX,
+  POLL_DESCRIPTION_MAX,
+  POLL_TITLE_MAX,
+  placeNameRule,
+  pollDeadlineRule,
+  pollDescriptionRule,
+  pollTitleRule,
+} from "@tokuly/core/plans/rules";
 import {
   BellRing,
   Crown,
@@ -33,8 +45,9 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
-import { TextArea, TextField } from "#/components/ui/field";
+import { FieldRow } from "#/components/ui/field";
+import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -489,39 +502,38 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
       .filter((slot) => slot.myAnswer !== plans.PollAnswer.UNSPECIFIED)
       .map((slot) => [slot.id, slot.myAnswer]),
   );
-  const [edited, setEdited] = useState<Record<string, plans.PollAnswer> | null>(null);
-  const [comment, setComment] = useState<string | null>(null);
-  const answers = edited ?? saved;
-  const text = comment ?? mine?.comment ?? "";
-  const changed = edited !== null || comment !== null;
-
-  const send = useMutation({
-    mutationFn: () =>
-      answerPoll(
-        queryClient,
-        poll,
-        pollClient().answerPoll({
-          pollId: poll.id,
-          // A candidate removed meanwhile is not answered.
-          answers: poll.slots.flatMap((slot) =>
-            answers[slot.id] ? [{ slotId: slot.id, answer: answers[slot.id]! }] : [],
-          ),
-          comment: text.trim(),
-        }),
-      ),
-    onSuccess: () => {
-      setEdited(null);
-      setComment(null);
-      toast.success(t("poll.answerSaved"));
+  const form = useAppForm({
+    defaultValues: { answers: saved, comment: mine?.comment ?? "" },
+    onSubmit: async ({ value, formApi }) => {
+      try {
+        await answerPoll(
+          queryClient,
+          poll,
+          pollClient().answerPoll({
+            pollId: poll.id,
+            // A candidate removed meanwhile is not answered.
+            answers: poll.slots.flatMap((slot) =>
+              value.answers[slot.id] ? [{ slotId: slot.id, answer: value.answers[slot.id]! }] : [],
+            ),
+            comment: value.comment.trim(),
+          }),
+        );
+        // From here on it follows what is stored again.
+        formApi.reset(value, { keepDefaultValues: true });
+        toast.success(t("poll.answerSaved"));
+      } catch (error) {
+        showRefusal(formApi, error, { COMMENT_TOO_LONG: "comment" }, "plans");
+      }
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
   });
+  const answers = useStore(form.store, (state) => state.values.answers);
+  const changed = useStore(form.store, (state) => state.isTouched);
 
   const pick = (slotId: string, answer: plans.PollAnswer | undefined) => {
     const next = { ...answers };
     if (answer === undefined) delete next[slotId];
     else next[slotId] = answer;
-    setEdited(next);
+    form.setFieldValue("answers", next);
   };
   const answeredAll = poll.slots.every((slot) => answers[slot.id]);
 
@@ -534,7 +546,8 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
               variant="ghost"
               size="sm"
               onClick={() =>
-                setEdited(
+                form.setFieldValue(
+                  "answers",
                   Object.fromEntries(poll.slots.map((slot) => [slot.id, plans.PollAnswer.YES])),
                 )
               }
@@ -606,27 +619,26 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
         })}
       </ul>
       {open ? (
-        <div className="mt-3 flex flex-col gap-3">
-          <TextField
-            aria-label={t("poll.comment")}
-            placeholder={t("poll.commentPlaceholder")}
-            value={text}
-            maxLength={140}
-            onChange={(event) => setComment(event.target.value)}
-          />
-          <Button
-            size="lg"
-            block
-            loading={send.isPending}
-            disabled={!changed && poll.answeredByMe}
-            onClick={() => send.mutate()}
-          >
-            {poll.answeredByMe ? t("poll.updateAnswer") : t("poll.sendAnswer")}
-          </Button>
-          {!answeredAll && changed && (
-            <p className="px-1 text-xs font-bold text-ink-faint">{t("poll.partial")}</p>
-          )}
-        </div>
+        <form.AppForm>
+          <form.Form className="mt-3 flex flex-col gap-3">
+            <form.AppField name="comment" validators={{ onChange: answerCommentRule }}>
+              {(field) => (
+                <field.TextField
+                  namespace="plans"
+                  aria-label={t("poll.comment")}
+                  placeholder={t("poll.commentPlaceholder")}
+                  maxLength={ANSWER_COMMENT_MAX}
+                />
+              )}
+            </form.AppField>
+            <form.SubmitButton size="lg" block disabled={!changed && poll.answeredByMe}>
+              {poll.answeredByMe ? t("poll.updateAnswer") : t("poll.sendAnswer")}
+            </form.SubmitButton>
+            {!answeredAll && changed && (
+              <p className="px-1 text-xs font-bold text-ink-faint">{t("poll.partial")}</p>
+            )}
+          </form.Form>
+        </form.AppForm>
       ) : (
         <p className="mt-3 px-1 text-sm font-bold text-ink-soft">
           {poll.status === plans.PollStatus.FINALIZED
@@ -774,57 +786,50 @@ function FinalizeDialog({
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [slotId, setSlotId] = useState("");
-  const [emoji, setEmoji] = useState("");
-  const [place, setPlace] = useState("");
+  const form = useAppForm({
+    defaultValues: { slotId: "", emoji: "", place: "" },
+    onSubmit: async ({ value, formApi }) => {
+      const place = value.place.trim();
+      try {
+        const { plan } = await answerPoll(
+          queryClient,
+          poll,
+          pollClient().finalizePoll({
+            pollId: poll.id,
+            slotId: value.slotId || poll.bestSlotId,
+            emoji: value.emoji,
+            place: place ? { name: place } : undefined,
+            description: "",
+          }),
+        );
+        // The plan it became is new: nothing reads it yet.
+        rememberPlan(queryClient, plan);
+        onOpenChange(false);
+        toast.success(t("poll.finalized"));
+        if (plan) void navigate({ to: "/plans/$planId", params: { planId: plan.id } });
+      } catch (error) {
+        showRefusal(formApi, error, { PLACE_INVALID: "place" }, "plans");
+      }
+    },
+  });
+  const { slotId, emoji } = useStore(form.store, (state) => state.values);
   const chosen = slotId || poll.bestSlotId;
 
-  const finalize = useMutation({
-    mutationFn: () =>
-      answerPoll(
-        queryClient,
-        poll,
-        pollClient().finalizePoll({
-          pollId: poll.id,
-          slotId: chosen,
-          emoji,
-          place: place.trim() ? { name: place.trim() } : undefined,
-          description: "",
-        }),
-      ),
-    onSuccess: (response) => {
-      // The plan it became is new: nothing reads it yet.
-      rememberPlan(queryClient, response.plan);
-      onOpenChange(false);
-      toast.success(t("poll.finalized"));
-      if (response.plan)
-        void navigate({ to: "/plans/$planId", params: { planId: response.plan.id } });
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
-  });
-
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("poll.finalizeTitle")}
-      description={t("poll.finalizeLead")}
-      footer={
-        <Button
-          variant="lime"
-          loading={finalize.isPending}
-          disabled={!chosen}
-          onClick={() => finalize.mutate()}
-        >
-          {t("poll.finalizeConfirm")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("poll.finalizeTitle")}
+        description={t("poll.finalizeLead")}
+        cancelLabel={false}
+        submitLabel={t("poll.finalizeConfirm")}
+        submitProps={{ disabled: !chosen }}
+      >
         <ChoiceGroup
           label={t("poll.finalizeSlot")}
           value={chosen || undefined}
-          onChange={setSlotId}
+          onChange={(slot) => form.setFieldValue("slotId", slot)}
           className="flex flex-col gap-1.5"
         >
           {poll.slots.map((slot) => (
@@ -848,9 +853,9 @@ function FinalizeDialog({
             </Choice>
           ))}
         </ChoiceGroup>
-        <div className="flex items-end gap-3">
+        <FieldRow className="flex items-end gap-3">
           <EmojiPicker
-            onPick={setEmoji}
+            onPick={(picked) => form.setFieldValue("emoji", picked)}
             trigger={
               <button
                 type="button"
@@ -861,19 +866,30 @@ function FinalizeDialog({
               </button>
             }
           />
-          <TextField
-            className="min-w-0 flex-1"
-            label={t("plan.form.place")}
-            placeholder={t("plan.form.placePlaceholder")}
-            value={place}
-            maxLength={80}
-            onChange={(event) => setPlace(event.target.value)}
-          />
-        </div>
-      </div>
-    </Dialog>
+          <form.AppField name="place" validators={{ onChange: placeNameRule }}>
+            {(field) => (
+              <field.TextField
+                className="min-w-0 flex-1"
+                namespace="plans"
+                label={t("plan.form.place")}
+                placeholder={t("plan.form.placePlaceholder")}
+                maxLength={PLACE_NAME_MAX}
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
+      </FormDialog>
+    </form.AppForm>
   );
 }
+
+/** Which field a refusal of an edited poll belongs under. */
+const EDIT_REFUSALS = {
+  TITLE_REQUIRED: "title",
+  TITLE_TOO_LONG: "title",
+  DESCRIPTION_TOO_LONG: "description",
+  DEADLINE_INVALID: "deadline",
+} as const;
 
 /** The creator's changes to an open poll: texts, deadline, the link, and the candidates. */
 function EditPollDialog({
@@ -891,94 +907,107 @@ function EditPollDialog({
     const date = toDate(poll.deadline);
     return date ? toDateTimeInput(date) : "";
   };
-  const [title, setTitle] = useState(poll.title);
-  const [description, setDescription] = useState(poll.description);
-  const [openToFriends, setOpenToFriends] = useState(poll.openToFriends);
-  const [deadline, setDeadline] = useState(deadlineInput);
-  const [addDays, setAddDays] = useState<string[]>([]);
-  const [removeIds, setRemoveIds] = useState<string[]>([]);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setTitle(poll.title);
-      setDescription(poll.description);
-      setOpenToFriends(poll.openToFriends);
-      setDeadline(deadlineInput());
-      setAddDays([]);
-      setRemoveIds([]);
-    }
-  }
   // New whole days can be added here; candidates with a time keep the times they were created with.
   const dayPoll = poll.slots.every((slot) => slot.start.case === "date");
-
-  // The deadline field is read on the account's clock.
-  const deadlineAt = deadline ? fromDateTimeInput(deadline) : null;
-  const save = useMutation({
-    mutationFn: () =>
-      answerPoll(
-        queryClient,
-        poll,
-        pollClient().updatePoll({
-          pollId: poll.id,
-          title: title.trim(),
-          description: description.trim(),
-          openToFriends,
-          deadline: deadlineAt ? fromDate(deadlineAt) : undefined,
-          clearDeadline: !deadline,
-          addSlots: buildSlots(addDays, null, planTimeZone()),
-          removeSlotIds: removeIds,
-        }),
-      ),
-    onSuccess: () => {
-      onOpenChange(false);
-      toast.success(t("poll.saved"));
+  const form = useAppForm({
+    defaultValues: {
+      title: poll.title,
+      description: poll.description,
+      openToFriends: poll.openToFriends,
+      deadline: deadlineInput(),
+      addDays: [] as string[],
+      removeIds: [] as string[],
     },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "plans" })),
+    onSubmit: async ({ value, formApi }) => {
+      // The deadline field is read on the account's clock.
+      const deadline = value.deadline ? fromDateTimeInput(value.deadline) : null;
+      try {
+        await answerPoll(
+          queryClient,
+          poll,
+          pollClient().updatePoll({
+            pollId: poll.id,
+            title: value.title.trim(),
+            description: value.description.trim(),
+            openToFriends: value.openToFriends,
+            deadline: deadline ? fromDate(deadline) : undefined,
+            clearDeadline: !value.deadline,
+            addSlots: buildSlots(value.addDays, null, planTimeZone()),
+            removeSlotIds: value.removeIds,
+          }),
+        );
+        onOpenChange(false);
+        toast.success(t("poll.saved"));
+      } catch (error) {
+        showRefusal(formApi, error, EDIT_REFUSALS, "plans");
+      }
+    },
   });
+  const { addDays, removeIds } = useStore(form.store, (state) => state.values);
+  const setRemoveIds = (ids: string[]) => form.setFieldValue("removeIds", ids);
   const remaining = poll.slots.length - removeIds.length + addDays.length;
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("poll.editTitle")}
-      footer={
-        <Button
-          loading={save.isPending}
-          disabled={!title.trim() || remaining < 1}
-          onClick={() => save.mutate()}
+    <form.AppForm>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title={t("poll.editTitle")}
+        cancelLabel={false}
+        submitLabel={t("plan.save")}
+        submitProps={{ disabled: remaining < 1 }}
+      >
+        <form.AppField name="title" validators={{ onChange: pollTitleRule }}>
+          {(field) => (
+            <field.TextField
+              namespace="plans"
+              label={t("poll.form.title")}
+              maxLength={POLL_TITLE_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="description" validators={{ onChange: pollDescriptionRule }}>
+          {(field) => (
+            <field.TextArea
+              namespace="plans"
+              label={t("poll.form.description")}
+              maxLength={POLL_DESCRIPTION_MAX}
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="deadline"
+          validators={{
+            onChange: ({ value }) =>
+              reasonOf(
+                pollDeadlineRule(Date.now()),
+                value ? fromDateTimeInput(value)?.getTime() : undefined,
+              ),
+          }}
         >
-          {t("plan.save")}
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <TextField
-          label={t("poll.form.title")}
-          value={title}
-          maxLength={80}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-        <TextArea
-          label={t("poll.form.description")}
-          value={description}
-          maxLength={1000}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-        <TextField
-          type="datetime-local"
-          label={t("poll.form.deadline")}
-          hint={t("poll.form.deadlineHint")}
-          value={deadline}
-          onChange={(event) => setDeadline(event.target.value)}
-        />
-        <SwitchRow
-          label={t("poll.form.openToFriends")}
-          hint={t("poll.form.openToFriendsHint")}
-          checked={openToFriends}
-          onChange={setOpenToFriends}
-        />
+          {(field) => (
+            <field.TextField
+              type="datetime-local"
+              namespace="plans"
+              label={t("poll.form.deadline")}
+              hint={t("poll.form.deadlineHint")}
+            />
+          )}
+        </form.AppField>
+        <form.AppField name="openToFriends">
+          {(field) => (
+            <field.Control>
+              {(checked: boolean, change) => (
+                <SwitchRow
+                  label={t("poll.form.openToFriends")}
+                  hint={t("poll.form.openToFriendsHint")}
+                  checked={checked}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
         <div className="flex flex-col gap-2">
           <p className="px-1 text-sm font-bold text-ink-soft">{t("poll.editSlots")}</p>
           <ul className="flex flex-col gap-1">
@@ -1022,13 +1051,13 @@ function EditPollDialog({
               <p className="px-1 pb-1 text-sm font-bold text-ink-soft">{t("poll.addSlots")}</p>
               <DatePicker
                 value={addDays}
-                onChange={setAddDays}
+                onChange={(days) => form.setFieldValue("addDays", days)}
                 taken={poll.slots.map((slot) => slotDay(slot, planTimeZone()))}
               />
             </div>
           )}
         </div>
-      </div>
-    </Dialog>
+      </FormDialog>
+    </form.AppForm>
   );
 }

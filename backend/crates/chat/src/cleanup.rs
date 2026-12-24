@@ -17,6 +17,7 @@ use tokuly_social::{
 
 use crate::{
     Chat, access,
+    assist::instructions,
     conversations::delete_conversation,
     events::{
         ASSET_DELETED, ASSET_FAILED, ASSET_PLAYABLE, ASSET_READY, AssetRef, CONTENT_REMOVED, ContentRemoved,
@@ -209,6 +210,7 @@ impl Chat {
         sqlx::query("DELETE FROM chat_ai_user_settings WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_agreements WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
         sqlx::query("DELETE FROM chat_bot_tool_consents WHERE user_id = $1").bind(user_id).execute(&core.db).await?;
+        instructions::forget_author(core, user_id).await?;
         Ok(())
     }
 
