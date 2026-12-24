@@ -155,6 +155,10 @@ impl RemoteTimeline for TimelineBridge {
         tokuly_notes::remote::remove_reader(tx, user_id, actor_uri).await
     }
 
+    async fn author_changed(&self, tx: &mut PgConnection, changed: &RemoteAuthor) -> AppResult<()> {
+        tokuly_notes::remote::author_changed(tx, &author(changed)).await
+    }
+
     async fn store(&self, tx: &mut PgConnection, remote: &RemotePost, edit: bool) -> AppResult<bool> {
         tokuly_notes::remote::store(tx, &remote_post(remote), edit).await
     }
@@ -433,6 +437,10 @@ struct RemoteState {
     impostors: Mutex<Vec<String>>,
     /// Accounts whose documents show these (`preferredUsername`, `name`).
     names: Mutex<HashMap<String, (Value, Value)>>,
+    /// Accounts that are gone: their documents answer 410.
+    gone: Mutex<Vec<String>>,
+    /// The accounts others say they also are (`alsoKnownAs`).
+    aliases: Mutex<HashMap<String, String>>,
     received: Mutex<Vec<Received>>,
 }
 
@@ -468,6 +476,8 @@ impl Remote {
             keys: Mutex::default(),
             impostors: Mutex::default(),
             names: Mutex::default(),
+            gone: Mutex::default(),
+            aliases: Mutex::default(),
             received: Mutex::default(),
         });
         let router = Router::new()
@@ -510,6 +520,21 @@ impl Remote {
     /// From now on the actor's document shows this username and display name.
     pub fn rename(&self, name: &str, username: Value, display_name: Value) {
         self.state.names.lock().unwrap().insert(name.to_owned(), (username, display_name));
+    }
+
+    /// From now on the actor's document answers 410.
+    pub fn leave(&self, name: &str) {
+        self.state.gone.lock().unwrap().push(name.to_owned());
+    }
+
+    /// From now on `name` says it is the account `actor` too.
+    pub fn alias(&self, name: &str, actor: &str) {
+        self.state.aliases.lock().unwrap().insert(name.to_owned(), actor.to_owned());
+    }
+
+    /// The actor's document as it is served now.
+    pub fn document(&self, name: &str) -> Value {
+        actor_document(self, name, &self.key(name))
     }
 
     pub fn received(&self) -> Vec<Received> {
@@ -605,15 +630,19 @@ impl Remote {
 
 async fn remote_actor(State(state): State<Arc<RemoteState>>, Path(name): Path<String>) -> impl IntoResponse {
     let remote = Remote { state: state.clone() };
+    if state.gone.lock().unwrap().contains(&name) {
+        return StatusCode::GONE.into_response();
+    }
     let key = if state.impostors.lock().unwrap().contains(&name) {
-        SigningKey::generate().unwrap()
+        Arc::new(SigningKey::generate().unwrap())
     } else {
-        return actor_document(&remote, &name, &remote.key(&name)).into_response();
+        remote.key(&name)
     };
-    actor_document(&remote, &name, &key).into_response()
+    let document = actor_document(&remote, &name, &key);
+    ([("content-type", "application/activity+json")], document.to_string()).into_response()
 }
 
-fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> impl IntoResponse + use<> {
+fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> Value {
     let actor = remote.actor(name);
     let (username, display_name) = remote
         .state
@@ -623,33 +652,31 @@ fn actor_document(remote: &Remote, name: &str, key: &SigningKey) -> impl IntoRes
         .get(name)
         .cloned()
         .unwrap_or_else(|| (json!(name), json!(format!("{name} (remote)"))));
-    (
-        [("content-type", "application/activity+json")],
-        json!({
-            "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
-            "id": actor,
-            "type": "Person",
-            "preferredUsername": username,
-            "name": display_name,
-            "inbox": format!("{actor}/inbox"),
-            "endpoints": { "sharedInbox": format!("{}/inbox", remote.state.base) },
-            "url": format!("{}/@{name}", remote.state.base),
-            "icon": { "type": "Image", "mediaType": "image/png", "url": format!("{}/avatars/{name}.png", remote.state.base) },
-            "summary": "<p>Hello from <a href=\"https://example.org/\">elsewhere</a><script>alert(1)</script></p>",
-            "image": { "type": "Image", "mediaType": "image/jpeg", "url": format!("{}/headers/{name}.jpg", remote.state.base) },
-            "attachment": [
-                { "type": "PropertyValue", "name": "好きなもの", "value": "<a href=\"https://example.org/cats\">猫</a> :wave:" },
-                { "type": "PropertyValue", "name": "", "value": "名前のない項目" },
-                { "type": "Note", "content": "not a field" },
-            ],
-            "tag": [
-                { "type": "Emoji", "name": ":wave:", "icon": { "type": "Image", "url": format!("{}/emoji/wave.png", remote.state.base) } },
-                { "type": "Emoji", "name": ":bad name:", "icon": { "type": "Image", "url": format!("{}/emoji/bad.png", remote.state.base) } },
-            ],
-            "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
-        })
-        .to_string(),
-    )
+    let alias = remote.state.aliases.lock().unwrap().get(name).cloned();
+    json!({
+        "@context": ["https://www.w3.org/ns/activitystreams", "https://w3id.org/security/v1"],
+        "alsoKnownAs": alias.into_iter().collect::<Vec<_>>(),
+        "id": actor,
+        "type": "Person",
+        "preferredUsername": username,
+        "name": display_name,
+        "inbox": format!("{actor}/inbox"),
+        "endpoints": { "sharedInbox": format!("{}/inbox", remote.state.base) },
+        "url": format!("{}/@{name}", remote.state.base),
+        "icon": { "type": "Image", "mediaType": "image/png", "url": format!("{}/avatars/{name}.png", remote.state.base) },
+        "summary": "<p>Hello from <a href=\"https://example.org/\">elsewhere</a><script>alert(1)</script></p>",
+        "image": { "type": "Image", "mediaType": "image/jpeg", "url": format!("{}/headers/{name}.jpg", remote.state.base) },
+        "attachment": [
+            { "type": "PropertyValue", "name": "好きなもの", "value": "<a href=\"https://example.org/cats\">猫</a> :wave:" },
+            { "type": "PropertyValue", "name": "", "value": "名前のない項目" },
+            { "type": "Note", "content": "not a field" },
+        ],
+        "tag": [
+            { "type": "Emoji", "name": ":wave:", "icon": { "type": "Image", "url": format!("{}/emoji/wave.png", remote.state.base) } },
+            { "type": "Emoji", "name": ":bad name:", "icon": { "type": "Image", "url": format!("{}/emoji/bad.png", remote.state.base) } },
+        ],
+        "publicKey": { "id": remote.key_id(name), "owner": actor, "publicKeyPem": key.public_key_pem().unwrap() },
+    })
 }
 
 #[derive(serde::Deserialize)]

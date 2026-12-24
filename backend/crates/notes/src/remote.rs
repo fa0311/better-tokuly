@@ -238,6 +238,25 @@ async fn author_id(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<Uu
     .await?)
 }
 
+/// An author reads otherwise now: nothing for one nobody reads. Posts show
+/// their author's row, so all of theirs do.
+pub async fn author_changed(tx: &mut PgConnection, author: &RemoteAuthor) -> AppResult<()> {
+    sqlx::query(
+        "UPDATE note_remote_authors SET address = $2, display_name = $3, profile_url = $4, avatar_url = $5, emojis = $6
+         WHERE actor_uri = $1
+           AND (address, display_name, profile_url, avatar_url, emojis) IS DISTINCT FROM ($2, $3, $4, $5, $6)",
+    )
+    .bind(&author.actor_uri)
+    .bind(&author.address)
+    .bind(&author.display_name)
+    .bind(&author.profile_url)
+    .bind(&author.avatar_url)
+    .bind(to_json(&author.emojis)?)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
+}
+
 /// `user_id` reads `author` from now on (their follow was accepted).
 pub async fn add_reader(tx: &mut PgConnection, user_id: Uuid, author: &RemoteAuthor) -> AppResult<()> {
     let author_id = author_id(tx, author).await?;

@@ -72,7 +72,7 @@ pub(crate) struct Delivered<'a> {
 
 /// The activities understood here; the actor types an `Update` may be of.
 const ACTIVITIES: &[&str] =
-    &["Follow", "Undo", "Like", "Announce", "Accept", "Reject", "Block", "Create", "Update", "Delete"];
+    &["Follow", "Undo", "Like", "Announce", "Accept", "Reject", "Block", "Create", "Update", "Delete", "Move"];
 const ACTORS: &[&str] = &["Person", "Service", "Application", "Group", "Organization"];
 
 /// The most attachments of one post that are shown (pictures, videos and
@@ -206,7 +206,7 @@ impl Federation {
         let is_self_delete =
             as2::has_type(&activity, "Delete") && id_of(&activity["object"]) == Some(actor_uri.as_str());
         let requester = request.client_ip.as_deref();
-        let (signer, verified) = match self.verified_signer(&signed, requester).await {
+        let (signer, verified) = match self.verified_signer(&signed, requester, is_self_delete).await {
             Ok(found) => found,
             // An account that is gone cannot show its key any more: nothing to undo.
             Err(_) if is_self_delete => return Ok((StatusCode::ACCEPTED, "unknown actor")),
@@ -242,16 +242,30 @@ impl Federation {
     }
 
     /// The actor whose key made the signature, and the request as verified.
+    /// `leaving`: the account says it is gone. Its server then no longer shows its
+    /// key, so the one last seen counts, once the server says the account is not there.
     async fn verified_signer(
         &self,
         signed: &SignedRequest,
         requester: Option<&str>,
+        leaving: bool,
     ) -> Result<(RemoteActor, Verified), Answer> {
         let unverified = |e: FetchError| {
             tracing::debug!(error = %e, key = %signed.key_id, "federation: key not had");
             (StatusCode::UNAUTHORIZED, "key")
         };
-        let actor = self.actor_for_key(&signed.key_id, false, requester).await.map_err(unverified)?;
+        let actor = match self.actor_for_key(&signed.key_id, false, requester).await {
+            Err(FetchError::Gone) if leaving => {
+                let known = self
+                    .last_known_actor(&signed.key_id)
+                    .await
+                    .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "try again"))?;
+                let known =
+                    known.and_then(|actor| signed.verify(&actor.public_key_pem).map(|verified| (actor, verified)));
+                return known.ok_or((StatusCode::UNAUTHORIZED, "key"));
+            }
+            actor => actor.map_err(unverified)?,
+        };
         if let Some(verified) = signed.verify(&actor.public_key_pem) {
             return Ok((actor, verified));
         }
@@ -306,6 +320,22 @@ impl Federation {
             Some("Block") => self.blocked_by(signer, id_of(object), true).await,
             Some("Create") => self.posted(signer, object, false).await,
             Some("Update") if as2::type_among(object, ACTORS).is_none() => self.posted(signer, object, true).await,
+            // The account itself reads otherwise now. Nobody writes another's.
+            Some("Update") if id_of(object) == Some(signer.uri.as_str()) => {
+                let taken = if object.is_string() {
+                    self.actor_now(&signer.uri, Some(&signer.host)).await.map(|_| ())
+                } else {
+                    self.actor_updated(signer, object).await
+                };
+                match taken {
+                    Ok(()) => Ok((StatusCode::ACCEPTED, "updated")),
+                    Err(error) => {
+                        tracing::debug!(%error, actor = %signer.uri, "federation: an account's update was not taken");
+                        Ok((StatusCode::BAD_REQUEST, "not an actor taken here"))
+                    }
+                }
+            }
+            Some("Move") => self.moved(signer, activity).await,
             Some("Delete") if id_of(object) == Some(signer.uri.as_str()) => {
                 // The account is gone on its server: so are its follows and posts.
                 let mut tx = self.core.db.begin().await?;

@@ -8,5 +8,6 @@ mod following;
 mod inbox;
 mod media;
 mod moderation;
+mod moving;
 mod publishing;
 mod settings;

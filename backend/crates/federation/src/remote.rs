@@ -51,6 +51,8 @@ const ACTOR_FRESH_FOR: chrono::Duration = chrono::Duration::days(1);
 /// Longest username and display name kept from another server.
 const MAX_USERNAME_CHARS: usize = 64;
 const MAX_DISPLAY_NAME_CHARS: usize = 100;
+/// Aliases of an account that are read.
+const MAX_ALIASES: usize = 50;
 const MAX_URL_BYTES: usize = 2048;
 
 /// Why another server's document could not be had.
@@ -60,6 +62,8 @@ pub enum FetchError {
     Refused(String),
     /// Too many fetches from that host just now.
     Limited,
+    /// The server answered that it is not there (any more): 404 or 410.
+    Gone,
     /// No usable answer (network, status, size, not JSON).
     Failed(String),
     /// An answer, but not the document it should be.
@@ -71,6 +75,7 @@ impl std::fmt::Display for FetchError {
         match self {
             Self::Refused(why) => write!(f, "refused: {why}"),
             Self::Limited => write!(f, "too many requests to that host"),
+            Self::Gone => write!(f, "not there"),
             Self::Failed(why) => write!(f, "fetch failed: {why}"),
             Self::Invalid(why) => write!(f, "invalid document: {why}"),
         }
@@ -373,6 +378,9 @@ impl Federation {
             None => FetchError::Failed("request failed".into()),
         })?;
         egress::check_peer(&response, self.cfg.policy()).map_err(|refusal| FetchError::Refused(refusal.to_string()))?;
+        if matches!(response.status().as_u16(), 404 | 410) {
+            return Err(FetchError::Gone);
+        }
         if !response.status().is_success() {
             return Err(FetchError::Failed(format!("HTTP {}", response.status().as_u16())));
         }
@@ -407,6 +415,16 @@ impl Federation {
             }
         }
         self.fetch_actor_by_key(key_id, requester).await
+    }
+
+    /// The actor that owned `key_id` when it was last heard of, however long ago.
+    pub(crate) async fn last_known_actor(&self, key_id: &str) -> AppResult<Option<RemoteActor>> {
+        Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE key_id = $1 ORDER BY fetched_at DESC LIMIT 1"
+        )))
+        .bind(key_id)
+        .fetch_optional(&self.core.db)
+        .await?)
     }
 
     /// Fetches the actor that owns `key_id` and stores it. The key's URL
@@ -444,12 +462,7 @@ impl Federation {
     /// The account whose actor is `uri`: from the cache while it is fresh,
     /// fetched otherwise (the document must be the one its URL names).
     pub async fn actor_at(&self, uri: &str, requester: Option<&str>) -> Result<RemoteActor, FetchError> {
-        let url = self.check_remote_url(uri)?;
-        self.not_suspended(&url).await?;
-        // An account a moderator suspended is neither looked up nor followed.
-        if self.actor_suspended(url.as_str()).await.map_err(|e| FetchError::Failed(e.to_string()))? {
-            return Err(FetchError::Refused("the account is suspended".into()));
-        }
+        let url = self.usable_actor_url(uri).await?;
         let cached: Option<RemoteActor> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ACTOR_COLUMNS} FROM federation_remote_actors WHERE uri = $1 AND fetched_at > $2"
         )))
@@ -461,14 +474,56 @@ impl Federation {
         if let Some(actor) = cached {
             return Ok(actor);
         }
-        let host = authority(&url).ok_or(FetchError::Invalid("no host"))?;
+        Ok(self.fetch_actor(&url, requester).await?.0)
+    }
+
+    /// The account whose actor is `uri`, as its server says now, and the
+    /// accounts it says it also is (`alsoKnownAs`).
+    pub(crate) async fn actor_now(
+        &self,
+        uri: &str,
+        requester: Option<&str>,
+    ) -> Result<(RemoteActor, Vec<String>), FetchError> {
+        let url = self.usable_actor_url(uri).await?;
+        let (actor, document) = self.fetch_actor(&url, requester).await?;
+        let aliases = as2::values(&document["alsoKnownAs"])
+            .into_iter()
+            .filter_map(|alias| alias.as_str())
+            .take(MAX_ALIASES)
+            .map(str::to_owned)
+            .collect();
+        Ok((actor, aliases))
+    }
+
+    async fn usable_actor_url(&self, uri: &str) -> Result<url::Url, FetchError> {
+        let url = self.check_remote_url(uri)?;
+        self.not_suspended(&url).await?;
+        // An account a moderator suspended is neither looked up nor followed.
+        if self.actor_suspended(url.as_str()).await.map_err(|e| FetchError::Failed(e.to_string()))? {
+            return Err(FetchError::Refused("the account is suspended".into()));
+        }
+        Ok(url)
+    }
+
+    /// Fetches the actor at `url` (the document must be the one its URL
+    /// names) and stores it.
+    async fn fetch_actor(&self, url: &url::Url, requester: Option<&str>) -> Result<(RemoteActor, Value), FetchError> {
+        let host = authority(url).ok_or(FetchError::Invalid("no host"))?;
         let document = self.fetch_document(url.as_str(), requester).await?;
         if document["id"].as_str() != Some(url.as_str()) {
             return Err(FetchError::Invalid("the actor is not the one its URL names"));
         }
         let remote = self.actor_from_document(&document, &host, None)?;
         let id = self.store_actor(&remote).await.map_err(|e| FetchError::Failed(e.to_string()))?;
-        Ok(RemoteActor { id, ..remote })
+        Ok((RemoteActor { id, ..remote }, document))
+    }
+
+    /// `Update` of the account itself, signed by it: `document` is how it reads
+    /// now. The same checks as when it is fetched; its key among them.
+    pub(crate) async fn actor_updated(&self, signer: &RemoteActor, document: &Value) -> Result<(), FetchError> {
+        let remote = self.actor_from_document(document, &signer.host, None)?;
+        self.store_actor(&remote).await.map_err(|e| FetchError::Failed(e.to_string()))?;
+        Ok(())
     }
 
     /// The actor of the account `@name@host`, found through WebFinger on its
@@ -594,10 +649,12 @@ impl Federation {
         })
     }
 
-    /// Keeps what an actor document said; its ID.
+    /// Keeps what an actor document said, also on its posts in the
+    /// timelines; its ID.
     async fn store_actor(&self, actor: &RemoteActor) -> AppResult<Uuid> {
         self.seen(&actor.host).await?;
-        Ok(sqlx::query_scalar(
+        let mut tx = self.core.db.begin().await?;
+        let id = sqlx::query_scalar(
             "INSERT INTO federation_remote_actors (uri, host, inbox, shared_inbox, key_id, public_key_pem, username, display_name,
                                                    profile_url, summary, bot, fetched_at, avatar_url, header_url, fields, emojis)
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
@@ -622,8 +679,11 @@ impl Federation {
         .bind(&actor.header_url)
         .bind(&actor.fields)
         .bind(&actor.emojis)
-        .fetch_one(&self.core.db)
-        .await?)
+        .fetch_one(&mut *tx)
+        .await?;
+        self.timeline().author_changed(&mut tx, &actor.author()).await?;
+        tx.commit().await?;
+        Ok(id)
     }
 }
 

@@ -32,6 +32,7 @@
 //! | [`remote`] | other servers: fetching their documents through the egress guard, their actors |
 //! | `inbox` | activities other servers post: follows, posts, blocks, deletions |
 //! | `following` | following accounts on other servers: lookup, Follow, Undo, blocks |
+//! | `moving` | an account elsewhere that moved: who follows or blocked it here goes along |
 //! | [`instances`] | other servers as a whole: staff policies (silence, limit, suspend), hiding a server |
 //! | `interactions` | likes, boosts, replies and mentions from other servers: counts and notifications |
 //! | `publishing` | notes events → Create, Update and Delete for the followers and who is mentioned |
@@ -63,6 +64,7 @@ pub mod instances;
 mod interactions;
 pub mod keys;
 mod mentions;
+mod moving;
 mod nodeinfo;
 pub mod notes;
 mod publishing;

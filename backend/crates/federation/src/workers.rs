@@ -9,6 +9,7 @@ use crate::{
     accounts::{self, Announce, AnnounceJob},
     cleanup,
     delivery::{Deliver, DeliverJob},
+    moving::{FollowMove, FollowMoveJob},
     publishing::{self, Publish, PublishJob},
     reports,
 };
@@ -51,6 +52,12 @@ impl Federation {
         self.core.jobs.serve(Announce, ServeOptions::default(), move |job: AnnounceJob| {
             let federation = federation.clone();
             async move { federation.announce_profile(job.user_id).await }
+        });
+        // Run again: who went along already is no longer among those to go.
+        let federation = self.clone();
+        self.core.jobs.serve(FollowMove, ServeOptions::default(), move |job: FollowMoveJob| {
+            let federation = federation.clone();
+            async move { federation.follow_move(&job.from, &job.to).await }
         });
         // Run again: both read, or remove, what is there.
         let federation = self.clone();

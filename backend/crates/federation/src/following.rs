@@ -193,23 +193,34 @@ impl Federation {
                 "FOLLOWING_LIMIT_REACHED",
                 "you follow as many accounts on other servers as you may"
             );
-            let follow_id = documents::new_follow_id(&self.urls, me.actor_id);
-            sqlx::query("INSERT INTO federation_following (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)")
-                .bind(user_id)
-                .bind(&actor.uri)
-                .bind(&follow_id)
-                .execute(&mut *tx)
-                .await?;
-            let follow = documents::follow_out(&self.urls, me.actor_id, &follow_id, &actor.uri);
-            delivery::queue(
-                &mut tx,
-                &Outgoing { user_id, kind: "follow", activity: &follow, note: None },
-                std::slice::from_ref(&actor.inbox),
-            )
-            .await?;
+            self.ask_to_follow(&mut tx, user_id, me.actor_id, &actor).await?;
             tx.commit().await?;
         }
         self.view(user_id, &actor).await
+    }
+
+    /// Records the follow of `actor`, pending, and sends its server the `Follow`.
+    pub(crate) async fn ask_to_follow(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        user_id: Uuid,
+        actor_id: Uuid,
+        actor: &RemoteActor,
+    ) -> AppResult<()> {
+        let follow_id = documents::new_follow_id(&self.urls, actor_id);
+        sqlx::query("INSERT INTO federation_following (user_id, actor_uri, follow_id) VALUES ($1, $2, $3)")
+            .bind(user_id)
+            .bind(&actor.uri)
+            .bind(&follow_id)
+            .execute(&mut **tx)
+            .await?;
+        let follow = documents::follow_out(&self.urls, actor_id, &follow_id, &actor.uri);
+        delivery::queue(
+            tx,
+            &Outgoing { user_id, kind: "follow", activity: &follow, note: None },
+            std::slice::from_ref(&actor.inbox),
+        )
+        .await
     }
 
     /// `UnfollowRemoteAccount`.
@@ -284,19 +295,31 @@ impl Federation {
         let actor_uri = url.as_str();
         self.limit_follow_changes(user_id).await?;
         let mut tx = self.core.db.begin().await?;
+        self.block_in(&mut tx, user_id, actor_uri).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// The block itself: neither follows the other any more.
+    pub(crate) async fn block_in(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        user_id: Uuid,
+        actor_uri: &str,
+    ) -> AppResult<()> {
         sqlx::query(
             "INSERT INTO federation_blocked_actors (user_id, actor_uri) VALUES ($1, $2) ON CONFLICT DO NOTHING",
         )
         .bind(user_id)
         .bind(actor_uri)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
         let actor_id: Option<Uuid> = sqlx::query_scalar("SELECT actor_id FROM federation_accounts WHERE user_id = $1")
             .bind(user_id)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
         if let Some(actor_id) = actor_id {
-            self.end_follow(&mut tx, user_id, actor_id, actor_uri).await?;
+            self.end_follow(tx, user_id, actor_id, actor_uri).await?;
             let follower: Option<(String, String)> = sqlx::query_as(
                 "DELETE FROM federation_followers f USING federation_remote_actors a
                  WHERE a.uri = f.actor_uri AND f.user_id = $1 AND f.actor_uri = $2
@@ -304,19 +327,14 @@ impl Federation {
             )
             .bind(user_id)
             .bind(actor_uri)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut **tx)
             .await?;
             if let Some((follow_id, inbox)) = follower {
                 let reject = documents::answer(&self.urls, "Reject", actor_id, &follow_id, actor_uri, new_id());
-                delivery::queue(
-                    &mut tx,
-                    &Outgoing { user_id, kind: "reject", activity: &reject, note: None },
-                    &[inbox],
-                )
-                .await?;
+                delivery::queue(tx, &Outgoing { user_id, kind: "reject", activity: &reject, note: None }, &[inbox])
+                    .await?;
             }
         }
-        tx.commit().await?;
         Ok(())
     }
 
