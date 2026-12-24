@@ -41,9 +41,9 @@ jobs:
       - run: tools/ci/proto-reasons.py
 
   # What reads the backend's files without building them: the domains' dependencies and SQL, a test
-  # file its crate leaves out, two migrations with one number.
+  # file its crate leaves out, two migrations with one number, a file the image is built without.
   backend-files:
-    name: "Backend: boundaries, test modules, migration numbers"
+    name: "Backend: boundaries, test modules, migration numbers, image files"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -53,3 +53,4 @@ jobs:
       - run: tools/ci/domain-boundaries.py
       - run: tools/ci/test-modules.sh
       - run: tools/ci/migration-numbers.sh
+      - run: tools/ci/backend-image-files.py

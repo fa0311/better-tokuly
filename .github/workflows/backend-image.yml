@@ -48,7 +48,9 @@ jobs:
       - name: Look for an image of this backend
         id: existing
         run: |
-          image=$(tools/ci/registry-image.sh ci-backend -- backend packages/i18n/src/locales proto buf.yaml buf.lock infra/docker/backend.Dockerfile tools/ci/third-party-notices.sh docs/operate/third-party.md LICENSE || true)
+          files="$(tools/ci/backend-image-files.py)"
+          # shellcheck disable=SC2086 # one word per path
+          image=$(tools/ci/registry-image.sh ci-backend -- $files || true)
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "Existing image: ${image:-none}"
           tags="$PACKAGE:sha-$GITHUB_SHA"
