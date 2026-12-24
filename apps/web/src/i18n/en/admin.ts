@@ -746,7 +746,6 @@ export default {
       choose: "Choose image",
       replace: "Replace image",
       remove: "Remove image",
-      uploading: "Uploading {{percent}}%",
       failed: "The image could not be uploaded. Try another one",
     },
     preview: {

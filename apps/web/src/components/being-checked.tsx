@@ -1,7 +1,9 @@
+import type { common } from "@tokuly/api";
 import { Clock3 } from "lucide-react";
+import { Fragment, type ImgHTMLAttributes, type ReactNode } from "react";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useTakesLong } from "#/lib/withheld";
+import { useOwnPicture, useTakesLong } from "#/lib/withheld";
 import { Spinner } from "./ui/spinner";
 
 /** How far an upload is: its bytes, its processing, and the check before others may see it. */
@@ -32,6 +34,61 @@ export function BeingChecked({ className }: { className?: string }) {
           {t("check.hidden")}
         </span>
       </span>
+    </span>
+  );
+}
+
+interface Owned {
+  image: common.Image | undefined;
+  /** The viewer uploaded it. Nobody else is told that it is withheld. */
+  mine: boolean;
+  /** Of the `BeingChecked` that stands in for it. */
+  checkedClassName?: string;
+}
+
+/** An `<img>` of an upload, or `BeingChecked` in its box while the server withholds it from its owner. */
+export function OwnPicture({
+  image,
+  mine,
+  checkedClassName,
+  ...props
+}: Owned & ImgHTMLAttributes<HTMLImageElement>) {
+  const { withheld, onError } = useOwnPicture(image, mine);
+  if (withheld) return <BeingChecked className={checkedClassName} />;
+  return <img draggable={false} {...props} onError={onError} alt={props.alt} />;
+}
+
+/** For the words on the banner of a `ProfileLayout`: clear of the face, which covers its foot on a phone. */
+export const ABOVE_FACE = "pb-12 md:pb-0";
+
+/** The same over a picture that is a background (a banner): it lies in the box that has it. */
+export function OwnBackdrop({
+  image,
+  mine,
+  url = image?.url,
+  checkedClassName,
+}: Owned & { url?: string }) {
+  const { withheld } = useOwnPicture(image, mine, url);
+  return withheld && <BeingChecked className={checkedClassName} />;
+}
+
+/**
+ * The same around a face or an icon where it is looked at closely, which otherwise falls back to
+ * the initial. `checkedClassName` gives the corners of the face.
+ */
+export function OwnFace({
+  image,
+  mine,
+  url = image?.url,
+  checkedClassName,
+  children,
+}: Owned & { url?: string; children: ReactNode }) {
+  const { withheld } = useOwnPicture(image, mine, url);
+  return (
+    <span className="relative block w-fit">
+      {/* Shown again, its picture is read again. */}
+      <Fragment key={String(withheld)}>{children}</Fragment>
+      {withheld && <BeingChecked className={cn("border-2 border-ink", checkedClassName)} />}
     </span>
   );
 }

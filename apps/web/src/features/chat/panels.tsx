@@ -226,7 +226,7 @@ const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as lists. */
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const { t } = useTranslation("chat");
-  const { conversation } = useConversationContext();
+  const { conversation, me } = useConversationContext();
   const [tab, setTab] = useState<MediaTab>("visual");
   const [viewing, setViewing] = useState<number | null>(null);
   const shared = useInfiniteQuery({
@@ -251,6 +251,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
       ? items.map((item) => ({
           key: `${item.messageId}:${item.attachment!.assetId}`,
           attachment: item.attachment!,
+          mine: item.senderId === me.id,
           caption: [names.get(item.senderId), dateTime(toMillis(item.createdAt))]
             .filter(Boolean)
             .join(" · "),
@@ -285,6 +286,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
               pixels={130}
               label={t("media.openPhoto")}
               onOpen={() => setViewing(index)}
+              mine={item.senderId === me.id}
               className="aspect-square rounded-xl"
             />
           ))}

@@ -4,6 +4,7 @@ import { isNotFound } from "@tokuly/api";
 import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { OwnBackdrop } from "#/components/being-checked";
 import { handleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button } from "#/components/ui/button";
@@ -109,12 +110,14 @@ export function ChannelPage({ channelId }: { channelId: string }) {
       ) : (
         <section className="sticker overflow-hidden rounded-card bg-surface">
           <div
-            className="h-28 bg-surface-2 bg-cover bg-center"
+            className="relative h-28 bg-surface-2 bg-cover bg-center"
             style={{
               backgroundColor: data.color || undefined,
               backgroundImage: data.banner ? `url(${pictureUrl(data.banner, 960)})` : undefined,
             }}
-          />
+          >
+            <OwnBackdrop image={data.banner} mine={manager} url={pictureUrl(data.banner, 960)} />
+          </div>
           <div className="p-4">
             <h2 className="flex items-center gap-2 text-xl font-black">
               <ChannelDot color={data.color} className="size-3.5" />

@@ -1,12 +1,10 @@
 import type { common, media } from "@tokuly/api";
 import { ImagePlus, X } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { type ReactNode, useState } from "react";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 
 /** An app's or a bot's picture: square, in a format every device shows. */
@@ -23,12 +21,15 @@ export function SquareImage({
   previewUrl,
   name,
   className,
+  over,
 }: {
   image?: common.Image;
   /** A picture chosen in this browser that is not saved yet. */
   previewUrl?: string;
   name: string;
   className?: string;
+  /** Lies over it. */
+  over?: ReactNode;
 }) {
   const url =
     previewUrl ??
@@ -37,7 +38,7 @@ export function SquareImage({
   return (
     <span
       className={cn(
-        "grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 border-ink bg-sky text-xl font-black text-[#17122b]",
+        "relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl border-2 border-ink bg-sky text-xl font-black text-[#17122b]",
         className,
       )}
     >
@@ -46,6 +47,7 @@ export function SquareImage({
       ) : (
         <span aria-hidden>{Array.from(name.trim() || "?")[0]?.toUpperCase()}</span>
       )}
+      {over}
     </span>
   );
 }
@@ -62,6 +64,7 @@ export function ImageField({
   purpose,
   value,
   onChange,
+  onBusy,
 }: {
   label: string;
   /** Whose picture it is; its initial stands in while there is none. */
@@ -70,6 +73,8 @@ export function ImageField({
   purpose: media.AssetPurpose;
   value: string | undefined;
   onChange(assetId: string | undefined): void;
+  /** For a form with a button of its own, which waits for the upload. */
+  onBusy?(busy: boolean): void;
 }) {
   const { t } = useTranslation("dev");
   const input = useAddMedia({
@@ -78,43 +83,39 @@ export function ImageField({
     label,
   });
   const [preview, setPreview] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  const picture = usePictureUpload({ purpose, namespace: "dev" });
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
-    setBusy(true);
-    try {
-      const asset = await uploadAndProcess(file, { purpose });
-      setPreview(URL.createObjectURL(file));
-      onChange(asset.id);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "dev" }));
-    } finally {
-      setBusy(false);
-    }
+    onBusy?.(true);
+    const sent = await picture.send(file);
+    onBusy?.(false);
+    if (!sent) return;
+    setPreview(sent.url);
+    onChange(sent.asset.id);
   };
   const shown = value === "" ? undefined : current;
   return (
     <div className="flex items-center gap-3">
       <SquareImage
         image={shown}
-        previewUrl={value ? preview : undefined}
+        previewUrl={picture.sending ?? (value ? preview : undefined)}
         name={name}
         className="size-16"
+        over={picture.veil}
       />
       <div className="flex flex-wrap gap-2">
         {input.node}
         <Button
           variant="secondary"
           size="sm"
-          loading={busy}
+          loading={picture.busy}
           icon={<ImagePlus className="size-4" />}
           onClick={input.open}
         >
           {label}
         </Button>
-        {(value || shown) && (
+        {(value || shown) && !picture.busy && (
           <Button
             variant="ghost"
             size="sm"

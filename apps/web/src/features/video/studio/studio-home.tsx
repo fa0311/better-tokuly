@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { Link, useNavigate } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
+import { beingChecked } from "@tokuly/core/media";
 import { FILTER_STATUS, type StudioFilter as Filter } from "@tokuly/core/video";
 import {
   BarChart3,
@@ -33,11 +34,13 @@ import { StudioWelcome } from "#/features/creator-studio/studio-welcome";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useWatchedAsset } from "#/lib/withheld";
 import {
   channelClient,
   nextCursor,
   patchVideoEverywhere,
   removeVideoEverywhere,
+  useVideo,
   videoClient,
   videoKeys,
 } from "../api";
@@ -339,7 +342,7 @@ function VideoList({ channelId }: { channelId: string }) {
                   >
                     {titleOf(summary)}
                   </Link>
-                  <VideoStateChips summary={summary} className="mt-1.5" />
+                  <ListedVideoState summary={summary} />
                   <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs font-bold text-ink-soft">
                     <span>
                       {t("card.views", {
@@ -439,4 +442,16 @@ export function useSetDefaultChannel() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
+}
+
+/** The chips of a video in the list. Only the video itself names its upload, so one on its way is read. */
+function ListedVideoState({ summary }: { summary: video.VideoSummary }) {
+  const queryClient = useQueryClient();
+  const processing = summary.processing === ProcessingState.PROCESSING;
+  const { data } = useVideo(processing ? summary.shortId : "");
+  const asset = useWatchedAsset(
+    processing ? data?.studio?.assetId || undefined : undefined,
+    () => void queryClient.invalidateQueries({ queryKey: videoKeys.studio }),
+  );
+  return <VideoStateChips summary={summary} checking={beingChecked(asset)} className="mt-1.5" />;
 }

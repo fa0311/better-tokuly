@@ -1,9 +1,9 @@
 import { engagement, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { Image } from "expo-image";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { OwnPicture } from "#/components/being-checked";
 import { UserByline } from "#/components/identity";
 import { SubjectCard } from "#/features/engagement/subject-card";
 import { StampImage } from "#/features/stamps/stamp-image";
@@ -75,11 +75,15 @@ export function ContextRow({
       )}
       {comment.stamp && <StampImage stamp={comment.stamp} size={72} />}
       {image && (
-        <Image
-          source={image}
-          style={{ width: 128, height: 128, borderRadius: 12 }}
-          contentFit="cover"
-        />
+        <View className="size-32 overflow-hidden rounded-xl">
+          <OwnPicture
+            image={comment.image}
+            mine={comment.viewer?.isAuthor ?? false}
+            source={image}
+            style={{ width: "100%", height: "100%" }}
+            contentFit="cover"
+          />
+        </View>
       )}
     </View>
   );

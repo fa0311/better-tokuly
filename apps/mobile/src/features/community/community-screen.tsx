@@ -13,6 +13,7 @@ import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { BeingChecked } from "#/components/being-checked";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import {
@@ -27,6 +28,7 @@ import { useMe } from "#/features/session/store";
 import { pictureUrl } from "#/lib/picture";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
+import { useOwnPicture } from "#/lib/withheld";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { CommunityActions } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
@@ -66,11 +68,19 @@ function Header({
   const { t, i18n } = useTranslation(NS);
   const category = categoryOf(c.category);
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
+  // Whoever could have chosen its pictures: only the one who did is told.
+  const staff = isStaff(c);
+  const banner = useOwnPicture(c.banner, staff);
   return (
     <View className="pb-4">
       <ProfileHeader
-        banner={{ url: pictureUrl(c.banner, 400), color: c.icon?.dominantColor }}
-        face={<CommunityIcon community={c} size="xl" />}
+        banner={{
+          url: pictureUrl(c.banner, 400),
+          color: c.icon?.dominantColor,
+          onError: banner.onError,
+          over: banner.withheld && <BeingChecked />,
+        }}
+        face={<CommunityIcon community={c} size="xl" mine={staff} />}
         name={
           <Text testID="community-name" className="text-2xl font-black text-ink">
             {c.name}

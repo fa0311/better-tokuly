@@ -48,7 +48,6 @@ export default {
     bannerPick: "Choose an image",
     bannerChange: "Change image",
     bannerRemove: "Remove image",
-    uploading: "Uploading…",
     cancel: "Cancel",
     create: "Create",
     save: "Save",

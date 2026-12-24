@@ -113,9 +113,7 @@ export default {
     pictureHint:
       "PNG, WebP, JPEG or GIF (animations welcome), up to {{size}} KB. A transparent background looks best!",
     pictureTooLarge: "That picture is too large (up to {{size}} KB)",
-    uploading: "Uploading",
     uploadingPercent: "Uploading… {{percent}}%",
-    processing: "Finishing up…",
     previewBefore: "Good morning ",
     previewAfter: " let's go!",
     nameHint: "2–32 lowercase letters, digits and underscores (_).",

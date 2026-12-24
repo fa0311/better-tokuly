@@ -15,6 +15,7 @@ import { MapPin, Video } from "lucide-react";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
@@ -29,7 +30,6 @@ import { type MediaRules, useAddMedia } from "#/features/media";
 import { useAccountTimeZone, zonedTime } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { eventClient, NS, useEvents } from "./api";
 import { EventActionRow } from "./event-actions";
@@ -239,7 +239,10 @@ export function EventFormDialog({
   const [picking, setPicking] = useState(false);
   const [capacity, setCapacity] = useState(event?.capacity ? String(event.capacity) : "");
   const [cover, setCover] = useState<{ assetId: string; preview: string } | null | undefined>();
-  const [uploading, setUploading] = useState(false);
+  const picture = usePictureUpload({
+    purpose: media.AssetPurpose.COMMUNITY_BANNER,
+    namespace: NS,
+  });
   const file = useAddMedia({ rules: COVER, onAdd: ([picked]) => void pickCover(picked) });
 
   const draft: EventDraft = {
@@ -257,20 +260,11 @@ export function EventFormDialog({
     picked: picked && pinning && same(pin, picked.location) ? picked : undefined,
     capacity,
   };
-  const ready = eventDraftReady(draft, zone) && !uploading;
+  const ready = eventDraftReady(draft, zone) && !picture.busy;
 
   const pickCover = async (picked: File) => {
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(picked, {
-        purpose: media.AssetPurpose.COMMUNITY_BANNER,
-      });
-      setCover({ assetId: asset.id, preview: URL.createObjectURL(picked) });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setUploading(false);
-    }
+    const sent = await picture.send(picked);
+    if (sent) setCover({ assetId: sent.asset.id, preview: sent.url });
   };
 
   const save = useMutation({
@@ -313,7 +307,9 @@ export function EventFormDialog({
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 
-  const coverUrl = cover === null ? undefined : (cover?.preview ?? imageUrl(event?.cover, 320));
+  const coverUrl =
+    picture.sending ??
+    (cover === null ? undefined : (cover?.preview ?? imageUrl(event?.cover, 320)));
   return (
     <Dialog
       open
@@ -426,19 +422,21 @@ export function EventFormDialog({
         />
         <div>
           <p className="px-1 pb-1.5 text-sm font-bold text-ink-soft">{t("event.form.cover")}</p>
-          {coverUrl && (
-            <img
-              src={coverUrl}
-              alt=""
-              className="mb-2 aspect-[3/1] w-full rounded-2xl border-2 border-line object-cover"
-            />
-          )}
+          {/* The box is there from the start: nothing moves when a cover is picked. */}
+          <div className="relative mb-2 grid aspect-[3/1] w-full place-items-center overflow-hidden rounded-2xl border-2 border-line bg-surface-2 text-xs text-ink-faint">
+            {coverUrl ? (
+              <img src={coverUrl} alt="" className="size-full object-cover" />
+            ) : (
+              t("art.none")
+            )}
+            {picture.veil}
+          </div>
           {file.node}
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" loading={uploading} onClick={file.open}>
+            <Button variant="secondary" size="sm" loading={picture.busy} onClick={file.open}>
               {coverUrl ? t("art.change") : t("art.choose")}
             </Button>
-            {coverUrl && (
+            {coverUrl && !picture.busy && (
               <Button variant="ghost" size="sm" onClick={() => setCover(null)}>
                 {t("art.remove")}
               </Button>

@@ -113,9 +113,7 @@ export default {
     pictureHint:
       "PNG・WebP・JPEG・GIF（アニメもOK）、{{size}}KBまで。背景が透明だときれいに見えるよ！",
     pictureTooLarge: "画像が大きすぎるよ（{{size}}KBまで）",
-    uploading: "アップロード中",
     uploadingPercent: "アップロード中… {{percent}}%",
-    processing: "しあげ中…",
     previewBefore: "おはよう",
     previewAfter: "きょうもがんばろ！",
     nameHint: "半角の英小文字・数字・アンダーバー（_）で2〜32文字。",

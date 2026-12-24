@@ -741,7 +741,6 @@ export default {
       choose: "画像を選ぶ",
       replace: "画像を変える",
       remove: "画像を外す",
-      uploading: "アップロード中 {{percent}}%",
       failed: "画像をアップロードできなかったよ。別の画像でためしてね",
     },
     preview: {

@@ -8,12 +8,12 @@ import {
 } from "@tokuly/core/community";
 import { compactAge } from "@tokuly/core/format";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { pictureUrl } from "#/lib/picture";
@@ -26,9 +26,12 @@ const ICON_PIXELS = { sm: 40, md: 52, lg: 76, xl: 96 } as const;
 export function CommunityIcon({
   community: c,
   size = "md",
+  mine = false,
 }: {
   community: Pick<community.Community, "icon" | "category">;
   size?: keyof typeof ICON_PIXELS;
+  /** The viewer may have chosen it: a withheld icon says so. */
+  mine?: boolean;
 }) {
   const pixels = ICON_PIXELS[size];
   const url = pictureUrl(c.icon, pixels);
@@ -38,7 +41,13 @@ export function CommunityIcon({
       style={{ width: pixels, height: pixels, borderRadius: Math.round(pixels * 0.3) }}
     >
       {url ? (
-        <Image source={url} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+        <OwnPicture
+          image={c.icon}
+          mine={mine}
+          source={url}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="cover"
+        />
       ) : (
         <Text style={{ fontSize: Math.round(pixels * 0.5) }}>{categoryOf(c.category).emoji}</Text>
       )}

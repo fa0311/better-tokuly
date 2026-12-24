@@ -32,11 +32,12 @@ import {
   withLabel,
   zoomForRadius,
 } from "@tokuly/core/places";
+import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { ImagePlus, LocateFixed } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
@@ -47,12 +48,13 @@ import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { GazetteerCredit } from "#/features/history/parts";
 import { useAddMedia } from "#/features/media/add-media";
+import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
+import type { Account } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { useMapStyle } from "#/lib/map-style";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { uploadAndProcess } from "#/lib/upload";
 import { asAccount, devicePosition, NS, placeClient, useDevicePosition, usePlace } from "./data";
 
 const NO_CATEGORY = "none";
@@ -114,7 +116,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const [form, setForm] = useState(initial);
-  const [uploading, setUploading] = useState(false);
+  const picture = usePictureUpload({ purpose: media.AssetPurpose.PLACE_PHOTO, namespace: NS });
   const set = (change: Partial<PlaceForm>) => setForm((current) => ({ ...current, ...change }));
   const isFixedPrivate = fixedPrivate(form);
   const me = useMe();
@@ -153,26 +155,13 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
 
   const photo = useAddMedia({
     rules: { kinds: ["image"], max: 1 },
-    onAdd: ([image]) => void uploadPhoto(image),
+    onAdd: ([image], account) => void uploadPhoto(image, account),
   });
-  const uploadPhoto = async (image: LocalMedia) => {
-    setUploading(true);
-    try {
-      const asset = await uploadAndProcess(
-        {
-          uri: image.uri,
-          name: image.name,
-          type: image.contentType,
-        },
-        { purpose: media.AssetPurpose.PLACE_PHOTO },
-      );
-      set({ photoAssetId: asset.id, photoUrl: image.uri });
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: NS }));
-    } finally {
-      setUploading(false);
-    }
+  const uploadPhoto = async (image: LocalMedia, account: Account) => {
+    const sent = await picture.send(image, account);
+    if (sent) set({ photoAssetId: sent.asset.id, photoUrl: sent.uri });
   };
+  const photoUrl = picture.sending ?? form.photoUrl;
 
   return (
     <Page testID="place-editor">
@@ -310,14 +299,24 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
 
       <Field label={t("editor.photo")}>
         <View className="flex-row items-center gap-3">
-          {form.photoUrl ? (
-            <Image
-              source={{ uri: form.photoUrl }}
-              className="size-20 rounded-2xl"
+          {photoUrl ? (
+            <View
+              key="photo"
+              className="size-20 overflow-hidden rounded-2xl"
               style={sticker(colors, "sm")}
-            />
+            >
+              <Image
+                source={{ uri: photoUrl }}
+                contentFit="cover"
+                style={{ width: "100%", height: "100%" }}
+              />
+              {picture.veil}
+            </View>
           ) : (
-            <View className="size-20 items-center justify-center rounded-2xl border-2 border-dashed border-line">
+            <View
+              key="none"
+              className="size-20 items-center justify-center rounded-2xl border-2 border-dashed border-line"
+            >
               <ImagePlus size={24} color={colors["ink-faint"]} />
             </View>
           )}
@@ -326,12 +325,12 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
               testID="place-photo"
               variant="secondary"
               size="sm"
-              loading={uploading}
+              loading={picture.busy}
               onPress={photo.open}
             >
-              {form.photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
+              {photoUrl ? t("editor.photoChange") : t("editor.photoAdd")}
             </Button>
-            {form.photoUrl && (
+            {photoUrl && !picture.busy && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -349,7 +348,7 @@ function PlaceEditor({ placeId, initial }: { placeId?: string; initial: PlaceFor
         size="lg"
         block
         loading={save.isPending}
-        disabled={!placeFormValid(form) || uploading}
+        disabled={!placeFormValid(form) || picture.busy}
         onPress={() => save.mutate()}
       >
         {placeId ? t("editor.save") : t("editor.create")}

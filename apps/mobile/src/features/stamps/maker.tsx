@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
@@ -13,6 +14,7 @@ import { useAddMedia } from "#/features/media/add-media";
 import { CutoutEditor } from "#/features/media/cutout-editor";
 import type { LocalMedia } from "#/features/media/posts";
 import type { MediaRules } from "#/features/media/rules";
+import { useUploadState } from "#/features/media/upload-stage";
 import type { Account } from "#/features/session/account";
 import { useWrite } from "#/features/session/use-write";
 import { uploadAndProcess } from "#/lib/upload";
@@ -100,6 +102,7 @@ function Maker<Answer>({
   const [naming, setNaming] = useState(false);
   /** The cut-out that is up already: a second try after a refusal sends no picture again. */
   const uploaded = useRef<{ uri: string; assetId: string }>(undefined);
+  const upload = useUploadState();
   const make = useWrite({
     scope: "stamp-maker",
     namespace: NS,
@@ -110,7 +113,7 @@ function Maker<Answer>({
         if (uploaded.current?.uri !== file.uri) {
           const asset = await uploadAndProcess(
             { uri: file.uri, name: "stamp.png", type: file.contentType },
-            { purpose: media.AssetPurpose.STAMP, api: account.api },
+            { purpose: media.AssetPurpose.STAMP, api: account.api, ...upload.begin() },
           );
           uploaded.current = { uri: file.uri, assetId: asset.id };
         }
@@ -152,13 +155,16 @@ function Maker<Answer>({
             {title}
           </Text>
           <View className="items-center rounded-card bg-surface-2 py-4">
-            <Image
-              testID="stamp-maker-preview"
-              accessibilityLabel={t("editor.preview")}
-              source={{ uri: cut.uri }}
-              contentFit="contain"
-              style={{ width: 160, height: 160 }}
-            />
+            <View className="size-40 overflow-hidden rounded-2xl">
+              <Image
+                testID="stamp-maker-preview"
+                accessibilityLabel={t("editor.preview")}
+                source={{ uri: cut.uri }}
+                contentFit="contain"
+                style={{ width: 160, height: 160 }}
+              />
+              {make.isPending && <UploadVeil {...upload.state} />}
+            </View>
           </View>
           {form.fields(!make.isPending)}
           <View className="flex-row justify-end gap-2">

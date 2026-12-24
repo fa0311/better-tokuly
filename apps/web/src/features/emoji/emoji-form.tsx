@@ -12,9 +12,10 @@ import {
   isEmojiName,
 } from "@tokuly/core/emoji/rules";
 import { Check, ImagePlus, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useState } from "react";
+import { type KeyboardEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
+import { usePictureUpload } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
@@ -22,9 +23,8 @@ import { Spinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { reasonText } from "#/lib/errors";
 import { isInputMethodKey } from "#/lib/input-method";
-import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient } from "./api";
 import { useCatalog } from "./catalog";
@@ -97,8 +97,15 @@ export function EmojiForm({
     testId: "emoji-file",
     label: t("fields.picture"),
   });
-  const [progress, setProgress] = useState<number | null>(null);
   const [pictureError, setPictureError] = useState("");
+  const upload = usePictureUpload({
+    purpose: media.AssetPurpose.CUSTOM_EMOJI,
+    namespace: "emoji",
+    onRefused(message) {
+      setPictureError(message);
+      toast.error(message);
+    },
+  });
   const [aliasText, setAliasText] = useState("");
   const aliasId = useId();
 
@@ -110,25 +117,10 @@ export function EmojiForm({
     if (file.size > maxImageBytes)
       return setPictureError(t("form.pictureTooLarge", { size: Math.round(maxImageBytes / 1024) }));
     setPictureError("");
-    const local = URL.createObjectURL(file);
-    onChange({ pictureUrl: local, assetId: undefined });
-    setProgress(0);
     onUploading(true);
-    try {
-      const asset = await uploadAndProcess(file, {
-        purpose: media.AssetPurpose.CUSTOM_EMOJI,
-        onProgress: setProgress,
-      });
-      onChange({ assetId: asset.id });
-    } catch (error) {
-      onChange({ pictureUrl: undefined, assetId: undefined });
-      const message = errorMessage(error, { namespace: "emoji" });
-      setPictureError(message);
-      toast.error(message);
-    } finally {
-      setProgress(null);
-      onUploading(false);
-    }
+    const sent = await upload.send(file);
+    if (sent) onChange({ pictureUrl: sent.url, assetId: sent.asset.id });
+    onUploading(false);
   };
 
   // ── Name ──
@@ -179,12 +171,7 @@ export function EmojiForm({
       ? [...categoryNames, draft.category]
       : categoryNames;
 
-  // The local address of a chosen file is released when the form goes away.
-  const picture = draft.pictureUrl;
-  useEffect(
-    () => () => void (picture?.startsWith("blob:") && URL.revokeObjectURL(picture)),
-    [picture],
-  );
+  const picture = upload.sending ?? draft.pictureUrl;
 
   return (
     <div className="flex flex-col gap-5">
@@ -193,7 +180,7 @@ export function EmojiForm({
         <div className="mt-1.5 flex items-stretch gap-3">
           <button
             type="button"
-            disabled={progress !== null}
+            disabled={upload.busy}
             onClick={fileInput.open}
             aria-label={t(picture ? "form.changePicture" : "form.choosePicture")}
             className={cn(
@@ -209,25 +196,10 @@ export function EmojiForm({
                 <span className="text-xs font-bold">{t("form.choosePicture")}</span>
               </span>
             )}
-            {progress !== null && (
-              <span
-                className="absolute inset-0 grid place-items-center bg-overlay text-white"
-                role="status"
-                aria-label={t("form.uploading")}
-              >
-                <Spinner className="size-7" />
-              </span>
-            )}
+            {upload.veil}
           </button>
           <div className="min-w-0 flex-1 self-center text-sm text-ink-soft">
             <p>{t("form.pictureHint", { size: Math.round(maxImageBytes / 1024) })}</p>
-            {progress !== null && (
-              <p className="mt-1 font-bold text-brand">
-                {t(progress < 1 ? "form.uploadingPercent" : "form.processing", {
-                  percent: Math.round(progress * 100),
-                })}
-              </p>
-            )}
             {pictureError && (
               <p role="alert" className="mt-1 font-bold text-danger">
                 {pictureError}

@@ -24,8 +24,9 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { OwnPicture } from "#/components/being-checked";
 import { nameOf, UserByline, UserLink } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -404,18 +405,21 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             {comment.image?.url && (
               <button
                 type="button"
-                className="mt-1.5 block overflow-hidden rounded-2xl border-2 border-line"
+                className="relative mt-1.5 block max-w-full overflow-hidden rounded-2xl border-2 border-line"
+                style={pictureBox(comment.image)}
                 aria-label={t("item.openImage")}
                 onClick={() => setImageOpen(true)}
               >
-                <img
+                <OwnPicture
+                  image={comment.image}
+                  mine={comment.viewer?.isAuthor ?? false}
                   src={
                     comment.image.variants.find((variant) => variant.size >= 480)?.url ??
                     comment.image.url
                   }
                   alt=""
                   loading="lazy"
-                  className="max-h-60 max-w-full object-cover"
+                  className="size-full object-cover"
                   style={
                     comment.image.dominantColor
                       ? { background: comment.image.dominantColor }
@@ -580,11 +584,16 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
           title={t("item.imageTitle", { name })}
           className="sm:w-[min(48rem,calc(100vw-2rem))]"
         >
-          <img
-            src={comment.image.url}
-            alt={t("item.imageTitle", { name })}
-            className="mx-auto max-h-[70dvh] max-w-full rounded-2xl object-contain"
-          />
+          <div className="relative grid min-h-48 place-items-center">
+            <OwnPicture
+              image={comment.image}
+              mine={comment.viewer?.isAuthor ?? false}
+              checkedClassName="rounded-2xl"
+              src={comment.image.url}
+              alt={t("item.imageTitle", { name })}
+              className="max-h-[70dvh] max-w-full rounded-2xl object-contain"
+            />
+          </div>
         </Dialog>
       )}
       {reportMenu.dialogs}
@@ -603,6 +612,18 @@ function StatusChip({ tone, children }: { tone: "held" | "hidden"; children: str
       {children}
     </span>
   );
+}
+
+/** The highest a comment's picture is drawn. */
+const PICTURE_PX = 240;
+
+/** The room of a comment's picture, known before it loads and kept while it is withheld. */
+function pictureBox({ width, height }: common.Image): CSSProperties {
+  if (!width || !height) return { width: PICTURE_PX, aspectRatio: "1" };
+  return {
+    width: width * Math.min(1, PICTURE_PX / height),
+    aspectRatio: `${width} / ${height}`,
+  };
 }
 
 /** Above this the text is folded behind "read more". */
