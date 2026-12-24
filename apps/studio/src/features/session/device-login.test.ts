@@ -85,6 +85,24 @@ describe("device login", () => {
     expect(result).toEqual({ kind: "denied" });
   });
 
+  it("stops where the server takes no sign-ins from this network", async () => {
+    const blocked = () => {
+      throw new ConnectError("blocked", Code.PermissionDenied, {
+        "x-tokuly-error": "NETWORK_BLOCKED",
+      });
+    };
+    const { auth, polled } = server([blocked]);
+    const result = await deviceLogin({
+      auth,
+      client,
+      onCode: () => {},
+      signal: new AbortController().signal,
+      ...clock(),
+    });
+    expect(result).toEqual({ kind: "blocked" });
+    expect(polled).toHaveLength(1);
+  });
+
   it("slows down when rate-limited and goes on through a failed poll", async () => {
     const limited = () => {
       throw new ConnectError("slow down", Code.ResourceExhausted);

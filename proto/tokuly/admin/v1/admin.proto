@@ -1067,8 +1067,8 @@ message RevokeUserSessionsResponse {
 
 // Who may not sign up here and, where chosen, not sign in: by the address
 // they come from or the domain of their mail address. Someone who is stopped
-// is told what they would be told anyway (sign-ups are closed, the password is
-// wrong), never that there is a block; an account that is signed in stays so.
+// reads so (`NETWORK_BLOCKED`, `EMAIL_DOMAIN_BLOCKED` of tokuly.identity.v1);
+// an account that is signed in stays so.
 // Every RPC needs the `moderator` role.
 service AccessBlockService {
   // The blocks in force or those that ended in the last 30 days (`ended`),

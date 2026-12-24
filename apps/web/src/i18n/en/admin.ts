@@ -622,7 +622,7 @@ export default {
   accessBlocks: {
     title: "Sign-up blocks",
     intro:
-      "Nobody can sign up from these addresses or with these mail domains. Whoever is stopped only reads that sign-ups are closed, never that there is a block.",
+      "Nobody can sign up from these addresses or with these mail domains. Whoever is stopped reads that this server does not accept them from there.",
     empty: "Nothing is blocked",
     emptyBody: "For when the same person keeps signing up again.",
     emptyEnded: "No block ended in the last 30 days",

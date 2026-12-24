@@ -8,13 +8,11 @@
 //! ([`ClientMeta::ip`](tokuly_core::auth::ClientMeta)): the peer, or the client
 //! one of our own proxies names, never a header the client wrote.
 //!
-//! **The answer says nothing.** Someone who is stopped gets what they would
-//! get anyway: a closed registration, a wrong password, an address change
-//! that sends no mail. The caller asks for every attempt, not only where it
-//! could matter, so that the time it takes says nothing either, and the
-//! counting happens beside the answer. One thing passes a block: the refusal of
-//! a suspended account to its owner ([`crate::appeals`]). It gives no session, is
-//! the same with and without a block, and is the only way to appeal.
+//! **The answer says it.** Someone who is stopped reads that this server takes
+//! no sign-ups or sign-ins from their network (`NETWORK_BLOCKED`) or no mail
+//! addresses of that domain (`EMAIL_DOMAIN_BLOCKED`). One thing comes before a
+//! block: the refusal of a suspended account to its owner
+//! ([`crate::appeals`]), which is the only way to appeal.
 //!
 //! **What is kept.** Of an attempt only its number, per block. A block of an
 //! address outlives neither its end by more than [`KEPT_AFTER_END_DAYS`] nor
@@ -60,6 +58,16 @@ pub enum Attempt {
     /// Another mail address for an account there is: stopped by every block of
     /// that domain, else a block of a domain is passed with a second address.
     MailChange,
+}
+
+impl Attempt {
+    fn name(self) -> &'static str {
+        match self {
+            Self::SignUp => "sign_up",
+            Self::SignIn => "sign_in",
+            Self::MailChange => "mail_change",
+        }
+    }
 }
 
 /// Nothing stops this sign-up or sign-in: what a new session needs. Made by
@@ -322,50 +330,43 @@ pub async fn forget_ended_on(conn: &mut PgConnection) -> AppResult<Vec<Uuid>> {
 }
 
 impl Identity {
-    /// Whether anything stops `attempt` by someone from `ip` (as in
-    /// `ClientMeta`) with the mail address `email`; `None` when it does, and
-    /// then it was counted. The caller answers as if there were no blocks and
-    /// something ordinary were in the way.
-    pub async fn admit(&self, attempt: Attempt, ip: &str, email: Option<&str>) -> AppResult<Option<Admitted>> {
+    /// Refuses `attempt` by someone from `ip` (as in `ClientMeta`) with the mail
+    /// address `email` where a block stops it, and counts that:
+    /// `NETWORK_BLOCKED` or `EMAIL_DOMAIN_BLOCKED`.
+    pub async fn admit(&self, attempt: Attempt, ip: &str, email: Option<&str>) -> AppResult<Admitted> {
         let address = match attempt {
             Attempt::SignUp | Attempt::SignIn => ip.parse::<IpAddr>().ok().map(|a| a.to_canonical().to_string()),
             // The person is in: where they are now has nothing to do with it.
             Attempt::MailChange => None,
         };
-        let stopped_by: Vec<Uuid> = sqlx::query_scalar(concat!(
-            "SELECT id FROM access_blocks WHERE ",
+        let stopped_by: Vec<Option<String>> = sqlx::query_scalar(concat!(
+            "UPDATE access_blocks SET last_stopped_at = now(),
+                sign_ups_stopped = sign_ups_stopped + ($3 = 'sign_up')::int,
+                sign_ins_stopped = sign_ins_stopped + ($3 = 'sign_in')::int,
+                mail_changes_stopped = mail_changes_stopped + ($3 = 'mail_change')::int
+             WHERE ",
             in_force!(),
-            " AND (covers_sign_in OR NOT $3) AND (network >>= $1::text::inet OR domain = ANY($2))"
+            " AND (covers_sign_in OR $3 <> 'sign_in') AND (network >>= $1::text::inet OR domain = ANY($2))
+             RETURNING domain"
         ))
         .bind(address)
         .bind(email.map(domains_of).unwrap_or_default())
-        .bind(attempt == Attempt::SignIn)
+        .bind(attempt.name())
         .fetch_all(&self.core.db)
         .await?;
-        if stopped_by.is_empty() {
-            return Ok(Some(Admitted(())));
-        }
-        let db = self.core.db.clone();
-        // Beside the answer: the time to write would tell a block from what it looks like.
-        tokio::spawn(async move {
-            let counted = sqlx::query(
-                "UPDATE access_blocks SET last_stopped_at = now(),
-                    sign_ups_stopped = sign_ups_stopped + $2::int,
-                    sign_ins_stopped = sign_ins_stopped + $3::int,
-                    mail_changes_stopped = mail_changes_stopped + $4::int
-                 WHERE id = ANY($1)",
-            )
-            .bind(stopped_by)
-            .bind(i32::from(attempt == Attempt::SignUp))
-            .bind(i32::from(attempt == Attempt::SignIn))
-            .bind(i32::from(attempt == Attempt::MailChange))
-            .execute(&db)
-            .await;
-            if let Err(e) = counted {
-                tracing::warn!(error = %e, "a stopped attempt was not counted");
-            }
-        });
-        Ok(None)
+        ensure!(
+            !stopped_by.iter().any(Option::is_none),
+            denied,
+            "NETWORK_BLOCKED",
+            "this server does not accept sign-ups or sign-ins from this network"
+        );
+        ensure!(
+            stopped_by.is_empty(),
+            denied,
+            "EMAIL_DOMAIN_BLOCKED",
+            "this server does not accept email addresses of this domain"
+        );
+        Ok(Admitted(()))
     }
 
     /// The networks `user_id` signed in from in the last [`SIGN_INS_DAYS`],

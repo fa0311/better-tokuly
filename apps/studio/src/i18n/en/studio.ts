@@ -21,6 +21,7 @@ export default {
     expiresIn: "Expires in {{minutes}} min",
     cancel: "Cancel",
     denied: "The sign-in was denied. If you started it yourself, try again.",
+    blocked: "This server doesn't accept sign-ins from here.",
     expired: "The code expired. Please start again.",
     failed: "Could not sign in. Check your connection and try again.",
     notRemembered:

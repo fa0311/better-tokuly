@@ -466,13 +466,12 @@ impl AccountService for Identity {
                 "this is already your email address"
             );
             self.core.cache.rate_limit(&format!("email-change:{}", user.id), 5, Duration::from_secs(3600)).await?;
+            self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?;
             // Someone else's address gets the same answer as a free one, so
             // this cannot be used to find out who has an account; it just
             // never receives a link (and VerifyEmail checks again).
-            // One at a blocked domain neither.
             let taken = users::email_unavailable(&self.core, &email, Some(user.id)).await?;
-            let admitted = self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?.is_some();
-            if !taken && admitted {
+            if !taken {
                 // The address only changes once the new one is verified.
                 self.spawn_verification_mail(user.id, email, user.locale.clone(), "change");
             }

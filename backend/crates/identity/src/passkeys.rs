@@ -119,8 +119,7 @@ impl Identity {
         Ok((challenge_id, json))
     }
 
-    /// Verifies the assertion and returns the user it authenticates. Where a
-    /// block stops them, the answer is that of a passkey nobody has.
+    /// Verifies the assertion and returns the user it authenticates.
     pub(crate) async fn finish_passkey_sign_in(
         &self,
         challenge_id: &str,
@@ -151,16 +150,13 @@ impl Identity {
         let result = webauthn
             .finish_discoverable_authentication_v2(&credential, state, &passkey)
             .map_err(|e| AppError::unauthenticated("PASSKEY_FAILED", format!("passkey verification failed: {e}")))?;
-        // Before the passkey is marked as used: its owner sees when that was, and a
-        // blocked attempt leaves no trace of having been the right one.
         let user = crate::users::get(&self.core, user_id).await.map_err(|_| unknown())?;
         if user.deleted_at.is_some() {
             return Err(unknown());
         }
-        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
         // Before the block: whoever is suspended reads why and appeals from anywhere.
         self.refuse_suspended(&user)?;
-        let admitted = admitted.ok_or_else(unknown)?;
+        let admitted = self.admit(Attempt::SignIn, &meta.ip, user.email.as_deref()).await?;
         // Persist the signature counter / backup state when the authenticator reports a change.
         if passkey.update_credential(&result) == Some(true) {
             let updated = serde_json::to_value(&passkey)
