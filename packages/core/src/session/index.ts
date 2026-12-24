@@ -7,14 +7,12 @@ export { accountKeys, canAddAccount, deviceAccountsQuery } from "./accounts";
 export {
   asksForBirthdate,
   asksForBirthdateNow,
-  type BirthdateEffect,
-  birthdateEffects,
   birthdateKey,
-  birthdateStage,
   isTooYoung,
   tooYoungUntil,
   watchTooYoung,
 } from "./birthdate";
+export { type BirthdateEffect, birthdateEffects, birthdateStage } from "./birthdate-change";
 export {
   FIRST_RUN_STEPS,
   type FirstRun,
