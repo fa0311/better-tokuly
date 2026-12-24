@@ -3,10 +3,17 @@
 //! A hashtag row exists once a short has carried the tag; `use_count`
 //! counts the public shorts carrying it right now (kept exact by
 //! [`crate::listing`]), and a hashtag with a count of zero is not shown
-//! anywhere. Trending is computed by the ranking worker
+//! anywhere. `adults_only_count` is how many of those are for adults only; the
+//! mark of a short moves it ([`follow_mark`]). Trending is computed by the ranking worker
 //! ([`refresh_trending`]).
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use sqlx::PgConnection;
 use tokuly_core::{
+    adults_only::Following,
     db,
+    hashtags::{Extra, HashtagSource},
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -34,12 +41,15 @@ pub struct HashtagRow {
     pub id: Uuid,
     pub tag: String,
     pub use_count: i64,
+    /// Those of `use_count` that are for adults only.
+    pub adults_only_count: i64,
     pub view_count: i64,
     pub trend_score: f64,
     pub trend_rank: i32,
 }
 
-const HASHTAG_COLUMNS: &str = "h.id, h.tag, h.use_count, h.view_count, h.trend_score, h.trend_rank";
+const HASHTAG_COLUMNS: &str =
+    "h.id, h.tag, h.use_count, h.adults_only_count, h.view_count, h.trend_score, h.trend_rank";
 
 impl HashtagRow {
     /// The hashtag as a viewer sees it. `hidden` is what they do not get to
@@ -53,6 +63,11 @@ impl HashtagRow {
             trending_rank: self.trend_rank,
             ..Default::default()
         }
+    }
+
+    /// The public shorts everybody may see.
+    fn open_count(&self) -> i64 {
+        (self.use_count - self.adults_only_count).max(0)
     }
 
     /// Path of the hashtag page in the web app.
@@ -69,9 +84,15 @@ impl HashtagRow {
 pub async fn hidden_uses(
     core: &Core,
     viewer: &Viewer,
-    hashtag_ids: &[Uuid],
-) -> AppResult<std::collections::HashMap<Uuid, (i64, i64)>> {
-    if (viewer.blocked.is_empty() && viewer.adult) || hashtag_ids.is_empty() {
+    hashtags: &[HashtagRow],
+) -> AppResult<HashMap<Uuid, (i64, i64)>> {
+    // Only marked shorts are hidden from somebody without blocks.
+    let hashtag_ids: Vec<Uuid> = hashtags
+        .iter()
+        .filter(|row| !viewer.blocked.is_empty() || (!viewer.adult && row.adults_only_count > 0))
+        .map(|row| row.id)
+        .collect();
+    if hashtag_ids.is_empty() {
         return Ok(Default::default());
     }
     let rows: Vec<(Uuid, i64, i64)> = sqlx::query_as(
@@ -93,9 +114,63 @@ pub async fn hidden_uses(
 /// The hashtags in `rows` as `viewer` sees them, leaving out those of which
 /// nothing is left for them to see.
 pub async fn to_protos(core: &Core, viewer: &Viewer, rows: &[HashtagRow]) -> AppResult<Vec<Hashtag>> {
-    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    let hidden = hidden_uses(core, viewer, &ids).await?;
+    let hidden = hidden_uses(core, viewer, rows).await?;
     Ok(rows.iter().map(|row| row.to_proto(hidden.get(&row.id))).filter(|hashtag| hashtag.short_count > 0).collect())
+}
+
+/// The hashtags of shorts, for search ([`tokuly_core::hashtags`]).
+pub(crate) struct FoundHashtags(pub Core);
+
+#[async_trait]
+impl HashtagSource for FoundHashtags {
+    async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
+        let rows: Vec<HashtagRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.id = ANY($1) AND h.use_count > 0"
+        )))
+        .bind(ids)
+        .fetch_all(&self.0.db)
+        .await?;
+        if rows.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let viewer = Viewer::load(&self.0, viewer).await?;
+        let hidden = hidden_uses(&self.0, &viewer, &rows).await?;
+        let counted = rows.iter().map(|row| (row.id, row.to_proto(hidden.get(&row.id)).short_count));
+        let there = counted.filter(|(_, count)| *count > 0);
+        Ok(there.map(|(id, count)| (id, Extra::from_iter([("short_count".to_owned(), count.into())]))).collect())
+    }
+}
+
+/// A short was marked as for adults only, or its mark taken off
+/// ([`tokuly_core::adults_only::Marks::follow`]): of the hashtags whose page it
+/// is on, one more or one less is. Those whose last short for everybody goes,
+/// or whose first comes, say so in search at once, the others with the next
+/// [`refresh_search`].
+pub(crate) fn follow_mark(conn: &mut PgConnection, short_id: Uuid, adults_only: bool) -> Following<'_> {
+    Box::pin(async move {
+        // Locked in tag order, like everything that takes several.
+        let touched: Vec<HashtagRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h
+             WHERE h.id IN (SELECT hashtag_id FROM short_hashtag_uses WHERE short_id = $1)
+             ORDER BY h.tag FOR UPDATE OF h"
+        )))
+        .bind(short_id)
+        .fetch_all(&mut *conn)
+        .await?;
+        for mut hashtag in touched {
+            let before = hashtag.open_count();
+            hashtag.adults_only_count = (hashtag.adults_only_count + if adults_only { 1 } else { -1 }).max(0);
+            sqlx::query("UPDATE short_hashtags SET adults_only_count = $2 WHERE id = $1")
+                .bind(hashtag.id)
+                .bind(hashtag.adults_only_count)
+                .execute(&mut *conn)
+                .await?;
+            if (before == 0) != (hashtag.open_count() == 0) {
+                index(conn, &hashtag).await?;
+            }
+        }
+        Ok(())
+    })
 }
 
 /// A hashtag as clients name it (with or without `#`), normalized.
@@ -261,6 +336,7 @@ pub async fn refresh_trending(core: &Core) -> AppResult<u64> {
     Ok(ranked as u64)
 }
 
+/// The document of a hashtag, with the count of a visitor.
 fn search_doc(hashtag: &HashtagRow) -> SearchDoc {
     SearchDoc {
         kind: "hashtag".to_owned(),
@@ -273,9 +349,21 @@ fn search_doc(hashtag: &HashtagRow) -> SearchDoc {
         image_url: None,
         path: hashtag.path(),
         created_at: now().timestamp(),
-        score: hashtag.use_count as f64,
-        extra: serde_json::json!({ "tag": hashtag.tag, "short_count": hashtag.use_count, "source": "shorts" }),
+        score: hashtag.open_count() as f64,
+        extra: serde_json::json!({ "tag": hashtag.tag, "short_count": hashtag.open_count(), "source": "shorts" }),
     }
+}
+
+/// Sends a hashtag's document to the search index and remembers the counts it was made of.
+async fn index(conn: &mut PgConnection, hashtag: &HashtagRow) -> AppResult<()> {
+    outbound::index(&mut *conn, search_doc(hashtag)).await?;
+    sqlx::query("UPDATE short_hashtags SET indexed_count = $2, indexed_adults_only_count = $3 WHERE id = $1")
+        .bind(hashtag.id)
+        .bind(hashtag.use_count)
+        .bind(hashtag.adults_only_count)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
 }
 
 /// Rewrites the search documents of hashtags whose count moved since they
@@ -284,19 +372,14 @@ fn search_doc(hashtag: &HashtagRow) -> SearchDoc {
 pub async fn refresh_search(core: &Core) -> AppResult<u64> {
     let mut tx = core.db.begin().await?;
     let stale: Vec<HashtagRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.indexed_count <> h.use_count
+        "SELECT {HASHTAG_COLUMNS} FROM short_hashtags h WHERE h.indexed_count <> h.use_count OR h.indexed_adults_only_count <> h.adults_only_count
          ORDER BY h.id LIMIT $1 FOR UPDATE SKIP LOCKED"
     )))
     .bind(INDEX_BATCH)
     .fetch_all(&mut *tx)
     .await?;
     for hashtag in &stale {
-        outbound::index(&mut *tx, search_doc(hashtag)).await?;
-        sqlx::query("UPDATE short_hashtags SET indexed_count = $2 WHERE id = $1")
-            .bind(hashtag.id)
-            .bind(hashtag.use_count)
-            .execute(&mut *tx)
-            .await?;
+        index(&mut tx, hashtag).await?;
     }
     tx.commit().await?;
     Ok(stale.len() as u64)
@@ -338,13 +421,17 @@ mod tests {
             id: Uuid::now_v7(),
             tag: "dance".into(),
             use_count: 3,
+            adults_only_count: 1,
             view_count: 0,
             trend_score: 0.0,
             trend_rank: 0,
         };
         let doc = search_doc(&hashtag);
         assert!(doc.public);
-        assert_eq!((doc.title.as_str(), doc.path.as_str(), doc.score), ("#dance", "/shorts/tags/dance", 3.0));
+        assert_eq!((doc.title.as_str(), doc.path.as_str(), doc.score), ("#dance", "/shorts/tags/dance", 2.0));
+        assert_eq!(doc.extra["short_count"], 2, "the document is a visitor's");
+        hashtag.use_count = 1;
+        assert!(search_doc(&hashtag).public, "adults find it");
         hashtag.use_count = 0;
         assert!(!search_doc(&hashtag).public);
     }

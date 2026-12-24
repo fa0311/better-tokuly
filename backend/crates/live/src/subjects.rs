@@ -47,8 +47,8 @@ struct StreamSubjects {
 }
 
 /// Where a stream and a clip are marked as for adults only.
-pub const MARKS: Marks = Marks { table: "live_streams", owner: "owner_id", from_cases: true };
-pub const CLIP_MARKS: Marks = Marks { table: "live_clips", owner: "creator_id", from_cases: true };
+pub const MARKS: Marks = Marks { table: "live_streams", owner: "owner_id", from_cases: true, follow: None };
+pub const CLIP_MARKS: Marks = Marks { table: "live_clips", owner: "creator_id", from_cases: true, follow: None };
 
 impl StreamSubjects {
     fn info(stream: &StreamRow) -> SubjectInfo {

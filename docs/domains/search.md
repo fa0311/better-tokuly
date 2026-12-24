@@ -52,8 +52,11 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
 - **For adults only.** A hit whose content is marked so
   ([the rule](../develop/backend/cross-domain.md#content-for-adults-only)) is
   left out for everybody else in the same way.
+- **A hashtag** has one document, of notes or of shorts, with the count of a visitor's page. What it is to the caller
+  is asked of its domain for each page (`tokuly_core::hashtags`): adults get the count with what is for them, and
+  one with nothing for the caller is left out.
 - **No number tells of what is left out.** What no engine filter can express
-  (the clips, shorts and marked content above, accounts the reach policy does not let the
+  (the clips, shorts, marked content and hashtags above, accounts the reach policy does not let the
   caller find) is asked about before the search (`Search::kept_from`): the
   first 200 matches of each such kind, and those kept from the caller join the
   filter by ID. So totals, tabs and pages are those of an index without them,

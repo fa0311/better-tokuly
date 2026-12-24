@@ -213,7 +213,9 @@ when they posted it, never where it was filmed
 ([`Where`](geo.md#where-things-happened)).
 
 Search: `short` (listed shorts only) and `hashtag` (while a public short
-carries it; rewritten by the ranking worker when its count moved).
+carries it, with the count of what is not for adults only,
+`use_count - adults_only_count`; rewritten by the ranking worker when a count
+moved).
 
 ## Background work
 

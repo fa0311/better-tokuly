@@ -137,6 +137,9 @@ pub const KINDS: &[Kind] = &[
 /// The kind users are indexed under (by this crate, see [`crate::users`]).
 pub const USER: &str = "user";
 
+/// Hashtags, of notes and of shorts: their domains say what of one is there for whom.
+pub const HASHTAG: &str = "hashtag";
+
 /// Places on the map: found only while their owner is 18 or over (the others: 16).
 pub const PLACE: &str = "place";
 

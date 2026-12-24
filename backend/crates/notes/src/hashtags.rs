@@ -2,18 +2,25 @@
 //! trending ranking and completion while typing.
 //!
 //! `hashtags.note_count` counts public notes only (it is what people see
-//! next to a tag and what search ranks by), while `note_hashtags` links
+//! next to a tag), while `note_hashtags` links
 //! every note to its tags, so a friends-only note still shows up for its
-//! author's friends in the hashtag timeline.
+//! author's friends in the hashtag timeline. `hashtags.adults_only_count` is how
+//! many of the public ones are for adults only: whoever may not see those is
+//! shown the rest ([`counted_for`]), and the mark of a note moves it
+//! ([`follow_mark`]).
 //!
 //! A hashtag is in the search index (`kind: "hashtag"`) for as long as at
-//! least one public note carries it.
+//! least one public note carries it, with the count of a visitor. Search asks
+//! here what a hit is to its reader ([`FoundHashtags`]).
 use std::collections::HashMap;
 
+use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
-    adults_only, db,
+    adults_only::{self, Following},
+    db,
+    hashtags::{Extra, HashtagSource},
     outbound::{self, SearchDoc},
     prelude::*,
 };
@@ -35,13 +42,21 @@ const REINDEX_BATCH: i64 = 500;
 pub(crate) struct HashtagRow {
     pub id: Uuid,
     pub tag: String,
+    /// Public notes; of a row from [`counted_for`], those its viewer may see.
     pub note_count: i64,
+    /// Those of `note_count` that are for adults only.
+    pub adults_only_count: i64,
     pub created_at: DateTime<Utc>,
 }
 
 impl HashtagRow {
     pub fn to_proto(&self) -> Hashtag {
         Hashtag { tag: self.tag.clone(), note_count: self.note_count, ..Default::default() }
+    }
+
+    /// The public notes everybody may see.
+    fn open_count(&self) -> i64 {
+        (self.note_count - self.adults_only_count).max(0)
     }
 
     fn search_doc(&self) -> SearchDoc {
@@ -56,19 +71,20 @@ impl HashtagRow {
             image_url: None,
             path: hashtag_path(&self.tag),
             created_at: self.created_at.timestamp(),
-            score: self.note_count as f64,
-            extra: serde_json::json!({ "tag": self.tag, "note_count": self.note_count }),
+            score: self.open_count() as f64,
+            extra: serde_json::json!({ "tag": self.tag, "note_count": self.open_count() }),
         }
     }
 }
 
 /// Links a new note to its hashtags, creating tags seen for the first time,
-/// and counts the note towards them if it is public.
+/// and counts the note towards them if it is public (`listed`).
 pub(crate) async fn link(
     tx: &mut Transaction<'_, Postgres>,
     note_id: Uuid,
     tags: &[String],
-    public: bool,
+    listed: bool,
+    adults_only: bool,
 ) -> AppResult<()> {
     if tags.is_empty() {
         return Ok(());
@@ -79,13 +95,15 @@ pub(crate) async fn link(
     ordered.sort();
     ordered.dedup();
     let rows: Vec<HashtagRow> = sqlx::query_as(
-        "INSERT INTO hashtags (tag, note_count)
-         SELECT tag, $2 FROM unnest($1::text[]) AS t(tag) ORDER BY tag
-         ON CONFLICT (tag) DO UPDATE SET note_count = hashtags.note_count + EXCLUDED.note_count
-         RETURNING id, tag, note_count, created_at",
+        "INSERT INTO hashtags (tag, note_count, adults_only_count)
+         SELECT tag, $2, $3 FROM unnest($1::text[]) AS t(tag) ORDER BY tag
+         ON CONFLICT (tag) DO UPDATE SET note_count = hashtags.note_count + EXCLUDED.note_count,
+             adults_only_count = hashtags.adults_only_count + EXCLUDED.adults_only_count
+         RETURNING id, tag, note_count, adults_only_count, created_at",
     )
     .bind(&ordered)
-    .bind(i64::from(public))
+    .bind(i64::from(listed))
+    .bind(i64::from(listed && adults_only))
     .fetch_all(&mut **tx)
     .await?;
     let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
@@ -94,9 +112,10 @@ pub(crate) async fn link(
         .bind(note_id)
         .execute(&mut **tx)
         .await?;
-    if public {
-        // A tag's first public note puts it into the search index.
-        for row in rows.iter().filter(|row| row.note_count == 1) {
+    if listed {
+        // A tag's first public note puts it into the search index, its first
+        // one for everybody gives it a number there.
+        for row in rows.iter().filter(|row| row.note_count == 1 || (!adults_only && row.open_count() == 1)) {
             index(tx, row).await?;
         }
     }
@@ -110,6 +129,7 @@ pub(crate) async fn unlink(
     note_id: Uuid,
     tags: &[String],
     listed: bool,
+    adults_only: bool,
 ) -> AppResult<()> {
     if tags.is_empty() {
         return Ok(());
@@ -122,60 +142,109 @@ pub(crate) async fn unlink(
     .execute(&mut **tx)
     .await?;
     if listed {
-        adjust(tx, tags, -1).await?;
+        adjust(tx, &[Change::of_note(tags, adults_only, -1)]).await?;
     }
     Ok(())
 }
 
-/// Adds `delta` (per occurrence in `tags`) to the public note count of each
-/// tag: public notes were deleted, or a note became or stopped being
-/// public. Tags that gain their first public note enter the search index;
-/// tags that lose their last one leave it.
-pub(crate) async fn adjust(tx: &mut Transaction<'_, Postgres>, tags: &[String], delta: i64) -> AppResult<()> {
-    if tags.is_empty() || delta == 0 {
+/// What a note does to the counts of its tags.
+pub(crate) struct Change<'a> {
+    tags: &'a [String],
+    /// Added to `note_count` and to `adults_only_count`.
+    notes: i64,
+    adults_only: i64,
+}
+
+impl<'a> Change<'a> {
+    /// A note is counted (`by` 1), or no longer (-1).
+    pub fn of_note(tags: &'a [String], adults_only: bool, by: i64) -> Self {
+        Self { tags, notes: by, adults_only: if adults_only { by } else { 0 } }
+    }
+}
+
+/// A note was marked as for adults only, or its mark taken off
+/// ([`adults_only::Marks::follow`]): of its tags, one more or one less is. A
+/// note that is not listed is in no count.
+pub(crate) fn follow_mark(conn: &mut PgConnection, note_id: Uuid, adults_only: bool) -> Following<'_> {
+    Box::pin(async move {
+        let tags: Option<Vec<String>> = sqlx::query_scalar("SELECT hashtags FROM notes WHERE id = $1 AND listed")
+            .bind(note_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+        let tags = tags.unwrap_or_default();
+        adjust(conn, &[Change { tags: &tags, notes: 0, adults_only: if adults_only { 1 } else { -1 } }]).await
+    })
+}
+
+/// Moves the counts of each tag: public notes were deleted, or a note became
+/// or stopped being public or for adults only. Tags that gain their first
+/// public note enter the search index; tags that lose their last one leave it;
+/// and one whose last note for everybody goes, or whose first comes, says so there.
+pub(crate) async fn adjust(conn: &mut PgConnection, changes: &[Change<'_>]) -> AppResult<()> {
+    let mut deltas: HashMap<&str, (i64, i64)> = HashMap::new();
+    for change in changes {
+        for tag in change.tags {
+            let delta = deltas.entry(tag).or_default();
+            *delta = (delta.0 + change.notes, delta.1 + change.adults_only);
+        }
+    }
+    if deltas.is_empty() {
         return Ok(());
     }
+    let tags: Vec<&str> = deltas.keys().copied().collect();
+    let (notes, marked): (Vec<i64>, Vec<i64>) = deltas.values().copied().unzip();
     #[derive(sqlx::FromRow)]
     struct Adjusted {
         #[sqlx(flatten)]
         row: HashtagRow,
         previous: i64,
+        previous_adults_only: i64,
     }
     let adjusted: Vec<Adjusted> = sqlx::query_as(
         "WITH locked AS (
-             SELECT id, note_count FROM hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE
+             SELECT id, note_count, adults_only_count FROM hashtags WHERE tag = ANY($1) ORDER BY tag FOR UPDATE
          ), change AS (
-             SELECT tag, count(*) * $2 AS delta FROM unnest($1::text[]) AS t(tag) GROUP BY tag
+             SELECT * FROM unnest($1::text[], $2::bigint[], $3::bigint[]) AS t(tag, notes, adults_only)
          )
-         UPDATE hashtags h SET note_count = GREATEST(h.note_count + change.delta, 0)
+         UPDATE hashtags h SET note_count = GREATEST(h.note_count + change.notes, 0),
+                adults_only_count = GREATEST(h.adults_only_count + change.adults_only, 0)
          FROM change, locked
          WHERE h.tag = change.tag AND locked.id = h.id
-         RETURNING h.id, h.tag, h.note_count, h.created_at, locked.note_count AS previous",
+         RETURNING h.id, h.tag, h.note_count, h.adults_only_count, h.created_at,
+                   locked.note_count AS previous, locked.adults_only_count AS previous_adults_only",
     )
     .bind(tags)
-    .bind(delta)
-    .fetch_all(&mut **tx)
+    .bind(notes)
+    .bind(marked)
+    .fetch_all(&mut *conn)
     .await?;
-    for change in adjusted.iter().filter(|change| (change.previous == 0) != (change.row.note_count == 0)) {
-        index(tx, &change.row).await?;
+    for change in &adjusted {
+        let row = &change.row;
+        let previous_open = change.previous - change.previous_adults_only;
+        if (change.previous == 0) != (row.note_count == 0) || (previous_open <= 0) != (row.open_count() == 0) {
+            index(conn, row).await?;
+        }
     }
     Ok(())
 }
 
 /// Sends a hashtag's document to the search index (or removes it when no
-/// public note carries the tag) and remembers the count that was sent.
-async fn index(tx: &mut Transaction<'_, Postgres>, row: &HashtagRow) -> AppResult<()> {
-    outbound::index(&mut **tx, row.search_doc()).await?;
-    sqlx::query("UPDATE hashtags SET indexed_note_count = note_count WHERE id = $1")
-        .bind(row.id)
-        .execute(&mut **tx)
-        .await?;
+/// public note carries the tag) and remembers the counts that were sent.
+async fn index(conn: &mut PgConnection, row: &HashtagRow) -> AppResult<()> {
+    outbound::index(&mut *conn, row.search_doc()).await?;
+    sqlx::query(
+        "UPDATE hashtags SET indexed_note_count = note_count, indexed_adults_only_count = adults_only_count
+         WHERE id = $1",
+    )
+    .bind(row.id)
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 
 /// The hashtag with this (normalized) tag, if any note ever used it.
 pub(crate) async fn find(core: &Core, tag: &str) -> AppResult<Option<HashtagRow>> {
-    Ok(sqlx::query_as("SELECT id, tag, note_count, created_at FROM hashtags WHERE tag = $1")
+    Ok(sqlx::query_as("SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags WHERE tag = $1")
         .bind(tag)
         .fetch_optional(&core.db)
         .await?)
@@ -189,24 +258,49 @@ pub(crate) async fn counted_for(
     viewer: Option<Uuid>,
     mut rows: Vec<HashtagRow>,
 ) -> AppResult<Vec<HashtagRow>> {
-    if rows.is_empty() || adults_only::may_see(core, viewer).await? {
+    let marked: Vec<Uuid> = rows.iter().filter(|row| row.adults_only_count > 0).map(|row| row.id).collect();
+    if marked.is_empty() || adults_only::may_see(core, viewer).await? {
         return Ok(rows);
     }
-    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
-    let kept: Vec<(Uuid, i64)> = sqlx::query_as(
-        "SELECT nh.hashtag_id, count(*) FROM note_hashtags nh JOIN notes n ON n.id = nh.note_id
-         WHERE nh.hashtag_id = ANY($1) AND n.listed AND n.adults_only AND n.author_id IS DISTINCT FROM $2
-         GROUP BY nh.hashtag_id",
-    )
-    .bind(ids)
-    .bind(viewer)
-    .fetch_all(&core.db)
-    .await?;
-    let kept: HashMap<Uuid, i64> = kept.into_iter().collect();
+    // Their own they do see: a moderator may mark a note of anybody.
+    let own: HashMap<Uuid, i64> = match viewer {
+        Some(viewer) => sqlx::query_as::<_, (Uuid, i64)>(
+            "SELECT nh.hashtag_id, count(*) FROM notes n JOIN note_hashtags nh ON nh.note_id = n.id
+             WHERE n.author_id = $2 AND n.listed AND n.adults_only AND nh.hashtag_id = ANY($1)
+             GROUP BY nh.hashtag_id",
+        )
+        .bind(marked)
+        .bind(viewer)
+        .fetch_all(&core.db)
+        .await?
+        .into_iter()
+        .collect(),
+        None => HashMap::new(),
+    };
     for row in &mut rows {
-        row.note_count = (row.note_count - kept.get(&row.id).copied().unwrap_or(0)).max(0);
+        let own = own.get(&row.id).copied().unwrap_or(0);
+        (row.note_count, row.adults_only_count) = (row.open_count() + own, own);
     }
     Ok(rows)
+}
+
+/// The hashtags of notes, for search ([`tokuly_core::hashtags`]).
+pub(crate) struct FoundHashtags(pub Core);
+
+#[async_trait]
+impl HashtagSource for FoundHashtags {
+    async fn shown_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Extra>> {
+        let rows: Vec<HashtagRow> = sqlx::query_as(
+            "SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags
+             WHERE id = ANY($1) AND note_count > 0",
+        )
+        .bind(ids)
+        .fetch_all(&self.0.db)
+        .await?;
+        let rows = counted_for(&self.0, viewer, rows).await?;
+        let there = rows.into_iter().filter(|row| row.note_count > 0);
+        Ok(there.map(|row| (row.id, Extra::from_iter([("note_count".to_owned(), row.note_count.into())]))).collect())
+    }
 }
 
 /// Hashtags starting with `prefix` that public notes carry, most used first,
@@ -215,7 +309,7 @@ pub(crate) async fn complete(core: &Core, viewer: Option<Uuid>, prefix: &str, li
     // `%` and `_` in what the user typed are literal characters, not wildcards.
     let pattern = db::like_prefix(prefix);
     let rows: Vec<HashtagRow> = sqlx::query_as(
-        "SELECT id, tag, note_count, created_at FROM hashtags
+        "SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags
          WHERE tag LIKE $1 AND note_count > 0
          ORDER BY note_count DESC, tag LIMIT $2",
     )
@@ -263,7 +357,7 @@ pub(crate) async fn trending(
         computed_at: DateTime<Utc>,
     }
     let rows: Vec<Trend> = sqlx::query_as(
-        "SELECT h.id, h.tag, h.note_count, h.created_at, t.rank, t.recent_note_count, t.computed_at
+        "SELECT h.id, h.tag, h.note_count, h.adults_only_count, h.created_at, t.rank, t.recent_note_count, t.computed_at
          FROM hashtag_trends t JOIN hashtags h ON h.id = t.hashtag_id
          WHERE h.note_count > 0 AND t.language = $2
          ORDER BY t.rank LIMIT $1",
@@ -393,8 +487,8 @@ impl Notes {
         // Search ranks hashtags by how much they are used; refresh the
         // documents of tags whose count moved since they were last sent.
         let stale: Vec<HashtagRow> = sqlx::query_as(
-            "SELECT id, tag, note_count, created_at FROM hashtags
-             WHERE note_count <> indexed_note_count ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
+            "SELECT id, tag, note_count, adults_only_count, created_at FROM hashtags
+             WHERE note_count <> indexed_note_count OR adults_only_count <> indexed_adults_only_count ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED",
         )
         .bind(REINDEX_BATCH)
         .fetch_all(&mut *tx)
@@ -413,13 +507,21 @@ mod tests {
 
     #[test]
     fn hashtags_without_public_notes_leave_the_index() {
-        let row = |note_count| HashtagRow { id: Uuid::now_v7(), tag: "春".into(), note_count, created_at: Utc::now() };
+        let row = |note_count| HashtagRow {
+            id: Uuid::now_v7(),
+            tag: "春".into(),
+            note_count,
+            adults_only_count: 1,
+            created_at: Utc::now(),
+        };
         let listed = row(3).search_doc();
         assert!(listed.public);
         assert_eq!(
             (listed.kind.as_str(), listed.title.as_str(), listed.path.as_str(), listed.score),
-            ("hashtag", "#春", "/notes/tags/春", 3.0)
+            ("hashtag", "#春", "/notes/tags/春", 2.0)
         );
+        assert_eq!(listed.extra["note_count"], 2, "the document is a visitor's");
+        assert!(row(1).search_doc().public, "adults find it");
         assert!(!row(0).search_doc().public);
     }
 }

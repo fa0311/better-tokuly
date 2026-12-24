@@ -21,6 +21,7 @@ use tokuly_proto::{common::SubjectType, identity::Profile};
 
 use crate::{
     Notes,
+    hashtags::{self, FoundHashtags},
     model::{NOTE_COLUMNS, NoteRow, STORY_COLUMNS, StoryRow, TITLE_CHARS, named, note_path, story_path},
     remote::RemoteRow,
     visibility::{Viewer, sees_note, sees_story},
@@ -32,6 +33,7 @@ pub(crate) fn register(notes: &Notes) {
     let core = &notes.core;
     core.subjects.register(SubjectType::SUBJECT_TYPE_NOTE, Arc::new(NoteSubjects(notes.clone())));
     core.subjects.register(SubjectType::SUBJECT_TYPE_STORY, Arc::new(StorySubjects(notes.clone())));
+    core.hashtags.register(Arc::new(FoundHashtags(core.clone())));
     core.exporters.register(Arc::new(NotesExporter { core: core.clone() }));
     notes.identity.add_profile_extension(Arc::new(NoteCount(notes.clone())));
 }
@@ -41,8 +43,9 @@ pub(crate) fn register(notes: &Notes) {
 struct NoteSubjects(Notes);
 
 /// Where a note and a story are marked as for adults only.
-pub const NOTE_MARKS: Marks = Marks { table: "notes", owner: "author_id", from_cases: true };
-pub const STORY_MARKS: Marks = Marks { table: "stories", owner: "owner_id", from_cases: true };
+pub const NOTE_MARKS: Marks =
+    Marks { table: "notes", owner: "author_id", from_cases: true, follow: Some(hashtags::follow_mark) };
+pub const STORY_MARKS: Marks = Marks { table: "stories", owner: "owner_id", from_cases: true, follow: None };
 
 #[async_trait]
 impl SubjectResolver for NoteSubjects {

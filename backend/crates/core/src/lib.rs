@@ -34,6 +34,7 @@ pub mod events;
 pub mod export;
 pub mod flags;
 pub mod geoindex;
+pub mod hashtags;
 pub mod host;
 pub mod html;
 pub mod ids;

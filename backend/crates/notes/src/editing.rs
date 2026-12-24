@@ -156,13 +156,14 @@ impl Notes {
             .bind(link_changed)
             .fetch_one(&mut *tx)
             .await?;
-        // Hashtags: links and listed counts follow the new text.
+        // Hashtags: links and listed counts follow the new text. (A changed
+        // mark moved the counts of the earlier tags already.)
         let removed: Vec<String> =
             current.hashtags.iter().filter(|tag| !updated.hashtags.contains(tag)).cloned().collect();
         let added: Vec<String> =
             updated.hashtags.iter().filter(|tag| !current.hashtags.contains(tag)).cloned().collect();
-        hashtags::unlink(&mut tx, current.id, &removed, current.listed).await?;
-        hashtags::link(&mut tx, current.id, &added, current.listed).await?;
+        hashtags::unlink(&mut tx, current.id, &removed, current.listed, updated.adults_only).await?;
+        hashtags::link(&mut tx, current.id, &added, current.listed, updated.adults_only).await?;
         sqlx::query("DELETE FROM note_mentions WHERE note_id = $1").bind(current.id).execute(&mut *tx).await?;
         save_mentions(&mut tx, current.id, &mentioned).await?;
         if updated.is_listed() {
