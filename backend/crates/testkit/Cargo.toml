@@ -46,6 +46,7 @@ uuid.workspace = true
 chrono.workspace = true
 clap.workspace = true
 rand.workspace = true
+parking_lot.workspace = true
 async-nats.workspace = true
 clickhouse.workspace = true
 aws-sdk-s3.workspace = true

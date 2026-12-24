@@ -20,7 +20,8 @@ it out, mails the owner). WARN, SUSPEND and BAN can take the content down in the
 `TakedownContent` removes content by reference without a report and resolves an open case through the same path.
 Every reporter is told the outcome. Everything a resolution does commits in one transaction; the sign-out follows
 (identity's consumer of `identity.user.banned` does it too, should that fail). Suspended accounts cannot read
-notifications, so suspension and lift go by mail (best effort, after commit, in the account's locale).
+notifications, so suspension and lift go by mail, in the account's
+locale: a [job](../develop/backend/jobs.md#mail) queued in the transaction of the decision.
 
 **Decisions and appeals** (`appeals.rs`, `appeals_svc.rs`). An entry of the moderation log against a person (a removal, a
 warning, a suspension, a ban, or an upload withheld by screening, kind HOLD) is a *decision*. The person sees each of

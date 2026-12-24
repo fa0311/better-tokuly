@@ -14,6 +14,7 @@ use webauthn_rs::prelude::{
 use crate::{
     Identity,
     access_blocks::{Admitted, Attempt},
+    mailer::SecurityNotice,
     users::UserRow,
 };
 
@@ -75,7 +76,7 @@ impl Identity {
 
     pub(crate) async fn finish_passkey_registration(
         &self,
-        user_id: Uuid,
+        user: &UserRow,
         challenge_id: &str,
         credential_json: &str,
     ) -> AppResult<PasskeyMsg> {
@@ -86,26 +87,29 @@ impl Identity {
             .take_json(&format!("id:pk:reg:{challenge_id}"))
             .await?
             .ok_or_else(|| AppError::precondition("PASSKEY_EXPIRED", "the passkey request expired, try again"))?;
-        ensure!(state.user_id == user_id, denied, "FORBIDDEN", "this passkey request belongs to another account");
+        ensure!(state.user_id == user.id, denied, "FORBIDDEN", "this passkey request belongs to another account");
         let credential: RegisterPublicKeyCredential = serde_json::from_str(credential_json)
             .map_err(|e| AppError::invalid("PASSKEY_INVALID", format!("malformed credential: {e}")))?;
         let passkey = webauthn.finish_passkey_registration(&credential, &state.state).map_err(webauthn_err)?;
         let credential_id: &[u8] = passkey.cred_id().as_ref();
         let stored =
             serde_json::to_value(&passkey).map_err(|e| AppError::internal(anyhow::anyhow!("passkey encode: {e}")))?;
+        let mut tx = self.core.db.begin().await?;
         let (id, created_at): (Uuid, chrono::DateTime<chrono::Utc>) = sqlx::query_as(
             "INSERT INTO passkeys (user_id, name, credential_id, credential) VALUES ($1, $2, $3, $4) RETURNING id, created_at",
         )
-        .bind(user_id)
+        .bind(user.id)
         .bind(&state.name)
         .bind(credential_id)
         .bind(stored)
-        .fetch_one(&self.core.db)
+        .fetch_one(&mut *tx)
         .await
         .map_err(|e| {
             let e = AppError::from(e);
             if e.is_already_exists() { AppError::already_exists("PASSKEY_EXISTS", "this passkey is already registered") } else { e }
         })?;
+        self.queue_security_notice(&mut tx, user, SecurityNotice::PasskeyAdded).await?;
+        tx.commit().await?;
         Ok(PasskeyMsg { id: id.to_string(), name: state.name, created_at: ts(created_at), ..Default::default() })
     }
 

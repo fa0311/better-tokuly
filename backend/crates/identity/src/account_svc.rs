@@ -16,7 +16,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::{
     Identity,
     access_blocks::Attempt,
-    mailer::SecurityNotice,
+    mailer::{Link, SecurityNotice},
     maintenance::{EXPORT_LINK_LIFETIME, Export, ExportJob, UserRef},
     password,
     session_source::AccountChanged,
@@ -431,18 +431,19 @@ impl AccountService for Identity {
             let user = users::get(&self.core, auth.user_id).await?;
             self.confirm_password(&user, request.current_password).await?;
             let hash = password::hash_new(request.new_password, password::Owner::from(&user)).await?;
+            let mut tx = self.core.db.begin().await?;
             sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
                 .bind(user.id)
                 .bind(hash)
-                .execute(&self.core.db)
-                .await
-                .map_err(AppError::from)?;
+                .execute(&mut *tx)
+                .await?;
+            self.queue_security_notice(&mut tx, &user, SecurityNotice::PasswordChanged).await?;
+            tx.commit().await?;
             // Other devices must sign in again with the new password, and a
             // pending address change requested with the old one is void.
             self.drop_account_links(user.id).await?;
             self.revoke_all_sessions(user.id, Some(auth.session_id)).await?;
             self.log_security_event(user.id, "PASSWORD_CHANGED", &ctx.client(), "", serde_json::json!({})).await;
-            self.notify_security_change(&user, SecurityNotice::PasswordChanged);
             ok(ChangePasswordResponse::default())
         })
         .await
@@ -465,14 +466,13 @@ impl AccountService for Identity {
             );
             self.core.cache.rate_limit(&format!("email-change:{}", user.id), 5, Duration::from_secs(3600)).await?;
             self.admit(Attempt::MailChange, &ctx.client().ip, Some(&email)).await?;
-            // Someone else's address gets the same answer as a free one, so
-            // this cannot be used to find out who has an account; it just
-            // never receives a link (and VerifyEmail checks again).
-            let taken = users::email_unavailable(&self.core, &email, Some(user.id)).await?;
-            if !taken {
-                // The address only changes once the new one is verified.
-                self.spawn_verification_mail(user.id, email, user.locale.clone(), "change");
-            }
+            // The address only changes once the new one is verified. Someone
+            // else's gets the same answer, after the same work, as a free one, so
+            // this cannot be used to find out who has an account; the job just
+            // never sends it a link (and VerifyEmail checks again).
+            let mut tx = self.core.db.begin().await?;
+            self.queue_link(&mut tx, user.id, Link::Change, &email, None).await?;
+            tx.commit().await?;
             ok(ChangeEmailResponse::default())
         })
         .await
@@ -625,6 +625,7 @@ impl AccountService for Identity {
                 "wrong authentication code"
             );
             let codes = totp::generate_recovery_codes();
+            let mut tx = self.core.db.begin().await?;
             sqlx::query(
                 "UPDATE users SET totp_secret = $2, totp_enabled_at = now(), recovery_codes = $3, recovery_code_hashes = '{}'
                  WHERE id = $1",
@@ -632,9 +633,10 @@ impl AccountService for Identity {
             .bind(user_id)
             .bind(sealed)
             .bind(totp::seal_recovery_codes(&self.core.keys, &codes))
-            .execute(&self.core.db)
-            .await
-            .map_err(AppError::from)?;
+            .execute(&mut *tx)
+            .await?;
+            self.queue_security_notice(&mut tx, &user, SecurityNotice::TotpEnabled).await?;
+            tx.commit().await?;
             self.core.cache.del(&key).await?;
             // This device just proved the second factor (account switching asks for it otherwise).
             if let Ok(auth) = ctx.auth() {
@@ -646,7 +648,6 @@ impl AccountService for Identity {
                     .map_err(AppError::from)?;
             }
             self.log_security_event(user_id, "TOTP_ENABLED", &ctx.client(), "", serde_json::json!({})).await;
-            self.notify_security_change(&user, SecurityNotice::TotpEnabled);
             ok(EnableTotpResponse { recovery_codes: codes, ..Default::default() })
         })
         .await
@@ -668,16 +669,17 @@ impl AccountService for Identity {
         };
         let recovery_ok = !code_ok && self.spend_recovery_code(user.id, request.code).await?;
         ensure!(code_ok || recovery_ok, invalid, "INVALID_TOTP", "wrong authentication code");
+        let mut tx = self.core.db.begin().await?;
         sqlx::query(
             "UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, recovery_codes = NULL, recovery_code_hashes = '{}'
              WHERE id = $1",
         )
             .bind(user.id)
-            .execute(&self.core.db)
-            .await
-            .map_err(AppError::from)?;
+            .execute(&mut *tx)
+            .await?;
+        self.queue_security_notice(&mut tx, &user, SecurityNotice::TotpDisabled).await?;
+        tx.commit().await?;
         self.log_security_event(user.id, "TOTP_DISABLED", &ctx.client(), "", serde_json::json!({})).await;
-        self.notify_security_change(&user, SecurityNotice::TotpDisabled);
         ok(DisableTotpResponse::default())
         })
         .await

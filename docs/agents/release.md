@@ -86,6 +86,12 @@ what counts.
   the serde default of `Backfill::run` (`media/src/screening/job.rs`), and the tests that put jobs on the bus. Jobs the
   releases before gave up on lie in the stream `DEAD` and can be sent round again only while the bridge is there: before
   that update, `tokuly dead-letters list job-`, and `redrive job-` for what is still wanted.
+- The first release that queues its mails: verification, reset, security and moderation mails are sent by `worker`, no
+  longer by `api`. The notes say that `TOKULY_SMTP_URL` and `TOKULY_MAIL_FROM` have to be set for `worker` too, and that
+  it has to reach the mail server (`compose.yaml` gives all roles the same settings), that no such mail goes out while
+  no `worker` runs (`JobsUnserved` says so), and that mails given up on are dead letters of `job-core-mail`,
+  `job-identity-link_mail` and `job-identity-password_reset`, which can be sent round again. While old and new processes
+  run beside each other each mail is still sent once: an old API sends its own, a new one's wait for a new worker.
 - The first release with an error tracker's setting: its notes name `TOKULY_ADMIN_ERROR_TRACKER_DSN` (nothing is sent
   without it) and the alert `ClientErrorsRising`, and say that crashes below JavaScript are reported from this version of
   the Android app on.

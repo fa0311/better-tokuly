@@ -5,7 +5,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use connectrpc::{RequestContext, Response, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{analytics::AnalyticsEvent, auth::ClientMeta, events, keys::random_token, prelude::*};
 use tokuly_proto::identity::*;
 
@@ -13,6 +13,7 @@ use crate::{
     Identity,
     access_blocks::{Admitted, Attempt},
     device_accounts::SwitchTarget,
+    mailer::Link,
     password,
     session_source::AccountChanged,
     sessions::{Issued, REFRESH_COOKIE, cookie_value, ends_the_session},
@@ -20,12 +21,8 @@ use crate::{
     users::{self, UserRow},
 };
 
-const VERIFY_TTL_HOURS: i64 = 24;
 /// Sign-ups one account's invite code lets in a day where registration is by invitation only.
 const INVITED_SIGN_UPS_PER_DAY: u32 = 20;
-/// How long the previous address can undo an e-mail change.
-const REVERT_TTL_DAYS: i64 = 7;
-const RESET_TTL_MINUTES: i64 = 60;
 const DEVICE_LOGIN_TTL: Duration = Duration::from_secs(600);
 const DEVICE_POLL_INTERVAL_SECONDS: i32 = 3;
 
@@ -127,31 +124,6 @@ impl Identity {
         })
     }
 
-    async fn create_email_token(
-        &self,
-        user_id: Uuid,
-        purpose: &str,
-        email: &str,
-        ttl: chrono::Duration,
-    ) -> AppResult<String> {
-        let token = random_token(32);
-        // Only the newest token of a kind stays usable.
-        sqlx::query("DELETE FROM email_tokens WHERE user_id = $1 AND purpose = $2")
-            .bind(user_id)
-            .bind(purpose)
-            .execute(&self.core.db)
-            .await?;
-        sqlx::query("INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES ($1, $2, $3, $4::citext, $5)")
-            .bind(self.core.keys.token_hash(&token))
-            .bind(user_id)
-            .bind(purpose)
-            .bind(email)
-            .bind(Utc::now() + ttl)
-            .execute(&self.core.db)
-            .await?;
-        Ok(token)
-    }
-
     /// Signs `user` in on this device after their credentials were checked:
     /// with `add_account`, beside the accounts already there (the active one
     /// is parked, the cap applies) instead of in their place. Logs the
@@ -231,18 +203,6 @@ impl Identity {
         row.ok_or_else(link_invalid)
     }
 
-    /// Mails a security notice to the account's address, without blocking
-    /// the caller; a failure is logged.
-    pub(crate) fn notify_security_change(&self, user: &UserRow, notice: crate::mailer::SecurityNotice) {
-        let Some(email) = user.email.clone() else { return };
-        let (identity, locale, user_id) = (self.clone(), user.locale.clone(), user.id);
-        tokio::spawn(async move {
-            if let Err(e) = identity.send_security_notice(&email, &locale, notice).await {
-                tracing::warn!(%user_id, ?notice, error = %e, "security notice mail failed");
-            }
-        });
-    }
-
     /// The address of `user_id` changed from `previous`, verified at
     /// `verified_at`, to `current`: the previous address gets a link that
     /// moves the account back (7 days, once), and stays reserved for it
@@ -252,35 +212,22 @@ impl Identity {
     /// never proved.
     async fn offer_email_revert(
         &self,
+        tx: &mut Transaction<'_, Postgres>,
         user_id: Uuid,
         previous: &str,
         verified_at: DateTime<Utc>,
         current: &str,
-        locale: &str,
     ) -> AppResult<()> {
-        let token = random_token(32);
-        let token_hash = self.core.keys.token_hash(&token);
-        let ttl = chrono::Duration::days(REVERT_TTL_DAYS);
+        let token_hash = self.queue_link(tx, user_id, Link::Revert, previous, Some(current)).await?;
         // The undo restores the address as it was, verified when it was.
         self.core
             .cache
-            .set_string(&revert_verified_key(&token_hash), &verified_at.to_rfc3339(), ttl.to_std().ok())
-            .await?;
-        sqlx::query("INSERT INTO email_tokens (token_hash, user_id, purpose, email, expires_at) VALUES ($1, $2, 'revert', $3::citext, $4)")
-            .bind(&token_hash)
-            .bind(user_id)
-            .bind(previous)
-            .bind(Utc::now() + ttl)
-            .execute(&self.core.db)
-            .await?;
-        let (identity, previous, current, locale) =
-            (self.clone(), previous.to_owned(), current.to_owned(), locale.to_owned());
-        tokio::spawn(async move {
-            if let Err(e) = identity.send_email_changed_mail(&previous, &locale, &current, &token).await {
-                tracing::warn!(%user_id, error = %e, "email changed mail failed");
-            }
-        });
-        Ok(())
+            .set_string(
+                &revert_verified_key(&token_hash),
+                &verified_at.to_rfc3339(),
+                Link::Revert.lifetime().to_std().ok(),
+            )
+            .await
     }
 
     /// Who may sign up (`AuthCapabilities.registration`).
@@ -328,23 +275,6 @@ impl Identity {
                 .await?;
         }
         Ok(())
-    }
-
-    /// Sends (or re-sends) the address verification mail without blocking the caller.
-    pub(crate) fn spawn_verification_mail(&self, user_id: Uuid, email: String, locale: String, purpose: &'static str) {
-        let identity = self.clone();
-        tokio::spawn(async move {
-            let result = async {
-                let token = identity
-                    .create_email_token(user_id, purpose, &email, chrono::Duration::hours(VERIFY_TTL_HOURS))
-                    .await?;
-                identity.send_verification_mail(&email, &locale, &token, purpose == "change").await
-            }
-            .await;
-            if let Err(e) = result {
-                tracing::warn!(%user_id, error = %e, "verification mail failed");
-            }
-        });
     }
 
     /// The pending login behind a user code that `user_id` typed in. Lookups
@@ -478,9 +408,9 @@ impl AuthService for Identity {
             },
         )
         .await?;
+        self.queue_link(&mut tx, user.id, Link::Verify, &email, None).await?;
         tx.commit().await?;
 
-        self.spawn_verification_mail(user.id, email, locale, "verify");
         core.analytics.track(AnalyticsEvent::new("user.signup").user(Some(user.id))).await;
         self.establish_session(&ctx, &user, client, "signup", None, req.add_account, admitted).await
         })
@@ -722,8 +652,9 @@ impl AuthService for Identity {
     ) -> ServiceResult<FinishPasskeyRegistrationResponse> {
         handle(async {
             let user_id = ctx.user_id()?;
+            let user = users::get(&self.core, user_id).await?;
             let passkey =
-                Identity::finish_passkey_registration(self, user_id, request.challenge_id, request.credential_json)
+                Identity::finish_passkey_registration(self, &user, request.challenge_id, request.credential_json)
                     .await?;
             self.log_security_event(
                 user_id,
@@ -733,8 +664,6 @@ impl AuthService for Identity {
                 serde_json::json!({ "name": passkey.name }),
             )
             .await;
-            let user = users::get(&self.core, user_id).await?;
-            self.notify_security_change(&user, crate::mailer::SecurityNotice::PasskeyAdded);
             ok(FinishPasskeyRegistrationResponse { passkey: passkey.into(), ..Default::default() })
         })
         .await
@@ -800,7 +729,9 @@ impl AuthService for Identity {
             );
             let email = user.email.clone().or_not_found("EMAIL_MISSING", "no email address on this account")?;
             self.core.cache.rate_limit(&format!("verify-mail:{}", user.id), 5, Duration::from_secs(3600)).await?;
-            self.spawn_verification_mail(user.id, email, user.locale.clone(), "verify");
+            let mut tx = self.core.db.begin().await?;
+            self.queue_link(&mut tx, user.id, Link::Verify, &email, None).await?;
+            tx.commit().await?;
             ok(RequestEmailVerificationResponse::default())
         })
         .await
@@ -875,6 +806,14 @@ impl AuthService for Identity {
             if verified_at.is_some() {
                 events::emit(&mut *tx, "identity.user.email_verified", Key::of("user", user_id), Some(user_id), &crate::maintenance::UserRef { user_id }).await?;
             }
+            // An unverified previous address is not told and gets no undo:
+            // it was never shown to belong to this account.
+            if purpose == "change"
+                && let (Some(previous), Some(verified_at)) = (before.email.as_deref(), before.email_verified_at)
+                && !previous.eq_ignore_ascii_case(&email)
+            {
+                self.offer_email_revert(&mut tx, user_id, previous, verified_at, &email).await?;
+            }
             tx.commit().await?;
             self.account_changed(AccountChanged::of(user_id)).await;
             // Whoever had the account under the other address loses it:
@@ -887,13 +826,6 @@ impl AuthService for Identity {
             } else {
                 self.revoke_all_sessions(user_id, opener).await?;
                 self.log_security_event(user_id, "EMAIL_CHANGED", &meta, "", serde_json::json!({})).await;
-                // An unverified previous address is not told and gets no undo:
-                // it was never shown to belong to this account.
-                if let (Some(previous), Some(verified_at)) = (before.email.as_deref(), before.email_verified_at)
-                    && !previous.eq_ignore_ascii_case(&email)
-                {
-                    self.offer_email_revert(user_id, previous, verified_at, &email, &before.locale).await?;
-                }
             }
         } else {
             let mut tx = self.core.db.begin().await?;
@@ -915,36 +847,12 @@ impl AuthService for Identity {
             let meta = ctx.client();
             self.core.cache.rate_limit(&format!("reset:ip:{}", meta.ip), 10, Duration::from_secs(3600)).await?;
             self.require_challenge(request.challenge_response).await?;
-            // Always succeed so the response does not reveal whether the address is registered.
-            if let Ok(email) = users::validate_email(request.email)
-                && let Some(user) = users::find_by_identifier(&self.core, &email).await?
-            {
-                let limited = self
-                    .core
-                    .cache
-                    .rate_limit(&format!("reset:user:{}", user.id), 3, Duration::from_secs(3600))
-                    .await
-                    .is_err();
-                if !limited && user.banned_at.is_none() {
-                    let identity = self.clone();
-                    tokio::spawn(async move {
-                        let result = async {
-                            let token = identity
-                                .create_email_token(
-                                    user.id,
-                                    "reset",
-                                    &email,
-                                    chrono::Duration::minutes(RESET_TTL_MINUTES),
-                                )
-                                .await?;
-                            identity.send_password_reset_mail(&email, &user.locale, &token).await
-                        }
-                        .await;
-                        if let Err(e) = result {
-                            tracing::warn!(user_id = %user.id, error = %e, "password reset mail failed");
-                        }
-                    });
-                }
+            // The answer, and how long it takes, must not tell whether the address
+            // is registered: for every address one job is queued, which looks.
+            if let Ok(email) = users::validate_email(request.email) {
+                let mut tx = self.core.db.begin().await?;
+                self.queue_password_reset(&mut tx, email).await?;
+                tx.commit().await?;
             }
             ok(RequestPasswordResetResponse::default())
         })

@@ -16,7 +16,7 @@
 //! A decision that was *changed* is reversed, and the milder one takes its
 //! place with no appeal of its own.
 use chrono::{DateTime, Utc};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, Postgres, Transaction};
 use tokuly_core::{
     events as core_events, outbound,
     prelude::*,
@@ -488,50 +488,42 @@ impl Admin {
         }
         let until = verdict.shortened_until(&decision, Utc::now())?;
         let target = self.target(appeal.appellant_id).await?;
-        let answered = if decision.is(HOLD) {
-            self.answer_hold(staff, &decision, verdict).await?
-        } else {
-            self.limit_sanctions(staff).await?;
-            let mut tx = self.core.db.begin().await?;
-            let open: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM moderation_appeals WHERE id = $1 AND answered_at IS NULL FOR UPDATE",
-            )
-            .bind(appeal.id)
-            .fetch_optional(&mut *tx)
-            .await?;
-            open.ok_or_else(already_answered)?;
-            let done = self.carry_out(&mut tx, staff, &target, &decision, verdict, until).await?;
-            if may.own_decision {
-                Audit::by(staff, "appeal.own_decision").appeal(appeal.id, &decision).record(&mut *tx).await?;
-            }
-            let answer = Answer {
-                outcome: verdict.outcome,
-                answer: &verdict.answer,
-                note: &verdict.note,
-                content_lost: done.content_lost,
-                replacement: done.replacement.as_ref(),
-            };
-            let answered = self.record_answer(&mut tx, staff, &decision, answer).await?;
-            tx.commit().await?;
-            if let Some(changed) = done.changed {
-                self.identity.account_changed(changed).await;
-            }
-            answered
+        if decision.is(HOLD) {
+            return self.answer_hold(staff, &decision, verdict).await;
+        }
+        self.limit_sanctions(staff).await?;
+        let mut tx = self.core.db.begin().await?;
+        let open: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM moderation_appeals WHERE id = $1 AND answered_at IS NULL FOR UPDATE")
+                .bind(appeal.id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        open.ok_or_else(already_answered)?;
+        let done = self.carry_out(&mut tx, staff, &target, &decision, verdict, until).await?;
+        if may.own_decision {
+            Audit::by(staff, "appeal.own_decision").appeal(appeal.id, &decision).record(&mut *tx).await?;
+        }
+        let answer = Answer {
+            outcome: verdict.outcome,
+            answer: &verdict.answer,
+            note: &verdict.note,
+            content_lost: done.content_lost,
+            replacement: done.replacement.as_ref(),
         };
-        if let Some(answered) = answered {
-            self.mail_answer(&answered).await;
+        let answered = self.record_answer(&mut tx, staff, &decision, answer).await?;
+        if let Some(answered) = &answered {
+            self.mail_answer(&mut tx, answered).await?;
+        }
+        tx.commit().await?;
+        if let Some(changed) = done.changed {
+            self.identity.account_changed(changed).await;
         }
         Ok(())
     }
 
     /// A withheld upload: the answer decides its case, as any decision on the
     /// case answers the appeal.
-    async fn answer_hold(
-        &self,
-        staff: &Staff,
-        decision: &ActionRow,
-        verdict: &Verdict,
-    ) -> AppResult<Option<AnsweredAppeal>> {
+    async fn answer_hold(&self, staff: &Staff, decision: &ActionRow, verdict: &Verdict) -> AppResult<()> {
         let resolution = match verdict.outcome {
             UPHELD => Resolution::takedown(verdict.answer.clone(), verdict.note.clone()),
             _ => Resolution {
@@ -543,9 +535,8 @@ impl Admin {
             },
         };
         let case_id = decision.case_id.ok_or_else(not_found)?;
-        let resolved = self.apply_resolution_answering(staff, case_id, &resolution).await;
-        match resolved {
-            Ok(resolved) => Ok(resolved.answered),
+        match self.apply_resolution(staff, case_id, &resolution).await {
+            Ok(_) => Ok(()),
             Err(error) if error.reason == "CASE_ALREADY_RESOLVED" => Err(already_answered()),
             Err(error) => Err(error),
         }
@@ -674,45 +665,43 @@ impl Admin {
     }
 
     /// Mails the answer to somebody who cannot read a notification: the account
-    /// is suspended, or was until this answer. After the commit.
-    pub(crate) async fn mail_answer(&self, answered: &AnsweredAppeal) {
-        let sent: AppResult<()> = async {
-            let target = match self.target(answered.appellant_id).await {
-                Ok(target) => target,
-                Err(error) if error.is_not_found() => return Ok(()),
-                Err(error) => return Err(error),
-            };
-            if target.banned_at.is_none() && !matches!(answered.decided, SUSPEND | BAN) {
-                return Ok(());
-            }
-            let expires_at: Option<Option<DateTime<Utc>>> =
-                sqlx::query_scalar("SELECT expires_at FROM user_suspensions WHERE user_id = $1 AND ended_at IS NULL")
-                    .bind(target.id)
-                    .fetch_optional(&self.core.db)
-                    .await?;
-            let standing = match target.banned_at {
-                None => notices::Standing::Free,
-                Some(_) => match expires_at.flatten() {
-                    Some(until) => notices::Standing::SuspendedUntil(until),
-                    None => notices::Standing::Banned,
-                },
-            };
-            let mail = notices::appeal_answered_mail(
-                &target.locale,
-                &target.time_zone,
-                answered.decided,
-                answered.outcome,
-                &answered.answer,
-                answered.content_lost,
-                standing,
-            );
-            self.send_mail(target.email, mail);
-            Ok(())
+    /// is suspended, or was until this answer. In the transaction of the answer,
+    /// after what it changes.
+    pub(crate) async fn mail_answer(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        answered: &AnsweredAppeal,
+    ) -> AppResult<()> {
+        let target = match Target::load(&mut **tx, answered.appellant_id).await {
+            Ok(target) => target,
+            Err(error) if error.is_not_found() => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        if target.banned_at.is_none() && !matches!(answered.decided, SUSPEND | BAN) {
+            return Ok(());
         }
-        .await;
-        if let Err(error) = sent {
-            tracing::warn!(%error, "the mail about an answered appeal could not be written");
-        }
+        let expires_at: Option<Option<DateTime<Utc>>> =
+            sqlx::query_scalar("SELECT expires_at FROM user_suspensions WHERE user_id = $1 AND ended_at IS NULL")
+                .bind(target.id)
+                .fetch_optional(&mut **tx)
+                .await?;
+        let standing = match target.banned_at {
+            None => notices::Standing::Free,
+            Some(_) => match expires_at.flatten() {
+                Some(until) => notices::Standing::SuspendedUntil(until),
+                None => notices::Standing::Banned,
+            },
+        };
+        let mail = notices::appeal_answered_mail(
+            &target.locale,
+            &target.time_zone,
+            answered.decided,
+            answered.outcome,
+            &answered.answer,
+            answered.content_lost,
+            standing,
+        );
+        self.queue_mail(tx, &target, mail).await
     }
 
     /// Forgets what a removal took and tells the domains. `false` when nothing

@@ -1,6 +1,6 @@
 //! Blocks by address and mail domain: every way to sign up, to sign in and to
 //! change the mail address asks them and says why it refuses.
-use std::{net::IpAddr, time::Duration};
+use std::net::IpAddr;
 
 use aws_lc_rs::{
     rand::SystemRandom,
@@ -290,8 +290,6 @@ async fn an_address_is_not_changed_to_a_blocked_domain_and_no_mail_goes_out() {
         ..Default::default()
     };
     let links = async || {
-        // The mail is written beside the answer.
-        tokio::time::sleep(Duration::from_millis(200)).await;
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM email_tokens WHERE user_id = $1 AND purpose = 'change'")
             .bind(user.id)
             .fetch_one(&app.core.db)

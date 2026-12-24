@@ -28,8 +28,16 @@ pub async fn start() -> (TestApp, Admin) {
 }
 
 pub async fn start_with(cfg: AdminConfig) -> (TestApp, Admin) {
+    start_configured(cfg, |_| {}).await
+}
+
+/// [`start_with`] with a changed configuration of the server.
+pub async fn start_configured(
+    cfg: AdminConfig,
+    configure: impl FnOnce(&mut tokuly_core::config::Config),
+) -> (TestApp, Admin) {
     let mut slot = None;
-    let app = TestApp::start(MIGRATIONS, |core, identity, router| {
+    let app = TestApp::start_with(MIGRATIONS, configure, |core, identity, router| {
         let admin = Admin::new(core.clone(), identity.clone(), cfg).expect("admin config");
         let router = admin.register(identity.register(router));
         slot = Some(admin);

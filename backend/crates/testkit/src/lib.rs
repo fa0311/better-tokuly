@@ -39,6 +39,7 @@ mod clickhouse;
 mod env;
 mod links;
 mod machine;
+pub mod mail;
 mod models_process;
 mod nats;
 mod postgres;

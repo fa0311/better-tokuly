@@ -119,8 +119,9 @@ impl UserAdminService for Admin {
                     expires_at,
                 )
                 .await?;
+            self.mail_suspension(&mut tx, &target, &action).await?;
             tx.commit().await?;
-            self.after_suspension(&target, changed, &action).await;
+            self.after_suspension(&target, changed).await;
             ok(SuspendUserResponse {
                 user: self.admin_user(target.id).await?.into(),
                 action: self.action_to_proto(&action).await?.into(),

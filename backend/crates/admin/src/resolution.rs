@@ -95,8 +95,6 @@ pub(crate) struct Resolved {
     pub case: CaseRow,
     /// Moderation log entries written, in the order applied.
     pub actions: Vec<ActionRow>,
-    /// The held upload the case was about had been appealed: who is told.
-    pub answered: Option<AnsweredAppeal>,
 }
 
 /// Outcome of a takedown by reference.
@@ -107,10 +105,13 @@ pub(crate) struct Takedown {
     pub resolved_case: Option<CaseRow>,
 }
 
-/// What follows once a resolution has committed.
+/// What follows from a resolution: the mails in its transaction, the rest once
+/// it has committed.
 struct Afterwards {
-    /// The owner was suspended ([`Admin::after_suspension`]).
+    /// The owner was suspended ([`Admin::mail_suspension`], [`Admin::after_suspension`]).
     suspended: Option<(AccountChanged, ActionRow)>,
+    /// The held upload the case was about had been appealed ([`Admin::mail_answer`]).
+    answered: Option<AnsweredAppeal>,
     /// A change of a birthdate was decided (`Identity::account_changed`).
     birthdate: Option<AccountChanged>,
 }
@@ -147,40 +148,31 @@ impl Admin {
     ) -> AppResult<Resolved> {
         // Everything that can refuse the request is checked before the
         // transaction opens, so the case row is locked only for the writes.
-        let resolved = self.apply_resolution_answering(staff, case_id, resolution).await?;
-        if let Some(answered) = &resolved.answered {
-            self.mail_answer(answered).await;
-        }
-        Ok(resolved)
-    }
-
-    /// [`Self::apply_resolution`] for a caller who mails the answer to an appeal
-    /// ([`Resolved::answered`]) itself.
-    pub(crate) async fn apply_resolution_answering(
-        &self,
-        staff: &Staff,
-        case_id: Uuid,
-        resolution: &Resolution,
-    ) -> AppResult<Resolved> {
         let owner = self.check_resolution(staff, &self.case(case_id).await?, resolution).await?;
         if resolution.action != DISMISS {
             self.limit_sanctions(staff).await?;
         }
         let mut tx = self.core.db.begin().await?;
         let (resolved, afterwards) = self.resolve_on(&mut tx, staff, case_id, resolution, owner.as_ref()).await?;
+        if let (Some((_, action)), Some(owner)) = (&afterwards.suspended, &owner) {
+            self.mail_suspension(&mut tx, owner, action).await?;
+        }
+        if let Some(answered) = &afterwards.answered {
+            self.mail_answer(&mut tx, answered).await?;
+        }
         tx.commit().await?;
 
         if let Some(changed) = afterwards.birthdate {
             self.identity.account_changed(changed).await;
         }
-        if let (Some((changed, action)), Some(owner)) = (afterwards.suspended, &owner) {
-            self.after_suspension(owner, changed, &action).await;
+        if let (Some((changed, _)), Some(owner)) = (afterwards.suspended, &owner) {
+            self.after_suspension(owner, changed).await;
         }
         Ok(resolved)
     }
 
     /// Resolves a case inside the caller's transaction. The second part is
-    /// what follows after the commit.
+    /// what follows from it.
     async fn resolve_on(
         &self,
         tx: &mut PgConnection,
@@ -268,7 +260,7 @@ impl Admin {
             }))
             .record(&mut *tx)
             .await?;
-        Ok((Resolved { case: resolved, actions, answered }, Afterwards { suspended, birthdate }))
+        Ok((Resolved { case: resolved, actions }, Afterwards { suspended, answered, birthdate }))
     }
 
     /// Takes content down by reference. An open case about the same subject

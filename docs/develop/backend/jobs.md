@@ -114,6 +114,18 @@ caches, metrics (a gauge keeps what its process measured last, so each one measu
 (`Media::keep_scratch_tidy`), and writing out what it holds in memory (the location history of `geo`). No other process
 could do these for it.
 
+## Mail
+
+A mail about something that is stored is queued with it: `mail::queue(&mut tx, &core.keys, user_id, &letter)`
+(`tokuly_core::mail`, the job `core.mail`). It is tried for an hour and a half while the mail server is away, and then
+is a dead letter. `core.mail.send` is only for what is repeated already: a job, or the handler of an event. A mail
+that must not go out any more when its time comes (a link that is void) is a kind of its own, which looks first
+(`identity.link_mail`).
+
+The payload of a job is read by whoever sees the dead letters or a copy of the database. An address, a token or a
+person's words in it are sealed (`tokuly_core::keys::Sealed`); the ID of the account stays readable, since what is left
+of a job goes with the account by it. What a mail server answers is stored without the address.
+
 ## Is it done?
 
 Every process that does jobs announces which kinds it takes, and checks once a minute that each declared kind, and each

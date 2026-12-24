@@ -137,6 +137,8 @@ impl Identity {
 
     /// Declares how this domain's jobs are done; their kinds say which processes do them.
     pub(crate) fn register_jobs(&self) {
+        self.register_mail_jobs();
+
         let identity = self.clone();
         let options = ServeOptions { concurrency: 2, time_limit: Duration::from_secs(3600) };
         self.core.jobs.serve(Export, options, move |job: ExportJob| {
