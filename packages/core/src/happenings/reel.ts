@@ -20,6 +20,13 @@ export const reelQuery = (
   refetchOnMount: "always" as const,
 });
 
+/** Whose reels there are, and how much of each the viewer has not watched. */
+export const reelTrayQuery = (client: ClientSource<typeof feed.MapStoryService>) => ({
+  queryKey: mapKeys.storyTray,
+  queryFn: ({ signal }: { signal: AbortSignal }) => client().getMapStoryTray({}, { signal }),
+  staleTime: 60_000,
+});
+
 /**
  * Where in the reel the entry is that plays: by its ID, so that it plays on
  * when another one leaves the reel. Before the first (`null`) it is the first

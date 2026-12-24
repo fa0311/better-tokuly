@@ -18,6 +18,7 @@ export {
   postOf,
   postOnMapPath,
   pressedPoint,
+  reelPath,
   type Whereabouts,
   wherePath,
   wherePoint,
@@ -152,6 +153,7 @@ export { type FoundSubject, findSubject, type SubjectClients } from "./subject";
 export { travelTime } from "./travel";
 export {
   activeTripsQuery,
+  directionsQuery,
   endTrip,
   isTripTo,
   startTrip,

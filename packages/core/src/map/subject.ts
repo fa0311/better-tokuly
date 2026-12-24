@@ -12,6 +12,8 @@ import { type ActiveSos, readActiveSos, type SosClient } from "./sos";
 export type FoundSubject =
   /** A friend; `sos` is the running one the link was about. */
   | { kind: "friend"; userId: string; sos?: geo.Sos }
+  /** What a friend, or the viewer, did lately. */
+  | { kind: "reel"; userId: string }
   /** The viewer's own SOS: the panel that ends it. */
   | { kind: "mySos" }
   | { kind: "gathering"; gathering: geo.Gathering }
@@ -56,7 +58,9 @@ export async function findSubject(
       if (sos.user.id === viewerId) return { kind: "mySos" };
       return { kind: "friend", userId: sos.user.id, sos };
     }
-    case "friend": {
+    case "friend":
+    case "reel": {
+      if (kind === "reel" && id === viewerId) return { kind, userId: id };
       const friend = await ask<social.Friend[], social.Friend>(
         queryClient,
         mapKeys.friends,

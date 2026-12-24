@@ -10,6 +10,7 @@ import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
+import { useFriendReach } from "#/features/map/data";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
@@ -64,6 +65,7 @@ export function usePostActions(
   const { kind, id } = post;
   const subject = postSubject(kind, id);
   const { data } = useEngagement(kind === "moment" ? undefined : subject);
+  const reach = useFriendReach(kind === "story" || kind === "moment" ? author?.id : undefined);
   const bookmark = useBookmark(subject);
   const share = useShareEntries(subject, { title });
   const [open, setOpen] = useState<"answer" | "comments" | "delete" | "report">();
@@ -86,6 +88,7 @@ export function usePostActions(
         saved: data?.bookmarked,
         whereId,
         locked,
+        reach,
       },
       { surface, client: "web" },
     ),

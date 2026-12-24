@@ -66,6 +66,7 @@ import { AiLeftOutBanner } from "./ai-consent-switch";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useCallSession } from "./calls/session";
+import { useChatAdds } from "./chat-adds";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
@@ -548,6 +549,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
   const canCall = callsEnabled && writable && accepted;
   const canAskPov = writable && accepted;
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
+  const adds = useChatAdds(conversation, me?.id ?? "", canAskPov);
 
   // Co-presence: "has the conversation open", repeated while it is on screen.
   useEffect(() => {
@@ -934,6 +936,7 @@ function Open({ conversation, me }: { conversation: chat.Conversation; me: commo
               requestLeft={viewer?.requestMessagesLeft ?? -1}
               group={isGroup(conversation)}
               onRequestPov={requestPov}
+              adds={adds}
               onDone={() => {
                 setReplyTo(null);
                 setEditing(null);

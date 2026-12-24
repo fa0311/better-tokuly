@@ -21,7 +21,7 @@ import {
 import { type ComponentRef, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { nameOf, UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { EmojiPicker } from "#/features/emoji/picker";
@@ -92,6 +92,7 @@ export function Composer({
   requestLeft,
   group,
   onRequestPov,
+  adds,
 }: {
   conversationId: string;
   myId: string;
@@ -103,6 +104,8 @@ export function Composer({
   requestLeft: number;
   /** Opens "ask for a POV" (a friend in a direct conversation, or everyone in a group). */
   onRequestPov?(): void;
+  /** What 「＋」 offers beside what can be sent (`useChatAdds`). */
+  adds: SheetAction[];
   /** A group: an `@` lists its members, and a mention of Tokuly Bot it will not answer gets a hint. */
   group: boolean;
 }) {
@@ -632,6 +635,7 @@ export function Composer({
                 },
               ]
             : []),
+          ...adds,
           ...(assistEnabled ? [assistant.action] : []),
         ]}
       />

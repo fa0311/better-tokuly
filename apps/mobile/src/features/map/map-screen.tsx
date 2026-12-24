@@ -309,6 +309,8 @@ export function MapScreen() {
     switch (found.kind) {
       case "friend":
         return openFriend(found.userId, found.sos);
+      case "reel":
+        return setPanel({ kind: "reel", userId: found.userId });
       case "mySos":
         return setPanel({ kind: "sos" });
       case "gathering":
@@ -827,14 +829,20 @@ export function MapScreen() {
                   userId={panel.userId}
                   now={now}
                   onMove={(lng, lat) => focus(lng, lat, true)}
-                  onDone={closePanel}
+                  // Played from a friend's card, it leads back there.
+                  onDone={stack.length > 1 ? backPanel : closePanel}
                 />
               ) : panel.kind === "friend" ? (
                 <>
                   {panel.sos && panelFriend && (
                     <SosAnswer sos={panel.sos} friend={panelFriend} now={now} />
                   )}
-                  <FriendCard friend={panelFriend} location={locations[panel.userId]} now={now} />
+                  <FriendCard
+                    friend={panelFriend}
+                    location={locations[panel.userId]}
+                    now={now}
+                    onReel={() => pushPanel({ kind: "reel", userId: panel.userId })}
+                  />
                 </>
               ) : panel.kind === "list" ? (
                 <FriendList

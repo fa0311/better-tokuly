@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import {
+  directionsQuery,
   distanceTo,
   GHOST_MODES,
   ghostModeKey,
@@ -92,15 +93,8 @@ export function FriendSheet({ userId }: { userId: string }) {
   const mutual = seeEachOther(location, myRule, now);
   const distance = mutual ? distanceTo(own, location) : null;
   const directions = useQuery({
-    queryKey: mapKeys.directions(userId, mode),
-    queryFn: () =>
-      tripClient().getDirections({
-        destination: { target: { case: "userId", value: userId } },
-        mode,
-      }),
+    ...directionsQuery(tripClient, userId, mode),
     enabled: mutual && Boolean(own),
-    staleTime: 60_000,
-    retry: false,
   });
 
   if (!user && !friendsKnown) {

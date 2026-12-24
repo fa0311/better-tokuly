@@ -9,7 +9,6 @@ import { openDirectChat, useCallPerson } from "#/features/chat";
 import { type ActionRuns, ReportDialog, useShareEntries } from "#/features/engagement";
 import { useFriendPositions, useGhostSettings, useNow } from "#/features/map/data";
 import { useStoryTray } from "#/features/map/stories-api";
-import { useMapUi } from "#/features/map/ui-store";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
 import { useLocations } from "#/stores/locations";
@@ -93,10 +92,7 @@ export function useFriendActions(
       buzz: poke(({ buzz }) => buzz({ user, name })),
       knock: poke(({ knock }) => knock({ user, name })),
       hangout: ask("hangout"),
-      reel: () => {
-        useMapUi.getState().open({ kind: "story", userId: user.id });
-        void navigate({ to: "/map" });
-      },
+      reel: () => void navigate({ to: "/map", search: { reel: user.id } }),
       alert: ask("alert"),
       share: share.actions,
       ghost: ask("ghost"),

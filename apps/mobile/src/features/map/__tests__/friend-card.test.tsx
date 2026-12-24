@@ -1,10 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, fromDate, geo, social } from "@tokuly/api";
+import { tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { startCall } from "#/features/chat/calls/session";
 import { messageFriend } from "#/features/friends/relation";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { FriendCard } from "../friend-card";
@@ -14,6 +16,10 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/as-account", () => ({
   asAccount: (send: (account: unknown) => unknown) =>
     send({ api: jest.requireMock("#/lib/api").api() }),
+}));
+jest.mock("#/features/session/store", () => ({
+  ...jest.requireActual("#/features/session/store"),
+  useMe: () => ({ user: { id: "me" } }),
 }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("../data", () => ({
@@ -37,23 +43,30 @@ const AOI = create(social.FriendSchema, {
   reach: { messages: true, calls: true },
 });
 
-const renderCard = (friend = AOI) =>
+const NOW = Date.UTC(2026, 11, 24);
+const onReel = jest.fn();
+const renderCard = (friend = AOI, location?: geo.FriendLocation, queryClient = testQueryClient()) =>
   render(
-    <QueryClientProvider client={testQueryClient()}>
-      <FriendCard friend={friend} location={undefined} now={Date.UTC(2026, 11, 24)} />
+    <QueryClientProvider client={queryClient}>
+      <FriendCard friend={friend} location={location} now={NOW} onReel={onReel} />
     </QueryClientProvider>,
   );
 const press = (id: string) => fireEvent.press(screen.getByTestId(`action-${id}`));
 
-/** What the server was sent; `trips` are those under way. */
-function serve(trips: geo.Trip[] = []) {
+/** What the server was sent; `trips` are those under way, `before` is what happens before an answer. */
+function serve(
+  trips: geo.Trip[] = [],
+  more: object = {},
+  before?: (name: string) => Promise<unknown> | undefined,
+) {
   const sent: { name: string; request: unknown }[] = [];
   const service = new Proxy(
     {},
     {
       get: (_target, name) => async (request: unknown) => {
         sent.push({ name: String(name), request });
-        return { trips, friends: [] };
+        await before?.(String(name));
+        return { trips, friends: [], entries: [{ user: AOI.user }], ...more };
       },
     },
   );
@@ -78,8 +91,8 @@ describe("FriendCard", () => {
       "向かう",
       "予定をつくる",
       "たまり場をつくる",
+      "ストーリー",
       "着いたら通知",
-      "プロフィール",
       "もっと見る",
     ]);
   });
@@ -89,6 +102,62 @@ describe("FriendCard", () => {
     expect(screen.queryByTestId("action-message")).toBeNull();
     expect(screen.queryByTestId("action-call")).toBeNull();
     expect(screen.getByTestId("action-plan")).toBeOnTheScreen();
+  });
+
+  it("plays what they did lately, from the card", async () => {
+    await renderCard();
+    await press("reel");
+    // Whether there is a reel is not known yet: the press is not refused.
+    expect(onReel).toHaveBeenCalled();
+  });
+
+  it("says how far away they are and how long it takes, and starts the way chosen there", async () => {
+    const here = create(geo.FriendLocationSchema, {
+      userId: "u1",
+      position: { lat: 35.01, lng: 139 },
+      precision: geo.GhostMode.PRECISE,
+      recordedAt: fromDate(new Date()),
+      locality: "渋谷区",
+    });
+    useLocations.setState({ friends: { u1: here }, own: { lat: 35, lng: 139 } as never });
+    const sent = serve([], { durationSeconds: 600, distanceMeters: 1200, provider: "estimate" });
+    await renderCard(AOI, here);
+    expect(await screen.findByTestId("friend-distance")).toHaveTextContent(/1\.1 ?km/);
+    expect(await screen.findByText(/10分/)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("travel-bicycle"));
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        name: "getDirections",
+        request: {
+          destination: { target: { case: "userId", value: "u1" } },
+          mode: geo.TravelMode.BICYCLE,
+        },
+      }),
+    );
+    await press("wayThere");
+    await waitFor(() => expect(screen.getByTestId("trip-start")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("trip-start"));
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        name: "startTrip",
+        request: expect.objectContaining({ mode: geo.TravelMode.BICYCLE }),
+      }),
+    );
+  });
+
+  it("measures no way to somebody seen as an area", async () => {
+    useLocations.setState({ own: { lat: 35, lng: 139 } as never });
+    await renderCard(
+      AOI,
+      create(geo.FriendLocationSchema, {
+        userId: "u1",
+        position: { lat: 35.01, lng: 139 },
+        precision: geo.GhostMode.BLURRED,
+        recordedAt: fromDate(new Date()),
+      }),
+    );
+    expect(screen.queryByTestId("friend-distance")).toBeNull();
+    expect(screen.queryByTestId("travel-walk")).toBeNull();
   });
 
   it("messages and calls them", async () => {
@@ -103,7 +172,8 @@ describe("FriendCard", () => {
     await renderCard();
     await press("plan");
     expect(router.push).toHaveBeenLastCalledWith("/plans/new?invite=u1&handle=aoi");
-    await press("profile");
+    await press("more");
+    await fireEvent.press(screen.getByText("プロフィール"));
     expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/u\/aoi/));
   });
 
@@ -168,6 +238,29 @@ describe("FriendCard", () => {
         },
       }),
     );
+  });
+
+  it("says that the trip started, though it was heard of before the answer", async () => {
+    showBoth();
+    const trip = create(geo.TripSchema, {
+      id: "t1",
+      user: { id: "me" },
+      destination: { target: { case: "userId", value: "u1" } },
+      status: geo.TripStatus.ACTIVE,
+    });
+    const queryClient = testQueryClient();
+    serve([], { trip }, (name) => {
+      if (name !== "startTrip") return;
+      tripTold(queryClient, trip);
+      return screen.findByTestId("trip-end");
+    });
+    await renderCard(AOI, undefined, queryClient);
+    await press("wayThere");
+    await waitFor(() => expect(screen.getByTestId("trip-start")).toBeEnabled());
+    said.mockClear();
+    await fireEvent.press(screen.getByTestId("trip-start"));
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(said.mock.calls[0]?.[0]).toBe(i18n.t("map:trips.started"));
   });
 
   it("says why the way there is closed while they cannot be seen", async () => {

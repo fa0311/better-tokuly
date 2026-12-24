@@ -1056,6 +1056,15 @@ test("a POV request is answered with the camera, and the answer is kept once it 
   await expect(page.getByTestId("message").filter({ hasText: "保存済み" })).toBeVisible();
 });
 
+test("a plan with the friend starts from the composer", async ({ page, request, me }) => {
+  const { conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("menuitem", { name: "予定をつくる" }).click();
+  await expect(page.getByRole("heading", { name: "あたらしい予定" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("aoi", { exact: true })).toBeVisible();
+});
+
 test("a POV is asked for from the composer and withdrawn again", async ({ page, request, me }) => {
   const { friend, conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);

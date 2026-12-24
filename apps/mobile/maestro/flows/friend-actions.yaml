@@ -1,0 +1,81 @@
+appId: app.tokuly.mobile
+name: How far a friend is, their reel, a plan from the chat, and their profile
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/friend-actions.js
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: 35.6580
+    longitude: 139.7016
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "sharing-status-needsConsent" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 30000
+- tapOn: { id: "map-sheet-close" }
+
+# The card: how far away they are, how long it takes, and what they did lately. It leads back.
+- openLink: "tokuly://map?friend=${output.friendId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "friend-distance" }
+    timeout: 15000
+- tapOn: { id: "travel-bicycle" }
+- extendedWaitUntil:
+    visible: { id: "travel-time" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: friend-actions-01-card
+- tapOn: { id: "action-wayThere" }
+- extendedWaitUntil:
+    visible: { id: "trip-start" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: friend-actions-02-way-there
+- runFlow: ../subflows/dismiss-sheet.yaml
+# The reel plays on by itself: no waiting for the map to come to rest.
+- tapOn: { id: "action-reel", waitToSettleTimeoutMs: 500 }
+- tapOn: { id: "reel-pause", waitToSettleTimeoutMs: 500 }
+- takeScreenshot: friend-actions-03-reel
+- tapOn: { id: "map-sheet-back" }
+- assertVisible: { id: "friend-card" }
+
+# The chat's ＋ makes a plan with its friend.
+- openLink: "tokuly://chat/${output.conversation}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "composer-photo" }
+    timeout: 20000
+- tapOn: { id: "composer-photo" }
+- waitForAnimationToEnd
+- takeScreenshot: friend-actions-04-chat-adds
+- tapOn: { id: "sheet-plan" }
+- extendedWaitUntil:
+    visible: { id: "plan-form-title" }
+    timeout: 15000
+
+# The profile: the hangout they are in, their studying with a cheer, the community they show.
+- runScript:
+    file: ../scripts/friend-hangout.js
+    env:
+      TOKEN: ${output.friendToken}
+      HANGOUT: ${output.hangout}
+- openLink: "tokuly://u/${output.friend}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "profile-in-room" }
+    timeout: 15000
+- assertVisible: { id: "${'cheer-' + output.friendId}" }
+- waitForAnimationToEnd
+- takeScreenshot: friend-actions-05-profile
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: profile-communities }
+- takeScreenshot: friend-actions-06-profile-communities
