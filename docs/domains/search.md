@@ -152,8 +152,7 @@ an unreadable payload is logged and acknowledged):
   indexed only while the account is active and findable by anyone
   (`tokuly_identity::settings::findable_by_anyone`: `discoverable_to`
   everyone). Who gets a user hit is decided per searcher by the reach policy
-  (`tokuly_social::reach`, `Action::Find`: a minor reaches minors, and adults
-  only as a friend of a friend; nobody signed out). Its score is profile
+  (`tokuly_social::reach`, `Action::Find`; nobody signed out). Its score is profile
   views, higher when verified.
 - `dev.bot.transferred` — the bot's own document is rebuilt and what it owns
   written again: it goes by its new owner's age.

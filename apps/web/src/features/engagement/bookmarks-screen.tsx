@@ -92,6 +92,15 @@ function Saved({
         className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-col md:gap-1 md:overflow-visible md:px-0"
       >
         {collections.isPending && <Skeleton className="h-10 w-28 shrink-0 md:w-full" />}
+        {collections.isError && !collections.data && (
+          <button
+            type="button"
+            onClick={() => void collections.refetch()}
+            className="flex h-10 w-28 shrink-0 items-center justify-center rounded-full bg-surface text-sm font-black text-ink-soft hover:text-ink md:w-full md:rounded-2xl"
+          >
+            {t("common:actions.retry")}
+          </button>
+        )}
         {collections.data?.map((collection) => {
           const active = selected?.id === collection.id;
           return (

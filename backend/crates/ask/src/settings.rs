@@ -47,11 +47,6 @@ impl SettingsRow {
         self.audience != SIGNED_IN
     }
 
-    /// The same box, for friends only.
-    pub(crate) fn for_friends(self) -> Self {
-        Self { audience: FRIENDS, ..self }
-    }
-
     pub(crate) fn to_proto(&self) -> Settings {
         Settings {
             box_open: self.box_open,

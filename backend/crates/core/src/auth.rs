@@ -4,7 +4,9 @@
 //! derived from the master secret, so the API and the realtime gateway verify
 //! each other's tokens without sharing key files.
 //!
-//! A token says who it was issued to and for which session, and nothing
+//! A token says who it was issued to, for which session and with which
+//! rotation of its refresh token (the first request with it tells that the
+//! rotation's answer arrived: [`SessionSource::rotation_used`]), and nothing
 //! about what that session may do: whether it was revoked, the account's
 //! roles, and whether the account is held back (too young, address not
 //! confirmed) are looked up for every request ([`crate::session_state`]), so
@@ -123,6 +125,9 @@ struct Claims {
     iat: i64,
     exp: i64,
     iss: String,
+    /// Missing in tokens of releases that did not name it.
+    #[serde(default)]
+    rot: Option<i32>,
 }
 
 /// Issues and verifies access tokens.
@@ -145,6 +150,8 @@ struct TokensInner {
 pub struct TokenClaims {
     pub user_id: Uuid,
     pub session_id: Uuid,
+    /// Which rotation of the session's refresh token it was issued with.
+    pub rotation: Option<i32>,
     pub expires_at: Time,
 }
 
@@ -196,8 +203,9 @@ impl Tokens {
         self.inner.public_key
     }
 
-    /// Issues an access token; returns it with its expiry.
-    pub fn issue(&self, user_id: Uuid, session_id: Uuid) -> AppResult<(String, Time)> {
+    /// Issues an access token together with the refresh token of `rotation`
+    /// (0: the session's first); returns it with its expiry.
+    pub fn issue(&self, user_id: Uuid, session_id: Uuid, rotation: i32) -> AppResult<(String, Time)> {
         let now = Utc::now();
         let expires = now + ACCESS_TOKEN_TTL;
         let claims = Claims {
@@ -206,6 +214,7 @@ impl Tokens {
             iat: now.timestamp(),
             exp: expires.timestamp(),
             iss: ISSUER.to_owned(),
+            rot: Some(rotation),
         };
         let token = jsonwebtoken::encode(&Header::new(Algorithm::EdDSA), &claims, &self.inner.encoding)
             .map_err(|e| AppError::internal(anyhow::anyhow!("jwt encode: {e}")))?;
@@ -235,6 +244,7 @@ impl Tokens {
         Ok(TokenClaims {
             user_id: claims.sub,
             session_id: claims.sid,
+            rotation: claims.rot,
             expires_at: chrono::DateTime::from_timestamp(claims.exp, 0).unwrap_or_default(),
         })
     }
@@ -246,25 +256,32 @@ impl Tokens {
             Ok(claims) => claims,
             Err(reason) => return AuthState::Invalid(reason),
         };
-        match self.standing(claims.user_id, claims.session_id).await {
-            Ok(Standing { roles, too_young, unverified }) => AuthState::Authenticated(AuthContext {
-                user_id: claims.user_id,
-                session_id: claims.session_id,
-                roles,
-                expires_at: claims.expires_at,
-                api_token: None,
-                too_young,
-                unverified,
-            }),
-            Err(refused) => AuthState::Invalid(refused.reason()),
+        let (Standing { roles, too_young, unverified }, session) =
+            match self.states.standing(claims.user_id, claims.session_id).await {
+                Ok(good) => good,
+                Err(refused) => return AuthState::Invalid(refused.reason()),
+            };
+        if let Some(rotation) = claims.rotation
+            && rotation > session.used_rotation
+        {
+            self.states.rotation_used(claims.session_id, rotation).await;
         }
+        AuthState::Authenticated(AuthContext {
+            user_id: claims.user_id,
+            session_id: claims.session_id,
+            roles,
+            expires_at: claims.expires_at,
+            api_token: None,
+            too_young,
+            unverified,
+        })
     }
 
     /// Whether `session_id` is a good session of `user_id`, and what it may
     /// do right now. For what outlives the request it began with (a stream,
     /// a realtime connection): ask again every so often.
     pub async fn standing(&self, user_id: Uuid, session_id: Uuid) -> Result<Standing, Refused> {
-        self.states.standing(user_id, session_id).await
+        self.states.standing(user_id, session_id).await.map(|(standing, _)| standing)
     }
 
     /// Whether a session was revoked: for what one approved earlier and is
@@ -635,7 +652,7 @@ mod tests {
         fn sign_in(self: &Arc<Self>) -> (Tokens, String) {
             let tokens = tokens();
             tokens.register_source(self.clone());
-            let (token, _) = tokens.issue(self.user, self.session).unwrap();
+            let (token, _) = tokens.issue(self.user, self.session, 0).unwrap();
             (tokens, token)
         }
     }
@@ -646,7 +663,11 @@ mod tests {
             if self.down.load(Ordering::SeqCst) {
                 return Err(AppError::internal(anyhow::anyhow!("the database is down")));
             }
-            Ok(Some(SessionRecord { user_id: self.user, revoked: self.revoked.load(Ordering::SeqCst) }))
+            Ok(Some(SessionRecord {
+                user_id: self.user,
+                revoked: self.revoked.load(Ordering::SeqCst),
+                used_rotation: 0,
+            }))
         }
 
         async fn account(&self, _: Uuid) -> AppResult<Option<AccountRecord>> {
@@ -655,6 +676,10 @@ mod tests {
 
         async fn cut_off(&self) -> AppResult<Option<Time>> {
             Ok(None)
+        }
+
+        async fn rotation_used(&self, _: Uuid, _: i32) -> AppResult<()> {
+            Ok(())
         }
     }
 
@@ -704,17 +729,17 @@ mod tests {
     }
 
     #[test]
-    fn a_token_names_its_account_and_session_and_nothing_else() {
+    fn a_token_names_its_account_session_and_rotation_and_nothing_else() {
         let t = tokens();
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (token, expires_at) = t.issue(user, session).unwrap();
+        let (token, expires_at) = t.issue(user, session, 3).unwrap();
         let claims = t.read(&token).unwrap();
-        assert_eq!((claims.user_id, claims.session_id), (user, session));
+        assert_eq!((claims.user_id, claims.session_id, claims.rotation), (user, session, Some(3)));
         assert_eq!(claims.expires_at.timestamp(), expires_at.timestamp());
         let payload = jsonwebtoken::dangerous::insecure_decode::<serde_json::Map<String, serde_json::Value>>(&token);
         let mut names: Vec<String> = payload.unwrap().claims.keys().cloned().collect();
         names.sort();
-        assert_eq!(names, ["exp", "iat", "iss", "sid", "sub"]);
+        assert_eq!(names, ["exp", "iat", "iss", "rot", "sid", "sub"]);
     }
 
     /// A token as releases issued it that carried the session's state in it.
@@ -739,7 +764,7 @@ mod tests {
     #[test]
     fn tokens_from_another_secret_are_rejected() {
         let other = Tokens::new(&Keys::new("ffffffffffffffffffffffffffffffff")).unwrap();
-        let (token, _) = other.issue(Uuid::now_v7(), Uuid::now_v7()).unwrap();
+        let (token, _) = other.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
         assert_eq!(tokens().read(&token).unwrap_err(), "TOKEN_INVALID");
     }
 
@@ -748,10 +773,10 @@ mod tests {
         const OLD: &str = "0123456789abcdef0123456789abcdef";
         const NEW: &str = "ffffffffffffffffffffffffffffffff";
         let (user, session) = (Uuid::now_v7(), Uuid::now_v7());
-        let (old_token, _) = tokens().issue(user, session).unwrap();
+        let (old_token, _) = tokens().issue(user, session, 0).unwrap();
         let rotated = Tokens::new(&Keys::new(NEW).with_previous(OLD)).unwrap();
         assert_eq!(rotated.read(&old_token).unwrap().user_id, user);
-        let (new_token, _) = rotated.issue(user, session).unwrap();
+        let (new_token, _) = rotated.issue(user, session, 0).unwrap();
         let after = Tokens::new(&Keys::new(NEW)).unwrap();
         assert_eq!(after.read(&new_token).unwrap().user_id, user, "new tokens are signed with the new secret");
         assert_eq!(after.read(&old_token).unwrap_err(), "TOKEN_INVALID");
@@ -760,7 +785,7 @@ mod tests {
     #[tokio::test]
     async fn no_session_is_verified_before_the_domain_that_owns_them_is_there() {
         let t = tokens();
-        let (token, _) = t.issue(Uuid::now_v7(), Uuid::now_v7()).unwrap();
+        let (token, _) = t.issue(Uuid::now_v7(), Uuid::now_v7(), 0).unwrap();
         assert!(matches!(t.authenticate(&token).await, AuthState::Invalid(SESSION_UNVERIFIABLE)));
     }
 

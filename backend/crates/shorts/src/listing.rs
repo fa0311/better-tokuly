@@ -436,8 +436,7 @@ async fn notify_mentions_in(
         return Ok(());
     }
     let mut told: Vec<Uuid> = Vec::new();
-    let mentioned: Vec<Uuid> =
-        row.mentions().iter().filter(|mention| mention.reached).map(|mention| mention.user_id).collect();
+    let mentioned: Vec<Uuid> = row.mentions().iter().map(|mention| mention.user_id).collect();
     // A block made after the caption was written still counts.
     let reached = context.reached_among(tx, row, &mentioned).await?;
     for recipient in mentioned {

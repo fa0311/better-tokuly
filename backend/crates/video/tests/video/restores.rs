@@ -53,3 +53,51 @@ async fn a_video_comes_back_with_its_subtitles_ratings_and_places_in_playlists()
     assert_eq!(back.subtitles.len(), 1);
     assert!(!subtitle.subtitle.url.is_empty());
 }
+
+/// Its ratings are counted again; of its comments the engagement domain says by how much they are
+/// too high, before the video is back or after.
+#[tokio::test]
+async fn a_video_comes_back_without_the_ratings_of_who_was_erased_meanwhile() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    for told_first in [true, false] {
+        let video = ctx.public_video(&alice, &channel, "消されて戻る").await;
+        let video_id = card(&video).id.clone();
+        let mut erased = Vec::new();
+        for rating in [Rating::RATING_LIKE, Rating::RATING_DISLIKE] {
+            let (stays, goes) = (ctx.app.user("stays").await, ctx.app.user("goes").await);
+            ctx.rate(&stays, &video_id, rating).await;
+            ctx.rate(&goes, &video_id, rating).await;
+            erased.push(goes.id);
+        }
+        let tell = async |delta: i64| {
+            let subjects = &ctx.app.core.subjects;
+            let id = video_id.parse().unwrap();
+            subjects.counter_changed(SubjectType::SUBJECT_TYPE_VIDEO, id, "comment_count", delta).await.unwrap();
+        };
+        tell(2).await;
+        let takedown = ctx.app.take_down(SubjectType::SUBJECT_TYPE_VIDEO, &video_id).await;
+        tokuly_media::testing::keep_taken_down(&ctx.app.core, takedown.action_id, &takedown.holders).await.unwrap();
+        ctx.deliver_event("admin.content.removed", None, takedown.removed.clone()).await;
+        for user_id in erased {
+            ctx.app.erase_from_takedowns(user_id).await;
+        }
+        ctx.app.reverse_takedown(&takedown).await;
+        tokuly_media::testing::put_back(&ctx.app.core, takedown.action_id).await.unwrap();
+        if told_first {
+            tell(-1).await;
+        }
+        ctx.deliver_event("admin.content.restored", None, takedown.restored.clone()).await;
+        if !told_first {
+            tell(-1).await;
+        }
+        let numbers: (i64, i64, i64) =
+            sqlx::query_as("SELECT like_count, dislike_count, comment_count FROM videos WHERE id = $1::uuid")
+                .bind(&video_id)
+                .fetch_one(&ctx.app.core.db)
+                .await
+                .unwrap();
+        assert_eq!(numbers, (1, 1, 1), "told first: {told_first}");
+    }
+}

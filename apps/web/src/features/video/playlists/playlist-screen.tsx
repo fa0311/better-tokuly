@@ -207,11 +207,11 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
             <p className="text-sm text-ink-soft">{t("playlist.likedHint")}</p>
           )}
           <div className="mt-auto flex flex-wrap gap-2 pt-2">
-            {items.isLoading && playlist.itemCount > 0 && (
+            {!first && !items.isSuccess && playlist.itemCount > 0 && (
               // The way to the first of them, once they are there.
-              <Skeleton className="h-11 rounded-full px-5 font-bold">
-                ▶︎ {t("playlist.playAll")}
-              </Skeleton>
+              <Button disabled icon={<Play className="size-4 fill-current" />}>
+                {t("playlist.playAll")}
+              </Button>
             )}
             {first && (
               <Link

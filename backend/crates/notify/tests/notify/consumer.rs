@@ -207,6 +207,49 @@ async fn an_older_event_does_not_overwrite_a_newer_one() {
     assert!(matches!(ctx.notify.handle_request(&older).await.unwrap(), RequestOutcome::Duplicate));
 }
 
+/// The transaction of "resolved" began before that of "started" and committed after it: "resolved"
+/// is what holds, in the inbox and in a push that waited, whichever is handled first.
+#[tokio::test]
+async fn of_two_crossing_requests_the_one_that_committed_last_holds() {
+    let stub = Stub::accepting().await;
+    let ctx = start_insecure().await;
+    let bob = ctx.app.user("bob").await;
+    for last_first in [false, true] {
+        let alice = ctx.app.user("alice").await;
+        let subscription = Subscription::new(&format!("{}/push", stub.url));
+        ctx.register(&alice, &subscription.request()).await;
+        let request = |text: &str| {
+            let request =
+                NotificationRequest::new(alice.id, "geo.sos", Localized::same("SOS"), Localized::same(text), "/map")
+                    .actor(bob.id)
+                    .collapse("geo.sos:7");
+            (NOTIFY_TOPIC, serde_json::to_value(request).unwrap())
+        };
+        let key = tokuly_core::events::Key::of("user", alice.id);
+        let [started, resolved] = ctx.app.crossing(key, request("started"), request("resolved")).await;
+        assert_eq!(resolved.data["body"], request("resolved").1["body"]);
+        assert!(resolved.occurred_at < started.occurred_at && resolved.committed_at() > started.committed_at());
+
+        let mut waiting = Vec::new();
+        for event in if last_first { [&resolved, &started] } else { [&started, &resolved] } {
+            match ctx.notify.handle_request(event).await.unwrap() {
+                RequestOutcome::Handled { push: PushDecision::Queued(job), .. } => waiting.push(job),
+                outcome => assert!(last_first && dropped(&outcome) == Some(DropReason::Superseded), "{outcome:?}"),
+            }
+        }
+        assert_eq!(waiting.len(), if last_first { 1 } else { 2 });
+        assert_eq!(ctx.inbox(&alice).await.notifications[0].body, "resolved");
+        let before = stub.requests().len();
+        for job in &waiting {
+            assert_eq!(ctx.notify.deliver_push(job).await.unwrap().delivered, 1);
+        }
+        for sent in &stub.requests()[before..] {
+            let shown = subscription.decrypt(&sent.body).to_string();
+            assert!(shown.contains("resolved") && !shown.contains("started"), "{shown}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn the_producer_chooses_inbox_only_or_push_only() {
     let ctx = start().await;

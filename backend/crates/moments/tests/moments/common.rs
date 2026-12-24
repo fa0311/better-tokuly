@@ -1,6 +1,6 @@
 //! Shared fixtures for the moments integration tests.
 //!
-//! All tests of the binary share a database and run at once, and a prompt
+//! All tests of a module share a database and run at once, and a prompt
 //! goes to a whole region. So every test puts its people into a region of
 //! its own ([`Ctx::region`]: a region outside the bands, with a time zone of
 //! its own mapped to it) and sends the prompts of that region only

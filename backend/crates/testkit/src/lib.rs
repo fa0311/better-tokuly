@@ -283,6 +283,18 @@ impl TestApp {
         self.sign_in(id).await
     }
 
+    /// Makes `user` somebody `years` (and three months) old; `None` takes the birthdate away.
+    pub async fn aged(&self, user: &TestUser, years: Option<i32>) {
+        sqlx::query(
+            "UPDATE users SET birthdate = current_date - make_interval(years => $2, months => 3) WHERE id = $1",
+        )
+        .bind(user.id)
+        .bind(years)
+        .execute(&self.core.db)
+        .await
+        .unwrap();
+    }
+
     /// A user holding the given roles (e.g. `"admin"`, `"moderator"`).
     pub async fn user_with_roles(&self, name: &str, roles: &[&str]) -> TestUser {
         let user = self.user(name).await;
@@ -625,6 +637,13 @@ impl TestApp {
     pub async fn reverse_takedown(&self, takedown: &Takedown) {
         let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
         assert!(tokuly_core::takedown::reverse(&mut conn, takedown.action_id).await.expect("testkit: reverse"));
+    }
+
+    /// Takes an erased account out of what takedowns keep, as the admin domain
+    /// does; the test delivers `identity.user.deleted` to its own domain.
+    pub async fn erase_from_takedowns(&self, user_id: Uuid) {
+        let mut conn = self.core.db.acquire().await.expect("testkit: a connection");
+        tokuly_core::takedown::erase_user(&mut conn, user_id).await.expect("testkit: erase from takedowns");
     }
 
     /// Every row that names `id` in any column, by table, as JSON: compared

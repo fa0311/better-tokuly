@@ -62,6 +62,7 @@ tokuly-dev = { path = "crates/dev" }
 tokuly-federation = { path = "crates/federation" }
 tokuly-demo = { path = "crates/demo" }
 tokuly-testkit = { path = "crates/testkit" }
+tokuly-unify = { path = "crates/unify" }
 
 # ── async runtime & http ──
 # `full` stopped enabling `parking_lot` in 1.55: named here so the runtime keeps its locks.
@@ -261,12 +262,15 @@ insta = "1.49"
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
 # Incremental state is several GB per build directory and switches the shared compiler cache off
-# for the crate; many agents build here, each in its own directory. Said here, not in each brief.
+# for the crate; many agents build here, each in its own directory. On their machines rustc-gate
+# (tools/agent/machine) adds it for the crates a branch changes, where it pays.
 incremental = false
 
-# Keep dependencies reasonably fast in dev builds (crypto, image, protobuf).
+# Keep dependencies reasonably fast in dev builds (crypto, image, protobuf). Without line tables of
+# their own they take a third less disk; a backtrace names their functions, and our files and lines.
 [profile.dev.package."*"]
 opt-level = 1
+debug = false
 
 [profile.release]
 lto = "thin"

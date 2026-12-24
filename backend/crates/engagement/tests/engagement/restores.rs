@@ -105,3 +105,66 @@ async fn the_comments_of_somebody_blocked_meanwhile_come_back_hidden() {
     assert!(ctx.get_comment(Some(&carol), &other.id).await.is_ok());
     assert_eq!(ctx.get_comment(Some(&carol), &theirs.id).await.unwrap_err().reason, "COMMENT_NOT_FOUND");
 }
+
+/// Somebody whose account was erased while the content was away is in no number any more.
+#[tokio::test]
+async fn numbers_come_back_without_who_was_erased_meanwhile() {
+    let ctx = start().await;
+    let (owner, bob, gone) = (ctx.app.user("Owner").await, ctx.app.user("Bob").await, ctx.app.user("Gone").await);
+    let erase = async |user: &tokuly_testkit::TestUser| {
+        ctx.app.erase_from_takedowns(user.id).await;
+        ctx.deliver("identity.user.deleted", None, serde_json::json!({ "user_id": user.id })).await;
+    };
+    ctx.app.core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_VIDEO);
+    let video = ctx.video(&owner, "戻る動画");
+    let stays = ctx.comment(&bob, &video, "のこる").await;
+    ctx.reply(&gone, &stays.id, "消える返信").await;
+    ctx.reply(&bob, &stays.id, "のこる返信").await;
+    let goes = ctx.comment(&gone, &video, "消える").await;
+    let below = ctx.reply(&bob, &goes.id, "いっしょに消える").await;
+    for user in [&bob, &gone] {
+        ctx.react(user, video.subject_ref(), like()).await;
+        ctx.react(user, comment_ref(&stays.id), like()).await;
+        let save = AddBookmarkRequest { subject: video.subject_ref().into(), ..Default::default() };
+        let _: AddBookmarkResponse = ctx.call("BookmarkService", "AddBookmark", Some(user), &save).await.unwrap();
+    }
+    ctx.react(&bob, comment_ref(&below.id), like()).await;
+    let party = ctx.note(&owner, "絵文字");
+    ctx.app.core.takedowns.register_kept_by_domain(SubjectType::SUBJECT_TYPE_NOTE);
+    ctx.react(&bob, party.subject_ref(), emoji("🎉")).await;
+    ctx.react(&gone, party.subject_ref(), emoji("🎉")).await;
+    // Alone, a comment loses its likes and replies the same way.
+    let other = ctx.video(&owner, "のこる動画");
+    let alone = ctx.comment(&bob, &other, "戻るコメント").await;
+    ctx.reply(&gone, &alone.id, "消える返信").await;
+    ctx.react(&gone, comment_ref(&alone.id), like()).await;
+
+    let taken = [
+        ctx.take_down(SubjectType::SUBJECT_TYPE_VIDEO, &video.id.to_string()).await,
+        ctx.take_down(SubjectType::SUBJECT_TYPE_NOTE, &party.id.to_string()).await,
+        ctx.take_down(SubjectType::SUBJECT_TYPE_COMMENT, &alone.id).await,
+    ];
+    erase(&gone).await;
+    for takedown in &taken {
+        ctx.give_back(takedown).await;
+    }
+
+    let numbers = ctx.engagement_of(Some(&bob), &video).await;
+    let reactions = numbers.reactions.as_option().unwrap();
+    assert_eq!((reactions.like_count, numbers.comment_count, numbers.bookmark_count), (1, 2, 1));
+    // The video's own domain hears what its copies are too high by: 5 comments were told, 3 are gone.
+    assert_eq!((ctx.videos.counter(video.id, "like_count"), ctx.videos.counter(video.id, "comment_count")), (1, 2));
+    let comment = ctx.get_comment(Some(&bob), &stays.id).await.unwrap().comment.into_option().unwrap();
+    assert_eq!((comment.like_count, comment.reply_count), (1, 1));
+    let orphans = ctx.app.rows_naming(&below.id, &[]).await;
+    assert!(orphans.is_empty(), "{orphans:?}");
+
+    let numbers = ctx.engagement_of(Some(&bob), &party).await;
+    let reactions = numbers.reactions.as_option().unwrap();
+    assert_eq!((reactions.emoji_total, reactions.emoji_counts[0].count), (1, 1));
+
+    let comment = ctx.get_comment(Some(&bob), &alone.id).await.unwrap().comment.into_option().unwrap();
+    assert_eq!((comment.like_count, comment.reply_count), (0, 0));
+    assert_eq!(ctx.engagement_of(Some(&bob), &other).await.comment_count, 1);
+    assert_eq!(ctx.videos.counter(other.id, "comment_count"), 1);
+}

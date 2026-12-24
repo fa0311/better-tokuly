@@ -15,7 +15,7 @@
 //! its byline, is unavailable to everyone. And someone without an account
 //! (a crawler, another messenger fetching a preview) gets a profile's card
 //! only where a stranger's search inside Tokuly would find the account:
-//! discoverable to everyone, and never a minor.
+//! discoverable to everyone.
 //!
 //! In a line of text the server writes (a push, the inbox, a search result) a
 //! link reads as what its card shows: this domain is the [`LinkNamer`] of

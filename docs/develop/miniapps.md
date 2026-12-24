@@ -67,8 +67,8 @@ leaves out an application that is taken down or whose owner cannot use Tokuly. A
 - **People.** A mini app never learns Tokuly's user IDs or handles. Each person has an ID of
   their own per mini app, a keyed hash of the two IDs under the server secret
   (`GetMiniAppPeople`): stable for that mini app, unrelated across mini apps, new when the secret
-  is replaced. Besides it a mini app gets a display name and a picture. Friends who are minors
-  cannot be picked (`CheckMiniAppFriends`; refused as `PERSON_NOT_SHAREABLE`); a minor's own
+  is replaced. Besides it a mini app gets a display name and a picture. Only friends
+  can be picked (`PERSON_NOT_SHAREABLE`); a minor's own
   `profile` gives ID and name, no picture ([`docs/product.md`](../product.md#rules)).
 - **Scopes.** Mini-app scopes, not API scopes, and no token: `profile` (the person), `friends`
   (friends they pick each time) and `account` (see below). A call needs a scope the approved

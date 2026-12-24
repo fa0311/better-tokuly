@@ -1,5 +1,5 @@
 //! The integration tests of `tokuly-chat` as one test binary. Each module has an environment of its own (database,
-//! streams, buckets, indexes); a file that needs the whole process to itself stays next to this directory and says why.
+//! streams, buckets, indexes), as if it were a binary of its own.
 mod assist;
 mod assist_admin;
 mod bot;
@@ -8,10 +8,15 @@ mod cleanup;
 mod common;
 mod conversations;
 mod disappearing;
+mod evidence;
 mod invites;
+mod jobs;
+mod message_use_migration;
 mod messages;
 mod notices;
 mod reach;
 mod search;
+mod search_time_limit;
 mod secret;
 mod signals_pov;
+mod workers;

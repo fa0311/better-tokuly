@@ -245,6 +245,21 @@ jobs:
       - name: Clippy
         working-directory: backend
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # crates/unify still has the features the workspace's dependencies resolve to (backend/README.md):
+      # behind them, it keeps old versions in the lock file and every crate builds its own set again.
+      - name: The unified features are current
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 0.9.39
+          SHA256: 6437e3dede815ff68b7671c15ad65240a7c80118e5a6a07d68ff85d29e78d017
+        run: |
+          name="cargo-hakari-$VERSION-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name" "https://github.com/guppy-rs/guppy/releases/download/cargo-hakari-$VERSION/$name"
+          echo "$SHA256  $RUNNER_TEMP/$name" | sha256sum --check --quiet
+          mkdir "$RUNNER_TEMP/hakari" && tar -xzf "$RUNNER_TEMP/$name" -C "$RUNNER_TEMP/hakari"
+          export PATH="$(dirname "$(find "$RUNNER_TEMP/hakari" -name cargo-hakari -type f)"):$PATH"
+          cd backend/crates/unify
+          cargo hakari generate --diff || { echo "::error::run cargo hakari generate in backend/crates/unify"; exit 1; }
 
   # Keep the declared MSRV (`rust-version` in backend/Cargo.toml) working on every backend
   # change. The demo's picker inference differs between it and the pinned toolchain.
@@ -323,7 +338,7 @@ jobs:
         run: docker compose -f compose.dev.yaml logs --tail 80
 
   # No domain depends on, or runs SQL on the tables of, a domain backend/README.md does not
-  # list for it; and no test file is left out of its crate's test binary. Seconds, no build.
+  # list for it; and every test file is a module of its crate's one test program. Seconds, no build.
   backend-boundaries:
     name: "Backend: domain boundaries"
     needs: changes

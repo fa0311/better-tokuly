@@ -28,5 +28,6 @@ png.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+tokuly-unify.workspace = true
 axum.workspace = true
 tempfile.workspace = true

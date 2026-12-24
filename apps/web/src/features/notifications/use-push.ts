@@ -89,7 +89,7 @@ export function usePush() {
 
   let status: PushStatus;
   if (!supported) status = "unsupported";
-  else if (config.isPending) status = "loading";
+  else if (!config.data) status = "loading";
   else if (!offered) status = "unavailable";
   else if (permission === "denied") status = "denied";
   else if (permission !== "granted") status = "off";
@@ -147,6 +147,9 @@ export function usePush() {
 
   return {
     status,
+    /** What this server offers could not be read; `retry` asks again. */
+    error: config.data ? null : config.error,
+    retry: () => void config.refetch(),
     /** The browser refuses notifications for this site, known before the server has answered. */
     blocked: supported && permission === "denied",
     devices: devices.data ?? [],

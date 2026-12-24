@@ -378,7 +378,7 @@ async fn people(
 }
 
 #[tokio::test]
-async fn a_mini_app_sees_its_own_ids_and_adult_friends_only() {
+async fn a_mini_app_sees_its_own_ids_and_friends_only() {
     let ctx = start().await;
     let (dana, mod_, eve, fred) = (
         ctx.app.user("dana").await,
@@ -416,15 +416,15 @@ async fn a_mini_app_sees_its_own_ids_and_adult_friends_only() {
     let elsewhere = people(&ctx, &eve, &other, &[&fred]).await.unwrap();
     assert_ne!(elsewhere[0].app_user_id, found[1].app_user_id);
 
-    // Minors and strangers cannot be handed over, and the picker learns which friends not to offer.
-    assert_eq!(people(&ctx, &eve, &warikan, &[&kid]).await.unwrap_err().reason, "PERSON_NOT_SHAREABLE");
+    // Any friend can be handed over, a stranger cannot.
+    assert_eq!(people(&ctx, &eve, &warikan, &[&kid]).await.unwrap()[0].name, "kid");
     assert_eq!(people(&ctx, &eve, &warikan, &[&fred, &dana]).await.unwrap_err().reason, "PERSON_NOT_SHAREABLE");
     let request = CheckMiniAppFriendsRequest {
         user_ids: [&fred, &kid, &dana].iter().map(|user| user.id.to_string()).collect(),
         ..Default::default()
     };
     let checked: CheckMiniAppFriendsResponse = call(&ctx, "CheckMiniAppFriends", &eve, &request).await.unwrap();
-    assert_eq!(checked.unshareable_user_ids, [kid.id.to_string()], "only friends are answered for");
+    assert!(checked.unshareable_user_ids.is_empty());
 
     // A minor's own grant gives their name and the app's ID for them, no picture.
     grant(&ctx, &kid, &warikan, &["profile"]).await.unwrap();

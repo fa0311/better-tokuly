@@ -139,72 +139,54 @@ async fn an_open_conversation_stays_open() {
 }
 
 #[tokio::test]
-async fn an_adult_cannot_tell_a_minor_a_refusal_and_a_block_apart() {
+async fn a_refusal_and_a_block_are_told_alike() {
     let ctx = start_with(livekit_config()).await;
-    let adult = ctx.app.user("adult").await;
-    let mut people = Vec::new();
-    for years in [13, 16] {
-        // Open to everyone by their own setting: only the age keeps the adult out.
-        let minor = ctx.app.user("minor").await;
-        ctx.correct_age(&minor, years).await;
-        ctx.open_to_everyone(&minor).await;
-        people.push(minor);
-    }
+    let me = ctx.app.user("me").await;
     let refuses = ctx.app.user("refuses").await;
     takes(&ctx, &refuses, Audience::AUDIENCE_NOBODY, Audience::AUDIENCE_NOBODY).await;
     let friends_only = ctx.app.user("friends_only").await;
     let blocker = ctx.app.user("blocker").await;
     ctx.open_to_everyone(&blocker).await;
-    ctx.block(&blocker, &adult).await;
-    people.extend([refuses, friends_only]);
+    ctx.block(&blocker, &me).await;
+    let mut people = vec![refuses, friends_only];
 
     let raw = |reach: &PersonReach| serde_json::to_value(reach).unwrap();
     let nothing = raw(&PersonReach::default());
     for person in &people {
         let request = GetProfileRequest { by: Some(By::UserId(person.id.to_string())), ..Default::default() };
         let shown: GetProfileResponse =
-            ctx.app.call("tokuly.identity.v1.ProfileService/GetProfile", Some(&adult), &request).await.unwrap();
+            ctx.app.call("tokuly.identity.v1.ProfileService/GetProfile", Some(&me), &request).await.unwrap();
         assert_eq!(raw(&shown.profile.reach), nothing);
-        assert_eq!(tried(&ctx, &adult, person).await, NOTHING);
+        assert_eq!(tried(&ctx, &me, person).await, NOTHING);
         let open = OpenDirectRequest { user_id: person.id.to_string(), ..Default::default() };
-        assert_eq!(ctx.reason("Conversation", "OpenDirect", &adult, &open).await, "DM_NOT_ALLOWED");
+        assert_eq!(ctx.reason("Conversation", "OpenDirect", &me, &open).await, "DM_NOT_ALLOWED");
     }
     // Who blocked them is not shown at all, and where another domain asks anyway the answer is the same.
-    assert_eq!(on_profile(&ctx, &adult, &blocker).await, None);
+    assert_eq!(on_profile(&ctx, &me, &blocker).await, None);
     people.push(blocker);
     let ids: Vec<_> = people.iter().map(|person| person.id).collect();
-    let answers = ctx.chat.reach_of(adult.id, &ids).await.unwrap();
+    let answers = ctx.chat.reach_of(me.id, &ids).await.unwrap();
     for id in &ids {
         assert_eq!(raw(&answers.get(id).cloned().unwrap_or_default()), nothing);
     }
 
-    // Another minor is let in, by the same settings.
-    let classmate = ctx.app.user("classmate").await;
-    ctx.correct_age(&classmate, 15).await;
-    assert_eq!(on_profile(&ctx, &classmate, &people[0]).await, Some((true, false)));
-
     // What is in the search is told the same way.
-    let search = SearchUsersRequest { query: people[2].handle.clone(), ..Default::default() };
+    let search = SearchUsersRequest { query: people[0].handle.clone(), ..Default::default() };
     let found: SearchUsersResponse =
-        ctx.app.call("tokuly.identity.v1.ProfileService/SearchUsers", Some(&adult), &search).await.unwrap();
-    let hit = found.results.iter().find(|hit| hit.user.id == people[2].id.to_string()).expect("found");
+        ctx.app.call("tokuly.identity.v1.ProfileService/SearchUsers", Some(&me), &search).await.unwrap();
+    let hit = found.results.iter().find(|hit| hit.user.id == people[0].id.to_string()).expect("found");
     assert_eq!(raw(&hit.reach), nothing);
 }
 
 #[tokio::test]
-async fn a_conversation_kept_from_before_tells_an_adult_nothing_about_calls() {
+async fn a_conversation_kept_from_before_stays_open_without_calls() {
     let ctx = start_with(livekit_config()).await;
-    let adult = ctx.app.user("adult").await;
-    let minor = ctx.app.user("minor").await;
-    ctx.open_to_everyone(&minor).await;
-    ctx.correct_age(&minor, 15).await;
+    let me = ctx.app.user("me").await;
     let refuses = ctx.app.user("refuses").await;
     takes(&ctx, &refuses, Audience::AUDIENCE_NOBODY, Audience::AUDIENCE_NOBODY).await;
-    for person in [&minor, &refuses] {
-        ctx.chat.open_direct(adult.id, person.id).await.unwrap();
-        assert_eq!(on_profile(&ctx, &adult, person).await, Some((true, false)));
-        assert_eq!(tried(&ctx, &adult, person).await, (true, false));
-    }
+    ctx.chat.open_direct(me.id, refuses.id).await.unwrap();
+    assert_eq!(on_profile(&ctx, &me, &refuses).await, Some((true, false)));
+    assert_eq!(tried(&ctx, &me, &refuses).await, (true, false));
 }
 
 #[tokio::test]
@@ -221,21 +203,8 @@ enum Tie {
     Friend,
 }
 
-/// Years, or `None` for an account that never gave a birthdate.
-type Age = Option<u32>;
-
-async fn set_age(ctx: &Ctx, user: &TestUser, age: Age) {
-    match age {
-        Some(years) => ctx.correct_age(user, years).await,
-        None => {
-            let clear = sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1").bind(user.id);
-            clear.execute(&ctx.app.core.db).await.unwrap();
-        }
-    }
-}
-
 /// One pair who never talked: what the viewer is told, and what then happens.
-async fn holds(ctx: &Ctx, viewer_age: Age, other_age: Age, tie: Tie, audience: Audience) {
+async fn holds(ctx: &Ctx, tie: Tie, audience: Audience) {
     let (viewer, other) = (ctx.app.user("viewer").await, ctx.app.user("other").await);
     match tie {
         Tie::Stranger => {}
@@ -246,51 +215,33 @@ async fn holds(ctx: &Ctx, viewer_age: Age, other_age: Age, tie: Tie, audience: A
             ctx.befriend(&between, &other).await;
         }
     }
-    set_age(ctx, &viewer, viewer_age).await;
-    set_age(ctx, &other, other_age).await;
     takes(ctx, &other, audience, audience).await;
 
-    let minor = |age: Age| age.is_some_and(|years| years < 18);
-    let adult = |age: Age| age.is_some_and(|years| years >= 18);
-    // Nobody but another minor reaches a minor (or an unknown age) as a stranger.
-    let kept_apart = tie == Tie::Stranger && !minor(viewer_age) && !adult(other_age);
-    let let_in = match audience {
+    let messages = match audience {
         Audience::AUDIENCE_EVERYONE => true,
         Audience::AUDIENCE_FRIENDS_OF_FRIENDS => tie != Tie::Stranger,
         Audience::AUDIENCE_NOBODY => false,
         _ => tie == Tie::Friend,
     };
-    let messages = let_in && !kept_apart;
     // Anyone but a friend sends a request first, and is called after the answer.
     let expected = (messages, messages && tie == Tie::Friend);
-    let case = format!("{viewer_age:?} to {other_age:?}, {tie:?}, {audience:?}");
+    let case = format!("{tie:?}, {audience:?}");
     assert_eq!(on_profile(ctx, &viewer, &other).await, Some(expected), "told: {case}");
     assert_eq!(tried(ctx, &viewer, &other).await, expected, "tried: {case}");
     assert_eq!(on_profile(ctx, &viewer, &other).await, Some(expected), "told afterwards: {case}");
 }
 
 #[tokio::test]
-async fn every_age_tie_and_setting_is_told_as_it_happens() {
+async fn every_tie_and_setting_is_told_as_it_happens() {
     let ctx = start_with(livekit_config()).await;
-    let ties = [Tie::Stranger, Tie::FriendOfFriend, Tie::Friend];
-    let ages = [None, Some(13), Some(16), Some(26)];
-    let mut cells = Vec::new();
-    for tie in ties {
-        for viewer in ages {
-            for other in ages {
-                cells.push((viewer, other, tie, Audience::AUDIENCE_EVERYONE));
-            }
-        }
-        for audience in [Audience::AUDIENCE_FRIENDS_OF_FRIENDS, Audience::AUDIENCE_FRIENDS, Audience::AUDIENCE_NOBODY] {
-            cells.push((Some(26), Some(26), tie, audience));
-            cells.push((Some(16), Some(16), tie, audience));
-        }
-    }
-    for some in cells.chunks(6) {
-        futures::future::join_all(
-            some.iter().map(|(viewer, other, tie, audience)| holds(&ctx, *viewer, *other, *tie, *audience)),
-        )
-        .await;
+    let audiences = [
+        Audience::AUDIENCE_EVERYONE,
+        Audience::AUDIENCE_FRIENDS_OF_FRIENDS,
+        Audience::AUDIENCE_FRIENDS,
+        Audience::AUDIENCE_NOBODY,
+    ];
+    for tie in [Tie::Stranger, Tie::FriendOfFriend, Tie::Friend] {
+        futures::future::join_all(audiences.map(|audience| holds(&ctx, tie, audience))).await;
     }
 }
 
@@ -363,8 +314,8 @@ async fn nobody_signed_in_is_told_nothing() {
     assert!(found.results.iter().all(|hit| hit.reach.is_unset()));
 }
 
-/// An adult who asks to be a minor keeps every message request that waits, of adults and minors they do not know alike,
-/// before and after the answer; a new one of an unknown adult is refused from the request on.
+/// An adult who asks to be a minor keeps every message request that waits, before and after the answer, and new ones
+/// arrive as before.
 #[tokio::test]
 async fn message_requests_stay_when_a_birthdate_changes() {
     let ctx = start().await;
@@ -415,7 +366,9 @@ async fn message_requests_stay_when_a_birthdate_changes() {
             ctx.app.call("tokuly.identity.v1.AccountService/ChangeBirthdate", Some(&user), &change).await.unwrap();
         hear().await;
         assert_eq!(all().await, before, "on the request");
-        assert_eq!(tried(&ctx, &newcomer, &user).await, (false, false), "nobody new who is an adult");
+        assert_eq!(tried(&ctx, &newcomer, &user).await, (true, false), "somebody new");
+        let before = all().await;
+        assert_eq!((before.0.len(), before.1.len()), (3, 1));
 
         let request: uuid::Uuid =
             sqlx::query_scalar("SELECT id FROM birthdate_changes WHERE user_id = $1 AND state = 'waiting'")

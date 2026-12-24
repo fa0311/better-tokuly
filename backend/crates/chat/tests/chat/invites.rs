@@ -67,32 +67,6 @@ impl Ctx {
         let _: RemoveMemberResponse = self.call("Conversation", "RemoveMember", manager, &request).await.unwrap();
     }
 
-    async fn born(&self, user: &TestUser, birthdate: Option<&str>) {
-        sqlx::query("UPDATE users SET birthdate = $2::date WHERE id = $1")
-            .bind(user.id)
-            .bind(birthdate)
-            .execute(&self.app.core.db)
-            .await
-            .expect("set birthdate");
-    }
-
-    async fn minor(&self, name: &str) -> TestUser {
-        let user = self.app.user(name).await;
-        let fifteen = (chrono::Utc::now().date_naive() - chrono::Months::new(15 * 12 + 3)).to_string();
-        self.born(&user, Some(&fifteen)).await;
-        user
-    }
-
-    /// Friends from before (an adult stranger cannot ask a minor: the friend-request row of the policy).
-    async fn friends_already(&self, a: &TestUser, b: &TestUser) {
-        sqlx::query("INSERT INTO friendships (user_id, friend_id) VALUES ($1, $2), ($2, $1)")
-            .bind(a.id)
-            .bind(b.id)
-            .execute(&self.app.core.db)
-            .await
-            .expect("insert friendship");
-    }
-
     async fn approval(&self, manager: &TestUser, conversation_id: &str, on: bool) {
         let request = UpdateGroupRequest {
             conversation_id: conversation_id.to_owned(),
@@ -291,62 +265,6 @@ async fn a_block_with_a_manager_hides_the_invite_and_a_block_with_a_member_does_
     let other = ctx.app.user("other").await;
     ctx.block(plain, &other).await;
     assert_eq!(ctx.join(&other, &invite.code).await.standing, STANDING_MEMBER);
-}
-
-#[tokio::test]
-async fn an_invite_never_puts_an_adult_and_a_minor_who_are_strangers_together() {
-    let ctx = start().await;
-
-    // A class of minors: its owner and one classmate.
-    let owner = ctx.minor("owner").await;
-    let classmate = ctx.minor("classmate").await;
-    ctx.befriend(&owner, &classmate).await;
-    let class = ctx.group(&owner, "1年A組", &[&classmate]).await;
-    let invite = ctx.invite(&owner, &class.id, 0).await;
-
-    // Minors who know nobody there come in: that is how a class forms.
-    let newcomer = ctx.minor("newcomer").await;
-    assert_eq!(ctx.join(&newcomer, &invite.code).await.standing, STANDING_MEMBER);
-
-    // An unknown adult does not, and neither does an account without a birthdate.
-    let adult = ctx.app.user("adult").await;
-    assert_eq!(ctx.join_reason(&adult, &invite.code).await, "INVITE_INVALID");
-    let ageless = ctx.app.user("ageless").await;
-    ctx.born(&ageless, None).await;
-    assert_eq!(ctx.join_reason(&ageless, &invite.code).await, "INVITE_INVALID");
-    assert!(!ctx.is_member(&adult, &class.id).await && !ctx.is_member(&ageless, &class.id).await);
-
-    // Approval does not open a way around it: the adult may ask, and no manager can say yes.
-    ctx.approval(&owner, &class.id, true).await;
-    assert_eq!(ctx.join_reason(&adult, &invite.code).await, "INVITE_INVALID");
-    // (Someone who asked while they were let in, and whose standing changed before the answer.)
-    let turning = ctx.minor("turning").await;
-    assert_eq!(ctx.join(&turning, &invite.code).await.standing, STANDING_REQUESTED);
-    ctx.born(&turning, Some("2000-01-01")).await;
-    assert_eq!(ctx.respond(&owner, &class.id, &turning, true).await, "JOIN_REQUEST_NOT_FOUND", "no word on why");
-    assert_eq!(ctx.used(&owner, &class.id, &invite.id).await, 1, "the use it held is given back");
-    assert!(!ctx.is_member(&turning, &class.id).await);
-    ctx.approval(&owner, &class.id, false).await;
-
-    // An adult who is a friend of every minor there, or a friend of their friends, is known: they come in.
-    let teacher = ctx.app.user("teacher").await;
-    ctx.friends_already(&teacher, &owner).await;
-    assert_eq!(
-        ctx.join_reason(&teacher, &invite.code).await,
-        "INVITE_INVALID",
-        "the newcomer is neither their friend nor a friend of a friend"
-    );
-    ctx.befriend(&owner, &newcomer).await;
-    assert_eq!(ctx.join(&teacher, &invite.code).await.standing, STANDING_MEMBER);
-
-    // The other way round: a group of adults does not take in an unknown minor either,
-    // since each of them would then reach the minor.
-    let (adults, adult_owner, _) = ctx.group_of("サークル", 1).await;
-    let open = ctx.invite(&adult_owner, &adults.id, 0).await;
-    let kid = ctx.minor("kid").await;
-    assert_eq!(ctx.join_reason(&kid, &open.code).await, "INVITE_INVALID");
-    assert!(!ctx.is_member(&kid, &adults.id).await);
-    assert_eq!(ctx.join(&adult, &open.code).await.standing, STANDING_MEMBER, "adults meet adults");
 }
 
 #[tokio::test]
@@ -721,37 +639,40 @@ async fn the_card_of_a_link_shows_what_the_page_shows_to_the_same_people() {
     }
     let blocked = ctx.app.user("blocked").await;
     ctx.block(&owner, &blocked).await;
-    let kid = ctx.minor("kid").await;
-    for viewer in [blocked.id, kid.id] {
-        assert!(subjects.resolve(kind, &invite.code, Some(viewer)).await.is_err_and(|error| error.is_not_found()));
-    }
+    let card = subjects.resolve(kind, &invite.code, Some(blocked.id)).await;
+    assert!(card.is_err_and(|error| error.is_not_found()));
 }
 
-/// Whoever a link does not let in is told the same, to the byte: a refusal for an age, a block, a
+/// Whoever a link does not let in is told the same, to the byte: a refusal for a setting, a block, a
 /// removal or a full group reads as a link that ended or never was.
 #[tokio::test]
 async fn every_refusal_is_the_same_answer_to_the_byte() {
+    use tokuly_proto::identity::Audience;
     let mut cfg = test_config();
     cfg.max_group_members = 3;
     let ctx = start_with(cfg).await;
-    let owner = ctx.minor("owner").await;
-    let classmate = ctx.minor("classmate").await;
+    let owner = ctx.app.user("owner").await;
+    let classmate = ctx.app.user("classmate").await;
     ctx.befriend(&owner, &classmate).await;
     let class = ctx.group(&owner, "1年A組", &[&classmate]).await;
     let open = ctx.invite(&owner, &class.id, 0).await;
 
-    let adult = ctx.app.user("adult").await;
-    let ageless = ctx.app.user("ageless").await;
-    ctx.born(&ageless, None).await;
-    let blocked = ctx.minor("blocked").await;
+    // A group with somebody whose setting keeps strangers out.
+    let shy = ctx.app.user("shy").await;
+    ctx.befriend(&owner, &shy).await;
+    let quiet = ctx.group(&owner, "内輪", &[&shy]).await;
+    ctx.set_privacy(&shy, |p| p.group_joins_from = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
+    let closed = ctx.invite(&owner, &quiet.id, 0).await;
+    let stranger = ctx.app.user("stranger").await;
+    let blocked = ctx.app.user("blocked").await;
     ctx.block(&owner, &blocked).await;
-    let removed = ctx.minor("removed").await;
+    let removed = ctx.app.user("removed").await;
     ctx.join(&removed, &open.code).await;
     ctx.remove(&owner, &class.id, &removed).await;
 
     let crowd = ctx.group(&owner, "満員", &[&classmate]).await;
     let full = ctx.invite(&owner, &crowd.id, 0).await;
-    ctx.join(&ctx.minor("one").await, &full.code).await;
+    ctx.join(&ctx.app.user("one").await, &full.code).await;
     let ended = ctx.invite(&owner, &class.id, 0).await;
     let revoke = RevokeGroupInviteRequest {
         conversation_id: class.id.clone(),
@@ -760,12 +681,18 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
     };
     let _: RevokeGroupInviteResponse = ctx.call("GroupInvite", "RevokeGroupInvite", &owner, &revoke).await.unwrap();
     // (One each: the tries of an account are counted.)
-    let (nobody, typist, late, fourth) =
-        (ctx.minor("nobody").await, ctx.minor("typist").await, ctx.minor("late").await, ctx.minor("fourth").await);
+    let (nobody, typist, late, fourth) = (
+        ctx.app.user("nobody").await,
+        ctx.app.user("typist").await,
+        ctx.app.user("late").await,
+        ctx.app.user("fourth").await,
+    );
 
     // Also where a manager approves joiners, and however often they try.
     for approval in [false, true] {
-        ctx.approval(&owner, &class.id, approval).await;
+        for group in [&class, &quiet] {
+            ctx.approval(&owner, &group.id, approval).await;
+        }
         for method in ["PreviewGroupInvite", "JoinGroupByInvite"] {
             let mut answers = Vec::new();
             for (why, who, code) in [
@@ -773,8 +700,7 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
                 ("not a code", &typist, "nosuchcode"),
                 ("revoked", &late, ended.code.as_str()),
                 ("full", &fourth, full.code.as_str()),
-                ("age", &adult, open.code.as_str()),
-                ("no age", &ageless, open.code.as_str()),
+                ("setting", &stranger, closed.code.as_str()),
                 ("blocked", &blocked, open.code.as_str()),
                 ("removed", &removed, open.code.as_str()),
             ] {
@@ -793,10 +719,8 @@ async fn every_refusal_is_the_same_answer_to_the_byte() {
     }
 }
 
-/// An adult can choose what holds for a minor, so a link that refuses one more
-/// adult does not tell that somebody in the group is one.
 #[tokio::test]
-async fn an_adult_may_keep_strangers_out_of_their_groups_as_a_minor_does() {
+async fn a_member_may_keep_strangers_out_of_their_groups() {
     use tokuly_proto::identity::Audience;
     let ctx = start().await;
     let (group, owner, members) = ctx.group_of("サークル", 1).await;
@@ -813,28 +737,6 @@ async fn an_adult_may_keep_strangers_out_of_their_groups_as_a_minor_does() {
     assert_eq!(ctx.join(&known, &invite.code).await.standing, STANDING_MEMBER, "a friend of a friend");
     choose(Audience::AUDIENCE_EVERYONE).await;
     assert_eq!(ctx.join(&stranger, &invite.code).await.standing, STANDING_MEMBER);
-}
-
-/// The first minor of a group closes it to unknown adults, by links made before too.
-#[tokio::test]
-async fn a_link_from_before_the_first_minor_lets_no_unknown_adult_in() {
-    let ctx = start().await;
-    let (owner, neighbour) = (ctx.app.user("owner").await, ctx.app.user("neighbour").await);
-    let child = ctx.minor("child").await;
-    ctx.friends_already(&owner, &child).await;
-    ctx.befriend(&owner, &neighbour).await;
-    let group = ctx.group(&owner, "ご近所", &[&neighbour]).await;
-    let invite = ctx.invite(&owner, &group.id, 0).await;
-    ctx.join(&ctx.app.user("early").await, &invite.code).await;
-    let add = AddMembersRequest {
-        conversation_id: group.id.clone(),
-        user_ids: vec![child.id.to_string()],
-        ..Default::default()
-    };
-    let _: AddMembersResponse = ctx.call("Conversation", "AddMembers", &owner, &add).await.unwrap();
-    let late = ctx.app.user("late").await;
-    assert_eq!(ctx.join_reason(&late, &invite.code).await, "INVITE_INVALID");
-    assert_eq!(ctx.preview_reason(&late, &invite.code).await, "INVITE_INVALID");
 }
 
 /// Nothing the page answers tells a declined person from one who still waits:
@@ -947,9 +849,10 @@ async fn a_picture_that_may_not_be_shown_openly_gets_no_link() {
 /// of the join, when they could not have been on with whom it lets in.
 #[tokio::test]
 async fn a_join_by_invite_turns_disappearing_messages_off_at_once() {
+    use tokuly_proto::identity::Audience;
     let ctx = start().await;
     for approval in [false, true] {
-        let (group, owner, members) = ctx.group_of("部活", 1).await;
+        let (group, owner, _) = ctx.group_of("部活", 1).await;
         let day =
             SetDisappearingRequest { conversation_id: group.id.clone(), after_seconds: 86_400, ..Default::default() };
         let _: SetDisappearingResponse = ctx.call("Conversation", "SetDisappearing", &owner, &day).await.unwrap();
@@ -957,12 +860,9 @@ async fn a_join_by_invite_turns_disappearing_messages_off_at_once() {
         let invite = ctx.invite(&owner, &group.id, 0).await;
         let left = async || ctx.conversation(&owner, &group.id).await.conversation.disappear_after_seconds;
 
-        let (adult, minor) = (ctx.app.user("adult").await, ctx.minor("minor").await);
-        // Everybody's friend, so that the invite lets them in.
-        for friend in [&owner, &members[0], &adult] {
-            ctx.friends_already(friend, &minor).await;
-        }
-        for (user, expected) in [(&adult, 86_400), (&minor, 0)] {
+        let (open, refusing) = (ctx.app.user("open").await, ctx.app.user("refusing").await);
+        ctx.set_privacy(&refusing, |p| p.disappearing_messages_from = Some(Audience::AUDIENCE_NOBODY.into())).await;
+        for (user, expected) in [(&open, 86_400), (&refusing, 0)] {
             ctx.join(user, &invite.code).await;
             if approval {
                 assert_eq!(left().await, 86_400, "asking is not joining");

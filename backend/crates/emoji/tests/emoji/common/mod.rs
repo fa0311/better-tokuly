@@ -1,6 +1,6 @@
 //! Shared fixtures for the emoji integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users. The catalogue is one for the whole
 //! database, so tests name their emoji with [`unique`] and assert on their
 //! own emoji only: other tests add, change and remove emoji at the same time.

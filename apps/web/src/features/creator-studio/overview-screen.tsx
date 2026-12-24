@@ -151,21 +151,6 @@ function RecentWork({ channelId }: { channelId: string }) {
           { value: "upcoming", label: t("studio.overview.filters.upcoming") },
         ]}
       />
-      {failed.length > 0 && (
-        <div
-          className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
-          role="status"
-        >
-          <span className="min-w-0 flex-1">{t("studio.overview.error")}</span>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void Promise.all(failed.map((query) => query.refetch()))}
-          >
-            {t("common:actions.retry")}
-          </Button>
-        </div>
-      )}
       {loading && items.length === 0 ? (
         <Skeleton className="h-44 rounded-card" />
       ) : items.length > 0 ? (
@@ -181,6 +166,22 @@ function RecentWork({ channelId }: { channelId: string }) {
           <EmptyState emoji="🎬" title={t("studio.overview.emptyFiltered")} />
         )
       ) : null}
+      {/* Under the works: those of the other formats may be on screen already. */}
+      {failed.length > 0 && (
+        <div
+          className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-surface px-3 py-2 text-sm"
+          role="status"
+        >
+          <span className="min-w-0 flex-1">{t("studio.overview.error")}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => void Promise.all(failed.map((query) => query.refetch()))}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

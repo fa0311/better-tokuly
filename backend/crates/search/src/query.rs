@@ -345,8 +345,7 @@ impl Search {
         Ok(kept)
     }
 
-    /// The accounts of `people` that `caller` finds: whom the reach policy
-    /// lets them (a minor by minors, and by adults only as a friend of a friend).
+    /// The accounts of `people` that `caller` finds (the reach policy).
     async fn findable(&self, caller: Option<Uuid>, people: &[Uuid]) -> AppResult<HashSet<Uuid>> {
         tokuly_social::reach::may_many(&self.core, caller, people, tokuly_social::reach::Action::Find).await
     }

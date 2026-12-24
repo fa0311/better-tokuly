@@ -273,7 +273,7 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
   if (timetable.isError || !timetable.data?.term) {
     const hidden = errorReason(timetable.error) === "TIMETABLE_NOT_SHARED" || !timetable.error;
     return (
-      <SchoolPage back="/school/friends" title={t("friends.title")}>
+      <SchoolPage back="/school/friends" title={t("friends.title")} wide>
         {hidden ? (
           <EmptyState
             emoji="🙈"

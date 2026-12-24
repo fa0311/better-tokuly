@@ -54,10 +54,11 @@ Copy this section into each delegate's brief.
   come from the checkout, so no two agents have the same; `scratch.sh name` prints the name to give
   `dev.sh …-here` and `build-box.sh`. The tools refuse a build directory or a server name that another
   checkout has. `scratch.sh drop` deletes the folder and the build directory when the work is done
-  (incremental builds are off in the workspace's profile, and the disk guard
-  removes a crate's earlier builds as you edit); never `cargo clean` anything
-  else. A big compilation waits for memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait
-  loops of your own.
+  (the disk guard removes a crate's earlier builds as you edit); never `cargo clean` anything else.
+  `rustc-gate` compiles the crates your branch changes with rustc's incremental state, all others from the
+  shared cache: leave cargo's own incremental setting off. `cargo clippy --all-targets` covers what
+  `cargo check` finds: running both compiles your crates once more for nothing. A big compilation waits for
+  memory in `rustc-gate` by itself (`rustc-gate: … waits for memory`): no wait loops of your own.
 - Told to build on the second machine: every `cargo` command goes through
   `tools/agent/machine/build-box.sh <name> <command>` and none runs here; `build-box.sh <name> --drop` when done.
   When the machine is not reachable (exit code 255), say so and build here.
@@ -190,9 +191,9 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 
 | Limit | Guard |
 |---|---|
-| Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones one at a time with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
+| Memory: the container's 36 GiB (the kernel's OOM killer takes the largest process, shared services included; every process starts at `oom_score_adj` 800 and cannot lower it, so the order is made by raising: compilations 900, test browsers and the browser scripts 1000) | `memguard.sh` counts the headroom as limit minus anonymous, shared and unreclaimable kernel memory (page cache is not used memory) and below 2.5 GB stops a test browser, then a worktree's extra web server, then a compiler, never a shared service; compilations wait for 3.5 GB of headroom before they start (`rustc-gate`), the big ones (test programs and the server, 4 GB counted for each) one after another with 5 GB left after their peak, at most 8 compilations at once; the kernel's counters `oom` and `oom_kill` are in `run/memory.prom` and `logs/oom-counters.tsv`, `env-check.sh` fails when `oom_kill` rose in the last hour |
 | Type checks (`tsc`, 2.6 GB each) piling up beside the emulator | `tsc-gate` (pnpm's `scriptShell`, set by `setup-build.sh`): two at a time, each waits for 5.5 GB of headroom, and runs at `oom_score_adj` 900 |
-| The same crates rebuilt per agent | sccache behind the gate, shared across worktrees (needs `CARGO_INCREMENTAL=0`) |
+| The same crates rebuilt per agent | sccache behind the gate, shared across worktrees; what is not used for some hours is pushed out at 30 GiB: a machine with the disk for it gets more with `TOKULY_SCCACHE_GB=<n> setup-build.sh` |
 | Disk: build directories grow fast | one `CARGO_TARGET_DIR` per checkout (`scratch.sh env`; `rustc-gate` refuses another checkout's), deleted when its PR merges (`scratch.sh drop`); `diskguard.sh` removes stale outputs; the watchdog names oversized directories |
 | Disk on a virtual machine (WSL2): `df /` shows the virtual disk's limit, not what the host's drive has left, and a deleted file's space does not go back to the host until the virtual disk is compacted with the machine stopped; a full host drive stops the whole machine | `~/tokuly-dev/diskguard.env` names the host's drive (`DISKGUARD_HOST_PATH=/mnt/<letter>`), the free space to keep (`DISKGUARD_THRESHOLD_GB`) and a limit for all build directories together (`DISKGUARD_TARGETS_MAX_GB`); before a large build look at `df -h` of the host's drive, not of `/`; write nothing large that is only deleted again |
 | One Android emulator for everyone | `machine/emulator-lock` wraps adb and maestro: installs, `adb reverse` and Maestro runs wait for the lock |

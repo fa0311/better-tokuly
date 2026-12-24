@@ -667,8 +667,6 @@ fn ranking_query(
         Rivals::Everyone { hidden } => {
             query.push(" AND (s.user_id = ").push_bind(viewer);
             query.push(" OR (g.footprints_audience = ").push_bind(EVERYONE as i16);
-            // A minor's footprints reach friends only (the reach policy).
-            query.push(" AND u.birthdate <= ").push_bind(tokuly_social::reach::strangers_see_footprints_of_born_by());
             query.push(" AND NOT (s.user_id = ANY(").push_bind(hidden).push("))");
             query.push(
                 " AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r WHERE r.owner_id = s.user_id AND r.mode <> 1

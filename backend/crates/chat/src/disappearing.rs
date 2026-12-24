@@ -37,7 +37,7 @@ use crate::{
     Chat,
     access::{self, Access, Audience, Content, conversation_not_found},
     conversations::not_allowed,
-    events::{MESSAGE_DELETED, MemberJoined, MessageDeleted},
+    events::{MESSAGE_DELETED, MessageDeleted},
     model::{ConversationRow, MSG, MessageRow, SystemPayload, msg, pov},
     send::{Draft, Posted, message_holder},
 };
@@ -65,8 +65,7 @@ fn time_invalid() -> AppError {
     AppError::invalid("DISAPPEARING_TIME_INVALID", "messages cannot disappear after this time here")
 }
 
-/// One answer for a minor among the others and for anybody's own setting:
-/// whoever asks must not learn which.
+/// Somebody in the conversation allows it to nobody, or not to who asks.
 fn not_agreed() -> AppError {
     AppError::precondition(
         "DISAPPEARING_NOT_ALLOWED",
@@ -87,7 +86,7 @@ pub struct Disappeared {
 /// ([`Chat::stays_on_with`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StaysOn {
-    /// Nobody joins whose age or wishes count (Tokuly Bot).
+    /// Nobody joins whose wishes count (Tokuly Bot).
     Whoever,
     /// While they are still as this person turned them on.
     TurnedOnBy(Uuid),
@@ -213,8 +212,7 @@ impl Chat {
         Err(AppError::unavailable("GROUP_BUSY", "the group's members are changing; try again"))
     }
 
-    /// Everyone in a conversation but Tokuly Bot, which has no age and is
-    /// nobody to keep evidence for.
+    /// Everyone in a conversation but Tokuly Bot, which has no wishes.
     async fn people_in(&self, conversation_id: Uuid) -> AppResult<Vec<Uuid>> {
         let bot = self.bot_id().await?;
         Ok(sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND user_id <> $2")
@@ -301,42 +299,6 @@ impl Chat {
             StaysOn::No => false,
         };
         if stays { Ok(None) } else { self.change_time_tx(tx, conv, None, 0).await }
-    }
-
-    /// `chat.member.joined`: asked once more after the join
-    /// ([`Self::turn_off_for_tx`]), for an age that became known between the
-    /// question and the join. Turns them off when whoever turned them on could
-    /// not have with `joined`, or is gone themselves.
-    ///
-    /// A join is the only time an age ends them. A birthdate that changes
-    /// leaves them as they are: they would go off where a grown-up turned them
-    /// on and stay where a minor did, and asking for a change would show which
-    /// is which.
-    pub(crate) async fn on_member_joined(&self, joined: MemberJoined) -> AppResult<()> {
-        let MemberJoined { conversation_id, user_id: joined, .. } = joined;
-        if joined == self.bot_id().await? {
-            return Ok(());
-        }
-        let Some(conv) = access::find_conversation(&self.core, conversation_id).await? else { return Ok(()) };
-        if conv.disappear_after_seconds == 0 {
-            return Ok(());
-        }
-        if let Some(set_by) = conv.disappear_set_by {
-            // Whoever turned them on and came back is asked about with everybody.
-            let with = if joined == set_by { self.people_in(conversation_id).await? } else { vec![joined] };
-            if !reach::kept_from_members(&self.core, set_by, reach::Action::Disappearing, &with).await? {
-                return Ok(());
-            }
-        }
-        let mut tx = self.core.db.begin().await?;
-        let Some(mut locked) = access::lock_conversation_if_present(&mut tx, conversation_id).await? else {
-            return Ok(());
-        };
-        // Set anew by somebody meanwhile: that was decided with everyone who is in it.
-        if locked.disappear_set_by != conv.disappear_set_by {
-            return Ok(());
-        }
-        self.change_time(tx, &mut locked, None, 0).await
     }
 
     // ───────────────────────────── the job ─────────────────────────────

@@ -77,7 +77,7 @@ export function VideoEditorScreen({
   }
   if (!item?.summary || !item.viewer?.isOwner) {
     return (
-      <Page title={t("studio.editor.pageTitle")} back="/studio/videos">
+      <Page title={t("studio.editor.pageTitle")} back="/studio/videos" wide>
         {query.error && !isNotFound(query.error) ? (
           <LoadFailed error={query.error} retry={() => void query.refetch()} namespace="video" />
         ) : (

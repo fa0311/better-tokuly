@@ -131,43 +131,30 @@ async fn hints_from_other_domains_rank_above_friends_of_friends() {
     );
 }
 
-/// Someone found by friends of friends only (and a minor, for adults) is
-/// suggested to friends of their friends, as one, and to nobody else: no
+/// Someone found by friends of friends only is suggested to friends of their friends, as one, and to nobody else: no
 /// address book, invite or school finds them.
 #[tokio::test]
 async fn someone_found_by_friends_of_friends_only_is_suggested_only_as_one() {
     let ctx = start().await;
     let (me, friend, stranger) =
         (ctx.app.user("me").await, ctx.app.user("friend").await, ctx.app.user("stranger").await);
-    let (shy, kid) = (ctx.app.user("shy").await, ctx.app.user("kid").await);
+    let shy = ctx.app.user("shy").await;
     ctx.set_privacy(&shy, |p| p.discoverable_to = Some(Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into())).await;
-    ctx.make_minor(&kid).await; // stored "everyone": adults reach them as friends of friends only
     ctx.befriend(&me, &friend).await;
-    for hidden in [&shy, &kid] {
-        ctx.befriend(hidden, &friend).await;
-        for user in [&me, &stranger] {
-            suggestions::suggest(&ctx.app.core, user.id, hidden.id, SuggestionReason::Contact).await.unwrap();
-        }
+    ctx.befriend(&shy, &friend).await;
+    for user in [&me, &stranger] {
+        suggestions::suggest(&ctx.app.core, user.id, shy.id, SuggestionReason::Contact).await.unwrap();
     }
 
-    let mut seen = suggested(&suggestions_for(&ctx, &me, 0).await)
-        .into_iter()
-        .map(|(id, reason)| (id, reason.to_owned()))
-        .collect::<Vec<_>>();
-    seen.sort();
-    let mut expected = vec![(shy.id, "FRIEND_OF_FRIEND".to_owned()), (kid.id, "FRIEND_OF_FRIEND".to_owned())];
-    expected.sort();
-    assert_eq!(seen, expected, "as a friend of a friend, never as a contact");
+    let for_me = suggestions_for(&ctx, &me, 0).await;
+    assert_eq!(suggested(&for_me), [(shy.id, "FRIEND_OF_FRIEND")], "as a friend of a friend, never as a contact");
     let for_stranger = suggestions_for(&ctx, &stranger, 0).await;
-    assert!(suggested(&for_stranger).iter().all(|(id, _)| *id != shy.id && *id != kid.id), "nobody else");
+    assert!(suggested(&for_stranger).iter().all(|(id, _)| *id != shy.id), "nobody else");
     let matched = ctx
         .friends::<_, MatchContactsResponse>(
             "MatchContacts",
             &stranger,
-            &MatchContactsRequest {
-                contact_hashes: vec![contact_hash(&email_of(&shy)), contact_hash(&email_of(&kid))],
-                ..Default::default()
-            },
+            &MatchContactsRequest { contact_hashes: vec![contact_hash(&email_of(&shy))], ..Default::default() },
         )
         .await
         .unwrap();
@@ -649,90 +636,18 @@ async fn a_new_nearby_session_takes_over_from_the_previous_one() {
     );
 }
 
-#[tokio::test]
-async fn minors_and_adults_do_not_find_each_other_nearby() {
-    let ctx = start().await;
-    let (adult, kid, other_kid) = (ctx.app.user("adult").await, ctx.app.user("kid").await, ctx.app.user("kid2").await);
-    ctx.make_minor(&kid).await;
-    ctx.make_minor(&other_kid).await;
-    let spot = somewhere();
-    let app = &ctx.app;
-    let open = |user: &TestUser, delay: u64| {
-        let user = user.clone();
-        async move {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            app.stream::<_, DiscoverNearbyResponse>(
-                NEARBY,
-                Some(&user),
-                &nearby_at(north_of(spot, 5.0)),
-                10,
-                Duration::from_secs(5),
-            )
-            .await
-            .unwrap()
-        }
-    };
-    let (adult_saw, kid_saw, _) = tokio::join!(open(&adult, 0), open(&kid, 500), open(&other_kid, 0));
-    let everyone =
-        |snapshots: &[DiscoverNearbyResponse]| snapshots.iter().flat_map(seen).map(|(id, _)| id).collect::<Vec<Uuid>>();
-    assert!(everyone(&adult_saw).is_empty(), "an adult is never shown minors nearby");
-    assert!(!everyone(&kid_saw).contains(&adult.id), "nor a minor adults");
-    assert!(everyone(&kid_saw).contains(&other_kid.id), "minors find each other");
-}
-
-/// Legacy accounts that keep answering 「あとで」 may be adults: they are in
-/// neither age group, and meet no stranger nearby until they give a birthdate.
-#[tokio::test]
-async fn an_account_without_a_birthdate_meets_nobody_nearby() {
-    let ctx = start().await;
-    let (adult, kid, unknown) = (ctx.app.user("adult").await, ctx.app.user("kid").await, ctx.app.user("unknown").await);
-    ctx.make_minor(&kid).await;
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
-        .bind(unknown.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    let spot = somewhere();
-    let app = &ctx.app;
-    let open = |user: &TestUser, delay: u64| {
-        let user = user.clone();
-        async move {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            app.stream::<_, DiscoverNearbyResponse>(
-                NEARBY,
-                Some(&user),
-                &nearby_at(north_of(spot, 5.0)),
-                10,
-                Duration::from_secs(5),
-            )
-            .await
-            .unwrap()
-        }
-    };
-    let (adult_saw, unknown_saw, kid_saw) = tokio::join!(open(&adult, 500), open(&unknown, 500), open(&kid, 500));
-    let everyone =
-        |snapshots: &[DiscoverNearbyResponse]| snapshots.iter().flat_map(seen).map(|(id, _)| id).collect::<Vec<Uuid>>();
-    assert!(everyone(&unknown_saw).is_empty(), "neither the minor nor the adult");
-    assert!(!everyone(&kid_saw).contains(&unknown.id), "a minor is not shown it");
-    assert!(!everyone(&adult_saw).contains(&unknown.id), "an adult is not shown it");
-}
-
 /// Up to 50 people are shown, and they are 50 the user may see: in a crowd,
-/// the nearest minors and people in a block with the user do not take the
-/// places of the adults further away.
+/// the nearest people in a block with the user do not take the places of those
+/// further away.
 #[tokio::test]
 async fn a_crowd_of_others_does_not_hide_the_people_one_may_meet() {
     let ctx = start().await;
-    let (adult, further) = (ctx.app.user("adult").await, ctx.app.user("further").await);
-    let mut kids = Vec::new();
+    let (me, further) = (ctx.app.user("me").await, ctx.app.user("further").await);
     let mut blocked = Vec::new();
     for _ in 0..51 {
-        let kid = ctx.app.user("kid").await;
-        ctx.make_minor(&kid).await;
-        kids.push(kid);
         let other = ctx.app.user("blocked").await;
         let request = BlockUserRequest { user_id: other.id.to_string(), ..Default::default() };
-        let _: BlockUserResponse = ctx.friends("BlockUser", &adult, &request).await.unwrap();
+        let _: BlockUserResponse = ctx.friends("BlockUser", &me, &request).await.unwrap();
         blocked.push(other);
     }
     let spot = somewhere();
@@ -751,15 +666,15 @@ async fn a_crowd_of_others_does_not_hide_the_people_one_may_meet() {
             .unwrap();
         }
     };
-    let crowd = futures::future::join_all(kids.iter().chain(&blocked).map(|user| stay(user, 5.0)));
+    let crowd = futures::future::join_all(blocked.iter().map(|user| stay(user, 5.0)));
     let look = async {
         tokio::time::sleep(Duration::from_millis(1500)).await;
-        app.stream::<_, DiscoverNearbyResponse>(NEARBY, Some(&adult), &nearby_at(spot), 1, Duration::from_secs(3))
+        app.stream::<_, DiscoverNearbyResponse>(NEARBY, Some(&me), &nearby_at(spot), 1, Duration::from_secs(3))
             .await
             .unwrap()
     };
-    let (_, _, adult_saw) = tokio::join!(crowd, stay(&further, 30.0), look);
-    assert_eq!(seen(&adult_saw[0]), vec![(further.id, Relationship::RELATIONSHIP_NONE)]);
+    let (_, _, saw) = tokio::join!(crowd, stay(&further, 30.0), look);
+    assert_eq!(seen(&saw[0]), vec![(further.id, Relationship::RELATIONSHIP_NONE)]);
 }
 
 #[tokio::test]
@@ -883,111 +798,35 @@ async fn nearby_sessions_open_only_where_the_user_really_is() {
     assert_eq!(open.unwrap_err().reason, "LOCATION_NOT_VERIFIED", "no check plugged in: fail closed");
 }
 
-/// A school is self-declared: on its own it introduces people of one age
-/// group only, so naming a school does not show an adult who goes there,
-/// and classmates find each other.
+/// A school introduces the people who name the same one; whom a friend also
+/// knows comes for that reason first.
 #[tokio::test]
-async fn a_shared_school_suggests_only_within_an_age_group() {
+async fn a_shared_school_suggests_the_people_there() {
     let ctx = start().await;
     let school = format!("桜ヶ丘高校 {}", Uuid::now_v7().simple());
-    let (pupil, classmate, adult, known_adult) = (
-        ctx.app.user("pupil").await,
+    let (me, classmate, known, elsewhere) = (
+        ctx.app.user("me").await,
         ctx.app.user("classmate").await,
-        ctx.app.user("adult").await,
         ctx.app.user("senpai").await,
+        ctx.app.user("elsewhere").await,
     );
-    for user in [&pupil, &classmate, &adult, &known_adult] {
+    for (user, school) in [(&me, school.as_str()), (&classmate, &school), (&known, &school), (&elsewhere, "別の高校")]
+    {
         sqlx::query("UPDATE users SET school_name = $2 WHERE id = $1")
             .bind(user.id)
-            .bind(&school)
+            .bind(school)
             .execute(&ctx.app.core.db)
             .await
             .unwrap();
     }
-    for minor in [&pupil, &classmate] {
-        sqlx::query("UPDATE users SET birthdate = current_date - interval '16 years' WHERE id = $1")
-            .bind(minor.id)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    }
-    // Someone the pupil is connected to through a friend is still suggested
-    // for that reason, whatever their age.
     let friend = ctx.app.user("friend").await;
-    ctx.befriend(&pupil, &friend).await;
-    ctx.befriend(&friend, &known_adult).await;
+    ctx.befriend(&me, &friend).await;
+    ctx.befriend(&friend, &known).await;
 
-    let pupil_suggestions = suggestions_for(&ctx, &pupil, 0).await;
-    let mut for_pupil = suggested(&pupil_suggestions);
-    for_pupil.sort();
-    let mut expected = vec![(known_adult.id, "FRIEND_OF_FRIEND"), (classmate.id, "SAME_SCHOOL")];
+    let suggestions = suggestions_for(&ctx, &me, 0).await;
+    let mut seen = suggested(&suggestions);
+    seen.sort();
+    let mut expected = vec![(known.id, "FRIEND_OF_FRIEND"), (classmate.id, "SAME_SCHOOL")];
     expected.sort();
-    assert_eq!(for_pupil, expected, "the classmate, not the unknown adult");
-
-    let for_adult = suggestions_for(&ctx, &adult, 0).await;
-    assert_eq!(
-        suggested(&for_adult),
-        vec![(known_adult.id, "SAME_SCHOOL")],
-        "an adult sees no pupils by naming their school"
-    );
-}
-
-/// Naming a school introduces people of one age group: an account without a
-/// birthdate is in none.
-#[tokio::test]
-async fn a_shared_school_suggests_nobody_without_a_birthdate() {
-    let ctx = start().await;
-    let school = format!("桜ヶ丘高校 {}", Uuid::now_v7().simple());
-    let (unknown, adult, colleague) =
-        (ctx.app.user("unknown").await, ctx.app.user("adult").await, ctx.app.user("colleague").await);
-    for user in [&unknown, &adult, &colleague] {
-        sqlx::query("UPDATE users SET school_name = $2 WHERE id = $1")
-            .bind(user.id)
-            .bind(&school)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    }
-    sqlx::query("UPDATE users SET birthdate = NULL WHERE id = $1")
-        .bind(unknown.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-
-    assert!(suggested(&suggestions_for(&ctx, &unknown, 0).await).is_empty());
-    assert_eq!(suggested(&suggestions_for(&ctx, &adult, 0).await), vec![(colleague.id, "SAME_SCHOOL")]);
-}
-
-/// The age group is part of finding schoolmates, not a filter on a first
-/// page of them: an adult naming a school with many pupils still meets the
-/// other adults there.
-#[tokio::test]
-async fn an_adult_at_a_big_school_still_meets_the_adults_there() {
-    let ctx = start().await;
-    let school = format!("市立第一中学校 {}", Uuid::now_v7().simple());
-    let (teacher, colleague) = (ctx.app.user("teacher").await, ctx.app.user("colleague").await);
-    for user in [&teacher, &colleague] {
-        sqlx::query("UPDATE users SET school_name = $2 WHERE id = $1")
-            .bind(user.id)
-            .bind(&school)
-            .execute(&ctx.app.core.db)
-            .await
-            .unwrap();
-    }
-    // More pupils than one source of suggestions looks at, all newer than
-    // the colleague.
-    sqlx::query(
-        "INSERT INTO users (handle, display_name, email, email_verified_at, birthdate, school_name)
-         SELECT 'pupil_' || n || '_' || $2, 'pupil', 'pupil_' || n || '_' || $2 || '@test.tokuly.localhost', now(),
-                current_date - interval '14 years', $1
-         FROM generate_series(1, 150) AS n",
-    )
-    .bind(&school)
-    .bind(Uuid::now_v7().simple().to_string()[24..].to_owned())
-    .execute(&ctx.app.core.db)
-    .await
-    .unwrap();
-
-    let for_teacher = suggestions_for(&ctx, &teacher, 0).await;
-    assert_eq!(suggested(&for_teacher), vec![(colleague.id, "SAME_SCHOOL")]);
+    assert_eq!(seen, expected);
 }

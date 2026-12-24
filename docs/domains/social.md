@@ -22,17 +22,13 @@ Three relationships, none of which implies another:
   waiting that the reach policy lets through; locking again stops it). Accounts of 13–15-year-olds are created locked, by
   their age on the day the birthdate was given; 16–17 start unlocked, and a
   birthday changes nothing. Who may follow, or ask to, is the reach policy's
-  (`reach::Action::Follow`): the person's own setting `follows_from` (everyone by default), and never an adult who is
-  no friend or friend of a friend of a minor. Both answer the same, tell nobody, and nothing says beforehand that a
-  follow would be refused: any of it would tell who is a minor. A locked account answers as every locked account does:
-  the request is stored declined as it arrives, so whoever asked sees it wait and the followee never hears of it. An
-  account that is not locked answers `FOLLOW_NOT_ALLOWED`. A friend request answers alike for both reasons too
-  (`friend_requests_from`, `FRIEND_REQUESTS_RESTRICTED`). Refused attempts count toward the limits: follows 200
+  (`reach::Action::Follow`): the person's own setting `follows_from` (everyone by default). Whom it leaves out is
+  refused (`FOLLOW_NOT_ALLOWED`), by a locked account too, and the person hears nothing of it; a friend request
+  likewise (`friend_requests_from`, `FRIEND_REQUESTS_RESTRICTED`). Refused attempts count toward the limits: follows 200
   an hour, 1,000 a day and 10 a day to one person; friend requests 60, 200 and 5. A follow from another server needs
-  `follows_from` everyone, else its server gets a `Reject` without a reason. Follows
-  and requests that are there are kept, from before the rule or from before a birthdate changed
-  ([why](../product.md#rules)): the minor sees each follower and can remove them, and a waiting
-  request is approved only by the minor, not by unlocking. Further: removable followers, a per-followee mute
+  `follows_from` everyone, else its server gets a `Reject` without a reason. A setting made narrower ends nothing: who
+  follows stays, and a request that already waits and that it would refuse is approved only by the person, not by
+  unlocking. Further: removable followers, a per-followee mute
   (optionally timed) and post notifications.
 - **Circles** are the built-in close-friends list and custom lists. Members
   are the owner's friends and followers only, and anyone whose tie ends
@@ -66,23 +62,19 @@ The reach policy filters its answer, so an empty one says that nothing was found
 person is not on Tokuly.
 
 Nearby discovery pairs users with the add-friend screen open within a short
-radius. Minors meet only minors and adults only adults; an account without a
-birthdate meets no stranger this way, nor in bumps or school suggestions.
+radius.
 A bump is two shakes within a short time and distance; friends of both get
-"A and B bumped!"; strangers bump only when both allow nearby discovery and
-share an age group. A buzz needs the two friends close by. Map reactions
+"A and B bumped!"; strangers bump only when both allow nearby discovery. A buzz needs the two friends close by. Map reactions
 ("supersends": hearts, eyes, drinks, emoji, stamps) play live or are held
 until the recipient opens the app. Invite links and QR codes count "intros".
 
 Mutual friends (profiles, search, requests, suggestions) follow the other
 user's friend-list audience, except on a received request: whoever asks shows
-whom both know. Someone the policy lets in only as a friend of a friend (a
-minor shown to an adult, or anyone found by friends of friends only) is
+whom both know. Someone found by friends of friends only is
 suggested as a friend of a friend and to nobody else.
 
 **Contacts.** `MatchContacts` takes the SHA-256 of the address book's email addresses and
-answers with the accounts that have that verified email, let anyone find them and that the reach
-policy lets the user match (a minor matches minors only), outside a block. The hashes are not stored:
+answers with the accounts that have that verified email, let anyone find them, outside a block. The hashes are not stored:
 what stays is each match as a `CONTACT` suggestion (in `friend_suggestions`, until the two are
 related or it is dismissed) and, for a day, an estimate of how many different hashes the user
 looked up (a HyperLogLog in the cache, for the daily limit). The app asks the account to agree

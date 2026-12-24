@@ -22,7 +22,7 @@ SLOTS_DIR="${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/rustc-slots"
 SLOTS=${RUSTC_GATE_SLOTS:-8}
 HEAVY_SLOTS=${RUSTC_GATE_HEAVY_SLOTS:-1}
 BUSY=222 # flock's exit code when a slot is taken; no compiler exits with it
-BIG_MB=${RUSTC_GATE_BIG_MB:-12000}         # what a big compilation takes at its peak
+BIG_MB=${RUSTC_GATE_BIG_MB:-4000}          # what a big compilation takes at its peak
 RESERVE_MB=${RUSTC_GATE_RESERVE_MB:-5000}  # left free after a big compilation reaches its peak: memguard's 2.5 GB and the small compilations
 START_MB=${RUSTC_GATE_START_MB:-3500}      # headroom any compilation waits for before it starts (memguard stops things below 2.5 GB)
 
@@ -105,15 +105,46 @@ if [ -n "$checkout" ] && [ -n "$targets" ] && [ "${resolved_out#"$targets"/}" !=
     echo "$checkout" >"$mark.$$" && mv -f "$mark.$$" "$mark" # that checkout is gone
   fi
 fi
+# A crate this branch changes is compiled with rustc's incremental state instead of through the cache:
+# nobody else has that version, so it never hits there and only pushes out what others need, and an edit
+# rebuilds in a quarter of the time (one line of identity: 5.5 s, not 20). Every other crate stays with the
+# cache: the state costs 0.1 to 0.4 GB per crate, for all of them more than the build itself.
+# The state lies where cargo would keep it, so diskguard clears it. Not for optimised builds.
+state_dir=
+case "$out_dir" in
+  */build/*) state_dir="${out_dir%%/build/*}/incremental" ;;
+  */deps) state_dir="${out_dir%/deps}/incremental" ;;
+esac
+# Files under the crate's directory that differ from main's, committed or not. A copy made by build-box.sh
+# has no git: the list comes with it.
+changed_by_branch() {
+  local dir=${CARGO_MANIFEST_DIR:-} base root
+  root=$(dirname "$cwd")
+  case "$dir" in "$cwd"/crates/*) ;; *) return 1 ;; esac
+  if [ -r "$root/.changed-files" ]; then
+    grep -qF "${dir#"$root"/}/" "$root/.changed-files"
+  else
+    base=$(git -C "$dir" merge-base HEAD origin/main 2>/dev/null) || return 1
+    ! git -C "$dir" diff --quiet "$base" -- . || [ -n "$(git -C "$dir" ls-files --others --exclude-standard -- . | head -1)" ]
+  fi
+}
+launcher=("$REAL")
+case " $* " in
+  *" --crate-name build_script_"* | *"opt-level="*) ;;
+  *) if [ -n "$state_dir" ] && changed_by_branch; then
+       set -- "$@" "-Cincremental=$state_dir"
+       launcher=()
+     fi ;;
+esac
 
 # The lead's integration builds do not queue behind the agents': merging finished work is
 # what unblocks everyone else. (RUSTC_GATE_BYPASS=1 in the environment of that build.)
-[ -n "${RUSTC_GATE_BYPASS:-}" ] && exec "$REAL" "$@"
+[ -n "${RUSTC_GATE_BYPASS:-}" ] && exec ${launcher[@]+"${launcher[@]}"} "$@"
 
-# Big compilations take 9-13 GB each: the API crate, and the test binaries and binaries of the
-# workspace when they generate code (`cargo check` and clippy do not). A slot says nothing about
-# memory: five of them started together, and memguard killed one after another, each after ten
-# minutes of work. So they wait for memory instead of a slot, before they start (admit).
+# Big compilations are the test programs and binaries of the workspace when they generate code
+# (`cargo check` and clippy do not), and the API crate of a branch from before its split. A slot says
+# nothing about memory: five of them started together, and memguard killed one after another, each
+# after ten minutes of work. So they wait for memory instead of a slot, before they start (admit).
 # There is no systemd in this container to do it, and the cgroup's limit is read-only.
 # Every proto package is a crate of its own (the largest takes about 2 GB) and
 # tokuly_proto only puts them together (0.7 GB): an ordinary compilation. A branch from before
@@ -219,16 +250,16 @@ admit() {
 case " $* " in
   *" --crate-name tokuly_proto "*) if monolithic_api; then admit "$@"; dir="$SLOTS_DIR/heavy"; count=$HEAVY_SLOTS
                                    else dir="$SLOTS_DIR/normal"; count=$SLOTS; fi ;;
-  *) is_big " $* " && { admit "$@"; exec "$REAL" "$@"; }
+  *) is_big " $* " && { admit "$@"; exec ${launcher[@]+"${launcher[@]}"} "$@"; }
      dir="$SLOTS_DIR/normal"; count=$SLOTS ;;
 esac
 wait_for_start
 
 # Take the first free slot...
 for slot in $(seq 1 "$count"); do
-  flock --nonblock --conflict-exit-code "$BUSY" --close "$dir/$slot" "$REAL" "$@"
+  flock --nonblock --conflict-exit-code "$BUSY" --close "$dir/$slot" ${launcher[@]+"${launcher[@]}"} "$@"
   status=$?
   [ "$status" -ne "$BUSY" ] && exit "$status"
 done
 # ...or queue for one picked at random, so waiters spread evenly.
-exec flock --close "$dir/$(( RANDOM % count + 1 ))" "$REAL" "$@"
+exec flock --close "$dir/$(( RANDOM % count + 1 ))" ${launcher[@]+"${launcher[@]}"} "$@"

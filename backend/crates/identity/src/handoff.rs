@@ -339,7 +339,6 @@ impl Identity {
         // race for the slot; the one that loses ends the winner's and tries
         // again, so the later one stays, as one after the other would.
         let client = ClientInfo { platform: Platform::PLATFORM_WEB.into(), ..Default::default() };
-        let origin = SessionOrigin { linked_to: Some(pending.session_id), ..Default::default() };
         let mut attempt = 0;
         let issued = loop {
             let previous: Vec<Uuid> = sqlx::query_scalar(
@@ -349,6 +348,7 @@ impl Identity {
             .fetch_all(&core.db)
             .await?;
             self.sessions_revoked(RevokedSessions::of(previous)).await?;
+            let origin = SessionOrigin { linked_to: Some(pending.session_id), ..Default::default() };
             match self.create_session_with(&user, Some(&client), meta, origin, Admitted::already_in()).await {
                 Ok(issued) => break issued,
                 Err(error) if error.is_already_exists() && attempt < LINK_ATTEMPTS => attempt += 1,

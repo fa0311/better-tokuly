@@ -1,7 +1,7 @@
 # identity — アカウント・プロフィール
 
 Crate `tokuly-identity`, migrations `0100_identity.sql`,
-`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0111_identity_birthdate_changes.sql`,
+`0101_identity_minor_defaults.sql`, `0102_identity_sealed_recovery_codes.sql`, …, `0112_identity_rotation_used.sql`,
 API `tokuly.identity.v1` (`AuthService`, `AccountService`, `ProfileService`).
 Depends on `core`, `proto` and `media`. Every other domain depends on it.
 
@@ -52,9 +52,8 @@ beside rotating refresh tokens.
   their own, decided by the age on the day the birthdate is given and stored,
   never recomputed: notes for followers, nearby discovery off, the birthday's
   year not shown to everyone, and for 13–15 a locked account (social). Their
-  settings are what they chose; who reaches them is the reach policy's
-  (`tokuly_social::reach`): other minors find and ask them within their
-  settings, adults only as friends of friends. Accounts that had the earlier
+  settings are what they chose, and who reaches them follows those
+  (`tokuly_social::reach`), as for everybody. Accounts that had the earlier
   defaults keep the friends-of-friends audiences they have stored until they
   change them. *Limits* follow the age today. An account without a birthdate is asked on its
   next sign-in and counts as a minor until it answers. The answer is given once; how it changes after that is
@@ -74,6 +73,7 @@ beside rotating refresh tokens.
     `EMAIL_DOMAIN_BLOCKED` (nor mail addresses of that domain, in a sign-up, a sign-in and a change of the address). A
     sign-in says so once password (or passkey) and second factor were right: which mail service an account uses is
     nobody else's business. An invitation does not get around a block.
+  - *A refused sign-in uses no recovery code up*: the code is spent in the transaction that creates the session.
   - *A suspended account is told that it is suspended* there as anywhere else, and gets its way to appeal (below):
     that is no session.
   - *Who is in stays in*: refreshing a session, switching accounts and the hand-off from the app to the web are not
@@ -109,8 +109,8 @@ beside rotating refresh tokens.
   `share:`). `auto` is on where anyone may sign up and off where
   sign-ups are by invitation only or closed. `AuthCapabilities.guest_viewing` tells the web, which then
   shows the pages of one public thing without a session. A guest gets a profile (`GetProfile`) only
-  where a stranger's search would find the account (`users::findable_by_anyone_among`), never a
-  minor's: the answer is `USER_NOT_FOUND`, as for nobody.
+  where a stranger's search would find the account (`users::findable_by_anyone_among`);
+  otherwise the answer is `USER_NOT_FOUND`, as for nobody.
 - **The sign-in and sign-up pages are whole in their HTML.** They are read and typed into before their code is there,
   so the web server asks which parts they have while it draws them (`apps/web/src/lib/sign-in-answers.ts`). What only
   the browser can ask (the accounts it still holds) stands at the end of the page, `after` of `AuthLayout`.
@@ -160,17 +160,21 @@ beside rotating refresh tokens.
   HttpOnly cookie, `tokuly_ra`. The server never links the accounts. Security
   log entries `ACCOUNT_SWITCHED` and `SIGN_IN` with `added_account`; the
   model and threat model are in `crates/identity/src/device_accounts.rs`.
-- **Refreshing.** Every `RefreshToken` rotates the session's refresh token. For 60 seconds after a rotation the
-  client that made it may present the replaced token again and gets the same new one, however often and also at
-  once: the answer may have been lost on its way (no call of a client waits for a refresh longer than 10 seconds,
-  and an answer is taken for 30, `packages/api/src/session.ts`), and the tabs of a browser send the same cookie
-  together. The period counts from the rotation, a repeat does not prolong it. The same client means the same kind
-  (web or app) and user agent (`sessions.rotated_by`), not the same address: a phone loses answers while it changes
-  networks. Both can be copied, so this stops a stolen token used without that care, not a thief who knows the
-  client; whoever has the replaced token could have used it while it was current, and gets no tokens apart from the
-  owner's. After the period, from another client, or with an older token, it is a replay: the session is revoked for
+- **Refreshing.** Every `RefreshToken` rotates the session's refresh token. Until its answer is known to have arrived, the
+  client that made the rotation may present the replaced token again and gets the same new one, however often and
+  however much later: the answer may have been lost on its way, and a device can be offline for days. An access token
+  names the rotation it was issued with (`rot`), and the first request with it says that the answer arrived
+  (`sessions.rotation_used_at`). After that the replaced token is taken for 60 seconds more, for the tabs of a
+  browser, which send the same cookie together (an answer is taken for 30, `packages/api/src/session.ts`). The same
+  client means the same kind (web or app) and user agent without its version numbers (`sessions.rotated_by`: it may be
+  updated while it is offline), not the same address: a phone loses answers while it changes networks. Both can be
+  copied, so this stops a stolen token used without that care, not a thief who knows the client. A stolen token that
+  was replaced can so be repeated until the owner's client uses the answer, at most until the session expires; a thief
+  who uses what a repeat gave makes the owner's next refresh the replay, which ends the session for both. After the
+  period, from another client, or with an older token, it is a replay: the session is revoked for
   everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
   the session (the database did not answer) leaves the browser its cookie.
+  Signing out with either token, the current or the replaced one, ends the session.
 - **Opening the web from an app (hand-off).** `CreateWebHandoff` (a session's
   own, never an API token's or a hand-off web session's) makes a single-use
   code, valid for a minute, bound to the SHA-256 of a verifier the app made
@@ -204,15 +208,13 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   `Identity::correct_birthdate_on`; not while a request waits, which is to be decided instead).
 - **While a request waits** `users.birthdate`, which every limit reads, holds the later (younger) of the two dates, so
   a query that knows nothing of requests is as strict as either asks for. `birthdate_on_record` and `birthdate_asked`
-  hold the two. Being younger is no way in either: what minors may do because the other is a minor too goes by
-  `birthdate_oldest`. The birthday others see is `birthdate_shown`, the one on record.
+  hold the two. The birthday others see is `birthdate_shown`, the one on record.
 - **What follows**: the limits of the new age at once, too young under the minimum age. Who counted as an adult, or
   moves into 13–15, gets a minor's defaults as if they had answered so that day; settings that were
   narrower stay. A change to an adult's age changes no setting, in no domain: unlike a first answer it opens nothing
   (sharing the position, the place on a moment). A refused request brings no setting back.
 - **What other people have with the account stays**: followers, requests, questions, conversations, whichever way the
-  date moved, on the request, the decision and a refusal ([rule](../product.md#rules)). The new age counts from the next
-  attempt on: `tokuly_social::reach` reads it each time somebody begins something.
+  date moved, on the request, the decision and a refusal ([rule](../product.md#rules)).
 - **The record** (`birthdate_changes`): who, when, from which date to which, the person's reason or the moderator's
   note, refused requests included. Read by `GetCaseBirthdate` for a case about that person, and in their own export
   (`birthdate_changes`, without the moderator's name or note); erased with the account. No event and no audit entry
@@ -228,15 +230,11 @@ One module writes `users.birthdate` (`birthdate.rs`), whoever asks, in one trans
   events below say which group), limits by the age today: `is_minor(core, id)`,
   `minors_among(core, ids)`, `minor_on(birthdate, today)`; the band today:
   `AgeBand` (`Child13To15`, `Teen16To17`, `Adult`, `Unknown`), `bands_among`,
-  `band`, `AgeBand::on`; `TeenOrAdult` is somebody a change waits for that would
-  take them across 18: limited as a minor, and no minor to other minors.
-  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a bot goes by its
-  owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Person-to-person decisions do not
-  read these: they ask `tokuly_social::reach`. Strangers put in
-  touch by position or school meet within their `AgeGroup` only:
-  `age_group`, `age_groups_among` (accounts without a birthdate, or with a change waiting across 18, left out),
-  `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`, "is a minor like them" with
-  `users.birthdate_oldest`, and what is shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
+  `band`, `AgeBand::on`.
+  `lines(min_age)` names the ages across which a moderator changes a birthdate. No birthdate counts as a minor, a
+  bot goes by its owner, `ADULT_AGE` is 18, `TEEN_AGE` 16. Who reaches whom goes by none of these: ask
+  `tokuly_social::reach`. `adult_if_born_by(today)` for a query: limits compare it with `users.birthdate`; what is
+  shown as the birthday is `users.birthdate_shown`. Too young: `too_young_on`,
   `Me.too_young`, `Identity::too_young(birthdate, time_zone)` for what acts for
   an account without a session; its sessions reach
   `tokuly_core::auth::reachable_while_too_young` only. An unconfirmed address:

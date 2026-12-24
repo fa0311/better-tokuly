@@ -375,8 +375,7 @@ impl Notes {
         Ok((hashtag.to_proto(), entries, info))
     }
 
-    /// Notes by other people that mention `user_id` (where the mention
-    /// reached them), answer one of their notes or are addressed to them.
+    /// Notes by other people that mention `user_id`, answer one of their notes or are addressed to them.
     pub(crate) async fn mentions_timeline(
         &self,
         viewer: &Viewer,
@@ -393,7 +392,7 @@ impl Notes {
                   ORDER BY n.id DESC LIMIT $9)
                  UNION
                  (SELECT m.note_id FROM note_mentions m JOIN notes n ON n.id = m.note_id
-                  WHERE m.user_id = $7 AND m.reached AND n.author_id <> $7 AND ($8::uuid IS NULL OR m.note_id < $8) AND {visible}
+                  WHERE m.user_id = $7 AND n.author_id <> $7 AND ($8::uuid IS NULL OR m.note_id < $8) AND {visible}
                   ORDER BY m.note_id DESC LIMIT $9)
                  UNION
                  (SELECT n.id FROM notes n

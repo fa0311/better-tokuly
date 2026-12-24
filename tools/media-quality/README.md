@@ -17,7 +17,7 @@ by hand before changing a default of `[media]` that decides quality; CI never do
 
    ```sh
    MEDIA_QUALITY_DIR=~/media-quality TOKULY_MEDIA_FFMPEG_PATH=/path/to/ffmpeg \
-     cargo test -p tokuly-media --release --test measure -- --ignored --nocapture
+     cargo test -p tokuly-media --release --test media -- --ignored --nocapture measure::
    ```
 
 Any `TOKULY_MEDIA_*` setting may be put in front to measure it: `TOKULY_MEDIA_VIDEO_ENCODER=cpu`,

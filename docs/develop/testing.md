@@ -37,14 +37,21 @@ RPC is called in-process through the real authentication middleware.
   would push; listen before the action, then read as the domain's event type
   (`next_event`, `events`) or as raw frames (`next`, `drain`).
 - `app.flush_analytics()` makes tracked analytics events queryable.
-- A crate's integration tests are one test binary, `tests/<crate>/main.rs`, and each file is a
-  module of it (`mod places;`): a file that `main.rs` does not list does not run, which `tools/ci/test-modules.sh` catches. Linking a binary
-  per file took most of the backend's build in CI.
-- Each module has an environment of its own (database, streams, buckets, indexes), as if it were
-  its own binary; the tests of one module share it: create fresh users per test.
-- A test that needs the whole process to itself (it breaks a connection every test shares, or runs
-  a worker over everything there is) is a file next to that directory, a binary of its own, and its
-  header says why. It reaches the shared helpers with `#[path = "<crate>/common/mod.rs"] mod common;`.
+- A crate's integration tests are one program, `tests/<crate>/main.rs`, and each file is a module of
+  it (`mod places;`), without exceptions: every further program has all dependencies linked in once
+  more, over 100 MB in each build directory. Run one file's tests with
+  `cargo test -p tokuly-<crate> --test <crate> places::`.
+- Each module has an environment of its own (database, streams, buckets, indexes), and the tests of
+  one module share it: create fresh users per test. So a test that reaches everything there is (a
+  migration over every account, a worker that takes every job, a table it locks or drops) is a file
+  with that one test, and its header says so. Only Valkey is shared by all modules: a test that
+  empties keys there names its own.
+- A test about the end of the process starts its own program again for one test by name
+  (`testkit/tests/testkit/at_exit.rs`).
+- A file directly in `tests/`, or one that `main.rs` does not list, fails `tools/ci/test-modules.sh`,
+  which runs on every pull request. A branch that brings one, from before this rule: `git mv` it into
+  `tests/<crate>/`, add its `mod` line, replace its `#[path = …] mod common;` and `use common::*` by
+  `use crate::common::*`, and give an `include_str!` one more `../`.
 - Tests go where a wrong result harms someone or cannot be seen by looking
   ([`process.md`](../agents/process.md#reviewing-and-merging)): authorization (someone else's data, anonymous),
   money, two requests at once, deletion; not every validation error of every RPC. Pure logic gets unit tests
@@ -52,7 +59,7 @@ RPC is called in-process through the real authentication middleware.
 
 Everything a module's tests create on the shared infrastructure (a PostgreSQL and a ClickHouse
 database, NATS subjects and streams, buckets, search indexes, the Valkey database) is named
-after its run, `<started unix time>_<random id>`, and removed when the binary exits, passed or
+after its run, `<started unix time>_<random id>`, and removed when the program exits, passed or
 panicked. What a killed run left is removed by the next run that starts on the machine: each run holds a
 lock on a file that lists its names, and the system lets go of it when the process ends. Leftovers without
 such a file (another machine's) go once they are six hours old. Only names of that shape are ever touched,

@@ -8,7 +8,7 @@
 //! domains run for real: blocks, stamps and custom emoji are part of what
 //! is tested.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users and subjects.
 #![allow(dead_code)]
 

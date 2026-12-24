@@ -194,7 +194,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   }
   if (isError || !pack || !summary || !summary.viewer?.canManage) {
     return (
-      <Page title={t("studio.title")} back="/stamps/studio">
+      <Page title={t("studio.title")} back="/stamps/studio" wide>
         <EmptyState
           emoji="🗝️"
           title={t("studio.pack.notYours")}

@@ -47,3 +47,30 @@ async fn threads_and_replies_come_back_unless_they_were_deleted_before() {
     let restored = tokuly_proto::community::ModerationAction::MODERATION_ACTION_CONTENT_RESTORED;
     assert_eq!(log.iter().filter(|entry| entry.action == restored).count(), 2);
 }
+
+/// The engagement domain may count the thread's likes again before the thread itself is back.
+#[tokio::test]
+async fn a_thread_on_its_way_back_takes_the_numbers_counted_again() {
+    let ctx = start().await;
+    let owner = ctx.app.user("Owner").await;
+    let community = ctx.public(&owner).await;
+    let general = ctx.general(&owner, &community).await;
+    let thread = ctx.thread(&owner, &general, "戻るスレッド", "本文").await;
+    let kind = SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD;
+    let count = async |delta: i64| {
+        let id = thread.id.parse().unwrap();
+        ctx.app.core.subjects.counter_changed(kind, id, "like_count", delta).await.unwrap();
+    };
+    count(2).await;
+    let takedown = ctx.app.take_down(kind, &thread.id).await;
+    ctx.deliver("admin.content.removed", None, takedown.removed.clone()).await;
+    ctx.app.reverse_takedown(&takedown).await;
+    count(-1).await;
+    ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
+    let likes: i64 = sqlx::query_scalar("SELECT like_count FROM community_threads WHERE id = $1::uuid")
+        .bind(&thread.id)
+        .fetch_one(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(likes, 1);
+}

@@ -336,11 +336,9 @@ impl Social {
     }
 
     /// Who among `candidates` `user_id` may bump: friends always; strangers
-    /// only when both of them have nearby discovery on and the reach policy
-    /// lets them meet (both minors or both adults; an account without a
-    /// birthdate is neither). A bump
-    /// with a stranger tells each who the other is and sends a friend
-    /// request, so it is a way of being found nearby.
+    /// only when both of them have nearby discovery on: a bump with a stranger
+    /// tells each who the other is and sends a friend request, so it is a way
+    /// of being found nearby.
     /// Returns `(friends, strangers)` among the candidates who may.
     async fn may_bump(&self, user_id: Uuid, candidates: &[Uuid]) -> AppResult<(HashSet<Uuid>, HashSet<Uuid>)> {
         let core = &self.core;
@@ -360,8 +358,7 @@ impl Social {
         if strangers.is_empty() {
             return Ok((friends, HashSet::new()));
         }
-        // The bumper's own switch, then the policy (the other's switch, both
-        // age bands, blocks).
+        // The bumper's own switch, then the policy (the other's switch, blocks).
         let allowed = if settings::privacy_of(core, user_id).await?.nearby_discoverable {
             reach::may_many(core, Some(user_id), &strangers, Action::Nearby).await?
         } else {

@@ -654,12 +654,11 @@ impl MiniAppService for Dev {
             );
             if !others.is_empty() {
                 let friends = self.friends_among(user_id, &others).await?;
-                let minors = tokuly_identity::age::minors_among(&self.core, &others).await?;
                 ensure!(
-                    others.iter().all(|id| friends.contains(id) && !minors.contains(id)),
+                    others.iter().all(|id| friends.contains(id)),
                     not_found,
                     "PERSON_NOT_SHAREABLE",
-                    "only friends who are adults can be handed to a mini app"
+                    "only friends can be handed to a mini app"
                 );
             }
             // The caller as a minor: their name and the app's ID for them, no picture.
@@ -699,14 +698,10 @@ impl MiniAppService for Dev {
         handle(async {
             let user_id = ctx.require_session()?.user_id;
             let req = request.to_owned_message();
-            let people = parse_ids(&req.user_ids)?;
+            parse_ids(&req.user_ids)?;
             self.core.cache.rate_limit(&format!("dev-mini-app-check:{user_id}"), 120, Duration::from_secs(60)).await?;
-            // Only about friends: anyone else is not in the picker, and is not answered for.
-            let friends = self.friends_among(user_id, &people).await?;
-            let asked: Vec<Uuid> = people.into_iter().filter(|id| friends.contains(id)).collect();
-            let minors = tokuly_identity::age::minors_among(&self.core, &asked).await?;
-            let unshareable_user_ids = asked.iter().filter(|id| minors.contains(id)).map(Uuid::to_string).collect();
-            ok(CheckMiniAppFriendsResponse { unshareable_user_ids, ..Default::default() })
+            // Every friend can be handed over.
+            ok(CheckMiniAppFriendsResponse::default())
         })
         .await
     }

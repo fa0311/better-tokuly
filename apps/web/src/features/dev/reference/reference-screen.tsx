@@ -445,7 +445,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
     );
   if (method.isError || !method.data)
     return (
-      <Article>
+      <Article wide>
         <EmptyState
           emoji="🧭"
           title={errorMessage(method.error, { namespace: "dev" })}

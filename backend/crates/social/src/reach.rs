@@ -1,9 +1,9 @@
 //! The reach policy: whether one person may reach another, for every
 //! person-to-person action of the product, in one table and one function.
 //!
-//! The table is [`verdict`]: one exhaustive `match` on the action, how the
-//! actor is related to the target ([`Relationship`]) and both [`AgeBand`]s
-//! today. A cell is [`Verdict::Allow`], [`Verdict::Deny`], or one of the
+//! The table is [`verdict`]: one exhaustive `match` on the action and how the
+//! actor is related to the target ([`Relationship`]), the same for every age:
+//! nothing here takes one. A cell is [`Verdict::Allow`] or one of the
 //! target's privacy settings ([`Verdict::Setting`]: met against the
 //! relationship; [`Verdict::SettingEveryone`]: only when the setting lets
 //! everyone in). The compiler checks that every cell has a value; the table
@@ -13,20 +13,15 @@
 //! [`may`], [`may_many`] (one actor, many targets) and [`actors_who_may`]
 //! (many actors, one target) load the facts and look the answer up: an
 //! account that is suspended or deleted, and a block in either direction,
-//! deny before the table is read; then the relationship, both bands and the
-//! target's stored settings. [`Facts`] is what they load, for whoever asks about
-//! several actions at once. Domains call them instead of comparing ages or
-//! audiences themselves; only self-regarding limits (a minor's own payment
-//! limit, federation, defaults) read the band directly
-//! (`tokuly_identity::age`, the one place that computes age).
+//! deny before the table is read; then the relationship and the target's
+//! stored settings. [`Facts`] is what they load, for whoever asks about
+//! several actions at once. Domains call them instead of comparing audiences
+//! themselves.
 //!
-//! The rule the table keeps (`docs/product.md`, Minors): unknown adults do
-//! not reach minors. Minors find and ask any minor; adults reach a minor
-//! through friends of friends only; meeting in person (QR code, invite link,
-//! nearby, bump) always lets a friend request through. An account without a
-//! birthdate is protected like a minor and is nobody's fellow minor; so is
-//! one whose birthdate a moderator has to decide between a minor's and an
-//! adult's (`AgeBand::TeenOrAdult`).
+//! The rule the table keeps (`docs/product.md`, "One Tokuly for every age"):
+//! who reaches a person is decided by that person's own settings. Meeting in
+//! person (QR code, invite link, nearby, bump) always lets a friend request
+//! through.
 use std::collections::{HashMap, HashSet};
 
 use tokuly_core::prelude::*;
@@ -59,32 +54,19 @@ pub enum Action {
     Call,
     /// Seeing someone's footprints (places visited).
     SeeFootprints,
-    /// Putting a question, anonymous or signed, into someone's question box.
-    /// The box's own audience (everyone, friends) is the ask domain's.
-    AskQuestion,
-    /// Reaching someone with an `@handle` in a note, a short or a comment: they
-    /// are told. The handle links either way, so that the author does not
-    /// learn that it was denied.
-    Mention,
     /// Following someone, or asking to when their account is locked (the
-    /// request notifies them). Where denied, a locked account's request looks
-    /// like one that waits.
+    /// request notifies them).
     Follow,
     /// Joining a group conversation the target is a member of, by an invite
     /// (a link, its QR code): from then on each reads what the other writes
-    /// there. Being added by a friend is not this action. The members' setting
-    /// is there for everyone: without it a link that refuses one more adult
-    /// could only mean a minor among the members.
+    /// there. Being added by a friend is not this action.
     JoinGroup,
     /// Turning on disappearing messages in a conversation the target is in.
-    /// What an adult wrote to a minor stays, whoever they are to each other,
-    /// unless the minor turns it on. The setting is there for everyone:
-    /// without it a refusal could only mean a minor.
     Disappearing,
 }
 
 impl Action {
-    pub const ALL: [Action; 14] = [
+    pub const ALL: [Action; 12] = [
         Self::Find,
         Self::Suggest,
         Self::MatchContacts,
@@ -94,8 +76,6 @@ impl Action {
         Self::DirectMessage,
         Self::Call,
         Self::SeeFootprints,
-        Self::AskQuestion,
-        Self::Mention,
         Self::Follow,
         Self::JoinGroup,
         Self::Disappearing,
@@ -112,8 +92,6 @@ impl Action {
             Self::DirectMessage => "Direct message, direct note",
             Self::Call => "Call",
             Self::SeeFootprints => "See footprints",
-            Self::AskQuestion => "Question box",
-            Self::Mention => "Mention",
             Self::Follow => "Follow, follow request",
             Self::JoinGroup => "Join a group by invite (the target is a member)",
             Self::Disappearing => "Turn on disappearing messages (the target is in the conversation)",
@@ -186,7 +164,6 @@ impl Setting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Verdict {
     Allow,
-    Deny,
     /// The target's setting, met against the relationship (an audience of
     /// friends of friends lets friends and friends of friends in).
     Setting(Setting),
@@ -198,160 +175,42 @@ impl Verdict {
     fn describe(self) -> String {
         match self {
             Self::Allow => "allow".to_owned(),
-            Self::Deny => "deny".to_owned(),
             Self::Setting(setting) => format!("`{}`", setting.name()),
             Self::SettingEveryone(setting) => format!("`{}` = everyone", setting.name()),
         }
     }
 }
 
-/// The permission table: what `actor` of band `actor` may do to a target of
-/// band `target` they are related to by `rel`.
-pub const fn verdict(action: Action, rel: Relationship, actor: AgeBand, target: AgeBand) -> Verdict {
+/// The permission table: what someone may do to a target they are related to
+/// by `rel`.
+pub const fn verdict(action: Action, rel: Relationship) -> Verdict {
     use Action::*;
-    use AgeBand::*;
     use Relationship::*;
     use Setting::*;
-    use Verdict::{Allow, Deny, Setting as S, SettingEveryone as Everyone};
-    // An adult, or someone whose age is unknown, and a minor (or an account
-    // whose age is unknown): the pairs the rule for minors is about.
-    let adult_toward_minor = !matches!(actor, Child13To15 | Teen16To17) && !matches!(target, Adult);
-    // Both minors by a birthdate, or both adults: strangers meet by position
-    // within their own group only.
-    let same_group = matches!((actor, target), (Child13To15 | Teen16To17, Child13To15 | Teen16To17) | (Adult, Adult));
+    use Verdict::{Allow, Setting as S, SettingEveryone as Everyone};
     match (action, rel) {
         (_, Myself) => Allow,
 
-        (Find | Suggest, Friend | FriendOfFriend) => S(Discoverable),
-        (Find | Suggest, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(Discoverable)
-            }
-        }
-
-        // An address book says nothing about who someone is to a minor.
-        (MatchContacts, _) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                Everyone(Discoverable)
-            }
-        }
-
-        (SuggestToFollow, _) => {
-            if same_group {
-                Everyone(Discoverable)
-            } else {
-                Deny
-            }
-        }
+        (Find | Suggest, _) => S(Discoverable),
+        (MatchContacts | SuggestToFollow, _) => Everyone(Discoverable),
 
         (FriendRequest, Friend | MetInPerson) => Allow,
-        (FriendRequest, FriendOfFriend) => S(FriendRequests),
-        (FriendRequest, Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(FriendRequests)
-            }
-        }
+        (FriendRequest, FriendOfFriend | Follower | Stranger) => S(FriendRequests),
 
         (Nearby, Friend) => Allow,
-        (Nearby, MetInPerson | FriendOfFriend | Follower | Stranger) => {
-            if same_group {
-                S(NearbyDiscovery)
-            } else {
-                Deny
-            }
-        }
+        (Nearby, MetInPerson | FriendOfFriend | Follower | Stranger) => S(NearbyDiscovery),
 
-        (DirectMessage, Friend | FriendOfFriend) => S(DirectMessages),
-        (DirectMessage, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(DirectMessages)
-            }
-        }
-
-        (Call, Friend | FriendOfFriend) => S(Calls),
-        (Call, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(Calls)
-            }
-        }
-
-        // A question box open to everyone is open to every minor and, for a
-        // minor's box, to adults through friends of friends only: an
-        // anonymous question is a message all the same.
-        (AskQuestion, Friend | FriendOfFriend) => Allow,
-        (AskQuestion, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                Allow
-            }
-        }
-
-        // A mention notifies: an unknown adult naming a minor is a message
-        // to them, whatever the conversation it is in.
-        (Mention, Friend | FriendOfFriend) => Allow,
-        (Mention, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                Allow
-            }
-        }
-
-        // Following a minor reads what they post for followers, the audience
-        // their band limits them to: an unknown adult neither follows nor
-        // asks to, locked account or not. The setting is there for everyone:
-        // without it a refused follow could only mean a minor.
-        (Follow, Friend | FriendOfFriend) => S(Follows),
-        (Follow, MetInPerson | Follower | Stranger) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(Follows)
-            }
-        }
+        (DirectMessage, _) => S(DirectMessages),
+        (Call, _) => S(Calls),
+        (SeeFootprints, _) => S(Footprints),
+        (Follow, _) => S(Follows),
 
         // An invite to a group is passed on by whoever holds it, so holding
-        // one says nothing about who someone is to the members: an adult
-        // and a minor who are strangers do not end up in one conversation
-        // through it, whichever of the two joins. Minors meet minors (a
-        // class makes its group), adults meet adults, where the member's own
-        // setting lets strangers in.
+        // one says nothing about who someone is to the members.
         (JoinGroup, Friend | FriendOfFriend) => Allow,
-        (JoinGroup, MetInPerson | Follower | Stranger) => {
-            if same_group {
-                S(GroupJoins)
-            } else {
-                Deny
-            }
-        }
+        (JoinGroup, MetInPerson | Follower | Stranger) => S(GroupJoins),
 
-        // Messages that go by themselves take with them what a minor could
-        // show somebody: a friend who is an adult does not decide that either.
-        (Disappearing, _) => {
-            if adult_toward_minor {
-                Deny
-            } else {
-                S(DisappearingMessages)
-            }
-        }
-
-        // Where a minor has been reaches their friends only.
-        (SeeFootprints, Friend) => S(Footprints),
-        (SeeFootprints, MetInPerson | FriendOfFriend | Follower | Stranger) => match target {
-            Adult => S(Footprints),
-            Child13To15 | Teen16To17 | Unknown | TeenOrAdult => Deny,
-        },
+        (Disappearing, _) => S(DisappearingMessages),
     }
 }
 
@@ -386,7 +245,6 @@ fn audience_of(privacy: &PrivacySettings, setting: Setting) -> Audience {
 fn admits(verdict: Verdict, rel: Relationship, privacy: &PrivacySettings) -> bool {
     match verdict {
         Verdict::Allow => true,
-        Verdict::Deny => false,
         Verdict::Setting(setting) => audience_admits(audience_of(privacy, setting), rel),
         Verdict::SettingEveryone(setting) => audience_of(privacy, setting) == Audience::AUDIENCE_EVERYONE,
     }
@@ -431,17 +289,13 @@ pub async fn actors_who_may(core: &Core, actors: &[Uuid], target: Uuid, action: 
     let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, target).await?.into_iter().collect();
     actors.retain(|id| !blocked.contains(id));
     let ties = ties_of(core, &actors, &vec![target; actors.len()]).await?;
-    let mut everyone = actors.clone();
-    everyone.push(target);
-    let bands = age::bands_among(core, &everyone).await?;
-    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
     let privacy = settings::privacy_of(core, target).await?;
     Ok(actors
         .into_iter()
         .filter(|actor| {
             let rel =
                 if *actor == target { Relationship::Myself } else { tie(&ties, *actor, target).relationship(false) };
-            admits(verdict(action, rel, band_of(actor), band_of(&target)), rel, &privacy)
+            admits(verdict(action, rel), rel, &privacy)
         })
         .collect())
 }
@@ -462,7 +316,6 @@ pub async fn allowed_among(
 /// whoever asks about several actions looks each up without another query.
 pub struct Facts {
     actor: Option<Uuid>,
-    actor_band: AgeBand,
     /// The targets that are active and in no block with the actor. Nothing
     /// is granted on anyone else.
     targets: HashMap<Uuid, Target>,
@@ -470,13 +323,12 @@ pub struct Facts {
 
 struct Target {
     tie: Tie,
-    band: AgeBand,
     privacy: PrivacySettings,
 }
 
 impl Facts {
     pub async fn load(core: &Core, actor: Option<Uuid>, targets: &[Uuid]) -> AppResult<Self> {
-        let nobody = Self { actor, actor_band: AgeBand::Unknown, targets: HashMap::new() };
+        let nobody = Self { actor, targets: HashMap::new() };
         let mut targets: Vec<Uuid> = targets.to_vec();
         targets.sort_unstable();
         targets.dedup();
@@ -496,19 +348,15 @@ impl Facts {
         if active.is_empty() {
             return Ok(nobody);
         }
-        let mut everyone = active.clone();
-        everyone.extend(actor);
-        let bands = age::bands_among(core, &everyone).await?;
-        let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
         let mut privacy = settings::privacy_of_many(core, &active).await?;
         let targets = active
             .into_iter()
             .filter_map(|id| {
                 let tie = actor.map(|actor| tie(&ties, actor, id)).unwrap_or_default();
-                Some((id, Target { tie, band: band_of(&id), privacy: privacy.remove(&id)? }))
+                Some((id, Target { tie, privacy: privacy.remove(&id)? }))
             })
             .collect();
-        Ok(Self { actor, actor_band: actor.as_ref().map_or(AgeBand::Unknown, band_of), targets })
+        Ok(Self { actor, targets })
     }
 
     /// Whether anything may be granted on `target`: active, and in no block
@@ -529,19 +377,19 @@ impl Facts {
 
     /// What the table grants the actor on `target`, if anything.
     pub fn grant(&self, target: Uuid, action: Action, in_person: bool) -> Option<Grant> {
-        let Target { tie, band, privacy } = self.targets.get(&target)?;
+        let Target { tie, privacy } = self.targets.get(&target)?;
         let rel = match self.actor {
             Some(actor) if actor == target => Relationship::Myself,
             Some(_) => tie.relationship(in_person),
             None => Relationship::Stranger,
         };
-        let admitted = |rel| admits(verdict(action, rel, self.actor_band, *band), rel, privacy);
+        let admitted = |rel| admits(verdict(action, rel), rel, privacy);
         admitted(rel).then(|| Grant { relationship: rel, as_stranger: admitted(Relationship::Stranger) })
     }
 }
 
-/// Whether the policy keeps `actor` from doing `action` ([`Action::JoinGroup`],
-/// [`Action::Disappearing`]) because of one of `members` of a conversation. Not
+/// Whether the setting of one of `members` of a conversation keeps `actor`
+/// from doing `action` ([`Action::JoinGroup`], [`Action::Disappearing`]). Not
 /// [`may_many`]: a suspended member is still a member, and a group is not
 /// touched by a block between two of its members, so account state and blocks
 /// are the caller's.
@@ -551,53 +399,11 @@ pub async fn kept_from_members(core: &Core, actor: Uuid, action: Action, members
         return Ok(false);
     }
     let ties = ties_of(core, &vec![actor; targets.len()], &targets).await?;
-    let mut everyone = targets.clone();
-    everyone.push(actor);
-    let bands = age::bands_among(core, &everyone).await?;
-    let band_of = |id: &Uuid| bands.get(id).copied().unwrap_or(AgeBand::Unknown);
-    let actor_band = band_of(&actor);
     let privacy = settings::privacy_of_many(core, &targets).await?;
     Ok(targets.iter().any(|id| {
         let rel = tie(&ties, actor, *id).relationship(false);
-        let cell = verdict(action, rel, actor_band, band_of(id));
-        !privacy.get(id).is_some_and(|privacy| admits(cell, rel, privacy))
+        !privacy.get(id).is_some_and(|privacy| admits(verdict(action, rel), rel, privacy))
     }))
-}
-
-/// Whether at least `n` other accounts could do `action` to `target` as
-/// the table has it, for a crowd an anonymous sender hides in. Counted
-/// short: when an adult stranger may, everyone with an account could;
-/// otherwise the target's friends, their friends of friends and, where the
-/// row lets minor strangers in, the accounts that are minors by a
-/// birthdate. The target's own settings are not counted (the caller's
-/// audience narrows further and is the caller's to count).
-pub async fn possible_actors_at_least(core: &Core, target: Uuid, action: Action, n: usize) -> AppResult<bool> {
-    let band = age::band(core, target).await?;
-    let admitted = |actor| !matches!(verdict(action, Relationship::Stranger, actor, band), Verdict::Deny);
-    if admitted(AgeBand::Adult) {
-        return Ok(true);
-    }
-    let minors_too = admitted(AgeBand::Teen16To17) || admitted(AgeBand::Child13To15);
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM (
-             SELECT f.friend_id AS id FROM friendships f WHERE f.user_id = $1
-             UNION
-             SELECT y.user_id FROM friendships x JOIN friendships y ON y.friend_id = x.friend_id
-             WHERE x.user_id = $1 AND y.user_id <> $1
-             UNION
-             (SELECT u.id FROM users u
-              WHERE $2 AND u.id <> $1 AND u.deleted_at IS NULL AND u.birthdate_oldest > $3
-              LIMIT $4)
-             LIMIT $4
-         ) possible",
-    )
-    .bind(target)
-    .bind(minors_too)
-    .bind(age::adult_if_born_by(chrono::Utc::now().date_naive()))
-    .bind(n as i64)
-    .fetch_one(&core.db)
-    .await?;
-    Ok(count as usize >= n)
 }
 
 /// Whether someone of `band` today may post content for everyone (public,
@@ -682,15 +488,6 @@ pub async fn everyone_in(conn: &mut sqlx::PgConnection, author: Uuid) -> AppResu
     age::everyone_in(conn, author).await
 }
 
-/// For SQL that lists people to strangers in bulk (a ranking of everyone's
-/// footprints), where asking per pair is not possible: only accounts born on
-/// this day or before are listed, the adults of the [`Action::SeeFootprints`]
-/// row for strangers. Use as `u.birthdate <= $n` (no birthdate is never
-/// listed).
-pub fn strangers_see_footprints_of_born_by() -> chrono::NaiveDate {
-    age::adult_if_born_by(chrono::Utc::now().date_naive())
-}
-
 /// [`public_place_taggers_among`] for SQL that picks places page by page or
 /// takes the nearest, where filtering afterwards would give short pages or
 /// the wrong one: everyone sees the public places of accounts born on this day
@@ -756,41 +553,14 @@ async fn ties_of(core: &Core, actors: &[Uuid], targets: &[Uuid]) -> AppResult<Ti
         .collect())
 }
 
-/// The table as Markdown, for `docs/develop/backend/cross-domain.md`: per
-/// action, a row per relationship and a column per target band; where actors
-/// of different bands get different answers, each is named.
+/// The table as Markdown, for `docs/develop/backend/cross-domain.md`: a row
+/// per action and a column per relationship.
 pub fn markdown() -> String {
-    let mut out = String::new();
+    let mut out = format!("| action | {} |\n", Relationship::ALL.map(Relationship::name).join(" | "));
+    out.push_str(&format!("|---|{}\n", "---|".repeat(Relationship::ALL.len())));
     for action in Action::ALL {
-        out.push_str(&format!("**{}**\n\n| relationship | ", action.name()));
-        out.push_str(&AgeBand::ALL.map(|band| format!("target {}", band.label())).join(" | "));
-        out.push_str(" |\n|---|");
-        out.push_str(&"---|".repeat(AgeBand::ALL.len()));
-        out.push('\n');
-        for rel in Relationship::ALL {
-            out.push_str(&format!("| {} |", rel.name()));
-            for target in AgeBand::ALL {
-                let mut groups: Vec<(Verdict, Vec<&str>)> = Vec::new();
-                for actor in AgeBand::ALL {
-                    let cell = verdict(action, rel, actor, target);
-                    match groups.iter_mut().find(|(verdict, _)| *verdict == cell) {
-                        Some((_, bands)) => bands.push(actor.label()),
-                        None => groups.push((cell, vec![actor.label()])),
-                    }
-                }
-                let text = match groups.as_slice() {
-                    [(only, _)] => only.describe(),
-                    _ => groups
-                        .iter()
-                        .map(|(verdict, bands)| format!("actor {}: {}", bands.join(", "), verdict.describe()))
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                };
-                out.push_str(&format!(" {text} |"));
-            }
-            out.push('\n');
-        }
-        out.push('\n');
+        let cells = Relationship::ALL.map(|rel| verdict(action, rel).describe()).join(" | ");
+        out.push_str(&format!("| {} | {cells} |\n", action.name()));
     }
     out
 }
@@ -799,193 +569,24 @@ pub fn markdown() -> String {
 mod tests {
     use super::*;
 
-    const MINORS: [AgeBand; 2] = [AgeBand::Child13To15, AgeBand::Teen16To17];
-    const NOT_KNOWN_MINORS: [AgeBand; 2] = [AgeBand::Adult, AgeBand::Unknown];
-    const PROTECTED: [AgeBand; 3] = [AgeBand::Child13To15, AgeBand::Teen16To17, AgeBand::Unknown];
-
-    fn everyone() -> PrivacySettings {
-        let mut privacy = settings::default_privacy();
-        privacy.direct_messages_from = Audience::AUDIENCE_EVERYONE.into();
-        privacy.calls_from = Audience::AUDIENCE_EVERYONE.into();
-        privacy.footprints_visible_to = Audience::AUDIENCE_EVERYONE.into();
-        privacy
-    }
-
-    fn allowed(action: Action, rel: Relationship, actor: AgeBand, target: AgeBand) -> bool {
-        admits(verdict(action, rel, actor, target), rel, &everyone())
-    }
-
-    #[test]
-    fn an_unknown_adult_never_reaches_a_minor() {
-        for action in Action::ALL {
-            for rel in [Relationship::Follower, Relationship::Stranger] {
-                for actor in NOT_KNOWN_MINORS {
-                    for target in PROTECTED {
-                        assert!(!allowed(action, rel, actor, target), "{action:?} {rel:?} {actor:?} -> {target:?}");
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn minors_find_and_ask_minors_and_adults_go_through_friends_of_friends() {
-        for actor in MINORS {
-            for target in MINORS {
-                for action in [
-                    Action::Find,
-                    Action::Suggest,
-                    Action::FriendRequest,
-                    Action::DirectMessage,
-                    Action::AskQuestion,
-                    Action::Mention,
-                ] {
-                    assert!(allowed(action, Relationship::Stranger, actor, target), "{action:?}");
-                }
-            }
-        }
-        for target in MINORS {
-            assert!(allowed(Action::FriendRequest, Relationship::FriendOfFriend, AgeBand::Adult, target));
-            assert!(allowed(Action::Find, Relationship::FriendOfFriend, AgeBand::Adult, target));
-            assert!(allowed(Action::AskQuestion, Relationship::FriendOfFriend, AgeBand::Adult, target));
-            assert!(allowed(Action::Mention, Relationship::FriendOfFriend, AgeBand::Adult, target));
-            assert!(allowed(Action::Follow, Relationship::FriendOfFriend, AgeBand::Adult, target));
-            assert!(!allowed(Action::MatchContacts, Relationship::FriendOfFriend, AgeBand::Adult, target));
-        }
-    }
-
-    #[test]
-    fn an_invite_to_a_group_brings_no_adult_and_minor_strangers_together_either_way() {
-        for rel in Relationship::ALL {
-            for actor in AgeBand::ALL {
-                for target in AgeBand::ALL {
-                    // Who joins and who is a member already makes no difference.
-                    assert_eq!(
-                        verdict(Action::JoinGroup, rel, actor, target),
-                        verdict(Action::JoinGroup, rel, target, actor),
-                        "{rel:?} {actor:?} {target:?}"
-                    );
-                }
-            }
-        }
-        for rel in [Relationship::MetInPerson, Relationship::Follower, Relationship::Stranger] {
-            for minor in PROTECTED {
-                for other in NOT_KNOWN_MINORS {
-                    assert_eq!(
-                        verdict(Action::JoinGroup, rel, minor, other),
-                        Verdict::Deny,
-                        "{minor:?} joins {other:?}"
-                    );
-                    assert_eq!(
-                        verdict(Action::JoinGroup, rel, other, minor),
-                        Verdict::Deny,
-                        "{other:?} joins {minor:?}"
-                    );
-                }
-            }
-            for a in MINORS {
-                for b in MINORS {
-                    let cell = verdict(Action::JoinGroup, rel, a, b);
-                    assert_eq!(cell, Verdict::Setting(Setting::GroupJoins), "a class forms its group");
-                }
-            }
-            // An adult can choose what holds for a minor, so a link that
-            // refuses an adult does not mean there is one.
-            let mut closed = settings::default_privacy();
-            let adults = verdict(Action::JoinGroup, rel, AgeBand::Adult, AgeBand::Adult);
-            assert!(admits(adults, rel, &closed));
-            closed.group_joins_from = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into();
-            assert!(!admits(adults, rel, &closed));
-        }
-    }
-
-    #[test]
-    fn an_adult_never_turns_on_disappearing_messages_with_a_minor() {
-        for rel in Relationship::ALL.into_iter().filter(|rel| *rel != Relationship::Myself) {
-            for minor in PROTECTED {
-                for adult in NOT_KNOWN_MINORS {
-                    assert!(!allowed(Action::Disappearing, rel, adult, minor), "{rel:?} {adult:?} -> {minor:?}");
-                }
-            }
-            for minor in MINORS {
-                assert!(allowed(Action::Disappearing, rel, minor, AgeBand::Adult), "the minor may");
-                assert!(allowed(Action::Disappearing, rel, minor, AgeBand::Teen16To17));
-            }
-            // An adult can choose what holds for a minor, so a refusal does
-            // not mean there is one.
-            let mut closed = settings::default_privacy();
-            let adults = verdict(Action::Disappearing, rel, AgeBand::Adult, AgeBand::Adult);
-            assert!(admits(adults, rel, &closed));
-            closed.disappearing_messages_from = Audience::AUDIENCE_NOBODY.into();
-            assert!(!admits(adults, rel, &closed));
-        }
-    }
-
     #[test]
     fn meeting_in_person_always_lets_a_friend_request_through() {
         let mut closed = settings::default_privacy();
         closed.friend_requests_from = Audience::AUDIENCE_NOBODY.into();
-        for actor in AgeBand::ALL {
-            for target in AgeBand::ALL {
-                let cell = verdict(Action::FriendRequest, Relationship::MetInPerson, actor, target);
-                assert!(admits(cell, Relationship::MetInPerson, &closed), "{actor:?} -> {target:?}");
-            }
-        }
+        let cell = verdict(Action::FriendRequest, Relationship::MetInPerson);
+        assert!(admits(cell, Relationship::MetInPerson, &closed));
     }
 
     #[test]
-    fn strangers_meet_by_position_within_their_own_group_only() {
-        for actor in AgeBand::ALL {
-            for target in AgeBand::ALL {
-                let same = (actor.is_known_minor() && target.is_known_minor())
-                    || (actor == AgeBand::Adult && target == AgeBand::Adult);
-                assert_eq!(
-                    allowed(Action::Nearby, Relationship::Stranger, actor, target),
-                    same,
-                    "{actor:?} {target:?}"
-                );
-                assert_eq!(allowed(Action::SuggestToFollow, Relationship::Stranger, actor, target), same);
-            }
+    fn a_link_to_a_group_lets_in_whom_every_member_s_setting_does() {
+        let mut privacy = settings::default_privacy();
+        let cell = |rel| verdict(Action::JoinGroup, rel);
+        assert!(admits(cell(Relationship::Stranger), Relationship::Stranger, &privacy));
+        privacy.group_joins_from = Audience::AUDIENCE_FRIENDS_OF_FRIENDS.into();
+        for rel in [Relationship::MetInPerson, Relationship::Follower, Relationship::Stranger] {
+            assert!(!admits(cell(rel), rel, &privacy), "{rel:?}");
         }
-    }
-
-    #[test]
-    fn a_minor_s_footprints_reach_friends_only() {
-        for target in PROTECTED {
-            for rel in [Relationship::FriendOfFriend, Relationship::Follower, Relationship::Stranger] {
-                for actor in AgeBand::ALL {
-                    assert!(!allowed(Action::SeeFootprints, rel, actor, target));
-                }
-            }
-            assert!(allowed(Action::SeeFootprints, Relationship::Friend, AgeBand::Adult, target));
-        }
-    }
-
-    /// Whose birthdate a moderator has to decide between a minor's and an
-    /// adult's reaches nobody whom either could not, and is reached by nobody
-    /// who could not reach either.
-    #[test]
-    fn two_possible_ages_are_as_strict_as_either() {
-        let others = [AgeBand::Child13To15, AgeBand::Teen16To17, AgeBand::Adult, AgeBand::Unknown];
-        for (both, minor) in [(AgeBand::TeenOrAdult, AgeBand::Teen16To17), (AgeBand::Unknown, AgeBand::Child13To15)] {
-            for action in Action::ALL {
-                for rel in Relationship::ALL {
-                    for other in others {
-                        let stricter = |a: Verdict, b: Verdict| if a == Verdict::Deny { a } else { b };
-                        assert_eq!(
-                            verdict(action, rel, both, other),
-                            stricter(verdict(action, rel, minor, other), verdict(action, rel, AgeBand::Adult, other)),
-                            "{action:?} {rel:?} {both:?} -> {other:?}"
-                        );
-                        assert_eq!(
-                            verdict(action, rel, other, both),
-                            stricter(verdict(action, rel, other, minor), verdict(action, rel, other, AgeBand::Adult)),
-                            "{action:?} {rel:?} {other:?} -> {both:?}"
-                        );
-                    }
-                }
-            }
-        }
+        assert!(admits(cell(Relationship::FriendOfFriend), Relationship::FriendOfFriend, &privacy));
     }
 
     #[test]
@@ -993,7 +594,6 @@ mod tests {
         assert!(!may_post_publicly_as(AgeBand::Child13To15));
         assert!(!may_post_publicly_as(AgeBand::Unknown));
         assert!(may_post_publicly_as(AgeBand::Teen16To17) && may_post_publicly_as(AgeBand::Adult));
-        assert!(may_post_publicly_as(AgeBand::TeenOrAdult), "by either date");
     }
 
     #[test]
@@ -1012,7 +612,7 @@ mod tests {
     fn settings_still_narrow_what_the_table_allows() {
         let mut friends_only = settings::default_privacy();
         friends_only.friend_requests_from = Audience::AUDIENCE_FRIENDS.into();
-        let cell = verdict(Action::FriendRequest, Relationship::Stranger, AgeBand::Teen16To17, AgeBand::Teen16To17);
+        let cell = verdict(Action::FriendRequest, Relationship::Stranger);
         assert!(!admits(cell, Relationship::Stranger, &friends_only));
         assert!(admits(Verdict::Setting(Setting::FriendRequests), Relationship::Friend, &friends_only));
     }
@@ -1045,17 +645,10 @@ mod tests {
     /// add it below with the reason.
     #[test]
     fn nobody_else_decides_by_age() {
-        const ASKS: [&str; 7] = [
-            "age::is_minor(",
-            "age::minors_among(",
-            "age::age_groups_among(",
-            "age::age_group(",
-            "age::bands_among(",
-            "age::band(",
-            "age::minor_on(",
-        ];
+        const ASKS: [&str; 5] =
+            ["age::is_minor(", "age::minors_among(", "age::bands_among(", "age::band(", "age::minor_on("];
         // (file under backend/crates, why it may read the age itself)
-        const SELF_REGARDING: [(&str, &str); 11] = [
+        const SELF_REGARDING: [(&str, &str); 10] = [
             ("video/src/access.rs", "a minor's own viewing of age-restricted videos"),
             ("federation/src/accounts.rs", "a minor's own account does not federate"),
             ("dev/src/mini_apps.rs", "what third-party apps get of a minor"),
@@ -1066,7 +659,6 @@ mod tests {
             ("wallet/src/spending.rs", "a minor's own monthly payment limit"),
             ("feed/src/news/training.rs", "a minor's reading is never training data"),
             ("geo/src/ctx.rs", "a minor's own live position is shared with nobody until they choose"),
-            ("social/src/people.rs", "nearby and school indexes are kept per age group; the policy decides"),
         ];
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut offenders = Vec::new();

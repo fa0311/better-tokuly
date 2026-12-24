@@ -4,13 +4,23 @@
 //! (`<session id>.<random>`), stored only as a keyed hash, and rotated on
 //! every use.
 //!
-//! A rotation can be repeated for [`ROTATION_GRACE_SECONDS`]: the token it
-//! replaced, presented again by the client that rotated it, gets the token it
-//! was rotated to. The answer may have been lost on its way (the client gave
-//! up on it, or its connection went), and two tabs of a browser send the same
-//! cookie at once. Any other token of a live session (older, later, or from
-//! another client) was stolen and is being replayed, so the whole session is
-//! revoked.
+//! A rotation can be repeated until its answer is known to have arrived: the
+//! token it replaced, presented again by the client that rotated it, gets the
+//! token it was rotated to. The answer may have been lost on its way (the
+//! client gave up on it, or its connection went), and that client may be
+//! offline for days before it asks again. The first request with an access
+//! token issued with the rotation says that it arrived
+//! ([`tokuly_core::session_state::SessionSource::rotation_used`]). From then on
+//! the replaced token is taken for [`AFTER_FIRST_USE_SECONDS`] more: two tabs
+//! of a browser send the same cookie at once, and one of them may have its
+//! answer in use while the other's question is still on its way. Any other
+//! token of a live session (older, later, or from another client) was stolen
+//! and is being replayed, so the whole session is revoked.
+//!
+//! A stolen token that was replaced can so be repeated for as long as nobody
+//! uses the answer, at most until the session expires. Whoever does repeat it
+//! and uses what they get ends that: the owner's next refresh is then the
+//! replay, and the session ends for both.
 use chrono::{DateTime, Duration, Utc};
 use connectrpc::ErrorCode;
 use cookie::{Cookie, SameSite};
@@ -24,6 +34,7 @@ use crate::{
     access_blocks::{Admitted, Attempt},
     config::RequireVerifiedEmail,
     session_source::RevokedSessions,
+    totp::{SecondFactor, wrong_code},
     users::UserRow,
 };
 
@@ -46,10 +57,11 @@ pub const REFRESH_COOKIE: &str = "tokuly_rt";
 /// RPC path the cookie is scoped to (below the public API path prefix):
 /// only the auth service ever receives the refresh token.
 const COOKIE_RPC_PATH: &str = "/tokuly.identity.v1.AuthService/";
-/// How long the client that rotated a token may present the replaced one again.
-/// Long enough for a client that gives up on a refresh after ten seconds
-/// (`packages/api/src/session.ts`) to repeat it a few times.
-const ROTATION_GRACE_SECONDS: i64 = 60;
+/// How long after the first use of a rotation's answer the replaced token may
+/// still be presented: longer than the request of a refresh is left to be
+/// answered (30 seconds, `packages/api/src/session.ts`), so another tab's that
+/// was under way with the same cookie is over by then.
+const AFTER_FIRST_USE_SECONDS: i64 = 60;
 /// Sessions [`Identity::sign_everyone_out`] revokes per statement.
 const SIGN_OUT_BATCH: i64 = 500;
 
@@ -74,9 +86,9 @@ struct SessionRow {
 
 /// What a presented refresh token turned out to be ([`Identity::rotate`]).
 enum Rotation {
-    /// The session's token from now on: a new one, or for a repeat the one
-    /// the client should already have.
-    Token(String),
+    /// The session's token from now on, and which rotation it is of: a new
+    /// one, or for a repeat the one the client should already have.
+    Token { token: String, rotation: i32 },
     /// Neither the current token nor a repeat: the session is revoked now.
     Replayed(RevokedSessions),
     /// The session ended meanwhile.
@@ -84,9 +96,23 @@ enum Rotation {
 }
 
 /// The client behind a request, as far as a request shows it. Not its
-/// address: a phone that loses an answer is often changing networks.
+/// address: a phone that loses an answer is often changing networks. Nor its
+/// version numbers: a browser, app or system may be updated before it asks again.
 fn client_of(meta: &ClientMeta) -> String {
-    format!("{} {}", if meta.is_web { "web" } else { "app" }, truncate(&meta.user_agent, 400))
+    let kind = if meta.is_web { "web" } else { "app" };
+    format!("{kind} {}", truncate(&without_versions(&meta.user_agent), 400))
+}
+
+/// `Chrome/149.0.1 (Android 16)` as `Chrome/ (Android )`.
+fn without_versions(user_agent: &str) -> String {
+    let mut in_number = false;
+    user_agent
+        .chars()
+        .filter(|c| {
+            in_number = c.is_ascii_digit() || (in_number && matches!(c, '.' | '_'));
+            !in_number
+        })
+        .collect()
 }
 
 /// Whether a refused refresh is about the session itself. Anything else (the
@@ -190,7 +216,18 @@ impl Identity {
             truncate(&client.device_name, 80)
         };
 
+        let recovery_code = match &origin.mfa {
+            Some(SecondFactor::RecoveryCode(code)) => Some(code),
+            Some(SecondFactor::Done) | None => None,
+        };
+
         let mut tx = core.db.begin().await?;
+        if let Some(code) = recovery_code
+            && !self.spend_recovery_code_on(&mut tx, user.id, code).await?
+        {
+            // Spent by another sign-in since it was looked at.
+            return Err(wrong_code());
+        }
         let mut replaced = Vec::new();
         if !client.device_id.is_empty() {
             // One session per install: signing in again replaces the old one.
@@ -219,14 +256,17 @@ impl Identity {
         .bind(truncate(&meta.user_agent, 400))
         .bind(Utc::now() + Duration::days(self.cfg.session_days))
         .bind(origin.added_by_switch)
-        .bind(origin.mfa)
+        .bind(origin.mfa.is_some())
         .bind(origin.linked_to)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
+        if recovery_code.is_some() {
+            self.recovery_code_used(user.id, meta).await;
+        }
         self.sessions_revoked(RevokedSessions::of(replaced)).await?;
 
-        let (access_token, access_expires_at) = core.tokens.issue(user.id, session_id)?;
+        let (access_token, access_expires_at) = core.tokens.issue(user.id, session_id, 0)?;
         Ok(Issued { session_id, access_token, access_expires_at, refresh_token })
     }
 
@@ -301,8 +341,8 @@ impl Identity {
             return Err(crate::appeals::suspended());
         }
 
-        let refresh_token = match self.rotate(row.id, &hashes, meta).await? {
-            Rotation::Token(token) => token,
+        let (refresh_token, rotation) = match self.rotate(row.id, &hashes, meta).await? {
+            Rotation::Token { token, rotation } => (token, rotation),
             Rotation::Replayed(revoked) => {
                 self.replay_detected(row.user_id, row.id, revoked, meta).await?;
                 return Err(invalid());
@@ -310,7 +350,7 @@ impl Identity {
             Rotation::Gone => return Err(invalid()),
         };
 
-        let (access_token, access_expires_at) = core.tokens.issue(user.id, row.id)?;
+        let (access_token, access_expires_at) = core.tokens.issue(user.id, row.id, rotation)?;
         Ok((Issued { session_id: row.id, access_token, access_expires_at, refresh_token }, user))
     }
 
@@ -323,19 +363,20 @@ impl Identity {
             refresh_hash: String,
             refresh_sealed: Vec<u8>,
             previous_refresh_hash: Option<String>,
+            rotation: i32,
             rotated_by: Option<String>,
-            within_grace: bool,
+            repeatable: bool,
         }
         let keys = &self.core.keys;
         let client = client_of(meta);
         let mut tx = self.core.db.begin().await?;
         let row: Option<Row> = sqlx::query_as(
-            "SELECT refresh_hash, refresh_sealed, previous_refresh_hash, rotated_by,
-                    COALESCE(rotated_at >= now() - make_interval(secs => $2), false) AS within_grace
+            "SELECT refresh_hash, refresh_sealed, previous_refresh_hash, rotation, rotated_by,
+                    COALESCE(rotation_used_at >= now() - make_interval(secs => $2), true) AS repeatable
              FROM sessions WHERE id = $1 AND revoked_at IS NULL FOR UPDATE",
         )
         .bind(session_id)
-        .bind(ROTATION_GRACE_SECONDS as f64)
+        .bind(AFTER_FIRST_USE_SECONDS as f64)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(row) = row else { return Ok(Rotation::Gone) };
@@ -344,8 +385,8 @@ impl Identity {
             let next = new_refresh_token(session_id);
             sqlx::query(
                 "UPDATE sessions
-                 SET previous_refresh_hash = refresh_hash, refresh_hash = $2, refresh_sealed = $3, rotated_at = now(),
-                     rotated_by = $4, last_active_at = now(), expires_at = $5, ip = $6
+                 SET previous_refresh_hash = refresh_hash, refresh_hash = $2, refresh_sealed = $3,
+                     rotation = rotation + 1, rotation_used_at = NULL, rotated_by = $4, last_active_at = now(), expires_at = $5, ip = $6
                  WHERE id = $1",
             )
             .bind(session_id)
@@ -357,15 +398,24 @@ impl Identity {
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            return Ok(Rotation::Token(next));
+            return Ok(Rotation::Token { token: next, rotation: row.rotation + 1 });
         }
 
-        let repeated = row.within_grace
+        let repeated = row.repeatable
             && row.previous_refresh_hash.is_some_and(|previous| presented.contains(&previous))
-            && row.rotated_by.is_none_or(|by| by == client);
+            && row.rotated_by.is_none_or(|by| without_versions(&by) == client);
         if repeated {
             let current = keys.open("refresh", &row.refresh_sealed).and_then(|token| String::from_utf8(token).ok());
-            return Ok(current.map_or(Rotation::Gone, Rotation::Token));
+            let Some(token) = current else { return Ok(Rotation::Gone) };
+            // The device is back, maybe after days: active now, as by any other refresh.
+            sqlx::query("UPDATE sessions SET last_active_at = now(), expires_at = $2, ip = $3 WHERE id = $1")
+                .bind(session_id)
+                .bind(Utc::now() + Duration::days(self.cfg.session_days))
+                .bind(&meta.ip)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            return Ok(Rotation::Token { token, rotation: row.rotation });
         }
         sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1").bind(session_id).execute(&mut *tx).await?;
         tx.commit().await?;
@@ -392,6 +442,21 @@ impl Identity {
         .await;
         tracing::warn!(%user_id, %session_id, "refresh token reuse detected; session revoked");
         Ok(())
+    }
+
+    /// The live sessions (and their accounts) that `tokens` can still go on
+    /// with, for whoever signs them out: by the current refresh token, or by
+    /// the one before it, whose replacement may never have reached the device.
+    pub(crate) async fn sessions_behind(&self, tokens: &[String]) -> AppResult<Vec<(Uuid, Uuid)>> {
+        let hashes: Vec<String> = tokens.iter().flat_map(|token| self.core.keys.token_hashes(token)).collect();
+        Ok(sqlx::query_as(
+            "SELECT id, user_id FROM sessions
+             WHERE (refresh_hash = ANY($1) OR previous_refresh_hash = ANY($1))
+               AND revoked_at IS NULL AND expires_at > now()",
+        )
+        .bind(hashes)
+        .fetch_all(&self.core.db)
+        .await?)
     }
 
     /// Revokes one session of a user. Returns whether it existed.
@@ -486,11 +551,8 @@ impl Identity {
         // session, its tokens could still ask for new credentials, made
         // after `made_before` and so kept.
         let mut valkey_told = self.revoke_sessions_made_before(made_before).await?;
-        // A session's access tokens are issued when it is made or
-        // refreshed, which marks it active, or in the minute after a
-        // refresh (a rotation's grace): one idle for longer than that and
-        // an access token's lifetime has none left to refuse.
-        let window = ACCESS_TOKEN_WINDOW_SECONDS + ROTATION_GRACE_SECONDS as f64;
+        // No access token is issued for a session that has expired: one that
+        // did so longer ago than a token lives has none left to refuse.
         let (mut after, mut revoked) = (Uuid::nil(), 0);
         loop {
             let batch: Vec<Uuid> = sqlx::query_scalar(
@@ -505,7 +567,7 @@ impl Identity {
             .bind(after)
             .bind(made_before)
             .bind(SIGN_OUT_BATCH)
-            .bind(window)
+            .bind(ACCESS_TOKEN_WINDOW_SECONDS)
             .fetch_all(&self.core.db)
             .await?;
             let Some(last) = batch.iter().max() else { break };
@@ -688,6 +750,22 @@ mod tests {
         for passing in [ErrorCode::Internal, ErrorCode::Unavailable, ErrorCode::DeadlineExceeded] {
             assert!(!ends_the_session(passing), "{passing:?}");
         }
+    }
+
+    #[test]
+    fn an_update_leaves_a_client_the_same() {
+        let client = |user_agent: &str| client_of(&ClientMeta { user_agent: user_agent.into(), ..Default::default() });
+        for (before, after) in [
+            ("okhttp/4.12.0", "okhttp/5.0"),
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 11_0) AppleWebKit/606.2 (KHTML, like Gecko) Version/19.0.1 Safari/606.2",
+            ),
+        ] {
+            assert_eq!(client(before), client(after));
+            assert_eq!(without_versions(&client(before)), client(before), "what is kept compares as it is");
+        }
+        assert_ne!(client("okhttp/4.12.0"), client("curl/8"));
     }
 
     #[test]

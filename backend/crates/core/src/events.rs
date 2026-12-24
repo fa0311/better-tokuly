@@ -120,20 +120,26 @@ pub struct Event {
     pub data: serde_json::Value,
 }
 
+/// [`Event::committed_at`] of the event with this ID, for work that keeps no
+/// more of the event than that and its `occurred_at`.
+pub fn committed_at(event_id: Uuid, occurred_at: DateTime<Utc>) -> DateTime<Utc> {
+    if event_id.get_version_num() != 7 {
+        return occurred_at;
+    }
+    // 48 bits of milliseconds, the version, then 12 bits that PostgreSQL
+    // fills with the fraction of the millisecond.
+    let bits = event_id.as_u128();
+    let (millis, fraction) = ((bits >> 80) as i64, (bits >> 64) as i64 & 0xfff);
+    DateTime::from_timestamp_micros(millis * 1_000 + fraction * 1_000 / 4_096).unwrap_or(occurred_at)
+}
+
 impl Event {
     /// When the transaction committed, read from the ID: what to compare to
     /// tell which of two events of a key is the later one, also when one of
     /// them was redriven. An ID that holds no time (not a UUIDv7) gives
     /// `occurred_at`.
     pub fn committed_at(&self) -> DateTime<Utc> {
-        if self.id.get_version_num() != 7 {
-            return self.occurred_at;
-        }
-        // 48 bits of milliseconds, the version, then 12 bits that PostgreSQL
-        // fills with the fraction of the millisecond.
-        let bits = self.id.as_u128();
-        let (millis, fraction) = ((bits >> 80) as i64, (bits >> 64) as i64 & 0xfff);
-        DateTime::from_timestamp_micros(millis * 1_000 + fraction * 1_000 / 4_096).unwrap_or(self.occurred_at)
+        committed_at(self.id, self.occurred_at)
     }
 
     /// Deserializes the payload into the consumer's view of it. One that does

@@ -18,7 +18,7 @@ export function PushPrompt({ placeholder }: { placeholder: ReactNode }) {
   const { t } = useTranslation("notifications");
   const push = usePush();
   const resting = useNudgeResting("push");
-  if (!resting && push.status === "loading") return <Held>{placeholder}</Held>;
+  if (!resting && push.status === "loading" && !push.error) return <Held>{placeholder}</Held>;
   if (resting || (push.status !== "off" && push.status !== "denied")) return null;
 
   const dismiss = () => nudgeDismissed("push");

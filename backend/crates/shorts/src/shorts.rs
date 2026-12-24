@@ -77,14 +77,6 @@ const MENTIONS_PER_HOUR: u32 = 100;
 pub struct StoredMention {
     pub user_id: Uuid,
     pub handle: String,
-    /// Whether the mention reaches them (they are told), by the reach policy.
-    /// It links either way. A mention stored without it did.
-    #[serde(default = "reached_by_default")]
-    pub reached: bool,
-}
-
-const fn reached_by_default() -> bool {
-    true
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -565,21 +557,11 @@ async fn resolve_mentions(core: &Core, owner: &Viewer, handles: &[String]) -> Ap
     .bind(handles)
     .fetch_all(&core.db)
     .await?;
-    // Whom a mention reaches is the reach policy's (an unknown adult's does
-    // not reach a minor). It links either way: a handle that stayed text would
-    // tell the owner who is a minor.
-    let ids: Vec<Uuid> = found.iter().map(|(id, _)| *id).collect();
-    let reachable =
-        tokuly_social::reach::may_many(core, owner.user_id, &ids, tokuly_social::reach::Action::Mention).await?;
     Ok(handles
         .iter()
         .filter_map(|handle| {
             let (user_id, _) = found.iter().find(|(_, stored)| stored.eq_ignore_ascii_case(handle))?;
-            (!owner.hides(*user_id)).then(|| StoredMention {
-                user_id: *user_id,
-                handle: handle.clone(),
-                reached: owner.is(*user_id) || reachable.contains(user_id),
-            })
+            (!owner.hides(*user_id)).then(|| StoredMention { user_id: *user_id, handle: handle.clone() })
         })
         .collect())
 }
@@ -1141,12 +1123,7 @@ impl Shorts {
                 let owner = Viewer::load(core, Some(short.owner_id)).await?;
                 let parsed = text::parse(caption);
                 let mentions = resolve_mentions(core, &owner, &parsed.handles).await?;
-                // Someone the mention does not reach is never told; that the
-                // allowance is charged for them once too tells nobody so.
-                let unreached = short.mentions().into_iter().filter(|mention| !mention.reached);
-                let known: Vec<Uuid> =
-                    short.mentions_told.iter().copied().chain(unreached.map(|mention| mention.user_id)).collect();
-                self.charge_mentions(short.owner_id, &mentions, &known).await?;
+                self.charge_mentions(short.owner_id, &mentions, &short.mentions_told).await?;
                 Some((parsed.hashtags, mentions))
             }
             None => None,

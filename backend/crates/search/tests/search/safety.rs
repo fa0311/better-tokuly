@@ -343,12 +343,12 @@ async fn a_short_kept_from_the_caller_is_not_found_by_them() {
 }
 
 /// What is left out takes no place on a page either: a page is as full, and
-/// the next as far away, as if it were not there. An adult who searches a
-/// minor's name learns nothing from the numbers.
+/// the next as far away, as if it were not there. Whoever searches the
+/// name of someone not to be found learns nothing from the numbers.
 #[tokio::test]
 async fn what_is_left_out_shows_in_no_count_and_on_no_page() {
     let ctx = start().await;
-    let (fan, minor, reader) = (ctx.app.user("fan").await, ctx.app.user("kid").await, ctx.app.user("reader").await);
+    let (fan, hidden, reader) = (ctx.app.user("fan").await, ctx.app.user("hidden").await, ctx.app.user("reader").await);
     let word = unique("leftout");
     let (open, kept) = (doc("short", Some(fan.id), &word), doc("short", Some(fan.id), &word));
     let note = doc("note", Some(fan.id), &word);
@@ -390,15 +390,16 @@ async fn what_is_left_out_shows_in_no_count_and_on_no_page() {
     let second = ctx.search(Some(&reader), &request).await;
     assert_eq!((second.hits.len(), second.page.has_more), (1, false));
 
-    sqlx::query("UPDATE users SET birthdate = now() - interval '14 years' WHERE id = $1")
-        .bind(minor.id)
+    ctx.index_user(&hidden).await;
+    ctx.flush().await;
+    // The index has not heard of it yet.
+    sqlx::query("UPDATE users SET privacy = '{\"discoverableTo\": \"AUDIENCE_FRIENDS_OF_FRIENDS\"}' WHERE id = $1")
+        .bind(hidden.id)
         .execute(&ctx.app.core.db)
         .await
         .unwrap();
-    ctx.index_user(&minor).await;
-    ctx.flush().await;
-    let handle = SearchRequest { query: minor.handle.clone(), ..Default::default() };
-    let myself = ctx.search(Some(&minor), &handle).await;
+    let handle = SearchRequest { query: hidden.handle.clone(), ..Default::default() };
+    let myself = ctx.search(Some(&hidden), &handle).await;
     assert_eq!((myself.total, count_of(&myself, SearchKind::SEARCH_KIND_USER)), (1, 1));
     let found = ctx.search(Some(&reader), &handle).await;
     assert_eq!((found.hits.len(), found.total, found.counts.len()), (0, 0, 0));

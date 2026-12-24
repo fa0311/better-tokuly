@@ -4,7 +4,6 @@ use std::time::Duration;
 use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
 use tokuly_media::assets;
 use tokuly_proto::{common::SubjectType, engagement::CreateCommentRequest, media::AssetPurpose};
-use tokuly_social::reach;
 use tokuly_stamp::SendContext;
 
 use super::{
@@ -73,8 +72,7 @@ struct Draft {
 impl Engagement {
     /// The users a text mentions: active accounts, not the author, nobody in
     /// a block with the author. `TOO_MANY_MENTIONS` beyond
-    /// [`text::MAX_MENTIONS`]. Whom the mention reaches is
-    /// [`Self::reached_by_mention`]'s.
+    /// [`text::MAX_MENTIONS`].
     pub(crate) async fn mentioned_users(&self, author_id: Uuid, text: &str) -> AppResult<Vec<Uuid>> {
         let handles = text::mention_handles(text);
         if handles.is_empty() {
@@ -95,15 +93,6 @@ impl Engagement {
         );
         let hidden = self.hidden_from(Some(author_id)).await?;
         Ok(found.into_iter().filter(|id| *id != author_id && !hidden.contains(id)).collect())
-    }
-
-    /// Those of `mentioned` a mention by `author_id` reaches, by the reach
-    /// policy: an unknown adult's does not reach a minor, a reply in their
-    /// thread included. It links all the same: a handle that stayed text would
-    /// tell the author who is a minor.
-    pub(crate) async fn reached_by_mention(&self, author_id: Uuid, mentioned: &[Uuid]) -> AppResult<Vec<Uuid>> {
-        let reached = reach::may_many(&self.core, Some(author_id), mentioned, reach::Action::Mention).await?;
-        Ok(mentioned.iter().copied().filter(|id| reached.contains(id)).collect())
     }
 
     /// Writes a comment or a reply (`CommentService.CreateComment`).
@@ -377,7 +366,6 @@ impl Engagement {
             Vec::new()
         };
         let sender = self.sender_of(user_id, found.row.channel_id).await?;
-        let reached = self.reached_by_mention(user_id, &mentioned).await?;
 
         let mut tx = self.core.db.begin().await?;
         let mut effects = Effects::default();
@@ -428,7 +416,7 @@ impl Engagement {
         let edited = CommentEdited {
             comment: comment_event(&row),
             body: announce::body_of(&row),
-            mentioned: reached,
+            mentioned,
             owner_notice,
             edited_at,
         };

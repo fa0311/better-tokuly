@@ -5,7 +5,9 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
+import { errorMessage } from "#/lib/errors";
 import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
 import { needsHomeScreenInstall } from "../push";
@@ -25,6 +27,9 @@ export function PushCard() {
   const now = useNow();
   const [removing, setRemoving] = useState<notify.PushDevice | null>(null);
   const on = push.status === "on";
+  const offLead = t(lead(push.blocked ? "denied" : "off"), {
+    name: t("permissions:kinds.notifications.name"),
+  });
 
   return (
     <Card>
@@ -50,13 +55,13 @@ export function PushCard() {
               </Chip>
             )}
           </h2>
-          {push.status === "loading" ? (
+          {push.error ? (
+            <SteadyText className="mt-1 text-sm leading-relaxed text-ink-soft" others={[offLead]}>
+              {errorMessage(push.error)}
+            </SteadyText>
+          ) : push.status === "loading" ? (
             // The words of the state this is about to become, so the card keeps its height.
-            <Skeleton className="mt-1 text-sm leading-relaxed">
-              {t(lead(push.blocked ? "denied" : "off"), {
-                name: t("permissions:kinds.notifications.name"),
-              })}
-            </Skeleton>
+            <Skeleton className="mt-1 text-sm leading-relaxed">{offLead}</Skeleton>
           ) : (
             <p className="mt-1 text-sm leading-relaxed text-ink-soft">
               {t(lead(push.status), { name: t("permissions:kinds.notifications.name") })}
@@ -66,9 +71,15 @@ export function PushCard() {
       </div>
 
       {/* A browser that has not refused gets a button once the server has answered. */}
-      {push.status === "loading" && !push.blocked && (
-        <Skeleton className="mt-4 h-11 w-40 rounded-full" />
-      )}
+      {push.status === "loading" &&
+        !push.blocked &&
+        (push.error ? (
+          <Button variant="secondary" className="mt-4" onClick={push.retry}>
+            {t("common:actions.retry")}
+          </Button>
+        ) : (
+          <Skeleton className="mt-4 h-11 w-40 rounded-full" />
+        ))}
       {(push.status === "off" || on) && (
         <div className="mt-4 flex flex-wrap gap-2">
           {on ? (

@@ -44,7 +44,7 @@ export function EarningsScreen() {
 
   if (summary.isError && !summary.data) {
     return (
-      <Page title={t("earnings.title")} back="/wallet">
+      <Page title={t("earnings.title")} back="/wallet" wide>
         <LoadFailed error={summary.error} retry={() => void summary.refetch()} namespace="wallet" />
       </Page>
     );

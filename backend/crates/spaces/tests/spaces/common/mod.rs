@@ -1,6 +1,6 @@
 //! Shared fixtures for the spaces integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users. Friendships, blocks and privacy
 //! settings are set up through the owning domains' own RPCs. Audio runs on
 //! the LiveKit server of the development infrastructure (`TOKULY_LIVEKIT_*`,

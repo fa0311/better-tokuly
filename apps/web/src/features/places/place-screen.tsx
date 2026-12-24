@@ -122,7 +122,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   }
   if (!place || !center) {
     return (
-      <Page title={t("title")} back="/places">
+      <Page title={t("title")} back="/places" wide>
         {error && !isNotFound(error) ? (
           <LoadFailed error={error} retry={() => void refetch()} namespace="places" />
         ) : (

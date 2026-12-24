@@ -48,7 +48,7 @@ impl Identity {
 
     /// Which of `user_ids` `viewer` may find by search: the reach policy's
     /// answer (through a [`ProfileExtension`]); without one, only what
-    /// someone signed out may find (never a minor).
+    /// someone signed out may find.
     async fn findable_among(
         &self,
         viewer: Option<Uuid>,
@@ -255,7 +255,7 @@ impl ProfileService for Identity {
             let user = user.filter(|u| u.is_active()).or_not_found("USER_NOT_FOUND", "user not found")?;
             ensure!(self.can_view(viewer, user.id).await?, not_found, "USER_NOT_FOUND", "user not found");
             // Someone without an account gets a profile only where a stranger's search would
-            // find the account (never a minor's), and the same answer as for nobody otherwise.
+            // find the account, and the same answer as for nobody otherwise.
             if viewer.is_none() {
                 let findable = users::findable_by_anyone_among(&self.core, &[user.id]).await?;
                 ensure!(findable.contains(&user.id), not_found, "USER_NOT_FOUND", "user not found");

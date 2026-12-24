@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -62,23 +63,44 @@ export function DailyBonusCard() {
     },
   });
 
-  if (isPending) {
+  if (isPending || (daily.isError && !bonus)) {
     // The card with a week's ladder and the claim, so what is under it stays where it is.
     return (
-      <Card className="p-4" aria-busy>
+      <Card className="p-4" aria-busy={isPending}>
         <div className="flex items-center gap-3">
           <Skeleton className="size-12 shrink-0" />
           <div className="min-w-0 flex-1">
             <h2 className="font-black">{t("bonus.title")}</h2>
-            <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
+            {isPending ? (
+              <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
+            ) : (
+              <SteadyText
+                className="text-sm leading-snug text-ink-soft"
+                others={[t("bonus.leadClaimable")]}
+              >
+                {errorMessage(daily.error, { namespace: "wallet" })}
+              </SteadyText>
+            )}
           </div>
         </div>
         <div className="mt-4 grid grid-cols-7 gap-1.5">
           {[1, 2, 3, 4, 5, 6, 7].map((day) => (
-            <Skeleton key={day} className="h-[4.375rem]" />
+            <Skeleton key={day} className={cn("h-[4.375rem]", !isPending && "animate-none")} />
           ))}
         </div>
-        <Skeleton className="mt-4 h-14 rounded-full" />
+        {isPending ? (
+          <Skeleton className="mt-4 h-14 rounded-full" />
+        ) : (
+          <Button
+            variant="secondary"
+            size="lg"
+            block
+            className="mt-4"
+            onClick={() => void daily.refetch()}
+          >
+            {t("common:actions.retry")}
+          </Button>
+        )}
       </Card>
     );
   }

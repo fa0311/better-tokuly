@@ -1,6 +1,6 @@
 //! Shared fixtures for the school integration tests.
 //!
-//! Every test starts its own app ([`start`]) against the test binary's
+//! Every test starts its own app ([`start`]) against its module's
 //! database and creates its own users. Each app has its own school domain
 //! and therefore its own clock: tests stop the clock where the story needs
 //! it ([`Ctx::at`]) and move it forward ([`Ctx::pass`]) instead of waiting.

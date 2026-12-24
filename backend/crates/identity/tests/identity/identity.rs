@@ -1,6 +1,12 @@
 //! End-to-end tests of the identity RPCs against real PostgreSQL, Valkey and NATS.
+use tokuly_identity::{
+    IdentityConfig,
+    access_blocks::{self, NewBlock, Target},
+};
 use tokuly_proto::identity::*;
 use tokuly_testkit::{RpcError, TestApp, TestUser};
+
+use crate::common::start;
 
 const MIGRATIONS: &[&str] = &["0001", "0100", "0400"];
 
@@ -808,24 +814,7 @@ async fn totp_setup_then_sign_in_requires_code_and_recovery_code_works_once() {
 #[tokio::test]
 async fn a_recovery_code_used_twice_at_once_works_once_and_two_codes_at_once_both_work() {
     let app = app().await;
-    let tag = unique("mfa2");
-    let auth: AuthResponse =
-        app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&tag)).await.unwrap();
-    let user_id: uuid::Uuid = auth.me.as_option().unwrap().user.as_option().unwrap().id.parse().unwrap();
-    let user = app.sign_in(user_id).await;
-    let setup: BeginTotpSetupResponse = app
-        .call("tokuly.identity.v1.AccountService/BeginTotpSetup", Some(&user), &BeginTotpSetupRequest::default())
-        .await
-        .unwrap();
-    let code = totp_now(&setup.secret);
-    let enabled: EnableTotpResponse = app
-        .call(
-            "tokuly.identity.v1.AccountService/EnableTotp",
-            Some(&user),
-            &EnableTotpRequest { code, current_password: "correct horse battery".into(), ..Default::default() },
-        )
-        .await
-        .unwrap();
+    let (tag, _, _, codes) = user_with_recovery_codes(&app, "mfa2").await;
     let sign_in = |totp_code: &str| {
         let request = SignInRequest {
             identifier: tag.clone(),
@@ -836,11 +825,71 @@ async fn a_recovery_code_used_twice_at_once_works_once_and_two_codes_at_once_bot
         let app = &app;
         async move { app.call::<_, AuthResponse>("tokuly.identity.v1.AuthService/SignIn", None, &request).await.is_ok() }
     };
-    let codes = &enabled.recovery_codes;
     let (first, second) = tokio::join!(sign_in(&codes[0]), sign_in(&codes[0]));
     assert!(first ^ second, "one of the two gets in");
     let (first, second) = tokio::join!(sign_in(&codes[1]), sign_in(&codes[2]));
     assert!(first && second, "a code spent at the same moment does not make another one fail");
+}
+
+#[tokio::test]
+async fn a_refused_sign_in_leaves_its_recovery_code_unused() {
+    let app = start(IdentityConfig { device_account_limit: 1, ..Default::default() }).await.app;
+    let (tag, user, _, codes) = user_with_recovery_codes(&app, "refused").await;
+    let sign_in = async |code: &str, beside: Option<&str>| {
+        let request = SignInRequest {
+            identifier: tag.clone(),
+            password: "correct horse battery".into(),
+            totp_code: code.to_owned(),
+            client: ClientInfo { device_id: beside.unwrap_or_default().to_owned(), ..Default::default() }.into(),
+            add_account: beside.is_some(),
+            ..Default::default()
+        };
+        match app.call::<_, AuthResponse>("tokuly.identity.v1.AuthService/SignIn", None, &request).await {
+            Ok(_) => String::new(),
+            Err(e) => e.reason,
+        }
+    };
+    let used = async || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM security_events WHERE user_id = $1 AND type = 'RECOVERY_CODE_USED'",
+        )
+        .bind(user.id)
+        .fetch_one(&app.core.db)
+        .await
+        .unwrap()
+    };
+
+    // From a blocked network.
+    let block = NewBlock {
+        target: &Target::parse(&app.ip.to_string()).unwrap(),
+        covers_sign_in: true,
+        reason: "spam",
+        from_suspension: false,
+        created_by: user.id,
+        expires_at: None,
+    };
+    let mut conn = app.core.db.acquire().await.unwrap();
+    let block = access_blocks::create_on(&mut conn, &block).await.unwrap();
+    assert_eq!(sign_in("aaaa-aaaa", None).await, "INVALID_TOTP", "the block is only told to whoever has a code");
+    assert_eq!(sign_in(&codes[0], None).await, "NETWORK_BLOCKED");
+    access_blocks::lift_on(&mut conn, block.id, None).await.unwrap();
+
+    // While the account is suspended.
+    sqlx::query("UPDATE users SET banned_at = now() WHERE id = $1").bind(user.id).execute(&mut *conn).await.unwrap();
+    assert_eq!(sign_in(&codes[0], None).await, "ACCOUNT_BANNED");
+    sqlx::query("UPDATE users SET banned_at = NULL WHERE id = $1").bind(user.id).execute(&mut *conn).await.unwrap();
+
+    // On a device that has no room for another account.
+    let device = unique("device");
+    let mut other = sign_up_request(&unique("other"));
+    other.client = ClientInfo { device_id: device.clone(), ..Default::default() }.into();
+    let _: AuthResponse = app.call("tokuly.identity.v1.AuthService/SignUp", None, &other).await.unwrap();
+    assert_eq!(sign_in(&codes[0], Some(&device)).await, "TOO_MANY_ACCOUNTS");
+
+    assert_eq!(used().await, 0);
+    assert_eq!(sign_in(&codes[0], None).await, "", "nobody got in with it so far");
+    assert_eq!(used().await, 1);
+    assert_eq!(sign_in(&codes[0], None).await, "INVALID_TOTP");
 }
 
 /// Current TOTP code for a base32 secret (RFC 6238, SHA-1, 30 s, 6 digits).
@@ -874,6 +923,12 @@ fn totp_at(secret_base32: &str, steps: i64) -> String {
 /// signed-in test user and the TOTP secret. Enabling spends the code of the
 /// previous time step, so the current one is still unused.
 async fn user_with_totp(app: &TestApp, prefix: &str) -> (String, TestUser, String) {
+    let (tag, user, secret, _) = user_with_recovery_codes(app, prefix).await;
+    (tag, user, secret)
+}
+
+/// [`user_with_totp`] with the account's recovery codes.
+async fn user_with_recovery_codes(app: &TestApp, prefix: &str) -> (String, TestUser, String, Vec<String>) {
     let tag = unique(prefix);
     let auth: AuthResponse =
         app.call("tokuly.identity.v1.AuthService/SignUp", None, &sign_up_request(&tag)).await.unwrap();
@@ -883,7 +938,7 @@ async fn user_with_totp(app: &TestApp, prefix: &str) -> (String, TestUser, Strin
         .call("tokuly.identity.v1.AccountService/BeginTotpSetup", Some(&user), &BeginTotpSetupRequest::default())
         .await
         .unwrap();
-    let _: EnableTotpResponse = app
+    let enabled: EnableTotpResponse = app
         .call(
             "tokuly.identity.v1.AccountService/EnableTotp",
             Some(&user),
@@ -895,7 +950,7 @@ async fn user_with_totp(app: &TestApp, prefix: &str) -> (String, TestUser, Strin
         )
         .await
         .unwrap();
-    (tag, user, setup.secret)
+    (tag, user, setup.secret, enabled.recovery_codes)
 }
 
 async fn sign_in_with_code(

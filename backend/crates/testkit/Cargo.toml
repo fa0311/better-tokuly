@@ -28,6 +28,7 @@ result_large_err = "allow"
 tokuly-core.workspace = true
 tokuly-proto = { workspace = true, features = ["common", "realtime"] }
 tokuly-identity.workspace = true
+tokuly-unify.workspace = true
 async-trait.workspace = true
 tokio.workspace = true
 futures.workspace = true
