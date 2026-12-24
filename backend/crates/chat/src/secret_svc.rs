@@ -42,19 +42,6 @@ impl SecretTalkService for Chat {
         .await
     }
 
-    async fn remove_device(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, RemoveDeviceRequest>,
-    ) -> ServiceResult<RemoveDeviceResponse> {
-        handle(async {
-            let auth = session(&ctx)?;
-            self.remove_device(auth.user_id, parse_id(request.device_id)?).await?;
-            ok(RemoveDeviceResponse::default())
-        })
-        .await
-    }
-
     async fn list_devices(
         &self,
         ctx: RequestContext,
@@ -105,6 +92,7 @@ impl SecretTalkService for Chat {
                         device_id: device.id.to_string(),
                         user_id: device.user_id.to_string(),
                         signature_key: device.signature_key,
+                        created_at: ts(device.created_at),
                         ..Default::default()
                     })
                     .collect(),

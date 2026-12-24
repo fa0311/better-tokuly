@@ -16,7 +16,8 @@ import { clock } from "./text";
 /** "Aoi added Ren", centred between the bubbles. A pin notice leads to the pinned message. */
 export function SystemLine({ message }: { message: chat.Message }) {
   const { me, jumpTo } = useConversationContext();
-  const text = systemText(message.system, me.id);
+  // A secret talk's own notices (a device came or went) are made on this device, in words already.
+  const text = message.system ? systemText(message.system, me.id) : message.text;
   const pinned =
     message.system?.type === chat.SystemEventType.MESSAGE_PINNED ? message.system.messageId : "";
   const pill =

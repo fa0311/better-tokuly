@@ -149,3 +149,44 @@ test("an unsent message leaves the other browser, also when it was away meanwhil
   await expect.poll(() => keptBy(theirs)).not.toContain("もうひとつの秘密");
   await theirs.context().close();
 });
+
+test("a device that joins a talk is said and listed, and its owner signs it out", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  await signInAs(page, me);
+  const theirs = await browserOf(browser, friend);
+  await openTalk(theirs, conversationId);
+  await openTalk(page, conversationId);
+  await say(page, "ふたりだけ");
+  await expect(theirs.getByText("ふたりだけ")).toBeVisible();
+
+  // Somebody else signs in as the friend and opens the talk.
+  const stranger = await browserOf(browser, friend);
+  await openTalk(stranger, conversationId);
+  await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
+  await expect(theirs.getByText("あなたの端末が増えたよ")).toBeVisible();
+
+  // The other side sees that there are two, not what they are.
+  await page.getByRole("button", { name: "端末", exact: true }).click();
+  const seen = page.getByRole("dialog");
+  await expect(seen.getByTestId("secret-device")).toHaveCount(3);
+  await expect(seen.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
+
+  await theirs.getByRole("button", { name: "端末", exact: true }).click();
+  await theirs.getByRole("dialog").getByRole("button", { name: "ログアウト" }).click();
+  await theirs.getByRole("button", { name: "ログアウトさせる" }).click();
+  await expect(theirs.getByRole("dialog").getByTestId("secret-device")).toHaveCount(2);
+  await expect(seen.getByTestId("secret-device")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Aoiの端末が外れたよ")).toBeVisible();
+
+  // The line stays after a reload.
+  await openTalk(page, conversationId);
+  await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
+  await theirs.context().close();
+  await stranger.context().close();
+});

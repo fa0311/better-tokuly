@@ -337,7 +337,6 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
     ("tokuly.chat.v1.SecretTalkService", &[
         ("StartSecretTalk", Session, SignedIn),
         ("RegisterDevice", Session, SignedIn),
-        ("RemoveDevice", Session, SignedIn),
         ("ListDevices", Session, SignedIn),
         ("UploadKeyPackages", Session, SignedIn),
         ("GetGroup", Session, SignedIn),

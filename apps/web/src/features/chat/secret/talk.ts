@@ -9,11 +9,11 @@ import { create } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
 import type { Outgoing } from "../outbox";
-import type { Plain, SyncStatus } from "./engine";
+import type { Plain, SyncStatus, TalkDevices } from "./engine";
 import { deleteSecretDatabases } from "./idb";
 import type { Payload } from "./payload";
 
-export type { Payload, Plain };
+export type { Payload, Plain, TalkDevices };
 
 export type TalkStatus = SyncStatus | "loading" | "failed";
 
@@ -21,9 +21,11 @@ interface SecretState {
   /** conversation → message id → what it said. */
   plain: Record<string, Record<string, Plain>>;
   status: Record<string, TalkStatus>;
+  /** conversation → the devices that read it. */
+  devices: Record<string, TalkDevices>;
 }
 
-export const useSecret = create<SecretState>(() => ({ plain: {}, status: {} }));
+export const useSecret = create<SecretState>(() => ({ plain: {}, status: {}, devices: {} }));
 
 const NONE: Record<string, Plain> = {};
 
@@ -32,6 +34,10 @@ export const useSecretPlain = (conversationId: string) =>
 
 export const useTalkStatus = (conversationId: string): TalkStatus | undefined =>
   useSecret((state) => state.status[conversationId]);
+
+/** The devices that read a talk; `undefined` until this browser is one of them. */
+export const useTalkDevices = (conversationId: string): TalkDevices | undefined =>
+  useSecret((state) => state.devices[conversationId]);
 
 type Runtime = typeof import("./runtime");
 let runtime: Promise<Runtime> | undefined;
@@ -89,7 +95,7 @@ export async function sendSecret(
 
 /** Signing out: every account's secret-talk keys and what they read leave this browser. */
 export async function forgetSecretTalks(): Promise<void> {
-  useSecret.setState({ plain: {}, status: {} });
+  useSecret.setState({ plain: {}, status: {}, devices: {} });
   const loaded = runtime;
   runtime = undefined;
   if (loaded) await (await loaded).shutdown().catch(() => {});

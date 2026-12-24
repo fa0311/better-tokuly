@@ -2046,10 +2046,9 @@ service SecretTalkService {
   // Errors: TOO_MANY_DEVICES (`max_devices` live devices already),
   // RATE_LIMITED.
   rpc RegisterDevice(RegisterDeviceRequest) returns (RegisterDeviceResponse);
-  // Removes one of the caller's devices (signing out removes the session's
-  // own). Removing it twice succeeds.
-  rpc RemoveDevice(RemoveDeviceRequest) returns (RemoveDeviceResponse);
-  // The caller's devices, oldest first.
+  // The caller's devices, oldest first. One is removed by signing its session
+  // out (tokuly.identity.v1.AccountService.RevokeSession): a device taken off
+  // this list alone would register again.
   rpc ListDevices(ListDevicesRequest) returns (ListDevicesResponse);
   // Publishes KeyPackages of a device, for being added to groups, and lists
   // those it has on the server (an empty request only lists them).
@@ -2121,6 +2120,8 @@ message SecretDevice {
   google.protobuf.Timestamp created_at = 2;
   // The device of the session making the request.
   bool current = 3;
+  // The session it is, as in tokuly.identity.v1.AccountService.ListSessions.
+  string session_id = 4;
 }
 
 message RegisterDeviceRequest {
@@ -2137,15 +2138,6 @@ message RegisterDeviceRequest {
 message RegisterDeviceResponse {
   SecretDevice device = 1;
 }
-
-message RemoveDeviceRequest {
-  string device_id = 1 [
-    (buf.validate.field).string.uuid = true,
-    (tokuly.common.v1.reason) = "INVALID_ID"
-  ];
-}
-
-message RemoveDeviceResponse {}
 
 message ListDevicesRequest {}
 
@@ -2194,8 +2186,12 @@ message GetGroupRequest {
 message GroupDevice {
   string device_id = 1;
   string user_id = 2;
-  // What its MLS leaf must carry.
+  // What its MLS leaf must carry. A device keeps its key for life: clients
+  // refuse another one under the same id.
   bytes signature_key = 3;
+  // When it was registered. Which session, browser or phone it is only its
+  // owner learns (SecretDevice).
+  google.protobuf.Timestamp created_at = 4;
 }
 
 message GetGroupResponse {

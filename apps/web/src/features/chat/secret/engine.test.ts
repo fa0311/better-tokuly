@@ -59,6 +59,21 @@ class FakeServer {
     this.commits.set(conversationId, (this.commits.get(conversationId) ?? []).slice(-1));
   }
 
+  /** KeyPackages in place of the ones a device published itself. */
+  replacePackages(deviceId: string, packages: Uint8Array[]): string[] {
+    if (packages.length)
+      this.keyPackages.set(
+        deviceId,
+        packages.map((data) => ({ id: this.id(), data })),
+      );
+    return packages.length ? (this.keyPackages.get(deviceId) ?? []).map((kp) => kp.id) : [];
+  }
+
+  /** The server names another key for a device than it did before. */
+  swapKey(userId: string, key: Uint8Array): void {
+    for (const device of this.devices.values()) if (device.userId === userId) device.key = key;
+  }
+
   serverMessages(conversationId: string): WireMessage[] {
     return this.messages.get(conversationId) ?? [];
   }
@@ -626,5 +641,86 @@ describe("secret talk engine", () => {
     await sync(alice);
     expect(await texts(bob)).toEqual(["read", "<before>", "welcome back", "hi"]);
     expect(await texts(alice)).toEqual(["read", "missed", "welcome back", "hi"]);
+  });
+
+  it("notes the devices that join and leave, on every device that was there", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    const changes = async (c: Client) =>
+      (await c.engine.devices(talk))?.changes.map((x) => [x.change, x.userId, x.epoch]);
+    expect(await changes(alice)).toEqual([]);
+    expect((await alice.engine.devices(talk))?.now.map((d) => d.userId)).toEqual([ALICE, BOB]);
+
+    // Somebody signs in as Bob.
+    const stranger = await client(server, BOB, "b2", talk);
+    await stranger.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    await sync(stranger);
+    expect(await changes(alice)).toEqual([["joined", BOB, 2]]);
+    expect(await changes(bob)).toEqual([["joined", BOB, 2]]);
+    expect(await changes(stranger)).toEqual([]);
+
+    // Bob signs that device out.
+    server.signOut("b2");
+    await sync(bob);
+    await sync(alice);
+    const both = [
+      ["joined", BOB, 2],
+      ["left", BOB, 3],
+    ];
+    expect(await changes(alice)).toEqual(both);
+    expect(await changes(bob)).toEqual(both);
+    expect((await alice.engine.devices(talk))?.now).toHaveLength(2);
+  });
+
+  it("notes the devices also across a group that was started over", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    await sync(alice);
+    await sync(bob);
+    // Alice signs in elsewhere while Bob's browser loses its group: Bob starts it over.
+    const phone = await client(server, ALICE, "a2", talk);
+    await phone.engine.prepare();
+    await bob.store.write([], [`group/${talk}`]);
+    expect(await sync(bob)).toBe("ready");
+    expect((await bob.engine.devices(talk))?.changes).toMatchObject([
+      { change: "joined", userId: ALICE },
+    ]);
+  });
+
+  it("refuses another key for a device it knows", async () => {
+    const server = new FakeServer();
+    const talk = server.talk(ALICE, BOB, false);
+    const alice = await client(server, ALICE, "a1", talk);
+    const bob = await client(server, BOB, "b1", talk);
+    await bob.engine.prepare();
+    // Alice learns Bob's key; then the server names another, with KeyPackages to match.
+    await sync(alice);
+    const other = await SecretEngine.create({
+      api: {
+        ...server.session(BOB, "b1"),
+        registerDevice: async (key) => {
+          server.swapKey(BOB, key);
+          const [id] = await server.session(BOB, "b1").listDevices();
+          return id as string;
+        },
+        uploadKeyPackages: async (id, packages) => server.replacePackages(id, packages),
+      },
+      store: new MemoryStore(),
+      userId: BOB,
+    });
+    await other.prepare();
+    server.accept(talk);
+    expect(await sync(alice)).toBe("ready");
+    expect((await alice.engine.devices(talk))?.now.map((d) => d.userId)).toEqual([ALICE]);
   });
 });

@@ -84,7 +84,7 @@ import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
 import { contentText } from "./preview";
-import { syncSecretTalk, useSecretPlain, useTalkStatus } from "./secret/talk";
+import { syncSecretTalk, useSecretPlain, useTalkDevices, useTalkStatus } from "./secret/talk";
 import { showSecret } from "./secret/view";
 
 /** Whether the page is on screen (and not a background tab). */
@@ -244,6 +244,7 @@ function OpenConversation({
   const secret = isSecret(conversation);
   const secretPlain = useSecretPlain(conversationId);
   const talkStatus = useTalkStatus(conversationId);
+  const talkDevices = useTalkDevices(conversationId);
   const memberIds = conversation.members.map((member) => member.id).join(",");
   useEffect(() => {
     if (secret && accepted) syncSecretTalk(conversationId, memberIds.split(","), me.id);
@@ -441,7 +442,14 @@ function OpenConversation({
           unreadable: t("secret.unreadable"),
           before: t("secret.before"),
           decrypting: t("secret.decrypting"),
+          device: (change, person) =>
+            person?.id === me.id
+              ? t(`secret.devices.${change}You`)
+              : t(`secret.devices.${change}`, { name: nameOf({ user: person }) }),
         },
+        devices: talkDevices,
+        hasOlder: loaded?.hasOlder ?? false,
+        hasNewer,
         origins: [window.location.origin],
       })
     : messages;

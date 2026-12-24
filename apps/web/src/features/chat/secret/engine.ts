@@ -147,6 +147,30 @@ export type Plain =
   /** `before`: sent before this device was in the group; `failed`: could not be read. */
   | { kind: "unreadable"; why: "before" | "failed" };
 
+/** A device in the group, as the group's own state names it. */
+export interface TalkDevice {
+  deviceId: string;
+  userId: string;
+}
+
+/** A device came into the group or left it, with the server's epoch it did so in. */
+export interface DeviceChange extends TalkDevice {
+  epoch: number;
+  change: "joined" | "left";
+  /** When this browser saw it. */
+  at: number;
+}
+
+/**
+ * Which devices read a talk, from the group's state (what messages are encrypted
+ * to) and not from what the server says, and what changed about them since this
+ * browser is in it.
+ */
+export interface TalkDevices {
+  now: TalkDevice[];
+  changes: DeviceChange[];
+}
+
 export type SyncStatus =
   /** The device is in the group and has read everything. */
   | "ready"
@@ -200,6 +224,7 @@ const K = {
   outgoing: (conversationId: string, clientId: string) => `out/${conversationId}/${clientId}`,
   plain: (conversationId: string, messageId = "") => `plain/${conversationId}/${messageId}`,
   key: (deviceId: string) => `keys/${deviceId}`,
+  devices: (conversationId: string) => `devices/${conversationId}`,
   /** Up to which number this device dropped what was unsent. */
   unsent: (conversationId: string) => `unsent/${conversationId}`,
 };
@@ -297,6 +322,32 @@ function leavesOf(state: mls.ClientState): Leaf[] {
 const editedBy = (plain: Plain): string | undefined =>
   plain.kind === "message" && plain.payload.t === "edit" ? plain.payload.target : undefined;
 
+/** The devices of the group once it is at `state`; the browser's own coming in is no news to its person. */
+function devicesAfter(
+  before: TalkDevices | undefined,
+  state: mls.ClientState,
+  epoch: number,
+  own: string,
+  at: number,
+): TalkDevices {
+  const now = leavesOf(state).map(({ deviceId, userId }) => ({ deviceId, userId }));
+  if (!before) return { now, changes: [] };
+  const has = (list: TalkDevice[], id: string) => list.some((device) => device.deviceId === id);
+  const joined = now.filter((d) => d.deviceId !== own && !has(before.now, d.deviceId));
+  const left = before.now.filter((d) => !has(now, d.deviceId));
+  if (!joined.length && !left.length) return { now, changes: before.changes };
+  const said = (change: DeviceChange["change"]) => (device: TalkDevice) => ({
+    ...device,
+    epoch,
+    change,
+    at,
+  });
+  return {
+    now,
+    changes: [...before.changes, ...left.map(said("left")), ...joined.map(said("joined"))],
+  };
+}
+
 const encodeState = (state: mls.ClientState) => mls.encode(mls.clientStateEncoder, state);
 
 function decodeState(bytes: Uint8Array): mls.ClientState {
@@ -324,6 +375,8 @@ export interface EngineOptions {
   now?: () => number;
   /** Told whenever what a talk's messages say changed. */
   onPlain?: (conversationId: string, puts: Array<[string, Plain]>, removed: string[]) => void;
+  /** Told whenever the devices of a talk changed. */
+  onDevices?: (conversationId: string, devices: TalkDevices) => void;
 }
 
 /** One group being read or changed, written back with `flush`. */
@@ -334,6 +387,7 @@ interface Live {
   state: mls.ClientState;
   context: mls.MlsContext;
   device: DeviceRecord;
+  devices: TalkDevices;
   known: Set<string>;
   commits: Array<{ epoch: number; commit: Uint8Array }>;
   puts: Array<[string, Plain]>;
@@ -412,6 +466,11 @@ export class SecretEngine {
     const prefix = K.plain(conversationId);
     const entries = await this.store.list<Plain>(prefix);
     return new Map(entries.map(([key, plain]) => [key.slice(prefix.length), plain]));
+  }
+
+  /** Which devices read a talk, as this device last saw it; `undefined` before it was in the group. */
+  devices(conversationId: string): Promise<TalkDevices | undefined> {
+    return this.store.get<TalkDevices>(K.devices(conversationId));
   }
 
   /** Drops what the messages said that were unsent since this device last asked, read long ago or not. */
@@ -552,13 +611,31 @@ export class SecretEngine {
 
   // ───────────── MLS context ─────────────
 
-  private async learnKeys(group: ServerGroup): Promise<void> {
-    await this.store.write(
-      group.devices.map((device) => [
-        K.key(device.deviceId),
-        { userId: device.userId, key: device.signatureKey },
-      ]),
+  /**
+   * The group as the server lists it, each device with the key and the person first learnt for
+   * it. A device keeps its key for life (a browser that makes a new one registers a new device), so
+   * another key under a known id is refused: nothing signed with it is ever added.
+   */
+  private async group(conversationId: string): Promise<ServerGroup> {
+    const group = await this.api.getGroup(conversationId);
+    const learnt = await Promise.all(
+      group.devices.map((device) => this.store.get<KnownKey>(K.key(device.deviceId))),
     );
+    const fresh = group.devices.filter((_, i) => !learnt[i]);
+    if (fresh.length)
+      await this.store.write(
+        fresh.map((device) => [
+          K.key(device.deviceId),
+          { userId: device.userId, key: device.signatureKey },
+        ]),
+      );
+    return {
+      ...group,
+      devices: group.devices.map((device, i) => {
+        const known = learnt[i];
+        return known ? { ...device, userId: known.userId, signatureKey: known.key } : device;
+      }),
+    };
   }
 
   /**
@@ -599,8 +676,7 @@ export class SecretEngine {
   ): Promise<SyncStatus> {
     members.add(this.options.userId);
     for (let attempt = 0; attempt < 5; attempt++) {
-      const group = await this.api.getGroup(conversationId);
-      await this.learnKeys(group);
+      const group = await this.group(conversationId);
       const record = await this.store.get<GroupRecord>(K.group(conversationId));
       if (!record) {
         if (await this.join(conversationId, members, device)) continue;
@@ -643,11 +719,16 @@ export class SecretEngine {
   ): Promise<Live> {
     const prefix = K.plain(conversationId);
     const known = new Set((await this.store.list(prefix)).map(([key]) => key.slice(prefix.length)));
+    const state = decodeState(record.state);
+    const devices =
+      (await this.store.get<TalkDevices>(K.devices(conversationId))) ??
+      devicesAfter(undefined, state, record.epoch, device.id, this.now());
     return {
       conversationId,
       members,
       record,
-      state: decodeState(record.state),
+      state,
+      devices,
       context: await this.context(members),
       device,
       known,
@@ -672,12 +753,55 @@ export class SecretEngine {
     if (live.dropped) deletes.push(K.group(live.conversationId));
     else
       puts.push([K.group(live.conversationId), { ...live.record, state: encodeState(live.state) }]);
+    puts.push([K.devices(live.conversationId), live.devices]);
     await this.store.write(puts, deletes);
+    this.options.onDevices?.(live.conversationId, live.devices);
     if (live.puts.length || live.removed.length)
       this.options.onPlain?.(live.conversationId, live.puts, live.removed);
     live.puts = [];
     live.removed = [];
     live.deletes = [];
+  }
+
+  /** The group entered anew (joined or started over): its state and its devices, as one write. */
+  private async enter(
+    conversationId: string,
+    device: DeviceRecord,
+    state: mls.ClientState,
+    epoch: number,
+  ): Promise<void> {
+    const devices = devicesAfter(
+      await this.devices(conversationId),
+      state,
+      epoch,
+      device.id,
+      this.now(),
+    );
+    const record: GroupRecord = {
+      state: encodeState(state),
+      epoch,
+      joined: epoch,
+      members: devices.now.map((d) => d.deviceId),
+    };
+    await this.store.write(
+      [
+        [K.group(conversationId), record],
+        [K.devices(conversationId), devices],
+      ],
+      [K.pending(conversationId)],
+    );
+    this.options.onDevices?.(conversationId, devices);
+  }
+
+  /** The live group is at a new state and epoch: notes which devices that added or removed. */
+  private moved(live: Live): void {
+    live.devices = devicesAfter(
+      live.devices,
+      live.state,
+      live.record.epoch,
+      live.device.id,
+      this.now(),
+    );
   }
 
   private async join(
@@ -709,13 +833,7 @@ export class SecretEngine {
         }
       }
       if (state) {
-        const record: GroupRecord = {
-          state: encodeState(state),
-          epoch: welcome.epoch,
-          joined: welcome.epoch,
-          members: leavesOf(state).map((leaf) => leaf.deviceId),
-        };
-        await this.store.write([[K.group(conversationId), record]], [K.pending(conversationId)]);
+        await this.enter(conversationId, device, state, welcome.epoch);
         joined = true;
       }
       await this.api.deleteWelcome(device.id, conversationId);
@@ -873,15 +991,7 @@ export class SecretEngine {
       if (reasonOf(error) === "STALE_EPOCH") return undefined;
       throw error;
     }
-    if (fresh) {
-      const record: GroupRecord = {
-        state: encodeState(result.newState),
-        epoch: next,
-        joined: next,
-        members: memberIds,
-      };
-      await this.store.write([[K.group(conversationId), record]], [K.pending(conversationId)]);
-    }
+    if (fresh) await this.enter(conversationId, device, result.newState, next);
     return { state: result.newState, epoch: next, members: memberIds };
   }
 
@@ -913,6 +1023,7 @@ export class SecretEngine {
     live.state = done.state;
     live.record.epoch = done.epoch;
     live.record.members = done.members;
+    this.moved(live);
     live.deletes.push(K.pending(live.conversationId));
     await this.flush(live);
     return "done";
@@ -1063,6 +1174,7 @@ export class SecretEngine {
       }
     }
     live.record.epoch += 1;
+    this.moved(live);
     return "applied";
   }
 
