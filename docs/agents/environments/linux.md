@@ -102,8 +102,8 @@ Copy this section into each delegate's brief.
   pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
   after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
   of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed).
-  After a change of the lockfile it also restarts the shared Metro, whose bundle would otherwise hold a
-  package twice. Do not `git pull` or switch
+  After a change of the lockfile it also restarts the shared Metro and the shared web, which would otherwise
+  hold a package twice (two Reacts: every page of the web is a 500). Do not `git pull` or switch
   branches in the main checkout by hand while a flow runs; a long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
 - An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
@@ -281,11 +281,12 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   cd apps/mobile && eval "$(../../tools/agent/android.sh env)"
   EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 pnpm exec expo prebuild --platform android
   (cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64)
-  cp android/app/build/outputs/apk/debug/app-debug.apk $TOKULY_DEV_HOME/android/builds/tokuly-debug-$(git rev-parse --short=8 HEAD).apk
+  cp android/app/build/outputs/apk/debug/app-debug.apk $TOKULY_DEV_HOME/android/builds/new.apk
+  mv $TOKULY_DEV_HOME/android/builds/{new,tokuly-debug-$(git rev-parse --short=8 HEAD)}.apk   # whole at once: `use` installs it
   ```
 
   Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time;
-  an emulator is not needed to build, only to install. Delete the older `tokuly-debug-*.apk` after.
+  an emulator is not needed to build, only to install, which the next `android.sh use` on each emulator does by itself. Delete the older `tokuly-debug-*.apk` after.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once, then `$TOKULY_DEV_HOME/vm/start-vm.sh` and
   `ssh-vm.sh '<command>'`.
 - **GPU** (RTX 3080 Ti, 12 GB, shared with the production server and the development API's models): headless Chrome
@@ -304,5 +305,5 @@ makes the missing virtual devices.
 
 Each emulator has its own virtual device, app and data. `android.sh use` takes one that runs and is free, starts another
 when there is none, forwards the shared servers' ports (and no others) to one that another checkout used before, and
-installs the newest debug build where the app is missing. When all are in use, commands wait in line. One Metro serves
+installs the newest shared debug build where the app is missing, older, or another checkout's own build. When all are in use, commands wait in line. One Metro serves
 all of them.

@@ -109,8 +109,11 @@ started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 record_pid() { echo $! >"$RUN/$1.pid"; started_at $! >"$RUN/$1.start"; if [ -w "/proc/$!/oom_score_adj" ]; then echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$!/oom_score_adj" 2>/dev/null || true; fi; }
 # Stops what this script started under <name>, only if the PID in the file still is that process
 # (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
+# `detached` made it the leader of a process group, and the whole group is stopped: a server started
+# through `pnpm exec` is a child or grandchild, and not every pnpm passes the signal on. Returns when
+# the group is gone, so that the next server finds the port free.
 stop_one() {
-  local pid started
+  local pid started group
   [ -f "$RUN/$1.pid" ] || return 0
   pid=$(cat "$RUN/$1.pid"); started=$(cat "$RUN/$1.start" 2>/dev/null || true)
   if kill -0 "$pid" 2>/dev/null; then
@@ -118,7 +121,14 @@ stop_one() {
       echo "$(date '+%F %T') dev.sh stop $1: pid $pid is $(ps -o args= -p "$pid" | cut -c1-100), not what was started: left alone" >>"$LOGS/kills.log"
     else
       echo "$(date '+%F %T') dev.sh stop $1: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
-      kill "$pid" 2>/dev/null || true
+      group=$pid
+      [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] && group=-$pid
+      kill -- "$group" 2>/dev/null || true
+      for _ in $(seq 75); do kill -0 -- "$group" 2>/dev/null || break; sleep 0.2; done
+      if kill -0 -- "$group" 2>/dev/null; then
+        echo "$(date '+%F %T') dev.sh stop $1: pid $pid did not end in 15 seconds: killed" >>"$LOGS/kills.log"
+        kill -KILL -- "$group" 2>/dev/null || true
+      fi
     fi
   fi
   rm -f "$RUN/$1.pid" "$RUN/$1.start"
@@ -186,7 +196,12 @@ case "${1:-}" in
     cd "$REPO/apps/web"; browser_addresses 58081
     TOKULY_DEV_API_URL=http://127.0.0.1:58081 TOKULY_DEV_TILES_URL=http://127.0.0.1:58090 \
       TOKULY_DEV_MEDIA_URL=$MEDIA_URL \
-      "$DETACHED" pnpm exec vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web ;;
+      "$DETACHED" pnpm exec vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 >"$LOGS/web.log" 2>&1 & record_pid web
+    for _ in $(seq 60); do
+      grep -q 'ready in' "$LOGS/web.log" 2>/dev/null && break
+      kill -0 "$(cat "$RUN/web.pid")" 2>/dev/null || { echo "the shared web did not start: $LOGS/web.log" >&2; exit 1; }
+      sleep 1
+    done ;;
   metro)
     # Metro for the debug build of the app (an Android dev client, android/builds/tokuly-debug-*.apk) on :58085:
     # the app loads its JavaScript from here, over `adb reverse tcp:58085`. It serves the checkout this

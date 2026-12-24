@@ -7,8 +7,9 @@
 #                               when all are in use the first to become free. Starts it if it is stopped.
 #                               Everything the command needs happens inside it: the next `use` may get
 #                               another emulator. One that somebody else used before comes with the shared
-#                               servers' ports forwarded and no others, one without the app gets the newest
-#                               debug build.
+#                               servers' ports forwarded and no others, and with the newest shared debug build
+#                               of the app. A build this checkout installed itself stays for its next `use` of
+#                               the same emulator, until a newer shared one is made.
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
 #                               smallest screen the app is laid out for), in the place of an emulator that
 #                               is stopped, or else of one that makes way and comes back after. The app and
@@ -58,6 +59,7 @@ for fd in "/proc/$$/fd"/*; do # none on macOS, where only the variable tells
   [ -e "$fd" ] && [ "$(readlink -f "$fd" 2>/dev/null)" = "$(readlink -f "$(emulator_lock 1)")" ] && export TOKULY_EMULATOR_LOCK=held
 done
 held() { [ "${TOKULY_EMULATOR_LOCK:-}" = held ]; }
+NESTED=false; held && NESTED=true
 # The checkout that holds emulator <n>, or held it last.
 last_holder() {
   local line
@@ -231,19 +233,38 @@ stop_when_idle() {
     halt
   done
 }
-# What `use` promises of an emulator, when somebody else had it before or it has just booted: the
-# ports of the shared servers forwarded (tools/dev/infra.sh, machine/dev.sh) and no others, and the app.
+# What `use` promises of an emulator: the ports of the shared servers (tools/dev/infra.sh,
+# machine/dev.sh) forwarded and no others, when somebody else had it before or it has just booted, and
+# the app. A `use` inside another changes nothing: the app may be in the middle of a flow.
 prepare() {
-  local port apk
-  [ "$PREVIOUS" = "$ME" ] && [ -n "$(adb reverse --list 2>/dev/null)" ] && return
-  # shellcheck disable=SC1091
-  [ -f "$D/ports.env" ] && . "$D/ports.env"
-  adb reverse --remove-all
-  for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 9996 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
-  [ -z "$(adb shell pm path app.tokuly.mobile)" ] || return 0
+  local port
+  $NESTED && return
+  if [ "$PREVIOUS" != "$ME" ] || [ -z "$(adb reverse --list 2>/dev/null)" ]; then
+    # shellcheck disable=SC1091
+    [ -f "$D/ports.env" ] && . "$D/ports.env"
+    adb reverse --remove-all
+    for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 9996 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
+  fi
+  install_newest
+}
+# Installs the newest shared debug build unless the emulator has it: the app's native code has to be at
+# least as new as the JavaScript Metro serves. What this checkout installed itself since that build was
+# made stays; what somebody else left does not.
+install_newest() {
+  local apk path
   # shellcheck disable=SC2012 # names of our own
   apk=$(ls -t "$A"/builds/tokuly-debug-*.apk 2>/dev/null | head -1)
-  [ -z "$apk" ] || { echo "$ANDROID_SERIAL has no app: installing ${apk##*/}" >&2; adb install -r "$apk" >/dev/null; }
+  [ -n "$apk" ] || return 0
+  path=$(adb shell pm path app.tokuly.mobile 2>/dev/null | tr -d '\r' | sed -n '1s/^package://p') || true
+  if [ -n "$path" ]; then
+    if [ "$PREVIOUS" = "$ME" ]; then
+      [ "$(adb shell stat -c %Y "$path" | tr -d '\r')" -lt "$(stat -c %Y "$apk" 2>/dev/null || stat -f %m "$apk")" ] || return 0
+    fi
+    [ "$(adb shell "cksum <$path" | tr -d '\r' | cut -d' ' -f1,2)" != "$(cksum <"$apk" | cut -d' ' -f1,2)" ] || return 0
+  fi
+  echo "$ANDROID_SERIAL: installing ${apk##*/} over ${path:-no app}" >&2
+  # One signed with another key, a release build, has to go first.
+  adb install -r -d "$apk" >/dev/null 2>&1 || { adb uninstall app.tokuly.mobile >/dev/null 2>&1 || true; adb install "$apk" >/dev/null; }
 }
 # Maestro's `addMedia` copies a fixture into shared storage on every run and never takes it back;
 # with about 32 copies of one name, MediaProvider cannot make up another and `addMedia` fails.
@@ -309,6 +330,7 @@ case "${1:-status}" in
     was_running=false; running && was_running=true
     trap 'halt; if $was_running; then boot "$AVD"; fi' EXIT
     halt; boot "$avd"
+    PREVIOUS= # of the emulator that made way: who used this phone last is not known
     clean_media
     prepare
     "$@" 7>&- ;;
