@@ -72,7 +72,8 @@ coming back on a redelivery.
 - **Home feed** mixes typed cards of friends' notes, stories, lives, videos
   and more. Entries without a card type appear in logs and the friends' feed
   but not here. Entries of one person and kind close together collapse into
-  one card.
+  one card. It is for clients of the public API: Tokuly's own apps show notes on
+  ノート and the rest in ログ and on the map.
 - **Recaps** (monthly and yearly) are computed on demand and cached; deleting
   or clearing entries invalidates them at once, names and blocked people are
   resolved on every request.

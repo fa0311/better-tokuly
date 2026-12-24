@@ -8,7 +8,7 @@ import { notThere } from "#/lib/errors";
 import { useAntenna } from "./data";
 import { Timeline } from "./timeline";
 
-/** What one of the viewer's antennas collected. It is set up on the web. */
+/** What one of the viewer's antennas collected. It is changed on the web. */
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
   const { t } = useTranslation("notelists");
   const antenna = useAntenna(antennaId);

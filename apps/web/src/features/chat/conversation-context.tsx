@@ -35,6 +35,8 @@ export interface ConversationContextValue {
   showReceipts(message: chat.Message): void;
   /** Opens the camera to answer a POV request. */
   answerPov(requestId: string): void;
+  /** The reactions one tap away on every message, from the viewer's deck; every other one is in the picker. */
+  quickReactions: readonly string[];
   /** Opens the full emoji picker to react to a message. */
   pickReaction(message: chat.Message): void;
 }

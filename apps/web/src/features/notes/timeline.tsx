@@ -2,7 +2,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useElementScrollRestoration } from "@tanstack/react-router";
 import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import type { notes } from "@tokuly/api";
-import { entryKey, lookForNewEntries, notesKeys, type TimelineSource } from "@tokuly/core/notes";
+import {
+  entryKey,
+  lookForNewEntries,
+  notesKeys,
+  ownNoteOnTop,
+  type TimelineSource,
+} from "@tokuly/core/notes";
 import { ArrowUp } from "lucide-react";
 import {
   type ReactNode,
@@ -20,6 +26,7 @@ import { Skeleton } from "#/components/ui/page";
 import { useScroller } from "#/components/ui/scroller";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { freshPage, useDeletedNotes, useTimeline } from "./api";
 import { NoteCard } from "./note-card";
 import { RemoteNoteCard } from "./remote-note-card";
@@ -193,6 +200,15 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
     if (!id || seen.has(id) || deleted.has(id) || pinnedIds.has(id)) return false;
     seen.add(id);
     return true;
+  });
+
+  // The viewer's own new note goes on top, which may be far above where they are reading: show it.
+  const myId = useMe()?.user?.id;
+  const drawn = useRef<string[] | undefined>(undefined);
+  useEffect(() => {
+    if (!loaded) return;
+    if (ownNoteOnTop(drawn.current, entries, myId)) scroller?.scrollTo({ top: 0 });
+    drawn.current = entries.map(entryKey);
   });
 
   if (query.isPending) return <TimelineSkeleton />;

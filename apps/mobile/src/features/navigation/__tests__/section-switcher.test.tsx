@@ -22,14 +22,12 @@ test("a pushed sub-page gets its section's switcher, other screens do not", asyn
   });
 });
 
-test("moving between sub-pages replaces the page; a tab is gone back to; the rest opens on the web", async () => {
+test("moving between sub-pages replaces the page; a tab is gone back to", async () => {
   await render(<SectionSwitcher parent="notes" path="/notes/lists" />);
   await fireEvent.press(screen.getByTestId("section-drafts"));
   expect(router.replace).toHaveBeenLastCalledWith("/notes/drafts");
   await fireEvent.press(screen.getByTestId("section-timeline"));
   expect(router.navigate).toHaveBeenLastCalledWith("/notes");
   await fireEvent.press(screen.getByTestId("section-antennas"));
-  expect(router.push).toHaveBeenLastCalledWith(
-    `/web?path=${encodeURIComponent("/notes/antennas")}`,
-  );
+  expect(router.replace).toHaveBeenLastCalledWith("/notes/antennas");
 });

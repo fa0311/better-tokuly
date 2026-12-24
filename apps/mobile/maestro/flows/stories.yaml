@@ -1,5 +1,5 @@
 appId: app.tokuly.mobile
-name: Post a story from the library, then watch it as a friend and react
+name: Post a story from the library, then watch it as a friend, answer and react
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -16,7 +16,7 @@ env:
       PASSWORD: ${PASSWORD}
 
 # The friend leaves a story from the library.
-- tapOn: { id: "tab-chats" }
+- tapOn: { id: "tab-notes" }
 - tapOn: { id: "story-add" }
 - tapOn: { id: "story-pick" }
 - runFlow: ../subflows/add-from-library.yaml
@@ -27,7 +27,7 @@ env:
 - inputText: "maestro day"
 - hideKeyboard
 - tapOn: { id: "story-post" }
-# It goes up in the background; the chat tab shows how it is doing.
+# It goes up in the background; the notes tab shows how it is doing.
 - extendedWaitUntil:
     visible: "(記憶をのこしたよ！|Story posted!)"
     timeout: 90000
@@ -43,7 +43,7 @@ env:
     env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
-- tapOn: { id: "tab-chats" }
+- tapOn: { id: "tab-notes" }
 - extendedWaitUntil:
     visible: { id: "${'story-unseen-' + output.friend}" }
     timeout: 20000
@@ -58,6 +58,18 @@ env:
 - tapOn:
     id: "react-👍"
     waitToSettleTimeoutMs: 500
+# While an answer is written the story waits; it goes out as a message to the friend.
+- tapOn:
+    id: "story-reply-input"
+    waitToSettleTimeoutMs: 500
+- inputText: "nice"
+# The story goes on once it is sent, so waiting for the screen to settle would outlast the toast.
+- tapOn:
+    id: "story-reply-send"
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "(チャットで送ったよ！|Sent in chat!)"
+    timeout: 15000
 # Watched: the viewer is gone, and the ring is no longer the unseen one.
 - extendedWaitUntil:
     notVisible: { id: "story-viewer" }

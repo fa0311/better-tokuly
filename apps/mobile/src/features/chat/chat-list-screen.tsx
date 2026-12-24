@@ -21,10 +21,8 @@ import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
-import { PostsPill } from "#/features/media/posts-pill";
 import { FreeRow } from "#/features/plans/free/strip";
 import { useMe } from "#/features/session/store";
-import { StoryTray } from "#/features/stories/tray";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
@@ -106,7 +104,6 @@ export function ChatListScreen() {
         {(page) => (
           <View className="flex-1">
             <ConversationList filter={page} query={query.trim()} />
-            {page === "inbox" && <PostsPill kind="story" />}
           </View>
         )}
       </TabPages>
@@ -203,15 +200,8 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         keyboardShouldPersistTaps="handled"
-        // They scroll away with the list, and make room for what a search finds.
-        ListHeaderComponent={
-          filter === "inbox" && !query ? (
-            <View>
-              <StoryTray />
-              <FreeRow />
-            </View>
-          ) : null
-        }
+        // It scrolls away with the list, and makes room for what a search finds.
+        ListHeaderComponent={filter === "inbox" && !query ? <FreeRow /> : null}
         ListFooterComponent={
           query ? (
             <ListSearchFooter search={search} empty={items.length === 0} />

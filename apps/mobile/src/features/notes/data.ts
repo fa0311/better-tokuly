@@ -149,13 +149,6 @@ export function useDraft(draftId: string | undefined) {
   });
 }
 
-/** The viewer's own lists and the ones they follow: timelines to read. */
-export function useReadableLists() {
-  const mine = useQuery(listQueries.of(listClient));
-  const followed = useInfiniteQuery(listQueries.followed(listClient));
-  return { mine, followed };
-}
-
 export const useList = (listId: string) => useQuery(listQueries.list(listClient, listId));
 
 export function useAntennas() {

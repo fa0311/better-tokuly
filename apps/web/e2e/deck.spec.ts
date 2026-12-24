@@ -76,7 +76,7 @@ test.describe("on a wide screen", () => {
 
     // A first deck: home, notifications and mentions.
     await expect(page.getByRole("heading", { level: 1, name: "デッキ" })).toBeVisible();
-    await expect.poll(() => columnNames(page)).toEqual(["ホーム", "お知らせ", "メンション"]);
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち", "お知らせ", "メンション"]);
 
     // The columns are the app's own views: a friend's mention arrives in both, live.
     await rpc(
@@ -101,7 +101,7 @@ test.describe("on a wide screen", () => {
     await page.keyboard.press("Enter");
     await expect
       .poll(() => columnNames(page))
-      .toEqual(["ホーム", "お知らせ", "メンション", "みんなのノート"]);
+      .toEqual(["ともだち", "お知らせ", "メンション", "みんなのノート"]);
     await expect(column(page, "みんなのノート")).toBeFocused();
     await expect(palette).toHaveCount(0);
 
@@ -115,20 +115,20 @@ test.describe("on a wide screen", () => {
 
     // Moving between columns and moving them, with the keys only.
     await page.keyboard.press("1");
-    await expect(column(page, "ホーム")).toBeFocused();
+    await expect(column(page, "ともだち")).toBeFocused();
     await page.keyboard.press("]");
     await expect(column(page, "お知らせ")).toBeFocused();
     await page.keyboard.press("}");
     await expect
       .poll(() => columnNames(page))
-      .toEqual(["ホーム", "メンション", "お知らせ", "みんなのノート", "#decktest"]);
+      .toEqual(["ともだち", "メンション", "お知らせ", "みんなのノート", "#decktest"]);
     await expect(column(page, "お知らせ")).toBeFocused();
     // The grip moves its column with the arrow keys too.
     await column(page, "#decktest").getByRole("button", { name: "#decktestを移動" }).focus();
     await page.keyboard.press("ArrowLeft");
     await expect
       .poll(() => columnNames(page))
-      .toEqual(["ホーム", "メンション", "お知らせ", "#decktest", "みんなのノート"]);
+      .toEqual(["ともだち", "メンション", "お知らせ", "#decktest", "みんなのノート"]);
 
     // Wider by keyboard, on the edge between columns.
     const edge = page.getByRole("separator", { name: "メンションの幅" });
@@ -156,7 +156,7 @@ test.describe("on a wide screen", () => {
     await page.keyboard.press("5");
     await page.keyboard.press("m");
     await page.getByRole("menuitem", { name: "列をはずす" }).click();
-    const left = ["ホーム", "メンション", "お知らせ", "#decktest"];
+    const left = ["ともだち", "メンション", "お知らせ", "#decktest"];
     await expect.poll(() => columnNames(page)).toEqual(left);
     await expect.poll(() => held !== undefined).toBe(true);
     holding = false;
@@ -221,7 +221,7 @@ test.describe("on a wide screen", () => {
     await expect(back).toBeVisible();
     await expect(mentions).toBeFocused();
     await expect(page).toHaveURL(/\/deck$/);
-    await expect.poll(() => columnNames(page)).toEqual(["メンション", "ホーム"]);
+    await expect.poll(() => columnNames(page)).toEqual(["メンション", "ともだち"]);
 
     // A link inside it (the author) opens there too, on top.
     // (The timeline stays laid out under it, hidden, so only the visible link counts.)

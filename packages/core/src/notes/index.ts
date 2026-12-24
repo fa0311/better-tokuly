@@ -7,6 +7,7 @@
  * Rendering (the server's rich text), the composer, the batching of single
  * notes and of views, and what is kept on a device stay in each app.
  */
+export { ANTENNA_SOURCES, ANTENNAS_MAX, antennaSourceKey, antennaWords } from "./antennas";
 export {
   AUDIENCE_OPTIONS,
   type Audience,
@@ -90,6 +91,9 @@ export {
   entryKey,
   loadTimelinePage,
   lookForNewEntries,
+  NOTES_TABS,
+  type NotesTab,
+  ownNoteOnTop,
   PAGE_SIZE,
   type TimelineClients,
   type TimelineData,

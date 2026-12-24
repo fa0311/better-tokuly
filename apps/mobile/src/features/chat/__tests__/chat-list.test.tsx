@@ -20,9 +20,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useNavigation: () => ({ setOptions: jest.fn() }),
 }));
-jest.mock("#/features/stories/tray", () => ({ StoryTray: () => null }));
 jest.mock("#/features/plans/free/strip", () => ({ FreeRow: () => null }));
-jest.mock("#/features/media/posts-pill", () => ({ PostsPill: () => null }));
 
 jest.mock("../data", () => ({
   ...jest.requireActual<object>("../data"),
