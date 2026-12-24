@@ -1,4 +1,4 @@
-//! Migration 0624: devices keep their keys, and KeyPackages from before get the end their leaf carries. A module of
+//! Migration 0626: devices keep their keys, and KeyPackages from before get the end their leaf carries. A module of
 //! its own: the migration changes the tables of the whole database.
 use crate::common::*;
 use tokuly_chat::ChatConfig;
@@ -35,7 +35,7 @@ async fn devices_and_their_key_packages_are_carried_over() {
         .await
         .unwrap();
     }
-    sqlx::raw_sql(include_str!("../../../../migrations/0624_chat_secret_key_lifetimes.sql")).execute(db).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../migrations/0626_chat_secret_key_lifetimes.sql")).execute(db).await.unwrap();
 
     let key: (Uuid, Vec<u8>) =
         sqlx::query_as("SELECT user_id, signature_key FROM chat_mls_device_keys WHERE device_id = $1")
