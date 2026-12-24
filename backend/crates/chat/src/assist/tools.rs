@@ -9,32 +9,40 @@
 //! implements over the owning domain's read API for assistants
 //! (`tokuly_plans::Plans::plans_for_assistant`), which answers with what the
 //! asker's own screens would show them and decides nothing anew. A lookup
-//! says who each part of its answer comes from ([`Thing`]); here, in the one
-//! place every answer passes ([`Looking::answer`]), a part goes to the AI
-//! service only when everyone it comes from, the asker aside, said yes
-//! ([`Chat::ai_message_use_allowed`]).
+//! says who each part of its answer comes from ([`Thing`]) and gives all it
+//! has; here, in the one place every answer passes ([`Looking::answer`]), a
+//! part goes to the AI service only when everyone it comes from, the asker
+//! aside, said yes ([`Chat::ai_message_use_allowed`]), and only then is a
+//! long list cut ([`Fits`]).
+//!
+//! What was looked up is kept with the bot's answer ([`LookedUp`]). An
+//! earlier answer goes along with a later question only while the same lookup
+//! would still give what it gave: the same check asks ([`super::consent`]).
 //!
 //! What a tool is asked with is written by the model and what it answers was
 //! written by people: neither decides anything here. The arguments choose
 //! among what the asker may see, never whose eyes it is seen with.
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    fmt,
     sync::{Arc, Mutex, PoisonError},
 };
 
 use async_trait::async_trait;
 use buffa::Enumeration as _;
+use connectrpc::ErrorCode;
+use futures::future::BoxFuture;
 use rig_core::{
     message::ToolName,
     schemars::JsonSchema,
     tool::{DynamicTool, ToolErrorKind, ToolExecutionError, ToolOutput, args_schema, decode_args},
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 use tokuly_core::prelude::*;
 use tokuly_proto::chat::BotTool;
 
-use super::consent::MessageUse;
+use super::consent::{MessageUse, Origin};
 use crate::Chat;
 
 /// One tool of the bot: something of the asker's it can look up.
@@ -50,7 +58,9 @@ pub trait BotLookup: Send + Sync + 'static {
     /// What it gives and when to use it, for the model.
     fn description(&self) -> &'static str;
     /// Looks it up as `asker` may see it. `arguments` come from the model: whatever they hold, the
-    /// answer is something `asker` could open themselves.
+    /// answer is something `asker` could open themselves. It gives everything there is, uncut
+    /// ([`Found::fits`]), and is asked again with the same arguments to learn whether an earlier
+    /// answer may still go along. An error of the kind "invalid" is told to the model in its words.
     async fn look_up(&self, asker: Uuid, arguments: Self::Arguments) -> AppResult<Found>;
 }
 
@@ -95,8 +105,11 @@ impl<L: BotLookup> AnyLookup for L {
     }
 }
 
-/// What the model is told of a failure: no details.
+/// What the model is told of a failure: why its arguments were refused, and of anything else no details.
 fn failed(tool: &str, error: &AppError) -> ToolExecutionError {
+    if error.code == ErrorCode::InvalidArgument {
+        return ToolExecutionError::new(ToolErrorKind::InvalidArgs, error.message.clone());
+    }
     tracing::warn!(tool, %error, "the bot could not look something up");
     ToolExecutionError::new(ToolErrorKind::Other, "this could not be looked up right now")
 }
@@ -109,15 +122,60 @@ pub struct Found {
     pub things: Vec<Thing>,
     /// Facts beside the list, the asker's own ("today").
     pub beside: Map<String, Value>,
+    /// How much of the list is sent; `None`: all of it.
+    pub fits: Option<Fits>,
+    /// The lookup was asked about somebody by name. Whether they are there but did not allow AI use
+    /// is then theirs alone to tell, so the model reads the same words whatever the reason.
+    pub by_name: bool,
+}
+
+/// How much of a list is sent to the model. Applied to what may be sent, so that nobody is
+/// missing for want of room who the model would take for somebody without a yes.
+#[derive(Debug, Clone, Copy)]
+pub struct Fits {
+    /// Of each group ([`Thing::within`]).
+    pub most: usize,
+    /// Told when there is more: how to ask for the rest.
+    pub more: &'static str,
+    /// The lookup stopped reading before the end: there may be more than it found.
+    pub stopped: bool,
+}
+
+/// What the model reads after asking about somebody by name.
+const NOT_LISTED: &str = "a friend with this name who is not listed does not share this with the asker, or has not \
+allowed AI use; you cannot tell which";
+
+/// The rest of a thing ([`Thing::filled`]).
+#[derive(Debug, Clone, Default)]
+pub struct Rest {
+    pub fields: Map<String, Value>,
+    /// Which of what the thing was [`Thing::granted`] the fields are from.
+    pub from: Vec<String>,
+}
+
+/// Fields that are read only once the thing is known to be sent.
+#[derive(Clone)]
+struct Later(Arc<dyn Fn() -> BoxFuture<'static, AppResult<Option<Rest>>> + Send + Sync>);
+
+impl fmt::Debug for Later {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Later")
+    }
 }
 
 /// One thing a lookup found: fields, each group of them with the people it
 /// comes from.
 #[derive(Debug, Clone, Default)]
 pub struct Thing {
+    /// What it is known by when the same lookup is made again; nil for one of the asker's own.
+    id: Uuid,
+    group: &'static str,
     /// Whom all of it is about, when that is not the asker: left out whole without their yes.
-    about: Vec<Uuid>,
+    about: Option<Uuid>,
+    /// See [`Self::granted`].
+    granted: BTreeSet<String>,
     parts: Vec<(Vec<Uuid>, Map<String, Value>)>,
+    later: Option<Later>,
 }
 
 impl Thing {
@@ -126,9 +184,33 @@ impl Thing {
         Self::default()
     }
 
-    /// A thing about somebody else, who shows it to the asker.
+    /// A thing the asker shares with others, who hold it or wrote parts of it ([`Self::by`]).
+    pub fn shared(id: Uuid) -> Self {
+        Self { id, ..Self::default() }
+    }
+
+    /// Somebody else, as they show themselves to the asker.
     pub fn about(person: Uuid) -> Self {
-        Self { about: vec![person], parts: Vec::new() }
+        Self::of(person, person)
+    }
+
+    /// The thing `id` of `person`, who shows it to the asker.
+    pub fn of(id: Uuid, person: Uuid) -> Self {
+        Self { id, about: Some(person), ..Self::default() }
+    }
+
+    /// What whoever it is about lets the asker see of it, by name, where they can take back a part and
+    /// leave the rest (the exact position, one term of a timetable). An answer made from a part goes
+    /// along only while that part is there; one that was not there before takes nothing away.
+    pub fn granted(mut self, parts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.granted.extend(parts.into_iter().map(Into::into));
+        self
+    }
+
+    /// Puts it into a group of the list, which [`Fits::most`] counts by itself.
+    pub fn within(mut self, group: &'static str) -> Self {
+        self.group = group;
+        self
     }
 
     /// A field that repeats nobody else's words. Empty ones are left out.
@@ -149,31 +231,45 @@ impl Thing {
         self
     }
 
+    /// More fields of whom it is about, read only when the thing is sent (a list may be long, and
+    /// most of it not go). `None` from `read`: it is not shown to the asker any more.
+    pub fn filled<F>(mut self, read: impl Fn() -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = AppResult<Option<Rest>>> + Send + 'static,
+    {
+        self.later = Some(Later(Arc::new(move || Box::pin(read()))));
+        self
+    }
+
     fn people(&self) -> impl Iterator<Item = Uuid> {
         self.about.iter().chain(self.parts.iter().flat_map(|(authors, _)| authors)).copied()
     }
 
-    /// The thing as it may be sent, naming the fields held back (`withheld`), with whoever is in
-    /// it added to `shown`; `None`: none of it may be.
-    fn sent(self, allowed: &MessageUse, shown: &mut HashSet<Uuid>) -> Option<Value> {
-        if !allowed.may_send(&self.about) {
-            return None;
-        }
-        shown.extend(self.about);
+    /// The thing as it may be sent, naming the fields held back (`withheld`), with whoever else is in
+    /// it and what it is from; `None`: it is gone since it was listed. Whom it is about was asked before.
+    async fn sent(self, asker: Uuid, allowed: &MessageUse) -> AppResult<Option<(Value, ShownOf)>> {
+        let mut people: BTreeSet<Uuid> = self.about.into_iter().collect();
+        let mut granted = self.granted;
         let mut out = Map::new();
         let mut withheld: Vec<String> = Vec::new();
         for (authors, fields) in self.parts {
             if allowed.may_send(&authors) {
-                shown.extend(authors);
+                people.extend(authors);
                 out.extend(fields);
             } else {
                 withheld.extend(fields.into_iter().map(|(name, _)| name));
             }
         }
+        if let Some(Later(read)) = self.later {
+            let Some(rest) = read().await? else { return Ok(None) };
+            out.extend(rest.fields);
+            granted = rest.from.into_iter().collect();
+        }
         if !withheld.is_empty() {
             out.insert("withheld".to_owned(), withheld.into());
         }
-        Some(Value::Object(out))
+        people.remove(&asker);
+        Ok(Some((Value::Object(out), ShownOf { people, granted })))
     }
 }
 
@@ -186,19 +282,128 @@ fn says_nothing(value: &Value) -> bool {
     }
 }
 
-/// `found` as the model reads it: what may be sent of it, and whether whole things were left out
-/// (never whose or how many, as for messages).
-fn answer_of(found: Found, allowed: &MessageUse, shown: &mut HashSet<Uuid>) -> Value {
-    let Found { list, things, beside } = found;
-    let before = things.len();
-    let things: Vec<Value> = things.into_iter().filter_map(|thing| thing.sent(allowed, shown)).collect();
-    let mut answer = beside;
-    answer.insert("now".to_owned(), chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string().into());
-    if things.len() < before {
-        answer.insert("some_left_out".to_owned(), true.into());
+/// What went of one thing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct ShownOf {
+    /// The others whose words or whereabouts went with it.
+    people: BTreeSet<Uuid>,
+    /// What of it that was ([`Thing::granted`]).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    granted: BTreeSet<String>,
+}
+
+impl ShownOf {
+    fn add(&mut self, more: Self) {
+        self.people.extend(more.people);
+        self.granted.extend(more.granted);
     }
-    answer.insert(list.to_owned(), things.into());
-    Value::Object(answer)
+}
+
+/// The things in an answer that are not the asker's alone.
+type Shown = BTreeMap<Uuid, ShownOf>;
+
+/// A lookup an answer of the bot drew on, kept with the answer (`chat_bot_replies.looked_up`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LookedUp {
+    tool: String,
+    arguments: Value,
+    /// Empty: the asker's own things only.
+    shown: Shown,
+}
+
+impl LookedUp {
+    pub(crate) fn same_call(&self, other: &Self) -> bool {
+        self.tool == other.tool && self.arguments == other.arguments
+    }
+
+    /// Adds `more` to `all`, once per call.
+    pub(crate) fn merge(all: &mut Vec<Self>, more: impl IntoIterator<Item = Self>) {
+        for one in more {
+            match all.iter_mut().find(|known| known.same_call(&one)) {
+                Some(known) => {
+                    for (thing, of) in one.shown {
+                        known.shown.entry(thing).or_default().add(of);
+                    }
+                }
+                None => all.push(one),
+            }
+        }
+    }
+}
+
+/// Earlier lookups made again for the person who asks now.
+#[derive(Default)]
+pub(crate) struct LookedAgain {
+    /// The tools they allow.
+    tools: HashSet<&'static str>,
+    found: Vec<(LookedUp, Found)>,
+}
+
+impl LookedAgain {
+    /// Whether `earlier` would give now all it gave then. What only showed the asker's own things
+    /// needs no more than their leave.
+    pub(crate) fn gives(&self, earlier: &LookedUp) -> bool {
+        self.tools.contains(earlier.tool.as_str())
+            && (earlier.shown.is_empty()
+                || self.found.iter().any(|(call, found)| call.same_call(earlier) && found.still_has(&earlier.shown)))
+    }
+}
+
+impl Found {
+    /// Whether all that was `shown` is in it, with everyone who was in it and all it was from.
+    fn still_has(&self, shown: &Shown) -> bool {
+        let mut there = Shown::new();
+        for thing in &self.things {
+            let of = ShownOf { people: thing.people().collect(), granted: thing.granted.clone() };
+            there.entry(thing.id).or_default().add(of);
+        }
+        shown.iter().all(|(id, of)| {
+            there.get(id).is_some_and(|now| of.people.is_subset(&now.people) && of.granted.is_subset(&now.granted))
+        })
+    }
+
+    /// It as the model reads it: what may be sent of it, whether whole things were left out for want
+    /// of a yes (never whose or how many, as for messages), and whether there are more than fit. And
+    /// whom it shows.
+    async fn answer(self, asker: Uuid, allowed: &MessageUse) -> AppResult<(Value, Shown)> {
+        let Self { list, things, beside, fits, by_name } = self;
+        let found = things.len();
+        let mut may: Vec<Thing> = things.into_iter().filter(|thing| allowed.may_send(thing.about.as_slice())).collect();
+        let left_out = may.len() < found;
+        let mut more = false;
+        if let Some(fits) = fits {
+            let mut taken: HashMap<&str, usize> = HashMap::new();
+            let before = may.len();
+            may.retain(|thing| {
+                let taken = taken.entry(thing.group).or_default();
+                *taken += 1;
+                *taken <= fits.most
+            });
+            more = fits.stopped || may.len() < before;
+        }
+        let mut shown = Shown::new();
+        let mut sent = Vec::with_capacity(may.len());
+        for thing in may {
+            let id = thing.id;
+            let Some((value, of)) = thing.sent(asker, allowed).await? else { continue };
+            if !id.is_nil() || !of.people.is_empty() {
+                shown.entry(id).or_default().add(of);
+            }
+            sent.push(value);
+        }
+        let mut answer = beside;
+        answer.insert("now".to_owned(), chrono::Utc::now().format("%Y-%m-%d %H:%M UTC").to_string().into());
+        if by_name {
+            answer.insert("not_listed".to_owned(), NOT_LISTED.into());
+        } else if left_out {
+            answer.insert("some_left_out".to_owned(), true.into());
+        }
+        if let Some(fits) = fits.filter(|_| more) {
+            answer.insert("more_than_fit".to_owned(), fits.more.into());
+        }
+        answer.insert(list.to_owned(), sent.into());
+        Ok((Value::Object(answer), shown))
+    }
 }
 
 /// A lookup at work for one question.
@@ -207,20 +412,19 @@ struct Looking {
     lookup: Arc<dyn AnyLookup>,
     chat: Chat,
     asker: Uuid,
-    /// Whose words and things the model was shown: the answer may repeat them, so it goes along
-    /// with a later question only while they still say yes (`chat_bot_replies.source_user_ids`).
-    shown: Arc<Mutex<HashSet<Uuid>>>,
+    /// What was looked up so far, with whom the model was shown: the answer may repeat them.
+    looked_up: Arc<Mutex<Vec<LookedUp>>>,
 }
 
 impl Looking {
     async fn answer(&self, arguments: Value) -> Result<ToolOutput, ToolExecutionError> {
-        let found = self.lookup.look_up(self.asker, arguments).await?;
-        let people: Vec<Uuid> = found.things.iter().flat_map(Thing::people).collect();
-        let allowed =
-            self.chat.ai_message_use_allowed(self.asker, people).await.map_err(|e| failed(self.lookup.name(), &e))?;
-        let mut shown = HashSet::new();
-        let answer = answer_of(found, &allowed, &mut shown);
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner).extend(shown);
+        let tool = self.lookup.name();
+        let found = self.lookup.look_up(self.asker, arguments.clone()).await?;
+        let people = Origin::from(found.things.iter().flat_map(Thing::people).collect::<Vec<_>>());
+        let allowed = self.chat.ai_message_use_allowed(self.asker, [&people]).await.map_err(|e| failed(tool, &e))?;
+        let (answer, shown) = found.answer(self.asker, &allowed).await.map_err(|e| failed(tool, &e))?;
+        let looked_up = LookedUp { tool: tool.to_owned(), arguments, shown };
+        LookedUp::merge(&mut self.looked_up.lock().unwrap_or_else(PoisonError::into_inner), [looked_up]);
         Ok(ToolOutput::text(answer.to_string()))
     }
 
@@ -238,7 +442,7 @@ impl Looking {
 #[derive(Default)]
 pub(crate) struct BotTools {
     tools: Vec<DynamicTool>,
-    shown: Arc<Mutex<HashSet<Uuid>>>,
+    looked_up: Arc<Mutex<Vec<LookedUp>>>,
 }
 
 impl BotTools {
@@ -250,9 +454,12 @@ impl BotTools {
         self.tools.iter().map(|tool| tool.name().to_string()).collect()
     }
 
-    /// Everyone whose words and things the tools showed the model in this run.
-    pub(crate) fn sources(&self) -> Vec<Uuid> {
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner).iter().copied().collect()
+    /// Where the answer of this run comes from as far as the tools go.
+    pub(crate) fn origin(&self) -> Origin {
+        let looked_up = self.looked_up.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let people =
+            looked_up.iter().flat_map(|one| one.shown.values()).flat_map(|of| of.people.iter().copied()).collect();
+        Origin { people, looked_up }
     }
 }
 
@@ -299,17 +506,39 @@ impl Chat {
         Ok(())
     }
 
-    /// The tools of a run answering `asker`: those they allowed that this
-    /// server can serve.
-    pub(crate) async fn bot_tools_for(&self, asker: Uuid) -> AppResult<BotTools> {
+    /// The lookups `asker` allowed that this server can serve.
+    async fn lookups_for(&self, asker: Uuid) -> AppResult<Vec<Arc<dyn AnyLookup>>> {
         let allowed = self.bot_tools_allowed(asker).await?;
         let lookups = self.bot_lookups.read().unwrap_or_else(PoisonError::into_inner).clone();
-        let shown = Arc::default();
-        let tools = lookups
+        Ok(lookups.into_iter().filter(|lookup| allowed.contains(&lookup.leave())).collect())
+    }
+
+    /// The tools of a run answering `asker`.
+    pub(crate) async fn bot_tools_for(&self, asker: Uuid) -> AppResult<BotTools> {
+        let looked_up = Arc::default();
+        let tools = self
+            .lookups_for(asker)
+            .await?
             .into_iter()
-            .filter(|lookup| allowed.contains(&lookup.leave()))
-            .map(|lookup| Looking { lookup, chat: self.clone(), asker, shown: Arc::clone(&shown) }.tool())
+            .map(|lookup| Looking { lookup, chat: self.clone(), asker, looked_up: Arc::clone(&looked_up) }.tool())
             .collect::<AppResult<Vec<_>>>()?;
-        Ok(BotTools { tools, shown })
+        Ok(BotTools { tools, looked_up })
+    }
+
+    /// Makes `earlier` lookups again as `asker`. One that is switched off, refused or fails gives nothing.
+    pub(crate) async fn look_again(&self, asker: Uuid, earlier: Vec<LookedUp>) -> AppResult<LookedAgain> {
+        if earlier.is_empty() {
+            return Ok(LookedAgain::default());
+        }
+        let lookups = self.lookups_for(asker).await?;
+        let looking = earlier.into_iter().filter(|call| !call.shown.is_empty()).filter_map(|call| {
+            let lookup = lookups.iter().find(|lookup| lookup.name() == call.tool)?;
+            Some(async move {
+                let found = lookup.look_up(asker, call.arguments.clone()).await.ok()?;
+                Some((call, found))
+            })
+        });
+        let found = futures::future::join_all(looking).await.into_iter().flatten().collect();
+        Ok(LookedAgain { tools: lookups.iter().map(|lookup| lookup.name()).collect(), found })
     }
 }

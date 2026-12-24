@@ -8,7 +8,7 @@ use sqlx::PgConnection;
 use tokuly_core::{
     export::DataExporter,
     prelude::*,
-    subject::{SubjectInfo, SubjectResolver, SubjectWords},
+    subject::{ChatInstructions, SubjectInfo, SubjectResolver, SubjectWords},
     text::excerpt,
 };
 use tokuly_identity::Identity;
@@ -16,7 +16,7 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     Chat, access,
-    assist::consent::message_use_answers,
+    assist::{consent::message_use_answers, instructions},
     disappearing, invites,
     model::{MessageRow, removed, request},
     notices, render,
@@ -241,6 +241,10 @@ impl SubjectResolver for MessageSubjects {
             .await?;
         Ok(there.is_some())
     }
+
+    async fn chat_instructions(&self, conn: &mut PgConnection, id: Uuid) -> AppResult<Option<ChatInstructions>> {
+        instructions::with_report(conn, id).await
+    }
 }
 
 impl Chat {
@@ -358,9 +362,10 @@ impl DataExporter for ChatExporter {
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'text', text, 'updated_at', updated_at)
                  FROM chat_bot_instructions WHERE author_ids @> ARRAY[$1] ORDER BY conversation_id"
             ).await?,
-            // Which of the user's messages Tokuly Bot took up, and its answer.
+            // Which of the user's messages Tokuly Bot took up, its answer, and what it looked up for it.
             "bot_replies": section(
-                "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at)
+                "SELECT jsonb_build_object('message_id', r.message_id, 'reply_message_id', r.reply_message_id, 'at', r.created_at,
+                        'looked_up', (SELECT jsonb_agg(one - 'shown') FROM jsonb_array_elements(r.looked_up) one))
                  FROM chat_bot_replies r JOIN chat_live_messages x ON x.id = r.message_id WHERE x.sender_id = $1 ORDER BY r.message_id"
             ).await?,
             "ai_own_keys": section(

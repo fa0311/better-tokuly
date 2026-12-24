@@ -15,7 +15,7 @@ use tokuly_proto::school::{ClassStatus, DayKind};
 use tokuly_social::graph;
 
 use crate::{
-    School, local,
+    School,
     timetable::{ResolvedClass, calendar::Calendar},
 };
 
@@ -23,18 +23,31 @@ use crate::{
 pub const ASSISTANT_DAYS: i64 = 14;
 /// The most days of friends' timetables in one answer.
 pub const ASSISTANT_FRIEND_DAYS: i64 = 3;
-/// The most friends whose timetables are in one answer.
-pub const ASSISTANT_FRIENDS: i64 = 30;
+/// The most friends whose timetables are in one answer. The caller's to apply, once it knows who
+/// lets an AI service see theirs.
+pub const ASSISTANT_FRIENDS: usize = 30;
+/// How far from today a date may be, in days.
+const REACH_DAYS: i64 = 366;
 
 /// Somebody's timetable over a few days.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssistantTimetable {
     pub owner: Uuid,
+    /// The terms the days are from.
+    pub terms: Vec<Uuid>,
     /// Dates and times are in it (IANA name).
     pub time_zone: String,
     /// The owner's date at the time of asking.
     pub today: NaiveDate,
     pub days: Vec<AssistantDay>,
+}
+
+/// A friend's timetable, as far as they share it.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct SharedTimetable {
+    pub owner: Uuid,
+    /// Every term of theirs that is shared with the person: each has an audience of its own.
+    pub terms: Vec<Uuid>,
 }
 
 /// One date of a timetable.
@@ -93,37 +106,65 @@ impl Calendar {
                 }
             })
             .collect();
-        AssistantTimetable { owner: self.owner, time_zone: self.tz.name().to_owned(), today, days }
+        AssistantTimetable {
+            owner: self.owner,
+            terms: self.term_ids(),
+            time_zone: self.tz.name().to_owned(),
+            today,
+            days,
+        }
     }
 }
 
 impl School {
-    /// `user_id`'s own timetable from `from` (today) on, for at most [`ASSISTANT_DAYS`].
+    /// `user_id`'s own timetable from `from` (today) on, for at most [`ASSISTANT_DAYS`]. A date
+    /// out of reach is refused, in words an assistant can read: `DATE_OUT_OF_REACH`.
     pub async fn timetable_for_assistant(
         &self,
         user_id: Uuid,
         from: Option<NaiveDate>,
         days: i64,
     ) -> AppResult<Option<AssistantTimetable>> {
+        self.ensure_in_reach(user_id, from).await?;
         self.seen_for_assistant(user_id, user_id, from, days.clamp(1, ASSISTANT_DAYS)).await
     }
 
-    /// The timetables of friends who share theirs with `user_id`, from `from` (each one's today)
-    /// on, for at most [`ASSISTANT_FRIEND_DAYS`] and [`ASSISTANT_FRIENDS`].
-    pub async fn friend_timetables_for_assistant(
+    /// A date an assistant asks with. One far off has no classes, and no place in a calendar either.
+    async fn ensure_in_reach(&self, user_id: Uuid, from: Option<NaiveDate>) -> AppResult<()> {
+        let Some(from) = from else { return Ok(()) };
+        let today = self.today_of(user_id).await?;
+        ensure!(
+            (from - today).num_days().abs() <= REACH_DAYS,
+            invalid,
+            "DATE_OUT_OF_REACH",
+            "{from} is out of range: dates up to {REACH_DAYS} days from today ({today}) can be looked up"
+        );
+        Ok(())
+    }
+
+    /// The friends who share their current term with `user_id`, all of them, as the list of friends'
+    /// timetables has them. `from` is the date their timetables will be asked for
+    /// ([`Self::friend_timetable_for_assistant`]), refused as for one's own.
+    pub async fn timetable_friends_for_assistant(
         &self,
         user_id: Uuid,
         from: Option<NaiveDate>,
-        days: i64,
-    ) -> AppResult<Vec<AssistantTimetable>> {
+    ) -> AppResult<Vec<SharedTimetable>> {
+        self.ensure_in_reach(user_id, from).await?;
         let friends = graph::friend_ids(&self.core, user_id).await?;
-        let sharing = self.shared_current_terms(user_id, &friends, None, ASSISTANT_FRIENDS).await?;
-        let mut timetables = Vec::with_capacity(sharing.len());
-        for term in sharing {
-            let days = days.clamp(1, ASSISTANT_FRIEND_DAYS);
-            timetables.extend(self.seen_for_assistant(term.user_id, user_id, from, days).await?);
-        }
-        Ok(timetables)
+        self.shared_terms(user_id, &friends).await
+    }
+
+    /// The timetable `friend` shares with `user_id`, from `from` (the friend's today) on, for at
+    /// most [`ASSISTANT_FRIEND_DAYS`]; `None`: they share none.
+    pub async fn friend_timetable_for_assistant(
+        &self,
+        user_id: Uuid,
+        friend: Uuid,
+        from: Option<NaiveDate>,
+        days: i64,
+    ) -> AppResult<Option<AssistantTimetable>> {
+        self.seen_for_assistant(friend, user_id, from, days.clamp(1, ASSISTANT_FRIEND_DAYS)).await
     }
 
     /// `owner`'s timetable as `viewer` sees it; `None`: nothing of it.
@@ -134,10 +175,8 @@ impl School {
         from: Option<NaiveDate>,
         days: i64,
     ) -> AppResult<Option<AssistantTimetable>> {
-        let today = tokuly_core::calendar::day_of(self.now(), local::time_zone(&self.core, owner).await?);
-        // A date of the model's: one far off has no classes, and no place in a calendar either.
-        let near = |date: &NaiveDate| (*date - today).num_days().abs() <= 366;
-        let from = from.filter(near).unwrap_or(today);
+        let today = self.today_of(owner).await?;
+        let from = from.unwrap_or(today);
         let calendar = Calendar::load(&self.core, owner, viewer, from, from + Duration::days(days - 1)).await?;
         Ok(calendar.map(|calendar| calendar.for_assistant(today, from, days)))
     }

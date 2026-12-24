@@ -181,6 +181,54 @@ async fn a_reported_message_shows_its_old_versions_to_the_moderators_only() {
     assert_eq!(titles, ["メッセージ", "なんでもない"]);
 }
 
+/// What the members ask of Tokuly Bot goes with a report about a message there, to the moderators only: in the
+/// words of the moment of the report.
+#[tokio::test]
+async fn a_report_takes_the_chats_instructions_to_the_moderators_only() {
+    let (app, domains) = start().await;
+    let (taro, hanako) = (app.user("taro").await, app.user("hanako").await);
+    befriend(&app, &taro, &hanako).await;
+    let open = OpenDirectRequest { user_id: hanako.id.to_string(), ..Default::default() };
+    let opened: OpenDirectResponse =
+        app.call("tokuly.chat.v1.ConversationService/OpenDirect", Some(&taro), &open).await.unwrap();
+    let conversation_id = opened.conversation.id.clone();
+    let without = send(&app, &taro, &conversation_id, "やあ").await;
+    let filed = report(&app, &hanako, &without).await;
+    assert!(sent_to_moderators(&app, &filed.report.id).await.get("chat_instructions").is_none());
+
+    sqlx::query(
+        "INSERT INTO chat_bot_instructions (conversation_id, text, author_ids, updated_by, updated_at, revision)
+         VALUES ($1::uuid, 'はなこをからかって', ARRAY[$2], $2, now(), 1)",
+    )
+    .bind(&conversation_id)
+    .bind(taro.id)
+    .execute(&app.core.db)
+    .await
+    .unwrap();
+    let message = send(&app, &taro, &conversation_id, "ねえ").await;
+    let filed = report(&app, &hanako, &message).await;
+    let told = serde_json::to_string(&filed).unwrap();
+    assert!(!told.contains("からかって") && !told.contains("nstructions"), "{told}");
+    // Reworded after the report, and the message unsent: the case has what was reported.
+    sqlx::query("UPDATE chat_bot_instructions SET text = 'やさしくして' WHERE conversation_id = $1::uuid")
+        .bind(&conversation_id)
+        .execute(&app.core.db)
+        .await
+        .unwrap();
+    let events = app.events("engagement.report.created").await;
+    let event = events.into_iter().find(|event| event.data["report_id"] == filed.report.id.as_str()).unwrap();
+    domains.admin.handle_event(event).await.unwrap();
+    let kept: (String, Option<Uuid>) = sqlx::query_as(
+        "SELECT i.text, i.changed_by FROM moderation_case_chat_instructions i
+         JOIN moderation_cases c ON c.id = i.case_id WHERE c.subject_id = $1::uuid",
+    )
+    .bind(&message)
+    .fetch_one(&app.core.db)
+    .await
+    .unwrap();
+    assert_eq!(kept, ("はなこをからかって".to_owned(), Some(taro.id)));
+}
+
 /// Two friends in a conversation whose messages disappear after a day, and one
 /// of its messages: a long text with a photo.
 struct Disappearing {

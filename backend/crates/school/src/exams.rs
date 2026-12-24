@@ -156,7 +156,7 @@ fn subject_exists(error: sqlx::Error) -> AppError {
 }
 
 impl School {
-    async fn today_of(&self, user_id: Uuid) -> AppResult<NaiveDate> {
+    pub(crate) async fn today_of(&self, user_id: Uuid) -> AppResult<NaiveDate> {
         Ok(calendar::day_of(self.now(), local::time_zone(&self.core, user_id).await?))
     }
 

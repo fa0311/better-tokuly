@@ -47,6 +47,14 @@ pub(crate) const COLUMNS: &str = "t.id, t.user_id, t.name, t.start_date, t.end_d
      t.observe_public_holidays, t.audience, t.copied_from_user_id, t.created_at, t.updated_at, \
      (SELECT count(*) FROM school_entries e WHERE e.term_id = t.id) AS entry_count";
 
+/// SQL: the term `t`, of a friend of `viewer`, is shared with them.
+pub(crate) fn shared_with(viewer: &str) -> String {
+    format!(
+        "(t.audience = {AUDIENCE_FRIENDS}
+          OR (t.audience = {AUDIENCE_CHOSEN} AND EXISTS (SELECT 1 FROM school_term_shares s WHERE s.term_id = t.id AND s.user_id = {viewer})))"
+    )
+}
+
 impl TermRow {
     pub fn info(&self) -> TermInfo {
         TermInfo {
@@ -117,10 +125,10 @@ pub(crate) async fn visible_to(core: &Core, owner: Uuid, viewer: Uuid) -> AppRes
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM school_terms t
          WHERE t.user_id = $1
-           AND (t.audience = {AUDIENCE_FRIENDS}
-                OR (t.audience = {AUDIENCE_CHOSEN} AND EXISTS (SELECT 1 FROM school_term_shares s WHERE s.term_id = t.id AND s.user_id = $2)))
+           AND {}
            AND {}
          ORDER BY t.start_date DESC, t.id DESC",
+        shared_with("$2"),
         crate::account_is_active("t.user_id")
     )))
     .bind(owner)

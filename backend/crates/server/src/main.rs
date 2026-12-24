@@ -36,6 +36,8 @@ use tokuly_core::{
 mod api_version;
 mod app;
 mod bot_lookups;
+#[cfg(test)]
+mod bot_reads;
 mod bridges;
 #[cfg(test)]
 mod copied_addresses;

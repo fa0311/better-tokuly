@@ -167,6 +167,7 @@ impl Engagement {
         let holder = report_holder(report.id);
         self.core.subjects.lock_for_report(&mut tx, key.subject_type(), key.id).await?;
         assets::keep_shown_by(&mut tx, key.subject_type(), key.id, &holder).await?;
+        let chat_instructions = self.core.subjects.chat_instructions(&mut tx, key.subject_type(), key.id).await?;
         let event = ReportCreated {
             report_id: report.id,
             reporter_id,
@@ -178,6 +179,7 @@ impl Engagement {
             subject_title: shown_title.to_owned(),
             subject_path: subject.info.path.clone(),
             reported_content: subject.info.title.clone(),
+            chat_instructions,
             forward_to_remote,
         };
         events::emit(&mut *tx, REPORT_CREATED, Key::of("report", report.id), Some(reporter_id), &event).await?;

@@ -270,6 +270,13 @@ export default {
       firstReported: "First report",
       opened: "Opened",
     },
+    chatInstructions: {
+      title: "What the chat asked of Tokuly Bot",
+      hint: "From the latest report. The bot's answer may come from this. Neither who reported nor the chat's members are told that you see it.",
+      changedBy: "Last changed by",
+      gone: "The account is gone",
+      changedAt: "Last changed",
+    },
     uploads: {
       untitled: "Picture or video to review",
       title: "Pictures and videos ({{count}})",

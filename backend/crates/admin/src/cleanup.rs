@@ -13,7 +13,7 @@ use tokuly_core::{
 };
 use tokuly_proto::common::SubjectType;
 
-use crate::{Admin, appeals::outcome_name, events::UserRef};
+use crate::{Admin, appeals::outcome_name, chat_instructions, events::UserRef};
 
 impl Admin {
     /// Removes a deleted account's personal data from the admin tables.
@@ -27,6 +27,9 @@ impl Admin {
             .bind(user_id)
             .execute(&mut *tx)
             .await?;
+
+        // What a chat asked of the AI account goes with the content of the case, and with each of its authors.
+        chat_instructions::forget_user(&mut tx, user_id).await?;
 
         // Cases about the user's content or the account itself. The owning
         // domains delete the content, so open cases have nothing left to act on.

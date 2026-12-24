@@ -18,9 +18,15 @@ pub const MIGRATIONS: &[&str] = &[
 /// Every domain with the default settings (and what the shell sets), behind
 /// the calls of [`TestApp`].
 pub async fn every_domain() -> (TestApp, Domains) {
+    every_domain_with(|_| {}).await
+}
+
+/// [`every_domain`] with changed settings.
+pub async fn every_domain_with(change: impl FnOnce(&mut DomainConfigs)) -> (TestApp, Domains) {
     let mut slot = None;
     let app = TestApp::start(MIGRATIONS, |core, _, _| {
-        let cfg = Settings::try_parse_from(["tokuly"]).expect("default settings").domains;
+        let mut cfg = Settings::try_parse_from(["tokuly"]).expect("default settings").domains;
+        change(&mut cfg);
         let domains = Domains::new(core.clone(), cfg).expect("domains");
         let router = domains.connect_router();
         slot = Some(domains);

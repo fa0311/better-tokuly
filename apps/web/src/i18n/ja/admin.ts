@@ -269,6 +269,13 @@ export default {
       firstReported: "最初の通報",
       opened: "見つかった日時",
     },
+    chatInstructions: {
+      title: "このトークの Tokuly Bot への指示",
+      hint: "いちばん新しい通報のときのもの。Bot の返事はこれが原因かもしれないよ。ここに出ていることは、通報した人にもトークのメンバーにも伝わらないよ",
+      changedBy: "最後に変えた人",
+      gone: "退会したアカウント",
+      changedAt: "最後に変えた日時",
+    },
     uploads: {
       untitled: "画像・動画の確認",
       title: "画像・動画（{{count}}件）",

@@ -66,6 +66,11 @@ impl Calendar {
         Self::load(core, owner, viewer, today - Duration::days(1), today + Duration::days(LOOKAHEAD_DAYS + 1)).await
     }
 
+    /// The terms that touch the loaded range.
+    pub fn term_ids(&self) -> Vec<Uuid> {
+        self.terms.iter().map(|term| term.info.id).collect()
+    }
+
     pub fn today(&self, at: Time) -> NaiveDate {
         calendar::day_of(at, self.tz)
     }

@@ -6,7 +6,7 @@
 //! number and `subject_id` the subject's UUID.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use tokuly_core::outbound::Localized;
+use tokuly_core::{outbound::Localized, subject::ChatInstructions};
 use uuid::Uuid;
 
 // ── emitted ──
@@ -68,6 +68,10 @@ pub struct ReportCreated {
     /// shown to the reporter, and how long it is kept is the admin
     /// domain's decision.
     pub reported_content: String,
+    /// For a message: what the members of its chat ask of the AI account there. For the moderation
+    /// team only, like `reported_content`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_instructions: Option<ChatInstructions>,
     /// The reporter asked for an account or a post on another server to be
     /// reported to that server too (the federation domain sends it).
     #[serde(default)]
@@ -249,6 +253,7 @@ mod tests {
             subject_title: "今日のランチ".into(),
             subject_path: "/notes/abc".into(),
             reported_content: "[2版] 今日のランチ → 昨日のランチ".into(),
+            chat_instructions: None,
             forward_to_remote: false,
         };
         assert_eq!(

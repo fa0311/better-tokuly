@@ -47,7 +47,7 @@ mod svc;
 pub(crate) mod tools;
 
 use agent::{Connected, Failure};
-use consent::Sorted;
+use consent::{Origin, Sorted};
 use settings::{NoRoute, Route};
 use tools::BotTools;
 
@@ -421,9 +421,10 @@ impl Chat {
         .await?;
         // The others' messages go only with their authors' consent. A forward
         // needs both its sender's and its original author's consent.
-        let authors = recent.iter().filter_map(MessageRow::ai_consent_authors).flatten();
-        let allowed = self.ai_message_use_allowed(user_id, authors).await?;
-        let Sorted { kept: mut recent, left_out, to_ask } = allowed.sort(recent, MessageRow::ai_consent_authors);
+        let origin = |row: &MessageRow| row.ai_consent_authors().map(Origin::from);
+        let origins: Vec<Origin> = recent.iter().filter_map(origin).collect();
+        let allowed = self.ai_message_use_allowed(user_id, &origins).await?;
+        let Sorted { kept: mut recent, left_out, to_ask } = allowed.sort(recent, origin);
         self.note_ai_left_out(conversation_id, &to_ask).await;
         // Without anything somebody else said there is nothing to reply to.
         if !recent.iter().any(|row| row.sender_id != Some(user_id)) {
@@ -470,7 +471,7 @@ impl Chat {
             // was not recorded may not be sent either.
             return Err(sender_disallows_ai());
         };
-        let allowed = self.ai_message_use_allowed(user_id, authors.iter().copied()).await?;
+        let allowed = self.ai_message_use_allowed(user_id, [&Origin::from(authors.clone())]).await?;
         if !allowed.may_send(&authors) {
             self.note_ai_left_out(access.conv.id, &allowed.to_ask(&authors)).await;
             return Err(sender_disallows_ai());

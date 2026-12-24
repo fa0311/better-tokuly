@@ -16,7 +16,10 @@
 //!
 //! Every prompt that can hold another person's words asks
 //! [`Chat::ai_message_use_allowed`] and sends what [`MessageUse::may_send`]
-//! or [`MessageUse::sort`] lets through. Who was left out without ever having
+//! or [`MessageUse::sort`] lets through. What may be sent about somebody is
+//! what they said yes to now and the asker may see now: an earlier answer of
+//! the bot that drew on a lookup goes only while that lookup would still give
+//! it ([`Origin::looked_up`]). Who was left out without ever having
 //! been asked is asked in that conversation ([`Chat::note_ai_left_out`],
 //! `ViewerState.ask_ai_message_use`).
 use std::collections::{HashMap, HashSet};
@@ -25,6 +28,7 @@ use tokuly_core::prelude::*;
 use tokuly_identity::Identity;
 use tokuly_social::graph;
 
+use super::tools::{LookedAgain, LookedUp};
 use crate::{Chat, access, model::request};
 
 /// The wording of the question asked today (the clients'
@@ -87,6 +91,36 @@ pub(crate) async fn message_use_answers(
         .collect())
 }
 
+/// The most earlier lookups made again for one question, the latest first. An answer that drew on
+/// more is left out.
+const LOOKED_UP_AGAIN: usize = 16;
+
+/// Where a text comes from: all that has to hold for it to be sent.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Origin {
+    /// Everyone whose words it may repeat, or whom it may tell something about.
+    pub people: Vec<Uuid>,
+    /// The lookups it drew on (an answer of the bot).
+    pub looked_up: Vec<LookedUp>,
+}
+
+impl Origin {
+    /// `more` is in the text as well.
+    pub(crate) fn add(&mut self, more: Self) {
+        self.people.extend(more.people);
+        self.people.sort_unstable();
+        self.people.dedup();
+        LookedUp::merge(&mut self.looked_up, more.looked_up);
+    }
+}
+
+impl From<Vec<Uuid>> for Origin {
+    /// A text of `people` that no lookup is in.
+    fn from(people: Vec<Uuid>) -> Self {
+        Self { people, looked_up: Vec::new() }
+    }
+}
+
 /// Whose words may go into one person's AI request.
 pub(crate) struct MessageUse {
     /// Whose request it is: their own words are theirs to send.
@@ -97,12 +131,14 @@ pub(crate) struct MessageUse {
     unasked: HashSet<Uuid>,
     /// In a block with the asker, one way or the other.
     blocked: HashSet<Uuid>,
+    /// The lookups the texts drew on, made again.
+    looked_again: LookedAgain,
 }
 
 /// What may be sent, and whether anything was left out.
 pub(crate) struct Sorted<T> {
     pub kept: Vec<T>,
-    /// Something was left out: for want of a yes or for a block, which read
+    /// Something of other people was left out: for want of a yes or for a block, which read
     /// the same (leaving a block unsaid would tell it apart), and never how
     /// much: in a group a number could be matched to who wrote that many.
     pub left_out: bool,
@@ -129,18 +165,21 @@ impl MessageUse {
             .collect()
     }
 
-    /// Sorts `items` by whether they may be sent. `authors`: everyone who
-    /// wrote one, or `None` when that is not known, which keeps it back.
-    pub(crate) fn sort<T>(&self, items: Vec<T>, authors: impl Fn(&T) -> Option<Vec<Uuid>>) -> Sorted<T> {
+    /// Sorts `items` by whether they may be sent. `origin`: where one comes
+    /// from, or `None` when that is not known, which keeps it back. One whose lookup gives it no
+    /// more goes without a word: nobody's yes is missing, and the asker's own screens say the same.
+    pub(crate) fn sort<T>(&self, items: Vec<T>, origin: impl Fn(&T) -> Option<Origin>) -> Sorted<T> {
         let mut sorted = Sorted { kept: Vec::new(), left_out: false, to_ask: Vec::new() };
         for item in items {
-            let people = authors(&item);
-            if people.as_ref().is_some_and(|people| self.may_send(people)) {
-                sorted.kept.push(item);
+            let origin = origin(&item);
+            if let Some(origin) = origin.as_ref().filter(|origin| self.may_send(&origin.people)) {
+                if origin.looked_up.iter().all(|one| self.looked_again.gives(one)) {
+                    sorted.kept.push(item);
+                }
                 continue;
             }
             sorted.left_out = true;
-            sorted.to_ask.extend(self.to_ask(&people.unwrap_or_default()));
+            sorted.to_ask.extend(self.to_ask(&origin.unwrap_or_default().people));
         }
         sorted.to_ask.sort_unstable();
         sorted.to_ask.dedup();
@@ -149,16 +188,24 @@ impl MessageUse {
 }
 
 impl Chat {
-    /// Whose of `authors`' words may go into an AI request of `asker`: the one
-    /// check for all of them (see the module).
-    pub(crate) async fn ai_message_use_allowed(
+    /// What of `origins` may go into an AI request of `asker`: the one check for all of them (see
+    /// the module). The latest come first.
+    pub(crate) async fn ai_message_use_allowed<'a>(
         &self,
         asker: Uuid,
-        authors: impl IntoIterator<Item = Uuid>,
+        origins: impl IntoIterator<Item = &'a Origin>,
     ) -> AppResult<MessageUse> {
-        let others: HashSet<Uuid> = authors.into_iter().filter(|author| *author != asker).collect();
+        let mut others: HashSet<Uuid> = HashSet::new();
+        let mut looked_up: Vec<LookedUp> = Vec::new();
+        for origin in origins {
+            others.extend(origin.people.iter().filter(|person| **person != asker));
+            LookedUp::merge(&mut looked_up, origin.looked_up.iter().cloned());
+        }
+        looked_up.truncate(LOOKED_UP_AGAIN);
+        let looked_again = self.look_again(asker, looked_up).await?;
         if others.is_empty() {
-            return Ok(MessageUse { asker, allowed: HashSet::new(), unasked: HashSet::new(), blocked: HashSet::new() });
+            let (allowed, unasked, blocked) = Default::default();
+            return Ok(MessageUse { asker, allowed, unasked, blocked, looked_again });
         }
         let others: Vec<Uuid> = others.into_iter().collect();
         let answers = message_use_answers(&self.core, &self.identity, &others).await?;
@@ -171,6 +218,7 @@ impl Chat {
             allowed: who(|a| a.in_force && a.said == Some(true)),
             unasked: who(|a| a.open()),
             blocked,
+            looked_again,
         })
     }
 
@@ -274,6 +322,7 @@ mod tests {
             allowed: HashSet::from([yes, blocked]),
             unasked: HashSet::from([silent, blocked_silent]),
             blocked: HashSet::from([blocked, blocked_silent]),
+            looked_again: LookedAgain::default(),
         };
         let sorted = allowed.sort(
             vec![
@@ -287,12 +336,12 @@ mod tests {
                 ("blocked and silent", Some(vec![blocked_silent])),
                 ("unknown", None),
             ],
-            |(_, authors)| authors.clone(),
+            |(_, authors): &(&str, Option<Vec<Uuid>>)| authors.clone().map(Origin::from),
         );
         assert_eq!(sorted.kept.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["own", "yes", "both"]);
         assert!(sorted.left_out);
         assert_eq!(sorted.to_ask, [silent], "nobody who answered, or in a block with the asker, is asked");
-        let only = |author| allowed.sort(vec![()], |()| Some(vec![author])).left_out;
+        let only = |author| allowed.sort(vec![()], |()| Some(vec![author].into())).left_out;
         assert!(only(silent) && only(blocked) && !only(yes), "a block reads like a missing yes");
     }
 }

@@ -28,7 +28,7 @@ use crate::{
     wheres::SaidPosition,
 };
 
-const MAX_SAVED: i64 = 500;
+pub(crate) const MAX_SAVED: i64 = 500;
 const MAX_QUERY_CHARS: usize = 100;
 const MAX_MESSAGE_CHARS: usize = 200;
 /// Friends told about a check-in at most (besides the tagged ones).
