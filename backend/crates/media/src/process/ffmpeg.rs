@@ -17,8 +17,9 @@ use std::{
 
 use serde::Deserialize;
 use tokio::{
-    io::{AsyncBufReadExt as _, AsyncReadExt as _, BufReader},
+    io::{AsyncBufReadExt as _, AsyncRead, AsyncReadExt as _, BufReader, Lines},
     process::Command,
+    time::Instant,
 };
 use tokuly_core::prelude::AppResult;
 
@@ -29,6 +30,11 @@ use super::{
 
 /// Longest a probe of a file or URL may take.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// How long a run with a [`Stage`] may write nothing new. In a container that is
+/// just too small ffmpeg is not killed: the kernel drops the pages of its code
+/// and reads them again, and it runs on for hours without getting anywhere.
+const STALLED: Duration = Duration::from_secs(600);
 
 /// Bytes of ffmpeg's stderr kept for the log when it fails.
 const STDERR_TAIL: usize = 4096;
@@ -307,6 +313,44 @@ fn parse_out_time(line: &str) -> Option<f64> {
     (micros >= 0).then(|| micros as f64 / 1_000_000.0)
 }
 
+/// The output positions ffmpeg reports (`-progress`), in seconds.
+struct Positions<R> {
+    lines: Lines<BufReader<R>>,
+    furthest: f64,
+    /// When it last got further.
+    advanced: Instant,
+    /// How long it may take to get further.
+    stalled: Option<Duration>,
+}
+
+impl<R: AsyncRead + Unpin> Positions<R> {
+    fn of(stdout: R, stalled: Option<Duration>) -> Self {
+        Self { lines: BufReader::new(stdout).lines(), furthest: 0.0, advanced: Instant::now(), stalled }
+    }
+
+    /// The next one; `None` when ffmpeg has ended. Fails when it gets no
+    /// further: it goes on reporting while it stands still.
+    async fn next(&mut self) -> ProcessResult<Option<f64>> {
+        loop {
+            let line = match self.stalled {
+                None => self.lines.next_line().await?,
+                Some(stalled) => {
+                    let line = tokio::time::timeout_at(self.advanced + stalled, self.lines.next_line()).await;
+                    let furthest = self.furthest;
+                    let stood = |_| format!("ffmpeg got no further than {furthest:.1} s of output for {stalled:?}");
+                    line.map_err(|elapsed| ProcessError::transient(stood(elapsed)))??
+                }
+            };
+            let Some(line) = line else { return Ok(None) };
+            let Some(seconds) = parse_out_time(&line) else { continue };
+            if seconds > self.furthest {
+                (self.furthest, self.advanced) = (seconds, Instant::now());
+            }
+            return Ok(Some(seconds));
+        }
+    }
+}
+
 fn tail(mut bytes: Vec<u8>) -> String {
     if bytes.len() > STDERR_TAIL {
         bytes.drain(..bytes.len() - STDERR_TAIL);
@@ -410,6 +454,9 @@ impl Ffmpeg {
     /// the output advances, and the run stops early if the asset is deleted.
     /// Returns the seconds of output written (0 without a stage).
     ///
+    /// It is given up when it takes longer than `timeout`, or with a stage when
+    /// it gets no further for ten minutes ([`STALLED`]).
+    ///
     /// A non-zero exit is reported as transient: it is as likely to be a full
     /// disk or a killed process as a bad input, and inputs were probed first.
     pub async fn run(&self, args: Args, stage: Option<Stage<'_>>, timeout: Duration) -> ProcessResult<f64> {
@@ -426,9 +473,8 @@ impl Ffmpeg {
 
         let run = async {
             let mut written = 0.0;
-            let mut lines = BufReader::new(stdout).lines();
-            while let Some(line) = lines.next_line().await? {
-                let Some(seconds) = parse_out_time(&line) else { continue };
+            let mut positions = Positions::of(stdout, stage.is_some().then_some(STALLED));
+            while let Some(seconds) = positions.next().await? {
                 written = seconds;
                 if let Some(stage) = &stage {
                     let fraction = if stage.duration > 0.0 { seconds / stage.duration } else { 0.0 };
@@ -663,7 +709,38 @@ pub fn timeout_for(duration: f64) -> Duration {
 
 #[cfg(test)]
 mod tests {
+    use tokio::io::AsyncWriteExt as _;
+
     use super::*;
+
+    #[tokio::test]
+    async fn an_ffmpeg_that_reports_but_gets_no_further_is_given_up() {
+        let (mut ffmpeg, stdout) = tokio::io::duplex(1024);
+        let writes = tokio::spawn(async move {
+            for position in ["N/A", "0", "500000", "1000000"] {
+                ffmpeg
+                    .write_all(format!("frame=1\nout_time_us={position}\nprogress=continue\n").as_bytes())
+                    .await
+                    .unwrap();
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            while ffmpeg.write_all(b"out_time_us=1000000\nprogress=continue\n").await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        });
+        let mut positions = Positions::of(stdout, Some(Duration::from_millis(1000)));
+        let mut furthest = 0.0;
+        let error = loop {
+            match positions.next().await {
+                Ok(position) => furthest = position.expect("it has not ended"),
+                Err(error) => break error,
+            }
+        };
+        assert_eq!(furthest, 1.0);
+        assert!(matches!(&error, ProcessError::Transient(why) if why.to_string().contains("no further than 1.0 s")));
+        drop(positions);
+        writes.await.unwrap();
+    }
 
     const PORTRAIT_PHONE_CLIP: &str = r#"{
         "streams": [

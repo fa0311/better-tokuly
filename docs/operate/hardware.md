@@ -74,8 +74,11 @@ Each limit is a variable in `.env` (`POSTGRES_MEM_LIMIT`, `MEDIA_MEM_LIMIT`, …
 with either file: a machine between the two sizes starts from `compose.small.yaml` and raises what it uses most,
 PostgreSQL (`POSTGRES_SHARED_BUFFERS`, `POSTGRES_EFFECTIVE_CACHE_SIZE`, `POSTGRES_MEM_LIMIT`) and `media` first.
 
-Transcodes have a container of their own because they are what runs out of memory: when `media` is killed, its videos
-are transcoded again after the restart, and the worker goes on publishing events, notifications and feeds. The models
+Transcodes have a container of their own because they are what runs out of memory. The kernel ends the largest process,
+which is ffmpeg: that video is tried again, three times in all, and then fails for its owner, who can upload it again. When it ends
+the whole container, `media` starts again and takes its videos up after a few minutes. The worker goes on publishing
+events, notifications and feeds meanwhile. With the limit just too low for a video, ffmpeg is not killed but
+stands still at full load; it is ended after ten minutes (`ffmpeg got no further` in the log of `media`). The models
 have one for the same reason: when `models` is killed, the cut-out that was running fails, the editors cut by colour
 and new public uploads wait for their screening until it is back, and the API goes on.
 
