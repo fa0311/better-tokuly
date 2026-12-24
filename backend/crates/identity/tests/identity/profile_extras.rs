@@ -932,6 +932,213 @@ async fn the_link_check_does_not_reach_private_addresses() {
     assert!(!ext.identity.own_extras(user.id, None).await.unwrap().links[0].verified);
 }
 
+/// A page that answers as told, and counts who asks.
+#[derive(Clone)]
+struct MovingPage {
+    url: String,
+    answer: std::sync::Arc<std::sync::Mutex<Answer>>,
+    hits: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Answer {
+    LinksBack,
+    NoLink,
+    Status(u16),
+    RetryAfter(&'static str),
+    Never,
+}
+
+impl MovingPage {
+    async fn start(handle: &str) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let page = Self {
+            url,
+            answer: std::sync::Arc::new(std::sync::Mutex::new(Answer::LinksBack)),
+            hits: std::sync::Arc::default(),
+        };
+        let (served, handle) = (page.clone(), handle.to_owned());
+        let app = axum::Router::new().fallback(move || {
+            let (page, handle) = (served.clone(), handle.clone());
+            async move {
+                page.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let answer = *page.answer.lock().unwrap();
+                let mut response = axum::http::Response::builder().header("content-type", "text/html");
+                let mut body = String::new();
+                match answer {
+                    Answer::LinksBack => {
+                        body = format!(r#"<a rel="me" href="http://localhost:8080/u/{handle}">me</a>"#)
+                    }
+                    Answer::NoLink => {}
+                    Answer::Status(status) => response = response.status(status),
+                    Answer::RetryAfter(wait) => response = response.status(429).header("retry-after", wait),
+                    Answer::Never => std::future::pending().await,
+                }
+                response.body(axum::body::Body::from(body)).unwrap()
+            }
+        });
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        page
+    }
+
+    fn answers(&self, answer: Answer) {
+        *self.answer.lock().unwrap() = answer;
+    }
+
+    fn hits(&self) -> usize {
+        self.hits.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+/// An account with `count` links to pages of `page`'s host, all verified and due for the weekly check.
+async fn verified_links(ext: &Ext, name: &str, count: usize) -> (TestUser, MovingPage) {
+    let user = ext.app.user(name).await;
+    let page = MovingPage::start(&user.handle).await;
+    let items =
+        (0..count).map(|i| ProfileLinkInput { url: format!("{}/{i}", page.url), ..Default::default() }).collect();
+    let links = ProfileLinkList { items, ..Default::default() };
+    update(ext, &user, &UpdateProfileExtrasRequest { links: links.into(), ..Default::default() }).await.unwrap();
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), count);
+    assert_eq!(marks(ext, &user).await, count);
+    make_due(ext, &user).await;
+    (user, page)
+}
+
+async fn make_due(ext: &Ext, user: &TestUser) {
+    run(ext, user, "UPDATE profile_links SET checked_at = now() - interval '8 days' WHERE user_id = $1").await;
+}
+
+async fn run(ext: &Ext, user: &TestUser, sql: &'static str) {
+    sqlx::query(sql).bind(user.id).execute(&ext.app.core.db).await.unwrap();
+}
+
+async fn marks(ext: &Ext, user: &TestUser) -> usize {
+    ext.identity.own_extras(user.id, None).await.unwrap().links.iter().filter(|link| link.verified).count()
+}
+
+/// In how many minutes the first link is looked at again, and the job that does it runs.
+async fn next_look(ext: &Ext, user: &TestUser) -> (Option<i64>, Option<i64>) {
+    let link = sqlx::query_scalar(
+        "SELECT round(extract(epoch FROM min(look_again_at) - now()) / 60)::bigint FROM profile_links WHERE user_id = $1",
+    );
+    let job = sqlx::query_scalar(
+        "SELECT round(extract(epoch FROM run_at - now()) / 60)::bigint FROM graphile_worker._private_jobs
+         WHERE key = 'identity.profile.links:' || $1 || ':again'",
+    );
+    (
+        link.bind(user.id).fetch_one(&ext.app.core.db).await.unwrap(),
+        job.bind(user.id.to_string()).fetch_optional(&ext.app.core.db).await.unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn a_page_without_an_answer_keeps_the_mark_and_is_looked_at_again_soon() {
+    let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
+    // What the page says stands; a failure that may pass says nothing.
+    for (answer, kept, wait) in [
+        (Answer::LinksBack, 1, None),
+        (Answer::NoLink, 0, None),
+        (Answer::Status(404), 0, None),
+        (Answer::Status(410), 0, None),
+        (Answer::Status(408), 1, Some(10)),
+        (Answer::Status(425), 1, Some(10)),
+        (Answer::Status(503), 1, Some(10)),
+        (Answer::Never, 1, Some(10)),
+        (Answer::RetryAfter("7200"), 1, Some(120)),
+        (Answer::RetryAfter("99999999"), 1, Some(24 * 60)),
+    ] {
+        let (user, page) = verified_links(&ext, "Outage", 1).await;
+        page.answers(answer);
+        assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 1, "{answer:?}");
+        assert_eq!(marks(&ext, &user).await, kept, "{answer:?}");
+        assert_eq!(next_look(&ext, &user).await, (wait, wait), "{answer:?}");
+        assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 0, "{answer:?}: not due before that");
+    }
+
+    // The page is back at the next look: as if nothing had been.
+    let (user, page) = verified_links(&ext, "Back", 1).await;
+    page.answers(Answer::Status(503));
+    ext.identity.check_profile_links(user.id).await.unwrap();
+    run(&ext, &user, "UPDATE profile_links SET look_again_at = now() WHERE user_id = $1").await;
+    page.answers(Answer::LinksBack);
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 1);
+    assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (1, None));
+
+    // A dropped connection: nobody listens there.
+    let (user, _page) = verified_links(&ext, "Dropped", 1).await;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap();
+    sqlx::query("UPDATE profile_links SET url = $2 WHERE user_id = $1")
+        .bind(user.id)
+        .bind(format!("http://{closed}/"))
+        .execute(&ext.app.core.db)
+        .await
+        .unwrap();
+    ext.identity.check_profile_links(user.id).await.unwrap();
+    assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (1, Some(10)));
+}
+
+#[tokio::test]
+async fn a_page_that_stays_away_for_a_day_loses_the_mark() {
+    let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
+    let (user, page) = verified_links(&ext, "Gone", 1).await;
+    page.answers(Answer::Status(503));
+    ext.identity.check_profile_links(user.id).await.unwrap();
+
+    // Asking for a check meanwhile does not begin the day anew, nor use it up.
+    let since = "UPDATE profile_links SET failing_since = failing_since - interval '23 hours' WHERE user_id = $1";
+    run(&ext, &user, since).await;
+    let _: RecheckProfileLinksResponse = ext
+        .app
+        .call(
+            "tokuly.identity.v1.AccountService/RecheckProfileLinks",
+            Some(&user),
+            &RecheckProfileLinksRequest::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 1);
+    assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (1, Some(60)), "the day's end");
+
+    let over = "UPDATE profile_links SET failing_since = failing_since - interval '1 hour', look_again_at = now()
+                WHERE user_id = $1";
+    run(&ext, &user, over).await;
+    ext.identity.check_profile_links(user.id).await.unwrap();
+    assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await.0), (0, None));
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 0, "due again in a week");
+}
+
+#[tokio::test]
+async fn two_checks_at_once_count_as_one() {
+    let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
+    let (user, page) = verified_links(&ext, "Twice", 1).await;
+    page.answers(Answer::Status(503));
+    let (one, two) = tokio::join!(ext.identity.check_profile_links(user.id), ext.identity.check_profile_links(user.id));
+    one.unwrap();
+    two.unwrap();
+    assert_eq!((marks(&ext, &user).await, next_look(&ext, &user).await), (1, (Some(10), Some(10))));
+}
+
+/// Many links to one host that is down: it is asked a few times, not once for each.
+#[tokio::test]
+async fn a_host_that_is_down_is_left_alone() {
+    let ext = start(IdentityConfig { profile_links_allow_loopback: true, ..Default::default() }).await;
+    let (user, page) = verified_links(&ext, "Many", 8).await;
+    page.answers(Answer::Status(503));
+    let before = page.hits();
+    let failures = tokuly_identity::link_check::HOST_FAILURES as usize;
+    assert_eq!(ext.identity.check_profile_links(user.id).await.unwrap(), 8);
+    assert_eq!((page.hits() - before, marks(&ext, &user).await), (failures, 8));
+
+    // No mark goes without its own page having been asked at the end.
+    let over = "UPDATE profile_links SET failing_since = now() - interval '1 day', look_again_at = now()
+                WHERE user_id = $1";
+    run(&ext, &user, over).await;
+    page.answers(Answer::LinksBack);
+    ext.identity.check_profile_links(user.id).await.unwrap();
+    assert_eq!((page.hits() - before, marks(&ext, &user).await), (failures + 8, 8));
+}
+
 // ───────────────────────────── pinned song ─────────────────────────────
 
 #[tokio::test]

@@ -9557,6 +9557,7 @@ dependencies = [
  "futures",
  "headers",
  "hex",
+ "httpdate",
  "image 0.25.10",
  "infer",
  "m3u8-rs",

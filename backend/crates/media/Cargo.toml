@@ -34,6 +34,7 @@ bytes.workspace = true
 url.workspace = true
 percent-encoding.workspace = true
 reqwest.workspace = true
+httpdate.workspace = true
 axum.workspace = true
 aws-sdk-s3.workspace = true
 async-nats.workspace = true
