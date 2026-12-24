@@ -125,10 +125,19 @@ by the signed-in viewers among the heartbeats (`ranked_viewer_count`), which cos
 
 ### Gifts and money
 
-A gift exists if and only if it was paid. `SendGift` does it in one transaction: it locks the stream and looks again
+A gift exists if and only if it was paid. `SendGift` does it in one transaction: it holds the stream and looks again
 whether it is on air and takes gifts, writes the gift, has the wallet move the coins under ledger key `live.gift:<gift id>`
 (reason `live.gift`, `ledger_tx::transfer`), and writes the chat line, the stream's counters, `live.gift.sent` and the
-notification. Any refusal or failure leaves nothing. Lock order: the stream, the gift, then the wallet's rows.
+notification. Any refusal or failure leaves nothing. Lock order: the stream, the gift, the wallet's rows, and last the
+stream's counters. The stream is held (`streams::hold`, a key-share lock): whoever ends or deletes it or changes its
+settings takes `streams::lock` and waits, while chat lines and viewer counts go on. Gifts to one streamer wait for each
+other at the streamer's wallet.
+
+One key per gift, made by the client and kept until the server answers with the gift. A repeated key is looked up before
+anything else and answered with the first gift, also when the stream has ended or is gone. Clients keep the key after
+every error, a refusal included (it left nothing, so the key is as good as new), and say that the gift may have arrived
+unless the server refused it: `INTERNAL` can follow the payment (`giftAttempt` and `giftRefused` in
+`packages/core/src/live/model.ts`).
 
 The chat line is pushed after the commit and stays in the chat for whoever loads it. The alert of the overlay and the
 progress of coin goals follow from `live.gift.sent`, so a process that stops after the commit does not lose them.

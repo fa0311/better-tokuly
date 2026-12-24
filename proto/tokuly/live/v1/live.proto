@@ -1067,8 +1067,9 @@ service LiveGiftService {
   // shown highlighted in chat. The coins move from the caller's wallet to
   // the streamer's earnings (minus the platform fee), exactly once per
   // `idempotency_key`: repeating a call with the same key returns the
-  // first gift and moves nothing. A call that fails moved nothing, and one
-  // whose answer was lost is safe to repeat.
+  // first gift and moves nothing, whatever became of the stream since. A call
+  // that is refused moved nothing. After no answer, or a failure such as
+  // INTERNAL, the gift may have been paid: repeat the call with its key.
   //
   // The caller's wallet history shows the payment without naming the account
   // behind the channel (`LedgerEntry.counterpart_hidden`). GIFT_RETURNED
@@ -1147,8 +1148,8 @@ message SendGiftRequest {
   string stream_id = 1;
   int64 coins = 2;
   string message = 3;
-  // Chosen by the client per gift attempt (8-64 characters of
-  // letters, digits, '-' and '_').
+  // Chosen by the client once per gift and kept when it sends the gift again,
+  // after any error (8-64 characters of letters, digits, '-' and '_').
   string idempotency_key = 4;
 }
 

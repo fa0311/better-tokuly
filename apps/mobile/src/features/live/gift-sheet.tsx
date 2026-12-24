@@ -1,14 +1,16 @@
 import { create } from "@bufbuild/protobuf";
 import { useQueryClient } from "@tanstack/react-query";
-import { errorReason, isApiError, live } from "@tokuly/api";
+import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import {
   exactCoins,
   type GiftAttempt,
   giftAttempt,
+  giftRefused,
   liveKeys,
   newIdempotencyKey,
   parseCoins,
+  repeatsGift,
   sameGift,
   tierFor,
 } from "@tokuly/core/live";
@@ -39,11 +41,12 @@ const newGiftKey = () => newIdempotencyKey(randomUUID);
  * it lands in and how long a message it may carry, look at the preview,
  * confirm, spend. Someone short of coins is sent to the wallet (on the web).
  *
- * Coins move, so an attempt keeps its idempotency key until the server
- * answers it: the gift whose answer was lost, confirmed again, is repeated
- * under that key and nothing is paid twice — also after going back, closing
- * the sheet or starting the app anew (`pending-gift.ts` keeps it for its
- * account). Only another amount or message is another gift. A gift is sent
+ * Coins move, so a gift keeps its idempotency key until the server answers
+ * with it: confirmed again, whatever error came back, it is repeated under
+ * that key and nothing is paid twice (`giftAttempt`). One that may have been
+ * paid (no answer came, or the server failed) also outlives closing the sheet
+ * and starting the app anew (`pending-gift.ts` keeps it for its account).
+ * Only another amount or message is another gift. A gift is sent
  * as the account that confirmed it, with its API, or not at all.
  */
 export function GiftSheet({
@@ -67,8 +70,10 @@ export function GiftSheet({
   const [sending, setSending] = useState(false);
   /** A send is on its way: a second press before the button shows it must not start another. */
   const busy = useRef(false);
-  /** The gift whose answer was lost, if any (see above). */
-  const [lost, setLost] = useState<GiftAttempt | null>(null);
+  /** The gift that was sent and that the server has not answered with, if any (see above). */
+  const [last, setLast] = useState<GiftAttempt | null>(null);
+  /** It may have been paid. */
+  const [unanswered, setUnanswered] = useState(false);
 
   const tiers = tiersQuery.data?.tiers ?? [];
   const minCoins = tiersQuery.data?.minCoins ?? 10n;
@@ -81,8 +86,9 @@ export function GiftSheet({
   const short = inRange && balance.data !== undefined && balance.data < coins;
   const streamId = stream.summary?.id ?? "";
   const channelName = stream.summary?.channel?.name ?? "";
-  /** Confirming now would repeat the gift whose answer was lost. */
-  const repeating = lost !== null && lost.coins === coins && lost.message === text;
+  /** Confirming now would repeat a gift that may have been paid. */
+  const repeating =
+    unanswered && repeatsGift(last, { streamId, coins: coins ?? 0n, message: text });
   const userId = me?.user?.id;
 
   // A gift left unanswered when the sheet (or the app) was last closed comes back to be finished.
@@ -91,7 +97,8 @@ export function GiftSheet({
     let closed = false;
     void readPendingGift(userId, streamId).then((pending) => {
       if (closed || !pending) return;
-      setLost((current) => current ?? pending);
+      setLast(pending);
+      setUnanswered(true);
       setAmountText(String(pending.coins));
       setMessage(pending.message);
       setConfirming(true);
@@ -115,12 +122,13 @@ export function GiftSheet({
     const account = currentAccount();
     if (coins === null || !account || busy.current) return;
     busy.current = true;
-    const attempt = giftAttempt(lost, coins, text, newGiftKey);
+    const attempt = giftAttempt(last, { streamId, coins, message: text }, newGiftKey);
     const client = account.api.service(live.LiveGiftService);
-    setLost(attempt);
+    setLast(attempt);
+    setUnanswered(true);
     setSending(true);
     try {
-      await keepPendingGift(account.userId, streamId, attempt);
+      await keepPendingGift(account.userId, attempt);
       if (!isActive(account)) return;
       const response = await client.sendGift({
         streamId,
@@ -141,18 +149,18 @@ export function GiftSheet({
           ? t("gift.otherSent", { coins: exact(response.gift.coins), name: channelName })
           : t("gift.sent", { name: channelName }),
       );
-      setLost(null);
+      setLast(null);
+      setUnanswered(false);
       setConfirming(false);
       setMessage("");
       onClose();
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "live" }));
-      // A refusal settles the attempt (nothing was paid); only a lost answer is retried under the same key.
-      if (isApiError(error) && errorReason(error)) {
+      void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
+      if (giftRefused(error)) {
         await settlePendingGift(account.userId, attempt);
-        setLost(null);
+        setUnanswered(false);
         setConfirming(false);
-        void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
       }
     } finally {
       busy.current = false;

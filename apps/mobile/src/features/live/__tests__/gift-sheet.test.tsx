@@ -106,7 +106,26 @@ describe("GiftSheet", () => {
     expect(screen.getByText("12,345コインを贈る")).toBeOnTheScreen();
   });
 
-  it("starts a new gift after a refusal: nothing was paid", async () => {
+  it("repeats a gift under its key after the server failed: it may have been paid", async () => {
+    const a = account(async () => {
+      throw new ConnectError("internal error", Code.Internal, { "x-tokuly-error": "INTERNAL" });
+    });
+    signIn(a, "u7");
+    await open();
+    await fireEvent.press(screen.getByTestId("gift-next"));
+    await confirm();
+    expect(await screen.findByText(/二重には贈られないよ/)).toBeOnTheScreen();
+    await confirm();
+    expect(a.sent).toHaveLength(2);
+    expect(a.sent[1]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
+    // Also after the app was closed.
+    await screen.unmount();
+    await open("gift-confirm");
+    await confirm();
+    expect(a.sent[2]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
+  });
+
+  it("goes back to the choice after a refusal, and the same gift keeps its key", async () => {
     const refusal = new ConnectError("short", Code.FailedPrecondition, {
       "x-tokuly-error": "INSUFFICIENT_COINS",
     });
@@ -118,12 +137,12 @@ describe("GiftSheet", () => {
     await fireEvent.press(screen.getByTestId("gift-next"));
     await confirm();
     expect(a.sent).toHaveLength(1);
-    // Back on the first step; the next confirmation is a new gift with a new key.
+    // Back on the first step, with nothing said about a gift that may have arrived.
     await fireEvent.press(await screen.findByTestId("gift-next"));
     expect(screen.queryByText(/二重には贈られないよ/)).not.toBeOnTheScreen();
     await confirm();
     expect(a.sent).toHaveLength(2);
-    expect(a.sent[1]?.idempotencyKey).not.toBe(a.sent[0]?.idempotencyKey);
+    expect(a.sent[1]?.idempotencyKey).toBe(a.sent[0]?.idempotencyKey);
   });
 
   it("keeps the key of a gift whose answer was lost through going back and closing the app", async () => {

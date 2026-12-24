@@ -83,7 +83,8 @@ same (`ledger_tx::spend`, `ledger_tx::transfer`, `ledger_tx::refund` and
 `refund_by_key`) when what is paid for is a row of its own that must change with
 the coins, as a streak restore or a live gift; it locks its own rows first and
 holds nothing slow while the account is locked. A transfer needs the payer's
-`ledger_tx::spending_ceiling`, read before the transaction opens.
+`ledger_tx::spending_ceiling`, read before the transaction opens, and a
+transaction that may queue at an account starts with `ledger_tx::bound`.
 
 Rules for callers:
 

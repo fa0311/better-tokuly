@@ -1,4 +1,4 @@
-import { live, toMillis } from "@tokuly/api";
+import { Code, errorReason, isApiError, live, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import * as v from "valibot";
 import { formatCoins } from "../wallet/format.js";
@@ -76,27 +76,59 @@ export function newIdempotencyKey(random: () => string): string {
   return `gift-${random()}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 }
 
-/** One gift attempt: the key the server deduplicates by, and what it was sent with. */
-export interface GiftAttempt {
-  key: string;
+/** What is given: to which stream, how much, with which words. */
+export interface GiftAsked {
+  streamId: string;
   coins: bigint;
   message: string;
 }
+/** One gift, under the one key the server deduplicates by, however often it is sent. */
+export type GiftAttempt = GiftAsked & { key: string };
+
+/** Whether sending `asked` is sending `last` again. */
+export function repeatsGift(last: GiftAttempt | null, asked: GiftAsked): last is GiftAttempt {
+  return (
+    last !== null &&
+    last.streamId === asked.streamId &&
+    last.coins === asked.coins &&
+    last.message === asked.message
+  );
+}
 
 /**
- * The attempt a send goes out under. Repeating exactly the gift whose answer
- * was lost keeps its key, so the server finishes that one and nothing is paid
- * twice; any other amount or message is a new gift with a new key (the
- * server would otherwise answer with the first gift).
+ * The attempt a send goes out under: `last`, the gift the server has not
+ * answered with yet, again while the same is asked for, whatever error came
+ * back. If it was paid after all, the server answers with that gift and
+ * nothing is paid twice; if it was refused, the key is as good as new. Another
+ * stream, amount or message is a new gift with a new key (the server would
+ * otherwise answer with the first gift).
  */
 export function giftAttempt(
-  previous: GiftAttempt | null,
-  coins: bigint,
-  message: string,
+  last: GiftAttempt | null,
+  asked: GiftAsked,
   newKey: () => string,
 ): GiftAttempt {
-  if (previous && previous.coins === coins && previous.message === message) return previous;
-  return { key: newKey(), coins, message };
+  return repeatsGift(last, asked) ? last : { ...asked, key: newKey() };
+}
+
+/** Failures on the way or in the server: the request may have been carried out before them. */
+const FAILURES: ReadonlySet<Code> = new Set([
+  Code.Canceled,
+  Code.Unknown,
+  Code.DeadlineExceeded,
+  Code.Aborted,
+  Code.Internal,
+  Code.Unavailable,
+  Code.DataLoss,
+]);
+
+/**
+ * Whether `error` says that the gift was not given: the server decided so,
+ * and says why. After anything else (no answer, or `INTERNAL`, which can
+ * follow the payment) it may have been paid.
+ */
+export function giftRefused(error: unknown): boolean {
+  return isApiError(error) && errorReason(error) !== undefined && !FAILURES.has(error.code);
 }
 
 /**
@@ -113,7 +145,10 @@ export const PendingGiftSchema = v.object({
 export type PendingGift = v.InferOutput<typeof PendingGiftSchema>;
 
 /** Whether the gift the server answered with is the one that was asked for. */
-export function sameGift(attempt: GiftAttempt, gift: { coins: bigint; message: string }): boolean {
+export function sameGift(
+  attempt: Omit<GiftAsked, "streamId">,
+  gift: { coins: bigint; message: string },
+): boolean {
   return gift.coins === attempt.coins && gift.message === attempt.message;
 }
 

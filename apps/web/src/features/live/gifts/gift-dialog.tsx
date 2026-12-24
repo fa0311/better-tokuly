@@ -1,13 +1,15 @@
 import { create } from "@bufbuild/protobuf";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { errorReason, isApiError, live } from "@tokuly/api";
+import { live } from "@tokuly/api";
 import {
   exactCoins,
   type GiftAttempt,
   giftAttempt,
+  giftRefused,
   newIdempotencyKey,
   parseCoins,
+  repeatsGift,
   sameGift,
   tierFor,
 } from "@tokuly/core/live";
@@ -56,13 +58,17 @@ export function GiftDialog({
   const userId = me?.user?.id ?? "";
   const streamId = stream.summary?.id ?? "";
   /**
-   * The gift whose answer was lost, if any. It stays until the server
-   * answers it — through going back, closing the dialog and loading the page
-   * anew (`pending-gift.ts`): confirming exactly that gift again repeats it
-   * under its key, so nothing is paid twice. Another amount or message is a
-   * new gift.
+   * The gift that was sent and that the server has not answered with, if any:
+   * confirming exactly that gift again repeats it under its key, whatever
+   * error came back, so nothing is paid twice (`giftAttempt`). Another amount
+   * or message is a new gift.
    */
-  const [lost, setLost] = useState<GiftAttempt | null>(null);
+  const [last, setLast] = useState<GiftAttempt | null>(null);
+  /**
+   * It may have been paid: no answer came, or the server failed. Then it also
+   * outlives closing the dialog and loading the page anew (`pending-gift.ts`).
+   */
+  const [unanswered, setUnanswered] = useState(false);
   /** A press that is on its way: a second click in the same frame sends nothing. */
   const inFlight = useRef(false);
 
@@ -71,7 +77,8 @@ export function GiftDialog({
     if (!open || !userId || !streamId) return;
     const pending = readPendingGift(userId, streamId);
     if (!pending) return;
-    setLost((current) => current ?? pending);
+    setLast(pending);
+    setUnanswered(true);
     setAmountText(String(pending.coins));
     setMessage(pending.message);
     setConfirming(true);
@@ -87,17 +94,14 @@ export function GiftDialog({
   const text = message.slice(0, maxLength).trim();
   const short = inRange && balance.coins !== undefined && balance.coins < coins;
   const channelName = stream.summary?.channel?.name ?? "";
+  const asked = { streamId, coins: coins ?? 0n, message: text };
 
-  const settle = (attempt: GiftAttempt) => {
-    settlePendingGift(userId, attempt);
-    setLost((current) => (current?.key === attempt.key ? null : current));
-  };
   const back = () => setConfirming(false);
   const send = useMutation({
     mutationFn: async (attempt: GiftAttempt) => ({
       attempt,
       response: await giftClient().sendGift({
-        streamId,
+        streamId: attempt.streamId,
         coins: attempt.coins,
         message: attempt.message,
         idempotencyKey: attempt.key,
@@ -105,15 +109,16 @@ export function GiftDialog({
     }),
     onMutate: (attempt) => {
       // Written down before it goes out: the answer may never come.
-      keepPendingGift(userId, streamId, attempt);
-      setLost(attempt);
+      keepPendingGift(userId, attempt);
+      setLast(attempt);
+      setUnanswered(true);
     },
     onSuccess: ({ attempt, response }) => {
       if (response.message) addOwnMessage(queryClient, response.message);
       void balance.refresh();
       void queryClient.invalidateQueries({ queryKey: liveKeys.gifts });
       void queryClient.invalidateQueries({
-        queryKey: liveKeys.supporters(streamId),
+        queryKey: liveKeys.supporters(attempt.streamId),
       });
       // Never claim a gift that was not the one sent: an earlier attempt can come back instead.
       if (response.gift && !sameGift(attempt, response.gift))
@@ -124,20 +129,20 @@ export function GiftDialog({
           }),
         );
       else toast.success(t("gift.sent", { name: channelName }));
-      settle(attempt);
+      settlePendingGift(userId, attempt);
+      setLast(null);
+      setUnanswered(false);
       setConfirming(false);
       setMessage("");
       onOpenChange(false);
     },
     onError: (error, attempt) => {
       toast.error(errorMessage(error, { namespace: "live" }));
-      // A refusal settles the attempt (nothing was paid); only a lost answer is retried under the same key.
-      if (isApiError(error) && errorReason(error)) {
-        settle(attempt);
-        setConfirming(false);
-        if (errorReason(error) === "GIFT_RETURNED" || errorReason(error) === "INSUFFICIENT_COINS")
-          void balance.refresh();
-      }
+      void balance.refresh();
+      if (!giftRefused(error)) return;
+      settlePendingGift(userId, attempt);
+      setUnanswered(false);
+      setConfirming(false);
     },
   });
 
@@ -169,7 +174,7 @@ export function GiftDialog({
               onClick={() => {
                 if (inFlight.current) return;
                 inFlight.current = true;
-                send.mutate(giftAttempt(lost, coins ?? 0n, text, newGiftKey), {
+                send.mutate(giftAttempt(last, asked, newGiftKey), {
                   onSettled: () => {
                     inFlight.current = false;
                   },
@@ -194,7 +199,7 @@ export function GiftDialog({
       }
     >
       <div className="flex flex-col gap-4">
-        {confirming && lost && !send.isPending && (
+        {confirming && unanswered && repeatsGift(last, asked) && !send.isPending && (
           <p className="rounded-2xl bg-sun px-4 py-3 text-sm font-bold text-[#17122b]" role="alert">
             {t("gift.retryHint")}
           </p>

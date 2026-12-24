@@ -10,7 +10,7 @@
 //! # Paid and given in one step
 //!
 //! A gift exists if and only if it was paid. [`Live::give_gift`] does all of
-//! it in one transaction: it locks the stream and looks again whether it takes
+//! it in one transaction: it holds the stream and looks again whether it takes
 //! gifts, writes the gift (unique per sender and idempotency key, so a
 //! repeated request finds the first one), has the wallet move the coins under
 //! the ledger key `live.gift:<gift id>`, and writes the chat line, the
@@ -23,7 +23,11 @@
 //! played by the consumer of `live.gift.sent`, which is tried until it
 //! succeeds ([`Live::show_gift`]).
 //!
-//! Locks, in this order: the stream, the gift, then the wallet's.
+//! Locks, in this order: the stream, the gift, then the wallet's, and last the
+//! stream's counters. The stream is held, not locked ([`streams::hold`]): it
+//! cannot end meanwhile, but its chat and its viewer count do not wait behind
+//! the payments. Gifts to one streamer do wait for each other, at the
+//! streamer's wallet.
 //!
 //! # Unfinished gifts of an earlier release
 //!
@@ -393,7 +397,8 @@ impl Live {
     /// Sends a gift from `sender_id` to the streamer of `stream`: paid and
     /// given in one transaction, or not at all. Returns the gift and the chat
     /// line it produced (`None` when a moderator has removed the line since).
-    /// Repeating the call with the same key returns the first gift.
+    /// Of calls with the same key at once, one gives and the others return its
+    /// gift; the answer to a later one is [`Self::given_before`].
     pub async fn give_gift(
         &self,
         stream: &StreamRow,
@@ -404,9 +409,6 @@ impl Live {
     ) -> AppResult<(GiftRow, Option<ChatRow>)> {
         let core = &self.core;
         let client_key = validate_idempotency_key(client_key)?;
-        if let Some(existing) = find_by_key(core, sender_id, client_key).await? {
-            return self.given_before(existing).await;
-        }
 
         // Refused before anything is written down or paid, in the same words
         // (and after the same lookup) whether the streamer turned gifts off or
@@ -460,7 +462,8 @@ impl Live {
         let giver = Giver::load(core, stream, sender_id, standing).await?;
 
         let mut tx = core.db.begin().await?;
-        let stream = streams::lock(&mut tx, stream.id).await?.ok_or_else(streams::not_found)?;
+        ledger_tx::bound(&mut tx).await?;
+        let stream = streams::hold(&mut tx, stream.id).await?.ok_or_else(streams::not_found)?;
         // Everything the gift contains is decided here and never recomputed.
         let written: Option<GiftRow> = sqlx::query_as(concat!(
             "INSERT INTO live_gifts AS g (stream_id, channel_id, recipient_id, sender_id, coins, tier, message, highlight_seconds, client_key)
@@ -480,9 +483,9 @@ impl Live {
         .fetch_optional(&mut *tx)
         .await?;
         let Some(gift) = written else {
-            // The same request arrived twice at once, and the other one has given the gift.
-            drop(tx);
-            return self.given_before(find_by_key(core, sender_id, client_key).await?.ok_or_else(gone)?).await;
+            // The same request arrived twice at once, and the other one has given the gift (the database waited for it).
+            tx.rollback().await?;
+            return self.given_before(sender_id, client_key).await?.ok_or_else(gone);
         };
         // The stream may have ended, or turned gifts off, since it was read.
         takes_gifts(&stream)?;
@@ -493,11 +496,17 @@ impl Live {
         Ok((gift, Some(line)))
     }
 
-    /// The answer to a repeated request.
-    async fn given_before(&self, gift: GiftRow) -> AppResult<(GiftRow, Option<ChatRow>)> {
+    /// The answer to a repeated request: what was given under its key, with
+    /// the chat line. `None` when nothing was.
+    pub(crate) async fn given_before(
+        &self,
+        sender_id: Uuid,
+        client_key: &str,
+    ) -> AppResult<Option<(GiftRow, Option<ChatRow>)>> {
+        let Some(gift) = find_by_key(&self.core, sender_id, client_key).await? else { return Ok(None) };
         let gift = if gift.is_settled() { gift } else { self.settle_gift(gift.id).await? };
         let line = chat_row_of(&self.core, gift.id).await?;
-        Ok((gift, line))
+        Ok(Some((gift, line)))
     }
 
     /// Has the wallet move the coins of a gift the caller holds.
@@ -589,6 +598,7 @@ impl Live {
         };
 
         let mut tx = core.db.begin().await?;
+        ledger_tx::bound(&mut tx).await?;
         let stream = match stream {
             Some(stream) => streams::lock(&mut tx, stream.id).await?,
             None => None,

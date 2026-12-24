@@ -45,6 +45,18 @@ use crate::{
     spending,
 };
 
+/// Bounds the transaction of a [`transfer`] or [`spend`]: from here on it waits
+/// for no lock longer than 5 seconds, and no statement runs longer than 10.
+/// With its dozen-odd statements a movement is over within about two minutes
+/// whatever happens, and requests that queue up do not keep every connection.
+/// Call it right after the transaction began.
+pub async fn bound(tx: &mut Transaction<'_, Postgres>) -> AppResult<()> {
+    for limit in ["SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '10s'"] {
+        sqlx::query(limit).execute(&mut **tx).await?;
+    }
+    Ok(())
+}
+
 /// Outcome of a posting attempt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Posted {

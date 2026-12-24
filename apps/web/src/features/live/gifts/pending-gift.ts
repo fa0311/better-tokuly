@@ -35,22 +35,16 @@ export function readPendingGift(
 ): GiftAttempt | null {
   const pending = read(store, userId);
   if (pending?.streamId !== streamId) return null;
-  return { key: pending.key, coins: BigInt(pending.coins), message: pending.message };
+  return { ...pending, coins: BigInt(pending.coins) };
 }
 
 /** Writes an attempt down; it is sent only after this. */
 export function keepPendingGift(
   userId: string,
-  streamId: string,
   attempt: GiftAttempt,
   store: GiftStore = browserStore(),
 ): void {
-  const pending: PendingGift = {
-    streamId,
-    key: attempt.key,
-    coins: String(attempt.coins),
-    message: attempt.message,
-  };
+  const pending: PendingGift = { ...attempt, coins: String(attempt.coins) };
   try {
     store?.setItem(storageKey(userId), JSON.stringify(pending));
   } catch {
@@ -58,7 +52,7 @@ export function keepPendingGift(
   }
 }
 
-/** The server answered an attempt (the gift, or a refusal): there is nothing left to repeat. */
+/** The server answered an attempt (the gift, or a refusal): nothing is open any more. */
 export function settlePendingGift(
   userId: string,
   attempt: GiftAttempt,

@@ -153,21 +153,14 @@ pub async fn spend(
     check_amount(amount)?;
     check_key(idempotency_key)?;
     let mut tx = core.db.begin().await?;
-    // Bounded like a transfer (see `TRANSFER_TIME_BOUND`).
-    for limit in TRANSFER_TIME_BOUND {
-        sqlx::query(limit).execute(&mut *tx).await?;
-    }
+    // Bounded like a transfer (see [`ledger_tx::bound`]).
+    ledger_tx::bound(&mut tx).await?;
     let spent = ledger_tx::spend(&mut tx, user_id, amount, reason, idempotency_key, &memo).await?;
     if spent.applied {
         tx.commit().await?;
     }
     Ok((spent.entry_id, spent.applied))
 }
-
-/// Limits of one transfer's (and spend's) transaction: no lock waited for
-/// longer than 5 seconds, no statement longer than 10. With its dozen-odd
-/// statements a movement is over within about two minutes whatever happens.
-const TRANSFER_TIME_BOUND: [&str; 2] = ["SET LOCAL lock_timeout = '5s'", "SET LOCAL statement_timeout = '10s'"];
 
 /// Moves coins from a payer to a recipient's earnings, withholding
 /// `fee_percent` (0-100) for the platform. Fails with `INSUFFICIENT_COINS`
@@ -234,9 +227,7 @@ async fn transfer_inner(
     // A transfer gives up rather than wait long on a lock or a statement:
     // callers that hand the same payment to a retry (stamp purchases) rely
     // on a transfer having ended within a known time.
-    for limit in TRANSFER_TIME_BOUND {
-        sqlx::query(limit).execute(&mut *tx).await?;
-    }
+    ledger_tx::bound(&mut tx).await?;
     let receipt = ledger_tx::transfer(&mut tx, transfer, ceiling).await?;
     if receipt.applied {
         tx.commit().await?;

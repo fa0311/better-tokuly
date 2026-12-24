@@ -1,5 +1,5 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { live } from "@tokuly/api";
+import { Code, ConnectError, live } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   activeHighlights,
@@ -11,6 +11,7 @@ import {
   exactCoins,
   giftAttempt,
   giftEntry,
+  giftRefused,
   maskSecret,
   maskUrl,
   mayRestrict,
@@ -74,11 +75,26 @@ describe("gift tiers", () => {
   it("keeps the key only for a repeat of exactly the same gift", () => {
     let counter = 0;
     const next = () => `key-${++counter}-abcdefgh`;
-    const first = giftAttempt(null, 10n, "がんばれ", next);
-    expect(giftAttempt(first, 10n, "がんばれ", next)).toBe(first);
-    expect(giftAttempt(first, 20n, "がんばれ", next).key).not.toBe(first.key);
-    expect(giftAttempt(first, 10n, "ちがう", next).key).not.toBe(first.key);
-    expect(giftAttempt(null, 10n, "がんばれ", next).key).not.toBe(first.key);
+    const asked = { streamId: "s1", coins: 10n, message: "がんばれ" };
+    const first = giftAttempt(null, asked, next);
+    expect(giftAttempt(first, { ...asked }, next)).toBe(first);
+    for (const change of [{ coins: 20n }, { message: "ちがう" }, { streamId: "s2" }])
+      expect(giftAttempt(first, { ...asked, ...change }, next).key).not.toBe(first.key);
+    expect(giftAttempt(null, asked, next).key).not.toBe(first.key);
+  });
+
+  it("takes a gift as refused only when the server decided so", () => {
+    const answered = (code: Code, reason?: string) =>
+      giftRefused(new ConnectError("no", code, reason ? { "x-tokuly-error": reason } : undefined));
+    expect(answered(Code.FailedPrecondition, "INSUFFICIENT_COINS")).toBe(true);
+    expect(answered(Code.NotFound, "STREAM_NOT_FOUND")).toBe(true);
+    expect(answered(Code.ResourceExhausted, "RATE_LIMITED")).toBe(true);
+    // The server can fail after the payment: it says a reason, and not that nothing was paid.
+    expect(answered(Code.Internal, "INTERNAL")).toBe(false);
+    expect(answered(Code.Unavailable, "UNAVAILABLE")).toBe(false);
+    // Something between here and the server answered, or nobody.
+    expect(answered(Code.PermissionDenied)).toBe(false);
+    expect(giftRefused(new TypeError("Failed to fetch"))).toBe(false);
   });
 
   it("notices when the server answers with another gift", () => {

@@ -392,3 +392,132 @@ async fn many_gifts_at_once_do_not_starve_the_pool() {
     assert_eq!((scene.balances().await, scene.counts().await), ((0, 10 * scene.net()), (10, 10, 0)));
     assert_eq!(ctx.row(stream).await.gift_count, 10);
 }
+
+/// Whatever became of the stream since, a repeated request is answered with
+/// the gift that was paid, and pays for nothing more.
+#[tokio::test]
+async fn a_repeated_request_is_answered_with_the_first_gift() {
+    let scene = scene().await;
+    let Scene { ctx, alice, bob, stream, .. } = &scene;
+    ctx.coins(bob, 500).await;
+    let first = ctx.gift(bob, stream, 100, "", "gift-again-01").await.unwrap();
+    let gift_id = first.gift.as_option().unwrap().id.clone();
+    let again = async || {
+        let sent = ctx.gift(bob, stream, 100, "", "gift-again-01").await.unwrap();
+        assert_eq!(sent.gift.as_option().unwrap().id, gift_id);
+        assert_eq!(sent.balance, 400);
+        sent
+    };
+    assert_eq!(again().await.message, first.message);
+    ctx.end(alice, stream).await;
+    assert!(again().await.message.is_set());
+    scene.delete_stream().await;
+    assert!(!again().await.message.is_set(), "a deleted stream has no chat");
+    assert_eq!(ctx.gift(bob, stream, 100, "", "gift-again-02").await.unwrap_err().reason, "STREAM_NOT_FOUND");
+    assert_eq!((scene.balances().await, scene.counts().await), ((400, scene.net()), (1, 1, 0)));
+}
+
+/// While a gift is being paid its stream cannot end, and its chat and counters
+/// go on; while a stream ends no gift is paid.
+#[tokio::test]
+async fn a_stream_and_a_gift_wait_for_each_other_and_the_chat_for_neither() {
+    let scene = scene().await;
+    let Scene { ctx, alice, bob, stream, .. } = &scene;
+    let id = sid(stream);
+    ctx.coins(bob, 200).await;
+    ctx.coins(alice, 1).await;
+    let end = || ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id));
+
+    // The gift is held up at the streamer's wallet.
+    let mut holder = scene.db().begin().await.unwrap();
+    let held: i32 = sqlx::query_scalar("SELECT pg_backend_pid() FROM wallet_accounts WHERE user_id = $1 FOR UPDATE")
+        .bind(alice.id)
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    let meanwhile = async {
+        let paying = scene.blocked(&[held], &[]).await;
+        let counted = sqlx::query("UPDATE live_streams SET viewer_count = 7 WHERE id = $1").bind(id);
+        tokio::time::timeout(Duration::from_secs(3), counted.execute(scene.db())).await.expect("it waited").unwrap();
+        let release = async {
+            scene.blocked(&[paying], &[]).await;
+            holder.rollback().await.unwrap();
+        };
+        tokio::join!(end(), release).0
+    };
+    let (sent, ended) = tokio::join!(ctx.gift(bob, stream, 100, "", "gift-while-01"), meanwhile);
+    sent.unwrap();
+    let ended = ended.unwrap().expect("this ended it");
+    assert_eq!(ended.gift_count, 1, "the end came after the gift");
+    assert_eq!(scene.balances().await, (100, scene.net()));
+
+    // The end is held up after it changed the stream's row.
+    let stream = &ctx.on_air(alice, &scene.channel, "つぎの配信").await;
+    let id = sid(stream);
+    sqlx::query("INSERT INTO live_ingest_sessions (stream_id, protocol) VALUES ($1, 'rtmp')")
+        .bind(id)
+        .execute(scene.db())
+        .await
+        .unwrap();
+    let mut holder = scene.db().begin().await.unwrap();
+    let held: i32 =
+        sqlx::query_scalar("SELECT pg_backend_pid() FROM live_ingest_sessions WHERE stream_id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_one(&mut *holder)
+            .await
+            .unwrap();
+    let meanwhile = async {
+        let ending = scene.blocked(&[held], &[]).await;
+        let release = async {
+            scene.blocked(&[ending], &[]).await;
+            holder.rollback().await.unwrap();
+        };
+        tokio::join!(ctx.gift(bob, stream, 100, "", "gift-while-02"), release).0
+    };
+    let end = ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id));
+    let (ended, sent) = tokio::join!(end, meanwhile);
+    assert!(ended.unwrap().is_some());
+    assert_eq!(sent.unwrap_err().reason, "STREAM_NOT_LIVE");
+    assert_eq!((scene.balances().await, scene.counts().await), ((100, scene.net()), (1, 1, 0)));
+}
+
+/// Gifts, chat lines and the end of the stream all at once, again and again:
+/// nobody deadlocks, and what the stream counted is what the ledger moved.
+#[tokio::test]
+async fn gifts_chat_and_the_end_at_once_do_not_deadlock() {
+    let scene = scene().await;
+    let Scene { ctx, alice, bob, channel, .. } = &scene;
+    let carol = &ctx.app.user("carol").await;
+    ctx.coins(bob, 10_000).await;
+    ctx.coins(carol, 10_000).await;
+    let mut earned = 0;
+    for round in 0..8 {
+        let stream = &ctx.on_air(alice, channel, "にぎやか配信").await;
+        let id = sid(stream);
+        let gifts = join_all((0..6).map(|i| async move {
+            let sender = if i % 2 == 0 { bob } else { carol };
+            ctx.gift(sender, stream, 100, "", &format!("gift-busy-{round}-{i}")).await
+        }));
+        let chat = join_all((0..4).map(|_| {
+            sqlx::query("UPDATE live_streams SET chat_message_count = chat_message_count + 1 WHERE id = $1")
+                .bind(id)
+                .execute(scene.db())
+        }));
+        let end = async {
+            tokio::time::sleep(Duration::from_millis(round * 8)).await;
+            ctx.live.finish_stream(id, EndReason::END_REASON_STREAMER, None, Some(alice.id)).await
+        };
+        let (gifts, chat, end) = tokio::join!(gifts, chat, end);
+        assert!(chat.iter().all(Result::is_ok), "{chat:?}");
+        assert!(end.unwrap().is_some());
+        let given = gifts.iter().filter(|gift| gift.is_ok()).count() as i64;
+        assert!(
+            gifts.iter().filter_map(|gift| gift.as_ref().err()).all(|e| e.reason == "STREAM_NOT_LIVE"),
+            "{gifts:?}"
+        );
+        let row = ctx.row(stream).await;
+        assert_eq!((row.gift_count, row.gift_coins), (given, given * 100));
+        earned += row.gift_net_coins;
+        assert_eq!(ctx.balance(alice).await.1, earned);
+    }
+}
