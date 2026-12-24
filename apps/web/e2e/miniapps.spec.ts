@@ -19,6 +19,8 @@ import {
 } from "./support";
 
 const MESSAGES = "tokuly.chat.v1.MessageService";
+/** The address of a mini app that a test only sends to review: any server takes it, and nothing asks it. */
+const NEVER_OPENED = "https://example.com/";
 
 /**
  * A page that does what a hostile mini app would: asks for what its manifest
@@ -525,7 +527,7 @@ test.describe("mini apps", () => {
     await rpc(
       request,
       `${MINI_APPS}/SetMiniAppManifest`,
-      { appId: app.id, name, launchUrl: `${sample.origin}/`, scopes: ["profile"] },
+      { appId: app.id, name, launchUrl: NEVER_OPENED, scopes: ["profile"] },
       me,
     );
     await rpc(request, `${MINI_APPS}/SubmitMiniApp`, { appId: app.id }, me);
@@ -533,6 +535,8 @@ test.describe("mini apps", () => {
 
     await signInAs(page, await adminAccount(request));
     await page.goto("/admin/mini-apps");
+    // Looked for by its name: others wait before it, more than a page of them on a server of many runs.
+    await page.getByTestId("mini-app-search").fill(name);
     const card = page.getByTestId("mini-app-review").filter({ hasText: name });
     const switched = card.getByRole("switch", { name: /18歳以上向けにする/ });
     await switched.click();
@@ -570,7 +574,7 @@ test.describe("mini apps", () => {
     const manifest = {
       appId: app.id,
       name,
-      launchUrl: `${sample.origin}/`,
+      launchUrl: NEVER_OPENED,
       scopes: ["profile", "friends"],
     };
     await rpc(request, `${MINI_APPS}/SetMiniAppManifest`, manifest, me);

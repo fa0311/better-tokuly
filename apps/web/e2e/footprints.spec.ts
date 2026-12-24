@@ -5,6 +5,7 @@ import {
   type Account,
   befriend,
   createAccount,
+  createSharingAccount,
   expect,
   openSettingsRow,
   rpc,
@@ -98,7 +99,7 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
 
 test("the ranking lists a friend, and leads to their footprints", async ({ page, request, me }) => {
   test.slow();
-  const friend = await createAccount(request, "Ren");
+  const friend = await createSharingAccount(request, "Ren");
   await befriend(request, me, friend);
   await report(request, friend, walk(somewhereInTokyo(), 2000, 1));
   await report(request, me, walk(somewhereInTokyo(), 600, 1));
@@ -207,7 +208,7 @@ test("a failed request for someone's footprints offers another try, not a verdic
   me,
 }) => {
   test.slow();
-  const friend = await createAccount(request, "Sora");
+  const friend = await createSharingAccount(request, "Sora");
   await befriend(request, me, friend);
   await report(request, friend, walk(somewhereInTokyo(), 600, 1));
 

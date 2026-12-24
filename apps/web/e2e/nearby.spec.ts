@@ -98,8 +98,15 @@ async function findableAccount(request: APIRequestContext, name: string): Promis
   return account;
 }
 
+/** Reports one fix, and says whether the server took it (`acceptedCount`). */
 async function report(request: APIRequestContext, who: Account, sample: Record<string, unknown>) {
-  await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples: [sample] }, who);
+  const { acceptedCount = 0 } = await rpc<{ acceptedCount?: number }>(
+    request,
+    "tokuly.geo.v1.LocationService/ReportLocations",
+    { samples: [sample] },
+    who,
+  );
+  return acceptedCount;
 }
 
 test("two people with the add-friend screen open find each other", async ({
@@ -134,7 +141,10 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   const yui = await findableAccount(request, "Yui");
   const page = await pageAt(browser, baseURL, yui, spot);
   await shareHere(page);
+  // The page sends where it is once as it loads: the mock location below has to come after that.
+  const sent = page.waitForResponse((response) => response.url().endsWith("/ReportLocations"));
   await findTab(page);
+  await sent;
   await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled({
     timeout: 30_000,
   });
@@ -143,13 +153,18 @@ test("a position the server cannot confirm is explained, and retrying with a fre
   await page.evaluate(() => {
     (window as unknown as { failFix: boolean }).failFix = true;
   });
-  await report(request, yui, {
-    position: spot,
-    accuracyMeters: 10,
-    // (Two seconds ago: the server drops fixes less than a second apart, and the next one is near.)
-    recordedAt: new Date(Date.now() - 2000).toISOString(),
-    mocked: true,
-  });
+  await expect
+    .poll(() =>
+      report(request, yui, {
+        position: spot,
+        accuracyMeters: 10,
+        // (Two seconds ago: the server drops a fix that is not a second after the last one it took,
+        // the page's before this and the page's next, which is near.)
+        recordedAt: new Date(Date.now() - 2000).toISOString(),
+        mocked: true,
+      }),
+    )
+    .toBe(1);
   await page.getByRole("button", { name: "近くの人をさがす" }).click();
   const notice = page
     .locator("[data-sonner-toast]")
