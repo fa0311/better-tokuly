@@ -194,6 +194,9 @@ before the network answers, and at all without one:
 - per account, what was typed in a chat and not sent (`src/features/chat/drafts.ts`): back in
   the field when the conversation opens again.
 
+Error reports on their way (`src/platform/pending-reports.ts`, at most ten, already cleaned) belong to the phone and not to an
+account: an error that ends the app is written down first and sent at the next start.
+
 To keep another list, add its key to `isKept` and `keptPrefixes` in `packages/core/src/query/persist.ts`
 and bump `KEPT_VERSION` when a kept shape changes. An account's files go when it signs out; no
 account reads another's.

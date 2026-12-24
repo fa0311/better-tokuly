@@ -75,6 +75,21 @@ groups:
           summary: "The API's 95th percentile is {{ $value | humanizeDuration }}"
           description: "One request in twenty has taken more than two seconds for fifteen minutes. The Tokuly dashboard shows the slow RPCs; the Infrastructure dashboard, the database behind them."
 
+  - name: clients
+    rules:
+      # More than one account or address may send in an hour (30), and five times what the day before had
+      # (96 quarters of an hour); a server without a day behind it goes by the number alone.
+      - alert: ClientErrorsRising
+        expr: |
+          sum by (platform) (increase(tokuly_client_errors_total[15m])) > 30
+          unless sum by (platform) (increase(tokuly_client_errors_total[15m]))
+            <= 5 * sum by (platform) (increase(tokuly_client_errors_total[1d] offset 15m)) / 96
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanize }} errors in fifteen minutes on {{ $labels.platform }}"
+          description: "People's {{ $labels.platform }} client reports far more errors than usual, often a new release. The Tokuly dashboard shows the release and the route; the API's log (`client error`) or your error tracker, the stack."
+
   - name: events-and-jobs
     rules:
       - alert: OutboxStuck

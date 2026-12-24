@@ -112,6 +112,17 @@ page says that it is not written yet.
 - Or as a page of your own elsewhere: `TOKULY_TERMS_URL`, `TOKULY_PRIVACY_URL`, `TOKULY_RULES_URL` in `.env`
   (`https` only). The page then links there, and it wins over a file.
 
+A sentence for the privacy policy about the [errors the web and the app report](monitoring.md), to adapt:
+
+> When the web or the app fails, it tells this server what failed: the error, the place in the program, the version,
+> the kind of page, and the kind of device and system. Your name, your account, what you wrote and where you are is not
+> part of it. You can turn this off under Settings, Privacy.
+
+> ウェブやアプリでエラーが起きると、エラーの内容、プログラムのどこで起きたか、バージョン、画面の種類、端末とOSの種類を、このサーバーに送ります。
+> 名前、アカウント、書いた内容、位置情報は含みません。設定の「プライバシー」でオフにできます。
+
+With an error tracker somebody else runs, add who that is.
+
 When you change the terms or the rules, raise `terms_version` (`TOKULY_TERMS_VERSION`, in the staff console's
 server settings too): everyone signed in who agreed to an older version is asked once, on the web and in the app,
 to read the pages and agree again. The version each account agreed to, and when, is in its data export.

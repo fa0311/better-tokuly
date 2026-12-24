@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  type ClientErrorContext,
-  clientErrorReport,
-  createClientErrorReporter,
-  scrubMessage,
-  scrubStack,
-} from "./client-report";
+import type { ClientErrorKind } from "./kinds";
+import { type ClientErrorContext, clientErrorReport, createClientErrorReporter } from "./report";
+import { scrubMessage, scrubName, scrubOs, scrubStack } from "./scrub";
+import cases from "./scrub-cases.json";
 
 const context: ClientErrorContext = {
   release: "index-AbC_12.js",
@@ -15,33 +12,25 @@ const context: ClientErrorContext = {
 };
 
 describe("what a client error report carries", () => {
-  it("takes out of a message what could name someone or somewhere", () => {
-    expect(scrubMessage("Cannot read properties of undefined (reading 'displayName')")).toBe(
-      "Cannot read properties of undefined (reading '…')",
-    );
-    expect(scrubMessage("failed for hana@example.org at https://tokuly.example/u/hana?x=1")).toBe(
-      "failed for <redacted> at <redacted>",
-    );
-    expect(scrubMessage("@hana at 35.6812, 139.7671 「ひみつの はなし」")).toBe(
-      "<redacted> at 0.0, 0.0 「…」",
-    );
+  it.each([
+    ["a message", scrubMessage, cases.messages],
+    ["a name", scrubName, cases.names],
+    ["a system", scrubOs, cases.systems],
+    ["a stack", scrubStack, cases.stacks],
+  ] as const)("takes out of %s what could name someone or somewhere", (_, scrub, of) => {
+    for (const [given = "", kept] of of) expect(scrub(given)).toBe(kept);
   });
 
-  it("keeps the frames of a stack, without origins and queries", () => {
-    const stack = [
-      "TypeError: hana@example.org is not a function",
-      "    at render (https://tokuly.example/assets/index-0a1b.js?v=3:12:3401)",
-      "    at async load (app:///main.jsbundle:1:99)",
-      "show@https://tokuly.example/assets/a.js:4:5",
-      "  note: something",
-    ].join("\n");
-    expect(scrubStack(stack)).toBe(
-      [
-        "at render (/assets/index-0a1b.js:12:3401)",
-        "at async load (/main.jsbundle:1:99)",
-        "show@/assets/a.js:4:5",
-      ].join("\n"),
-    );
+  it("cleans what it cleaned once more without a change", () => {
+    for (const [, kept = ""] of cases.messages) expect(scrubMessage(kept)).toBe(kept);
+    for (const [, kept = ""] of cases.stacks) expect(scrubStack(kept)).toBe(kept);
+  });
+
+  it("reads the start of a very long message only, and no half of a word", () => {
+    const words = `${"no ".repeat(660)}for hana@example.org`;
+    expect(scrubMessage(`${"x ".repeat(996)}hana_tanaka@example.org`)).not.toContain("hana");
+    expect(scrubMessage(words)).toHaveLength(500);
+    expect(scrubMessage(`data:image/png;base64,${"iVBOR/w0KGgo".repeat(100_000)}`)).toBe("");
   });
 
   it("describes anything thrown, and never passes an address for a route", () => {
@@ -57,6 +46,7 @@ describe("what a client error report carries", () => {
     });
     expect(clientErrorReport("just a string", "uncaught", context)).toMatchObject({
       name: "string",
+      os: "Android 15",
       message: "just a string",
       stack: "",
       route: "/u/$handle",
@@ -68,9 +58,10 @@ describe("what a client error report carries", () => {
 describe("the reporter", () => {
   const reporter = (enabled = true, limit = 2) => {
     const send = vi.fn(async () => {});
+    const { report } = createClientErrorReporter({ enabled: () => enabled, send, limit });
     return {
       send,
-      ...createClientErrorReporter({ context: () => context, enabled: () => enabled, send, limit }),
+      report: (thrown: unknown, kind: ClientErrorKind) => report(thrown, kind, context),
     };
   };
 
@@ -96,11 +87,10 @@ describe("the reporter", () => {
     off.report(new Error("boom"), "uncaught");
     expect(off.send).not.toHaveBeenCalled();
     const failing = createClientErrorReporter({
-      context: () => context,
       enabled: () => true,
       send: () => Promise.reject(new Error("offline")),
     });
-    expect(() => failing.report(new Error("boom"), "uncaught")).not.toThrow();
+    expect(() => failing.report(new Error("boom"), "uncaught", context)).not.toThrow();
     await Promise.resolve();
   });
 });

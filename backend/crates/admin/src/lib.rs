@@ -99,6 +99,8 @@ pub struct AdminInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: AdminConfig,
+    /// Where the errors of the web and the apps are handed on to.
+    error_tracker: Option<client_errors::Tracker>,
     /// Asked about content that is reported without an owner.
     hidden_owners: OnceLock<Arc<dyn HiddenOwners>>,
     /// Holds the uploads of reported content.
@@ -122,11 +124,13 @@ impl Deref for Admin {
 impl Admin {
     pub fn new(core: Core, identity: Identity, cfg: AdminConfig) -> anyhow::Result<Self> {
         cfg.validate()?;
+        let error_tracker = client_errors::Tracker::new(&cfg.error_tracker_dsn)?;
         core.exporters.register(Arc::new(cleanup::ModerationExporter { core: core.clone() }));
         let admin = Self(Arc::new(AdminInner {
             core,
             identity,
             cfg,
+            error_tracker,
             hidden_owners: OnceLock::new(),
             evidence: OnceLock::new(),
             reported: OnceLock::new(),

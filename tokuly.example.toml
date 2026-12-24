@@ -1062,6 +1062,13 @@
 # (TOKULY_ADMIN_CLIENT_ERROR_REPORTS; console; restart: api, worker)
 # client_error_reports = true
 
+# DSN of the operator's own error tracker, one that takes Sentry's protocol: GlitchTip or Sentry,
+# self-hosted or not (`https://<key>@<host>/<project>`). The errors the web and the apps report then
+# go there too, from this server, cleaned: never an account, a text, a position or a person's
+# address. Empty: nothing is sent anywhere.
+# (TOKULY_ADMIN_ERROR_TRACKER_DSN; secret; restart: api, worker)
+# error_tracker_dsn = ""
+
 # Where the published Tokuly releases are listed (GitHub's API format). Once a day a worker reads
 # it, and the staff console says when a newer version is out; admins are notified of a security
 # release. The request says nothing about this server. Not asked while the public address is one

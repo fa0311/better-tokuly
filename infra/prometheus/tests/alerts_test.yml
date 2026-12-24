@@ -466,3 +466,46 @@ tests:
             exp_annotations:
               summary: "The host has 3% of its memory available"
               description: "The kernel starts killing processes when memory runs out. The Infrastructure dashboard shows which containers hold it."
+
+  # The web's errors jump from one in five minutes to ten a minute; the app has twenty in all.
+  - interval: 1m
+    input_series:
+      - series: 'tokuly_client_errors_total{platform="web",kind="uncaught",release="index-a.js",route="/me"}'
+        values: "0+0.2x1440 298+10x30"
+      - series: 'tokuly_client_errors_total{platform="android",kind="uncaught",release="1.0.0",route="/chat"}'
+        values: "0x1440 0+1x20 20x10"
+    alert_rule_test:
+      - eval_time: 1430m
+        alertname: ClientErrorsRising
+        exp_alerts: []
+      - eval_time: 1470m
+        alertname: ClientErrorsRising
+        exp_alerts:
+          - exp_labels: { severity: warning, platform: web }
+            exp_annotations:
+              summary: "150 errors in fifteen minutes on web"
+              description: "People's web client reports far more errors than usual, often a new release. The Tokuly dashboard shows the release and the route; the API's log (`client error`) or your error tracker, the stack."
+
+  # A busy server: many errors, but no more than the day before.
+  - interval: 1m
+    input_series:
+      - series: 'tokuly_client_errors_total{platform="web",kind="uncaught",release="index-a.js",route="/me"}'
+        values: "0+4x1500"
+    alert_rule_test:
+      - eval_time: 1490m
+        alertname: ClientErrorsRising
+        exp_alerts: []
+
+  # A new server has no day to compare with.
+  - interval: 1m
+    input_series:
+      - series: 'tokuly_client_errors_total{platform="ios",kind="render",release="1.0.0",route="/me"}'
+        values: "0+4x30"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: ClientErrorsRising
+        exp_alerts:
+          - exp_labels: { severity: warning, platform: ios }
+            exp_annotations:
+              summary: "60 errors in fifteen minutes on ios"
+              description: "People's ios client reports far more errors than usual, often a new release. The Tokuly dashboard shows the release and the route; the API's log (`client error`) or your error tracker, the stack."

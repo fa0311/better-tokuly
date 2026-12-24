@@ -1,3 +1,5 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
@@ -5,7 +7,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 
 import { nitro } from "nitro/vite";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 /**
@@ -68,6 +70,42 @@ function withoutClientStreams() {
 }
 
 /**
+ * The browser code's source maps, for the operator's error tracker (`tools/upload-source-maps.sh`):
+ * they go into a folder of their own beside `.output`, never into what the server hands out, and
+ * no file names its map. `release` in it is the build as its error reports name it, the entry
+ * chunk's file name (`src/lib/client-errors-send.ts`).
+ */
+function keepSourceMaps(): Plugin {
+  const folder = fileURLToPath(new URL(".source-maps", import.meta.url));
+  return {
+    name: "tokuly-keep-source-maps",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.name === "client",
+    configEnvironment: (name) =>
+      name === "client" ? { build: { sourcemap: "hidden" as const } } : undefined,
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        rmSync(folder, { recursive: true, force: true });
+        for (const [name, file] of Object.entries(bundle)) {
+          if (file.type === "chunk") {
+            if (file.isEntry) write("release", `tokuly-web@${file.fileName.split("/").at(-1)}\n`);
+          } else if (name.endsWith(".map")) {
+            write(name, file.source);
+            delete bundle[name];
+          }
+        }
+      },
+    },
+  };
+  function write(name: string, content: string | Uint8Array) {
+    const path = join(folder, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+}
+
+/**
  * The workspace packages are source the app imports from outside its root.
  * Vite watches such a file only by its own path once it is imported, and a
  * file that is gone for a moment (a `git pull` or a checkout takes it away
@@ -125,6 +163,7 @@ export default defineConfig({
     withoutRouterReload(),
     withoutClientStreams(),
     watchWorkspacePackages(),
+    keepSourceMaps(),
     // The service worker (`sw/sw.ts`) is built with the app, on Workbox: `/sw.js`. Nothing is
     // precached (its offline page is stored at install, best-effort). The app registers it itself
     // (`features/pwa/service-worker.ts`) and keeps its own manifest (`public/`).

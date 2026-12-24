@@ -1,18 +1,14 @@
-import {
-  CLIENT_ERRORS_KEY,
-  type ClientErrorKind,
-  createClientErrorReporter,
-} from "@tokuly/core/errors";
+import { CLIENT_ERRORS_KEY, type ClientErrorKind } from "@tokuly/core/client-errors/kinds";
 import { loadNow } from "#/lib/load-module";
 
 /**
  * This browser's own errors, for whoever runs the server (`ClientReportService`): what nothing
  * caught, promises nobody handled, and pages that failed to render. What a report carries, and
- * what it never does, is `@tokuly/core/errors`. A person turns it off in the privacy settings,
+ * what it never does, is `@tokuly/core/client-errors`. A person turns it off in the privacy settings,
  * for this browser.
  *
- * Every page watches; the code that sends (`client-errors-send.ts`, with the staff API's
- * description) loads with the first error.
+ * Every page watches; the code that cleans and sends (`client-errors-send.ts`) loads with the
+ * first error.
  */
 
 /** A build that is gone after a deploy, or a browser without WebGL: not errors of the program. */
@@ -36,47 +32,19 @@ export function setClientErrorsEnabled(enabled: boolean): void {
   }
 }
 
-/** The build, by the name of its entry chunk (every build has its own). */
-function release(): string {
-  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
-  return entry?.split("/").pop()?.split("?")[0] ?? "";
-}
-
-/** The system's name, without a version: browsers no longer tell it reliably. */
-function os(): string {
-  const agent = navigator.userAgent;
-  if (/Android/u.test(agent)) return "Android";
-  if (/iPhone|iPad|iPod/u.test(agent)) return "iOS";
-  if (/Windows/u.test(agent)) return "Windows";
-  if (/Mac OS X/u.test(agent)) return "macOS";
-  if (/Linux/u.test(agent)) return "Linux";
-  return "";
-}
-
-function deviceClass(): "phone" | "tablet" | "desktop" {
-  if (!window.matchMedia("(pointer: coarse)").matches) return "desktop";
-  return Math.min(window.innerWidth, window.innerHeight) < 600 ? "phone" : "tablet";
-}
-
 let currentRoute: () => string = () => "";
-
-const reporter = createClientErrorReporter({
-  context: () => ({
-    release: release(),
-    route: currentRoute(),
-    os: os(),
-    deviceClass: deviceClass(),
-  }),
-  // A development server's errors are on the developer's screen already.
-  enabled: () => !import.meta.env.DEV && clientErrorsEnabled(),
-  send: (report) =>
-    loadNow(() => import("./client-errors-send")).then((m) => m.sendClientError(report)),
-});
 
 /** Reports one error of this browser, unless it is one the page already explains. */
 export function reportClientError(thrown: unknown, kind: ClientErrorKind): void {
+  // A development server's errors are on the developer's screen already.
+  if (import.meta.env.DEV || !clientErrorsEnabled()) return;
   if (thrown instanceof Error && EXPECTED.test(thrown.message)) return;
-  reporter.report(thrown, kind);
+  const route = currentRoute();
+  loadNow(() => import("./client-errors-send")).then(
+    ({ sendClientError }) => sendClientError(thrown, kind, route),
+    // The code did not arrive: this one is not told.
+    () => {},
+  );
 }
 
 /**

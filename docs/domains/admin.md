@@ -234,16 +234,21 @@ stats compare the latest day with the one before it for the growth per day. A do
 prefix appears there by itself. Stamp pack and payout review are RPCs of stamp and wallet
 (admin may depend on identity only), gated by `ctx.require_role`.
 
-**Client errors** (`client_errors.rs`, `ClientReportService.ReportClientError`): the web and the app report an
-uncaught error, an unhandled rejection or a failed render to the server itself, never to a third party. A report
-carries the platform, the kind, the release, the route pattern (`/u/$name`, never the address that was open), the
-error's name, message and stack, the system's name and a device class; no account, no address, no text a person
-wrote. Addresses, e-mail addresses and long numbers are cut out of message and stack on the device and once more on
-the server. It becomes the counter `tokuly.client.errors` (platform, kind, release, route; at most 500 label
+**Client errors** (`client_errors/`, `ClientReportService.ReportClientError`): the web and the app report an
+uncaught error, an unhandled rejection, a failed render and, on Android, a crash below JavaScript to the server
+itself. A report carries the platform, the kind, the release, the route pattern (`/u/$name`, never the address that
+was open), the error's name, message and stack, the system's name with its main version and a device class; no account,
+no address, no text a person wrote. Client (`@tokuly/core/client-errors`) and server (`client_errors/scrub.rs`) clean
+it by the same rules, checked against the same cases (`packages/core/src/client-errors/scrub-cases.json`): quoted
+text, text in other scripts than Latin, names of pictures and documents, addresses and queries, e-mail addresses, tokens and long numbers go, decimals become
+zeros, and of a stack only lines that parse as a frame stay, with the built file's name.
+It becomes the counter `tokuly.client.errors` (platform, kind, release, route; at most 500 label
 combinations, the rest counted as `other`) and one log line `client error` with a fingerprint of name and top frames,
-so the same failure can be counted in the logs. Anyone may send one, signed in or not: 30 an hour per account or
-address, the rest dropped without an error. `client_error_reports = false` drops them all; a person turns their own
-off under Settings, Privacy. How to read them: [`monitoring.md`](../operate/monitoring.md).
+so the same failure can be counted in the logs. Where `error_tracker_dsn` names one, the operator's error tracker gets
+it too: `client_errors/tracker.rs` builds a Sentry event from the cleaned fields and posts it, so the tracker sees the
+server's address and nothing the list above leaves out. Anyone may send a report, signed in or not: 30 an hour per
+account or address, the rest dropped without an error. `client_error_reports = false` drops them all; a person turns
+their own off under Settings, Privacy. How to read them: [`monitoring.md`](../operate/monitoring.md).
 
 **A newer release.** `releases.rs` reads the published releases through the egress guard and keeps the newest stable
 one and the newest security release (notes that begin with `Security:`) in `admin_releases`; drafts and pre-releases
@@ -350,6 +355,7 @@ Data exporter `moderation`; role gates `moderator` / `admin`.
 `TOKULY_ANNOUNCEMENT_NOTIFY_*` (broadcast audience and chunk size), `TOKULY_MODERATOR_SANCTIONS_PER_HOUR`,
 `TOKULY_MODERATOR_REVEALS_PER_HOUR`, `TOKULY_MODERATION_EVIDENCE_DAYS`, `TOKULY_MODERATION_APPEAL_DAYS` (how long a decision can be appealed), `TOKULY_ADMIN_ALERTMANAGER_URL` (where the
 dashboard's alerts come from), `TOKULY_ADMIN_STORAGE_USAGE_INTERVAL_MINUTES` (how often storage use is measured),
-`TOKULY_ADMIN_CLIENT_ERROR_REPORTS` (whether errors of the web and the app are taken), `TOKULY_ADMIN_RELEASES_URL`
+`TOKULY_ADMIN_CLIENT_ERROR_REPORTS` (whether errors of the web and the app are taken), `TOKULY_ADMIN_ERROR_TRACKER_DSN` (the operator's error tracker
+they are handed on to; empty: none), `TOKULY_ADMIN_RELEASES_URL`
 (where releases are looked up; empty: never), `TOKULY_ADMIN_RUNNING_VERSION` (what runs here; Compose sets it). Keys, defaults and which are
 console-editable are in `tokuly.example.toml`.

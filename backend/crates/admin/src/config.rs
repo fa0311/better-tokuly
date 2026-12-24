@@ -69,6 +69,15 @@ pub struct AdminConfig {
     #[arg(long, env = "TOKULY_ADMIN_CLIENT_ERROR_REPORTS", action = clap::ArgAction::Set, default_value_t = true)]
     pub client_error_reports: bool,
 
+    /// DSN of the operator's own error tracker, one that takes Sentry's
+    /// protocol: GlitchTip or Sentry, self-hosted or not
+    /// (`https://<key>@<host>/<project>`). The errors the web and the apps
+    /// report then go there too, from this server, cleaned: never an account,
+    /// a text, a position or a person's address. Empty: nothing is sent
+    /// anywhere.
+    #[arg(long, env = "TOKULY_ADMIN_ERROR_TRACKER_DSN", hide_env_values = true, default_value = "")]
+    pub error_tracker_dsn: String,
+
     /// Where the published Tokuly releases are listed (GitHub's API format).
     /// Once a day a worker reads it, and the staff console says when a newer
     /// version is out; admins are notified of a security release. The request
@@ -102,6 +111,7 @@ impl Default for AdminConfig {
             storage_usage_interval_minutes: 60,
             alertmanager_url: String::new(),
             client_error_reports: true,
+            error_tracker_dsn: String::new(),
             releases_url: "https://api.github.com/repos/fa0311/better-tokuly/releases".to_owned(),
             running_version: String::new(),
         }
@@ -136,6 +146,7 @@ impl AdminConfig {
                 "TOKULY_ADMIN_ALERTMANAGER_URL must be an http or https address"
             );
         }
+        crate::client_errors::parse_dsn(&self.error_tracker_dsn)?;
         if !self.releases_url.trim().is_empty() {
             let url = url::Url::parse(self.releases_url.trim())
                 .map_err(|e| anyhow::anyhow!("TOKULY_ADMIN_RELEASES_URL is not a URL: {e}"))?;
@@ -187,6 +198,9 @@ mod tests {
         assert!(alerts.validate().is_ok());
         let bad_alerts = AdminConfig { alertmanager_url: "alertmanager:9093".into(), ..Default::default() };
         assert!(bad_alerts.validate().is_err());
+        let tracker = |dsn: &str| AdminConfig { error_tracker_dsn: dsn.into(), ..Default::default() };
+        assert!(tracker("http://key@glitchtip:8000/1").validate().is_ok());
+        assert!(tracker("http://glitchtip:8000").validate().is_err());
         let no_releases = AdminConfig { releases_url: String::new(), ..Default::default() };
         assert!(no_releases.validate().is_ok());
         let bad_releases = AdminConfig { releases_url: "http://169.254.169.254/".into(), ..Default::default() };
