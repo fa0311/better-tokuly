@@ -58,7 +58,7 @@ function HappeningRow({ thing, onReel }: { thing: Happening; onReel(userId: stri
   const takeOff = useTakeOff();
   const [menu, setMenu] = useState(false);
   const picture = mediaUrl(thing.picture);
-  const kind = t(`happenings.kinds.${thing.kind}`);
+  const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
   const what = thing.title || kind;
   const about = thing.user
     ? [nameOf({ user: thing.user }), compactAge(i18n, thing.startedAt, now)]

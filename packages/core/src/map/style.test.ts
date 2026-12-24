@@ -51,6 +51,15 @@ describe("buildMapStyle", () => {
     }
   });
 
+  it("asks for no icon the sprite lacks: a town hall is a public building", () => {
+    for (const source of ["world", "region"]) {
+      const pois = style.layers.find((layer) => layer.id === `${source}-pois`);
+      expect(pois?.layout).toMatchObject({
+        "icon-image": ["match", ["get", "kind"], "townhall", "building", expect.anything()],
+      });
+    }
+  });
+
   it("has a single background, under everything", () => {
     expect(
       style.layers.filter((layer) => layer.type === "background").map((layer) => layer.id),

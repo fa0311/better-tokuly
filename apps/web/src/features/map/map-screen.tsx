@@ -670,11 +670,14 @@ function MapSearch() {
 /** Everything along the top: where the map is looking, the story tray, and what is going on right now. */
 function TopChrome() {
   const ref = useCoveredInset<HTMLDivElement>("top");
+  const tabs = useCoveredInset<HTMLDivElement>("tabs");
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
       <div ref={ref} className="flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
-        <MapSearch />
-        <SectionSwitcher parent="map" onMap />
+        <div ref={tabs} className="flex flex-col gap-2">
+          <MapSearch />
+          <SectionSwitcher parent="map" onMap />
+        </div>
         <MapTitle />
         <StoryTray />
         <div className="flex flex-wrap items-start gap-2">

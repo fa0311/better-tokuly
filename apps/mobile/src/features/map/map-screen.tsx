@@ -425,6 +425,7 @@ export function MapScreen() {
           own={own}
           view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
           size={mapSize}
+          covered={insets.top + HUD_TOP + titleTop}
           pinHeight={pinHeight}
           onOpen={(entry) =>
             openDrawn(entry, (ids) => setPanel({ kind: "happenings", ids }), openReel)

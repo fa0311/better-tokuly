@@ -1459,6 +1459,8 @@ test("a check-in on the map has no page of its own: a tap plays the friend's ree
     aoi,
   );
   await openMap(page);
+  // A screen reader hears what it is.
+  await expect(happeningOf(page, aoi)).toContainText("チェックイン");
   await expect(happeningOf(page, aoi)).toHaveAttribute("data-kind", "other", { timeout: 20_000 });
   const panel = page.getByTestId("story-panel");
   await expect(async () => {

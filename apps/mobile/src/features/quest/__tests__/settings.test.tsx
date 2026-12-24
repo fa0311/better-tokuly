@@ -35,6 +35,10 @@ async function open(updatePreferences: jest.Mock, preferences: () => quest.Prefe
   );
 }
 
+/** A row is drawn again a moment after what it shows changed: the query client tells in a batch. */
+const shows = (id: string, value: boolean) =>
+  waitFor(() => expect(screen.getByTestId(id)).toHaveProp("value", value));
+
 it("sends only the switch that moved, and puts it back when refused", async () => {
   let preferences = create(quest.PreferencesSchema, {
     showOnLeaderboards: true,
@@ -48,12 +52,12 @@ it("sends only the switch that moved, and puts it back when refused", async () =
   await open(update, () => preferences);
   await fireEvent(await screen.findByTestId("quest-settings-profile"), "valueChange", false);
   await waitFor(() => expect(update).toHaveBeenCalledWith({ showOnProfile: false }));
-  expect(screen.getByTestId("quest-settings-profile")).toHaveProp("value", false);
+  await shows("quest-settings-profile", false);
 
   update.mockRejectedValueOnce(new Error("offline"));
   await fireEvent(screen.getByTestId("quest-settings-leaderboards"), "valueChange", false);
   await waitFor(() => expect(said).toHaveBeenCalled());
-  expect(screen.getByTestId("quest-settings-leaderboards")).toHaveProp("value", true);
+  await shows("quest-settings-leaderboards", true);
 });
 
 it("keeps what another switch saved when a slower one is refused", async () => {
@@ -73,8 +77,8 @@ it("keeps what another switch saved when a slower one is refused", async () => {
   await fireEvent(screen.getByTestId("quest-settings-profile"), "valueChange", false);
   await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
   // The answer to one does not move the other, still on its way.
-  expect(screen.getByTestId("quest-settings-leaderboards")).toHaveProp("value", false);
+  await shows("quest-settings-leaderboards", false);
   await act(async () => refuse(new Error("offline")));
-  expect(screen.getByTestId("quest-settings-leaderboards")).toHaveProp("value", true);
-  expect(screen.getByTestId("quest-settings-profile")).toHaveProp("value", false);
+  await shows("quest-settings-leaderboards", true);
+  await shows("quest-settings-profile", false);
 });

@@ -33,6 +33,7 @@ const view = (more: Partial<LayoutInput>): LayoutInput => ({
   zoom: 15,
   width: 390,
   height: 800,
+  covered: 0,
   calm: false,
   ...more,
 });
@@ -208,6 +209,16 @@ describe("density", () => {
     expect(layOut(view({ shown: [...shown].reverse(), hosts: [...hosts].reverse() }))).toEqual(
       drawn,
     );
+  });
+
+  it("keeps bubbles clear of what covers the top of the map: a badge at the face instead", () => {
+    const shown = [thing("near", "aoi", "post"), thing("below", "mei", "post")];
+    const hosts = [host("aoi", 100, 180), host("mei", 300, 240)];
+    const drawn = layOut(view({ shown, hosts, covered: 130 }));
+    expect(Object.fromEntries(drawn.map(({ key, form }) => [key, form]))).toEqual({
+      "pin:aoi": "badge",
+      "pin:mei": "bubble",
+    });
   });
 
   it("puts what someone posted where they stand on their pin, and no bubble on another's face", () => {

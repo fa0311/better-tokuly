@@ -47,6 +47,9 @@ function LayerCanvas() {
   const { layer, playing, calm, focusedKey } = useHappenings();
   const motion = useMotion();
   const until = useUntil();
+  const covered = useMapUi((state) =>
+    Math.max(0, ...Object.values(state.insets).map((it) => (it.side === "tabs" ? it.size : 0))),
+  );
   const canvas = useRef<HappeningsCanvas | null>(null);
   const [drawn, setDrawn] = useState<readonly Drawn[]>([]);
   const openHappening = useOpenHappening();
@@ -80,12 +83,13 @@ function LayerCanvas() {
       shown: layer.shown,
       sosIds: sosUserIds(sos),
       playing,
+      covered,
       calm,
       motion,
       focusedKey,
       until,
     });
-  }, [viewerId, layer, sos, playing, calm, motion, focusedKey, until]);
+  }, [viewerId, layer, sos, playing, covered, calm, motion, focusedKey, until]);
 
   // After what is shown: a pop needs its thing on the layer.
   useEffect(
@@ -120,7 +124,7 @@ function DrawnList({ drawn, onOpen }: { drawn: readonly Drawn[]; onOpen(entry: D
           >
             {[
               entry.top.user && nameOf({ user: entry.top.user }),
-              t(`happenings.kinds.${entry.top.kind}`),
+              entry.top.called ?? t(`happenings.kinds.${entry.top.kind}`),
               entry.top.title,
               until(entry.top),
               entry.more > 0 && t("happenings.more", { count: entry.more }),

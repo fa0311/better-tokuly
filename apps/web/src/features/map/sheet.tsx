@@ -19,7 +19,7 @@ import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";
-import { useMapUi } from "./ui-store";
+import { type Side, useMapUi } from "./ui-store";
 
 /** Wide screens get the side panel; phones get bottom sheets. */
 export const useIsWide = () => useMediaQuery("(min-width: 768px)");
@@ -30,10 +30,7 @@ export const useIsWide = () => useMediaQuery("(min-width: 768px)");
  * rests. While it moves (sliding in, dragged, between a sheet's heights) it is not measured; it is
  * once it stops. Returns the ref for the element.
  */
-export function useCoveredInset<T extends HTMLElement>(
-  side: "top" | "bottom" | "left",
-  enabled = true,
-): RefCallback<T> {
+export function useCoveredInset<T extends HTMLElement>(side: Side, enabled = true): RefCallback<T> {
   const frame = useMapFrame();
   // The element itself, not a ref to it: what covers the map can arrive late (a sheet's portal
   // mounts after it) or be replaced by another (the friends' strip takes the place of the "no
@@ -53,9 +50,9 @@ export function useCoveredInset<T extends HTMLElement>(
       const size =
         side === "bottom"
           ? edges.bottom - box.top
-          : side === "top"
-            ? box.bottom - edges.top
-            : box.right - edges.left;
+          : side === "left"
+            ? box.right - edges.left
+            : box.bottom - edges.top;
       useMapUi.getState().setInset(id, side, Math.max(0, Math.round(size)));
     };
     measure();
