@@ -227,6 +227,25 @@ async fn a_rotation_from_before_the_client_was_kept_can_be_repeated() {
     assert_eq!(again.refresh_token, next.refresh_token);
 }
 
+/// The browser asks with the only cookies it has, those from before the answers it lost.
+#[tokio::test]
+async fn signing_out_after_a_lost_answer_ends_the_sessions_all_the_same() {
+    let ext = start(IdentityConfig::default()).await;
+    let phone = phone("192.0.2.1");
+    let (active, parked) = (signed_in(&ext).await, signed_in(&ext).await);
+    for device in [&active, &parked] {
+        refresh(&ext, &device.issued.refresh_token, &phone).await.unwrap();
+    }
+    let mut browser = Browser::new(&ext);
+    browser.jar.insert("tokuly_rt".into(), active.issued.refresh_token);
+    browser.jar.insert("tokuly_ra".into(), parked.issued.refresh_token);
+    let out =
+        browser.call("tokuly.identity.v1.AuthService/SignOut", None, json!({ "allAccountsOnDevice": true })).await;
+    assert_eq!(out.status, 200, "{}", out.reason);
+    assert!(revoked(&ext, active.issued.session_id).await);
+    assert!(revoked(&ext, parked.issued.session_id).await);
+}
+
 #[tokio::test]
 async fn a_browser_that_lost_the_answer_keeps_its_session() {
     let ext = start(IdentityConfig::default()).await;

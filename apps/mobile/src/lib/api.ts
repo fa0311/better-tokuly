@@ -93,7 +93,7 @@ function activeApi(own: number): ActiveApi {
  * Moves the active account's refresh token out of the active store with
  * `move` (parks it, sets it aside as departed). A refresh may be on its way
  * with that token, and what is moved must be the token the server rotated it
- * to, not the spent one — sent again later than the server's grace, that one
+ * to, not the spent one — sent again once the new tokens are in use, that one
  * gets the session revoked. Once `move` went through, that API starts no
  * refresh; `resetApi()` follows. When it fails (the device's storage), the
  * account stays the one in use and its API refreshes again.

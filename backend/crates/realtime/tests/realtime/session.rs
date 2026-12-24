@@ -51,6 +51,23 @@ async fn anonymous_hello_is_welcomed() {
     assert_eq!((stats.websocket_connections, stats.authenticated_connections, stats.user_subscriptions), (1, 0, 0));
 }
 
+/// A client that only listens for now has the answer to its refresh all the same.
+#[tokio::test]
+async fn a_hello_with_the_token_of_a_refresh_says_that_its_answer_arrived() {
+    let harness = Harness::start().await;
+    let alice = harness.app.user("alice").await;
+    let source = Arc::new(AwaitsConfirmation {
+        session: SessionRecord { user_id: alice.id, revoked: false, used_rotation: 0 },
+        confirmed: true.into(),
+        used_rotation: 0.into(),
+    });
+    let tokens = &harness.app.core.tokens;
+    tokens.register_source(source.clone());
+    let (token, _) = tokens.issue(alice.id, alice.session_id, 1).unwrap();
+    harness.ws().await.hello(&token, true).await;
+    assert_eq!(source.used_rotation.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
 #[tokio::test]
 async fn signed_in_hello_is_welcomed_as_the_user() {
     let harness = Harness::start().await;
@@ -287,6 +304,8 @@ async fn an_account_that_becomes_too_young_loses_its_connections() {
 struct AwaitsConfirmation {
     session: SessionRecord,
     confirmed: std::sync::atomic::AtomicBool,
+    /// The rotation it was told of last.
+    used_rotation: std::sync::atomic::AtomicI32,
 }
 
 #[async_trait::async_trait]
@@ -304,7 +323,8 @@ impl SessionSource for AwaitsConfirmation {
         Ok(None)
     }
 
-    async fn rotation_used(&self, _: uuid::Uuid, _: i32) -> AppResult<()> {
+    async fn rotation_used(&self, _: uuid::Uuid, rotation: i32) -> AppResult<()> {
+        self.used_rotation.store(rotation, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 }
@@ -319,6 +339,7 @@ async fn an_account_with_an_unconfirmed_address_has_no_connection_until_it_confi
     let source = Arc::new(AwaitsConfirmation {
         session: SessionRecord { user_id: alice.id, revoked: false, used_rotation: 0 },
         confirmed: Default::default(),
+        used_rotation: Default::default(),
     });
     let tokens = &harness.app.core.tokens;
     tokens.register_source(source.clone());

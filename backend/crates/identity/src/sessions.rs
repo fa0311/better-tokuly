@@ -444,6 +444,21 @@ impl Identity {
         Ok(())
     }
 
+    /// The live sessions (and their accounts) that `tokens` can still go on
+    /// with, for whoever signs them out: by the current refresh token, or by
+    /// the one before it, whose replacement may never have reached the device.
+    pub(crate) async fn sessions_behind(&self, tokens: &[String]) -> AppResult<Vec<(Uuid, Uuid)>> {
+        let hashes: Vec<String> = tokens.iter().flat_map(|token| self.core.keys.token_hashes(token)).collect();
+        Ok(sqlx::query_as(
+            "SELECT id, user_id FROM sessions
+             WHERE (refresh_hash = ANY($1) OR previous_refresh_hash = ANY($1))
+               AND revoked_at IS NULL AND expires_at > now()",
+        )
+        .bind(hashes)
+        .fetch_all(&self.core.db)
+        .await?)
+    }
+
     /// Revokes one session of a user. Returns whether it existed.
     pub async fn revoke_session(&self, user_id: Uuid, session_id: Uuid) -> AppResult<bool> {
         let done =
