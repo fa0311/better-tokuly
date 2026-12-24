@@ -1,6 +1,6 @@
 # geo — location, ghost mode, footprints
 
-Crate `tokuly-geo`, migrations `0300_geo.sql` to `0306_geo_check_in_wheres_index.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
+Crate `tokuly-geo`, migrations `0300_geo.sql` to `0308_geo_place_visit_count.sql`, ClickHouse table `backend/clickhouse/0300_geo.sql` (`geo_points`),
 API `tokuly.geo.v1` (`LocationService`, `PlaceService`, `WhereService`, `HistoryService`, `FootprintService`, `TripService`,
 `SafetyService`, `ImportService`; realtime `GeoEvent`). Depends on `identity`, `social` and `media`.
 
@@ -117,8 +117,11 @@ kept as an exception while the default is not PRECISE. What follows, path by pat
   friend cannot get around a ghost rule by signing out.
 - Places: place cards and place search are made of the caller's own visits, those of friends they see precisely now,
   and friends' [check-ins](#check-ins) (`Geo::visitors`), in names, ranks, badges and numbers alike. The owner of a
-  place learns nothing about visitors they do not see. No number anyone can see moves when someone visits (a place's
-  search score is 0).
+  place learns nothing about visitors they do not see.
+- Search ranks places by how often people went there (`geo_places.visit_count`, the place's search score), never shown
+  as a number. The visits of whoever hides from nobody now count; nothing counts of anybody else. It is one count for
+  every reader, made once a day (`Geo::count_visits`): a count of its own for each reader would have to ask the rule
+  above of every visitor of every match.
 - Tags in a check-in say where the tagged friend is, who did not say so themselves. The tagger and the tagged friend
   always see the tag; anybody else is given the name while they are the tagged person's friend and see them precisely.
   Notifications to the tagger's friends name no one.
@@ -475,9 +478,10 @@ Search documents: kind `place` for places shown to everyone; for one whose owner
   shares, place alerts that waited too long, abandoned or overlong trips, and gathering members silent too long.
 - Stuck-import sweep — fails imports queued or reading for hours (their job was dead-lettered) and deletes their
   uploads.
-- Daily pass (`enforce_retention`, `settle_age_defaults`, `prune`) — stores the sharing default of minors who have none
+- Daily pass (`enforce_retention`, `settle_age_defaults`, `prune`, `count_visits`) — stores the sharing default of minors who have none
   stored; deletes raw points older than each user's `location_history_days`
-  (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention.
+  (0 = keep), ended alerts, shares, gatherings, SOS and trips after their retention; counts the visits search ranks
+  places by.
 
 ## Registrations
 

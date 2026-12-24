@@ -446,6 +446,38 @@ async fn search_finds_visible_places_and_falls_back_to_the_gazetteer() {
 }
 
 #[tokio::test]
+async fn search_ranks_places_by_the_visits_of_people_who_hide_from_nobody() {
+    let ctx = start().await;
+    let (aoi, ren, owner) = (ctx.app.user("aoi").await, ctx.app.user("ren").await, ctx.app.user("owner").await);
+    ctx.befriend(&aoi, &ren).await;
+    let spot = somewhere();
+    let word = format!("喫茶{}", &Uuid::now_v7().simple().to_string()[20..]);
+    let quiet = create(&ctx, &owner, new_place(&word, spot, Visibility::VISIBILITY_PUBLIC)).await;
+    let busy = create(&ctx, &owner, new_place(&word, offset(spot, 0.0, 5000.0), Visibility::VISIBILITY_PUBLIC)).await;
+    let ranked = async || {
+        let request = SearchPlacesRequest { query: word.clone(), ..Default::default() };
+        let found: SearchPlacesResponse = ctx.places("SearchPlaces", &ren, &request).await.unwrap();
+        found.results.iter().filter_map(|result| Some(result.place.as_option()?.id.clone())).collect::<Vec<_>>()
+    };
+    let score = async |place: &Place| search_change(&ctx, &place.id).await.unwrap().data["doc"]["score"].clone();
+    assert_eq!(ranked().await, [quiet.id.clone(), busy.id.clone()], "without visits, the older one first");
+
+    // A stay and a check-in.
+    ctx.stay(&aoi, offset(spot, 0.0, 5000.0), minutes_ago(8), Utc::now()).await;
+    check_in(&ctx, &ren, CheckInRequest { r#where: Some(Where::PlaceId(busy.id.clone())), ..Default::default() })
+        .await
+        .unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(ranked().await, [busy.id.clone(), quiet.id.clone()]);
+    assert_eq!((score(&busy).await, score(&quiet).await), (2.0.into(), 0.0.into()));
+
+    // Whoever hides from someone counts nowhere, also not for where they were before.
+    ctx.ghost(&aoi, &[&ren], GhostMode::GHOST_MODE_BLURRED, 0).await.unwrap();
+    ctx.geo.count_visits().await.unwrap();
+    assert_eq!(score(&busy).await, 1.0);
+}
+
+#[tokio::test]
 async fn nights_at_the_same_spot_are_suggested_as_home() {
     let ctx = start().await;
     let aoi = ctx.app.user("aoi").await;

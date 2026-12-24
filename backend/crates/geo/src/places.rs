@@ -53,7 +53,7 @@ const MAX_EMOJI_CHARS: usize = 16;
 const MAX_CATEGORY_CHARS: usize = 32;
 pub(crate) const MAX_PLACES: i64 = 200;
 
-pub(crate) const PLACE_COLUMNS: &str = "id, owner_id, name, emoji, label, lat, lng, radius_m, visibility, address, category, auto_detected, photo, photo_asset_id, created_at";
+pub(crate) const PLACE_COLUMNS: &str = "id, owner_id, name, emoji, label, lat, lng, radius_m, visibility, address, category, auto_detected, photo, photo_asset_id, visit_count, created_at";
 
 /// A place as it is stored: what its owner's edits and its removal work on.
 /// Whether anyone else may see it, and what a message says about it, is
@@ -74,6 +74,8 @@ pub(crate) struct StoredPlace {
     pub auto_detected: bool,
     pub photo: Option<serde_json::Value>,
     pub photo_asset_id: Option<Uuid>,
+    /// What search ranks by ([`Geo::count_visits`]).
+    pub visit_count: i64,
     pub created_at: DateTime<Utc>,
 }
 
@@ -292,9 +294,7 @@ fn search_doc(place: &PlaceRow) -> SearchDoc {
         image_url: image_from_json(place.photo.as_ref()).and_then(|image| preview_url(&image)),
         path: format!("/places/{}", place.id),
         created_at: place.created_at.timestamp(),
-        // Not how often people go there: a number everyone can see must not
-        // move when someone visits (it would say where they are).
-        score: 0.0,
+        score: place.visit_count as f64,
         extra: serde_json::json!({ "emoji": place.emoji, "lat": place.lat, "lng": place.lng }),
     }
 }
@@ -586,6 +586,50 @@ impl Geo {
             tx.commit().await?;
         }
         Ok(published)
+    }
+
+    /// Counts the visits search ranks places by, and publishes the places
+    /// everyone sees whose count changed. The visits of whoever hides from
+    /// nobody now count. Returns how many counts changed. Public so tests can
+    /// trigger it.
+    pub async fn count_visits(&self) -> AppResult<u64> {
+        let mut changed = 0;
+        let mut after = Uuid::nil();
+        loop {
+            let page: Vec<(Uuid, Uuid)> =
+                sqlx::query_as("SELECT id, owner_id FROM geo_places WHERE id > $1 ORDER BY id LIMIT $2")
+                    .bind(after)
+                    .bind(REINDEX_PAGE)
+                    .fetch_all(&self.core.db)
+                    .await?;
+            let Some((last, _)) = page.last() else { break };
+            after = *last;
+            // Asked before the transaction holds a connection.
+            let owners = self.public_owners(page.iter().map(|(_, owner)| *owner)).await?;
+            let ids: Vec<Uuid> = page.iter().map(|(id, _)| *id).collect();
+            let mut tx = self.core.db.begin().await?;
+            let places: Vec<StoredPlace> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "UPDATE geo_places SET visit_count = counted.visits
+                 FROM (SELECT p.id AS place, count(v.id) AS visits
+                       FROM geo_places p
+                       LEFT JOIN geo_visits v ON v.place_id = p.id
+                        AND NOT EXISTS (SELECT 1 FROM geo_ghost_rules r
+                                        WHERE r.owner_id = v.user_id AND r.mode <> 1
+                                          AND (r.until IS NULL OR r.until > now() OR r.by_default))
+                       WHERE p.id = ANY($1) GROUP BY p.id) counted
+                 WHERE id = counted.place AND visit_count <> counted.visits
+                 RETURNING {PLACE_COLUMNS}"
+            )))
+            .bind(&ids)
+            .fetch_all(&mut *tx)
+            .await?;
+            changed += places.len() as u64;
+            for place in places.into_iter().map(|place| owners.show(place)).filter(|place| place.visibility == PUBLIC) {
+                outbound::index(&mut *tx, search_doc(&place)).await?;
+            }
+            tx.commit().await?;
+        }
+        Ok(changed)
     }
 
     /// Past stays of the owner inside a new or moved place become visits to
