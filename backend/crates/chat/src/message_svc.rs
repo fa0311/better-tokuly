@@ -154,6 +154,18 @@ impl MessageService for Chat {
         .await
     }
 
+    async fn report_screenshot(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ReportScreenshotRequest>,
+    ) -> ServiceResult<ReportScreenshotResponse> {
+        handle(async {
+            Chat::report_screenshot(self, ctx.user_id()?, parse_id(request.message_id)?).await?;
+            ok(ReportScreenshotResponse::default())
+        })
+        .await
+    }
+
     async fn forward_messages(
         &self,
         ctx: RequestContext,

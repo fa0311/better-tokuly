@@ -1,10 +1,11 @@
 import {
+  addScreenshotListener,
   allowScreenCaptureAsync,
   disableAppSwitcherProtectionAsync,
   enableAppSwitcherProtectionAsync,
   preventScreenCaptureAsync,
 } from "expo-screen-capture";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { Platform } from "react-native";
 import { useScreenInFront } from "#/lib/screen-in-front";
 
@@ -35,4 +36,17 @@ export function useHiddenFromCapture(): void {
       if (Platform.OS === "ios") void disableAppSwitcherProtectionAsync().catch(() => {});
     };
   }, [inFront]);
+}
+
+/**
+ * Calls `taken` for each screenshot while `watching`, where the system tells: iOS, and Android from
+ * 14 on. Android before that only tells an app that may read all the photos, which nobody is asked for.
+ */
+export function useScreenshots(watching: boolean, taken: () => void): void {
+  const onTaken = useEffectEvent(taken);
+  useEffect(() => {
+    if (!watching) return;
+    const listening = addScreenshotListener(() => onTaken());
+    return () => listening.remove();
+  }, [watching]);
 }

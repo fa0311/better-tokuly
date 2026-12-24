@@ -642,6 +642,12 @@ service MessageService {
   // VIEW_ONCE_OVER (it was not sent to the caller, or is gone),
   // ASSET_NOT_READY (a video still being processed: it is not used up).
   rpc OpenViewOnce(OpenViewOnceRequest) returns (OpenViewOnceResponse);
+  // The caller's device noticed a screenshot while it showed a VIEW_ONCE
+  // message they opened: a system message (SCREENSHOT_TAKEN) tells everyone in
+  // the conversation, the first time only. Devices notice what their system
+  // tells them; a screenshot that nobody reported may still have been taken.
+  // Errors: MESSAGE_NOT_FOUND, VIEW_ONCE_OVER (the caller never opened it).
+  rpc ReportScreenshot(ReportScreenshotRequest) returns (ReportScreenshotResponse);
 
   // Adds an emoji reaction of the caller to a message. Adding the same emoji
   // twice changes nothing. The author of the message is notified.
@@ -877,6 +883,8 @@ enum SystemEventType {
   // turned it off). Without an actor it went off by itself, because somebody
   // joined with whom it could not have been turned on.
   SYSTEM_EVENT_TYPE_DISAPPEARING_CHANGED = 13;
+  // `actor` took a screenshot of the VIEW_ONCE message `message_id`.
+  SYSTEM_EVENT_TYPE_SCREENSHOT_TAKEN = 14;
 }
 
 // Content of a system message. Clients build the sentence from the type.
@@ -958,6 +966,12 @@ message OpenViewOnceResponse {
   // The message with the caller among those who opened it.
   Message message = 3;
 }
+
+message ReportScreenshotRequest {
+  string message_id = 1;
+}
+
+message ReportScreenshotResponse {}
 
 message SendHelloRequest {
   string user_id = 1;

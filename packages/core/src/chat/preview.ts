@@ -75,6 +75,8 @@ export function chatSentences(i18n: I18n) {
         return t("system.adminRemoved", { actor, targets });
       case chat.SystemEventType.MESSAGE_PINNED:
         return t("system.pinned", { actor });
+      case chat.SystemEventType.SCREENSHOT_TAKEN:
+        return t("system.screenshot", { actor });
       case chat.SystemEventType.DISAPPEARING_CHANGED: {
         if (event.disappearAfterSeconds > 0)
           return t("system.disappearingOn", {

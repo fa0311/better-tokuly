@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, media } from "@tokuly/api";
-import { onceStatus, storeAnswer } from "@tokuly/core/chat";
+import { onceStatus, sendMayPass, storeAnswer } from "@tokuly/core/chat";
 import { Image } from "expo-image";
 import { CircleAlert, EyeOff, Image as ImageIcon, Play } from "lucide-react-native";
+import pRetry from "p-retry";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
@@ -12,6 +13,7 @@ import { PhotoViewer, VideoModal, viewerPicture } from "#/features/notes/media";
 import { currentAccount } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useScreenshots } from "#/platform/capture";
 import { onceViews } from "./once-views";
 
 /** Photos and videos that each person opens once: the choice while writing, the card, the viewer. */
@@ -164,6 +166,17 @@ export function useOnceViewer(): OnceOpener & { node: ReactNode } {
       setOpening(undefined);
     }
   };
+
+  // Everyone in the conversation is told; the server counts the first one only.
+  useScreenshots(shown !== undefined, () => {
+    const api = currentAccount()?.api;
+    if (!shown || !api) return;
+    const messageId = shown.id;
+    void pRetry(() => api.service(chat.MessageService).reportScreenshot({ messageId }), {
+      retries: 4,
+      shouldRetry: ({ error }) => sendMayPass(error),
+    }).catch(() => {});
+  });
 
   const close = () => setShown(undefined);
   const video = shown?.attachment.kind === media.AssetKind.VIDEO;
