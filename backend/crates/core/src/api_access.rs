@@ -1612,6 +1612,8 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListVlogGroups", With(&["moments:read", "chat:read"]), SignedIn),
         ("ListGroupVlogs", With(&["moments:read", "geo:read"]), SignedIn),
         ("ListMyVlogs", Read, SignedIn),
+        ("MakeVlogDayVideo", Write, SignedIn),
+        ("GetVlogDayVideo", Read, SignedIn),
         ("GetVlogCalendar", Read, SignedIn),
     ]),
     // Staff powers: wakes a whole region.

@@ -39,6 +39,7 @@
 //! | `settings` | per-account settings |
 //! | `calendar` | the owner's month |
 //! | `vlogs` | 2-second vlogs: posting, who sees which one, the owner's days |
+//! | `day_video` | a day's vlogs as one video for their owner |
 //! | `staff` | admins' view of the regions, a prompt sent now |
 //! | `cleanup` | other domains' events, the purge after the evidence period |
 //! | `subjects` | subject resolvers and the personal data export |
@@ -56,6 +57,7 @@ use tokuly_core::{
     copies::{Copied, Rows},
 };
 use tokuly_identity::Identity;
+use tokuly_media::Media;
 use tokuly_proto::moments::{MomentsEvent, moments_event::Event as Push};
 use uuid::Uuid;
 
@@ -67,6 +69,7 @@ mod admin_svc;
 mod calendar;
 mod cleanup;
 mod copy;
+mod day_video;
 mod days;
 mod model;
 mod moment_svc;
@@ -90,6 +93,8 @@ pub struct MomentsInner {
     pub core: Core,
     pub identity: Identity,
     pub cfg: MomentsConfig,
+    /// For the video of a day.
+    pub media: Media,
     /// When the planner last mapped the time zones to their bands (see `days`).
     regions_refreshed: Mutex<Option<Instant>>,
 }
@@ -110,9 +115,9 @@ impl Moments {
     /// Builds the domain and plugs it into the generic domains: moments and
     /// their reactions become reportable subjects, and personal data
     /// exports gain a `moments` section.
-    pub fn new(core: Core, identity: Identity, cfg: MomentsConfig) -> anyhow::Result<Self> {
+    pub fn new(core: Core, identity: Identity, cfg: MomentsConfig, media: Media) -> anyhow::Result<Self> {
         cfg.validate()?;
-        let moments = Self(Arc::new(MomentsInner { core, identity, cfg, regions_refreshed: Mutex::new(None) }));
+        let moments = Self(Arc::new(MomentsInner { core, identity, cfg, media, regions_refreshed: Mutex::new(None) }));
         subjects::register(&moments);
         moments.core.copies.register(&[
             Copied::json("moments", "moments:moment:", &["back", "front"]),

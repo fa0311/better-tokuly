@@ -7,6 +7,7 @@ import {
   normalizeAddress,
   unavailableText,
 } from "@tokuly/core/federation";
+import { ownAccount } from "@tokuly/core/hosts";
 import { router } from "expo-router";
 import { KeyRound, Share2 } from "lucide-react-native";
 import { useState } from "react";
@@ -78,7 +79,7 @@ export function FederationScreen() {
             unavailable
               ? t(unavailable)
               : settings.enabled
-                ? t("onHint", { address: settings.address })
+                ? t("onHint", { address: ownAccount(settings.address) })
                 : t("offHint")
           }
           value={settings.enabled}
@@ -91,7 +92,7 @@ export function FederationScreen() {
         <Section title={t("address.label")}>
           <View className="px-4 pt-3">
             <Text selectable className="font-mono text-base font-bold text-ink">
-              {settings.address}
+              {ownAccount(settings.address)}
             </Text>
           </View>
           <Row

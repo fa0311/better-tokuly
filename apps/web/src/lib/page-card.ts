@@ -10,6 +10,7 @@
  * answer differs.
  */
 
+import { isOwnLink } from "@tokuly/core/links/own";
 import {
   answersLater,
   askEmbed,
@@ -558,7 +559,7 @@ export async function publicCard(
 ) {
   const origin = publicOrigin(env, requestUrl);
   const page = askedPage(asked, origin);
-  if (!page || page.origin !== origin || !namesAThing(page.pathname)) return {};
+  if (!page || !isOwnLink(page.href, origin) || !namesAThing(page.pathname)) return {};
   const { thing, unanswered } = await askPageThing(
     serverApiUrl(env),
     new URL(page.pathname, origin).href,

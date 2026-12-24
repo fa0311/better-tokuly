@@ -415,14 +415,18 @@ function SubmitButton({ disabled, name, value, ...props }: SubmitButtonProps) {
 }
 
 /**
- * A form-level error (not of one field): `errors.<REASON>` or the error's message. The room for
- * two lines of it is kept over the button.
+ * What is wrong with a form as a whole, over its button: a refusal of the server that is about no
+ * field, or a rule between fields. It is rendered from the start, empty while nothing is wrong, so
+ * that it moves neither the button under the finger nor anything else: two lines have their room,
+ * and the third is written into the space before the next thing (`gap-3` or more). The alert is
+ * there before its words are, which is how a screen reader is sure to say them (WCAG's ARIA19).
  */
-function FormError({ error }: { error: string | null | undefined }) {
+function FormError({ error, "data-testid": testId }: { error: ReactNode; "data-testid"?: string }) {
   return (
-    <p role={error ? "alert" : undefined} className="min-h-10 px-1 text-sm font-bold text-danger">
-      {error}
-    </p>
+    <div role="alert" data-testid={testId} className="flex min-h-12 w-full flex-col">
+      {/* One longer than three lines is still read: it makes room instead of lying over the button. */}
+      {error && <p className="-mb-3 px-1 text-sm font-bold text-danger">{error}</p>}
+    </div>
   );
 }
 

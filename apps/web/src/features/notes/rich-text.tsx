@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { notes } from "@tokuly/api";
+import { shortAddress, shownAddress } from "@tokuly/core/hosts";
 import { parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
 import { UserLink } from "#/components/identity";
@@ -18,7 +19,7 @@ const LocalEmoji = createContext(true);
 const LINK_TEXT_MAX = 36;
 
 function linkText(url: string): string {
-  const bare = url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const bare = shortAddress(url);
   return bare.length > LINK_TEXT_MAX ? `${bare.slice(0, LINK_TEXT_MAX)}…` : bare;
 }
 
@@ -64,7 +65,7 @@ export function NoteText({
                 target="_blank"
                 rel="noopener noreferrer nofollow"
                 className={LINK}
-                title={segment.url}
+                title={shownAddress(segment.url)}
               >
                 {linkText(segment.url)}
               </a>
@@ -154,7 +155,7 @@ function InlineNode({ node, inLink }: { node: notes.TextInline; inLink?: boolean
           target="_blank"
           rel="noopener noreferrer nofollow"
           className={LINK}
-          title={link.url}
+          title={shownAddress(link.url)}
         >
           {link.label.length > 0 ? <Inlines nodes={link.label} inLink /> : linkText(link.url)}
         </a>

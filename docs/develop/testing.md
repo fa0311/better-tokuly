@@ -153,6 +153,38 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   put in its library; the camera screen has a component test), and a flow's script cannot upload
   a video (playback is a component test of the watch screen).
 
+## Under a Japanese name
+
+Tokuly runs under a name in any alphabet, `とくりー.ゆき.com` for one: people read and type that, and what travels,
+is compared and is stored is `xn--y8j6b9ett.xn--w8j2f.com` ([`backend/checklist.md`](backend/checklist.md), item 14).
+A development stack opens under such a name with nothing changed on the machine: every name that ends in `.localhost`
+is the machine itself to a browser, Node and curl (RFC 6761), and a secure context to a browser.
+
+```sh
+export TOKULY_DEV_HOST=とくりー.ゆき.localhost        # `dev.sh` makes it the servers' public name
+TOKULY_BIN=<your build>/debug/tokuly tools/agent/machine/dev.sh api-here <name> <api port> <web port>
+tools/agent/machine/dev.sh web-build-here <name> <web port> <api port>
+cd apps/web
+eval "$(../../tools/agent/scratch.sh env)"                # where the mail is caught
+TOKULY_WEB_URL=http://xn--y8j6b9ett.xn--w8j2f.localhost:<web port> pnpm exec playwright test japanese-name
+```
+
+`e2e/japanese-name.spec.ts` skips itself on any other name; the other specs take the same address.
+
+Android's resolver does not know the name. `tools/dev/localhost-names.mjs` answers for it while a command runs, and
+puts the emulator's settings back:
+
+```sh
+WEB=http://xn--y8j6b9ett.xn--w8j2f.localhost:<web port>
+TOKULY_DEV_APP_SERVER=$WEB tools/agent/machine/dev.sh metro-here <name> <metro port>
+PORTS=<metro port> tools/agent/android.sh use tools/dev/localhost-names.mjs \
+  maestro test apps/mobile/maestro/flows/japanese-names.yaml --env SERVER=http://127.0.0.1:<web port> \
+  --env LINK_SERVER=http://とくりー.ゆき.localhost:<web port> \
+  --env 'DEV_CLIENT_URL=exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A<metro port>'
+```
+
+The flow also runs on CI, against `localhost`, where the links to other sites are what it checks.
+
 ## Screenshot gallery
 
 Every screen with data in it, as one page to scroll through: the way to review the product, or the areas a

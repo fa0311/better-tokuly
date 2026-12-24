@@ -38,6 +38,7 @@ import {
   vlogPoster,
   vlogSource,
 } from "./data";
+import { DayVideo } from "./day-video";
 
 type Tab = "friends" | "groups" | "mine";
 
@@ -318,6 +319,7 @@ function MyVlogs() {
             >
               {t("vlog.playDay")}
             </Button>
+            <DayVideo key={date} date={date} empty={vlogs.length === 0} />
           </View>
         }
         ListEmptyComponent={

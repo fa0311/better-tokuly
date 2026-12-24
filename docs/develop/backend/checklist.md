@@ -79,7 +79,8 @@ request which items led to a change.
     by hand. It is compared and stored in its `xn--` form, lower case, without a trailing dot; Tokuly's own
     name and a name a person typed are shown in Unicode, and another site's name in a link keeps the guard
     against look-alikes ([federation](../../domains/federation-security.md)).
-    `tokuly_core::host` does all of it (`Host`, `Site`, `same_origin`). The same holds for the domain of
+    `tokuly_core::host` does all of it (`Host`, `Site`, `same_origin`); in the clients `@tokuly/core/hosts` (what
+    is shown) and `@tokuly/core/links` (whether an address is this server's). The same holds for the domain of
     an email address and for lists of domains. Wherever a change reads, compares, stores, shows or sends a
     host (links in mails, invitations, page cards and oEmbed, origins and cookies, sign-in addresses, deep
     links), its test uses a Japanese name.

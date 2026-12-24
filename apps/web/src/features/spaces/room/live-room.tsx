@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
+import { shortAddress } from "@tokuly/core/hosts";
 import { answerSpace, isModerator, onStage, patchSpace } from "@tokuly/core/spaces";
 import {
   Ban,
@@ -579,7 +580,7 @@ function PinnedNote({ pin, onEdit }: { pin: spaces.SpacePin; onEdit?: () => void
             rel="noopener noreferrer nofollow"
             className="mt-1 inline-flex max-w-full items-center gap-1 text-sm font-bold text-brand-strong underline"
           >
-            <span className="truncate">{pin.url.replace(/^https?:\/\//, "")}</span>
+            <span className="truncate">{shortAddress(pin.url)}</span>
             <ExternalLink className="size-3.5 shrink-0" />
           </a>
         )}

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
+import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
@@ -107,7 +108,7 @@ function useAccountActions(account: federation.RemoteAccount) {
         else await federationClient().unhideRemoteServer({ host });
       },
       onSuccess: (_, hidden) => {
-        toast.success(t(hidden ? "servers.hidden" : "servers.shown", { host }));
+        toast.success(t(hidden ? "servers.hidden" : "servers.shown", { host: shownName(host) }));
         return settle({ serverHidden: hidden });
       },
       onError: failed,
@@ -152,7 +153,7 @@ export function RemoteAccountCard({
     <RelationButton
       kind="follow"
       // biome-ignore lint/plugin: an account elsewhere is no person or channel of this server.
-      about={account.displayName || account.address}
+      about={account.displayName || shownAccount(account.address)}
       state={
         state === federation.RemoteFollowState.PENDING
           ? "requested"
@@ -180,8 +181,11 @@ export function RemoteAccountCard({
 
   const name = (
     <span className="block truncate font-black">
-      {/* biome-ignore lint/plugin: a remote account is no Tokuly person; its name comes with its server's emoji. */}
-      <RemoteEmojiText text={account.displayName || account.address} emojis={account.emojis} />
+      <RemoteEmojiText
+        // biome-ignore lint/plugin: a remote account is no Tokuly person; its name comes with its server's emoji.
+        text={account.displayName || shownAccount(account.address)}
+        emojis={account.emojis}
+      />
       {account.bot && (
         <span className="ml-1.5 inline-flex items-center gap-0.5 align-middle text-xs font-bold text-ink-soft">
           <Bot className="size-3.5" aria-hidden />
@@ -201,7 +205,9 @@ export function RemoteAccountCard({
           className="min-w-0 flex-1 hover:underline"
         >
           {name}
-          <span className="block truncate text-sm text-ink-soft">{account.address}</span>
+          <span className="block truncate text-sm text-ink-soft">
+            {shownAccount(account.address)}
+          </span>
         </Link>
         {followButton}
       </div>
@@ -224,7 +230,7 @@ export function RemoteAccountCard({
           {name}
           <span className="flex items-center gap-1 truncate text-sm text-ink-soft">
             <Globe className="size-3.5 shrink-0" aria-hidden />
-            {account.address}
+            {shownAccount(account.address)}
           </span>
         </div>
       </div>
@@ -300,7 +306,7 @@ export function RemoteAccountCard({
       <ConfirmDialog
         open={confirmHide}
         onOpenChange={setConfirmHide}
-        title={t("servers.hideTitle", { host: hostOfAddress(account.address) })}
+        title={t("servers.hideTitle", { host: shownName(hostOfAddress(account.address)) })}
         description={t("servers.hideBody")}
         confirmLabel={t("servers.hide")}
         loading={actions.hideServer.isPending}
@@ -312,13 +318,13 @@ export function RemoteAccountCard({
         subject={{ type: common.SubjectType.REMOTE_ACCOUNT, id: account.id }}
         open={reporting}
         onOpenChange={setReporting}
-        label={account.address}
+        label={shownAccount(account.address)}
         remote
       />
       <ConfirmDialog
         open={confirmBlock}
         onOpenChange={setConfirmBlock}
-        title={t("account.blockTitle", { address: account.address })}
+        title={t("account.blockTitle", { address: shownAccount(account.address) })}
         description={t("account.blockBody")}
         confirmLabel={t("account.block")}
         danger

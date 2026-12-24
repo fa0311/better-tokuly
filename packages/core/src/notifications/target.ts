@@ -1,4 +1,5 @@
 import { appPathOf } from "../community/model";
+import { isOwnLink } from "../links/own";
 
 /** Where a server-sent "path in the app" leads. */
 export type Target =
@@ -24,7 +25,7 @@ export function resolveTarget(path: string, origin: string): Target | null {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  if (url.origin !== new URL(origin).origin) return { type: "external", url: url.href };
+  if (!isOwnLink(url.href, origin)) return { type: "external", url: url.href };
   const pathname = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
   return { type: "internal", href: pathname + url.search + url.hash };
 }

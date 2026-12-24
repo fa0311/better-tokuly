@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, errorReason } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import {
   admit,
   cardMessage,
@@ -362,7 +363,7 @@ function Frame({
                 <OfflineInstead>
                   <p className="truncate text-[11px] font-bold text-ink-faint">
                     {draft
-                      ? t("draft", { origin: miniApp.origin })
+                      ? t("draft", { origin: shownAddress(miniApp.origin) })
                       : t("byline", { handle: miniApp.developer?.handle ?? "" })}
                   </p>
                 </OfflineInstead>

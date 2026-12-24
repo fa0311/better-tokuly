@@ -10,7 +10,7 @@ import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
-import { FieldRow } from "#/components/ui/field";
+import { FieldMessage, FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -188,12 +188,17 @@ export function SetFreeSheet({
               ]}
             />
             {audience === plans.FreeAudience.CHOSEN && (
-              <FriendChips
-                users={chosenUsers}
-                onChange={(users) => form.setFieldValue("chosen", users)}
-                addLabel={t("free.sheet.choose")}
-                pickerTitle={t("free.sheet.chooseTitle")}
-              />
+              <div>
+                <FriendChips
+                  users={chosenUsers}
+                  onChange={(users) => form.setFieldValue("chosen", users)}
+                  addLabel={t("free.sheet.choose")}
+                  pickerTitle={t("free.sheet.chooseTitle")}
+                />
+                <div className="mt-1.5">
+                  <FieldMessage error={needsPeople ? t("free.sheet.needPeople") : undefined} />
+                </div>
+              </div>
             )}
           </div>
 
@@ -282,9 +287,6 @@ export function SetFreeSheet({
                 onClick={() => publish(plans.FreeWindow.WEEKEND)}
               />
             </div>
-            {needsPeople && (
-              <p className="px-1 text-sm font-bold text-danger">{t("free.sheet.needPeople")}</p>
-            )}
 
             <button
               type="button"

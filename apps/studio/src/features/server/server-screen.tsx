@@ -1,4 +1,5 @@
 import { checkServer } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import { serverAddress } from "@tokuly/core/server";
 import { ArrowLeft, Radio, Server } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -15,7 +16,7 @@ type Problem = "invalid" | "insecure" | "unreachable" | "notTokuly" | "notKept";
  */
 export function ServerScreen({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation("studio");
-  const [input, setInput] = useState(SERVER_URL || OFFERED_SERVER);
+  const [input, setInput] = useState(ownAddress(SERVER_URL || OFFERED_SERVER));
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
 

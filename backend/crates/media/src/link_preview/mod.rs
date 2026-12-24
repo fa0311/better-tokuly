@@ -26,7 +26,7 @@
 use std::{sync::OnceLock, time::Duration};
 
 use sha2::{Digest as _, Sha256};
-use tokuly_core::prelude::*;
+use tokuly_core::{host::site_name, prelude::*};
 use tokuly_proto::media::LinkPreview;
 use url::Url;
 
@@ -176,12 +176,7 @@ pub fn plain(core: &Core, url: &Url) -> Option<LinkPreview> {
     if embed::is_own(url, core.cfg.public_url()) {
         return None;
     }
-    let host = url.host_str().unwrap_or_default();
-    Some(LinkPreview {
-        url: url.to_string(),
-        site_name: host.strip_prefix("www.").unwrap_or(host).to_owned(),
-        ..Default::default()
-    })
+    Some(LinkPreview { url: url.to_string(), site_name: site_name(url), ..Default::default() })
 }
 
 /// [`plain`] for a caller that may not ask for a fetch right now (one person
@@ -250,11 +245,7 @@ fn preview_from_meta(requested: &Url, page: &Url, meta: PageMeta) -> Option<Link
     if meta.title.is_empty() && meta.description.is_empty() && meta.image.is_empty() {
         return None;
     }
-    let site_name = if meta.site_name.is_empty() {
-        page.host_str().unwrap_or_default().trim_start_matches("www.").to_owned()
-    } else {
-        meta.site_name
-    };
+    let site_name = if meta.site_name.is_empty() { site_name(page) } else { meta.site_name };
     Some(LinkPreview {
         url: requested.to_string(),
         title: meta.title,
@@ -274,7 +265,7 @@ fn preview_from_image(requested: &Url, page: &Page) -> LinkPreview {
     LinkPreview {
         url: requested.to_string(),
         title: file_name.to_owned(),
-        site_name: page.url.host_str().unwrap_or_default().to_owned(),
+        site_name: site_name(&page.url),
         image_url: page.url.to_string(),
         ..Default::default()
     }

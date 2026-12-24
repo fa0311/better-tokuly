@@ -10,6 +10,7 @@ import {
   type Scope,
   scopeOf,
 } from "@tokuly/miniapp/protocol";
+import { isOwnLink } from "../links/own";
 
 /** Where a mini app opens inside Tokuly, and what it opens with. */
 export interface MiniAppLink {
@@ -58,7 +59,7 @@ export function readMiniAppLink(href: string, webOrigin: string): MiniAppLink | 
   } catch {
     return undefined;
   }
-  if (url.origin !== new URL(webOrigin).origin) return undefined;
+  if (!isOwnLink(url.href, webOrigin)) return undefined;
   const match = /^\/miniapps\/([^/]+)\/?$/.exec(url.pathname);
   const appId = match?.[1] ?? "";
   if (!UUID.test(appId)) return undefined;

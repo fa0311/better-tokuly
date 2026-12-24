@@ -12,6 +12,7 @@ import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -365,11 +366,16 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
           </div>
         )}
       </dl>
-      {short && balance.coins !== undefined && (
-        <p className="mt-3 text-sm font-black text-danger" role="alert" data-testid="hint-short">
-          {t("flames.purchase.short", { count: Number(price - balance.coins) })}
-        </p>
-      )}
+      <div className="mt-3">
+        <FormError
+          data-testid="hint-short"
+          error={
+            short && balance.coins !== undefined
+              ? t("flames.purchase.short", { count: Number(price - balance.coins) })
+              : undefined
+          }
+        />
+      </div>
     </Dialog>
   );
 }

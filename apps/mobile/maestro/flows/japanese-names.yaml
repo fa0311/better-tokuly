@@ -1,0 +1,31 @@
+appId: app.tokuly.mobile
+name: Links to sites under a Japanese name in a chat - shown as people read them, a look-alike as it is, the server's own opened in the app
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/japanese-names.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- tapOn: { id: "${'conversation-' + output.friendName}" }
+
+# Both spellings of one site read the same; `xn--` stays where the name imitates another.
+- extendedWaitUntil:
+    visible: ".*ゆき\\.example/typed.*"
+    timeout: 20000
+- assertVisible: ".*ゆき\\.example/pasted.*"
+- assertVisible: ".*xn--bnk-6cd\\.example/login.*"
+- waitForAnimationToEnd
+- takeScreenshot: japanese-names-01-chat
+
+# The server's own link is a card, which opens its screen, not a browser.
+- tapOn: { id: "link-card" }
+- extendedWaitUntil:
+    visible: { id: "${'profile-' + output.friend}" }
+    timeout: 20000
+- takeScreenshot: japanese-names-02-own-link

@@ -8,6 +8,7 @@
 
 /** SPDX identifiers of the licences in use, and where each one can be read. */
 export const LICENSES = {
+  "0BSD": "https://spdx.org/licenses/0BSD.html",
   "ODbL-1.0": "https://opendatacommons.org/licenses/odbl/1-0/",
   "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
   "OFL-1.1": "https://openfontlicense.org/open-font-license-official-text/",
@@ -184,6 +185,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "MIT",
         ),
         library("Linkify", "linkifyjs", "https://linkify.js.org/", "MIT"),
+        library("Safe IDN", "@oomfware/safe-idn", "https://codeberg.org/oomfware/safe-idn", "0BSD"),
         library("LiveKit", "livekit-client", "https://livekit.io/", "Apache-2.0"),
         library("Media Chrome", "media-chrome", "https://www.media-chrome.org/", "MIT"),
         library("Mediabunny", "mediabunny", "https://mediabunny.dev/", "MPL-2.0"),

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { maxItems, social, video } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
+import { ownAddress } from "@tokuly/core/hosts";
 import { Check, Copy, Send, Share2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -118,7 +119,7 @@ export function InviteSheet({
               testID="party-link"
               className="rounded-2xl bg-surface-2 px-3 py-2 text-sm font-bold text-ink"
             >
-              {link}
+              {ownAddress(link)}
             </Text>
             <View className="flex-row flex-wrap gap-2">
               {canCopy() && (

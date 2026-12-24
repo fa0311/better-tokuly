@@ -4,6 +4,7 @@ import {
   useNavigate,
   useRouter,
 } from "@tanstack/react-router";
+import { isOwnLink } from "@tokuly/core/links/own";
 import { type ComponentType, createContext, useContext, useEffect } from "react";
 import type { OnDemand } from "#/components/on-demand";
 import { namespacesOf } from "#/lib/i18n";
@@ -112,7 +113,7 @@ export interface DeckDetail {
 /** The page at `href` if a column can show it inside itself (an address of this app). */
 export function deckDetailAt(router: AnyRouter, href: string): DeckDetail | undefined {
   const url = new URL(href, window.location.href);
-  if (url.origin !== window.location.origin) return undefined;
+  if (!isOwnLink(url.href, window.location.origin)) return undefined;
   const [, rawParams, foundRoute] = router.getMatchedRoutes(url.pathname);
   const kind = foundRoute && DECK_DETAILS.find((each) => each.route === foundRoute.id);
   return kind && { kind, params: rawParams, href: url.pathname + url.search + url.hash };

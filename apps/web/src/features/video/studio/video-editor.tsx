@@ -18,10 +18,11 @@ import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { SteadyText } from "#/components/ui/steady-text";
 import { Tabs } from "#/components/ui/tabs";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { cn } from "#/lib/cn";
@@ -246,7 +247,16 @@ function Editor({
                   aria-hidden={!dirty}
                 >
                   <p className="sticker-sm rounded-full bg-surface px-4 py-2 text-sm font-bold">
-                    {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+                    <SteadyText
+                      className="items-center"
+                      others={[
+                        t("studio.editor.unsaved"),
+                        t("studio.editor.problem.title"),
+                        t("studio.editor.problem.chapters"),
+                      ]}
+                    >
+                      {problem ? t(`studio.editor.problem.${problem}`) : t("studio.editor.unsaved")}
+                    </SteadyText>
                   </p>
                   <form.SubmitButton
                     size="lg"
@@ -596,12 +606,8 @@ function PublishDialog({
             )}
           </form.AppField>
         )}
-        {blocked && (
-          <p role="alert" className="text-sm font-normal text-danger">
-            {t("studio.publish.fixFirst")}
-          </p>
-        )}
         <OnTheMapSwitch place={map} idle={when === "later"} />
+        <FormError error={blocked ? t("studio.publish.fixFirst") : undefined} />
       </FormDialog>
     </form.AppForm>
   );

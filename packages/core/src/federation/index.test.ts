@@ -2,7 +2,6 @@ import { federation } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   followStateText,
-  hostOf,
   hostOfAddress,
   isRemoteAddress,
   normalizeAddress,
@@ -30,6 +29,18 @@ describe("addresses of the fediverse", () => {
     expect(normalizeAddress(" bob@m.example ")).toBe("@bob@m.example");
     expect(normalizeAddress("@bob@m.example")).toBe("@bob@m.example");
   });
+
+  it("may be on a server under a Japanese name, and are sent as the wire has it", () => {
+    for (const typed of [
+      "yuki@とくりー.ゆき.example",
+      "@yuki@とくりー。ゆき。example",
+      "@yuki@XN--Y8J6B9ETT.xn--w8j2f.example.",
+    ]) {
+      expect(isRemoteAddress(typed)).toBe(true);
+      expect(normalizeAddress(typed)).toBe("@yuki@xn--y8j6b9ett.xn--w8j2f.example");
+    }
+    expect(isRemoteAddress("@yuki@ゆき.example/users/yuki")).toBe(false);
+  });
 });
 
 describe("the follow button", () => {
@@ -37,14 +48,6 @@ describe("the follow button", () => {
     expect(followStateText(undefined)).toBe("account.follow");
     expect(followStateText(federation.RemoteFollowState.PENDING)).toBe("account.pending");
     expect(followStateText(federation.RemoteFollowState.FOLLOWING)).toBe("account.following");
-  });
-});
-
-describe("where a link leads", () => {
-  it("is its host", () => {
-    expect(hostOf("https://m.example/@bob/1")).toBe("m.example");
-    expect(hostOf("http://127.0.0.1:8080/x")).toBe("127.0.0.1:8080");
-    expect(hostOf("not a url")).toBe("");
   });
 });
 

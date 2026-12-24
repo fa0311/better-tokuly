@@ -1,13 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Code, common, errorReason, feed, isApiError } from "@tokuly/api";
-import {
-  dropArticle,
-  hostOf,
-  newsQueries,
-  relatedArticles,
-  safeArticleUrl,
-} from "@tokuly/core/news";
+import { siteName } from "@tokuly/core/hosts";
+import { dropArticle, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
 import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -137,7 +132,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
         )}
         {url && (
           <p className="-mt-2 text-center text-xs text-ink-faint">
-            {t("article.opensAt", { host: hostOf(url) })}
+            {t("article.opensAt", { host: siteName(url) })}
           </p>
         )}
 

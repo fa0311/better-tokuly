@@ -1,5 +1,6 @@
 import type { i18n as I18n } from "i18next";
 import { durationClock } from "../format";
+import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 
 /** Text and time formatting for chat. The times speak the language of the i18next instance given. */
@@ -8,6 +9,7 @@ import { findLinks } from "../links";
 
 export type Token =
   | { type: "text"; text: string }
+  /** A link: what it reads as (`shownAddress`) and where it goes. */
   | { type: "link"; text: string; href: string }
   /** `@handle` of a member the server recognised. */
   | { type: "mention"; text: string; handle: string }
@@ -61,7 +63,7 @@ export function tokenize(
   let position = 0;
   for (const link of findLinks(text)) {
     pushRun(position, link.start);
-    tokens.push({ type: "link", text: link.url, href: link.url });
+    tokens.push({ type: "link", text: shownAddress(link.url), href: link.url });
     position = link.end;
   }
   pushRun(position, text.length);

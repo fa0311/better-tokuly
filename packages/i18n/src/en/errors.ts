@@ -1246,6 +1246,7 @@ export default {
   INVALID_RETAKES: "That number of retakes doesn't look right",
   MOMENT_LOCKED: "Share your own moment first!",
   MOMENT_NOT_FOUND: "You can't see this moment",
+  VLOG_DAY_EMPTY: "There are no vlogs on this day",
   VLOG_NOT_FOUND: "You can't see this vlog",
   NO_PROMPT_YET: "Today's moment hasn't come yet. Hang tight!",
   NO_REALMOJI: "You haven't taken a selfie reaction for this face yet",

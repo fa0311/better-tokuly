@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { notes, toMillis } from "@tokuly/api";
-import { hostOf } from "@tokuly/core/federation";
+import { shownAccount, shownName } from "@tokuly/core/hosts";
+import { hostOf } from "@tokuly/core/links";
 import { ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { nameOf } from "#/components/identity";
@@ -28,7 +29,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
   const origin = note.remote;
   if (!origin) return null;
   const posted = toMillis(note.createdAt);
-  const name = nameOf({ user: note.author }) || origin.address;
+  const name = nameOf({ user: note.author }) || shownAccount(origin.address);
 
   return (
     <article
@@ -51,7 +52,9 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
             >
               <RemoteEmojiText text={name} emojis={origin.authorEmojis} />
             </Link>
-            <span className="min-w-0 truncate text-sm text-ink-faint">{origin.address}</span>
+            <span className="min-w-0 truncate text-sm text-ink-faint">
+              {shownAccount(origin.address)}
+            </span>
             <span aria-hidden className="text-ink-faint">
               ·
             </span>
@@ -112,7 +115,9 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
             >
               <ExternalLink className="size-4 shrink-0" aria-hidden />
               {t("remote.open")}
-              <span className="truncate font-normal text-ink-faint">{hostOf(origin.url)}</span>
+              <span className="truncate font-normal text-ink-faint">
+                {shownName(hostOf(origin.url))}
+              </span>
             </a>
             <span className="flex-1" />
             <button
@@ -130,7 +135,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
         subject={noteSubject(note.id)}
         open={reporting}
         onOpenChange={setReporting}
-        label={t("remote.reportLabel", { address: origin.address })}
+        label={t("remote.reportLabel", { address: shownAccount(origin.address) })}
         remote
       />
     </article>

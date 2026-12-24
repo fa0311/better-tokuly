@@ -1,3 +1,4 @@
+import { ownAddress } from "@tokuly/core/hosts";
 import { SETTINGS_GROUPS } from "@tokuly/core/navigation";
 import { LogOut } from "lucide-react-native";
 import { useState } from "react";
@@ -100,7 +101,9 @@ export function SettingsScreen() {
         <Text className="text-xs text-ink-faint">
           {t("settings.version", { version: appVersion })}
         </Text>
-        <Text className="text-xs text-ink-faint">{t("settings.server", { url: SERVER_URL })}</Text>
+        <Text className="text-xs text-ink-faint">
+          {t("settings.server", { url: ownAddress(SERVER_URL) })}
+        </Text>
       </View>
     </Page>
   );

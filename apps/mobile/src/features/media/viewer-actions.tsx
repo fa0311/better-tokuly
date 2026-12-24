@@ -1,59 +1,17 @@
 import type { media } from "@tokuly/api";
 import { offers, type Said, type Slot } from "@tokuly/core/actions";
-import { NetworkError, TransferError } from "@tokuly/core/errors";
-import { type MediaFile, mediaFile } from "@tokuly/core/media";
-import * as Sharing from "expo-sharing";
+import { mediaFile } from "@tokuly/core/media";
 import { X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
-import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
-import { fetchFile, forgetFetched, NoSpaceError, noRoomFor } from "#/platform/fetched";
-import { addToGallery } from "#/platform/gallery";
+import { keep, keepFailure, sendOut } from "./keep";
 
 /** What of the server's answers decides whether a photo or video may be kept (`Said.media`). */
 export type MediaSaid = Said["media"];
-
-const tk = (key: string) => i18n.t(`media:keep.${key}`) as string;
-
-/** Why it could not be saved or sent, in the product's words. */
-function failure(error: unknown): string {
-  if (error instanceof NoSpaceError) return tk("noSpace");
-  if (error instanceof TransferError && [403, 404, 410].includes(error.status)) return tk("gone");
-  return error instanceof NetworkError ? errorMessage(error) : tk("failed");
-}
-
-const fetched = (file: MediaFile, bytes: number) =>
-  // What the gallery and the other app show as its name.
-  fetchFile(mediaUrl(file.url) ?? "", `Tokuly-${Date.now()}.${file.extension}`, bytes);
-
-/** 「端末に保存」: asked for at this moment, and nothing is fetched before the answer. */
-async function keep(file: MediaFile, bytes: number): Promise<void> {
-  if (!(await askPermission("savePhotos"))) return;
-  const uri = await fetched(file, bytes);
-  try {
-    await addToGallery(uri);
-  } catch (error) {
-    throw noRoomFor(0) ? new NoSpaceError({ cause: error }) : error;
-  } finally {
-    forgetFetched();
-  }
-  toast.success(tk("saved"));
-}
-
-/** 「ほかのアプリに送る」: the file itself in the system's share sheet. */
-async function sendOut(file: MediaFile, bytes: number): Promise<void> {
-  await Sharing.shareAsync(await fetched(file, bytes), {
-    mimeType: `${file.video ? "video" : "image"}/${file.extension === "jpg" ? "jpeg" : file.extension}`,
-    dialogTitle: tk("sendOut"),
-  });
-}
 
 const RUNS: Partial<Record<Slot["id"], typeof keep>> = { keep, sendOut };
 
@@ -91,7 +49,7 @@ export function ViewerActions({
     try {
       await RUNS[id]?.(file, Number(shown?.sizeBytes ?? 0));
     } catch (error) {
-      toast.error(failure(error));
+      toast.error(keepFailure(error));
     } finally {
       running.current = false;
       setBusy(undefined);

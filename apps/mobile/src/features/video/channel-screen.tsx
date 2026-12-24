@@ -9,6 +9,7 @@ import {
   toMillis,
   video,
 } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
@@ -399,7 +400,7 @@ function About({ channel }: { channel: video.Channel }) {
               onPress={() => void Linking.openURL(link.url)}
               className="font-bold text-brand"
             >
-              {link.title || link.url}
+              {link.title || shownAddress(link.url)}
             </Text>
           ))}
         </View>

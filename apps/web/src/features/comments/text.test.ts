@@ -4,6 +4,17 @@ import { completeMention, mentionAtCaret, tokenize } from "./text";
 describe("comment text", () => {
   const handles = new Set(["yuki", "taro_99"]);
 
+  it("finds a link to a server with a Japanese name", () => {
+    expect(tokenize("https://とくりー.ゆき.com/watch/aを1:23まで", new Set(), false)).toEqual([
+      {
+        kind: "link",
+        text: "https://とくりー.ゆき.com/watch/a",
+        url: "https://とくりー.ゆき.com/watch/a",
+      },
+      { kind: "text", text: "を1:23まで" },
+    ]);
+  });
+
   it("links mentions of users the server resolved, and only those", () => {
     expect(tokenize("やっほー @Yuki と @nobody !", handles, false)).toEqual([
       { kind: "text", text: "やっほー " },

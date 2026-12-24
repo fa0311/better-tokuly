@@ -10,6 +10,7 @@ import {
   groupInviteSubject,
   manages,
 } from "@tokuly/core/chat";
+import { ownAddress } from "@tokuly/core/hosts";
 import {
   Check,
   ChevronRight,
@@ -360,7 +361,7 @@ function InviteDialog({
             <>
               <InviteQr url={invite.url} />
               <p className="break-all text-center text-sm font-bold" data-testid="invite-url">
-                {invite.url}
+                {ownAddress(invite.url)}
               </p>
             </>
           )}

@@ -46,15 +46,6 @@ export function sourceLanguages(
   return [...new Set((sources ?? []).map((source) => source.language).filter(Boolean))].sort();
 }
 
-/** The host of an address, for "read on example.com"; empty when it is not one. */
-export function hostOf(url: string): string {
-  try {
-    return new URL(url).host.replace(/^www\./, "");
-  } catch {
-    return "";
-  }
-}
-
 /** The address of an article when it may be opened: only http(s), as it comes from a feed. */
 export function safeArticleUrl(url: string): string | undefined {
   try {

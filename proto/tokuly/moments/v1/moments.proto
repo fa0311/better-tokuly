@@ -187,6 +187,15 @@ service VlogService {
   // posted), oldest first: the day's log. At most 500.
   // Errors: INVALID_DATE.
   rpc ListMyVlogs(ListMyVlogsRequest) returns (ListMyVlogsResponse);
+  // Asks for the caller's vlogs of one day as one video, in the order they
+  // were filmed: an MP4 to keep, made in the background. Answers at once,
+  // with the one there is when the day has had the same vlogs since it was
+  // made. It is kept for 24 hours. Errors: INVALID_DATE, VLOG_DAY_EMPTY.
+  rpc MakeVlogDayVideo(MakeVlogDayVideoRequest) returns (MakeVlogDayVideoResponse);
+  // The video of a day that was asked for; none when it was not, when the
+  // day has other vlogs by now, or when it is not kept any more.
+  // Errors: INVALID_DATE.
+  rpc GetVlogDayVideo(GetVlogDayVideoRequest) returns (GetVlogDayVideoResponse);
   // The days of one month on which the caller posted vlogs.
   // Errors: INVALID_MONTH.
   rpc GetVlogCalendar(GetVlogCalendarRequest) returns (GetVlogCalendarResponse);
@@ -478,7 +487,7 @@ message MomentsEvent {
     MomentRef deleted = 3;
     // The reactions on one of the receiver's moments changed.
     ReactionsChanged reactions_changed = 4;
-    // A friend posted a vlog (to its audience); fetch it to see it.
+    // Someone posted a vlog (to its audience and to them); fetch it to see it.
     VlogRef vlog_posted = 5;
     // A vlog the receiver could see was deleted.
     VlogRef vlog_deleted = 6;
@@ -617,6 +626,43 @@ message ListMyVlogsRequest {
 
 message ListMyVlogsResponse {
   repeated Vlog vlogs = 1;
+}
+
+enum VlogDayVideoStatus {
+  VLOG_DAY_VIDEO_STATUS_UNSPECIFIED = 0;
+  // Ask again in a moment (GetVlogDayVideo).
+  VLOG_DAY_VIDEO_STATUS_MAKING = 1;
+  VLOG_DAY_VIDEO_STATUS_READY = 2;
+  // MakeVlogDayVideo tries anew.
+  VLOG_DAY_VIDEO_STATUS_FAILED = 3;
+}
+
+// A day's vlogs as one video.
+message VlogDayVideo {
+  // YYYY-MM-DD.
+  string date = 1;
+  VlogDayVideoStatus status = 2;
+  // Once READY: where the caller downloads the MP4, for an hour.
+  string url = 3;
+  int64 size_bytes = 4;
+}
+
+message MakeVlogDayVideoRequest {
+  // YYYY-MM-DD.
+  string date = 1;
+}
+
+message MakeVlogDayVideoResponse {
+  VlogDayVideo video = 1;
+}
+
+message GetVlogDayVideoRequest {
+  // YYYY-MM-DD.
+  string date = 1;
+}
+
+message GetVlogDayVideoResponse {
+  VlogDayVideo video = 1;
 }
 
 message GetVlogCalendarRequest {

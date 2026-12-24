@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { FormError } from "#/components/ui/form";
 import { Skeleton } from "#/components/ui/page";
 import { useBalance } from "#/features/wallet";
 import { errorMessage } from "#/lib/errors";
@@ -101,7 +102,7 @@ export function PurchaseDialog({
         <div className="flex items-center justify-between">
           <dt className="text-ink-soft">{t("purchase.balance")}</dt>
           <dd data-testid="purchase-balance">
-            {coins === undefined ? <Skeleton className="h-6 w-16" /> : <Coins amount={coins} />}
+            {coins === undefined ? <Skeleton className="h-6.5 w-16" /> : <Coins amount={coins} />}
           </dd>
         </div>
         {coins !== undefined && short === 0n && (
@@ -114,14 +115,9 @@ export function PurchaseDialog({
         )}
       </dl>
 
-      {short > 0n && (
-        <p
-          role="alert"
-          className="mt-4 rounded-2xl border-2 border-danger px-4 py-3 text-sm font-bold text-danger"
-        >
-          {t("purchase.short", { count: Number(short) })}
-        </p>
-      )}
+      <div className="mt-4">
+        <FormError error={short > 0n ? t("purchase.short", { count: Number(short) }) : undefined} />
+      </div>
     </Dialog>
   );
 }

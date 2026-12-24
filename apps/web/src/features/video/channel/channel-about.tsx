@@ -1,4 +1,5 @@
 import { toDate, type video } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { CalendarDays, ExternalLink, Eye, Film, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,8 +34,12 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
                   >
                     <ExternalLink className="size-4 shrink-0 text-brand" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">{link.title || link.url}</span>
-                      <span className="block truncate text-sm text-ink-soft">{link.url}</span>
+                      <span className="block truncate font-bold">
+                        {link.title || shownAddress(link.url)}
+                      </span>
+                      <span className="block truncate text-sm text-ink-soft">
+                        {shownAddress(link.url)}
+                      </span>
                     </span>
                   </a>
                 </li>

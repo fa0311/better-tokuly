@@ -24,6 +24,11 @@ export function useMyVlogs(date: string) {
   return useQuery(vlogQueries.day(vlogClient, date));
 }
 
+/** The caller's day as one video, once it was asked for. */
+export function useVlogDayVideo(date: string, enabled: boolean) {
+  return useQuery({ ...vlogQueries.dayVideo(vlogClient, date), enabled });
+}
+
 export function useVlogCalendar(month: Month) {
   return useQuery(vlogQueries.calendar(vlogClient, month.year, month.month));
 }

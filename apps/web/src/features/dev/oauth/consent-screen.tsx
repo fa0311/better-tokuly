@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -107,7 +108,7 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
     return (
       <div className="flex flex-col gap-4">
         <Notice tone="danger">{t("oauth.consent.rejected")}</Notice>
-        {problem && <Notice tone="danger">{problem}</Notice>}
+        <FormError error={problem} />
         <Button block onClick={() => leave(result.value)}>
           {t("oauth.consent.backToApp")}
         </Button>
@@ -123,7 +124,7 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
       <p className="text-xs leading-relaxed text-ink-soft">
         {t("oauth.consent.redirectHost", { host: details.redirectHost })}
       </p>
-      {problem && <Notice tone="danger">{problem}</Notice>}
+      <FormError error={problem} />
       <AnswerButtons busy={busy} onAnswer={(choice) => void answer(choice)} />
       <p className="text-center text-xs leading-relaxed text-ink-faint">
         {t("oauth.consent.revokeHint")}

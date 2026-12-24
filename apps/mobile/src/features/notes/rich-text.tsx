@@ -1,4 +1,5 @@
 import { notes } from "@tokuly/api";
+import { shortAddress } from "@tokuly/core/hosts";
 import { parseNoteText } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
@@ -12,7 +13,7 @@ const LINK_TEXT_MAX = 36;
 const EMOJI_SIZE = 20;
 
 function linkText(url: string): string {
-  const bare = url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  const bare = shortAddress(url);
   return bare.length > LINK_TEXT_MAX ? `${bare.slice(0, LINK_TEXT_MAX)}…` : bare;
 }
 

@@ -16,6 +16,11 @@ describe("a link no preview could be made of", () => {
       host: "example.com",
       address: "example.com",
     });
+    const wire = "https://www.xn--y8j6b9ett.xn--w8j2f.com/a";
+    expect(plainLink(preview({ url: wire, siteName: "xn--y8j6b9ett.xn--w8j2f.com" }))).toEqual({
+      host: "とくりー.ゆき.com",
+      address: "www.とくりー.ゆき.com/a",
+    });
   });
 
   it("is told from a preview with anything to show", () => {

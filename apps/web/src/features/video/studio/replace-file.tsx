@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { FormError } from "#/components/ui/form";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { uploadFile, waitForAsset } from "#/lib/upload";
@@ -168,11 +169,13 @@ export function ReplaceFile({
         </div>
       ) : (
         <>
-          {step.kind === "uploadFailed" && (
-            <p role="alert" className="text-sm text-danger">
-              {t("studio.replace.uploadFailed", { reason: step.reason })}
-            </p>
-          )}
+          <FormError
+            error={
+              step.kind === "uploadFailed"
+                ? t("studio.replace.uploadFailed", { reason: step.reason })
+                : undefined
+            }
+          />
           <div>
             <Button
               size="sm"

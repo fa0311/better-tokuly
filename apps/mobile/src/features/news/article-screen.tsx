@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, feed } from "@tokuly/api";
-import { hostOf, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
+import { siteName } from "@tokuly/core/hosts";
+import { newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { BookOpen, Dices, ExternalLink, type LucideIcon } from "lucide-react-native";
@@ -116,7 +117,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           <View className="flex-row items-center justify-center gap-1">
             <ExternalLink size={12} color={colors["ink-faint"]} />
             <Text className="text-xs text-ink-faint">
-              {tm("news.opensAt", { host: hostOf(url) })}
+              {tm("news.opensAt", { host: siteName(url) })}
             </Text>
           </View>
         </View>

@@ -6,6 +6,7 @@
 //! | job `moments.plan`: time zones to bands, days ahead, prompts due (see `days`) | `TOKULY_MOMENTS_WORKER_INTERVAL_SECONDS` (20 s) |
 //! | job `moments.prompt`: announce a day and tell its region | queued by the planner, or by an admin's `SendPromptNow` |
 //! | job `moments.vlog.expire`: says that a vlog's 24 hours are over (see `vlogs`) | queued with the vlog, for that time |
+//! | job `moments.vlog.day`, in the media role: a day's vlogs as one video (see `day_video`) | queued by `MakeVlogDayVideo` |
 //! | purge of what was kept for reports | hourly |
 //!
 //! Everything is safe to run in several processes at once: a day is
@@ -20,6 +21,7 @@ use tokuly_core::{
 
 use crate::{
     Moments,
+    day_video::{self, DayJob, MakeDay},
     days::{Prompt, PromptJob},
     events::{ASSET_DELETED, CONTENT_REMOVED, GROUP_LEFT, USER_DELETED},
     vlogs::{Expire, ExpireJob},
@@ -62,6 +64,14 @@ impl Moments {
         });
 
         let moments = self.clone();
+        // One at a time in a process: each encodes a day. Run again: a video that is there is not made again.
+        let options = ServeOptions { concurrency: 1, time_limit: day_video::TIME_LIMIT };
+        self.core.jobs.serve(MakeDay, options, move |job: DayJob| {
+            let moments = moments.clone();
+            async move { moments.join_day(job.video_id).await }
+        });
+
+        let moments = self.clone();
         // Run again: a day is drawn once, and queued once.
         self.core.jobs.every(Plan, Schedule::about(self.cfg.worker_interval_seconds, 0), move || {
             let moments = moments.clone();
@@ -74,6 +84,7 @@ impl Moments {
             let moments = moments.clone();
             async move {
                 moments.purge().await?;
+                moments.purge_day_videos().await?;
                 moments.purge_vlogs().await.map(drop)
             }
         });

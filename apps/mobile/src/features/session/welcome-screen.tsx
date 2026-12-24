@@ -1,3 +1,4 @@
+import { ownName } from "@tokuly/core/hosts";
 import { Link } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -46,7 +47,7 @@ export function WelcomeScreen() {
         {SERVER_URL ? (
           <Link href="/server" asChild>
             <Button testID="welcome-server" variant="ghost" block>
-              {tm("server.change", { host: new URL(SERVER_URL).host })}
+              {tm("server.change", { host: ownName(new URL(SERVER_URL).host) })}
             </Button>
           </Link>
         ) : null}

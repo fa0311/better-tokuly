@@ -1,4 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
+import { isOwnLink } from "@tokuly/core/links/own";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -142,7 +143,7 @@ export function ColumnFrame({
     // A page of this app the column cannot show, from a link meant for a new tab (a chat
     // message's): a new tab, as the link says. Left alone, the link's own handler would take the
     // whole app there, away from the deck.
-    if (link.target === "_blank" && new URL(link.href).origin === window.location.origin) {
+    if (link.target === "_blank" && isOwnLink(link.href, window.location.origin)) {
       event.preventDefault();
       window.open(link.href, "_blank", "noopener");
     }

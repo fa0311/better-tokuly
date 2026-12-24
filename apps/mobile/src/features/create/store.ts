@@ -3,6 +3,7 @@ import type { ActionId, MeNow } from "@tokuly/core/actions";
 import { type Href, router, useFocusEffect } from "expo-router";
 import { useCallback, useRef } from "react";
 import { create } from "zustand";
+import { toast } from "#/components/toast";
 import { type ComposeParams, composeHref, placeParams } from "#/features/notes/compose-href";
 
 /** What the page on screen is about, for what is made from it: at most one of these. */
@@ -34,8 +35,13 @@ export const useCreate = create<CreateStore>(() => ({
 /** What the page on screen is about right now. */
 const subjectNow = (): PageSubject => useCreate.getState().read?.() ?? {};
 
-/** Opens the create sheet with what the page on screen is about. */
+/**
+ * Opens the create sheet with what the page on screen is about. What was said before goes: Android
+ * draws toasts in the window in front, where one would lie on the sheet's first choice and take its
+ * tap for as long as its step is offered (eight seconds).
+ */
 export function openCreate(): void {
+  toast.dismiss();
   useCreate.setState({ open: true, subject: subjectNow() });
 }
 

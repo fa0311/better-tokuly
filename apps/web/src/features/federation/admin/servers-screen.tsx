@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { federation, toDate } from "@tokuly/api";
 import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
+import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
 import { Plus, Search } from "lucide-react";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { toast } from "sonner";
 import { nameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { TextField } from "#/components/ui/field";
-import { showRefusal, useAppForm } from "#/components/ui/form";
+import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -133,7 +134,9 @@ function Servers() {
               >
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2">
-                    <span className="truncate font-mono font-black">{instance.host}</span>
+                    <span className="truncate font-mono font-black">
+                      {shownName(instance.host)}
+                    </span>
                     <PolicyBadge policy={instance.policy} />
                   </p>
                   <p className="mt-0.5 text-xs text-ink-soft">
@@ -196,7 +199,7 @@ function Decisions() {
           {rows.map((action) => (
             <li key={action.id} className="px-4 py-2.5 text-sm" data-testid="instance-action">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="font-mono font-black">{action.host}</span>
+                <span className="font-mono font-black">{shownName(action.host)}</span>
                 <PolicyBadge policy={action.policyBefore} />
                 <span aria-hidden>→</span>
                 <PolicyBadge policy={action.policyAfter} />
@@ -321,7 +324,7 @@ function DecideDialog({
           )}
         </form.AppField>
 
-        {suspending && <p className="text-sm font-bold text-danger">{t("staff.suspendConfirm")}</p>}
+        <FormError error={suspending ? t("staff.suspendConfirm") : undefined} />
       </FormDialog>
     </form.AppForm>
   );

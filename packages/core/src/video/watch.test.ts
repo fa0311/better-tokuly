@@ -49,9 +49,15 @@ describe("the watch page's rules", () => {
       { kind: "text", text: "見どころ " },
       { kind: "time", text: "1:23", seconds: 83 },
       { kind: "text", text: " はこちら " },
-      { kind: "link", text: "https://example.com/a" },
+      { kind: "link", text: "https://example.com/a", url: "https://example.com/a" },
       { kind: "text", text: ".。" },
     ]);
+    const wire = "https://xn--y8j6b9ett.xn--w8j2f.com/a";
+    expect(descriptionParts(`${wire}を見て`)[0]).toEqual({
+      kind: "link",
+      text: "https://とくりー.ゆき.com/a",
+      url: wire,
+    });
     expect(descriptionParts("9:99 is no time")).toEqual([
       { kind: "text", text: "9:99 is no time" },
     ]);

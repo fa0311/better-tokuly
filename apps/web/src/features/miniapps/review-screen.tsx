@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
+import { shownAddress } from "@tokuly/core/hosts";
 import { miniAppKeys, miniAppQueries } from "@tokuly/core/miniapps";
 import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -139,10 +140,10 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
       <dl className="grid gap-3 text-sm">
         <div>
           <dt className="text-xs font-bold text-ink-faint">{t("review.launchUrl")}</dt>
-          <dd className="font-mono text-xs break-all">{manifest.launchUrl}</dd>
+          <dd className="font-mono text-xs break-all">{shownAddress(manifest.launchUrl)}</dd>
           {before && before.launchUrl !== manifest.launchUrl && (
             <dd className="font-mono text-xs break-all text-ink-faint line-through">
-              {before.launchUrl}
+              {shownAddress(before.launchUrl)}
             </dd>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, toMillis } from "@tokuly/api";
+import { shownAccount } from "@tokuly/core/hosts";
 import {
   BadgeCheck,
   Ban,
@@ -159,7 +160,7 @@ export function UserScreen({ userId }: { userId: string }) {
                 </Fact>
                 <Fact label={t("users.columns.email")}>
                   <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="break-all">{account.email || "—"}</span>
+                    <span className="break-all">{shownAccount(account.email) || "—"}</span>
                     {account.email && (
                       <ToneChip tone={account.emailVerified ? "good" : "neutral"}>
                         {t(account.emailVerified ? "users.emailVerified" : "users.emailUnverified")}

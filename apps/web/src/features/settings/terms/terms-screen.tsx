@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { Button } from "#/components/ui/button";
+import { FormError } from "#/components/ui/form";
 import { LegalLinks } from "#/features/legal";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -28,14 +29,7 @@ export function TermsScreen() {
     <AuthLayout title={t("terms.title")} lead={t("terms.lead")}>
       <div className="flex flex-col gap-4">
         <LegalLinks newTab />
-        {error && (
-          <p
-            role="alert"
-            className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
-          >
-            {error}
-          </p>
-        )}
+        <FormError error={error} />
         <Button size="lg" block loading={busy} onClick={() => void agree()}>
           {t("terms.agree")}
         </Button>

@@ -295,7 +295,9 @@ function scriptsOf(page: Page): string[] {
   });
   return scripts;
 }
-/** The page's own chunk among `scripts` (`map-<hash>.js`, not the icons' `map-pin-…`). */
+/** What the map draws with, about 1 MB: `map-<hash>.js` is also the name of the map's words. */
+const MAP = "map-view";
+/** The chunk of that name among `scripts` (`chat.index-<hash>.js`). */
 const pageCode = (scripts: string[], name: string) =>
   scripts.filter((path) => new RegExp(`/assets/${name}-[A-Za-z0-9_-]{8}\\.js$`).test(path));
 
@@ -311,9 +313,9 @@ test("the tab bar's pages load their code while the phone is idle, before the fi
   // Nothing pointed at the tabs: their code comes once the page is idle.
   await expect.poll(() => pageCode(scripts, "chat\\.index").length, { timeout: 15_000 }).toBe(1);
   await expect.poll(() => pageCode(scripts, "notes\\.index").length).toBe(1);
-  // Not the map's (about 1 MB): a phone may be on mobile data and never open it.
+  // Not the map's: a phone may be on mobile data and never open it.
   await page.waitForTimeout(2_000);
-  expect(pageCode(scripts, "map")).toEqual([]);
+  expect(pageCode(scripts, MAP)).toEqual([]);
 
   // The first tap finds the page's code there: it does not fetch it again.
   const before = scripts.length;
@@ -326,7 +328,7 @@ test("on a computer the map's code is fetched ahead too", async ({ page, me: _me
   test.skip(isPhone(page), "a phone fetches it ahead only on Wi-Fi, which a test cannot tell it");
   const scripts = scriptsOf(page);
   await page.goto("/me");
-  await expect.poll(() => pageCode(scripts, "map").length, { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => pageCode(scripts, MAP).length, { timeout: 20_000 }).toBe(1);
 });
 
 test("on a wide screen the rail holds the primary items, search and the bell, and search finds every place", async ({

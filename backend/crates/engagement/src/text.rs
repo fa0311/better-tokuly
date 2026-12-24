@@ -126,29 +126,10 @@ pub fn blocked_words(input: &[String]) -> AppResult<Vec<String>> {
     Ok(words)
 }
 
-/// Top-level domains common enough that `name.tld` in running text is taken
-/// for a link.
-const LINK_TLDS: &[&str] = &[
-    "com", "net", "org", "jp", "io", "co", "me", "tv", "gg", "ly", "app", "dev", "xyz", "info", "biz", "link", "shop",
-    "site", "online", "club", "top", "cc", "be", "to", "fm",
-];
-
-/// Whether a text contains a link: a URL, or a bare domain such as
-/// `example.com` (also when typed in full-width characters).
+/// Whether a text contains a link ([`links::contains_link`]), also one typed
+/// in full-width characters.
 pub fn contains_link(text: &str) -> bool {
-    let folded = fold(text);
-    links::links_and_domains(&folded).any(|link| {
-        let link = &folded[link];
-        link.contains("://") || link.starts_with("www.") || looks_like_domain(link)
-    })
-}
-
-/// Whether the host of a link without a scheme ends in one of [`LINK_TLDS`]
-/// and has a letter (`3.com` is not a link).
-fn looks_like_domain(link: &str) -> bool {
-    let host = link.split(['/', '?', '#', ':']).next().unwrap_or_default().trim_end_matches('.');
-    host.rsplit_once('.')
-        .is_some_and(|(name, tld)| LINK_TLDS.contains(&tld) && name.contains(|c: char| c.is_ascii_alphabetic()))
+    links::contains_link(&fold(text))
 }
 
 /// Checks that `input` is exactly one emoji (see [`tokuly_core::emoji`]) and

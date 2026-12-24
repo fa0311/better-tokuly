@@ -42,10 +42,13 @@ pub mod file;
 pub mod hls;
 pub mod image;
 pub mod image_job;
+mod join;
 pub mod ladder;
 pub(crate) mod look;
 pub mod storyboard;
 pub mod video;
+
+pub use join::internal_media_url;
 
 /// Why a processing recipe stopped.
 #[derive(Debug)]

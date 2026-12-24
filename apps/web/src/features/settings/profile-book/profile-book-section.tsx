@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { common, create, identity, maxItems, media, social } from "@tokuly/api";
+import { ownAddress } from "@tokuly/core/hosts";
 import {
   AUDIENCES,
   type AudienceName,
@@ -942,7 +943,11 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
   const verified = (url: string) => extras.links.find((l) => l.url === url)?.verified ?? false;
   const profileUrl = `${window.location.origin}/u/${me?.user?.handle ?? ""}`;
   return (
-    <Part saving={saving} title={t("links.title")} lead={t("links.lead", { url: profileUrl })}>
+    <Part
+      saving={saving}
+      title={t("links.title")}
+      lead={t("links.lead", { url: ownAddress(profileUrl) })}
+    >
       <form.AppForm>
         <form.Form>
           <form.AppField name="links" mode="array">

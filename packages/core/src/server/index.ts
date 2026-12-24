@@ -1,10 +1,13 @@
 import ipaddr from "ipaddr.js";
+import { originOf } from "../links/own";
 
 /**
  * The server an app talks to, as the person typed it: `tokuly.example`,
  * `https://tokuly.example/` or `tokuly.example:8443` all name the origin
- * `https://tokuly.example(:8443)`. Read by the platform's `URL`; only the
- * origin is kept, never a path, a query or credentials.
+ * `https://tokuly.example(:8443)`. A name in another alphabet
+ * (`とくりー.ゆき.com`) is taken as the wire has it (`xn--…`); a screen shows it
+ * back with `ownAddress`. Read by the platform's `URL`; only the origin is
+ * kept, never a path, a query, credentials or the root's trailing dot.
  *
  * Only `https` is taken, except `http` to this machine or a private network
  * (a dev server, an emulator's `10.0.2.2`) when the build allows it; such
@@ -26,11 +29,15 @@ export function serverAddress(input: string, options: { allowLocalHttp: boolean 
   // A bare local address in development is the dev server, which speaks plain http.
   if (bare && options.allowLocalHttp && isLocal(url.hostname)) url.protocol = "http:";
   if (!url.hostname || url.username || url.password) return { problem: "invalid" };
-  if (url.protocol === "https:") return { origin: url.origin };
+  const origin = originOf(url.href);
+  if (url.protocol === "https:") return { origin };
   if (url.protocol !== "http:") return { problem: "invalid" };
-  return options.allowLocalHttp && isLocal(url.hostname)
-    ? { origin: url.origin }
-    : { problem: "insecure" };
+  return options.allowLocalHttp && isLocal(url.hostname) ? { origin } : { problem: "insecure" };
+}
+
+/** The address a build was made for (`EXPO_PUBLIC_TOKULY_URL`), in the spelling a chosen one has. */
+export function builtServer(address: string | undefined): string {
+  return originOf(address?.trim() ?? "");
 }
 
 /** This machine or a private network: `localhost`, a loopback, private or link-local address. */

@@ -74,7 +74,7 @@ pictures and videos as media assets.
   (`DAILY_TRANSCODE_LIMIT_EXCEEDED`); media the server makes itself (live
   archives, clips) is not booked.
 - **Video encoding** is decided in one module (`crates/media/src/process/encode.rs`) for every video the
-  server encodes: the ladder of an upload, its AV1 ladder, the cut of a live clip. At its start the media
+  server encodes: the ladder of an upload, its AV1 ladder, the cut of a live clip, several videos joined into one. At its start the media
   role (`tokuly media`) tries the hardware encoders its ffmpeg lists with a trial encode (NVENC, then Quick Sync, then VAAPI) and
   uses the first that works; without one, or with `TOKULY_MEDIA_VIDEO_ENCODER=cpu`, libx264 encodes. The
   output is the same either way: the same rungs, H.264 High, a keyframe on every segment boundary.
@@ -519,6 +519,11 @@ bounded per client, per site and per process.
   grabs, stream copies, and `encode_cut` for a span that must be re-encoded (live clips). What a video is
   encoded with is decided in `process/encode.rs` and nowhere else: a domain that needs a video encoded asks
   for it there and never names an encoder or starts ffmpeg itself (`tools/ci/domain-boundaries.py` fails on it).
+- `Media::join_videos(asset_ids, frame, key)` puts stored videos of any shape one after the other into one MP4 in the
+  private bucket, for a domain that hands it to its owner (`tokuly_media::download_url`, an address that saves the file
+  and runs out). Each is brought to one frame, rate and sound first, one at a time, so that memory does not grow with
+  their number; ffmpeg's `concat` demuxer then reads them as one input, encoded once more, since pieces of different
+  encoders share no parameter sets and cannot be copied behind each other. The domain removes the file.
 - `Media::cut_out(user_id, picture)` is the cut-out under its per-account
   limit, for a domain that answers it itself (the stamp domain's deprecated
   `CutOutSubject`).

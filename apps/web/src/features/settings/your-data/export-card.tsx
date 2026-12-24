@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { ownAccount } from "@tokuly/core/hosts";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -74,7 +75,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
                 : current.state === FAILED
                   ? t("data.export.failedBody")
                   : me.email
-                    ? t("data.export.requestedBody", { email: me.email })
+                    ? t("data.export.requestedBody", { email: ownAccount(me.email) })
                     : t("data.export.requestedNoEmail")}
             </p>
             {current.state === READY && (
@@ -92,7 +93,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
       ) : (
         <p className="text-sm leading-relaxed text-ink-soft">
           {me.email
-            ? t("data.export.how", { email: me.email, days: LINK_DAYS })
+            ? t("data.export.how", { email: ownAccount(me.email), days: LINK_DAYS })
             : t("data.export.howNoEmail", { days: LINK_DAYS })}
         </p>
       )}
