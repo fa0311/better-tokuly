@@ -120,6 +120,16 @@ pub fn parse_secret(encoded: &str) -> anyhow::Result<PartialVapidSignatureBuilde
     })
 }
 
+/// The `value_parser` of the contact URI: its host, or its mailbox's domain
+/// (RFC 6068), in the spelling push services read.
+pub fn subject_setting(text: &str) -> Result<String, std::convert::Infallible> {
+    if text.trim_start().starts_with("mailto:") {
+        tokuly_core::mail::mailbox_setting(text)
+    } else {
+        tokuly_core::host::setting(text)
+    }
+}
+
 /// The contact URI to present: the configured one, else the public URL when
 /// it is https (push services refuse other schemes), else the mail sender.
 pub fn subject_from(configured: &str, public_url: &str, mail_from: &str) -> String {
@@ -143,6 +153,14 @@ mod tests {
     use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 
     use super::*;
+
+    #[test]
+    fn the_contact_may_be_under_a_japanese_name() {
+        let read = |text: &str| subject_setting(text).unwrap();
+        assert_eq!(read("mailto:ops@とくりー.ゆき.com"), "mailto:ops@xn--y8j6b9ett.xn--w8j2f.com");
+        assert_eq!(read("https://とくりー.ゆき.com/@ops"), "https://xn--y8j6b9ett.xn--w8j2f.com/@ops");
+        assert_eq!(read(""), "");
+    }
 
     fn keys() -> Keys {
         Keys::new("0123456789abcdef0123456789abcdef")

@@ -1,7 +1,9 @@
 /**
- * The address book, as `FriendService.MatchContacts` takes it: SHA-256 of each lowercased email
- * address. Accounts are matched by their verified email only, so phone numbers stay on the device.
+ * The address book, as `FriendService.MatchContacts` takes it: SHA-256 of each email address
+ * in the spelling accounts have (`emailSpelling`). Accounts are matched by their verified email only, so phone numbers stay on the device.
  */
+
+import { emailSpelling } from "../hosts";
 
 /** One call takes this many hashes (the server's limit). */
 export const CONTACTS_PER_CALL = 2000;
@@ -13,8 +15,8 @@ export const contactsKey = (userId: string) => `tokuly.contacts.${userId}`;
 
 /** The address as it is hashed, or null for something that is not an email address. */
 export function contactEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+  const email = emailSpelling(raw.trim());
+  return email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
 /**

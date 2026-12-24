@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use tokuly_core::prelude::*;
+use tokuly_core::{mail::address_spelling, prelude::*};
 use tokuly_media::assets::image_from_json;
 use tokuly_proto::{
     common::UserSummary,
@@ -214,11 +214,12 @@ pub(crate) async fn email_unavailable(core: &Core, email: &str, for_user: Option
     .await?)
 }
 
-/// The one spelling of a sign-in identifier: an address lowercased, a
-/// handle without any leading `@` and lowercased. Rate limits key on it, so
-/// `@h`, `@@h` and `H` are the same name.
+/// The one spelling of a sign-in identifier: an address as it is stored
+/// ([`address_spelling`]), a handle without any leading `@` and lowercased.
+/// Rate limits key on it, so `@h`, `@@h` and `H` are the same name.
 pub fn normalize_identifier(identifier: &str) -> String {
-    identifier.trim().trim_start_matches('@').trim().to_ascii_lowercase()
+    let identifier = identifier.trim().trim_start_matches('@').trim();
+    address_spelling(identifier).unwrap_or_else(|| identifier.to_ascii_lowercase())
 }
 
 /// Looks a user up by email address or handle (sign-in identifier).
@@ -230,7 +231,7 @@ pub async fn find_by_identifier(core: &Core, identifier: &str) -> AppResult<Opti
             user_columns!(),
             " FROM users WHERE email = $1::citext AND deleted_at IS NULL"
         ))
-        .bind(identifier)
+        .bind(normalize_identifier(identifier))
         .fetch_optional(&core.db)
         .await?)
     } else {
@@ -705,8 +706,23 @@ mod tests {
     #[test]
     fn emails_are_lowercased_and_checked() {
         assert_eq!(validate_email(" Foo@Example.COM ").unwrap(), "foo@example.com");
+        assert_eq!(validate_email("mei@とくりー.ゆき.com").unwrap(), "mei@xn--y8j6b9ett.xn--w8j2f.com");
         for bad in ["", "foo", "foo@", "@example.com", "foo@example", "a b@example.com", "foo@.com"] {
             assert!(validate_email(bad).is_err(), "{bad} should be rejected");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_name_has_one_spelling() {
+        for (typed, name) in [
+            (" @@Mei ", "mei"),
+            ("Mei@Example.com", "mei@example.com"),
+            ("mei@とくりー.ゆき.com", "mei@xn--y8j6b9ett.xn--w8j2f.com"),
+            ("mei@XN--Y8J6B9ETT.xn--w8j2f.com", "mei@xn--y8j6b9ett.xn--w8j2f.com"),
+            // An address that is none is looked for as it is.
+            ("mei@xn--zz--.com", "mei@xn--zz--.com"),
+        ] {
+            assert_eq!(normalize_identifier(typed), name, "{typed}");
         }
     }
 

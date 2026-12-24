@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  emailSpelling,
   ownAccount,
   ownAddress,
   ownName,
@@ -65,6 +66,19 @@ describe("an account as a person reads it", () => {
     expect(ownAccount("@yuki@xn--y8j6b9ett.xn--w8j2f.example:8443")).toBe(
       "@yuki@とくりー.ゆき.example:8443",
     );
+  });
+
+  it("has one spelling as an email address, whichever way it is typed", () => {
+    for (const typed of [
+      "Mei@とくりー.ゆき.com",
+      "mei@とくりー。ゆき。ｃｏｍ",
+      `mei@${WIRE.toUpperCase()}.`,
+    ]) {
+      expect(emailSpelling(typed)).toBe(`mei@${WIRE}`);
+    }
+    for (const none of ["mei", "mei@", "@ゆき.com", "mei@127.0.0.1", "mei@1", "mei@ゆき.com/x"]) {
+      expect(emailSpelling(none)).toBeNull();
+    }
   });
 
   it("leaves a handle, nothing and what stands before the host alone", () => {

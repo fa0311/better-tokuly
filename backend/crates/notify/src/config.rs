@@ -17,7 +17,7 @@ pub struct NotifyConfig {
     /// Contact URI (`mailto:` or `https:`) push services may use to reach the
     /// operator. Empty uses the public URL when it is https, otherwise the
     /// address of `TOKULY_MAIL_FROM`.
-    #[arg(long, env = "TOKULY_VAPID_SUBJECT", default_value = "")]
+    #[arg(long, env = "TOKULY_VAPID_SUBJECT", value_parser = crate::push::vapid::subject_setting, default_value = "")]
     pub vapid_subject: String,
 
     /// Hosts a Web Push endpoint may point to, comma separated; subdomains are

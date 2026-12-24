@@ -160,7 +160,7 @@ pub struct Config {
     #[arg(long, env = "TOKULY_SMTP_URL", value_parser = crate::host::setting, default_value = "", hide_env_values = true)]
     pub smtp_url: String,
     /// Sender of outgoing mail (`Name <address>`).
-    #[arg(long, env = "TOKULY_MAIL_FROM", default_value = "Tokuly <no-reply@tokuly.localhost>")]
+    #[arg(long, env = "TOKULY_MAIL_FROM", value_parser = crate::mail::mailbox_setting, default_value = "Tokuly <no-reply@tokuly.localhost>")]
     pub mail_from: String,
 
     // ── LiveKit (voice and video) ──

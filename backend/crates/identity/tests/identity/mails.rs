@@ -628,3 +628,25 @@ async fn mails_measured() {
         println!("{what}: p50 {:?}, p95 {:?}", times[MAILS / 2], times[MAILS * 95 / 100]);
     }
 }
+
+/// The mail goes to the name every relay takes, whichever spelling was typed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reset_asked_for_under_a_japanese_domain_reaches_the_mailbox() {
+    let s = scene().await;
+    let (user, _) = s.signed_up().await;
+    let name = unique("mei");
+    let wire = format!("{name}@xn--y8j6b9ett.xn--w8j2f.com");
+    s.change_email(&user, &format!("{name}@とくりー.ゆき.com")).await;
+    s.work();
+    s.all_done().await;
+    assert_eq!(s.server.sent_to(&wire).len(), 1, "the new address is asked to confirm");
+    sqlx::query("UPDATE users SET email = $2::citext WHERE id = $1")
+        .bind(user.id)
+        .bind(&wire)
+        .execute(&s.app.core.db)
+        .await
+        .unwrap();
+    s.ask_for_reset(&format!("{name}@とくりー.ゆき.com")).await;
+    s.all_done().await;
+    assert_eq!(s.server.sent_to(&wire).iter().filter(|mail| mail.contains("reset-password?token=")).count(), 1);
+}

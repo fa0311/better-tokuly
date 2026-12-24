@@ -4,6 +4,7 @@ import { CONTACTS_PER_CALL, contactCalls, contactEmail, contactEmails } from "./
 describe("the address book as the server matches it", () => {
   it("hashes an address the way the server stored it: trimmed and lowercased", () => {
     expect(contactEmail("  Hana@Example.ORG ")).toBe("hana@example.org");
+    expect(contactEmail("hana@とくりー.ゆき.com")).toBe("hana@xn--y8j6b9ett.xn--w8j2f.com");
   });
 
   it("leaves out what is not an email address", () => {

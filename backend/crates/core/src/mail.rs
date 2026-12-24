@@ -17,6 +17,7 @@ use uuid::Uuid;
 use crate::{
     Core,
     error::{AppError, AppResult},
+    host::Host,
     jobs::{self, EnqueueOptions, JobKind, Kind, Retries, ServeOptions},
     keys::{Keys, Sealed},
 };
@@ -25,21 +26,50 @@ use crate::{
 /// the path, angle brackets included.
 const MAX_ADDRESS_LEN: usize = 254;
 
-/// The address an account can be mailed at, as it is stored: trimmed and
-/// lowercased. The syntax (RFC 5321/5322 local part, host name labels) is
-/// lettre's [`Address`], so whatever is accepted here can be sent to. On
-/// top of it, our rules: the address is ASCII (anything else needs SMTPUTF8
-/// from every relay on the way) and its domain is a host name on the
-/// internet, not an IP literal or a name without a dot (`localhost`).
+/// The one spelling of an address: trimmed, lowercased, and its domain, which
+/// may be written in any alphabet, as mail servers have it
+/// (`mei@とくりー.ゆき.com` is `mei@xn--y8j6b9ett.xn--w8j2f.com`; RFC 5891 and
+/// [`Host`]). `None` for text whose last `@` is not followed by a domain. What
+/// stands before the `@` is for the server that has the mailbox to read: only
+/// its ASCII letters are lowercased.
+pub fn address_spelling(input: &str) -> Option<String> {
+    let (local, domain) = input.trim().rsplit_once('@')?;
+    Some(format!("{}@{}", local.to_ascii_lowercase(), domain_spelling(domain)?))
+}
+
+/// A domain, and no IP address: `1` alone is one to the URL standard.
+fn domain_spelling(domain: &str) -> Option<Host> {
+    let host = Host::parse(domain)?;
+    let is_ip = host.as_str().starts_with('[') || host.as_str().parse::<std::net::IpAddr>().is_ok();
+    (!is_ip).then_some(host)
+}
+
+/// The address an account can be mailed at, as it is stored:
+/// [`address_spelling`]. The syntax (RFC 5321/5322 local part, host name
+/// labels) is lettre's [`Address`], so whatever is accepted here can be sent
+/// to. On top of it, our rules: what stands before the `@` is ASCII (anything
+/// else needs SMTPUTF8, RFC 6531, from every relay on the way) and the domain
+/// is a host name on the internet, not an IP literal or a name without a dot
+/// (`localhost`).
 pub fn account_address(input: &str) -> Option<String> {
-    let address = input.trim().to_ascii_lowercase();
+    let address = address_spelling(input)?;
     if address.len() > MAX_ADDRESS_LEN || !address.is_ascii() {
         return None;
     }
     let parsed: Address = address.parse().ok()?;
-    let domain = parsed.domain();
-    let host_name = domain.contains('.') && !domain.starts_with('[') && domain.parse::<std::net::IpAddr>().is_err();
-    host_name.then_some(address)
+    parsed.domain().contains('.').then_some(address)
+}
+
+/// The `value_parser` of a setting that is a mailbox (`Name <address>` or the
+/// address alone): its domain gets the one spelling, which every relay takes,
+/// and the rest stays as it is. What is no mailbox is for `validate()` to refuse.
+pub fn mailbox_setting(text: &str) -> Result<String, std::convert::Infallible> {
+    let spelled = text.rfind('@').and_then(|at| {
+        let start = at + 1;
+        let end = text[start..].find(['>', ' ']).map_or(text.len(), |end| start + end);
+        Some(format!("{}{}{}", &text[..start], domain_spelling(&text[start..end])?, &text[end..]))
+    });
+    Ok(spelled.unwrap_or_else(|| text.to_owned()))
 }
 
 #[derive(Clone)]
@@ -175,6 +205,29 @@ mod tests {
     }
 
     #[test]
+    fn a_domain_in_any_alphabet_is_kept_as_mail_servers_have_it() {
+        for typed in [
+            "Mei@とくりー.ゆき.com",
+            "mei@とくりー。ゆき。ｃｏｍ",
+            "mei@XN--Y8J6B9ETT.xn--w8j2f.com",
+            "mei@とくりー.ゆき.com.",
+        ] {
+            assert_eq!(account_address(typed).as_deref(), Some("mei@xn--y8j6b9ett.xn--w8j2f.com"), "{typed}");
+        }
+    }
+
+    #[test]
+    fn the_sender_in_the_settings_has_a_domain_every_relay_takes() {
+        let read = |text: &str| mailbox_setting(text).unwrap();
+        assert_eq!(read("とくりー <no-reply@とくりー.ゆき.com>"), "とくりー <no-reply@xn--y8j6b9ett.xn--w8j2f.com>");
+        assert_eq!(read("no-reply@ゆき.com"), "no-reply@xn--w8j2f.com");
+        for same in ["Tokuly <no-reply@tokuly.localhost>", "not a mailbox", ""] {
+            assert_eq!(read(same), same);
+        }
+        assert!(Mailer::new("", &read("とくりー <no-reply@とくりー.ゆき.com>")).is_ok());
+    }
+
+    #[test]
     fn an_error_does_not_repeat_the_address() {
         let said = without("550 <Mei@Example.com>: no such user mei@example.com here. 日本", "mei@example.com");
         assert_eq!(said, "550 <[the address]>: no such user [the address] here. 日本");
@@ -191,7 +244,6 @@ mod tests {
             "@example.com",
             "a b@example.com",
             "foo@.com",
-            "foo@example.com.",
             // The syntax lettre checks and a hand-written test let through.
             ".foo@example.com",
             "foo.@example.com",
@@ -211,7 +263,11 @@ mod tests {
             "foo@127.0.0.1",
             "foo@[IPv6:::1]",
             "ふー@example.com",
-            "foo@例え.jp",
+            "めい@とくりー.ゆき.com",
+            "mei@とくりー.ゆき.com/x",
+            "mei@とくりー.ゆき.com:25",
+            "mei@とくりー",
+            "mei@１２７.0.0.1",
         ] {
             assert_eq!(account_address(bad), None, "{bad} should be refused");
         }
