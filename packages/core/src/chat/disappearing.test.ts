@@ -328,14 +328,15 @@ describe("the copy on the device", () => {
 });
 
 describe("the setting", () => {
-  it("offers an hour to two people only, and says each time", () => {
+  it("offers a minute and an hour to two people only, and says each time", () => {
     const group = { kind: chat.ConversationKind.GROUP };
-    expect(disappearingTimes(conversation())).toEqual([0, 3600, 86_400, 604_800, 7_776_000]);
+    expect(disappearingTimes(conversation())).toEqual([0, 60, 3600, 86_400, 604_800, 7_776_000]);
     expect(disappearingTimes(group)).toEqual([0, 86_400, 604_800, 7_776_000]);
     const t = (key: string, options?: { count: number }) => `${key} ${options?.count ?? ""}`.trim();
     const said = chatSentences({ language: "ja", t, getFixedT: () => t } as unknown as i18n);
-    expect([0, 3600, 86_400, 604_800, 7_776_000].map(said.disappearingTimeText)).toEqual([
+    expect([0, 60, 3600, 86_400, 604_800, 7_776_000].map(said.disappearingTimeText)).toEqual([
       "disappearing.off",
+      "disappearing.minutes 1",
       "disappearing.hours 1",
       "disappearing.hours 24",
       "disappearing.days 7",

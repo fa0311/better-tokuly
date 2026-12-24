@@ -836,7 +836,7 @@ test("messages are set to disappear, both see it, and a sent one leaves the scre
 }) => {
   const { friend, conversationId } = await withFriend(request, me);
   await sendText(request, friend, conversationId, "のこるメッセージ");
-  // The browser's clock goes on by an hour below; the server's does not.
+  // The browser's clock goes on by a minute below; the server's does not.
   await page.clock.install();
   await openConversation(page, conversationId);
   const mark = page.getByTestId("disappearing-mark");
@@ -845,10 +845,10 @@ test("messages are set to disappear, both see it, and a sent one leaves the scre
 
   await page.getByRole("button", { name: "aoiのトーク情報" }).click();
   await page.getByRole("combobox", { name: "消えるメッセージ" }).click();
-  await page.getByRole("option", { name: "1時間", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "消えるメッセージ" })).toContainText("1時間");
+  await page.getByRole("option", { name: "1分", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "消えるメッセージ" })).toContainText("1分");
   await expect(page.getByText(/スクリーンショットをされることはある/)).toBeVisible();
-  await expect(page.getByTestId("system-message").last()).toContainText("1時間で消えるようにした");
+  await expect(page.getByTestId("system-message").last()).toContainText("1分で消えるようにした");
   await page.keyboard.press("Escape");
   // The mark takes its place beside the name, which stays where it was.
   await expect(mark).toBeVisible();
@@ -859,7 +859,7 @@ test("messages are set to disappear, both see it, and a sent one leaves the scre
     { conversationId },
     friend,
   );
-  expect(theirs.conversation.disappearAfterSeconds).toBe(3600);
+  expect(theirs.conversation.disappearAfterSeconds).toBe(60);
 
   await send(page, "きえるメッセージ");
   await expectMessage(
@@ -869,7 +869,7 @@ test("messages are set to disappear, both see it, and a sent one leaves the scre
     (message) => message.text === "きえるメッセージ",
   );
   await expect(bubble(page, "きえるメッセージ")).toBeVisible();
-  await page.clock.fastForward("01:00:05");
+  await page.clock.fastForward("01:05");
   await expect(bubble(page, "きえるメッセージ")).toHaveCount(0);
   await expect(bubble(page, "のこるメッセージ")).toBeVisible();
 });
