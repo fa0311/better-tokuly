@@ -9,7 +9,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { Spinner } from "#/components/page";
-import { PhotoViewer, PlayerModal } from "#/features/notes/media";
+import type { MediaSaid } from "#/features/media/viewer-actions";
+import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { SERVER_URL } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -26,11 +27,6 @@ export function isVisual(attachment: media.Attachment): boolean {
   return isVideo(attachment) || Boolean(attachment.image);
 }
 
-/** What a video plays from: the stream, the file, or the copy still on the phone. */
-function videoSource(attachment: media.Attachment): string {
-  return absolute(attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url);
-}
-
 /**
  * How wide a message's pictures are together. The row says it itself: one that wraps takes all the
  * width there is, and the pictures of an own message would hang in its middle.
@@ -39,13 +35,22 @@ const VISUALS_WIDTH = 220;
 const VISUALS_GAP = 4;
 
 /** Pictures and videos side by side: a picture opens the viewer, a video plays full screen. */
-function Visuals({ attachments, mine }: { attachments: media.Attachment[]; mine: boolean }) {
+function Visuals({
+  attachments,
+  mine,
+  passing,
+}: {
+  attachments: media.Attachment[];
+  mine: boolean;
+  passing: boolean;
+}) {
   const { t } = useTranslation("chat");
   const { t: tn } = useTranslation("notes");
   const [photo, setPhoto] = useState<number>();
   const [video, setVideo] = useState<media.Attachment>();
   const visuals = attachments.filter(isVisual);
   if (visuals.length === 0) return null;
+  const said: MediaSaid = { from: "message", mine, passing };
   const photos = visuals.filter((attachment) => !isVideo(attachment));
   const single = visuals.length === 1;
   const width = single ? VISUALS_WIDTH : (VISUALS_WIDTH - VISUALS_GAP) / 2;
@@ -131,14 +136,13 @@ function Visuals({ attachments, mine }: { attachments: media.Attachment[]; mine:
           </Pressable>
         );
       })}
-      <PhotoViewer attachments={photos} index={photo} onClose={() => setPhoto(undefined)} />
-      {video && (
-        <PlayerModal
-          source={videoSource(video)}
-          video={video.video}
-          onClose={() => setVideo(undefined)}
-        />
-      )}
+      <PhotoViewer
+        attachments={photos}
+        index={photo}
+        said={() => said}
+        onClose={() => setPhoto(undefined)}
+      />
+      {video && <VideoModal attachment={video} said={said} onClose={() => setVideo(undefined)} />}
     </View>
   );
 }
@@ -291,15 +295,18 @@ function FileRow({ attachment, mine }: { attachment: media.Attachment; mine: boo
 export function Attachments({
   attachments,
   mine,
+  passing,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
+  /** They go away again by themselves (a POV answer nobody saved): nobody keeps them. */
+  passing: boolean;
 }) {
   if (attachments.length === 0) return null;
   const rest = attachments.filter((attachment) => !isVisual(attachment));
   return (
     <>
-      <Visuals attachments={attachments} mine={mine} />
+      <Visuals attachments={attachments} mine={mine} passing={passing} />
       {rest.map((attachment, index) =>
         isAudio(attachment) ? (
           <VoicePlayer key={attachment.assetId || index} attachment={attachment} mine={mine} />

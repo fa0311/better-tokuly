@@ -27,6 +27,8 @@ export type Surface =
   | "aside"
   /** A call that is over, in the history and in its conversation: the way to call again. */
   | "callAgain"
+  /** Over one photo or video that fills the screen. */
+  | "viewer"
   /** The sheet of the create button: a list, so all of them. */
   | "createSheet";
 
@@ -61,6 +63,7 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   row: { front: 1, menu: IN_MENU },
   aside: { front: 1, only: ["message"] },
   callAgain: { front: 1, only: ["call"] },
+  viewer: { front: 2 },
   createSheet: { front: Number.POSITIVE_INFINITY },
 };
 

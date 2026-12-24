@@ -109,6 +109,15 @@ export default {
     everyone: "みんなに見せるには確認が必要だよ",
     everyoneOrFriends: "みんなに見せるには確認が必要だよ。ともだちへはこのまま投稿できるよ",
   },
+  /** A photo or video shown full screen, into the phone's gallery or to another app. */
+  keep: {
+    save: "端末に保存",
+    sendOut: "ほかのアプリに送る",
+    saved: "端末に保存したよ！",
+    noSpace: "端末の空きがたりないみたい。空きをつくってから、もう一度ためしてね",
+    gone: "もう見られなくなったから、保存も送るのもできないよ",
+    failed: "うまくいかなかったよ。もう一度ためしてね",
+  },
   errors: {
     CUTOUT_UNAVAILABLE: "いまは背景を消せないみたい。ブラシで消してね",
   },

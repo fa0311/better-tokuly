@@ -3,6 +3,7 @@ import { Linking } from "react-native";
 import { VisionCamera } from "react-native-vision-camera";
 import { bluetoothState, requestBluetooth } from "./bluetooth";
 import { contactsState, requestContacts } from "./contacts";
+import { galleryState, requestGallery } from "./gallery";
 import {
   askBackgroundAccess,
   askForegroundAccess,
@@ -27,6 +28,7 @@ export type PermissionKind =
   | "microphone"
   | "notifications"
   | "photos"
+  | "savePhotos"
   | "bluetooth"
   | "contacts";
 
@@ -71,6 +73,8 @@ export async function permissionState(kind: PermissionKind): Promise<PermissionS
     }
     case "photos":
       return ofPicker(await ImagePicker.getMediaLibraryPermissionsAsync());
+    case "savePhotos":
+      return galleryState();
     case "bluetooth":
       return bluetoothState();
     case "contacts":
@@ -100,6 +104,8 @@ export async function requestPermission(kind: PermissionKind): Promise<Permissio
     }
     case "photos":
       return ofPicker(await ImagePicker.requestMediaLibraryPermissionsAsync());
+    case "savePhotos":
+      return requestGallery();
     case "bluetooth":
       return requestBluetooth();
     case "contacts":

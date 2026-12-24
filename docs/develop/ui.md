@@ -292,6 +292,12 @@ polish.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
+- **In the app a full-screen photo or video can be kept**: 端末に保存 and ほかのアプリに送る stand under the close
+  button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
+  subject `media` of `@tokuly/core/actions`). What came in a message or a note may be kept; of stories and moments
+  only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
+  The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
+  makers have no setting that would allow it.
 - An open overlay keeps the form it opened in until it closes: a phone turned sideways or a window resized
   across the phone width does not turn a sheet into a dialog under the person's hands, nor lose what was typed or
   chosen in it. The next one opens in the form of the width then.

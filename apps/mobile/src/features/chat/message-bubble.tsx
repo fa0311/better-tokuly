@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { isBubble, type PendingState, tokenize } from "@tokuly/core/chat";
+import { isBubble, isPassing, type PendingState, tokenize } from "@tokuly/core/chat";
 import { ownLinkAlone } from "@tokuly/core/link-cards";
 import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
@@ -330,7 +330,13 @@ export function MessageBubble({
               {t("pov.replyGone")}
             </Text>
           ) : (
-            !message.deleted && <Attachments attachments={message.attachments} mine={mine} />
+            !message.deleted && (
+              <Attachments
+                attachments={message.attachments}
+                mine={mine}
+                passing={isPassing(message)}
+              />
+            )
           )}
           {place && <PlaceCard place={place} mine={mine} />}
           {stamp && <StampImage stamp={stamp} size={STAMP_SIZE} />}

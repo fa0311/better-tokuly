@@ -1,9 +1,9 @@
 import { FlashList } from "@shopify/flash-list";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { chat, type media, toMillis } from "@tokuly/api";
-import { chatKeys } from "@tokuly/core/chat";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { chat, media, toMillis } from "@tokuly/api";
+import { chatKeys, isPassing } from "@tokuly/core/chat";
 import { Image } from "expo-image";
-import { FileText, Mic, PinOff } from "lucide-react-native";
+import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -15,7 +15,8 @@ import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { PhotoViewer } from "#/features/notes/media";
+import type { MediaSaid } from "#/features/media/viewer-actions";
+import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
@@ -194,12 +195,27 @@ export function ChatMediaScreen({ conversationId }: { conversationId: string }) 
   );
 }
 
+type SharedVisual = chat.SharedMedia & { attachment: media.Attachment };
+
 function SharedMedia({ conversationId, tab }: { conversationId: string; tab: MediaTab }) {
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const conversation = useConversation(conversationId);
   const open = useOpenInChat(conversationId);
+  const myId = useMe()?.user?.id ?? "";
+  /** The photo the viewer opened at, by its place among the photos; the video playing. */
   const [viewing, setViewing] = useState<number>();
+  const [playing, setPlaying] = useState<SharedVisual>();
+  /** The photo or video in view now. */
+  const [shown, setShown] = useState<SharedVisual>();
+  // The list does not say whether one goes away again (a POV answer): its message does.
+  const message = useQuery({
+    queryKey: chatKeys.message(shown?.messageId ?? ""),
+    queryFn: async ({ signal }) =>
+      (await messageClient().getMessage({ messageId: shown?.messageId }, { signal })).message ??
+      null,
+    enabled: shown !== undefined,
+  }).data;
   const shared = useInfiniteQuery({
     queryKey: chatKeys.media(conversationId, MEDIA_FILTER[tab]),
     queryFn: ({ pageParam, signal }) =>
@@ -211,8 +227,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
     getNextPageParam: (last) => last.page?.nextCursor || undefined,
   });
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
-    (item): item is chat.SharedMedia & { attachment: media.Attachment } =>
-      item.attachment !== undefined,
+    (item): item is SharedVisual => item.attachment !== undefined,
   );
   const members = conversation.data?.members ?? [];
   const senderOf = (id: string) => members.find((member) => member.id === id);
@@ -227,39 +242,71 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   if (items.length === 0)
     return <EmptyState emoji={EMPTY_EMOJI[tab]} title={t(`media.empty.${tab}`)} />;
 
-  if (tab === "visual")
+  if (tab === "visual") {
+    const isVideo = (item: SharedVisual) => item.attachment.kind === media.AssetKind.VIDEO;
+    const photos = items.filter((item) => !isVideo(item));
+    const said = (item: SharedVisual | undefined): MediaSaid | undefined =>
+      message && message.id === item?.messageId
+        ? { from: "message", mine: item.senderId === myId, passing: isPassing(message) }
+        : undefined;
+    const show = (item: SharedVisual) => {
+      setShown(item);
+      if (isVideo(item)) setPlaying(item);
+      else setViewing(photos.indexOf(item));
+    };
     return (
       <>
         <FlashList
           data={items}
           numColumns={3}
           keyExtractor={(item) => `${item.messageId}:${item.attachment.assetId}`}
-          renderItem={({ item, index }) => (
-            <Pressable
-              testID={`media-${item.messageId}`}
-              accessibilityRole="button"
-              accessibilityLabel={t("media.openPhoto")}
-              onPress={() => setViewing(index)}
-              onLongPress={() => void open(item.messageId)}
-              className="aspect-square flex-1 p-0.5"
-            >
-              <Image
-                source={pictureUrl(item.attachment.image, 130)}
-                contentFit="cover"
-                style={{ flex: 1, borderRadius: 10 }}
-              />
-            </Pressable>
-          )}
+          renderItem={({ item }) => {
+            const moving = isVideo(item);
+            const { image, video: info } = item.attachment;
+            return (
+              <Pressable
+                testID={`media-${item.messageId}`}
+                accessibilityRole="button"
+                accessibilityLabel={t(moving ? "media.openVideo" : "media.openPhoto")}
+                onPress={() => show(item)}
+                onLongPress={() => void open(item.messageId)}
+                className="aspect-square flex-1 p-0.5"
+              >
+                <Image
+                  source={pictureUrl(moving ? info?.poster : image, 130)}
+                  contentFit="cover"
+                  style={{ flex: 1, borderRadius: 10 }}
+                />
+                {moving && (
+                  <View className="absolute inset-0 items-center justify-center">
+                    <View className="rounded-full bg-black/60 p-2">
+                      <Play color="#ffffff" fill="#ffffff" size={18} />
+                    </View>
+                  </View>
+                )}
+              </Pressable>
+            );
+          }}
           onEndReached={() => loadMore(shared)}
           ListFooterComponent={<LoadMore query={shared} />}
         />
         <PhotoViewer
-          attachments={items.map((item) => item.attachment)}
+          attachments={photos.map((item) => item.attachment)}
           index={viewing}
+          said={(at) => said(photos[at])}
+          onMove={(at) => setShown(photos[at])}
           onClose={() => setViewing(undefined)}
         />
+        {playing && (
+          <VideoModal
+            attachment={playing.attachment}
+            said={said(playing)}
+            onClose={() => setPlaying(undefined)}
+          />
+        )}
       </>
     );
+  }
 
   return (
     <FlashList

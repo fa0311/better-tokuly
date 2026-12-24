@@ -1,7 +1,7 @@
 import { type common, media, type notes } from "@tokuly/api";
 import { Image, type ImageProps } from "expo-image";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { Play, X } from "lucide-react-native";
+import { Play } from "lucide-react-native";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -9,6 +9,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { BeingChecked } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
+import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
 import { pictureUrl } from "#/lib/picture";
@@ -105,6 +106,7 @@ export function NoteMedia({ note }: { note: notes.Note }) {
         attachments={attachments}
         index={opened}
         mine={mine}
+        said={() => ({ from: "note", mine })}
         onClose={() => setOpened(undefined)}
       />
     </View>
@@ -130,12 +132,18 @@ export function PhotoViewer({
   attachments,
   index,
   mine = false,
+  said,
+  onMove,
   onClose,
 }: {
   attachments: media.Attachment[];
   index: number | undefined;
   /** The viewer posted them: one that is withheld says so. */
   mine?: boolean;
+  /** Where the photo at `index` is from: whether it may be saved and sent out goes by it. Nothing while that is not known. */
+  said(index: number): MediaSaid | undefined;
+  /** Another photo came into view. */
+  onMove?(index: number): void;
   onClose(): void;
 }) {
   const { t } = useTranslation("notes");
@@ -158,7 +166,10 @@ export function PhotoViewer({
           data={attachments}
           keyExtractor={(attachment, position) => attachment.assetId || String(position)}
           initialIndex={index ?? 0}
-          onIndexChange={setAt}
+          onIndexChange={(index) => {
+            setAt(index);
+            onMove?.(index);
+          }}
           // Let go after pulling a photo down: the viewer closes.
           onVerticalPull={({ released, translateY }) => {
             "worklet";
@@ -168,15 +179,7 @@ export function PhotoViewer({
             <ViewerPhoto attachment={attachment} mine={mine} window={window} />
           )}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("media.close")}
-          onPress={onClose}
-          className="absolute right-4 rounded-full bg-black/60 p-2"
-          style={{ top: insets.top + 8 }}
-        >
-          <X color="#ffffff" size={22} />
-        </Pressable>
+        <ViewerControls shown={attachments[at]} said={said(at)} onClose={onClose} />
         {attachments.length > 1 && (
           <Text
             testID="photo-viewer-position"
@@ -260,44 +263,62 @@ function VideoTile({ attachment, mine }: { attachment: media.Attachment; mine: b
           <Play color="#ffffff" fill="#ffffff" size={24} />
         </View>
       </Pressable>
-      {playing && <VideoModal attachment={attachment} onClose={() => setPlaying(false)} />}
+      {playing && (
+        <VideoModal
+          attachment={attachment}
+          said={{ from: "note", mine }}
+          onClose={() => setPlaying(false)}
+        />
+      )}
     </>
   );
 }
 
-function VideoModal({ attachment, onClose }: { attachment: media.Attachment; onClose(): void }) {
+/** An attached video full screen, from the stream, the file, or the copy still on the phone. */
+export function VideoModal({
+  attachment,
+  said,
+  onClose,
+}: {
+  attachment: media.Attachment;
+  said: MediaSaid | undefined;
+  onClose(): void;
+}) {
   const source = attachment.video?.hlsUrl || attachment.video?.mp4Url || attachment.url;
-  return <PlayerModal source={absolute(source)} video={attachment.video} onClose={onClose} />;
+  return (
+    <PlayerModal
+      source={absolute(source)}
+      video={attachment.video}
+      shown={attachment}
+      said={said}
+      onClose={onClose}
+    />
+  );
 }
 
 /** A video (or a recording) playing full screen with the native controls. */
 export function PlayerModal({
   source,
   video,
+  shown,
+  said,
   onClose,
 }: {
   source: string;
   /** What is known of it: its size picks the quality. */
   video?: media.VideoInfo;
+  /** The upload it is, and where it is from: whether it may be saved and sent out goes by them. */
+  shown?: media.Attachment;
+  said?: MediaSaid;
   onClose(): void;
 }) {
-  const { t } = useTranslation("notes");
-  const insets = useScreenInsets();
   const player = useVideoPlayer(source, (created) => created.play());
   useRenditionLimit(player, video);
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black">
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("media.close")}
-          onPress={onClose}
-          className="absolute right-4 rounded-full bg-black/60 p-2"
-          style={{ top: insets.top + 8 }}
-        >
-          <X color="#ffffff" size={22} />
-        </Pressable>
+        <ViewerControls shown={shown} said={said} onClose={onClose} />
       </View>
     </FullScreenModal>
   );

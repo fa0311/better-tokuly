@@ -3,6 +3,7 @@ import {
   Bluetooth,
   Camera,
   Contact,
+  Download,
   Images,
   MapPin,
   Mic,
@@ -49,6 +50,7 @@ const ICONS: Record<PermissionKind, typeof Camera> = {
   microphone: Mic,
   notifications: Bell,
   photos: Images,
+  savePhotos: Download,
   bluetooth: Bluetooth,
   contacts: Contact,
 };

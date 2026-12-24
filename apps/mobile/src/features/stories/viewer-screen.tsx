@@ -31,6 +31,7 @@ import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useFriendsById } from "#/features/map/data";
+import { ViewerActions } from "#/features/media/viewer-actions";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
@@ -239,6 +240,8 @@ function Player({
   });
   const [ready, setReady] = useState(false);
   const [holding, setHolding] = useState(false);
+  /** Its photo or video is being saved or sent out. */
+  const [keeping, setKeeping] = useState(false);
   const [typing, setTyping] = useState(false);
   const [sheet, setSheet] = useState<"viewers" | "menu" | "highlight" | "report" | "emoji" | null>(
     null,
@@ -260,7 +263,8 @@ function Player({
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
   const words = reply.storyId === segment?.story.id ? reply.text : "";
-  const paused = holding || typing || words !== "" || sheet !== null || !inFront || !ready;
+  const paused =
+    holding || keeping || typing || words !== "" || sheet !== null || !inFront || !ready;
 
   const player = useVideoPlayer(null, (created) => {
     created.loop = false;
@@ -521,9 +525,19 @@ function Player({
               </Pressable>
             </View>
           </View>
-          {story.title ? (
-            <Text className="text-base font-bold text-white">{story.title}</Text>
-          ) : null}
+          {/* Under the close button, where every viewer has them. */}
+          <View className="flex-row items-start gap-2" pointerEvents="box-none">
+            <View className="min-w-0 flex-1" pointerEvents="none">
+              {story.title ? (
+                <Text className="text-base font-bold text-white">{story.title}</Text>
+              ) : null}
+            </View>
+            <ViewerActions
+              shown={segment.item.media}
+              said={{ from: "story", mine }}
+              onBusy={setKeeping}
+            />
+          </View>
         </View>
         <KeyboardAvoidingView pointerEvents="box-none">
           <View className="gap-2 px-3 pb-3" pointerEvents="box-none">

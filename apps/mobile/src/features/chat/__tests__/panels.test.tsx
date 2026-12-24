@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create } from "@tokuly/api";
+import { chat, create, media } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -52,9 +52,11 @@ function server(answers: Record<string, unknown>, options: { switchOnWrite?: boo
     },
     listPinnedMessages: async () => ({ messages: answers.pinned ?? [], page: { nextCursor: "" } }),
     listSharedMedia: async (request: { filter: chat.SharedMediaFilter }) => ({
-      items: request.filter === chat.SharedMediaFilter.FILES ? (answers.files ?? []) : [],
+      items:
+        (request.filter === chat.SharedMediaFilter.FILES ? answers.files : answers.visuals) ?? [],
       page: { nextCursor: "" },
     }),
+    getMessage: async () => ({ message: answers.message }),
     unpinMessage: async (request: { messageId: string }) => {
       sent.push(`unpin ${request.messageId}`);
       if (options.switchOnWrite) {
@@ -153,6 +155,34 @@ describe("the pins", () => {
 });
 
 describe("what was shared", () => {
+  it.each([
+    [false, 2],
+    [true, 0],
+  ])(
+    "a video plays full screen; may it be kept, its message says (passing: %s)",
+    async (passing, buttons) => {
+      const attachment = {
+        assetId: "v",
+        kind: media.AssetKind.VIDEO,
+        status: media.AssetStatus.READY,
+        video: { hlsUrl: "https://m/v.m3u8", mp4Url: "https://m/v.mp4" },
+      };
+      server({
+        visuals: [create(chat.SharedMediaSchema, { messageId: "m3", senderId: "aoi", attachment })],
+        message: create(chat.MessageSchema, {
+          id: "m3",
+          ...(passing ? { povReply: { requestId: "r", saved: false } } : {}),
+        }),
+      });
+      await show(<ChatMediaScreen conversationId="c1" />);
+      await fireEvent.press(await screen.findByTestId("media-m3"));
+      expect(await screen.findByTestId("viewer-close")).toBeTruthy();
+      await waitFor(() =>
+        expect(screen.queryAllByTestId(/^media-(keep|sendOut)$/)).toHaveLength(buttons),
+      );
+    },
+  );
+
   it("says there are no photos yet, and lists files that open in the conversation", async () => {
     server({
       files: [

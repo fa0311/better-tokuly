@@ -34,6 +34,7 @@ export const SAMPLES: { readonly [K in SubjectKind]: readonly Subjects[K][] } = 
   gathering: [{ id: "g1", memberIds: ["u1", "u2"] }],
   ownPin: [{}],
   hangout: [{ id: "h1" }],
+  media: [{ file: "/media/a.webp" }],
 };
 
 export interface Lead {
